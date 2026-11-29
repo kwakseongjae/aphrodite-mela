@@ -82,7 +82,7 @@ test('every command-palette entry is some row’s control',()=>{
 
 test('the editor modes are split between rows by the mode they name',()=>{
   const modes=named('action').filter(x=>x.control.name==='editor-mode').map(x=>`${x.control.data?.mode}:${x.row}`).sort();
-  assert.deepEqual(modes,['agent:human.agent-mode','design:chrome.editor-mode','dev:chrome.editor-mode']);
+  assert.deepEqual(modes,['design:chrome.editor-mode','dev:chrome.editor-mode']);
 });
 
 /* ---- Inspector fields: the change and input handlers, and the space's frame presets ---- */
@@ -111,7 +111,7 @@ for(const m of submitBody.matchAll(/form\.id\s*===\s*'([a-z][a-z0-9-]*)'/g))form
 for(const m of submitBody.matchAll(/\[((?:'[a-z0-9-]+',?\s*)+)\]\.includes\(form\.id\)/g))for(const id of m[1].matchAll(/'([a-z0-9-]+)'/g))forms.add(id[1]);
 
 test('every form the submit handler answers to is some row’s control, and every row’s form is answered',()=>{
-  assert.ok(forms.size>=15,`found ${forms.size} forms`);
+  assert.ok(forms.size>=14,`found ${forms.size} forms`);
   for(const id of forms)assert.ok(formControls.has(id),`the form "${id}" is in no row`);
   for(const id of formControls)assert.ok(forms.has(id),`a row names the form "${id}", which the submit handler does not answer`);
 });

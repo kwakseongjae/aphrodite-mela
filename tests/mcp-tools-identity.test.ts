@@ -25,3 +25,12 @@ test('the exports the in-app panel branch imports keep their shape',()=>{
   for(const tool of tools)assert.equal(toolByName[tool.name],tool,`toolByName finds ${tool.name}`);
   assert.equal(Object.keys(toolByName).length,tools.length);
 });
+
+test('the interface tool sends a named command and its edit preconditions',()=>{
+  const tool=toolByName.aphrodite_use_interface;
+  const props=tool.inputSchema.properties as Record<string,{enum?:string[]}>;
+  assert.deepEqual(props.action.enum,['command','act']);
+  assert.deepEqual(Object.keys(props).sort(),['action','base_revision','data','name','query','reason']);
+  const args={action:'act',name:'add',data:{kind:'hero'},reason:'Introduce the shop',base_revision:'r2:1'};
+  assert.deepEqual(JSON.parse(JSON.stringify(tool.body!(args))),args);
+});

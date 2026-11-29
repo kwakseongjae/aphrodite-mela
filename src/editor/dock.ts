@@ -2,9 +2,9 @@ import {esc} from '../html';
 import {icon} from '../design/icon';
 import type {Language} from '../i18n';
 
-/** Editor modes, Figma-style: design (edit), dev (read-only handoff), agent (control delegated to a computer-use agent). */
-export type EditorMode='design'|'dev'|'agent';
-export const editorModes:readonly EditorMode[]=['design','dev','agent'];
+/** Editor modes, Figma-style: design (edit), dev (read-only handoff). */
+export type EditorMode='design'|'dev';
+export const editorModes:readonly EditorMode[]=['design','dev'];
 export function isEditorMode(value:unknown):value is EditorMode{return editorModes.includes(value as EditorMode);}
 
 export type DockItem={id:string;action:string;data?:Record<string,string>;icon:string;en:string;ko:string;key:string};
@@ -41,7 +41,6 @@ export const dockTools:readonly DockItem[]=dockGroups.flatMap(g=>g.items);
 export const modeCopy:Record<EditorMode,{en:string;ko:string;hintEn:string;hintKo:string;key:string}>={
   design:{en:'Design',ko:'디자인',hintEn:'Edit components, copy and tokens',hintKo:'컴포넌트·문구·토큰 편집',key:'1'},
   dev:{en:'Dev',ko:'개발',hintEn:'Read-only: identity, tokens as CSS, markup, handoff',hintKo:'읽기 전용: 컴포넌트 식별자·토큰 CSS·마크업·핸드오프',key:'2'},
-  agent:{en:'Agent',ko:'에이전트',hintEn:'Hand the screen to a computer-use agent; approval stays yours',hintKo:'컴퓨터 유즈 에이전트에게 화면을 맡깁니다. 승인은 사람의 몫입니다',key:'3'},
 };
 
 const groupCopy:Record<string,{en:string;ko:string}>={
@@ -92,7 +91,7 @@ function zoomMenu(ko:boolean){
   return `<div class="dock-menu ui-menu" role="menu" data-group="zoom">${items}</div>`;
 }
 
-export function dockHtml(state:{mode:EditorMode;language:Language;activeTool?:string;delegated?:boolean;zoom?:number;openGroup?:string;sections?:boolean;empty?:boolean}):string{
+export function dockHtml(state:{mode:EditorMode;language:Language;activeTool?:string;zoom?:number;openGroup?:string;sections?:boolean;empty?:boolean}):string{
   const ko=state.language==='ko';
   const tools=shownGroups(state.sections??true).map(group=>{
     const current=currentItem(group,state.activeTool);
@@ -101,7 +100,7 @@ export function dockHtml(state:{mode:EditorMode;language:Language;activeTool?:st
     const menu=open?toolMenu(group,current,ko):'';
     return `<div class="dock-slot" data-group="${esc(group.id)}">${toolButton(current,state)}${caret}${menu}</div>`;
   }).join('');
-  const modes=editorModes.map(m=>`<button type="button" class="dock-mode ui-seg-item" data-action="editor-mode" data-mode="${m}" aria-pressed="${state.mode===m}" title="${esc(ko?modeCopy[m].hintKo:modeCopy[m].hintEn)} · ${modeCopy[m].key}">${m==='agent'&&state.delegated?icon('bot','ui-icon ui-icon-sm'):''}<span>${esc(ko?modeCopy[m].ko:modeCopy[m].en)}</span></button>`).join('');
+  const modes=editorModes.map(m=>`<button type="button" class="dock-mode ui-seg-item" data-action="editor-mode" data-mode="${m}" aria-pressed="${state.mode===m}" title="${esc(ko?modeCopy[m].hintKo:modeCopy[m].hintEn)} · ${modeCopy[m].key}"><span>${esc(ko?modeCopy[m].ko:modeCopy[m].en)}</span></button>`).join('');
   const zoom=state.zoom?`<span class="dock-divider ui-toolbar-sep"></span><div class="dock-slot" data-group="zoom"><button type="button" class="dock-zoom ui-btn ui-btn-quiet" data-action="zoom-fit" title="${esc(ko?'전체 보기 ⇧1 · 프레임 맞춤 ⇧2 · 100% ⌘0 · ⌘휠 줌':'Fit all ⇧1 · Fit frame ⇧2 · 100% ⌘0 · ⌘wheel zoom')}">${state.zoom}%</button>${caretButton('zoom',state.openGroup==='zoom',ko)}${state.openGroup==='zoom'?zoomMenu(ko):''}</div>`:'';
   return `<div class="dock ui-toolbar ui-toolbar-float" role="toolbar" aria-label="${ko?'도구':'Tools'}" data-mode="${state.mode}"><div class="dock-tools">${tools}</div><span class="dock-divider ui-toolbar-sep"></span><div class="dock-modes ui-seg" role="group" aria-label="${ko?'모드':'Mode'}">${modes}</div>${zoom}</div>`;
 }

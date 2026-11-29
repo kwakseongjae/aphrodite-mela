@@ -6,7 +6,7 @@ import {nearestGuide,edgeVelocity} from './assists';
 import './pointer-editor.css';
 /** `commit` is handed the event that finished the gesture, so the editor can tell whose hands it was; what it returns when the gesture
  *  landed is handed back with the line that says so, so that line can offer to take back that gesture. */
-type Options<C>={canvas:HTMLElement;blocks:Block[];selected:string;select:(id:string)=>void;commit:(c:EditorCommand,e:Event)=>C;announce:(s:string,done?:C)=>void;ko?:boolean;report?:(event:{outcome:'cancelled'|'no-op'|'rejected';gesture:string})=>void};
+type Options<C>={onPosition?:(fn:(()=>void)|undefined)=>void;canvas:HTMLElement;blocks:Block[];selected:string;select:(id:string)=>void;commit:(c:EditorCommand,e:Event)=>C;announce:(s:string,done?:C)=>void;ko?:boolean;report?:(event:{outcome:'cancelled'|'no-op'|'rejected';gesture:string})=>void};
 export function mountPointerEditor<C>(o:Options<C>):()=>void {
   const abort=new AbortController(),signal=abort.signal,canvas=o.canvas;
   canvas.classList.add('editor-design');
@@ -150,5 +150,6 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
   const observer=new ResizeObserver(position);observer.observe(canvas);if(item())observer.observe(item()!);
   const modalObserver=new MutationObserver(position);modalObserver.observe(document.querySelector('#app')!,{attributes:true,attributeFilter:['inert']});
   position();
-  return ()=>{active=false;cancelAnimationFrame(frame);restore?.();abort.abort();observer.disconnect();modalObserver.disconnect();overlay.remove();hud.remove();guides.remove();canvas.classList.remove('editor-design');};
+  o.onPosition?.(position);
+  return ()=>{o.onPosition?.(undefined);active=false;cancelAnimationFrame(frame);restore?.();abort.abort();observer.disconnect();modalObserver.disconnect();overlay.remove();hud.remove();guides.remove();canvas.classList.remove('editor-design');};
 }

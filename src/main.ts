@@ -59,12 +59,12 @@ import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
 import {isWrite,judge,gateFor,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue} from './agent/errors';
-import {personOnlyRow} from './agent/commands.mjs';
+import {actionRow,personOnlyRow} from './agent/commands.mjs';
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
 import {localLookups} from './local-lookups';
 import {pushToast,expireToasts,dismissToast,nextExpiry,toastHtml,settleUndo,type Toast} from './design/toasts';
-import {composingKey,focusOnSurface,installPress,pressOrigin,rememberFocus,restoreFocus,takeReturnFocus,topSurface} from './ui/press';
+import {focusOnSurface,installPress,pressOrigin,rememberFocus,restoreFocus,takeReturnFocus,topSurface} from './ui/press';
 import {troubleKind,troubleDialog,backupFormat,troubleMarkHtml,connectMarkHtml,renderFailedHtml,reloadConfirm,type Trouble} from './ui/notices';
 import {designContract,designTokens,componentVocabulary,closedCanvas,closedRender,HOME_CANVAS_HINT,pageHtmlRead,pageTextRead,renderRefusal,changesForReply} from './agent/contract';
 import {parseBatch,type Batch,type Op} from './agent/ops';
@@ -98,14 +98,13 @@ import {boardWords} from './workspace/board-words';
 const store=pageStorage(()=>window.localStorage);
 import {placeProposals,resolveProposal} from './agent/proposals';
 import {installMenuSelects} from './design/menu-select';
-import {parseAgentCommand,isHumanHatch,bridgeExamples,reachedAction,actionUnder,type AgentCommand} from './agent/bridge';
-import {agentDispatch,dispatchOf,isAgentSurface,refusal,send,sourceFor,typedInto,watchTyping,NOBODY,type AgentSurface,type Dispatch} from './agent/dispatch';
+import {parseAgentCommand,bridgeExamples,reachedControl,reasonOf,REMOVED_COMMAND,type AgentCommand} from './agent/bridge';
+import {agentDispatch,dispatchOf,isAgentSurface,refusal,sourceFor,typedInto,watchTyping,NOBODY,type AgentSurface,type Dispatch} from './agent/dispatch';
 import {listen as tauriListen} from '@tauri-apps/api/event';
 import {readOnboarding,writeOnboarding,welcomeHtml,sampleProject,tourSteps,tourCardHtml} from './workspace/onboarding';
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
 import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
 import {devPanelHtml,devPanelCopyPayload} from './editor/dev-panel';
-import {startDelegation,endDelegation,isBlockedWhileDelegated,delegationBannerHtml,delegationSummary,type Delegation,agentPanelHtml} from './agent/delegation';
 import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly} from './editor/command-palette';
 import {libraryRuntimeReady,loadLibraryRuntime,needsLibraryRuntime} from './library-render';
 import {referencesPanelHtml,type ReferenceScope} from './design/references';
@@ -219,8 +218,6 @@ function openPageView(id:string,hop=false){
   else mountPagePreview(body.querySelector<HTMLIFrameElement>('iframe')!,project,page);
 }
 function closePageView(){if(!pageView)return;pageView=undefined;pageViewRoot.innerHTML='';syncStateAttributes();}
-/** The page view sits under the banners, which say who may edit and stay in sight. */
-function placePageView(){pageViewRoot.style.setProperty('--page-view-top',`${Math.max(0,Math.round(document.querySelector('#banners')?.getBoundingClientRect().bottom??0))}px`);}
 /**
  * What comes in from outside, links and board files, one at a time (0.3-P3-fix2 #8). Each waits for every dialog to
  * close (the request to edit or any other) and never closes one; it waits again after each wait of its own, and looks
@@ -412,10 +409,10 @@ function resetConnectMark(){
   connectedCommands=new WeakSet();
 }
 let askState:AskState=null;let pointerHeld=false;
-function agentMode():Mode{return agentLocked()?'delegated':connectMode?'connected':'design';}
+function connectionMode():Mode{return connectMode?'connected':'design';}
 /** The door as one caller meets it: open to another agent is still closed to this one. */
-function callerMode(who:string):Mode{const mode=agentMode();return mode==='connected'&&!mayWrite(who,allowedAgents)?'design':mode;}
-function currentAuthority():Authority{return {mode:agentMode(),holder:lease,now:Date.now(),allowed:allowedAgents};}
+function callerMode(who:string):Mode{const mode=connectionMode();return mode==='connected'&&!mayWrite(who,allowedAgents)?'design':mode;}
+function currentAuthority():Authority{return {mode:connectionMode(),holder:lease,now:Date.now(),allowed:allowedAgents};}
 function countConnectedChange(change:Change|null,d:Dispatch){
   if(change&&connectedCommands.has(d)&&callerMode(change.author.name)==='connected')bumpConnect(change.author.name);
 }
@@ -439,6 +436,7 @@ let referenceDraft: { copy: ReturnType<typeof suggestCopy>; useCrop: boolean } |
 let candidatePages: Page[] = [];
 let analysisGeneration = 0;
 let comparisonObserver: ResizeObserver | null = null;
+let pointerPosition:(()=>void)|undefined;
 let disposePointerEditor:(()=>void)|undefined;
 let insertParent:string|undefined;
 let assemblyRun:AssemblyRun|null=null,runStorageWarning='';
@@ -726,6 +724,7 @@ function commit(change: () => void, d: Dispatch, row: string, {source, updateUI 
   const from=sourceFor(row,source);
   if(d.author.kind!=='agent'&&from.startsWith('agent:'))throw new Error(`${from} is an agent's source`);
   if(updateUI)saveTyping();
+  if(d.baseRevision&&d.namedEdit){const stale=staleSince(d.baseRevision,'edit');if(stale){d.outcome=stale;throw new Error(String(stale.error));}}
   const before = begin(project,edits),pageBefore=project.activePageId;
   change();placeNewFrames(project);ensureSpace(project);
   const recorded=end(project,before,{author:d.author,source:from,reason:d.reason},edits);
@@ -752,8 +751,9 @@ function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string)
   if(leaving||screen!=='editor'||!d||refusal(d,direction==='undo'?'edit.undo':'edit.redo'))return;
   saveTyping();
   if(expect!==undefined&&expect!==undoToken()){paintToasts();return;}
+  if(d.baseRevision&&d.namedEdit){const stale=staleSince(d.baseRevision,'edit');if(stale){d.outcome=stale;return;}}
   const before=project;let done;
-  try{done=stepForScreen(project,direction,edits,d.author);}
+  try{done=stepForScreen(project,direction,edits,d.author,d.reason);}
   catch(error){
     // An agent's step would have given or taken back the approval: nothing moves, and runAgentCommand tells the agent why.
     if(error instanceof HumanOnlyStep){stepRefusals.set(d,error.message);return;}
@@ -774,7 +774,7 @@ function storeRun(){if(!assemblyRun)return;try{const data=JSON.stringify(assembl
  */
 function exportRun(board:Project){const run=assemblyRun&&assemblyRun.status!=='ended'&&assemblyRun.projectId===board.id?assemblyRun:null;return (kind:string,details:Record<string,unknown>,d?:Dispatch)=>{if(!run||run.status==='ended')return;appendEvent(run,board,kind,d?.author.kind==='agent'?{...details,by:d.author.name}:details);if(run===assemblyRun){storeRun();refreshAssemblyBar();}};}
 /** `d`, when an agent's, names it on the receipt. */
-function recordRun(kind:string,details:Record<string,unknown>={},d?:Dispatch){if(!assemblyRun||assemblyRun.status==='ended'||assemblyRun.projectId!==project.id)return;appendEvent(assemblyRun,project,kind,d?.author.kind==='agent'?{...details,by:d.author.name}:details);storeRun();refreshAssemblyBar();const live=app.querySelector('[data-delegation-receipts]');if(live)live.textContent=String(assemblyRun.events.length);}
+function recordRun(kind:string,details:Record<string,unknown>={},d?:Dispatch){if(!assemblyRun||assemblyRun.status==='ended'||assemblyRun.projectId!==project.id)return;appendEvent(assemblyRun,project,kind,d?.author.kind==='agent'?{...details,by:d.author.name}:details);storeRun();refreshAssemblyBar();}
 function insertionTarget(){return currentPage(project).blocks.find(b=>b.id===insertParent&&b.kind==='frame')?.id;}
 let assemblyExpanded=false;try{assemblyExpanded=store.getItem('aphrodite-assembly-expanded')==='true';}catch{}
 function assemblyBar(){const page=currentPage(project),last=assemblyRun?.events.at(-1),foreign=assemblyRun&&assemblyRun.projectId!==project.id;
@@ -792,7 +792,6 @@ function agentConnectModal(){
     `<div class="connect-switch ui-card"><div><strong>${ui('Let an agent edit alongside me','에이전트가 함께 편집하도록 허용')}</strong><small>${on?`${ui('On','켜짐')} · ${esc(allowedText())} · ${ui('Remembered until you disconnect. Turning it off disconnects every agent.','연결을 끊을 때까지 기억합니다. 끄면 모든 에이전트의 연결이 끊깁니다.')}`:ui('Off. Agents can read but not change anything.','꺼짐. 에이전트는 읽을 수만 있습니다.')}</small></div>`+
     `<button type="button" class="ui-btn ${on?'ui-btn-primary':'ui-btn-secondary'} ui-btn-md" data-action="agent-connect-toggle" aria-pressed="${on}">${on?ui('On','켜짐'):ui('Off','꺼짐')}</button></div>`+
     (allowedAgents.length?`<ul class="connect-allowed ui-card" aria-label="${ui('Agents you let in','허용한 에이전트')}">${allowedAgents.map(n=>`<li><span><strong>${esc(callerText(n))}</strong>${n===ANYONE?'':` <code>${esc(n)}</code>`}</span><button type="button" class="ui-btn ui-btn-secondary" data-action="agent-forget" data-name="${esc(n)}">${ui('Disconnect','연결 끊기')}</button></li>`).join('')}</ul>`:'')+
-    `<div class="connect-mode-note ui-banner">${icon('info','ui-icon ui-icon-sm')}<div class="ui-banner-body"><span class="ui-banner-text">${ui('Agent mode is the other way to hand over: it locks people out entirely and gives the agent the whole screen. This switch does not do that.','에이전트 모드는 다른 방식의 위임입니다. 사람을 완전히 잠그고 화면 전체를 에이전트에게 넘깁니다. 이 스위치는 그렇게 하지 않습니다.')}</span></div></div>`+
     (nativeDesktop&&channel?`<details><summary>${ui('Channel details','채널 정보')}</summary><pre class="export-code ui-mono">${esc(bridgeExamples(channel,endpointFile))}</pre></details>`:''));
 }
 function agentModal(){const active=assemblyRun&&assemblyRun.status!=='ended';showModal(ui('Agent assembly console','에이전트 조립 콘솔'),ui('An outside agent assembles components; you review and approve them.','외부 에이전트가 컴포넌트를 조립하고, 사용자가 검토하고 승인합니다.'),`<p class="panel-description">${esc(nodePath(currentPage(project).blocks,selected))}<br>삽입 대상: ${esc(nodePath(currentPage(project).blocks,insertionTarget()))}</p>${!active?`<form id="assembly-run-form"><label class="form-label">조립 목표<textarea name="intent" maxlength="1200" required placeholder="레퍼런스의 영역, 반복 카드, 필요한 상태를 설명하세요"></textarea></label><label class="form-label">모델 / 설정 (사용자 기입)<input name="model" maxlength="100" placeholder="실제 사용 모델과 설정 · 앱이 자동 확인하지 않습니다"></label><p class="fine-print">이미지·화면·문구 본문은 자동 수집하지 않습니다. 목표와 편집 명령 메타데이터를 로컬에 보관합니다. 이전 기록은 실행 ID별로 유지됩니다.</p><button class="primary-button" type="submit">${ui('Start assembly run','조립 실행 시작')}</button></form>`:`<p>${ui('Run','실행')} ${esc(assemblyRun!.id)} · ${esc(assemblyRun!.status)} · ${assemblyRun!.events.length} ${ui('receipts','기록')}</p><p>${esc(assemblyRun!.intent)}</p>`}<div class="assembly-actions">${button('assembly-empty','plus','New assembly page','secondary-button')}${button('assembly-brief','download','Download assembly brief','secondary-button')}${active?button('assembly-review','eye','Request human review','secondary-button')+button('assembly-end','square','End run','secondary-button'):''}${assemblyRun?button('assembly-log','download','Download run log','secondary-button'):''}</div><div class="modal-note">Request review는 승인하지 않습니다. Preview 변경은 세션 한정입니다. 기록은 편집 명령과 체크포인트이며, Codex 도구 호출·녹화·토큰 사용량이 아닙니다.</div><details><summary>조립 플레이북 · 현재 컨텍스트</summary><pre class="assembly-brief">${esc(assemblyBrief(project,selected,insertionTarget()))}</pre></details><div class="assembly-ledger">${assemblyRun?.events.slice(-6).map(e=>`<p>#${e.seq} ${esc(e.kind)} · ${esc(e.at)}</p>`).join('')??''}</div>`,true);}
@@ -819,7 +818,6 @@ function syncStateAttributes(){
     pageView:pageView?.page??'',
   };
   syncTour();
-  if(pageView)placePageView();
   for(const [k,v] of Object.entries(state))app.setAttribute(`data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}`,v);
   const status=document.querySelector('#editor-state');
   if(status&&page)status.innerHTML='<span class="status-dot"></span>'+stateLine({page:page.name,blocks:page.blocks.length,selectedKind:block?.kind,selectedName:catalog.find(c=>c.kind===block?.kind)?.name,system:project.system.name,approved:isApproved(project),viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage});
@@ -831,24 +829,6 @@ function commandsModal(query=''){
   const input=modalRoot.querySelector<HTMLInputElement>('#command-search');focusOnSurface(input);input?.setSelectionRange(input.value.length,input.value.length);
 }
 function renderPaletteList(query:string){const list=modalRoot.querySelector('#command-list');if(!list)return;const html=commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage);const next=new DOMParser().parseFromString(html,'text/html').querySelector('#command-list');if(next)list.replaceWith(next);}
-let delegation:Delegation|undefined;
-function agentModeModal(){
-  showModal(ui('Agent mode','에이전트 모드'),ui('The agent drives the same UI. Approval and page deletion stay locked; you can take control back any time.','에이전트가 같은 UI를 조작합니다. 승인과 페이지 삭제는 잠기고, 언제든 제어를 되찾을 수 있습니다.'),`<form id="agent-mode-form"><label class="form-label">${ui('Operator (model / tool)','조작 주체 (모델 / 도구)')}<input name="operator" maxlength="100" required placeholder="${ui('e.g. Codex computer use, Astra','예: Codex 컴퓨터 유즈, Astra')}"></label><label class="form-label">${ui('What should it do?','무엇을 시킬까요?')}<textarea name="intent" rows="3" maxlength="1200" required placeholder="${ui('Describe the target screen, the reference and the constraints','목표 화면·레퍼런스·제약을 적어주세요')}"></textarea></label><label class="form-label">${ui('Scope','범위')}<select name="frame"><option value="">${ui('Whole space · every frame','전체 공간 · 모든 프레임')}</option><option value="${esc(currentPage(project).id)}">${ui('This frame only','이 프레임만')} · ${esc(currentPage(project).name)}</option></select></label><fieldset class="agent-scope"><legend>${ui('Allow the agent to','에이전트에게 허용')}</legend><label><input type="checkbox" name="changeSystem" checked>${ui('Change the design system','디자인 시스템 변경')}</label><label><input type="checkbox" name="export" checked>${ui('Export and save','내보내기 · 저장')}</label><label><input type="checkbox" name="deletePages">${ui('Delete pages','페이지 삭제')}</label><p class="fine-print">${ui('Approving a direction is always yours.','방향 승인은 언제나 사람의 몫입니다.')}</p></fieldset><p class="fine-print">${ui('Starts an assembly run so every edit is receipted. Nothing leaves this Mac.','조립 실행을 시작해 모든 편집이 영수증으로 남습니다. 어떤 것도 이 Mac을 떠나지 않습니다.')}</p><button class="primary-button full-width" type="submit">${icon('bot')}${ui('Start Agent mode','에이전트 모드 시작')}</button></form>`);
-}
-async function startAgentMode(operator:string,intent:string,scope?:{deletePages:boolean;changeSystem:boolean;export:boolean;frameId?:string}){
-  editorMode='agent';delegation=startDelegation(project,{operator,intent,scope});
-  if(!assemblyRun||assemblyRun.status==='ended'||assemblyRun.projectId!==project.id){assemblyRun=newRun(project,intent,operator,innerWidth,innerHeight);recordRun('run:started',{zoom,device,selectedId:selected,insertParentId:insertionTarget()??null,referencePresent:!!project.reference,delegated:true});}
-  if(nativeDesktop){try{agentEndpoint=await invoke<{port:number;token:string;file:string}>('agent_bridge_start');}catch(error){agentEndpoint=undefined;toast(ui('Agent channel could not start: ','에이전트 채널을 열지 못했습니다: ')+String(error));}}
-  closeModal();render();toast(ui('Agent mode · the agent drives now · ⌘⇧A or the banner ends it','에이전트 모드 · 이제 에이전트가 조작합니다 · ⌘⇧A 또는 배너로 종료'));
-}
-function endAgentMode(outcome:'returned'|'ended'){
-  if(editorMode!=='agent'||!delegation)return;
-  delegation=endDelegation(delegation,project,outcome==='returned'?'returned':'ended-by-agent',assemblyRun?.events.length??0);
-  recordRun('delegation:'+outcome,{summary:delegationSummary(delegation)});
-  delegation=undefined;
-}
-function agentLocked(){return editorMode==='agent'&&!!delegation;}
-/** One-line banner plus the golden shield that keeps human input off the app while an agent holds it. */
 const systemDark=()=>typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: dark)').matches;
 /** Light, dark or the Mac's, for the whole app (owner 11/23): the root's attribute, then the window's title bar and paper. Home is drawn again for its button; the editor redraws only the rows that show the choice, never the board. */
 function setTheme(next:ThemeChoice){
@@ -878,8 +858,6 @@ if(typeof matchMedia==='function')matchMedia('(prefers-color-scheme: dark)').add
 // Another tab of the app picked, or its storage was cleared: this one shows the same, and keeps nothing of its own.
 window.addEventListener('storage',e=>{if(e.key!==themeKey&&e.key!==null)return;const next=readTheme({getItem:k=>store.getItem(k)});if(next!==theme)showTheme(next);});
 
-/** What sits above the screen: agent mode's strip, the one strip left, until it goes with agent mode. Everything else is a toast, the card, a dialog or a mark (src/ui/notices.ts). */
-function bannersHtml(){return agentBannerHtml();}
 /** The marks beside Preview and Export, and in home's side list: saving stopped, and who is connected. */
 function marksHtml(){return troubleMarkHtml(troubleNow(),uiLanguage==='ko')+connectMarkNow();}
 /** The connected mark's popover, placed in the window under its mark rather than inside a panel that may clip it. */
@@ -892,10 +870,8 @@ const marksPainted=new WeakMap<Element,string>();
 /** Repaints only the marks, keeping the connected one open if it was. */
 function paintMarks(){const next=marksHtml();document.querySelectorAll<HTMLElement>('[data-notice-marks]').forEach(el=>{if(marksPainted.get(el)===next)return;marksPainted.set(el,next);const open=!!el.querySelector('details[open]');el.innerHTML=next;if(open)el.querySelector('details')?.setAttribute('open','');hydrateIconsIn(el);});}
 /** Repaints only that slot. A connection opening must not reload every picture on the page. */
-function refreshBanners(){
-  const slot=document.querySelector('#banners');
-  if(!slot){render();return;}
-  slot.innerHTML=bannersHtml();if(pageView)placePageView();paintMarks();
+function refreshConnection(){
+  paintMarks();
   const left=allowedText(),copy=homeCopy[uiLanguage];
   document.querySelectorAll<HTMLElement>('.folio-toggle').forEach(b=>{b.setAttribute('aria-checked',String(connectMode));b.title=connectMode?(left?`${copy.agentOn} · ${left}`:copy.agentOn):copy.agentOff;const note=b.querySelector('.folio-toggle-left');if(!left)note?.remove();else if(note)note.textContent=left;else b.querySelector('.folio-switch')?.insertAdjacentHTML('beforebegin',`<small class="folio-toggle-left">${left}</small>`);});
   hydrateIcons();syncStateAttributes();
@@ -903,7 +879,7 @@ function refreshBanners(){
 
 /** Connected mode's mark: small, not a shield. The person keeps the screen; this says who else is on it, and holds their Disconnect. */
 function connectMarkNow(){
-  if(agentMode()!=='connected')return '';
+  if(connectionMode()!=='connected')return '';
   const channel=agentEndpoint?`127.0.0.1:${agentEndpoint.port}`:(nativeDesktop?ui('channel off','채널 꺼짐'):'window.aphroditeAgent');
   return connectMarkHtml({holderMark:connectWriter?callerMarkHtml(connectWriter,true):'',writes:connectWrites,allowed:allowedText(),channel},uiLanguage==='ko');
 }
@@ -933,17 +909,6 @@ function troubleOpened():boolean{const t=troubleNow();if(!t){troubleSeen='';retu
 /** A trouble that waited for a dialog, the request to edit or the person's typing gets its turn once they are done. */
 function offerTrouble(){setTimeout(()=>{if(troubleNow())troubleOpened();},0);}
 document.addEventListener('focusout',()=>offerTrouble());
-function agentBannerHtml(){
-  if(!agentLocked()||!delegation)return '';
-  const frame=delegation.scope.frameId?project.pages.find(p=>p.id===delegation!.scope.frameId)?.name:undefined;
-  const channel=agentEndpoint?`127.0.0.1:${agentEndpoint.port}`:(nativeDesktop?ui('channel off','채널 꺼짐'):'window.aphroditeAgent');
-  const receipts=assemblyRun?.projectId===project.id?assemblyRun.events.length:delegation.receipts;
-  return `<div class="agent-banner ui-strip ui-strip-agent" role="status"><span class="agent-banner-dot ui-dot ui-dot-agent"></span><strong class="ui-strip-strong">${ui('Agent mode','에이전트 모드')}</strong><span class="agent-banner-sep">·</span><span>${esc(delegation.operator)}</span><span class="agent-banner-sep">·</span><span data-agent-elapsed>00:00</span><span class="agent-banner-sep">·</span><span>${ui('receipts','기록')} <b data-delegation-receipts>${receipts}</b></span><span class="agent-banner-sep">·</span><span>${frame?ui('frame','프레임')+' '+esc(frame):ui('whole space','전체 공간')}</span><span class="agent-banner-sep">·</span><code>${esc(channel)}</code><span class="agent-banner-fill ui-strip-push"></span><span class="agent-banner-note">${ui('Humans are locked out until you end it','끌 때까지 사람은 조작할 수 없습니다')}</span><button type="button" class="ui-btn ui-btn-secondary" data-action="delegation-return">${icon('bot','ui-icon ui-icon-sm')}${ui('End Agent mode','에이전트 모드 끄기')}<kbd class="ui-kbd">⌘⇧A</kbd></button></div><div class="agent-shield" aria-hidden="true"></div>`;
-}
-function agentChannelText(){
-  if(agentEndpoint)return bridgeExamples(`http://127.0.0.1:${agentEndpoint.port}`,agentEndpoint.file);
-  return nativeDesktop?ui('Channel not running.','채널이 꺼져 있습니다.'):"window.aphroditeAgent.run('command',{query:'hero 추가'})\nwindow.aphroditeAgent.run('act',{action:'add',data:{kind:'cta'}})\nwindow.aphroditeAgent.run('state')";
-}
 /**
  * Filtering, sorting and search update the grid in place. A full render() would rebuild every
  * <img loading="lazy"> — including the hero collage — which reads as the page reloading.
@@ -1085,7 +1050,7 @@ function render() {
      check is cheap and self-limiting: once it is here, `libraryRuntimeReady` is true for good. */
   if(!libraryRuntimeReady()&&needsLibraryRuntime(project))void loadLibraryRuntime().then(()=>render());
   document.documentElement.lang=uiLanguage;
-  if(screen==='home'){closePageView();app.innerHTML=`<div id="banners">${bannersHtml()}</div>${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;hydrateIcons();syncStateAttributes();return;}
+  if(screen==='home'){closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;hydrateIcons();syncStateAttributes();return;}
   const page = currentPage(project), approved = isApproved(project);
   // A board is one project's: what the person had gone into, and the frames kept by page id, stay with it (a copy has the same ids).
   // A page wall that did not answer is asked again when a board is opened (src/free-page.ts WALL_ASKS); one that read back no answers at once.
@@ -1097,7 +1062,7 @@ function render() {
   if(!insertionTarget())insertParent=undefined;
   // 0.3-L4b: the untouched starter page is not drawn or listed, and the section tools wait for a section page (src/editor/starter.ts).
   const sections=hasSectionPage(project),shown=visiblePages(project),boardOnly=!sections&&editorMode==='design',tabs=sections?(['components', 'layers', 'assets', 'archive'] as const):tab==='archive'?(['archive'] as const):[];
-  paintApp(`<div id="banners">${bannersHtml()}</div>
+  paintApp(`
   <div class="studio" data-keep="studio" data-left="${panels.left}" data-right="${panels.right}"${boardOnly?' data-board-only':''} style="--inspector-w:${inspectorWidth}px">
     ${panels.left==='collapsed'?`<button type="button" class="panel-tab panel-tab-left" data-action="panel-pin" data-side="left" aria-label="${ui('Show the library','라이브러리 열기')}" title="${ui('Hover to peek · click to pin','호버해 잠깐 보기 · 클릭해 고정')}">${icon('panel-left')}</button>`:''}
     <aside class="library ui-side" aria-label="Component library">
@@ -1122,7 +1087,7 @@ function render() {
 
       ${shown.length?'':`<div class="board-empty ui-empty" role="note">${icon('upload','ui-icon ui-icon-lg')}<p class="ui-empty-title">${ui('This board is empty.','아직 빈 보드예요.')}</p><p class="ui-empty-text">${ui('Drop pictures or videos here, or let an agent put pages on it.','그림이나 영상을 여기에 끌어다 놓거나, 에이전트가 페이지를 올리게 하세요.')}</p><div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('bot','ui-icon ui-icon-sm')}${ui('How to connect an agent','에이전트 연결 방법 보기')}</button></div></div>`}
       ${boardOnly?`<div class="board-actions"><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button class="ui-btn ui-btn-secondary ui-btn-md" data-action="preview"${shown.length?'':` disabled title="${esc(nothingToPreview(uiLanguage==='ko'))}"`}>${icon('play','ui-icon ui-icon-sm')}<span>${control('Preview')}</span></button><button class="ui-btn ui-btn-primary ui-btn-md" data-action="export">${icon('arrow-up-right','ui-icon ui-icon-sm')}<span>${control('Export')}</span></button></div>`:panels.right==='collapsed'?`<div class="board-actions board-marks"><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span></div>`:''}
-      ${dockHtml({mode:editorMode,language:uiLanguage,activeTool:dockTool,delegated:editorMode==='agent',zoom,openGroup:dockGroupOpen,sections,empty:!shown.length})}
+      ${dockHtml({mode:editorMode,language:uiLanguage,activeTool:dockTool,zoom,openGroup:dockGroupOpen,sections,empty:!shown.length})}
       <details class="help-fab"${helpOpen?' open':''}><summary class="ui-fab" aria-label="${ui('Help','도움말')}" title="${ui('Help','도움말')}">?</summary>${helpMenuHtml(uiLanguage,undefined,undefined,theme)}</details>
     </main>
     <aside class="inspector" aria-label="Design inspector"><div class="inspector-grip" role="separator" aria-orientation="vertical" aria-label="${ui('Resize the inspector','인스펙터 너비 조절')}"></div><div class="inspector-top">${boardOnly||panels.right==='collapsed'?'':`<span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span>`}<button class="inspector-action ui-btn ui-btn-secondary ui-btn-md" data-action="preview">${icon('play','ui-icon ui-icon-sm')}<span>${control('Preview')}</span></button><button class="inspector-action primary ui-btn ui-btn-primary ui-btn-md" data-action="export">${icon('arrow-up-right','ui-icon ui-icon-sm')}<span>${control('Export')}</span></button></div>${inspectorPanelHtml()}</aside>
@@ -1141,14 +1106,14 @@ function render() {
   const layers=app.querySelector<HTMLElement>('.layer-list');if(layers)mountLayerReorder(layers,page.blocks,layerCommit,commandDone,uiLanguage==='ko');
   mountPointer(canvas as HTMLElement,page);
 }
-function mountPointer(canvas:HTMLElement,page:Page){disposePointerEditor?.();disposePointerEditor=mountPointerEditor({canvas,blocks:page.blocks,selected,select:id=>{if(selected!==id)selectBlock(id);},commit:layoutCommit,announce:commandDone,ko:uiLanguage==='ko',report:event=>recordRun(`pointer:${event.outcome}`,{gesture:event.gesture})});}
+function mountPointer(canvas:HTMLElement,page:Page){disposePointerEditor?.();disposePointerEditor=mountPointerEditor({canvas,onPosition:fn=>{pointerPosition=fn;},blocks:page.blocks,selected,select:id=>{if(selected!==id)selectBlock(id);},commit:layoutCommit,announce:commandDone,ko:uiLanguage==='ko',report:event=>recordRun(`pointer:${event.outcome}`,{gesture:event.gesture})});}
 /** A layer dragged to a new place in the list, as whoever moved it: the change recorded, or null when it changed nothing. */
 function layerCommit(command:EditorCommand,e:Event){const d=who(e);if(!d)return null;let changed=false;const moved=commit(()=>{changed=applyEditorCommand(currentPage(project).blocks,command);if(changed)selected=command.id;},d,'edit.move',{source:'layer:move'});app.querySelector<HTMLElement>(`[data-layer-id="${selected}"]`)?.focus();return changed?moved:null;}
 /** A component moved or resized by its handles on the canvas, as whoever moved it: the change recorded, or null when it changed nothing. */
 function layoutCommit(command:EditorCommand,e:Event){const d=who(e);if(!d)return null;let changed=false;const moved=commit(()=>{changed=applyEditorCommand(currentPage(project).blocks,command);},d,'edit.layout',{source:`pointer:${command.type}`});return changed?moved:null;}
 /** What a move in the layer list or on the canvas says: with Undo for the change it made, or the reason nothing changed. */
 function commandDone(message:string,moved?:Change|null){if(moved)undoable(message,moved);else toast(message);}
-function inspectorPanelHtml(){const page=shownPage(project);return editorMode==='agent'&&delegation?agentPanelHtml(delegation,assemblyRun?.events??[],uiLanguage,{frameName:visiblePages(project).find(p=>p.id===delegation!.scope.frameId)?.name??'—',channel:agentChannelText()}):editorMode==='dev'?devPanelHtml(project,page.blocks.find(b=>b.id===selected),uiLanguage):inspectorHtml(page);}
+function inspectorPanelHtml(){const page=shownPage(project);return editorMode==='dev'?devPanelHtml(project,page.blocks.find(b=>b.id===selected),uiLanguage):inspectorHtml(page);}
 /**
  * Selecting is not editing, so it does not draw the page again. A full render() replaced the whole
  * canvas on every click — the page flashed and every picture reloaded. Only what shows the selection
@@ -1399,7 +1364,7 @@ function answerAsk(allow:boolean){
   askState={...askState!,answered:allow?'allowed':'declined',at:allow?askState!.at:Date.now()};
   if(allow){setAllowed(allowAgent(allowedAgents,by));lease=null;resetConnectMark();}
   closeAsk();
-  refreshBanners();
+  refreshConnection();
   toast(allow?`${callerText(by)} ${ui('may now edit alongside you.','이(가) 함께 편집할 수 있습니다.')}`:ui('Declined. They can ask again later.','거절했습니다. 나중에 다시 요청할 수 있습니다.'));
 }
 document.addEventListener('pointerdown',()=>{pointerHeld=true;},true);
@@ -1545,7 +1510,7 @@ function bindDragAndDrop() {
 function pickFile(accept: string, handler: (file: File) => Promise<void>) {
   const input = document.createElement('input'); input.type = 'file'; input.accept = accept; input.hidden = true; input.dataset.upload = accept;
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
-  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
+  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); try{input.showPicker();}catch(error){input.remove();throw error;}
 }
 async function readImage(file: File): Promise<string> {
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2_000_000) throw new Error('2MB 이하 PNG, JPG, WebP 이미지를 선택해주세요.');
@@ -1578,24 +1543,21 @@ function sameBoard():()=>boolean{const id=project.id,session=editSession;return 
  * or move the view, and commits nothing.
  *
  * `trusted` says the person started this with their own click (the click event's isTrusted). Only the
- * document click listener can know that; every programmatic caller — actViaButton, shortcuts, an
- * agent's click — leaves it false, and an approve* or door action then refuses to run.
+ * press router establishes that origin. A named agent action always passes false.
  */
 async function action(el: HTMLElement, given: Dispatch | undefined, trusted = false) {
-  if(humanOnlyBlocked(el.dataset.action,{trusted,agentHoldsScreen:editorMode==='agent'})){toast(editorMode==='agent'?ui('Approval stays with you: leave Agent mode first.','승인은 사람의 몫입니다. 먼저 에이전트 모드를 끝내세요.'):ui('Approving a direction is yours to do: press Approve direction yourself.','방향 승인은 사람의 몫입니다. 직접 눌러 승인하세요.'));return;}
+  if(humanOnlyBlocked(el.dataset.action,{trusted})){toast(ui('Approving a direction is yours to do: press Approve direction yourself.','방향 승인은 사람의 몫입니다. 직접 눌러 승인하세요.'));return;}
   // Who may edit is decided the same way: allowing, declining, the switch and disconnecting run only from the person's own input.
   if(isDoorAction(el.dataset.action)&&!trusted){toast(ui('Who may edit is yours to decide: press it yourself.','편집 허용은 사람이 정합니다. 직접 눌러 주세요.'));return;}
   const act = el.dataset.action;
-  // Who asked, read before the first await: an agent's `click` has returned by the time this resumes.
+  // Keep the original caller across any awaits in the handler.
   const d=given??NOBODY;
-  // The sheet over a screen that could not be drawn is answered before anything below reads the app's state, which may be what broke,
-  // and before the lock an agent holding the screen puts on the window: the sheet is the person's whatever holds the screen.
+  // The recovery sheet must work even when reading the current board fails.
   if(act==='fatal-copy'||act==='fatal-backup'||act==='fatal-backup-all'){switch(act){
     case 'fatal-copy': {if(!trusted||refusal(d,'outside.copy-diagnostics'))break;await navigator.clipboard.writeText(document.querySelector('[data-fatal-detail]')?.textContent??'');toast(ui('Copied','복사했습니다'));break;}
     case 'fatal-backup': {if(!trusted||refusal(d,'outside.render-failed-backup'))break;await saveFile(fileName(project,'aphrodite.json'),JSON.stringify(project,null,2),'application/json',d.surface!=='ui');break;}
     case 'fatal-backup-all': {if(!trusted||refusal(d,'outside.render-failed-backup'))break;await saveFile('aphrodite-workspace.json',JSON.stringify(liveLibrary(),null,2),'application/json',d.surface!=='ui');break;}
   }return;}
-  if(editorMode==='agent'&&delegation&&isBlockedWhileDelegated(delegation,el.dataset.action??'',{id:el.dataset.id})&&el.dataset.action!=='delegation-return'){toast(ui('Locked while an agent holds the screen. Take control back first.','에이전트가 화면을 잡고 있는 동안 잠긴 동작입니다. 먼저 제어를 회수하세요.'));return;}
   // A section tool the person presses after the board lost its last section page (an open palette, the Archive) does nothing now; an agent's goes to the open page as before.
   if(act&&screen==='editor'&&d.author.kind!=='agent'&&sectionOnly(act)&&!hasSectionPage(project))return;
   // A handler that waits (a picker, a fetch) writes only to the board it began on (0.3-R fix 1 #5): asked again just before it commits.
@@ -1633,10 +1595,9 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'assembly-toggle': assemblyExpanded=!assemblyExpanded;try{store.setItem('aphrodite-assembly-expanded',String(assemblyExpanded));}catch{}refreshAssemblyBar();break;
     case 'set-language': {const next=el.dataset.lang;if(next==='en'||next==='ko'){uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome');render();updates.paint();if(welcome)welcomeModal();if(tourActive())positionTour();}break;}
     case 'copy-storage-path': {try{await navigator.clipboard.writeText(storagePath);toast(ui('Path copied','경로를 복사했습니다'));}catch{toast(ui('Could not copy. Select the path and copy it.','복사하지 못했습니다. 경로를 선택해 복사하세요.'));}break;}
-    case 'editor-mode': {const next=el.dataset.mode;if(!isEditorMode(next)||next===editorMode)break;if(next==='agent'){agentModeModal();break;}if(editorMode==='agent')endAgentMode('returned');editorMode=next;render();toast(next==='dev'?ui('Dev mode · read-only handoff view','개발 모드 · 읽기 전용 핸드오프 보기'):ui('Design mode','디자인 모드'));break;}
+    case 'editor-mode': {const next=el.dataset.mode;if(!isEditorMode(next)||next===editorMode)break;editorMode=next;render();toast(next==='dev'?ui('Dev mode · read-only handoff view','개발 모드 · 읽기 전용 핸드오프 보기'):ui('Design mode','디자인 모드'));break;}
     case 'dock-select': dockTool='select';dockGroupOpen='';selected='';render();break;
     case 'dev-copy': {const payload=devPanelCopyPayload(app,el.dataset.copyTarget??'');if(payload===null)break;try{await navigator.clipboard.writeText(payload);toast(ui('Copied','복사했습니다'));}catch{toast(ui('Could not copy. Select the text and copy it.','복사하지 못했습니다. 텍스트를 선택해 복사하세요.'));}break;}
-    case 'delegation-return': endAgentMode('returned');editorMode='design';render();toast(ui('Control returned to you. The run was recorded.','제어를 돌려받았습니다. 실행 기록이 남았습니다.'));break;
     case 'home-sidebar': toggleHomeSidebar();break;
     case 'ws-switch': {const id=el.dataset.id!;if(id===workspaces.activeId)break;saveWorkspaces(setActiveWorkspace(workspaces,id));hubCardCache.clear();hubQuery='';render();break;}
     case 'ws-new': wsAvatarDraft=undefined;workspaceModal(undefined);break;
@@ -1695,7 +1656,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'assembly-brief': await saveFile('ASSEMBLY-BRIEF.md',assemblyBrief(project,selected,insertionTarget()),'text/markdown',d.surface!=='ui');break;
     case 'assembly-log': if(assemblyRun)await saveFile(`assembly-${assemblyRun.id}.json`,JSON.stringify({...assemblyRun,scope:'Editor receipts only; not a model trace, video, or usage report.'},null,2),'application/json',d.surface!=='ui');break;
     case 'assembly-review': if(assemblyRun?.projectId!==project.id){toast('실행을 시작한 보드로 돌아가세요.');break;}recordRun('review:requested',{approved:false},d);if(assemblyRun&&assemblyRun.status!=='ended'){assemblyRun.status='review-requested';storeRun();}refreshAssemblyBar();agentModal();break;
-    case 'assembly-end': recordRun('run:ended',{},d);if(assemblyRun){assemblyRun.status='ended';assemblyRun.endedAt=new Date().toISOString();storeRun();}refreshAssemblyBar();agentModal();break;
+    case 'assembly-end': if(!trusted)break;recordRun('run:ended',{},d);if(assemblyRun){assemblyRun.status='ended';assemblyRun.endedAt=new Date().toISOString();storeRun();}refreshAssemblyBar();agentModal();break;
     case 'fit-app': zoom=Math.max(25,Math.min(100,Math.floor(((app.querySelector('.canvas-scroll')?.clientWidth??768)-48)/1440*100)));device='desktop';render();break;
     case 'moa-recipe': {if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));break;}zoom=45;const done=commit(()=>{const page=moaPage();project.pages.push(page);project.activePageId=page.id;selected=page.blocks[0].id;},d,'edit.page-sample');undoable(ui('The Moa sample was added as a page of its own. Edit any node, and try it in Preview. Your other pages are kept.','Moa 견본을 새 페이지로 추가했어요. 노드를 하나씩 고치고 미리보기에서 눌러 볼 수 있어요. 다른 페이지는 그대로예요.'),done);break;}
     case 'pointer-lab': {if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));break;}const done=commit(()=>{const page=pointerLabPage();project.pages.push(page);project.activePageId=page.id;selected=page.blocks.find(b=>b.kind==='cards')!.id;},d,'edit.page-sample');undoable(ui('The pointer lab was added as a page of its own. Your other pages are kept.','포인터 실험 페이지를 새로 추가했어요. 다른 페이지는 그대로예요.'),done);break;}
@@ -1706,7 +1667,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'page-view-close': closePageView(); break;
     case 'page-view-edit': {if(leaving||refusal(d,'edit.page-view-edit'))break;const id=pageView?.page;if(!id||!project.pages.some(p=>p.id===id))break;closePageView();if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-view-edit');fitFrame(id);break;}
     case 'page': {const id=el.dataset.id!;if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(el.dataset.nav==='fit')fitFrame(id);break;}
-    case 'select': selectBlock(el.dataset.id!); {const target=document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`),scroll=app.querySelector<HTMLElement>('#canvas-scroll');if(target&&scroll){const top=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;scroll.scrollTop=Math.max(0,top-40);scroll.dispatchEvent(new Event('scroll'));}} break;
+    case 'select': selectBlock(el.dataset.id!); {const target=document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`),scroll=app.querySelector<HTMLElement>('#canvas-scroll');if(target&&scroll){const top=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;scroll.scrollTop=Math.max(0,top-40);}} break;
     case 'dock-hand': dockTool='hand';dockGroupOpen='';render();break;
     case 'dock-group': {
       const group=el.dataset.group??'',focused=el===document.activeElement;
@@ -1743,7 +1704,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'brief-preset': modalRoot.querySelector<HTMLTextAreaElement>('[name="brief"]')!.value = el.dataset.value!; break;
     case 'autofill': vibeFormDraft=null;autofillModal(); break;
     case 'vibe-back': autofillModal();break;
-    case 'vibe-retry-replace': {if(!vibeFormDraft)break;vibeFormDraft.set('replace','on');autofillModal();const form=modalRoot.querySelector<HTMLFormElement>('#vibe-form');if(form?.reportValidity())send(form,new SubmitEvent('submit',{bubbles:true,cancelable:true}),d);break;}
+    case 'vibe-retry-replace': {if(!vibeFormDraft)break;vibeFormDraft.set('replace','on');autofillModal();const form=modalRoot.querySelector<HTMLFormElement>('#vibe-form');if(form?.reportValidity())reviewVibe(new FormData(form));break;}
     case 'brand-kit': showModal(ui('Brand kit','브랜드 키트'),ui('Aphrodite\'s logo, colours, type, voice and cutouts, in one place.','Aphrodite의 로고, 색, 서체, 말투, 컷아웃을 모았습니다.'),brandHtml(uiLanguage),true); break;
     case 'apply-omd': {
       const before=fingerprint(project),id=el.dataset.source!;
@@ -1939,7 +1900,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
        folder stays wherever it was moved to — but it does write a new empty store, after which the
        breadcrumb no longer points at the old one. So it asks, and it says what it will not do. */
     case 'disk-start-fresh': {
-      if(!saves.missing)break;
+      if(!trusted||!saves.missing)break;
       const old=saves.missing.path;
       // Once this window has made a folder in that place, starting fresh saves into it: it is not a new one.
       if(!confirm(saves.replaced?ui(
@@ -1967,9 +1928,9 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'delete-page': if (project.pages.length > 1) { const done=commit(() => { project.pages = project.pages.filter(p => p.id !== project.activePageId); project.activePageId = firstShown(project).id; selected = ''; }, d, 'edit.page-delete'); closeModal(); undoable(ui('The page was removed.','페이지를 지웠어요.'),done); } break;
     case 'agent': agentModal();break;
     case 'agent-connect': agentConnectModal();break;
-    case 'agent-connect-toggle': {setAllowed(connectMode?[]:[ANYONE]);if(!connectMode)lease=null;const explaining=!!modalRoot.querySelector('.connect-switch');refreshBanners();if(explaining)agentConnectModal();toast(connectMode?ui('Agents may now edit alongside you.','이제 에이전트가 함께 편집할 수 있습니다.'):ui('Agents can read, but no longer edit.','에이전트는 읽기만 할 수 있습니다.'));break;}
-    case 'agent-forget': {const name=el.dataset.name??'';setAllowed(forgetAgent(allowedAgents,name));if(!connectMode||lease?.label===name){lease=null;}const explaining=!!modalRoot.querySelector('.connect-switch');refreshBanners();if(explaining)agentConnectModal();toast(`${callerText(name)} · ${ui('disconnected. It will be asked again next time.','연결을 끊었습니다. 다음 요청 때 다시 묻습니다.')}`);break;}
-    case 'agent-disconnect': setAllowed([]);lease=null;askState=null;refreshBanners();toast(ui('Agents can read, but no longer edit.','에이전트는 읽기만 할 수 있습니다.'));break;
+    case 'agent-connect-toggle': {setAllowed(connectMode?[]:[ANYONE]);if(!connectMode)lease=null;const explaining=!!modalRoot.querySelector('.connect-switch');refreshConnection();if(explaining)agentConnectModal();toast(connectMode?ui('Agents may now edit alongside you.','이제 에이전트가 함께 편집할 수 있습니다.'):ui('Agents can read, but no longer edit.','에이전트는 읽기만 할 수 있습니다.'));break;}
+    case 'agent-forget': {const name=el.dataset.name??'';setAllowed(forgetAgent(allowedAgents,name));if(!connectMode||lease?.label===name){lease=null;}const explaining=!!modalRoot.querySelector('.connect-switch');refreshConnection();if(explaining)agentConnectModal();toast(`${callerText(name)} · ${ui('disconnected. It will be asked again next time.','연결을 끊었습니다. 다음 요청 때 다시 묻습니다.')}`);break;}
+    case 'agent-disconnect': setAllowed([]);lease=null;askState=null;refreshConnection();toast(ui('Agents can read, but no longer edit.','에이전트는 읽기만 할 수 있습니다.'));break;
   }
 }
 document.addEventListener('click', e => {
@@ -2077,6 +2038,15 @@ document.addEventListener('change', e => {
   else if (target.id === 'radius-select') commit(() => { project.system.radius = Number(target.value); }, d, 'edit.tokens');
   document.querySelector('#canvas-scroll')!.scrollTop = scroll;
 });
+function reviewVibe(data:FormData){
+    vibeFormDraft=data;
+    if(!data.has('copy')&&!data.has('images')){toast('채울 항목을 선택하세요.');return;}
+    const language=data.get('language');if(language!=='en'&&language!=='ko')throw new Error('Unsupported content language');
+    const plan=planVibe(currentPage(project).blocks,String(data.get('pack')),{copy:data.has('copy'),images:data.has('images'),replace:data.has('replace'),image:vibeImage,language,brandName:project.name});
+    vibePending={plan,board:project.id,revision:fingerprint(project)};
+    const unsupportedNames=[...new Set(plan.unsupported.map(id=>catalog.find(c=>c.kind===currentPage(project).blocks.find(b=>b.id===id)?.kind)?.name).filter((n):n is string=>!!n))];
+    showModal(ui('Review Get Vibe changes','Get Vibe 변경 검토'),ui('Not applied yet. Review before applying.','아직 적용되지 않았습니다. 확인 후 적용하세요.'),vibePreviewHtml(plan,uiLanguage,unsupportedNames,data.has('replace')),true);
+}
 document.addEventListener('submit', async e => {
   e.preventDefault(); const form = e.target as HTMLFormElement; const data = new FormData(form); const name = String(data.get('name') ?? '').trim();
   // Who sent it, read before any await. A form that changes the design does nothing for nobody.
@@ -2109,7 +2079,6 @@ document.addEventListener('submit', async e => {
     return;
   }
   if(form.id==='frame-form'){if(!d)return;if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));return;}const preset=(isFramePreset(data.get('preset'))?data.get('preset'):'desktop') as FramePreset;const width=clampWidth(Number(data.get('width')||1200));const frameName=String(data.get('name')??'').trim().slice(0,60)||ui('Frame','프레임');const done=commit(()=>{ensureSpace(project);const created={id:uid(),name:frameName,blocks:[]};project.pages.push(created);project.space!.frames[created.id]=placeFrame(project,preset,width);project.activePageId=created.id;selected='';},d,'edit.page-add');recordRun('frame:created',{pageId:project.activePageId,preset});closeModal();fitFrame(project.activePageId);undoable(ui('The frame was made. Press A to add components.','프레임을 만들었어요. A를 눌러 컴포넌트를 추가해 보세요.'),done);return;}
-  if(form.id==='agent-mode-form'){startAgentMode(clip(String(data.get('operator')??''),100),clip(String(data.get('intent')??''),1200),{deletePages:data.get('deletePages')==='on',changeSystem:data.get('changeSystem')==='on',export:data.get('export')==='on',...(data.get('frame')?{frameId:String(data.get('frame'))}:{})});return;}
   if(form.id==='catalog-filter-form'){explorerFilter=normalizeCatalogFilter(String(data.get('query')??''),String(data.get('provider')??'all'));explorerModal();modalRoot.querySelector<HTMLElement>('[aria-label="Search catalog"]')?.focus();return;}
   if(form.id==='language-settings-form'){
     const nextUi=data.get('uiLanguage'),nextContent=data.get('contentLanguage');
@@ -2125,15 +2094,7 @@ document.addEventListener('submit', async e => {
   if (['page-form', 'brief-form'].includes(form.id) && project.pages.length >= 30) { toast(fullBoard(project,uiLanguage==='ko')); return; }
   if (!['vibe-form','assembly-run-form'].includes(form.id) && !name) { toast('이름을 입력해주세요.'); return; }
   if(form.id==='vault-note-form'){try{vaultState=await invoke<Vault>('vault_document',{projectId:vaultProjectId,name,text:String(data.get('text')??'')});await showVault(false);}catch(error){toast(String(error));}return;}
-  if(form.id==='vibe-form'){
-    vibeFormDraft=data;
-    if(!data.has('copy')&&!data.has('images')){toast('채울 항목을 선택하세요.');return;}
-    const language=data.get('language');if(language!=='en'&&language!=='ko')throw new Error('Unsupported content language');
-    const plan=planVibe(currentPage(project).blocks,String(data.get('pack')),{copy:data.has('copy'),images:data.has('images'),replace:data.has('replace'),image:vibeImage,language,brandName:project.name});
-    vibePending={plan,board:project.id,revision:fingerprint(project)};
-    const unsupportedNames=[...new Set(plan.unsupported.map(id=>catalog.find(c=>c.kind===currentPage(project).blocks.find(b=>b.id===id)?.kind)?.name).filter((n):n is string=>!!n))];
-    showModal(ui('Review Get Vibe changes','Get Vibe 변경 검토'),ui('Not applied yet. Review before applying.','아직 적용되지 않았습니다. 확인 후 적용하세요.'),vibePreviewHtml(plan,uiLanguage,unsupportedNames,data.has('replace')),true);return;
-  }
+  if(form.id==='vibe-form'){reviewVibe(data);return;}
   if(form.id==='assembly-run-form'){
     if(assemblyRun&&assemblyRun.status!=='ended'){toast('현재 실행을 먼저 종료하세요.');return;}
     assemblyRun=newRun(project,String(data.get('intent')??''),String(data.get('model')??''),innerWidth,innerHeight);recordRun('run:started',{zoom,device,selectedId:selected,insertParentId:insertionTarget()??null,referencePresent:!!project.reference});closeModal();refreshAssemblyBar();toast(ui('Assembly run 시작 · 로컬 편집 기록만 수집합니다.','조립 실행을 시작했습니다 · 로컬 편집 기록만 수집합니다.'));return;
@@ -2227,9 +2188,8 @@ async function inlineAssets(html:string):Promise<string>{
   for(const [path,data] of seen)out=out.split(path).join(data);
   return out;
 }
-function agentState(who=''){return {ok:true,...(screen==='editor'?revisionInfo():{}),state:{...app.dataset,...connectionState(who?callerMode(who):agentMode())},delegation:delegation?delegationSummary(delegation):null,receipts:(assemblyRun?.events??[]).slice(-10).map(e=>({seq:e.seq,kind:e.kind,at:e.at}))};}
-function keyCodeFor(key:string):string{if(key.length===1){if(/[a-z]/i.test(key))return `Key${key.toUpperCase()}`;if(/[0-9]/.test(key))return `Digit${key}`;if(key===' ')return 'Space';if(key==='/')return 'Slash';if(key==='\\')return 'Backslash';if(key==='=')return 'Equal';if(key==='-')return 'Minus';}return key;}
-async function actViaButton(actionName:string,data:Record<string,string>,d:Dispatch){const btn=document.createElement('button');for(const [k,v] of Object.entries(data))btn.dataset[k]=v;btn.dataset.action=actionName;/* last, so the action the gate judged is the one that runs */app.append(btn);try{await action(btn,d,false);}finally{btn.remove();}}
+function agentState(who=''){return {ok:true,...(screen==='editor'?revisionInfo():{}),state:{...app.dataset,...connectionState(who?callerMode(who):connectionMode())},receipts:(assemblyRun?.events??[]).slice(-10).map(e=>({seq:e.seq,kind:e.kind,at:e.at}))};}
+async function actViaButton(actionName:string,data:Record<string,string>,d:Dispatch){const btn=document.createElement('button');for(const [k,v] of Object.entries(data))btn.dataset[k]=v;btn.dataset.action=actionName;/* last, so the action the gate judged is the one that runs */await action(btn,d,false);}
 /** Where a change stands for an agent: the revision to send back as base_revision (the board, its design and its frames: agentRevision), and the ledger's last number. */
 function revisionInfo(){return {revision:agentRevision(project),seq:project.ledger?.seq??0};}
 /** A change as an agent reads it from aphrodite_get_changes. */
@@ -2322,11 +2282,6 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
   return answer;
 }
 
-/** What an agent command would land on, read off the live screen for the gate (see reachedAction). */
-const agentLook={
-  click:(selector:string)=>{try{return actionUnder(document.querySelector<HTMLElement>(selector));}catch{return undefined;}},
-  palette:(query:string)=>{try{return filterCommands(commandTable(paletteContext()),query,uiLanguage)[0]?.action;}catch{return undefined;}},
-};
 /**
  * Every agent transport arrives here, naming the surface it came by: the loopback bridge (which MCP
  * rides), the in-app agent, or `window.aphroditeAgent` in the page. The agent, its reason and the
@@ -2338,21 +2293,22 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   // Half of a surrogate pair on its own is refused on its value, wherever in the command it is (0.3-R): the desktop cannot save it.
   const half=halfPairIn({kind,payload,caller});if(half)return {error:`${half} holds half of a surrogate pair on its own, which cannot be saved. Write the whole character, or leave it out.`,status:400};
   const parsed=parseAgentCommand(kind,payload);
-  if('error' in parsed)return {error:parsed.error,status:400};
+  if('error' in parsed)return {error:parsed.error,status:parsed.error===REMOVED_COMMAND?410:400};
   const c:AgentCommand=parsed.command;
   const who=normalizeCaller(caller);
   // Approving is judged here, before the lease or anything else moves: every agent door (the loopback
   // bridge, MCP, window.aphroditeAgent) arrives through this one function.
-  const verdict=judge(gateFor(c,reachedAction(c,agentLook)),who,currentAuthority());
+  const control=reachedControl(c,query=>filterCommands(commandTable(paletteContext()),query,uiLanguage)[0]);
+  const gate=gateFor(c,control?.action);
+  const verdict=judge(gate,who,currentAuthority());
   if(!verdict.allow)return {error:verdict.error,status:verdict.status};
   // While a close or a restart is under way, by the closer's own word (0.3-R fix 3 #16, fix 4 #2).
-  if(closer.busy()&&isWrite(gateFor(c,reachedAction(c,agentLook))))return {error:'Aphrodite is saving to close or restart, so nothing was changed. Try again once it is open.',status:423};
+  if(closer.busy()&&isWrite(gate))return {error:'Aphrodite is saving to close or restart, so nothing was changed. Try again once it is open.',status:423};
   // A screen action only the person does (src/agent/commands.mjs personOnlyRow): files out and in, links, and Edit in the app.
-  const theirs=personOnlyRow(reachedAction(c,agentLook));
+  const theirs=personOnlyRow(control?.action);
   if(theirs)return {error:`${theirs} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,status:403};
-  /* While a request to edit is on screen the dialogs are the person's: a button, click, palette entry,
-     key or typed submit could close or replace it. Edits (`apply`, `edit`) never touch a dialog and go on. */
-  if(askShown()&&(['act','click','command','key','type'] as string[]).includes(c.kind))return {error:'a request to edit is waiting for the person\'s answer. Wait for them; edits through apply still work.',status:409};
+  // Keep the person's pending request open while allowing independent board edits.
+  if(askShown()&&(c.kind==='act'||c.kind==='command'))return {error:'a request to edit is waiting for the person\'s answer. Wait for them; edits through apply still work.',status:409};
   lease=verdict.hold;
   if(c.kind==='state')return agentState(who);
   if(c.kind==='contract'){
@@ -2405,26 +2361,30 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     return {ok:true,status:outcome.status,message:outcome.message,mode:callerMode(who)};
   }
   // A batch supplies its reason and revision below, once parseBatch has checked them.
-  const d=agentDispatch(who,surface,c.kind==='edit'||c.kind==='system'?{reason:c.reason,baseRevision:c.baseRevision}:c.kind==='act'||c.kind==='command'?{reason:c.reason}:{});
-  if(agentMode()==='connected')connectedCommands.add(d);
+  const d=agentDispatch(who,surface,c.kind==='edit'||c.kind==='system'||c.kind==='act'||c.kind==='command'?{reason:c.reason,baseRevision:c.baseRevision}:{});
+  if(connectionMode()==='connected')connectedCommands.add(d);
   if(screen!=='editor'&&(c.kind==='apply'||c.kind==='edit'||c.kind==='system'||c.kind==='export'||c.kind==='command')){
     return {error:HOME_CANVAS_HINT,screen:'home',visible:false};
   }
   // A screen verb that would reach an action of the other screen does nothing (src/editor/screens.ts): off the editor no board is open, and Home's actions are Home's.
-  const reaches=c.kind==='act'||c.kind==='click'?reachedAction(c,agentLook):undefined;
+  const reaches=control?.action;
   if(screenRefuses(reaches,screen==='editor'?'editor':'home'))return screen==='editor'?{error:`${reaches} is on Home, where the person manages their projects. It does not run while a board is open.`,status:409}:{error:HOME_CANVAS_HINT,screen:'home',visible:false};
   try{
     switch(c.kind){
-      /* The screen verbs press, type and key through the same handlers the person's input reaches.
-         Every event they make carries `d`, so what it changes is the agent's even when the handler
-         waits before it commits — an agent's click used to be recorded as the person's for exactly that.
-         So does every event the browser fires while one is sent: the trusted submit of a submit button
-         the agent clicked. `type` moves focus before it sends, so a field the person leaves saves as theirs. */
-      case 'act':await actViaButton(c.action,c.data,d);if(d.outcome)return d.outcome;recordRun('agent:act',{action:c.action,data:c.data},d);break;
-      case 'click':{const el=document.querySelector<HTMLElement>(c.selector);if(!el)return {error:`no element matches ${c.selector}`};if(!(el as HTMLButtonElement).disabled)send(el,new MouseEvent('click',{bubbles:true,cancelable:true,view:window}),d);recordRun('agent:click',{selector:c.selector},d);break;}
-      case 'type':{const el=document.querySelector<HTMLElement>(c.selector);if(!(el instanceof HTMLInputElement||el instanceof HTMLTextAreaElement||el instanceof HTMLSelectElement))return {error:`no input matches ${c.selector}`};el.focus();el.value=c.text;send(el,new Event('input',{bubbles:true}),d);send(el,new Event('change',{bubbles:true}),d);if(c.submit&&el.form?.reportValidity())send(el.form,new SubmitEvent('submit',{bubbles:true,cancelable:true}),d);recordRun('agent:type',{selector:c.selector,length:c.text.length},d);break;}
-      case 'key':{const init={key:c.key,code:c.code??keyCodeFor(c.key),metaKey:!!c.meta,shiftKey:!!c.shift,ctrlKey:!!c.ctrl,altKey:!!c.alt,bubbles:true,cancelable:true};send(document.body,new KeyboardEvent('keydown',init),d);send(document.body,new KeyboardEvent('keyup',init),d);recordRun('agent:key',{key:c.key},d);break;}
-      case 'command':{const hit=filterCommands(commandTable(paletteContext()),c.query,uiLanguage)[0];if(!hit)return {error:`no palette command matches "${c.query}"`};await actViaButton(hit.action,hit.data??{},d);recordRun('agent:command',{query:c.query,command:hit.id},d);break;}
+      case 'act':case 'command':{
+        if(!control)return {error:`no palette command matches "${c.kind==='command'?c.query:''}"`};
+        const row=actionRow(control.action,control.data);
+        if(!row)return {error:`unknown action "${control.action}"`,status:400};
+        if(row.grade==='edit'){
+          d.namedEdit=true;
+          const why=reasonOf(c.reason,true);if('error' in why)return {...why,status:400};
+          const stale=staleSince(d.baseRevision,'edit');if(stale)return stale;
+        }else delete d.baseRevision;
+        await actViaButton(control.action,control.data??{},d);
+        if(d.outcome)return d.outcome;
+        recordRun(`agent:${c.kind}`,{action:control.action,data:control.data,...(c.kind==='command'?{query:c.query}:{})},d);
+        break;
+      }
       case 'references':{
         if(!nativeDesktop)return {error:'the reference archive is desktop only'};
         await archive.load(true);
@@ -2485,11 +2445,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
             ...sampleImages.map(sm=>({id:`sample:${sm.id}`,scope:'sample' as const,name:uiLanguage==='ko'?sm.ko:sm.en,category:sm.category,wide:sm.wide,mime:'image/webp'})),
           ]};
       }
-      case 'edit':{const stale=staleSince(d.baseRevision,'edit');if(stale)return stale;const blocks=currentPage(project).blocks;const target=blocks.find(b=>b.id===(c.blockId??selected));if(!target)return {error:c.blockId?`no block ${c.blockId} on this page`:'nothing is selected: click a block first or pass blockId'};if(c.field==='description'&&target.kind!=='products')return {error:'description is only editable on a collection block'};let late:Record<string,unknown>|undefined;commit(()=>{late=staleSince(d.baseRevision,'edit');if(late)return;const b=currentPage(project).blocks.find(x=>x.id===target.id);if(b)(b as unknown as Record<string,string>)[c.field]=c.text;},d,'edit.text',{source:'agent:edit'});if(late)return late;recordRun('agent:edit',{blockId:target.id,field:c.field,length:c.text.length},d);break;}
-      case 'ui':{
-        // Hand it to the verb's own handler: one door in, the same rules inside, the same surface.
-        return runAgentCommand(c.action,c.payload,who,surface);
-      }
+      case 'edit':{const stale=staleSince(d.baseRevision,'edit');if(stale)return stale;const blocks=currentPage(project).blocks;const target=blocks.find(b=>b.id===(c.blockId??selected));if(!target)return {error:c.blockId?`no block ${c.blockId} on this page`:'nothing is selected: pass blockId or use act to select a block'};if(c.field==='description'&&target.kind!=='products')return {error:'description is only editable on a collection block'};let late:Record<string,unknown>|undefined;commit(()=>{late=staleSince(d.baseRevision,'edit');if(late)return;const b=currentPage(project).blocks.find(x=>x.id===target.id);if(b)(b as unknown as Record<string,string>)[c.field]=c.text;},d,'edit.text',{source:'agent:edit'});if(late)return late;recordRun('agent:edit',{blockId:target.id,field:c.field,length:c.text.length},d);break;}
       case 'system':{
         const stale=staleSince(d.baseRevision,'system');if(stale)return stale;
         let next:DesignSystem|undefined;
@@ -2548,13 +2504,12 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         if('error' in parsed)return {error:parsed.error,status:400};
         d.reason=parsed.batch.reason;
         d.baseRevision=parsed.batch.baseRevision;
-        return await applyBatch(parsed.batch,d,surface,()=>{if(closer.busy())return {error:'Aphrodite is saving to close or restart, so nothing was placed. Try again once it is open.',status:423};const again=judge(gateFor(c,reachedAction(c,agentLook)),who,currentAuthority());return again.allow?undefined:{error:again.error,status:again.status};});
+        return await applyBatch(parsed.batch,d,surface,()=>{if(closer.busy())return {error:'Aphrodite is saving to close or restart, so nothing was placed. Try again once it is open.',status:423};const again=judge(gate,who,currentAuthority());return again.allow?undefined:{error:again.error,status:again.status};});
       }
-      case 'end':endAgentMode('ended');editorMode='design';render();toast(ui('The agent ended Agent mode.','에이전트가 에이전트 모드를 끝냈습니다.'));return {ok:true,ended:true};
     }
-  }catch(error){return {error:error instanceof Error?error.message:String(error)};}
+  }catch(error){return d.outcome??{error:error instanceof Error?error.message:String(error)};}
   await new Promise(r=>setTimeout(r,60));
-  // An undo or redo that would have moved the approval (see history()); a `click` lands during the wait above.
+  // An undo or redo that would have moved the approval (see history()).
   const refusedStep=stepRefusals.get(d);if(refusedStep)return {error:refusedStep,status:403};
   return agentState();
 }
@@ -2580,18 +2535,12 @@ installPress({
     }else closeModal();
   },
 });
-/* Input gate: while an agent holds the screen, OS-originated events are dropped; programmatic ones pass. The banner and ⌘⇧A stay human. */
+/* A person's input takes priority over an active connected writer. */
 for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','dblclick','contextmenu','wheel','touchstart','keydown','keyup','keypress','beforeinput','paste','drop','dragstart'] as const){
   window.addEventListener(type,e=>{
     if(e.isTrusted&&connectMode&&lease&&lease.label!==HUMAN){lease={label:HUMAN,since:Date.now()};}
-    if(!agentLocked()||!e.isTrusted)return;
-    const target=e.target as HTMLElement|null;
-    if(target?.closest?.('.agent-banner,.fatal-scrim'))return;
-    if(e instanceof KeyboardEvent&&!composingKey(e)&&isHumanHatch(e)){if(e.type==='keydown'){e.preventDefault();endAgentMode('returned');editorMode='design';render();toast(ui('Control returned to you. The run was recorded.','제어를 돌려받았습니다. 실행 기록이 남았습니다.'));}return;}
-    e.stopImmediatePropagation();if(e.cancelable)e.preventDefault();
   },{capture:true,passive:false});
 }
-setInterval(()=>{const el=document.querySelector('[data-agent-elapsed]');if(!el||!agentLocked()||!delegation)return;const s=Math.max(0,Math.floor((Date.now()-Date.parse(delegation.startedAt))/1000));el.textContent=`${String(Math.floor(s/60)).padStart(2,'0')}:${String(s%60).padStart(2,'0')}`;},1000);
 /** Drag the inspector's left border. The grid track follows the pointer; the width is remembered. */
 function mountInspectorResize(){
   const grip=app.querySelector<HTMLElement>('.inspector-grip');
@@ -2638,7 +2587,7 @@ function applyCamera(){
   space.style.backgroundPosition=`${camera.x}px ${camera.y}px`;space.style.backgroundSize=`${16*camera.zoom}px ${16*camera.zoom}px`;space.style.setProperty('--inv',String(1/camera.zoom));
   const label=document.querySelector('.dock-zoom');if(label)label.textContent=cameraLabel(camera);
   zoom=Math.round(camera.zoom*100);app.dataset.camera=`${Math.round(camera.x)},${Math.round(camera.y)},${camera.zoom.toFixed(2)}`;
-  space.dispatchEvent(new Event('scroll',{bubbles:true}));scheduleCameraWrite();
+  pointerPosition?.();scheduleCameraWrite();
 }
 function frameBoxes(){return [...document.querySelectorAll<HTMLElement>('.space-frame:not([hidden])')].map(el=>{const f=project.space?.frames[el.dataset.pageId!];return {x:f?.x??0,y:f?.y??0,width:el.offsetWidth,height:Math.max(200,el.offsetHeight),id:el.dataset.pageId!};});}
 function fitAll(){const space=spaceEl();if(!space)return false;const box=unionBox(frameBoxes());if(!box)return false;camera=fitCamera(box,{width:space.clientWidth,height:space.clientHeight},60);applyCamera();recordRun('camera:fit',{scope:'all',zoom:camera.zoom});return true;}
@@ -2725,7 +2674,6 @@ function mountSpace(){
       if(frameId&&origin&&frameEl){
         const x=origin.x+(ev.clientX-start.x)/camera.zoom,y=origin.y+(ev.clientY-start.y)/camera.zoom;
         frameEl.classList.remove('dragging');
-        if(editorMode==='agent'&&delegation&&isBlockedWhileDelegated(delegation,'frame-move',{id:frameId})){frameEl.style.left=`${origin.x}px`;frameEl.style.top=`${origin.y}px`;toast(ui('Locked: the agent is scoped to another frame.','잠김: 에이전트가 다른 프레임에 한정되어 있습니다.'));return;}
         const d=who(ev);if(!d){frameEl.style.left=`${origin.x}px`;frameEl.style.top=`${origin.y}px`;return;}
         commit(()=>{project.space=moveFrame(project.space!,frameId,x,y);},d,'edit.frame',{source:'frame:move'});
         recordRun('frame:moved',{pageId:frameId,x:Math.round(x),y:Math.round(y)});
@@ -2862,7 +2810,7 @@ async function boot(){
       if(stored.data===null&&!saves.unread&&!saves.missing&&queueLibrary(library))await flushDisk();
       if(library.entries[0])project=parseProject(JSON.stringify(library.entries[0].project));
       // The channel is open from launch so an agent can read without a person clicking first.
-      // Writing still needs Connected mode or Agent mode — see src/agent/authority.ts.
+      // Writing still needs Connected mode — see src/agent/authority.ts.
       await agentListening;
       try{agentEndpoint=await invoke<{port:number;token:string;file:string}>('agent_bridge_start');}catch{agentEndpoint=undefined;}
       const {getCurrentWindow}=await import('@tauri-apps/api/window');

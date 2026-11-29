@@ -87,10 +87,10 @@ test('a late font dialog keeps the edit request focused until the person answers
   assert.equal(await page.locator('.ask-dialog').count(),0);
   assert.ok(await search.evaluate(el=>el===document.activeElement));
 });
-test('Escape released under delegation leaves the next request a fresh Escape',async()=>{
-  const {page}=rig;await scene('lock');await scene('sheet');await page.keyboard.down('Escape');
+test('Escape released on a sheet leaves the next request a fresh Escape',async()=>{
+  const {page}=rig;await scene('sheet');await page.keyboard.down('Escape');
   assert.equal(await page.locator('.fatal-scrim').count(),0);
-  await page.keyboard.up('Escape');await scene('unlock');await scene('request');await page.waitForTimeout(10);
+  await page.keyboard.up('Escape');await scene('request');await page.waitForTimeout(10);
   assert.equal(await focused(),'ask-allow');await page.keyboard.press('Escape');assert.equal(await page.locator('.ask-modal').count(),0);
 });
 test('Escape closes the open connection popover and returns to its summary',async()=>{
@@ -101,7 +101,7 @@ test('Escape closes the open connection popover and returns to its summary',asyn
 });
 
 for(const focusInside of [false,true]){
-  test('a connected agent pressing Escape '+(focusInside?'closes the focused mark':'leaves the unfocused mark open for the person'),async()=>{
+  test('only the person can dismiss the connection mark with '+(focusInside?'focus inside':'focus outside'),async()=>{
     const {page}=rig;
     await scene('mark');
     await page.locator('.connect-mark > summary').click();
@@ -111,12 +111,10 @@ for(const focusInside of [false,true]){
     assert.ok(await focus.evaluate(el=>el===document.activeElement));
     assert.ok(await open.isVisible());
     const reply=await page.evaluate<{error?:string}>("window.aphroditeAgent.run('key',{key:'Escape'})");
-    assert.equal(reply.error,undefined);
-    if(!focusInside){
-      assert.ok(await open.isVisible());
-      assert.ok(await focus.evaluate(el=>el===document.activeElement));
-      await page.keyboard.press('Escape');
-    }
+    assert.match(reply.error??'',/no longer exists/);
+    assert.ok(await open.isVisible());
+    assert.ok(await focus.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Escape');
     assert.equal(await open.count(),0);
   });
 }
@@ -402,19 +400,19 @@ test('the sheet permits native copy of its selected details and blocks a plain k
   assert.equal(passed,false);
 });
 
-test('the delegated input gate still receives composing keys before the keyboard router',async()=>{
+test('a connected writer leaves composing keys with the person',async()=>{
   const {page}=rig;
   await page.addInitScript(()=>{
     window.addEventListener('keydown',e=>{
       if(e.keyCode===229)Object.assign(window,{composingDown:e});
     },true);
   });
-  await page.reload();await scene('board');await scene('lock');
+  await page.reload();await scene('board');await scene('mark');
   const session=await page.context().newCDPSession(page);
   try{
     await session.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Process',code:'Enter',windowsVirtualKeyCode:229});
     await session.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-    assert.equal(await page.evaluate('window.composingDown.defaultPrevented'),true);
+    assert.equal(await page.evaluate('window.composingDown.defaultPrevented'),false);
   }finally{await session.detach();}
 });
 
@@ -464,8 +462,8 @@ test('batches, system changes and undo count once per recorded change',async()=>
   await run('apply',batch,1);
   await run('system',{id:'mono',reason:'Use the mono system'},2);
   await run('system',{id:'mono',reason:'Keep the mono system'},2);
-  await run('act',{action:'undo'},3);
-  await run('act',{action:'redo'},4);
+  await run('act',{action:'undo',reason:'Take back the system change'},3);
+  await run('act',{action:'redo',reason:'Restore the system change'},4);
 });
 
 async function reconnect(){
@@ -501,7 +499,7 @@ test('a command waiting for a picture credits only the connection it started und
     await route.fulfill({path:'public/assets/demo-reference.jpg',contentType:'image/jpeg'});
   },{times:1});
   const requested=page.waitForRequest(sample,{timeout:10_000});
-  const edit=page.evaluate<{ok:boolean;seq:number}>(`window.aphroditeAgent.run('act',{action:'demo-reference'},'claude-code')`);
+  const edit=page.evaluate<{ok:boolean;seq:number}>(`window.aphroditeAgent.run('act',{action:'demo-reference',reason:'Use the sample reference'},'claude-code')`);
   try{await requested;await reconnect();}finally{release();}
   const reply=await edit;
   assert.equal(reply.ok,true);
@@ -533,6 +531,61 @@ type NamedReply = {
 function agentCall(kind:string,payload:object={},surface='loopback'){
   return rig.page.evaluate<NamedReply>(`window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify(payload)},'claude-code',${JSON.stringify(surface)})`);
 }
+
+test('retired commands leave the board and ledger alone through each agent door',async()=>{
+  await scene('mark');
+  const before=await agentCall('contract');
+  for(const verb of ['click','type','key','end']){
+    for(const [kind,payload,surface] of [[verb,{selector:'#app',key:'1',text:'x'},'loopback'],['ui',{action:verb},'mcp'],[verb,{},'inApp']] as const){
+      const reply=await agentCall(kind,payload,surface);
+      assert.match(reply.error??'',/no longer exists.*command or act/i);
+      assert.deepEqual(await agentCall('contract'),before);
+    }
+  }
+  for(const payload of [{action:'act',name:'delegation-return'},{action:'act',name:'editor-mode',data:{mode:'agent'}},{action:'command',query:'mode-agent'}]){
+    const reply=await agentCall('ui',payload,'mcp');
+    assert.equal(reply.status,410);
+    assert.deepEqual(await agentCall('contract'),before);
+  }
+});
+
+test('named edits require reasons, check revisions and leave chrome free of edit preconditions',async()=>{
+  await scene('mark');
+  for(const [kind,edit,chrome] of [
+    ['act',{action:'add',data:{kind:'cta'}},{action:'zoom-fit'}],
+    ['command',{query:'Add CTA'},{query:'zoom-fit'}],
+    ['ui',{action:'act',name:'add',data:{kind:'cta'}},{action:'act',name:'zoom-fit'}],
+    ['ui',{action:'command',query:'Add CTA'},{action:'command',query:'zoom-fit'}],
+  ] as const){
+    const before=await agentCall('state'), reason='Give the page a next step';
+    assert.match((await agentCall(kind,edit)).error??'',/reason/);
+    const stale=await agentCall(kind,{...edit,reason,base_revision:'old'});
+    assert.equal(stale.status,409);
+    assert.equal(stale.revision,before.revision);
+    assert.equal((await agentCall(kind,{...chrome,base_revision:'old'})).ok,true);
+    assert.equal((await agentCall('state')).seq,before.seq);
+    assert.equal((await agentCall(kind,{...edit,reason,base_revision:before.revision})).ok,true);
+    const [change]=(await agentCall('changes',{since:before.seq})).changes;
+    assert.deepEqual([change.author.name,change.reason],['claude-code',reason]);
+  }
+});
+
+test('a named edit preserves the person’s pending words and refuses the resulting stale revision',async()=>{
+  await scene('mark');
+  const contract=await agentCall('contract');
+  const hero=contract.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
+  await agentCall('act',{action:'select',data:{id:hero}});
+  const before=await agentCall('state');
+  await rig.page.locator('.inspector [data-field="title"]').fill('Still writing this');
+  await rig.page.waitForTimeout(5200);
+  const add={action:'add',data:{kind:'cta'},reason:'Give the visitor a next step',base_revision:before.revision};
+  const stale=await agentCall('act',add);
+  assert.equal(stale.status,409);
+  const {changes}=await agentCall('changes',{since:before.seq});
+  assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['person','editor:change']]);
+  assert.match(JSON.stringify(changes[0].ops),/Still writing this/);
+  assert.equal((await agentCall('act',{...add,base_revision:stale.revision})).ok,true);
+});
 
 test('a browser file saved by a named action downloads with its name and bytes, without clicking',async()=>{
   const {createServer}=await import('node:http');

@@ -16,7 +16,6 @@ const parts:Record<string,string[]>={
   welcomeKo:['ui-seg','ui-btn-primary','ui-btn-secondary','ui-btn-quiet','ui-icon'],
   tourFirst:['ui-popover','ui-popover-title','ui-popover-text','ui-popover-step','ui-btn-primary'],
   vault:['ui-btn','ui-mono','ui-help','ui-banner'],
-  agentPanel:['ui-caps','ui-mono','ui-btn-primary','ui-help'],
   vanished:['ui-banner','ui-btn'],
   languageEditor:['ui-label','ui-select','ui-btn-primary','ui-help'],
 };

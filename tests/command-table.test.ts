@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {personOnlyRow,commands,grades,surfaceNames,commandById,gradeOfKind,kindsOfGrade,loopbackRoutes,mcpTools,type Row} from '../src/agent/commands.mjs';
 import {tools,toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
-import {parseAgentCommand,reachedAction} from '../src/agent/bridge';
+import {parseAgentCommand,reachedControl} from '../src/agent/bridge';
 import {judge,gateFor,isRead,isWrite,isAsk,readKinds,askKinds,writeKinds,HUMAN_ONLY_KIND,DOOR_KIND,type Authority} from '../src/agent/authority';
 
 /**
@@ -57,7 +57,7 @@ test('every edit an agent makes by name needs a reason and checks the revision; 
     assert.equal(commandById[id].reason,'optional',id);
     assert.ok((commandById[id].input.properties as Record<string,unknown>).reason,`${id}'s schema takes a reason`);
   }
-  for(const id of ['screen.click','screen.type','screen.key'])assert.equal(commandById[id].reason,'none',id);
+  for(const id of ['screen.click','screen.type','screen.key'])assert.equal(commandById[id],undefined,id);
   for(const row of commands)for(const s of row.ledger?.sources??[])
     if(s.startsWith('agent:'))assert.ok(row.route&&!row.resolves,`${row.id}: only a row an agent reaches by name writes ${s}`);
 });
@@ -85,21 +85,21 @@ test('what only the person may do is reachable only from the screen, by the pers
   for(const name of ['ask-allow','ask-decline','agent-connect-toggle','agent-disconnect','agent-forget'])assert.ok(commandById['human.door'].controls.some(c=>c.kind==='action'&&c.name===name),name);
 });
 
-test('Recheck Opus 8 and Astra 8 protect ask and active preview through direct action, click and palette',()=>{
+test('Recheck Opus 8 and Astra 8 protect ask and active preview through direct action, MCP action and palette',()=>{
   for(const verb of ['ask','preview','connect','repoint','remove']){
     const row=commandById['human.tool-'+verb];
     // Stand in for the settings control until the screen binds its own action.
     const name='fixture-tool-'+verb;
     row.controls.push({kind:'action',name});
     try{
-      const look={click:()=>name,palette:()=>name};
+      const look=()=>({action:name});
       const requests:[string,Record<string,string>][]=[
-        ['act',{action:name}],['ui',{action:'click',selector:'button'}],['ui',{action:'command',query:name}],
+        ['act',{action:name}],['ui',{action:'act',name}],['ui',{action:'command',query:name}],
       ];
       for(const [kind,payload] of requests){
         const parsed=parseAgentCommand(kind,payload);
         assert.ok('command' in parsed);
-        assert.equal(personOnlyRow(reachedAction(parsed.command,look)),row.id);
+        assert.equal(personOnlyRow(reachedControl(parsed.command,look)?.action),row.id);
       }
     }finally{row.controls.pop();}
   }
@@ -156,7 +156,7 @@ test('every route parses, and the gate judges what it parses to as the row says'
     const routeKind=row.route!.path.split('/').pop()!;
     const parsed=parseAgentCommand(routeKind,row.example);
     assert.ok('command' in parsed,`${row.id}: its example does not parse as ${routeKind}: ${'error' in parsed?parsed.error:''}`);
-    if('command' in parsed)assert.equal(gateFor(parsed.command),row.kind,`${row.id} is judged as "${row.kind}"`);
+    if('command' in parsed)assert.equal(gateFor(parsed.command),row.kind==='ui'?row.example?.action:row.kind,`${row.id} is judged as "${row.kind}"`);
   }
 });
 

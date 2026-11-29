@@ -132,11 +132,11 @@ export class HumanOnlyStep extends Error {
  * A step the way the screen takes it (main.ts history): the step, then the project held to what a saved
  * one must be. Returns the project to show, parsed, with its ledger.
  */
-export function stepForScreen(project: Project, direction: 'undo' | 'redo', history: History, author: Author): {project: Project; change: Change | null} | null {
+export function stepForScreen(project: Project, direction: 'undo' | 'redo', history: History, author: Author, reason?: string): {project: Project; change: Change | null} | null {
   // The design is held to what a saved project must be before anything moves; the history is the
   // save's to fit (src/workspace/library.ts upsertProject), so a header this step adds never decides.
   let shown: Project | undefined;
-  const done = step(project, direction, history, author, design => { shown = parseProject(JSON.stringify(design)); });
+  const done = step(project, direction, history, author, design => { shown = parseProject(JSON.stringify(design)); }, reason);
   return done && {project: {...shown!, ...(done.project.ledger ? {ledger: done.project.ledger} : {})}, change: done.change};
 }
 
@@ -151,7 +151,7 @@ export class StepDoesNotFit extends Error {}
  * `StepDoesNotFit` when `check` refuses the design it would show; every way the stacks, the history
  * and the ledger are left as they were, but for the redo an untracked change already cleared.
  */
-export function step(project: Project, direction: 'undo' | 'redo', history: History, author: Author, check?: (design: Project) => void): {project: Project; change: Change | null} | null {
+export function step(project: Project, direction: 'undo' | 'redo', history: History, author: Author, check?: (design: Project) => void, reason?: string): {project: Project; change: Change | null} | null {
   // What changed behind the ledger is recorded first, even with nothing to step, so the step is only the step.
   reconcile(project, history);
   const from = direction === 'undo' ? history.undo : history.redo;
@@ -172,7 +172,7 @@ export function step(project: Project, direction: 'undo' | 'redo', history: Hist
     catch (error) { throw new StepDoesNotFit(error instanceof Error ? error.message : String(error)); }
   }
   const ledger = ledgerOf(project);
-  const done = record(ledger, current, next, {author, source: direction, ...(cleared ? {reason: noted(undefined)} : {}), ...(direction === 'undo' ? {undoes: entry.seq} : {redoes: entry.seq})});
+  const done = record(ledger, current, next, {author, source: direction, reason: cleared ? noted(reason) : reason, ...(direction === 'undo' ? {undoes: entry.seq} : {redoes: entry.seq})});
   history.generation++;
   from.pop();
   (direction === 'undo' ? history.redo : history.undo).push(entry);

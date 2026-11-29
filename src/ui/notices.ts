@@ -10,7 +10,6 @@
  *   says who may edit, how many changes they made, and holds the person's Disconnect.
  *
  * A screen that could not be drawn is the one sheet in the middle, for when nothing else can be trusted.
- * Agent mode keeps its strip over the screen until it goes with agent mode (src/main.ts agentBannerHtml).
  */
 import {icon} from '../design/icon';
 

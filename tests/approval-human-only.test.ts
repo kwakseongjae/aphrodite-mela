@@ -16,8 +16,6 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {parseAgentCommand,type AgentCommand} from '../src/agent/bridge';
 import {judge,gateFor,type Authority,type Verdict} from '../src/agent/authority';
-import {startDelegation,isBlockedWhileDelegated} from '../src/agent/delegation';
-import {initialProject} from '../src/model';
 import {tools} from '../mcp/aphrodite-mcp/tools.mjs';
 
 const NOW=1_700_000_000_000;
@@ -30,30 +28,19 @@ const bridgeRs=readFileSync(new URL('../src-tauri/src/agent.rs',import.meta.url)
 const states:[string,Authority][]=[
   ['Connected, the agent holds the lease',{mode:'connected',holder:{label:AGENT,since:NOW},now:NOW}],
   ['Connected, the lease is free',{mode:'connected',holder:null,now:NOW}],
-  ['Agent mode (delegated)',{mode:'delegated',holder:{label:AGENT,since:NOW},now:NOW}],
+  ['Connected by name',{mode:'connected',allowed:[AGENT],holder:null,now:NOW}],
 ];
 
-/* The screen main.ts resolves a click against: selector -> data-action of the nearest [data-action]
-   ancestor-or-self, which is what the document click handler runs. */
-const screen:Record<string,string>={
-  '[data-action=approve-export]':'approve-export',
-  '[data-action="approve-export"]':'approve-export',
-  '.export-status button':'approve-export',
-  '.review-card button':'approve',
-  '.review-card .approve-button span':'approve',
-  '[data-action=add-section]':'add-section',
-};
-type Look={click:(selector:string)=>string|undefined;palette:(query:string)=>string|undefined};
-const look:Look={click:selector=>screen[selector],palette:query=>/export/i.test(query)?'export':undefined};
-
-type Reach=(c:AgentCommand,l:Look)=>string|undefined;
-/** runAgentCommand's gate: judge what the command would run, not only the verb it arrived as. */
+type Look={palette:(query:string)=>string|undefined};
+const look:Look={palette:query=>/export/i.test(query)?'export':undefined};
 async function gate(kind:string,payload:unknown,a:Authority,l:Look=look):Promise<Verdict>{
   const parsed=parseAgentCommand(kind,payload);
-  if('error' in parsed)throw new Error(`${kind} ${JSON.stringify(payload)} should parse: ${parsed.error}`);
-  const bridge=await import('../src/agent/bridge') as Record<string,unknown>;
-  const reaches=typeof bridge.reachedAction==='function'?(bridge.reachedAction as Reach)(parsed.command,l):undefined;
-  return judge((gateFor as (c:AgentCommand,reaches?:string)=>string)(parsed.command,reaches),AGENT,a);
+  if('error' in parsed)throw new Error(parsed.error);
+  const {reachedControl}=await import('../src/agent/bridge');
+  const control=reachedControl(parsed.command,query=>{
+    const action=l.palette(query);return action?{action}:undefined;
+  });
+  return judge(gateFor(parsed.command,control?.action),AGENT,a);
 }
 
 /* Path 3 is built from the MCP tool's own body, so the payload is the one a client really sends. */
@@ -64,15 +51,14 @@ const approvals:[string,string,unknown][]=[
   ['path 1: act approve-export (POST /agent/act)','act',{action:'approve-export'}],
   ['path 1: act approve-human-only (POST /agent/act)','act',{action:'approve-human-only'}],
   ['path 1: act approve (POST /agent/act)','act',{action:'approve'}],
-  ['path 2: click [data-action=approve-export] (POST /agent/click)','click',{selector:'[data-action=approve-export]'}],
-  ['path 2: click the Approve direction button (POST /agent/click)','click',{selector:'.review-card button'}],
-  ['path 2: click the label inside Approve direction (POST /agent/click)','click',{selector:'.review-card .approve-button span'}],
-  ['path 3: MCP aphrodite_use_interface click approve-export (POST /agent/ui)','ui',viaMcp({action:'click',selector:'[data-action="approve-export"]'})],
-  ['path 3: MCP aphrodite_use_interface click Approve direction (POST /agent/ui)','ui',viaMcp({action:'click',selector:'.review-card button'})],
+  ...['approve','approve-export','approve-human-only'].map((name):[string,string,unknown]=>
+    ['MCP named '+name,'ui',viaMcp({action:'act',name})]),
+  ...['approve','approve-export'].map((name):[string,string,unknown]=>
+    ['MCP palette '+name,'ui',viaMcp({action:'command',query:name})]),
 ];
 for(const [name,kind,payload] of approvals)for(const [where,a] of states){
   test(`${name} is refused — ${where}`,async()=>{
-    const v=await gate(kind,payload,a);
+    const v=await gate(kind,payload,a,{palette:q=>q});
     assert.equal(v.allow,false,`${name} was allowed in ${where}`);
     if(!v.allow){
       assert.equal(v.status,403);
@@ -88,27 +74,31 @@ test('a palette entry that approved would be refused too (none exists today)',as
   }
 });
 
-test('Agent mode locks every approve variant, not only the one the banner names',()=>{
-  const d=startDelegation(initialProject(),{operator:'Codex',intent:'assemble'});
-  for(const action of ['approve','approve-export','approve-human-only'])assert.equal(isBlockedWhileDelegated(d,action),true,action);
+test('every approval remains person-only with the door closed and a named writer waiting',async()=>{
+  for(const action of ['approve','approve-export','approve-human-only']){
+    for(const mode of ['design','connected'] as const){
+      const v=await gate('act',{action},{mode,holder:{label:'other-agent',since:NOW},now:NOW});
+      assert.ok(!v.allow&&v.status===403);
+    }
+  }
 });
 
 /* Nothing else may get caught in the net: an agent keeps every door it had. */
 const ordinary:[string,string,unknown][]=[
   ['act add-section','act',{action:'add-section'}],
   ['act export (opens the dialog; approving there is still a click)','act',{action:'export'}],
-  ['click a section button','click',{selector:'[data-action=add-section]'}],
+  ['MCP named section action','ui',viaMcp({action:'act',name:'add-section'})],
   ['MCP command "Export"','ui',viaMcp({action:'command',query:'Export'})],
-  ['MCP key shift+1','ui',viaMcp({action:'key',key:'1',shift:true})],
+  ['MCP fit all','ui',viaMcp({action:'act',name:'zoom-fit'})],
 ];
 for(const [name,kind,payload] of ordinary)test(`${name} still works for an agent that may write`,async()=>{
   for(const [where,a] of states){
-    const v=await gate(kind,payload,a);
+    const v=await gate(kind,payload,a,{palette:q=>q});
     assert.equal(v.allow,true,`${name} was refused in ${where}`);
   }
 });
 
-type Blocked=(action:string|undefined,origin:{trusted:boolean;agentHoldsScreen:boolean})=>boolean;
+type Blocked=(action:string|undefined,origin:{trusted:boolean})=>boolean;
 async function loadBlocked():Promise<Blocked>{
   const m=await import('../src/agent/authority') as Record<string,unknown>;
   assert.equal(typeof m.humanOnlyBlocked,'function','authority.ts exports humanOnlyBlocked');
@@ -117,23 +107,23 @@ async function loadBlocked():Promise<Blocked>{
 
 test("the person's own click still approves, from the review card and from Export",async()=>{
   const blocked=await loadBlocked();
-  for(const action of ['approve','approve-export'])assert.equal(blocked(action,{trusted:true,agentHoldsScreen:false}),false,action);
+  for(const action of ['approve','approve-export'])assert.equal(blocked(action,{trusted:true}),false,action);
 });
 
 test('a synthetic click or a made-up button cannot approve (el.click(), actViaButton)',async()=>{
   const blocked=await loadBlocked();
-  for(const action of ['approve','approve-export','approve-human-only'])assert.equal(blocked(action,{trusted:false,agentHoldsScreen:false}),true,action);
+  for(const action of ['approve','approve-export','approve-human-only'])assert.equal(blocked(action,{trusted:false}),true,action);
 });
 
-test('while Agent mode holds the screen, approving waits for the person to take control back',async()=>{
+test('only a fresh trusted press may approve while an agent is connected',async()=>{
   const blocked=await loadBlocked();
-  for(const action of ['approve','approve-export'])assert.equal(blocked(action,{trusted:true,agentHoldsScreen:true}),true,action);
+  for(const action of ['approve','approve-export'])assert.equal(blocked(action,{trusted:false}),true,action);
 });
 
 test('ordinary actions never need a person',async()=>{
   const blocked=await loadBlocked();
   for(const action of ['add-section','export','download-bundle','proposal-accept','page','undo',undefined])
-    assert.equal(blocked(action,{trusted:false,agentHoldsScreen:true}),false,String(action));
+    assert.equal(blocked(action,{trusted:false}),false,String(action));
 });
 
 test('every approve variant is human-only, including ones not written yet',async()=>{
@@ -144,17 +134,11 @@ test('every approve variant is human-only, including ones not written yet',async
   for(const a of ['export','add-section','proposal-accept','',undefined,null,42])assert.equal(isHumanOnly(a),false,String(a));
 });
 
-test('a click is judged by the control it lands in, not the element it names',async()=>{
-  const m=await import('../src/agent/bridge') as Record<string,unknown>;
-  assert.equal(typeof m.actionUnder,'function','bridge.ts exports actionUnder');
-  const actionUnder=m.actionUnder as (el:unknown)=>string|undefined;
-  const button={dataset:{action:'approve'},closest:(s:string)=>s==='[data-action]'?button:null};
-  const label={dataset:{},closest:(s:string)=>s==='[data-action]'?button:null};
-  const loose={dataset:{},closest:()=>null};
-  assert.equal(actionUnder(label),'approve');
-  assert.equal(actionUnder(button),'approve');
-  assert.equal(actionUnder(loose),undefined);
-  assert.equal(actionUnder(null),undefined);
+test('removed selectors cannot activate approval through either transport',()=>{
+  for(const selector of ['[data-action=approve-export]','.review-card button','.review-card button span']){
+    for(const [kind,data] of [['click',{selector}],['ui',viaMcp({action:'click',selector})]] as const)
+      assert.match((parseAgentCommand(kind,data) as {error:string}).error,/no longer exists/);
+  }
 });
 
 /* Wiring in main.ts, which the tests above cannot load. */
@@ -162,12 +146,12 @@ test('runAgentCommand judges what a command reaches before anything runs',()=>{
   const start=main.indexOf('async function runAgentCommand');
   assert.ok(start>0);
   const head=main.slice(start,main.indexOf('switch(c.kind)',start));
-  assert.match(head,/judge\(gateFor\(c,\s*reachedAction\(c,/,'the verdict is asked about the reached action');
+  assert.ok(head.indexOf('gateFor(c,control?.action)')<head.indexOf('judge(gate,who,currentAuthority())'));
 });
 
-test('the gate reads a click off the live screen the way the click handler does',()=>{
-  assert.match(main,/const agentLook=\{\n\s*click:\(selector:string\)=>\{try\{return actionUnder\(document\.querySelector<HTMLElement>\(selector\)\);/);
-  assert.match(main,/palette:\(query:string\)=>\{try\{return filterCommands\(commandTable\(paletteContext\(\)\),query,uiLanguage\)\[0\]\?\.action;/);
+test('the gate and executor use the same palette match',()=>{
+  assert.match(main,/const control=reachedControl\(c,query=>filterCommands\(commandTable\(paletteContext\(\)\),query,uiLanguage\)\[0\]\)/);
+  assert.match(main,/await actViaButton\(control.action,control.data\?\?\{\},d\)/);
 });
 
 test('the click listener tells action() whether a person clicked, and who pressed',()=>{
@@ -202,7 +186,7 @@ test('history() keeps the stacks on a refused step and leaves the reason for the
   const start=main.indexOf('function history(');
   assert.ok(start>0);
   const body=main.slice(start,main.indexOf('\n}',start));
-  assert.match(body,/stepForScreen\(project,direction,edits,d\.author\)/,'the step is asked as whoever asked for it, the way the screen takes it');
+  assert.match(body,/stepForScreen\(project,direction,edits,d\.author,d\.reason\)/,'the step is asked as whoever asked for it, the way the screen takes it');
   assert.ok(body.indexOf('refusal(d')<body.indexOf('stepForScreen('),'and nobody named takes no step');
   assert.match(body,/if\(error instanceof HumanOnlyStep\)\{stepRefusals\.set\(d,error\.message\);return;\}/,'refused before the stack is popped, kept with the command that asked');
   assert.ok(body.indexOf('HumanOnlyStep')<body.indexOf('.pop()'));
@@ -230,7 +214,7 @@ test('undo and redo name who asked: the key handler by the event, action() befor
 test('the MCP interface tool and every bridge route funnel into runAgentCommand',()=>{
   assert.equal(useInterface.route.path,'/agent/ui');
   // The bridge reads a route's kind off its path (route_kind in agent.rs, pinned by its own tests).
-  for(const path of ['/agent/ui','/agent/act','/agent/click','/agent/command'])
+  for(const path of ['/agent/ui','/agent/act','/agent/command'])
     assert.ok(bridgeRs.includes(`"POST ${path}",`),`${path} is a route`);
   assert.match(bridgeRs,/want_path\.strip_prefix\("\/agent\/"\)/,'the kind is the path after /agent/');
   assert.match(main,/'agent:command',async ev=>\{const result=await runAgentCommand\(ev\.payload\.kind,ev\.payload\.payload,ev\.payload\.caller,'loopback'\)/);

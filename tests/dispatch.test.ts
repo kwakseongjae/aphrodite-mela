@@ -48,9 +48,8 @@ test('an agent is named on the transport it came by, with its reason and revisio
   assert.equal(refusal(agentDispatch('panel','inApp')),undefined);
 });
 
-test('an event the app makes for an agent carries that agent, and an event it makes for nobody carries nobody',()=>{
-  const d=agentDispatch('claude-code','loopback');
-  assert.equal(sentAs(new Event('click'),d),d);
+test('an agent cannot dispatch an event, and an event sent for nobody carries nobody',()=>{
+  for(const surface of ['mcp','inApp','loopback'] as const)assert.throws(()=>sentAs(new Event('click'),agentDispatch('a',surface)),/cannot send a DOM event/);
   assert.equal(sentAs(new Event('click'),undefined),undefined);
   // The person's own Dispatch passed on — the palette's Enter, a menu's change — is still theirs.
   const theirs=personAt(trusted)!;
@@ -67,8 +66,8 @@ test('an event carries its Dispatch for the one sending only',()=>{
   assert.equal(seen,undefined);
 });
 
-test('what the browser fires while an agent’s event is being sent is the agent’s, trusted or not',()=>{
-  const d=agentDispatch('claude-code','loopback');
+test('a nested browser event carries the original UI input',()=>{
+  const d=personAt(trusted)!;
   // The submit a submit button's click makes the browser fire: trusted, and nobody carried it.
   const t=new EventTarget();let submitted:Dispatch|undefined;
   t.addEventListener('submit',e=>{submitted=dispatchOf(e);});
@@ -81,7 +80,7 @@ test('what the browser fires while an agent’s event is being sent is the agent
 });
 
 test('sendAs covers only what happens before it returns',()=>{
-  const a=agentDispatch('a','loopback'),b=agentDispatch('b','mcp');
+  const a=personAt(trusted)!,b=personAt(trusted)!;
   assert.equal(sendAs(a,()=>sendAs(b,()=>dispatchOf(fromBrowser('click')))),b,'the inner sender, inside');
   assert.equal(sendAs(a,()=>{sendAs(b,()=>0);return dispatchOf(fromBrowser('click'));}),a,'the outer one again after');
   assert.throws(()=>sendAs(a,()=>{throw new Error('boom');}),/boom/);
@@ -91,21 +90,18 @@ test('sendAs covers only what happens before it returns',()=>{
   assert.equal(NOBODY.author.kind,'unknown');
 });
 
-test('the change that saves what the person typed is theirs, even while an agent is sending',()=>{
-  const field=new EventTarget(),other=new EventTarget(),d=agentDispatch('claude-code','loopback');
+test('the change that saves what the person typed is theirs, while the interface forwards another input',()=>{
+  const field=new EventTarget(),other=new EventTarget(),d=personAt(trusted)!;
   // Each field is watched on itself here; in the app, the window watches every field's events as they pass.
   for(const t of [field,other])watchTyping(t);
   const at=(target:EventTarget,e:Event)=>{let seen:Dispatch|undefined;const take=(ev:Event)=>{seen=dispatchOf(ev);};target.addEventListener(e.type,take);target.dispatchEvent(e);target.removeEventListener(e.type,take);return seen;};
   const typing=()=>fromBrowser('input',{inputType:'insertText'});
-  // The person types; an agent's click moves the selection, and the field saves as it loses focus.
   at(field,typing());
   const theirs=sendAs(d,()=>at(field,fromBrowser('change')));
   assert.deepEqual({author:theirs?.author,surface:theirs?.surface},{author:PERSON,surface:'ui'},'the person’s words');
   assert.equal(refusal(theirs),undefined,'and recorded as theirs');
   assert.equal(sendAs(d,()=>at(field,fromBrowser('change'))),d,'once saved, a second change is not theirs');
-  // A field the person never typed into, or a checkbox the agent clicked, is the agent's.
   assert.equal(sendAs(d,()=>at(other,fromBrowser('change'))),d);
-  // The agent typing over the person's words takes the field: its change is the agent's.
   at(field,typing());
   sendAs(d,()=>at(field,new Event('input')));
   assert.equal(sendAs(d,()=>at(field,fromBrowser('change'))),d);
@@ -136,5 +132,12 @@ test('main.ts has no other way to say who is editing',()=>{
     let depth=0,end=0;
     for(let i=call.indexOf('(');i<call.length;i++){if(call[i]==='(')depth++;else if(call[i]===')'&&--depth===0){end=i;break;}}
     assert.match(call.slice(0,end),/,\s*(d|dispatch|agent|by)\b[^,]*,\s*'(edit|human)\.[a-z-]+'/,`a commit without a Dispatch and a row: ${call.slice(0,120)}`);
+  }
+});
+
+test('the agent executor and named handlers call actions without dispatching DOM events',()=>{
+  const read=(p:string)=>readFileSync(new URL('../src/'+p,import.meta.url),'utf8');
+  for(const [file,src] of Object.entries({'main.ts':main,'bridge.ts':read('agent/bridge.ts'),'commands.mjs':read('agent/commands.mjs'),'scroll-continuity.ts':read('editor/scroll-continuity.ts')})){
+    assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm,''),/\.dispatchEvent\(|\.click\(|\.requestSubmit\(|\bsend(?:As)?\(/,file);
   }
 });

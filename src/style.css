@@ -311,16 +311,6 @@ input[type=color]:not(:where(.design-page *))::-webkit-color-swatch{border:1px s
 .workbench{position:relative}
 
 .canvas-scroll{padding-bottom:84px}
-/* agent mode banner */
-.agent-shield{position:fixed;inset:0;z-index:65;pointer-events:auto;cursor:not-allowed;background:radial-gradient(ellipse at center,transparent 58%,color-mix(in srgb, var(--ui-agent) 14%, transparent) 100%);box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--ui-agent) 95%, transparent),inset 0 0 120px color-mix(in srgb, var(--ui-agent) 42%, transparent);animation:agent-breathe 3.2s ease-in-out infinite}
-@keyframes agent-breathe{
-  0%,100%{box-shadow:inset 0 0 0 2px color-mix(in srgb, var(--ui-agent) 95%, transparent),inset 0 0 120px color-mix(in srgb, var(--ui-agent) 42%, transparent)}
-  50%{box-shadow:inset 0 0 0 3px color-mix(in srgb, var(--ui-agent) 75%, transparent),inset 0 0 170px color-mix(in srgb, var(--ui-agent) 60%, transparent)}
-}
-
-@media (prefers-reduced-motion:reduce){
-}
-#app[data-mode=agent] .approve-button{opacity:.45;pointer-events:none}
 #app[data-mode=dev] .inspector input,#app[data-mode=dev] .inspector select,#app[data-mode=dev] .inspector textarea{pointer-events:none;opacity:.55}
 .dev-panel{padding:17px 17px 15px;font-size:12px;color:var(--ui-text-1)}
 .dev-panel-section{padding:14px 0;border-bottom:1px solid var(--ui-line)}
@@ -343,10 +333,6 @@ input[type=color]:not(:where(.design-page *))::-webkit-color-swatch{border:1px s
 .dev-panel-tree td{font-size:11px}
 .dev-panel-json{word-break:break-all}
 
-.agent-scope{border:1px solid var(--ui-line);border-radius:8px;padding:10px 12px 8px;margin:6px 0 10px;display:grid;gap:6px}
-.agent-scope legend{font-size:11px;color:var(--ui-text-2);padding:0 4px}
-.agent-scope label{display:flex;align-items:center;gap:8px;font-size:12px}
-.agent-scope input{margin:0}
 
 .space{position:relative;overflow:clip;padding:0;border-top:1px solid var(--ui-line);border-radius:10px;background-size:16px 16px;user-select:none;-webkit-user-select:none;touch-action:none}
 .space.pan-ready,.space[data-tool="hand"]{cursor:grab}
@@ -373,7 +359,7 @@ input[type=color]:not(:where(.design-page *))::-webkit-color-swatch{border:1px s
 .board-media .board-play.is-on{top:auto;bottom:var(--ui-space-3);left:var(--ui-space-3);transform:scale(var(--inv,1));transform-origin:0 100%}
 .board-missing{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:var(--ui-bg-sunken);color:var(--ui-text-2);font-family:var(--ui-font-sans);font-size:13px;text-align:center}
 .board-media [data-mounted="missing"]{visibility:hidden}#page-view-root:empty{display:none}
-.page-view{position:fixed;top:var(--page-view-top,0);right:0;bottom:0;left:0;z-index:40;display:flex;flex-direction:column;background:var(--ui-bg-app);font-family:var(--ui-font-sans);color:var(--ui-text-1)}
+.page-view{position:fixed;top:0;right:0;bottom:0;left:0;z-index:40;display:flex;flex-direction:column;background:var(--ui-bg-app);font-family:var(--ui-font-sans);color:var(--ui-text-1)}
 .page-view-body{position:relative;flex:1;min-height:0;display:flex;align-items:stretch;justify-content:center;overflow:auto;background:var(--ui-bg-sunken)}
 .page-view-frame{display:block;flex:1;width:100%;height:100%;border:0;background:var(--ui-bg-page)}
 .page-view-media{align-self:center;max-width:100%;max-height:100%;object-fit:contain;background:var(--ui-bg-media)}
@@ -552,7 +538,7 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 .font-row svg{width:15px;height:15px;color:var(--ui-select);flex:none}
 .font-mine{font-style:normal;font:10px var(--ui-font-mono);color:var(--ui-text-1);background:var(--ui-accent-soft);border-radius:5px;padding:1px 5px;flex:none}
 .font-row-install .secondary-button{height:28px;padding:0 10px;font-size:11.5px;flex:none}
-/* Update notice — a quiet card in the bottom-left corner, under modals and under the agent shield. */
+/* Update notice — a quiet card in the bottom-left corner, under modals. */
 
 /* Connected mode: a line, not a takeover. The person keeps the screen; this says who else is on it. */
 /* An agent asking to be let in: a dialog in the middle, answered once and then remembered. Restyled
@@ -613,7 +599,6 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 .official-pending{display:grid;place-items:center;min-height:110px;border:1px dashed var(--ui-line);border-radius:9px;background:repeating-linear-gradient(45deg,var(--ui-bg-sunken) 0 8px,var(--ui-bg-panel) 8px 16px)}
 .official-pending-note{font:11px/13px var(--ui-font-mono);color:var(--ui-text-3);letter-spacing:.04em;text-transform:uppercase}
 .section-label,.text-link{color:var(--ui-text-2)}
-@media(prefers-reduced-motion:reduce){.agent-shield{animation:none}}
 /* 0.3-L4b: a board with no section page has no inspector; preview and export float over the board, and the untouched starter page is not drawn. */
 .studio[data-board-only]{grid-template-columns:var(--library-w,248px) minmax(0,1fr) 0}
 .studio[data-board-only][data-left="collapsed"]{grid-template-columns:0 minmax(0,1fr) 0}

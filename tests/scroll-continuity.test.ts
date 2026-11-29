@@ -7,7 +7,7 @@ test('rerender restores scroll in replaced editor surfaces without retaining old
  const old=nodes;const root={querySelector:(s:string)=>nodes[s]??null} as unknown as Pick<ParentNode,'querySelector'>;
  rerenderPreservingScroll(root,()=>{nodes={'#canvas-scroll':make(0),'.inspector':make(0),'.library-content':make(0)};});
  assert.equal(nodes['#canvas-scroll'].scrollTop,870);assert.equal(nodes['#canvas-scroll'].scrollLeft,35);assert.equal(nodes['.inspector'].scrollTop,520);assert.equal(nodes['.library-content'].scrollTop,48);
- assert.deepEqual(nodes['#canvas-scroll'].events,['scroll']);assert.deepEqual(old['#canvas-scroll'].events,[]);
+ assert.deepEqual(nodes['#canvas-scroll'].events,[]);assert.deepEqual(old['#canvas-scroll'].events,[]);
 });
 test('removed or missing surfaces are harmless during rerender',()=>{
  const root={querySelector:()=>null} as unknown as Pick<ParentNode,'querySelector'>;let called=0;

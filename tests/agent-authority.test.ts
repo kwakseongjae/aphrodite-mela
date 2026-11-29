@@ -8,7 +8,7 @@ const allowed=(kind:string,caller:string,a:Authority)=>judge(kind,caller,a).allo
 const refused=(kind:string,caller:string,a:Authority)=>{const v=judge(kind,caller,a);assert.equal(v.allow,false,`${kind} should be refused`);return v as {allow:false;status:number;error:string};};
 
 test('every read is allowed in every mode, held or not',()=>{
-  const states:Authority[]=[at('design'),at('connected'),at('connected',{label:'astra',since:NOW}),at('connected',{label:HUMAN,since:NOW}),at('delegated')];
+  const states:Authority[]=[at('design'),at('connected'),at('connected',{label:'astra',since:NOW}),at('connected',{label:HUMAN,since:NOW})];
   for(const kind of readKinds)for(const a of states){
     assert.equal(allowed(kind,'claude-code',a),true,`${kind} in ${a.mode} holder=${a.holder?.label??'none'}`);
   }
@@ -18,14 +18,9 @@ test('a write with nobody at the door is refused with 423 and told how to procee
   for(const kind of writeKinds){
     const v=refused(kind,'claude-code',at('design'));
     assert.equal(v.status,423,kind);
-    assert.match(v.error,/Connected mode|Agent mode/);
+    assert.match(v.error,/Connected mode/);
     assert.match(v.error,/Reading works/,'the refusal says what still works');
   }
-});
-
-test('Agent mode lets any caller write, exactly as before',()=>{
-  for(const kind of writeKinds)assert.equal(allowed(kind,'astra',at('delegated')),true,kind);
-  assert.equal(allowed('apply','unknown-agent',at('delegated')),true);
 });
 
 test('connected mode hands the free lease to the first writer and keeps it for them',()=>{
@@ -58,15 +53,13 @@ test('a hold expires so a dead agent cannot keep the screen',()=>{
   assert.equal(allowed('apply','claude-code',at('connected',{label:'astra',since:NOW-LEASE_IDLE_MS-1})),true);
 });
 
-test('end releases the hold and is refused only when there is nothing to end',()=>{
-  assert.deepEqual(judge('end','claude-code',at('connected',{label:'astra',since:NOW})),{allow:true,hold:null});
-  assert.deepEqual(judge('end','astra',at('delegated')),{allow:true,hold:null});
-  assert.equal(refused('end','claude-code',at('design')).status,409);
+test('a retired end command cannot clear someone else’s hold',()=>{
+  assert.equal(refused('end','claude-code',at('connected',{label:'astra',since:NOW})).status,403);
 });
 
 test('an unknown kind is refused rather than falling through to a write',()=>{
   for(const kind of ['approve','approve-direction','eval','','__proto__']){
-    const v=refused(kind,'claude-code',at('delegated'));
+    const v=refused(kind,'claude-code',at('connected'));
     assert.equal(v.status,403,kind);
   }
   assert.equal(isWrite('approve'),false,'approval is not a command at all');
@@ -100,7 +93,7 @@ test('listing the picture library is a read; importing and deleting are not',()=
 });
 
 test('asking is always allowed, and never takes the screen',()=>{
-  for(const kind of askKinds)for(const mode of ['design','connected','delegated'] as Mode[]){
+  for(const kind of askKinds)for(const mode of ['design','connected'] as Mode[]){
     const holder={label:'astra',since:NOW};
     const v=judge(kind,'claude-code',at(mode,holder));
     assert.equal(v.allow,true,`${kind} in ${mode}`);
@@ -118,7 +111,6 @@ test('asking is always allowed, and never takes the screen',()=>{
 test('the state tells an agent about the door, in a word the editor tab cannot shadow',()=>{
   assert.deepEqual(connectionState('design'),{connection:'design',writes:'off'});
   assert.deepEqual(connectionState('connected'),{connection:'connected',writes:'on'});
-  assert.deepEqual(connectionState('delegated'),{connection:'delegated',writes:'on'});
   // The editor tab is also called `design`; merging must not let it answer the permission question.
   const dataset={mode:'design',page:'Home'} as Record<string,string>;
   const state:Record<string,string>={...dataset,...connectionState('connected')};
@@ -138,17 +130,17 @@ test('connected mode lets in the names the person allowed, and no one else',()=>
   assert.match(other.error,/aphrodite_request_connection/,'it is told the way in');
   assert.equal(allowed('apply','astra',{...open,allowed:['claude-code',ANYONE]}),true,'the switch lets anyone in');
   assert.equal(allowed('state','astra',open),true,'reading never needed the list');
-  assert.equal(allowed('apply','astra',{mode:'delegated',holder:null,now:NOW,allowed:[]}),true,'Agent mode is a separate door');
+  assert.equal(allowed('apply','astra',{mode:'connected',holder:null,now:NOW,allowed:[]}),false,'an empty list admits nobody');
   assert.equal(mayWrite('Claude-Code',['claude-code']),true,'names compare as the receipts spell them');
   assert.equal(mayWrite('human',[ANYONE]),true);
   assert.equal(mayWrite('human',['claude-code']),false);
 });
 
 test('no agent command can change who may edit, in any mode',()=>{
-  const states:Authority[]=[at('design'),{mode:'connected',holder:null,now:NOW,allowed:['claude-code']},{mode:'connected',holder:null,now:NOW,allowed:[ANYONE]},at('delegated')];
+  const states:Authority[]=[at('design'),{mode:'connected',holder:null,now:NOW,allowed:['claude-code']},{mode:'connected',holder:null,now:NOW,allowed:[ANYONE]}];
   for(const action of doorActions){
     assert.equal(gateFor({kind:'act',action}),DOOR_KIND,action);
-    assert.equal(gateFor({kind:'click'},action),DOOR_KIND,`a click that lands on ${action}`);
+    assert.equal(gateFor({kind:'act'},action),DOOR_KIND,`a named control that runs ${action}`);
     assert.equal(gateFor({kind:'command'},action),DOOR_KIND,`a palette entry that runs ${action}`);
     for(const a of states){
       const v=refused(gateFor({kind:'act',action}),'claude-code',a);

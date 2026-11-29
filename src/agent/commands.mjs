@@ -44,8 +44,8 @@ const NOTHING = {type: 'object', properties: {}, additionalProperties: false};
 /** What an edit that is `reason: 'required'` and `revision: 'checked'` takes besides its own input. */
 const REASON = {type: 'string', maxLength: 500, description: 'Required. One sentence for the person on why you are making this change. It is shown beside the change.'};
 const BASE_REVISION = {type: 'string', description: 'The revision you last read (aphrodite_get_changes or aphrodite_get_contract). It names this board, its design and its frames: if any has changed since, nothing is changed and the reply lists what changed. A write sent without base_revision is not checked against what changed since: read first, and send the revision you read. With it, name the page (page_id) and each component (block_id) rather than leaning on the page open or the selection.'};
-/** A screen verb's reason is optional: it is kept with the change the verb reaches, when there is one. */
-const OPTIONAL_REASON = {type: 'string', maxLength: 500, description: 'Optional. One sentence for the person on why, kept with the change this makes.'};
+const INTERFACE_REASON = {type: 'string', maxLength: 500, description: 'Required for edit actions. One sentence for the person on why.'};
+const INTERFACE_REVISION = {type: 'string', description: 'Optional for edits. A stale revision returns 409 and the changes since.'};
 const UI = {ui: true, mcp: false, loopback: false, inApp: false};
 const LOOPBACK = {ui: false, mcp: false, loopback: true, inApp: false};
 const MCP = {ui: false, mcp: true, loopback: true, inApp: false};
@@ -337,7 +337,7 @@ const commandsForScheme = scheme => [
         '',
         'Call it once, when an edit came back saying writing is off. Then tell the person in your own words what you would like to change while they decide — that is what makes them comfortable saying yes.',
         'Asking again straight away does nothing: one request stands at a time, and a decline holds for a few minutes. This is deliberate. Nothing here can open the door on its own.',
-        'You do not need it if the reply says Connected mode or Agent mode is already on.',
+        'You do not need it if the reply says Connected mode is already on.',
         '',
         'Example: {}',
       ].join('\n'),
@@ -346,30 +346,28 @@ const commandsForScheme = scheme => [
     },
   },
   {
-    /* The MCP door onto the four screen verbs below; the gate judges the verb inside it. */
+    /* The MCP door onto named actions and palette entries; the gate judges the verb inside it. */
     id: 'screen.ui',
-    label: {en: 'Drive the interface directly', ko: '인터페이스 직접 조작'},
+    label: {en: 'Run a named interface action', ko: '이름으로 인터페이스 동작 실행'},
     grade: 'edit',
     kind: 'ui',
     resolves: true,
     input: {
       type: 'object',
       properties: {
-        action: {type: 'string', enum: ['command', 'click', 'type', 'key'], description: 'command runs a palette entry by name; click/type/key drive an element directly.'},
-        query: {type: 'string', description: 'command: what you want, in words — "Export", "Add Testimonial", "Choose design system".'},
-        selector: {type: 'string', description: 'click/type: a CSS selector for the element.'},
-        text: {type: 'string', description: 'type: what to put in the field.'},
-        submit: {type: 'boolean', description: 'type: submit the form afterwards.'},
-        key: {type: 'string', description: 'key: the key to press, e.g. "Escape", "k", "1".'},
-        meta: {type: 'boolean'},
-        shift: {type: 'boolean'},
-        reason: {...OPTIONAL_REASON, description: 'command: optional. One sentence for the person on why, kept with the change the command makes.'},
+        action: {type: 'string', enum: ['command', 'act']},
+        query: {type: 'string', description: 'command: palette search text.'},
+        name: {type: 'string', description: 'act: the control name.'},
+        data: {type: 'object', additionalProperties: {type: 'string'}, description: 'act: the named control’s data.'},
+        reason: INTERFACE_REASON,
+        base_revision: INTERFACE_REVISION,
       },
       required: ['action'],
       additionalProperties: false,
     },
     ...plain,
     reason: 'optional',
+    revision: 'checked',
     surfaces: MCP,
     controls: [],
     route: {method: 'POST', path: '/agent/ui'},
@@ -377,20 +375,15 @@ const commandsForScheme = scheme => [
     mcp: {
       order: 17,
       name: 'aphrodite_use_interface',
-      title: 'Drive the interface directly',
+      title: 'Run a named interface action',
       description: [
-        'Reach the app\'s own interface when the tools above cannot express what you need — opening a dialog, running Preview or Export, changing a setting, pressing a shortcut.',
-        '',
-        'Try the other tools first. This one needs you to know the interface, and a change made through it is a normal edit the person can undo like any other.',
-        'The most useful action is `command`: it runs the best match from the app\'s own command palette, the same list a person sees with ⌘K, so you can name what you want in words instead of hunting for a selector. Reach for `click`, `type` and `key` only when no command covers it.',
-        'A `command` can carry a `reason`, one sentence for the person on why; it is kept with the change it makes.',
-        'It needs the same open door as editing, and no combination of actions here can approve a direction.',
-        'None of it needs the window in front: nothing is done with a real mouse or keyboard, so the person can be working in another app.',
-        '',
-        'Example: {"action": "command", "query": "Preview"} — or {"action": "key", "key": "1", "shift": true} to fit everything on screen.',
+        'Run a named interface action with act and name, or the best palette match with command and query.',
+        'Edits require a reason. Send the base_revision you read to refuse a stale edit. Interface navigation needs neither.',
+        'Use an open connection. The person keeps editing alongside you and approves directions themselves.',
+        'Example: {"action":"act","name":"zoom-fit"}',
       ].join('\n'),
-      annotations: {title: 'Drive the interface directly', ...WRITE},
-      body: project({action: 'action', query: 'query', selector: 'selector', text: 'text', submit: 'submit', key: 'key', meta: 'meta', shift: 'shift', reason: 'reason'}),
+      annotations: {title: 'Run a named interface action', ...WRITE},
+      body: project({action: 'action', query: 'query', name: 'name', data: 'data', reason: 'reason', base_revision: 'base_revision'}),
     },
   },
   {
@@ -494,7 +487,7 @@ const commandsForScheme = scheme => [
         'Send everything one change needs in a single call. The whole list lands as one undo step and one receipt, so the person can take back your work in one press — and if any operation is wrong, none of them are applied and the reply says which one failed.',
         'Target a component by block_id from aphrodite_get_contract, or, in a call without base_revision, by the literal "selection" for whatever the person has selected.',
         'It cannot approve a direction: that decision stays a human one and no tool here can make it.',
-        'Editing needs the person to have opened the door (Connected mode, or Agent mode). If it is closed you get a 423 and a sentence to pass on to them; do not retry in a loop.',
+        'Editing needs the person to have opened the door (Connected mode). If it is closed you get a 423 and a sentence to pass on to them; do not retry in a loop.',
         'A 423 saying Aphrodite closes or restarts means nothing was changed: try again shortly. A 403 for a file the board came without means only the person can put it on the board: ask them to.',
         '',
         'Example: {"reason": "The briefing now covers this week.", "base_revision": "r2:1830:4fa1c2:9b0e11", "ops": [{"op": "html_replace", "page_id": "abc-1", "find": "<h1>Week 46</h1>", "replace": "<h1>Week 47</h1>"}]}',
@@ -516,66 +509,19 @@ const commandsForScheme = scheme => [
       properties: {
         action: {type: 'string', description: 'A kebab-case data-action name.'},
         data: {type: 'object', description: 'The data-* values the button would carry. May not name an action.'},
-        reason: OPTIONAL_REASON,
+        reason: INTERFACE_REASON,
+        base_revision: INTERFACE_REVISION,
       },
       required: ['action'],
       additionalProperties: false,
     },
     ...plain,
     reason: 'optional',
+    revision: 'checked',
     surfaces: LOOPBACK,
     controls: [],
     route: {method: 'POST', path: '/agent/act'},
-    example: {action: 'add', data: {kind: 'cta'}},
-  },
-  {
-    id: 'screen.click',
-    label: {en: 'Click an element', ko: '요소 누르기'},
-    grade: 'edit',
-    kind: 'click',
-    resolves: true,
-    input: {type: 'object', properties: {selector: {type: 'string', description: 'A CSS selector.'}}, required: ['selector'], additionalProperties: false},
-    ...plain,
-    surfaces: LOOPBACK,
-    controls: [],
-    route: {method: 'POST', path: '/agent/click'},
-    example: {selector: '[data-action="preview"]'},
-  },
-  {
-    id: 'screen.type',
-    label: {en: 'Type into a field', ko: '입력란에 쓰기'},
-    grade: 'edit',
-    kind: 'type',
-    resolves: true,
-    input: {
-      type: 'object',
-      properties: {selector: {type: 'string'}, text: {type: 'string'}, submit: {type: 'boolean'}},
-      required: ['selector', 'text'],
-      additionalProperties: false,
-    },
-    ...plain,
-    surfaces: LOOPBACK,
-    controls: [],
-    route: {method: 'POST', path: '/agent/type'},
-    example: {selector: '#command-search', text: 'Preview'},
-  },
-  {
-    id: 'screen.key',
-    label: {en: 'Press a key', ko: '키 누르기'},
-    grade: 'edit',
-    kind: 'key',
-    resolves: true,
-    input: {
-      type: 'object',
-      properties: {key: {type: 'string'}, code: {type: 'string'}, meta: {type: 'boolean'}, shift: {type: 'boolean'}, ctrl: {type: 'boolean'}, alt: {type: 'boolean'}},
-      required: ['key'],
-      additionalProperties: false,
-    },
-    ...plain,
-    surfaces: LOOPBACK,
-    controls: [],
-    route: {method: 'POST', path: '/agent/key'},
-    example: {key: '1', shift: true},
+    example: {action: 'add', data: {kind: 'cta'}, reason: 'Give the page a next step.'},
   },
   {
     id: 'screen.command',
@@ -583,9 +529,10 @@ const commandsForScheme = scheme => [
     grade: 'edit',
     kind: 'command',
     resolves: true,
-    input: {type: 'object', properties: {query: {type: 'string', description: 'Palette search text, in English or Korean.'}, reason: OPTIONAL_REASON}, required: ['query'], additionalProperties: false},
+    input: {type: 'object', properties: {query: {type: 'string', description: 'Palette search text, in English or Korean.'}, reason: INTERFACE_REASON, base_revision: INTERFACE_REVISION}, required: ['query'], additionalProperties: false},
     ...plain,
     reason: 'optional',
+    revision: 'checked',
     surfaces: LOOPBACK,
     controls: [],
     route: {method: 'POST', path: '/agent/command'},
@@ -803,7 +750,7 @@ const commandsForScheme = scheme => [
         '',
         'Use it when you find something worth coming back to. It does not change the design — it records what informed it, so the reasoning survives the session.',
         'Nothing is fetched: this saves what you pass. The person presses Look it up if they want the page read.',
-        'Keeping is a change to the person\'s archive, so it needs the door open — Connected mode or Agent mode.',
+        'Keeping is a change to the person\'s archive, so it needs the door open — Connected mode.',
         '',
         'Example: {"url": "https://example.com/lighting", "note": "the grid breathes; photos run to the edge", "tags": ["editorial", "lighting"]}',
       ].join('\n'),
@@ -920,21 +867,6 @@ const commandsForScheme = scheme => [
       body: project({format: {arg: 'format', fallback: 'contract'}}),
     },
   },
-  {
-    /* Hands the screen back. It changes neither the design nor anything outside it, and is judged on
-       its own (409 when Agent mode is not running) before any grade is looked at. */
-    id: 'read.end',
-    label: {en: 'End Agent mode', ko: '에이전트 모드 끝내기'},
-    grade: 'read',
-    kind: 'end',
-    input: NOTHING,
-    ...plain,
-    surfaces: LOOPBACK,
-    controls: [],
-    route: {method: 'POST', path: '/agent/end'},
-    example: {},
-  },
-
   /* ---- Only the person. The gate's two refusals are these rows' kinds; no surface but the screen has them. ---- */
   {
     /* Approving writes the approval into the project, so it is a change in the ledger like an edit —
@@ -962,14 +894,14 @@ const commandsForScheme = scheme => [
     controls: [action('ask-allow'), action('ask-decline'), action('agent-connect-toggle'), action('agent-disconnect'), action('agent-forget')],
   },
   {
-    id: 'human.agent-mode',
-    label: {en: 'Hand the screen to an agent, or take it back', ko: '에이전트에게 화면 맡기기와 돌려받기'},
+    id: 'human.assembly-end',
+    label: {en: 'End an assembly run', ko: '조립 실행 종료'},
     grade: 'human',
     input: NOTHING,
     ...plain,
     author: 'person-only',
     surfaces: UI,
-    controls: [action('editor-mode', {mode: 'agent'}), form('agent-mode-form'), action('delegation-return'), action('assembly-end')],
+    controls: [action('assembly-end')],
   },
   {
     /* The sheet over a screen that could not be drawn stays until the person has read it: only they draw again or put it away. */
@@ -1592,11 +1524,13 @@ export const commands = commandsForScheme(boardScheme);
 
 /** Rows by id. */
 export const commandById = Object.fromEntries(commands.map(row => [row.id, row]));
-/**
- * The row only the person may do that a screen action belongs to, outside the interface around the design
- * (chrome rows are the person's too, and an agent may still act them): an agent's act, click or palette
- * command that would reach one is refused before it runs (0.3-P3-fix1).
- */
+/** The row reached by a named action and its data. */
+export function actionRow(name, data = {}) {
+  return commands.find(row => row.controls.some(c => c.kind === 'action' && c.name === name &&
+    Object.entries(c.data ?? {}).every(([key, value]) => data[key] === value)));
+}
+
+/** A named action belonging exclusively to the person. */
 export function personOnlyRow(actionName) {
   if (typeof actionName !== 'string') return undefined;
   const name = actionName.trim().toLowerCase();

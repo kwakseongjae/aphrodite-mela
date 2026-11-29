@@ -6,6 +6,6 @@ export function rerenderPreservingScroll(root:Pick<ParentNode,'querySelector'>,r
  });
  render();
  for(const position of positions){const el=root.querySelector<HTMLElement>(position.selector);if(!el)continue;
-  el.scrollLeft=position.left;el.scrollTop=position.top;el.dispatchEvent(new Event('scroll'));
+  el.scrollLeft=position.left;el.scrollTop=position.top;
  }
 }

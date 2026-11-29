@@ -45,7 +45,6 @@ export function commandTable(ctx:PaletteContext):Command[]{
     {id:'pointer-lab',action:'pointer-lab',en:'Add a Pointer lab page (free-position sample)',ko:'포인터 랩 페이지 추가 (자유 배치 샘플)',group:'design'},
     {id:'mode-design',action:'editor-mode',data:{mode:'design'},en:'Design mode',ko:'디자인 모드',group:'review',keys:'1'},
     {id:'mode-dev',action:'editor-mode',data:{mode:'dev'},en:'Dev mode · read-only handoff view',ko:'개발 모드 · 읽기 전용 핸드오프 보기',group:'review',keys:'2',keywords:['핸드오프','개발','dev','코드']},
-    {id:'mode-agent',action:'editor-mode',data:{mode:'agent'},en:'Agent mode · hand the screen to a computer-use agent',ko:'에이전트 모드 · 컴퓨터 유즈 에이전트에게 화면 맡기기',group:'review',keys:'3',keywords:['에이전트','위임','computer use']},
     {id:'zoom-fit',action:'zoom-fit',en:'Zoom to fit all frames',ko:'모든 프레임 보기',group:'navigate',keys:'⇧1',keywords:['줌','확대','축소','fit','맞춤']},
     {id:'zoom-frame',action:'zoom-frame',en:'Zoom to the current frame',ko:'현재 프레임 맞춤',group:'navigate',keys:'⇧2',keywords:['줌','확대','축소','fit','맞춤']},
     {id:'zoom-100',action:'zoom-100',en:'Zoom to 100%',ko:'100%로 보기',group:'navigate',keys:'⌘0',keywords:['줌','확대','축소','fit','맞춤']},

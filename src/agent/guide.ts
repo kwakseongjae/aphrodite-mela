@@ -6,7 +6,7 @@
  * agent that starts here should not have to guess at any of the rest.
  */
 export type GuideStatus = {
-  mode: 'design' | 'connected' | 'delegated';
+  mode: 'design' | 'connected';
   holder: string | null;
   projectName: string;
   pageCount: number;
@@ -61,9 +61,7 @@ export type AskOutcome =
  */
 export function considerAsk(caller: string, mode: GuideStatus['mode'], state: AskState, now: number): AskOutcome {
   if (mode !== 'design') {
-    return {status: 'already-open', message: mode === 'delegated'
-      ? 'Agent mode is on: you already have the screen. Go ahead, and end it with the end command when you are done.'
-      : 'Connected mode is already on. You may change the design.'};
+    return {status: 'already-open', message: 'Connected mode is already on. You may change the design.'};
   }
   // An answered "yes" is spent: if the person later closed the door, asking again is fair. Only a
   // request still waiting, or one just refused, holds an agent back. A waiting one holds until the

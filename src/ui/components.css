@@ -414,14 +414,13 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-menu-item.is-danger:hover:where(:not(:disabled):not(.is-disabled)) > .ui-menu-key, .ui-menu-item.is-danger.is-hover > .ui-menu-key { color: var(--ui-text-2); }
 .ui-menu-sep { height: var(--ui-hairline); margin: var(--ui-space-1) calc(var(--ui-space-1) * -1); background: var(--ui-line); }
 
-/* The line at the top of the window: connected, agent mode, a warning, a folder that is gone. */
+/* The line at the top of the window: connected, a warning, a folder that is gone. */
 .ui-strip { display: flex; align-items: center; gap: var(--ui-space-2); min-height: var(--ui-strip-h); padding: 0 var(--ui-space-2) 0 var(--ui-space-3); background: var(--ui-bg-app); color: var(--ui-text-2); border-bottom: var(--ui-hairline) solid var(--ui-line); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); white-space: nowrap; }
 .ui-strip > .ui-dot { width: var(--ui-dot-sm); height: var(--ui-dot-sm); }
 .ui-strip-strong { color: var(--ui-text-1); font-weight: var(--ui-w-semibold); }
 .ui-strip-changes { color: var(--ui-agent-text); font-weight: var(--ui-w-medium); }
 .ui-strip-push { margin-left: auto; }
 .ui-strip > .ui-btn { height: calc(var(--ui-control-sm) - var(--ui-space-1)); padding: 0 var(--ui-space-2); font-size: var(--ui-text-12); }
-.ui-strip.ui-strip-agent { background: var(--ui-agent-soft); border-color: transparent; }
 .ui-strip.ui-strip-warn { background: var(--ui-warn-soft); border-color: transparent; }
 .ui-strip.ui-strip-danger { background: var(--ui-danger-soft); border-color: transparent; }
 .ui-strip.ui-strip-warn > .ui-icon { color: var(--ui-warn-text); }

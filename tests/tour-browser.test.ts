@@ -59,7 +59,7 @@ test('a connected agent pressing Escape during the delay still lets the first to
   // Dispatch while paused, then run both the agent reply timer and the tour timer.
   const reply=await page.evaluateHandle<{result:Promise<{error?:string}>}>("({result: window.aphroditeAgent.run('key',{key:'Escape'})})");
   await page.clock.runFor(400);
-  assert.equal((await reply.evaluate(r=>r.result)).error,undefined);
+  assert.match((await reply.evaluate(r=>r.result)).error??'',/no longer exists/);
   await assertFirstTourVisible();
 });
 
@@ -121,7 +121,7 @@ for(const focus of ['component search','tour Skip']){
     await control.focus();
     assert.ok(await control.evaluate(el=>el===document.activeElement));
     const reply=await page.evaluate<{error?:string}>("window.aphroditeAgent.run('key',{key:'Escape'})");
-    assert.equal(reply.error,undefined);
+    assert.match(reply.error??'',/no longer exists/);
     await assertFirstTourVisible();
     await page.keyboard.press('Escape');
     assert.equal(await card.count(),0);

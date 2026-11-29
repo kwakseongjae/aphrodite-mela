@@ -67,14 +67,6 @@
 .ui-side.library .library-bottom > .ui-icon { flex-shrink: 0; color: var(--ui-text-2); }
 .ui-side.library .library-drop { flex: 1 1 auto; min-width: 0; }
 
-/* The one strip over the board: agent mode, until it goes with agent mode (src/ui/notices.ts). */
-.ui-strip.agent-banner { position: relative; z-index: 70; flex-shrink: 0; }
-.ui-strip code { font-family: var(--ui-font-mono); font-size: var(--ui-text-11); color: var(--ui-text-2); }
-.ui-strip b { font-weight: var(--ui-w-semibold); color: var(--ui-text-1); }
-.ui-strip .ui-strip-changes b { color: inherit; }
-.ui-strip .agent-banner-sep { color: var(--ui-text-2); }
-.ui-strip .agent-banner-note { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-
 /* Marks (src/ui/notices.ts): how things stand now, beside Preview and Export, and in home's side list. */
 .ui-notice-marks { display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; margin-right: auto; }
 .ui-notice-marks:empty, .ui-home-marks:empty { display: none; }

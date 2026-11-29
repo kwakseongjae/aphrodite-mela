@@ -47,7 +47,7 @@ export type Row = {
   /** A payload the route's parser accepts, for the tests. */
   example?: Record<string, unknown>;
   mcp?: McpBlock;
-  /** act, click, type, key, command, ui: the payload names another control, and that is what runs. */
+  /** act, command, ui: the payload names another control, and that is what runs. */
   resolves?: true;
   /**
    * A file outside the app's own folders that the row reads, at a path the caller names, and the agent
@@ -65,4 +65,5 @@ export declare function kindsOfGrade(...grades: Grade[]): string[];
 export declare function loopbackRoutes(): string[];
 export declare function toTool(row: Row): Tool;
 export declare function mcpTools(scheme?: string): Tool[];
+export function actionRow(name: string, data?: Record<string,string>): Row | undefined;
 export function personOnlyRow(actionName: unknown): string | undefined;

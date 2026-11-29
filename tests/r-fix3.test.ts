@@ -120,7 +120,7 @@ test('an agent write during the last save of a close or a restart is turned away
   const updates = readFileSync(new URL('../src/editor/updates.ts', import.meta.url), 'utf8');
   assert.match(updates, /case 'update-relaunch': \{\n(?:\s*\/\/.*\n)*\s*try\{const \{relaunch\}=await import\('@tauri-apps\/plugin-process'\);await host\.leaving\(async\(\)=>\{(?:try\{)?await relaunch\(\);/, 'the restart is loaded before the save');
   // Under way by the closer's own word, from the request until it is over or answered (0.3-R fix 4 #2).
-  assert.match(main, /if\(closer\.busy\(\)&&isWrite\(gateFor\(c,reachedAction\(c,agentLook\)\)\)\)return \{error:'Aphrodite is saving to close or restart[^']*',status:423\};/);
+  assert.match(main, /if\(closer\.busy\(\)&&isWrite\(gate\)\)return \{error:'Aphrodite is saving to close or restart[^']*',status:423\};/);
   assert.match(main, /\(\)=>\{if\(closer\.busy\(\)\)return \{error:'Aphrodite is saving to close or restart/, 'and a batch copying files asks again');
 });
 
@@ -198,7 +198,7 @@ test('a clearing with no room in the history is kept in the library\'s entry, an
 test('an open overtaken by another answers the agent with a 409 and the board that is open', () => {
   const open = main.slice(main.indexOf("case 'hub-open':"), main.indexOf("case 'hub-open':") + 700);
   assert.match(open, /if\(screen!=='home'\)\{d\.outcome=\{error:[^}]*status:409,open:\{project_id:project\.id,name:project\.name\}\};return;\}/);
-  assert.match(main, /case 'act':await actViaButton\(c\.action,c\.data,d\);if\(d\.outcome\)return d\.outcome;/);
+  assert.match(main, /await actViaButton\(control\.action,control\.data\?\?\{\},d\);\s*if\(d\.outcome\)return d\.outcome;/);
 });
 
 /* 15 (in one process): a batch whose placing throws still lets go of the files it staged. */
