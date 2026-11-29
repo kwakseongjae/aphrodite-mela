@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
+import {fileURLToPath} from 'node:url';
 import ts from 'typescript';
 import {keyboardBrowser} from './support/keyboard-browser';
 import {actionScreen} from '../src/editor/screens';
@@ -147,6 +148,11 @@ test('all app DOM event senders have an identified UI origin or a detached downl
   // listener and creates no Dispatch, including when a named action starts the save.
   const allowed=[
     'agent/dispatch.ts send target.dispatchEvent',
+    'agent/dispatch.ts send sendAs',
+    'ui/press.ts route send click',
+    'design/menu-select.ts enhanceSelect send input',
+    'design/menu-select.ts enhanceSelect send change',
+    'main.ts action vibe-retry-replace send submit',
     'editor/pointer-editor.ts commitKeepingViewport replacement.dispatchEvent',
     'editor/scroll-continuity.ts rerenderPreservingScroll el.dispatchEvent',
     'export.ts saveFile link.click',
@@ -156,21 +162,38 @@ test('all app DOM event senders have an identified UI origin or a detached downl
   ];
   const root=new URL('../src/',import.meta.url);
   const found:string[]=[];
-  for(const file of readdirSync(root,{recursive:true,encoding:'utf8'})){
-    if(!/\.[cm]?[jt]sx?$/.test(file)||file.startsWith('generated/'))continue;
-    const source=ts.createSourceFile(file,readFileSync(new URL(file,root),'utf8'),ts.ScriptTarget.Latest,true);
-    function visit(node:ts.Node,owner:string){
+  const files=readdirSync(root,{recursive:true,encoding:'utf8'}).filter(file=>/\.[cm]?[jt]sx?$/.test(file)&&!file.startsWith('generated/'));
+  const path=(file:string)=>fileURLToPath(new URL(file,root));
+  const program=ts.createProgram(files.map(path),{allowJs:true,target:ts.ScriptTarget.Latest,module:ts.ModuleKind.ESNext,moduleResolution:ts.ModuleResolutionKind.Bundler,types:[]});
+  const checker=program.getTypeChecker();
+  const dispatchModule=program.getSourceFile(path('agent/dispatch.ts'))!;
+  for(const file of files){
+    const source=program.getSourceFile(path(file))!;
+    function visit(node:ts.Node,owner:string,branch:string){
       if(ts.isFunctionDeclaration(node)&&node.name)owner=node.name.text;
+      if(ts.isCaseClause(node)&&ts.isStringLiteral(node.expression))branch=node.expression.text+' ';
       if(ts.isCallExpression(node)){
         const callee=node.expression;
         const method=ts.isPropertyAccessExpression(callee)?callee.name.text:
           ts.isElementAccessExpression(callee)&&ts.isStringLiteral(callee.argumentExpression)?callee.argumentExpression.text:undefined;
         if(method&&['click','dispatchEvent','requestSubmit'].includes(method))
           found.push(file+' '+owner+' '+callee.getText(source));
+        // Resolve the called function so an import alias or namespace still counts.
+        const fn=checker.getResolvedSignature(node)?.declaration;
+        if(fn?.getSourceFile()===dispatchModule&&ts.isFunctionDeclaration(fn)){
+          const name=fn.name?.text;
+          if(name==='sendAs')found.push(file+' '+owner+' '+branch+name);
+          if(name==='send'){
+            const event=node.arguments[1];
+            const type=event&&ts.isNewExpression(event)?event.arguments?.[0]:event;
+            const label=type&&ts.isStringLiteral(type)?type.text:type?.getText(source);
+            found.push(file+' '+owner+' '+branch+name+' '+label);
+          }
+        }
       }
-      ts.forEachChild(node,child=>visit(child,owner));
+      ts.forEachChild(node,child=>visit(child,owner,branch));
     }
-    visit(source,'');
+    visit(source,'','');
   }
   assert.deepEqual(found.sort(),allowed.sort());
 });
