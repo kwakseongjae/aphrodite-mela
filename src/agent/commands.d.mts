@@ -7,7 +7,7 @@ export type Surface = 'ui' | 'mcp' | 'loopback' | 'inApp';
 
 /** Every UI handle that runs a row: a data-action (with the data that tells two rows apart), an inspector field, a form, a gesture, a listener. */
 export type Control =
-  | {kind: 'action'; name: string; data?: Record<string, string>}
+  | {kind: 'action'; name: string; author?: 'person-only'; data?: Record<string, string>}
   | {kind: 'field'; name: string; data?: Record<string, string>}
   | {kind: 'form'; id: string}
   | {kind: 'gesture'; name: 'catalog-drop' | 'block-move-drop' | 'layer-reorder' | 'pointer' | 'frame-move' | 'media-drop' | 'media-paste' | 'undo-key' | 'redo-key'}
@@ -56,6 +56,7 @@ export type Row = {
   reads?: {what: string; field: string; surfaces: Surface[]};
 };
 
+export declare const filePickerNotice: string;
 export declare const grades: readonly Grade[];
 export declare const surfaceNames: readonly Surface[];
 export declare const commands: readonly Row[];

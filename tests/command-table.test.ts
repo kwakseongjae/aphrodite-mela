@@ -121,6 +121,18 @@ test('a screen action only the person does is found by its name, and the chrome 
   for(const row of ['edit.import-html','edit.page-view-edit','outside.export-page','outside.import'])assert.deepEqual(commandById[row].surfaces,{ui:true,mcp:false,loopback:false,inApp:false},row);
 });
 
+test('choosing a file is personal even on a row with agent commands',()=>{
+  const pickers={
+    'block-image':'edit.image','collection-image':'edit.image','upload-reference':'edit.reference',
+    'vibe-image':'edit.vibe','import-md':'edit.system','local-import':'outside.image-import',
+    'vault-import':'outside.vault','ws-pick-image':'outside.workspace','reference-add-image':'outside.keep',
+  };
+  for(const [name,row] of Object.entries(pickers))assert.equal(personOnlyRow(name),row,name);
+  for(const name of ['collection-image-demo','demo-reference','vibe-back','choose-system','vault-note','ws-clear-image','reference-add-link'])
+    assert.equal(personOnlyRow(name),undefined,name);
+  for(const tool of ['aphrodite_add_image','aphrodite_set_design_system','aphrodite_keep_reference'])assert.ok(toolByName[tool],tool);
+});
+
 test('a route, a tool and a surface flag say the same thing',()=>{
   for(const row of commands){
     assert.equal(!!row.route,row.surfaces.loopback,`${row.id}: a loopback row has a route and only it does`);

@@ -2,6 +2,7 @@ import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {Dialog} from 'playwright-core';
 import {keyboardBrowser} from './support/keyboard-browser';
+import {commands} from '../src/agent/commands.mjs';
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
@@ -634,6 +635,18 @@ test('panning the board closes the open inspector list',async()=>{
   await page.mouse.wheel(0,80);
   await page.waitForFunction(was=>document.querySelector<HTMLElement>('#app')!.dataset.camera!==was,camera);
   assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),false);
+});
+
+test('an agent reaching a file picker gets 403 naming its command row',async()=>{
+  await scene('mark');
+  for(const row of commands)for(const control of row.controls){
+    if(control.kind!=='action'||control.author!=='person-only')continue;
+    const name=control.name;
+    const result=await agentCall('ui',{action:'act',name,reason:'Choose a file'},'mcp');
+    assert.equal(result.status,403,name);
+    assert.ok(result.error?.includes(row.id)&&result.error.includes(name),name+' · '+result.error);
+  }
+  assert.equal(await rig.page.locator('input[data-upload]').count(),0);
 });
 
 test('a personal file import clicks its file input',async()=>{

@@ -1,4 +1,4 @@
-import {mcpTools} from './commands.mjs';
+import {filePickerNotice, mcpTools} from './commands.mjs';
 
 /** The unchanging part: what this is and how to work with it. */
 export const playbook = [
@@ -26,6 +26,8 @@ export const playbook = [
   'Give every call a `reason`: one sentence, for the person, on why. It is shown beside the change. Send the `revision` you last read as `base_revision` (without it nothing is checked); if the person has changed the project since, nothing is applied and the reply lists what changed.',
   '',
   '`aphrodite_set_design_system` takes the same `reason` and optional `base_revision` as edits made through `aphrodite_use_interface` with `command` or `act`. Whatever you change is recorded under your name, never as the person\'s.',
+  '',
+  filePickerNotice,
   '',
   'On a section page, target a component by its `block_id`; `"selection"` (what the person selected) only without `base_revision`.',
   '',

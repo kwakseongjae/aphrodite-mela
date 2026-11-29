@@ -59,7 +59,7 @@ import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
 import {isWrite,judge,gateFor,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue} from './agent/errors';
-import {actionRow,personOnlyRow} from './agent/commands.mjs';
+import {actionRow,commandById,filePickerNotice,personOnlyRow} from './agent/commands.mjs';
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
 import {localLookups} from './local-lookups';
@@ -1508,7 +1508,8 @@ function bindDragAndDrop() {
   canvas.addEventListener('drop', e => { e.preventDefault(); const kind = e.dataTransfer?.getData('application/aphrodite-component') as BlockKind; const before = (e.target as HTMLElement).closest<HTMLElement>('[data-block-id]')?.dataset.blockId; const d = who(e); if (catalog.some(c => c.kind === kind)) { if (d) addBlock(kind, d, before); } else { canvas.classList.remove('drop-active'); canvas.querySelectorAll('.drop-before').forEach(el => el.classList.remove('drop-before')); } });
 }
 function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<void>) {
-  if(d.surface!=='ui'){d.outcome={status:403,error:refusal(d,'outside.import')};return;}
+  if(d.surface!=='ui'){d.outcome={status:403,error:filePickerNotice};return;}
+  if(refusal(d))return;
   const input = document.createElement('input'); input.type = 'file'; input.accept = accept; input.hidden = true; input.dataset.upload = accept;
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
   input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
@@ -2318,7 +2319,10 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   if(closer.busy()&&isWrite(gate))return {error:'Aphrodite is saving to close or restart, so nothing was changed. Try again once it is open.',status:423};
   // A screen action only the person does (src/agent/commands.mjs personOnlyRow): files out and in, links, and Edit in the app.
   const theirs=personOnlyRow(control?.action);
-  if(theirs)return {error:`${theirs} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,status:403};
+  if(theirs){
+    const name=commandById[theirs].author==='person-only'?theirs:`${control!.action} on ${theirs}`;
+    return {error:`${name} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,status:403};
+  }
   // Keep the person's pending request open while allowing independent board edits.
   if(askShown()&&(c.kind==='act'||c.kind==='command'))return {error:'a request to edit is waiting for the person\'s answer. Wait for them; edits through apply still work.',status:409};
   lease=verdict.hold;

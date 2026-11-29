@@ -56,6 +56,8 @@ const MCP_PANEL = {...MCP, inApp: true};
 const BOTH_PANEL = {...BOTH, inApp: true};
 const UI_LOOPBACK = {ui: true, mcp: false, loopback: true, inApp: false};
 
+export const filePickerNotice = 'Only the person at the screen can choose a file.';
+const filePicker = name => ({kind: 'action', name, author: 'person-only'});
 const action = (name, data) => (data ? {kind: 'action', name, data} : {kind: 'action', name});
 const field = (name, data) => (data ? {kind: 'field', name, data} : {kind: 'field', name});
 const form = id => ({kind: 'form', id});
@@ -380,6 +382,7 @@ const commandsForScheme = scheme => [
         'Run a named interface action with act and name, or the best palette match with command and query.',
         'Edits require a reason. Send the base_revision you read to refuse a stale edit. Interface navigation needs neither.',
         'Use an open connection. The person keeps editing alongside you and approves directions themselves.',
+        filePickerNotice,
         'Example: {"action":"act","name":"zoom-fit"}',
       ].join('\n'),
       annotations: {title: 'Run a named interface action', ...WRITE},
@@ -613,7 +616,7 @@ const commandsForScheme = scheme => [
     },
     ...plain,
     surfaces: BOTH_PANEL,
-    controls: [action('local-import')],
+    controls: [filePicker('local-import')],
     route: {method: 'POST', path: '/agent/library'},
     example: {action: 'import', name: 'hero', base64: 'iVBORw0KGgo='},
     mcp: {
@@ -738,7 +741,7 @@ const commandsForScheme = scheme => [
     },
     ...plain,
     surfaces: BOTH,
-    controls: [action('reference-add-link'), form('reference-form'), action('reference-add-image'), action('reference-lookup')],
+    controls: [action('reference-add-link'), form('reference-form'), filePicker('reference-add-image'), action('reference-lookup')],
     route: {method: 'POST', path: '/agent/keep'},
     example: {url: 'https://example.com/lighting', note: 'the grid breathes'},
     mcp: {
@@ -814,7 +817,7 @@ const commandsForScheme = scheme => [
     ledger: sources('agent:system', 'editor:change', 'design:apply-source', 'theme:draft-applied'),
     author: 'transport',
     surfaces: BOTH_PANEL,
-    controls: [action('systems'), action('choose-system'), action('import-md'), action('apply-omd'), action('proposal-apply')],
+    controls: [action('systems'), action('choose-system'), filePicker('import-md'), action('apply-omd'), action('proposal-apply')],
     route: {method: 'POST', path: '/agent/system'},
     example: {id: 'toss', reason: 'The person asked for the Toss look.'},
     mcp: {
@@ -1034,7 +1037,7 @@ const commandsForScheme = scheme => [
     ledger: sources('editor:change', 'collection:image'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('apply-sample'), action('apply-local'), action('block-image'), action('collection-image'), action('collection-image-clear'), action('collection-image-demo')],
+    controls: [action('apply-sample'), action('apply-local'), filePicker('block-image'), filePicker('collection-image'), action('collection-image-clear'), action('collection-image-demo')],
   },
   {
     id: 'edit.reference',
@@ -1046,7 +1049,7 @@ const commandsForScheme = scheme => [
     ledger: sources('editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('reference'), action('upload-reference'), action('demo-reference'), action('remove-reference'), action('reference-promote'), action('apply-sample'), action('apply-local')],
+    controls: [action('reference'), filePicker('upload-reference'), action('demo-reference'), action('remove-reference'), action('reference-promote'), action('apply-sample'), action('apply-local')],
   },
   {
     id: 'edit.tokens',
@@ -1231,7 +1234,7 @@ const commandsForScheme = scheme => [
     ledger: sources('vibe:apply', 'editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('autofill'), action('vibe-image'), action('vibe-back'), action('vibe-retry-replace'), form('vibe-form'), action('apply-vibe')],
+    controls: [action('autofill'), filePicker('vibe-image'), action('vibe-back'), action('vibe-retry-replace'), form('vibe-form'), action('apply-vibe')],
   },
   {
     id: 'edit.direction',
@@ -1379,7 +1382,7 @@ const commandsForScheme = scheme => [
     ...plain,
     surfaces: UI,
     controls: [
-      action('ws-new'), action('ws-settings'), action('ws-pick-color'), action('ws-pick-emoji'), action('ws-pick-image'), action('ws-clear-image'),
+      action('ws-new'), action('ws-settings'), action('ws-pick-color'), action('ws-pick-emoji'), filePicker('ws-pick-image'), action('ws-clear-image'),
       form('workspace-form'), action('ws-delete'), action('ws-delete-confirm'),
     ],
   },
@@ -1400,7 +1403,7 @@ const commandsForScheme = scheme => [
     input: {type: 'object', properties: {name: {type: 'string'}, text: {type: 'string'}}, additionalProperties: false},
     ...plain,
     surfaces: UI,
-    controls: [action('vault-open'), action('vault-refresh'), action('vault-back'), action('vault-note'), form('vault-note-form'), action('vault-import')],
+    controls: [action('vault-open'), action('vault-refresh'), action('vault-back'), action('vault-note'), form('vault-note-form'), filePicker('vault-import')],
   },
   {
     id: 'outside.open-elsewhere',
@@ -1534,7 +1537,8 @@ export function actionRow(name, data = {}) {
 export function personOnlyRow(actionName) {
   if (typeof actionName !== 'string') return undefined;
   const name = actionName.trim().toLowerCase();
-  return commands.find(row => row.author === 'person-only' && row.grade !== 'chrome' && row.controls.some(c => c.kind === 'action' && c.name === name))?.id;
+  return commands.find(row => row.controls.some(c => c.kind === 'action' && c.name === name &&
+    (c.author === 'person-only' || (row.author === 'person-only' && row.grade !== 'chrome'))))?.id;
 }
 
 /** The grade the permission rule judges a gate kind by, or undefined for a kind no row has. */
