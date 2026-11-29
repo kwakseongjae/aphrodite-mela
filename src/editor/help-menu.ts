@@ -8,7 +8,7 @@ export type HelpItem={id:string;action?:string;href?:string;en:string;ko:string;
 export const helpItems:readonly (HelpItem|'separator')[]=[
   {id:'commands',action:'commands',en:'Keyboard shortcuts & commands',ko:'키보드 단축키와 명령',keys:'⌘K'},
   {id:'tour-start',action:'tour-start',en:'Editor tour',ko:'에디터 둘러보기'},
-  {id:'agent',action:'agent',en:'Computer-use guide',ko:'에이전트 사용 안내'},
+  {id:'agent',action:'agent',en:'Assembly console',ko:'조립 콘솔'},
   {id:'agent-connect',action:'agent-connect',en:'Agent connection',ko:'에이전트 연결'},
   {id:'taste',action:'taste',en:'What Aphrodite remembers about your taste',ko:'취향에 대해 기억하는 것'},
   'separator',
