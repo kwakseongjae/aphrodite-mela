@@ -570,6 +570,25 @@ test('named edits require reasons, check revisions and leave chrome free of edit
   }
 });
 
+test('the demo performs its five documented actions and records its three edits',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const demo=readFileSync(new URL('../docs/DEMO-ASTRA-5MIN.md',import.meta.url),'utf8');
+  await scene('mark');
+  const before=await agentCall('contract');
+  const hero=before.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
+  const lines=[...demo.matchAll(/^curl -s -X POST "\$BASE\/agent\/(\w+)".* -d '(.*)'$/gm)];
+  assert.equal(lines.length,5);
+  for(const [,kind,raw] of lines){
+    const payload=JSON.parse(raw.replace(`'"$HERO"'`,hero));
+    const reply=await agentCall(kind,payload);
+    assert.equal(reply.ok,true,reply.error);
+    if(payload.action==='select')assert.equal((await agentCall('contract')).selection.block_id,hero);
+  }
+  const edits=(await agentCall('changes',{since:before.seq})).changes;
+  assert.deepEqual(edits.map(c=>c.source),['catalog:add','catalog:add','agent:apply']);
+  for(const edit of edits){assert.equal(edit.author.name,'claude-code');assert.ok(edit.reason);}
+});
+
 test('a named edit preserves the person’s pending words and refuses the resulting stale revision',async()=>{
   await scene('mark');
   const contract=await agentCall('contract');
@@ -585,6 +604,23 @@ test('a named edit preserves the person’s pending words and refuses the result
   assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['person','editor:change']]);
   assert.match(JSON.stringify(changes[0].ops),/Still writing this/);
   assert.equal((await agentCall('act',{...add,base_revision:stale.revision})).ok,true);
+});
+
+test('named project patches leave open forms untouched and record a single agent edit',async()=>{
+  await scene('mark');
+  for(const [action,field] of [['project','name'],['language-settings','contentLanguage']]){
+    assert.equal((await agentCall('act',{action})).ok,true);
+    const input=rig.page.locator('#modal-root [name="'+field+'"]');
+    const old=await input.inputValue(), next=field==='name'?'A renamed board':old==='en'?'ko':'en';
+    const before=await agentCall('state');
+    const reason='Use the agreed '+field;
+    const reply=await agentCall('apply',{reason,patch:[{op:'set',on:'project',field,value:next}]});
+    assert.equal(reply.ok,true,reply.error);
+    assert.equal(await input.inputValue(),old);
+    const changes=(await agentCall('changes',{since:before.seq})).changes;
+    assert.deepEqual(changes.map(c=>[c.author.name,c.source,c.reason]),[['claude-code','agent:apply',reason]]);
+    await agentCall('act',{action:'close-modal'});
+  }
 });
 
 test('a browser file saved by a named action downloads with its name and bytes, without clicking',async()=>{

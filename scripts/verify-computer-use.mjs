@@ -1,17 +1,4 @@
-/**
- * T6 gate: the five-minute demo still runs.
- *
- * `docs/DEMO-ASTRA-5MIN.md` is the script we show people. It names four channel routes and the exact
- * payloads to send, and nobody has checked since that the header, the dock and the selectors it
- * relies on are still there. A demo that dies on stage is worse than no demo.
- *
- * The routes are read *out of the document*, not copied here, so editing the script without
- * re-checking it fails this gate. They are replayed through `window.aphroditeAgent.run`, which is
- * the same executor the HTTP channel dispatches to — `tests/agent-transport-parity.test.ts` holds
- * those two together, so covering one covers the pair.
- *
- *   node scripts/verify-computer-use.mjs
- */
+// Replay the five named calls from the presenter’s script, with its live hero ID.
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {openApp, runChecks, sleep} from './lib/headless.mjs';
@@ -25,69 +12,71 @@ function demoCalls(markdown) {
     const route = line.match(/\$BASE\/agent\/([a-z]+)"/);
     const body = line.match(/-d '(\{.*\})'\s*$/);
     if (!route || !body) continue;
-    calls.push({route: route[1], payload: JSON.parse(body[1]), line: line.trim()});
+    calls.push({route: route[1], payload: JSON.parse(body[1].replace(`'"$HERO"'`, 'HERO_ID')), line: line.trim()});
   }
   return calls;
 }
 
 const calls = demoCalls(readFileSync(DEMO, 'utf8'));
-assert.ok(calls.length >= 4, `the demo should still show channel calls, found ${calls.length}`);
+assert.ok(calls.length >= 5, `the demo should still show channel calls, found ${calls.length}`);
 
-const {agent, evaluate, personClicks, personSubmits, presses, close} =
+const {agent, evaluate, personClicks, personPresses, send, close} =
   await openApp({port: 4186, cdp: 9337, profile: '/tmp/aphrodite-demo-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 const blocks = () => evaluate(`document.querySelectorAll('#design-canvas [data-block-id]').length`);
-/** A control the person clicks, including the data the real button carries. */
-const clicks = (action, data = {}) => evaluate(
-  `(() => { const b = document.createElement('button'); b.dataset.action = ${JSON.stringify(action)};
-    Object.assign(b.dataset, ${JSON.stringify(data)});
-    document.querySelector('#app').append(b); b.click(); b.remove(); return true; })()`);
+const run = (route, payload) => agent(route, payload, 'astra');
+async function pressControl(selector) {
+  const p = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); el.scrollIntoView({block:'center'}); const r=el.getBoundingClientRect(); return {x:r.x+r.width/2,y:r.y+r.height/2}; })()`);
+  for (const type of ['mousePressed','mouseReleased']) await send('Input.dispatchMouseEvent', {type,...p,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+  await sleep(200);
+}
 
-check('the demo opens a project and hands the screen over', async () => {
+check('a presenter opens the sample and allows Astra’s request', async () => {
   await personClicks('welcome-sample');
   await sleep(900);
-  assert.equal(await evaluate(`document.querySelector('#app').dataset.screen`), 'editor', 'the editor is open');
-  // 3:00 in the script — the delegation form, opened the way the presenter opens it.
-  await clicks('editor-mode', {mode: 'agent'});
-  await sleep(400);
-  assert.equal(
-    await personSubmits('#agent-mode-form', {operator: 'Astra · computer use', intent: '히어로 아래에 특징 섹션을 추가하고 문구를 다듬어 주세요'}),
-    true, 'the delegation form is still there and still takes an operator and an intent');
-  await sleep(600);
-  assert.equal(await evaluate(`document.querySelector('#app').dataset.mode`), 'agent', 'agent mode is on');
+  if (await evaluate(`!!document.querySelector('.tour-card')`)) await pressControl('.tour-card [data-action="tour-skip"]');
+  assert.equal(await evaluate(`document.querySelector('#app').dataset.screen`), 'editor');
+  assert.equal((await run('connect', {})).status, 'asked');
+  await pressControl('#modal-root [data-action="ask-allow"]');
+  assert.equal((await run('state')).state.writes, 'on');
 });
 
-check('the banner the script describes is on screen', async () => {
-  assert.equal(await evaluate(`document.querySelector('.agent-banner') !== null`), true,
-    'the demo promises a one-line banner at the top');
-  assert.match(await evaluate(`document.querySelector('.agent-banner').textContent`), /Astra/,
-    'the banner names the operator, as the script says out loud');
+check('the connection mark names the allowed agent', async () => {
+  assert.match(await evaluate(`document.querySelector('.connect-mark').textContent`), /astra/i);
 });
 
-check('a person cannot touch the screen while it is handed over', async () => {
-  const before = await blocks();
-  await personClicks('add-block');
-  await sleep(250);
-  assert.equal(await blocks(), before, 'the script says clicking does nothing; it must do nothing');
+check('the presenter can edit while Astra is connected', async () => {
+  const before = await blocks(), seq = (await run('state')).seq;
+  await personPresses('add', {kind:'cta'});
+  assert.equal(await blocks(), before + 1);
+  assert.equal((await run('changes', {since:seq})).changes[0].author.kind, 'person');
+  await sleep(5_300);
 });
 
 for (const {route, payload, line} of calls) {
-  check(`the demo's ${route} call still lands`, async () => {
-    const result = await agent(route, payload, 'Astra · computer use');
-    // An `error` key is how the channel says no — a missing selector, a palette query that matches
-    // nothing. The demo's lines must not get one.
-    assert.equal(result?.error, undefined,
-      `the script tells the presenter to run this and the app refused it: ${line}\n  → ${JSON.stringify(result)}`);
-    assert.ok(result, `no answer at all for: ${line}`);
+  check(`the demo's ${route} call lands: ${line}`, async () => {
+    if (payload.data?.id === 'HERO_ID') {
+      const {pages} = await run('contract');
+      payload.data.id = pages.find(p => p.active).blocks.find(b => b.kind === 'hero').block_id;
+    }
+    const before = await run('state');
+    const reply = await run(route, payload);
+    assert.equal(reply.ok, true, JSON.stringify(reply));
+    if (payload.reason) {
+      const {changes} = await run('changes', {since:before.seq});
+      assert.equal(changes.length, 1);
+      assert.equal(changes[0].author.name, 'astra');
+      assert.equal(changes[0].reason, payload.reason);
+    } else if (payload.action === 'select') assert.equal((await run('contract')).selection.block_id, payload.data.id);
   });
 }
 
-check('the demo ends with the screen back in the person\'s hands', async () => {
-  await presses('A', 12); // ⌘⇧A, the way the script ends it
-  await sleep(500);
-  assert.notEqual(await evaluate(`document.querySelector('#app').dataset.mode`), 'agent',
-    'the script promises ⌘⇧A gives the screen back');
+check('disconnecting ends Astra’s editing permission', async () => {
+  await pressControl('.connect-mark > summary');
+  await pressControl('.connect-mark [data-action="agent-disconnect"]');
+  assert.equal((await run('act', {action:'add',data:{kind:'cta'},reason:'Test disconnect'})).status, 423);
+  assert.equal(await evaluate(`!!document.querySelector('.connect-mark')`), false);
 });
 
 await runChecks(checks, close);
