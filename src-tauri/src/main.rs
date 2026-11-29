@@ -92,7 +92,6 @@ fn main() {
             update::update_check,
             update::update_download,
             update::update_open,
-            update::update_reveal,
             update::update_notes,
             update::open_external,
             update::open_link,

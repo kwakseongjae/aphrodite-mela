@@ -63,8 +63,6 @@ export function commandTable(ctx:PaletteContext):Command[]{
     {id:'welcome',action:'welcome-show',en:'Show the welcome sheet again',ko:'환영 화면 다시 보기',group:'navigate'},
     {id:'archive',action:'tab',data:{tab:'archive'},en:'Open the Archive (saved references)',ko:'Archive 열기 (모아 둔 레퍼런스)',group:'file',keywords:['archive','아카이브','레퍼런스','참고']},
     ...(ctx.pages??[]).filter(p=>!p.active).map(p=>({id:`frame-${p.id}`,action:'page',data:{id:p.id,nav:'fit'},en:`Go to frame · ${p.name}`,ko:`프레임으로 이동 · ${p.name}`,group:'navigate' as const,keywords:['프레임','페이지']})),
-    {id:'desktop',action:'desktop',en:'Desktop viewport',ko:'데스크톱 뷰포트',group:'review',hint:ctx.viewport==='desktop'?{en:'current',ko:'현재'}:undefined},
-    {id:'mobile',action:'mobile',en:'Mobile viewport (390px)',ko:'모바일 뷰포트 (390px)',group:'review',hint:ctx.viewport==='mobile'?{en:'current',ko:'현재'}:undefined},
     {id:'preview',action:'preview',en:'Preview the page (no scripts, same HTML as export)',ko:'페이지 미리보기 (스크립트 없음, export와 동일 HTML)',group:'review'},
     {id:'agent',action:'agent',en:'Agent assembly console · brief & run log',ko:'에이전트 조립 콘솔 · 브리프·실행 기록',group:'review'},
     {id:'export',action:'export',en:'Export handoff (ZIP, prompt, DESIGN.md, SCENE.json)',ko:'핸드오프 내보내기 (ZIP, 프롬프트, DESIGN.md, SCENE.json)',group:'file'},
@@ -73,8 +71,6 @@ export function commandTable(ctx:PaletteContext):Command[]{
     ...themeChoices.map(c=>({id:`look-${c}`,action:'hub-theme',data:{scheme:c},en:`Theme · ${themeLabel[c].en}`,ko:`테마 · ${themeLabel[c].ko}`,group:'file' as const,keywords:['theme','테마',...themeWords[c]],hint:ctx.theme===c?{en:'current',ko:'현재'}:undefined})),
   ];
   if(ctx.hasSelection)base.push(
-    {id:'duplicate',action:'duplicate',en:'Duplicate selected component',ko:'선택한 컴포넌트 복제',group:'edit'},
-    {id:'delete',action:'delete',en:'Delete selected component',ko:'선택한 컴포넌트 삭제',group:'edit'},
     {id:'move-up',action:'move-up',en:'Move selected component up',ko:'선택한 컴포넌트 위로',group:'edit',keys:'⌥↑'},
     {id:'move-down',action:'move-down',en:'Move selected component down',ko:'선택한 컴포넌트 아래로',group:'edit',keys:'⌥↓'},
   );

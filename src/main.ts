@@ -1798,7 +1798,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'proposal-back': themeReview();break;
     case 'proposal-export': if(themeDraft)await saveFile('aphrodite-theme-draft.zip',await exportBundle(themeDraft.candidate),'application/zip');break;
     case 'explorer-add': closeModal();addBlock(el.dataset.kind as BlockKind,d,undefined,{provider:el.dataset.provider!,variant:el.dataset.variant!});break;
-    case 'add-section': case 'assemble-focus': tab = 'components'; render(); document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
+    case 'add-section': tab = 'components'; render(); document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
     case 'move-up': case 'move-down': if (b) commit(() => { const from = blocks.indexOf(b), to = from + (act === 'move-up' ? -1 : 1); if (to >= 0 && to < blocks.length) [blocks[from], blocks[to]] = [blocks[to], blocks[from]]; }, d, 'edit.move'); break;
     case 'duplicate-block': if (blocks.length >= 100) { toast('페이지당 최대 100개 컴포넌트를 지원합니다.'); break; } if (b) commit(() => { const copy = { ...b, id: uid() }; blocks.splice(blocks.indexOf(b) + 1, 0, copy); selected = copy.id; }, d, 'edit.duplicate'); break;
     case 'delete-block': if (b) { const done=commit(() => { blocks.forEach(child=>{if(child.parentId===b.id)child.parentId=b.parentId;});blocks.splice(blocks.indexOf(b), 1); selected = ''; }, d, 'edit.delete'); undoable(ui('The component was removed. What was inside it stays.','컴포넌트를 지웠어요. 안에 있던 것은 그대로 남아요.'),done); } break;
@@ -1845,7 +1845,6 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       toast(ui('Added to your library','라이브러리에 추가했습니다'));
     });break;
     case 'apply-sample': {const id=el.dataset.sample!;const src=sampleSrc(id);if(b&&['hero','products'].includes(b.kind)){const done=commit(()=>{b.image=src;},d,'edit.image');undoable(ui('The image was put on the component.','이미지를 컴포넌트에 넣었어요.'),done);}else if(!project.reference){const done=commit(()=>{project.reference=src;},d,'edit.reference');undoable(ui('It was set as the reference.','레퍼런스로 정했어요.'),done);}else toast(ui('Select a Hero or Collection component first.','먼저 Hero 또는 Collection 컴포넌트를 선택해주세요.'));break;}
-    case 'apply-asset': if (b && ['hero', 'products'].includes(b.kind)) { const done=commit(() => { b.image = `/assets/${el.dataset.asset}.jpg`; }, d, 'edit.image'); undoable(ui('The image was put on the component.','이미지를 컴포넌트에 넣었어요.'),done); } else toast('먼저 Hero 또는 Collection 컴포넌트를 선택해주세요.'); break;
     case 'collection-image': case 'collection-image-clear': case 'collection-image-demo': {
       if(b?.kind!=='products')break;const index=Number(el.dataset.index);if(!Number.isInteger(index)||index<0||index>=Math.min(30,b.text.split('\n').length))break;
       const projectId=project.id,blockId=b.id;
@@ -1971,7 +1970,6 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'agent-connect-toggle': {setAllowed(connectMode?[]:[ANYONE]);if(!connectMode)lease=null;const explaining=!!modalRoot.querySelector('.connect-switch');refreshBanners();if(explaining)agentConnectModal();toast(connectMode?ui('Agents may now edit alongside you.','이제 에이전트가 함께 편집할 수 있습니다.'):ui('Agents can read, but no longer edit.','에이전트는 읽기만 할 수 있습니다.'));break;}
     case 'agent-forget': {const name=el.dataset.name??'';setAllowed(forgetAgent(allowedAgents,name));if(!connectMode||lease?.label===name){lease=null;}const explaining=!!modalRoot.querySelector('.connect-switch');refreshBanners();if(explaining)agentConnectModal();toast(`${callerText(name)} · ${ui('disconnected. It will be asked again next time.','연결을 끊었습니다. 다음 요청 때 다시 묻습니다.')}`);break;}
     case 'agent-disconnect': setAllowed([]);lease=null;askState=null;refreshBanners();toast(ui('Agents can read, but no longer edit.','에이전트는 읽기만 할 수 있습니다.'));break;
-    case 'about': showModal(ui('About Aphrodite','Aphrodite 정보'), ui('Check the design direction together before generating long code.','긴 코드 생성 전에, 디자인 방향부터 함께 확인하세요.'), `<div class="about-mark">a<span>✳</span></div><p class="about-copy">${ui('Codex assembles. You choose the direction.','Codex가 조립합니다. 방향은 당신이 정합니다.')}</p><div class="modal-note">Tauri 기반 로컬 프로토타입 · ${catalog.length}가지 컴포넌트 · 공식 라이브러리 어댑터 · ${systems.length}가지 스타일 · 에이전트 조립 컨텍스트·로컬 실행 기록 · HTML / 프롬프트 / DESIGN.md 내보내기. 앱 내부 모델 실행, 이미지 생성, OmD 전체 하네스 검증은 후속 범위입니다.</div>${button('agent', 'sparkles', 'See the computer-use workflow', 'secondary-button full-width')}`); break;
   }
 }
 document.addEventListener('click', e => {
@@ -2123,9 +2121,9 @@ document.addEventListener('submit', async e => {
     closeModal();render();toast(ui('Language preferences saved. Existing copy preserved.','언어 설정을 저장했습니다. 기존 문구는 유지됩니다.'));return;
   }
   // The forms below change the design; `d!` there is this line's doing.
-  if (['brief-form', 'fill-form', 'rename-form', 'page-rename-form', 'page-form'].includes(form.id) && !d) return;
+  if (['brief-form', 'rename-form', 'page-rename-form', 'page-form'].includes(form.id) && !d) return;
   if (['page-form', 'brief-form'].includes(form.id) && project.pages.length >= 30) { toast(fullBoard(project,uiLanguage==='ko')); return; }
-  if (!['fill-form','vibe-form','assembly-run-form'].includes(form.id) && !name) { toast('이름을 입력해주세요.'); return; }
+  if (!['vibe-form','assembly-run-form'].includes(form.id) && !name) { toast('이름을 입력해주세요.'); return; }
   if(form.id==='vault-note-form'){try{vaultState=await invoke<Vault>('vault_document',{projectId:vaultProjectId,name,text:String(data.get('text')??'')});await showVault(false);}catch(error){toast(String(error));}return;}
   if(form.id==='vibe-form'){
     vibeFormDraft=data;
@@ -2143,10 +2141,6 @@ document.addEventListener('submit', async e => {
   if (form.id === 'brief-form') {
     const brief = String(data.get('brief')).trim(); if (!brief) return;
     const done=commit(() => { project.name = name; project.brief = brief; const page = { id: uid(), name: `Draft ${project.pages.length + 1}`, blocks: assemble(brief).map(k => makeBlock(k)) }; project.pages.push(page); project.activePageId = page.id; selected = page.blocks[1]?.id ?? ''; }, d!, 'edit.brief'); closeModal(); undoable(ui('The draft was assembled. Try Get Vibe to see its mood.','초안을 조립했어요. Get Vibe로 분위기를 확인해 보세요.'),done);
-  } else if (form.id === 'fill-form') {
-    if (!data.has('copy') && !data.has('images')) { toast('채울 콘텐츠를 한 가지 이상 선택해주세요.'); return; }
-    let changed = 0;
-    const done=commit(() => { for (const b of currentPage(project).blocks) { const sample = makeBlock(b.kind, true); if (data.has('copy') && (!b.filled || data.has('replace'))) { b.title = sample.title; b.text = sample.text; b.label = sample.label; b.filled = true; changed++; } if (data.has('images') && sample.image && (!b.image || data.has('replace'))) { b.image = sample.image; changed++; } } }, d!, 'edit.vibe'); closeModal(); if(changed)undoable(ui('The page was filled with sample content.','샘플 내용으로 채웠어요.'),done);else toast('모두 채워져 있습니다. 교체하려면 Replace existing content를 선택해주세요.');
   } else if (form.id === 'rename-form') { commit(() => { project.name = name; }, d!, 'edit.project-rename'); closeModal(); }
   else if (form.id === 'page-rename-form') { commit(() => { currentPage(project).name = name; }, d!, 'edit.page-rename'); closeModal(); }
   else if (form.id === 'page-form') { commit(() => { const page = { id: uid(), name, blocks: [] }; project.pages.push(page); project.activePageId = page.id; selected = ''; }, d!, 'edit.page-add'); closeModal(); }

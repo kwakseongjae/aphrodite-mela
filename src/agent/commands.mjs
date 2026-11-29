@@ -1102,7 +1102,7 @@ const commandsForScheme = scheme => [
     ledger: sources('editor:change', 'collection:image'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('apply-sample'), action('apply-local'), action('apply-asset'), action('block-image'), action('collection-image'), action('collection-image-clear'), action('collection-image-demo')],
+    controls: [action('apply-sample'), action('apply-local'), action('block-image'), action('collection-image'), action('collection-image-clear'), action('collection-image-demo')],
   },
   {
     id: 'edit.reference',
@@ -1299,7 +1299,7 @@ const commandsForScheme = scheme => [
     ledger: sources('vibe:apply', 'editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('autofill'), action('vibe-image'), action('vibe-back'), action('vibe-retry-replace'), form('vibe-form'), action('apply-vibe'), form('fill-form')],
+    controls: [action('autofill'), action('vibe-image'), action('vibe-back'), action('vibe-retry-replace'), form('vibe-form'), action('apply-vibe')],
   },
   {
     id: 'edit.direction',
@@ -1505,7 +1505,7 @@ const commandsForScheme = scheme => [
     ...plain,
     surfaces: UI,
     controls: [
-      action('update-install'), action('update-download'), action('update-open'), action('update-reveal'),
+      action('update-install'), action('update-download'), action('update-open'),
       action('update-notes'), action('update-later'), action('update-dismiss'), action('update-never'), listener('update-check'),
     ],
   },
@@ -1548,7 +1548,7 @@ const commandsForScheme = scheme => [
   ]),
   chrome('chrome.select', 'Select, pick a tool, or find a component', '선택·도구·컴포넌트 찾기', [
     action('select'), action('dock-select'), action('dock-hand'), action('dock-group'), action('tab'), action('focus-component-search'),
-    action('add-section'), action('assemble-focus'), action('pin-frame'), action('insert-root'), field('component-search'),
+    action('add-section'), action('pin-frame'), action('insert-root'), field('component-search'),
   ]),
   chrome('chrome.zoom', 'Zoom and fit', '확대·맞춤', [
     action('zoom-fit'), action('zoom-frame'), action('zoom-100'), action('zoom-in'), action('zoom-out'), action('fit-app'),
@@ -1560,7 +1560,7 @@ const commandsForScheme = scheme => [
     action('editor-mode', {mode: 'design'}), action('editor-mode', {mode: 'dev'}),
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
-    action('commands'), field('command-search'), action('close-modal'), action('about'), action('brand-kit'), action('storage-info'), action('agent'),
+    action('commands'), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'), action('agent'),
     action('agent-connect'), action('design-md'), action('project'), action('omd-issue'), action('preview'), action('notice-open'),
   ]),
   chrome('chrome.page-view', 'See a page on its own, or go back to the board', '페이지만 보기·보드로 돌아가기', [
