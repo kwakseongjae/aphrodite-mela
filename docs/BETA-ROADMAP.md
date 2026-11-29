@@ -1,5 +1,7 @@
 # Beta roadmap — canonical execution order
 
+> 당시의 설계 기록이다. 현재 편집 권한과 명령은 [에이전트 채널](AGENT-CHANNEL.md)을 참조한다.
+
 Updated 2026-09-09. Existing feature-specific validation documents are evidence, not alternative roadmaps.
 
 ## Status and sequence

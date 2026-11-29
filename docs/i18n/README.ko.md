@@ -46,15 +46,11 @@ Aphrodite는 그 직전 단계입니다. 화면의 **방향**을 판단할 수 �
 
 <table>
 <tr>
-<td width="33%" valign="top">
+<td width="50%" valign="top">
 <img src="../../site/assets/shots/home-ko.webp" alt="홈 — 실시간 미리보기가 있는 프로젝트 카드, 필터와 검색"><br>
 <sub><b>홈</b> — 모든 프로젝트를 실시간 미리보기 카드로. 작업 공간 사이로 옮길 수 있습니다.</sub>
 </td>
-<td width="33%" valign="top">
-<img src="../../site/assets/shots/agent-ko.webp" alt="에이전트 모드 — 배너가 조작 주체를 알리고, 인스펙터에 범위·잠긴 동작·영수증 타임라인이 보입니다"><br>
-<sub><b>에이전트 모드</b> — 에이전트가 기록이 남는 채널로 화면을 넘겨받습니다. 범위도 승인도 당신 것이고, ⌘⇧A로 되찾습니다.</sub>
-</td>
-<td width="33%" valign="top">
+<td width="50%" valign="top">
 <img src="../../site/assets/shots/dev-ko.webp" alt="개발 모드 — 컴포넌트 신원, CSS 토큰, 렌더된 마크업, 복사 버튼이 있는 읽기 전용 인스펙트 패널"><br>
 <sub><b>개발 모드</b> — 읽기 전용 핸드오프. 컴포넌트 신원, CSS로 된 토큰, 렌더된 마크업, 코딩 에이전트용 프롬프트.</sub>
 </td>

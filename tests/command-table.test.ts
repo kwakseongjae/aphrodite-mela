@@ -235,3 +235,18 @@ test('the media drop and paste comment belongs to the media edit row',()=>{
   const row=table.match(/a picture or a video the person drops from the Finder[^]*?\bid: '([^']+)'/);
   assert.equal(row?.[1],'edit.media');
 });
+
+test('the channel reference lists and counts every route, MCP tool and apply operation',async()=>{
+  const {opKinds}=await import('../src/agent/ops');
+  const channel=readFileSync(new URL('../docs/AGENT-CHANNEL.md',import.meta.url),'utf8');
+  const readme=readFileSync(new URL('../mcp/aphrodite-mcp/README.md',import.meta.url),'utf8');
+  const entries=(doc:string,pattern:RegExp)=>[...doc.matchAll(pattern)].map(m=>m[1]).sort();
+  for(const [label,documented,actual] of [
+    ['routes',entries(channel,/^\| `((?:GET|POST) \/agent\/\w+)`/gm),loopbackRoutes()],
+    ['MCP tools',entries(readme,/^\| `(aphrodite_\w+)`/gm),mcpTools().map(t=>t.name)],
+    ['apply ops',entries(channel,/^\| `([a-z_]+)`/gm),opKinds],
+  ] as const){
+    assert.deepEqual(documented,[...actual].sort(),label);
+    assert.ok(channel.includes('**'+actual.length+' '+label+'**'),label);
+  }
+});
