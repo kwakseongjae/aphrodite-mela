@@ -63,6 +63,23 @@ test('palette navigation leaves a focused toast alone',async()=>{
   await page.keyboard.press('ArrowDown');assert.ok(await toast.evaluate(el=>el===document.activeElement));
   await page.keyboard.press('Enter');assert.equal(await page.locator('#command-list').count(),1);
 });
+test('Help, the editor button, the command palette and the console title share one name',async()=>{
+  const {page}=rig;
+  for(const [lang,name] of [['en','Assembly console'],['ko','조립 콘솔']]){
+    await scene('welcome');
+    await page.locator(`#modal-root [data-action="set-language"][data-lang="${lang}"]`).click();
+    await page.keyboard.press('Escape');
+    const help=await page.locator('.help-fab [data-action="agent"]').textContent();
+    const button=await page.locator('.library-bottom [data-action="agent"]').getAttribute('aria-label');
+    await page.keyboard.press('Control+k');
+    const entry=page.locator('[data-palette][data-action="agent"]');
+    const palette=await entry.textContent();
+    await entry.click();
+    const title=await page.locator('#modal-title').textContent();
+    assert.deepEqual({help,button,palette,title},{help:name,button:name,palette:name,title:name},lang);
+    await page.keyboard.press('Escape');
+  }
+});
 test('an edit request waits behind the sheet and Tab skips Copy inside its collapsed details',async()=>{
   const {page}=rig;await scene('sheet');await scene('request');await page.waitForTimeout(20);
   assert.equal(await page.locator('.ask-modal').count(),0);assert.equal(await focused(),'fatal-redraw');

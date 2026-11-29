@@ -63,7 +63,7 @@ export function commandTable(ctx:PaletteContext):Command[]{
     {id:'archive',action:'tab',data:{tab:'archive'},en:'Open the Archive (saved references)',ko:'Archive 열기 (모아 둔 레퍼런스)',group:'file',keywords:['archive','아카이브','레퍼런스','참고']},
     ...(ctx.pages??[]).filter(p=>!p.active).map(p=>({id:`frame-${p.id}`,action:'page',data:{id:p.id,nav:'fit'},en:`Go to frame · ${p.name}`,ko:`프레임으로 이동 · ${p.name}`,group:'navigate' as const,keywords:['프레임','페이지']})),
     {id:'preview',action:'preview',en:'Preview the page (no scripts, same HTML as export)',ko:'페이지 미리보기 (스크립트 없음, export와 동일 HTML)',group:'review'},
-    {id:'agent',action:'agent',en:'Agent assembly console · brief & run log',ko:'에이전트 조립 콘솔 · 브리프·실행 기록',group:'review'},
+    {id:'agent',action:'agent',en:'Assembly console',ko:'조립 콘솔',group:'review',keywords:['agent','에이전트','brief & run log','브리프·실행 기록']},
     {id:'export',action:'export',en:'Export handoff (ZIP, prompt, DESIGN.md, SCENE.json)',ko:'핸드오프 내보내기 (ZIP, 프롬프트, DESIGN.md, SCENE.json)',group:'file'},
     {id:'save',action:'save-project',en:'Save a backup file (.aphrodite.json)',ko:'백업 파일로 저장 (.aphrodite.json)',group:'file',keywords:['Save project file','프로젝트 파일 저장']},
     {id:'language',action:'language-settings',en:'Language / 언어',ko:'Language / 언어',group:'file'},
