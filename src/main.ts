@@ -868,7 +868,16 @@ document.addEventListener('toggle',e=>{const d=e.target;if(!(d instanceof HTMLDe
 /** What each slot was last painted with: a save that changes nothing there does not take the focus out of an open mark. */
 const marksPainted=new WeakMap<Element,string>();
 /** Repaints only the marks, keeping the connected one open if it was. */
-function paintMarks(){const next=marksHtml();document.querySelectorAll<HTMLElement>('[data-notice-marks]').forEach(el=>{if(marksPainted.get(el)===next)return;marksPainted.set(el,next);const open=!!el.querySelector('details[open]');el.innerHTML=next;if(open)el.querySelector('details')?.setAttribute('open','');hydrateIconsIn(el);});}
+function paintMarks(){
+  const next=marksHtml();
+  document.querySelectorAll<HTMLElement>('[data-notice-marks]').forEach(el=>{
+    if(marksPainted.get(el)===next)return;
+    marksPainted.set(el,next);
+    const open=!!el.querySelector('details[open]');el.innerHTML=next;
+    if(open)el.querySelector('details')?.setAttribute('open','');
+    hydrateIconsIn(el);positionAgentTour();
+  });
+}
 /** Repaints only that slot. A connection opening must not reload every picture on the page. */
 function refreshConnection(){
   paintMarks();
@@ -2157,19 +2166,24 @@ function syncTour(){
 function startTour(d?:Dispatch){if(screen!=='editor')return;tourIndex=0;tourRoot.hidden=false;fitAll(d);tourPlan=tourSteps(uiLanguage,hasSectionPage(project)).filter(step=>tourTargetBox(step.target)).map(step=>step.id);positionTour();recordRun('tour:started');}
 function endTour(){document.querySelectorAll('.tour-target').forEach(el=>el.classList.remove('tour-target'));tourIndex=-1;tourRoot.hidden=true;tourRoot.innerHTML='';delete app.dataset.tour;onboarding={...onboarding,toured:true};writeOnboarding(store,onboarding);syncStateAttributes();}
 /** A step's target and its box, while it is on screen and not cut off by the panel it sits in. */
-function tourTargetBox(selector:string){
-  const target=document.querySelector<HTMLElement>(selector);if(!target||target.checkVisibility?.({opacityProperty:true,visibilityProperty:true})===false)return undefined;
-  const r=target.getBoundingClientRect(),clip=target.closest('.library,#canvas-scroll,.inspector')?.getBoundingClientRect();
-  const visible=Math.max(0,r.left,clip?.left??0)<Math.min(innerWidth,r.right,clip?.right??innerWidth)&&Math.max(0,r.top,clip?.top??0)<Math.min(innerHeight,r.bottom,clip?.bottom??innerHeight);
-  return visible?{target,r}:undefined;
+function tourTargetBox(selectors:string|string[]){
+  for(const selector of typeof selectors==='string'?[selectors]:selectors){
+    const target=document.querySelector<HTMLElement>(selector);
+    if(!target||target.checkVisibility?.({opacityProperty:true,visibilityProperty:true})===false)continue;
+    const r=target.getBoundingClientRect(),clip=target.closest('.library,#canvas-scroll,.inspector')?.getBoundingClientRect();
+    const visible=Math.max(0,r.left,clip?.left??0)<Math.min(innerWidth,r.right,clip?.right??innerWidth)&&Math.max(0,r.top,clip?.top??0)<Math.min(innerHeight,r.bottom,clip?.bottom??innerHeight);
+    if(visible)return {target,r};
+  }
 }
 /** The steps are taken once, when the tour starts (tourPlan): a panel folded on the way hides no step and ends nothing, and a step whose target is out of sight is shown in the middle. */
-function positionTour(){
+function positionTour(reanchorOnly=false){
   if(!tourActive())return;
   const id=tourPlan[tourIndex],step=tourSteps(uiLanguage,hasSectionPage(project)).find(s=>s.id===id);if(!step){endTour();return;}
   const at=tourTargetBox(step.target);
   document.querySelectorAll('.tour-target').forEach(el=>el.classList.remove('tour-target'));
-  tourRoot.innerHTML=tourCardHtml(step,tourIndex,tourPlan.length,uiLanguage);hydrateIcons();app.dataset.tour=step.id;
+  if(!reanchorOnly){
+    tourRoot.innerHTML=tourCardHtml(step,tourIndex,tourPlan.length,uiLanguage);hydrateIcons();app.dataset.tour=step.id;
+  }
   const card=tourRoot.querySelector<HTMLElement>('.tour-card')!;
   const w=card.offsetWidth,h=card.offsetHeight,gap=14;
   let left=innerWidth/2-w/2,top=innerHeight/2-h/2;
@@ -2180,8 +2194,16 @@ function positionTour(){
   left=Math.max(12,Math.min(innerWidth-w-12,left));top=Math.max(12,Math.min(innerHeight-h-12,top));
   Object.assign(card.style,{left:`${left}px`,top:`${top}px`});
 }
+function positionAgentTour(){if(!tourRoot.hidden&&app.dataset.tour==='agent')positionTour(true);}
 window.addEventListener('resize',()=>positionTour());
-document.addEventListener('toggle',e=>{const el=e.target as HTMLElement;if(el?.classList?.contains('folio-ws'))placeWorkspaceMenu();else if(el?.classList?.contains('folio-more'))placeCardMenu(el as HTMLDetailsElement);else if(el?.classList?.contains('help-fab'))helpOpen=(el as HTMLDetailsElement).open;},{capture:true});
+document.addEventListener('toggle',e=>{
+  const el=e.target;
+  if(!(el instanceof HTMLDetailsElement))return;
+  if(el.classList.contains('folio-ws'))placeWorkspaceMenu();
+  else if(el.classList.contains('folio-more'))placeCardMenu(el);
+  else if(el.classList.contains('help-fab'))helpOpen=el.open;
+  if(el.matches('.help-fab,.connect-mark'))positionAgentTour();
+},{capture:true});
 window.addEventListener('resize',()=>placeWorkspaceMenu());
 /* ---- Agent channel: commands arrive over the loopback bridge (desktop) or window.aphroditeAgent (browser) ---- */
 /** Turns /assets/… references into data URLs so a render carries its pictures with it. */

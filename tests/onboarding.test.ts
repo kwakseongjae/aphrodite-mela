@@ -61,7 +61,8 @@ test('the first-run tour counts visible targets and names the shortcuts a new bo
   for(const uiLanguage of ['en','ko'] as const){
     const project=newBoard('First board'),app={dataset:{tour:''}},tourRoot={hidden:true,innerHTML:'',querySelector:()=>({style:{},offsetWidth:320,offsetHeight:140})};
     let searchVisible=true;
-    const targets=new Set(['.dock','.panel-search','.dock-modes']);
+    const connect='.board-empty [data-action="agent-connect"]';
+    const targets=new Set(['.dock','.panel-search',connect]);
     const document={querySelectorAll:()=>[],querySelector:(selector:string)=>{
       const visible=targets.has(selector),width=visible?100:0;
       return {classList:{add:noop},checkVisibility:()=>true,closest:()=>selector==='.panel-search'&&!searchVisible?{getBoundingClientRect:()=>({left:0,right:0,top:0,bottom:800})}:null,
@@ -85,5 +86,7 @@ test('the first-run tour counts visible targets and names the shortcuts a new bo
     searchVisible=true;startTour();assert.match(tourRoot.innerHTML,/1 \/ 3/);
     searchVisible=false;await next();assert.equal(app.dataset.tour,'search','its step stays, its target folded away');assert.match(tourRoot.innerHTML,/2 \/ 3/);
     await next();assert.equal(app.dataset.tour,'agent');assert.match(tourRoot.innerHTML,/3 \/ 3/);
+    targets.delete(connect);searchVisible=true;startTour();assert.match(tourRoot.innerHTML,/1 \/ 2/);
+    await next();assert.equal(app.dataset.tour,'search');assert.doesNotMatch(tourRoot.innerHTML,/data-action="tour-next"/);
   }
 });
