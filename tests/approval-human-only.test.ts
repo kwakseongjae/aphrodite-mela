@@ -116,8 +116,20 @@ test('a synthetic click or a made-up button cannot approve (el.click(), actViaBu
 });
 
 test('only a fresh trusted press may approve while an agent is connected',async()=>{
-  const blocked=await loadBlocked();
-  for(const action of ['approve','approve-export'])assert.equal(blocked(action,{trusted:false}),true,action);
+  const {keyboardBrowser}=await import('./support/keyboard-browser');
+  const {page,browser}=await keyboardBrowser();
+  try{
+    await page.goto('http://localhost/');
+    await page.evaluate('scene.board()');
+    await page.evaluate("window.aphroditeAgent.run('connect',{},'astra')");
+    await page.locator('.ask-dialog [data-action="ask-allow"]').press('Enter');
+    assert.equal(await page.evaluate("window.aphroditeAgent.run('state',{},'astra').then(r=>r.state.writes)"),'on');
+    const approve=page.locator('[data-action="approve"]');
+    await approve.evaluate(el=>(el as HTMLButtonElement).click());
+    assert.equal(await page.evaluate('scene.approved()'),false);
+    await approve.press('Enter');
+    assert.equal(await page.evaluate('scene.approved()'),true);
+  }finally{await browser.close();}
 });
 
 test('ordinary actions never need a person',async()=>{
