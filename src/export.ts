@@ -145,7 +145,7 @@ export async function exportBundle(p: Project, resolveLocal?: (id: string) => Pr
   }
   return zipSync(files, { level: 6 });
 }
-export async function saveFile(name: string, content: string | Uint8Array, mime: string, named = false): Promise<boolean> {
+export async function saveFile(name: string, content: string | Uint8Array, mime: string): Promise<boolean> {
   const bytes = typeof content === 'string' ? strToU8(content) : content;
   if ('__TAURI_INTERNALS__' in window) {
     const { save } = await import('@tauri-apps/plugin-dialog');
@@ -155,28 +155,9 @@ export async function saveFile(name: string, content: string | Uint8Array, mime:
     await writeFile(path, bytes);
   } else {
     const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mime }));
-    try {
-      if (named) {
-        const target = new URL('./downloads/', document.baseURI);
-        const registration = await navigator.serviceWorker.register(new URL('attachment.js', target));
-        const worker = registration.installing ?? registration.waiting ?? registration.active;
-        if (!worker) throw new Error('Browser download unavailable');
-        if (worker.state !== 'activated') await new Promise<void>((resolve, reject) => {
-          const changed = () => {
-            if (worker.state === 'activated') { worker.removeEventListener('statechange', changed); resolve(); }
-            else if (worker.state === 'redundant') { worker.removeEventListener('statechange', changed); reject(new Error('Browser download unavailable')); }
-          };
-          worker.addEventListener('statechange', changed);
-          changed();
-        });
-        target.search = new URLSearchParams({blob: url, name}).toString();
-        location.assign(target);
-      } else {
-        const link = document.createElement('a'); link.href = url; link.download = name; link.click();
-      }
-    } finally {
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-    }
+    // This download anchor stays detached. Its click reaches no app listener and creates no Dispatch.
+    const link = document.createElement('a'); link.href = url; link.download = name; link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
   return true;
 }

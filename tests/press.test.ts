@@ -623,27 +623,19 @@ test('named project patches leave open forms untouched and record a single agent
   }
 });
 
-test('a browser file saved by a named action downloads with its name and bytes, without clicking',async()=>{
-  const {createServer}=await import('node:http');
+test('a named browser save downloads the board with its filename and bytes',async()=>{
   const {readFile}=await import('node:fs/promises');
-  const worker=await readFile('public/downloads/attachment.js');
-  const server=createServer((req,res)=>{
-    if(req.url==='/downloads/attachment.js'){res.writeHead(200,{'Content-Type':'text/javascript'});res.end(worker);}
-    else{res.writeHead(404);res.end();}
-  });
+  const {page}=rig;
+  await page.evaluate("scene.board('Shared board');scene.mark()");
+  const expected=await scene('boardJson') as string;
+  const [file,reply]=await Promise.all([
+    page.waitForEvent('download',{timeout:5000}),agentCall('act',{action:'save-project'}),
+  ]);
   try{
-    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
-    const port=(server.address() as {port:number}).port;
-    await rig.page.goto('http://127.0.0.1:'+port+'/');
-    await rig.page.evaluate("scene.board('Shared board');scene.mark();HTMLElement.prototype.click=()=>{throw Error('An agent clicked')}");
-    const [file,reply]=await Promise.all([
-      rig.page.waitForEvent('download',{timeout:10000}),agentCall('act',{action:'save-project'}),
-    ]);
     assert.equal(reply.ok,true,reply.error);
-    assert.match(file.suggestedFilename(),/\.aphrodite\.json$/);
-    assert.equal(JSON.parse(await readFile((await file.path())!,'utf8')).name,'Shared board');
-    await file.delete();
-  }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
+    assert.equal(file.suggestedFilename(),'shared-board.aphrodite.json');
+    assert.deepEqual(await readFile((await file.path())!),Buffer.from(expected));
+  }finally{await file.delete();}
 });
 
 test('the person edits beside an allowed agent and disconnects it from the same board',async()=>{

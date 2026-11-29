@@ -33,6 +33,7 @@ export async function keyboardBrowser(){
       home:()=>{screen='home';render();},
       saveHome:()=>saveLibrary(library),
       redraw:()=>render(),
+      boardJson:()=>JSON.stringify(project,null,2),
       approved:()=>isApproved(project),
     }});
   `;

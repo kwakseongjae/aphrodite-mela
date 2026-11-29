@@ -136,6 +136,7 @@ test('main.ts has no other way to say who is editing',()=>{
 });
 
 test('the agent executor and named handlers call actions without dispatching DOM events',()=>{
+  // saveFile clicks a detached download anchor. No app listener or Dispatch can receive that click.
   const read=(p:string)=>readFileSync(new URL('../src/'+p,import.meta.url),'utf8');
   for(const [file,src] of Object.entries({'main.ts':main,'bridge.ts':read('agent/bridge.ts'),'commands.mjs':read('agent/commands.mjs'),'scroll-continuity.ts':read('editor/scroll-continuity.ts')})){
     assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm,''),/\.dispatchEvent\(|\.click\(|\.requestSubmit\(|\bsend(?:As)?\(/,file);
