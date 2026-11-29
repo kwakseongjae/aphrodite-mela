@@ -31,7 +31,7 @@ export function guideFor(status: GuideStatus): string {
     ...(status.screen === 'home'
       ? ['- The window is on Home, the list of projects. No page is open.']
       : [`- Project: ${status.projectName} · ${status.pageCount} page${status.pageCount === 1 ? '' : 's'}${status.approved ? ' · approved' : ' · draft'}`]),
-    `- Mode: ${status.mode}${status.holder ? ` · the screen is held by ${status.holder}` : ''}`,
+    `- Mode: ${status.mode}${status.holder ? ` · the write lease is held by ${status.holder}` : ''}`,
   ];
   if (status.canWrite) {
     lines.push('- You may change the design. Send a whole change in one call.');

@@ -34,7 +34,7 @@ test('a second agent is refused by name rather than by a bare conflict',()=>{
   const v=refused('apply','claude-code',at('connected',{label:'astra',since:NOW}));
   assert.equal(v.status,409);
   assert.match(v.error,/astra/,'it names who is holding the screen');
-  assert.match(v.error,/hand it over/);
+  assert.match(v.error,/write lease/);
 });
 
 test('the person always wins, and gets out of the way quickly',()=>{

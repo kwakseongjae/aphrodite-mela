@@ -525,7 +525,7 @@ test('the connection keeps its count and writer across board changes and disk re
 type NamedReply = {
   ok?: boolean; status?: number; error?: string; revision: string; seq: number;
   changes: {author: {name: string; kind: string}; reason?: string; source: string; ops: unknown[]}[];
-  pages: {active: boolean; blocks: {kind: string; block_id: string}[]}[];
+  pages: {page_id: string; active: boolean; blocks: {kind: string; block_id: string}[]}[];
   selection: {block_id: string};
 };
 function agentCall(kind:string,payload:object={},surface='loopback'){
@@ -644,4 +644,54 @@ test('a browser file saved by a named action downloads with its name and bytes, 
     assert.equal(JSON.parse(await readFile((await file.path())!,'utf8')).name,'Shared board');
     await file.delete();
   }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
+});
+
+test('the person edits beside an allowed agent and disconnects it from the same board',async()=>{
+  const {page}=rig;
+  assert.equal((await agentCall('connect')).status,'asked');
+  await page.locator('.ask-dialog [data-action="ask-allow"]').click();
+  const mark=page.locator('.connect-mark');
+  assert.match(await mark.innerText(),/Claude Code/i);
+  const before=await agentCall('state');
+  const add={action:'add',data:{kind:'cta'},reason:'Offer a next step'};
+  assert.equal((await agentCall('act',add)).ok,true);
+  await page.keyboard.press('Control+z');
+  const changes=(await agentCall('changes',{since:before.seq})).changes;
+  assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['agent','catalog:add'],['person','undo']]);
+  assert.equal((await agentCall('act',add)).status,409);
+  await mark.locator('summary').click();
+  await mark.locator('[data-action="agent-disconnect"]').click();
+  assert.equal((await agentCall('act',add)).status,423);
+  assert.equal(await mark.count(),0);
+});
+
+test('picking another page by name preserves the target of a concurrent batch',async()=>{
+  await scene('mark');
+  const made=await agentCall('apply',{ops:[{op:'page',name:'Second page'}],reason:'Give the board a second frame'});
+  assert.equal(made.ok,true,made.error);
+  const pages=(await agentCall('contract')).pages;
+  const here=pages.find(p=>p.active)!, other=pages.find(p=>!p.active)!;
+  assert.ok(other);
+  const [batch,picked]=await Promise.all([
+    agentCall('apply',{ops:[{op:'add',component_kind:'cta'}],reason:'Add to the open page'}),
+    agentCall('act',{action:'page',data:{id:other.page_id},reason:'Inspect the other page'}),
+  ]);
+  assert.equal(batch.ok,true,batch.error);assert.equal(picked.ok,true,picked.error);
+  const after=(await agentCall('contract')).pages;
+  assert.equal(after.find(p=>p.page_id===here.page_id)!.blocks.length,here.blocks.length+1);
+  assert.equal(after.find(p=>p.active)!.page_id,other.page_id);
+});
+
+test('a named redo cannot restore approval and the person can still redo their approval',async()=>{
+  const {page}=rig;await scene('mark');
+  await page.locator('[data-action="approve"]').focus();await page.keyboard.press('Enter');
+  assert.equal(await scene('approved'),true);
+  await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);
+  for(const [kind,payload] of [
+    ['act',{action:'redo'}],['command',{query:'Redo'}],['ui',{action:'act',name:'redo'}],['ui',{action:'command',query:'Redo'}],
+  ] as const){
+    assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step'})).status,403);
+    assert.equal(await scene('approved'),false);
+  }
+  await page.keyboard.press('Control+Shift+z');assert.equal(await scene('approved'),true);
 });

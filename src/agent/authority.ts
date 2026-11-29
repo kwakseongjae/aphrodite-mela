@@ -1,5 +1,5 @@
 /**
- * Who may write, and who is holding the screen.
+ * Who may write, and who holds the write lease.
  *
  * Every command — over the loopback HTTP bridge or through `window.aphroditeAgent` — passes this
  * judgement before it runs, so a client's own approval UI can never be the thing that gates a write:
@@ -191,5 +191,5 @@ export function judge(kind: string, caller: string, a: Authority): Verdict {
   if (held.label === HUMAN) {
     return {allow: false, status: 409, error: 'the person is using the screen right now. Wait a few seconds and try again.'};
   }
-  return {allow: false, status: 409, error: `the screen is held by ${held.label}. Wait for it to finish, or ask the person to hand it over.`};
+  return {allow: false, status: 409, error: `the write lease is held by ${held.label}. Wait for it to become available.`};
 }
