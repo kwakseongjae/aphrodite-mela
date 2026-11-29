@@ -523,3 +523,36 @@ test('the connection keeps its count and writer across board changes and disk re
   assert.equal(await page.locator('#app').getAttribute('data-screen'),'home');
   assert.deepEqual(await connectedMark(),mark);
 });
+
+type NamedReply = {
+  ok?: boolean; status?: number; error?: string; revision: string; seq: number;
+  changes: {author: {name: string; kind: string}; reason?: string; source: string; ops: unknown[]}[];
+  pages: {active: boolean; blocks: {kind: string; block_id: string}[]}[];
+  selection: {block_id: string};
+};
+function agentCall(kind:string,payload:object={},surface='loopback'){
+  return rig.page.evaluate<NamedReply>(`window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify(payload)},'claude-code',${JSON.stringify(surface)})`);
+}
+
+test('a browser file saved by a named action downloads with its name and bytes, without clicking',async()=>{
+  const {createServer}=await import('node:http');
+  const {readFile}=await import('node:fs/promises');
+  const worker=await readFile('public/downloads/attachment.js');
+  const server=createServer((req,res)=>{
+    if(req.url==='/downloads/attachment.js'){res.writeHead(200,{'Content-Type':'text/javascript'});res.end(worker);}
+    else{res.writeHead(404);res.end();}
+  });
+  try{
+    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
+    const port=(server.address() as {port:number}).port;
+    await rig.page.goto('http://127.0.0.1:'+port+'/');
+    await rig.page.evaluate("scene.board('Shared board');scene.mark();HTMLElement.prototype.click=()=>{throw Error('An agent clicked')}");
+    const [file,reply]=await Promise.all([
+      rig.page.waitForEvent('download',{timeout:10000}),agentCall('act',{action:'save-project'}),
+    ]);
+    assert.equal(reply.ok,true,reply.error);
+    assert.match(file.suggestedFilename(),/\.aphrodite\.json$/);
+    assert.equal(JSON.parse(await readFile((await file.path())!,'utf8')).name,'Shared board');
+    await file.delete();
+  }finally{server.closeAllConnections();await new Promise<void>(resolve=>server.close(()=>resolve()));}
+});
