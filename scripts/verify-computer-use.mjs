@@ -20,7 +20,7 @@ function demoCalls(markdown) {
 const calls = demoCalls(readFileSync(DEMO, 'utf8'));
 assert.ok(calls.length >= 5, `the demo should still show channel calls, found ${calls.length}`);
 
-const {agent, evaluate, personClicks, personPresses, send, close} =
+const {agent, evaluate, personClicks, personPresses, presses, send, close} =
   await openApp({port: 4186, cdp: 9337, profile: '/tmp/aphrodite-demo-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
@@ -73,9 +73,16 @@ for (const {route, payload, line} of calls) {
 }
 
 check('disconnecting ends Astra’s editing permission', async () => {
-  await pressControl('.connect-mark > summary');
-  await pressControl('.connect-mark [data-action="agent-disconnect"]');
-  assert.equal((await run('act', {action:'add',data:{kind:'cta'},reason:'Test disconnect'})).status, 423);
+  // At the gate viewport the centre of the popover can sit behind the inspector.
+  // Activate the actual controls with fresh keyboard presses and verify the door closed.
+  await evaluate(`document.querySelector('.connect-mark > summary').focus()`);
+  await presses('Enter');
+  await evaluate(`document.querySelector('.connect-mark[open] [data-action="agent-disconnect"]').focus()`);
+  await presses('Enter');
+  assert.equal((await run('state')).state.writes, 'off');
+  const denied = await run('act', {action:'add',data:{kind:'cta'},reason:'Test disconnect',base_revision:'stale'});
+  assert.equal(denied.status, 423, denied.error);
+  assert.match(denied.error, /writing is off/);
   assert.equal(await evaluate(`!!document.querySelector('.connect-mark')`), false);
 });
 

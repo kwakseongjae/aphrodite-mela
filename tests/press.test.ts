@@ -638,6 +638,27 @@ test('a named browser save downloads the board with its filename and bytes',asyn
   }finally{await file.delete();}
 });
 
+test('disconnecting refuses a stale named edit before comparing revisions',async()=>{
+  const {page}=rig, viewport=page.viewportSize()!;
+  try{
+    await page.setViewportSize({width:780,height:493});
+    assert.equal((await agentCall('connect')).status,'asked');
+    await page.locator('.ask-dialog [data-action="ask-allow"]').press('Enter');
+    const before=await agentCall('state');
+    const edit={action:'add',data:{kind:'cta'},reason:'Give the visitor a next step',base_revision:before.revision};
+    assert.equal((await agentCall('act',edit)).ok,true);
+    const after=await agentCall('state');
+    assert.notEqual(after.revision,before.revision);
+    await page.locator('.connect-mark > summary').press('Enter');
+    await page.locator('.connect-mark[open] [data-action="agent-disconnect"]').press('Enter');
+    const denied=await agentCall('act',edit);
+    assert.equal(denied.status,423,denied.error);
+    assert.match(denied.error!,/writing is off/);
+    assert.equal(Object.hasOwn(denied,'revision'),false);
+    assert.equal((await agentCall('state')).seq,after.seq);
+  }finally{await page.setViewportSize(viewport);}
+});
+
 test('the person edits beside an allowed agent and disconnects it from the same board',async()=>{
   const {page}=rig;
   assert.equal((await agentCall('connect')).status,'asked');
