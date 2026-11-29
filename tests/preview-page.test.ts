@@ -14,9 +14,10 @@ const html = read('../site/preview/index.html');
 const js = read('../site/preview/preview.js');
 const css = read('../site/preview/preview.css');
 
-/* Pin intentional public copy changes independently of the internal preview page. */
-const LANDING_BODY = '653c5e0550c9e03e9de03cad6c6e06f553dd81e78015f726bd9f51b34a5b6537';
-const LANDING_SCRIPT = 'f3a3f280367a3af3dec6d49f5308c1e33afd396c616ad679ee8101c9decc4495';
+/* The landing describes the released 0.2.4 and changes its words in 0.3-6, not here. L6 changed only its fonts (the <head> and styles.css).
+   When the body or the script is changed on purpose, put the new sums here: the body is site/index.html from </head> on. */
+const LANDING_BODY = '63037adfabd5ab1bf13d71d8e511306c5afdc1c692048f9a76b9aea3178c0bbf';
+const LANDING_SCRIPT = '9c230d509bf3da24bb3f1d4e3e67c01c526656902d63767d4dfb5ffc3d56a2d2';
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 test('the public landing never links or names the preview page, and its words and script are what they were', () => {

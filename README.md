@@ -46,11 +46,15 @@ Aphrodite is the step before that: a native macOS workbench where you settle the
 
 <table>
 <tr>
-<td width="50%" valign="top">
+<td width="33%" valign="top">
 <img src="site/assets/shots/home-en.webp" alt="Home: project cards with live previews, filters and search"><br>
 <sub><b>Home</b> — every project as a card with a live preview, in workspaces you can move things between.</sub>
 </td>
-<td width="50%" valign="top">
+<td width="33%" valign="top">
+<img src="site/assets/shots/agent-en.webp" alt="Agent mode: a banner names the operator; the inspector shows scope, locked actions and a receipt timeline"><br>
+<sub><b>Agent mode</b> — the agent takes the screen through a receipted channel. Scope is yours, approval is yours, ⌘⇧A gives it back.</sub>
+</td>
+<td width="33%" valign="top">
 <img src="site/assets/shots/dev-en.webp" alt="Dev mode: read-only inspect panel with component identity, tokens as CSS, rendered markup and copy buttons"><br>
 <sub><b>Dev mode</b> — a read-only handoff: component identity, tokens as CSS, rendered markup, and a prompt for a coding agent.</sub>
 </td>
@@ -131,7 +135,7 @@ The first happens by itself; the other two only because you pressed something. N
 |---|---|
 | [QUICKSTART.md](docs/QUICKSTART.md) | Install, first run, a five-minute first project, shortcuts, troubleshooting |
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md) | Toolchain, scripts, tests, headless verification, signing, the release process |
-| [COMPUTER-USE.md](docs/COMPUTER-USE.md) | Editor controls, state and palette |
+| [COMPUTER-USE.md](docs/COMPUTER-USE.md) | The contract for agents driving the UI: actions, state, palette, delegation rules |
 | [AGENT-CHANNEL.md](docs/AGENT-CHANNEL.md) | The loopback channel and `window.aphroditeAgent` |
 | [aphrodite-mcp/README.md](mcp/aphrodite-mcp/README.md) | The MCP server: connecting it, the tools, and what it will not do |
 | [BETA-ROADMAP.md](docs/BETA-ROADMAP.md) | The execution order, and a checkpoint for every signed build so far |
