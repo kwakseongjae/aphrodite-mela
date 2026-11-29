@@ -128,7 +128,6 @@
 .ui-modal .connect-allowed li > span { display: flex; align-items: baseline; gap: var(--ui-space-2); min-width: 0; }
 .ui-modal .connect-allowed strong { font-size: var(--ui-text-13); font-weight: var(--ui-w-semibold); color: var(--ui-text-1); }
 .ui-modal .connect-allowed code { font-family: var(--ui-font-mono); font-size: var(--ui-text-12); color: var(--ui-text-2); }
-.ui-modal .connect-mode-note { margin: var(--ui-space-4) 0 0; }
 .ui-modal-body > details { margin: var(--ui-space-4) 0 0; font-size: var(--ui-text-13); color: var(--ui-text-2); }
 
 /* A board with nothing on it yet: one line, and the way in an agent takes (0.3-L4b). */

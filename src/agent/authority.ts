@@ -72,7 +72,7 @@ export function isDoorAction(action: unknown): boolean {
   return typeof action === 'string' && (doorActions as readonly string[]).includes(action.trim().toLowerCase());
 }
 
-/** Whether this caller is let in. Read only in connected mode.. */
+/** Whether this caller is let in. Read only in connected mode. */
 export function mayWrite(caller: string, allowed: readonly string[] | undefined): boolean {
   if (!allowed) return true;
   return allowed.includes(ANYONE) || allowed.includes(normalizeCaller(caller));
@@ -116,9 +116,8 @@ export function humanOnlyBlocked(action: string | undefined, origin: {trusted: b
 /**
  * Some commands carry their own verb: `library` lists, imports or deletes. Listing is a read and must
  * not need the door opened, so the gate is asked about the narrower thing the command actually does.
- * `reaches` is the data-action the command would end up running (see `reachedAction` in bridge.ts): a
- * click is judged by the button it lands on and a palette query by the entry it picks, so approving
- * cannot be smuggled in as a click, a command or an `act`.
+ * `reaches` names the control resolved by act or a palette query. Both follow the same approval
+ * and connection rules as a direct request for that action.
  */
 export function gateFor(command: {kind: string; action?: string}, reaches?: string): string {
   if (isHumanOnlyAction(reaches) || (command.kind === 'act' && isHumanOnlyAction(command.action))) return HUMAN_ONLY_KIND;
