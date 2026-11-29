@@ -1,8 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readFileSync,readdirSync} from 'node:fs';
+import ts from 'typescript';
+import {keyboardBrowser} from './support/keyboard-browser';
+import {actionScreen} from '../src/editor/screens';
 import {NOBODY,PERSON,agentDispatch,dispatchOf,personAt,refusal,send,sendAs,sourceFor,watchTyping,type Dispatch} from '../src/agent/dispatch';
-import {commands} from '../src/agent/commands.mjs';
+import {commands,personOnlyRow} from '../src/agent/commands.mjs';
 
 /**
  * 0.3-2b: who made a change is an argument, carried from the input that started it to `commit()`.
@@ -135,10 +138,85 @@ test('main.ts has no other way to say who is editing',()=>{
   }
 });
 
-test('the agent executor and named handlers call actions without dispatching DOM events',()=>{
-  // saveFile clicks a detached download anchor. No app listener or Dispatch can receive that click.
-  const read=(p:string)=>readFileSync(new URL('../src/'+p,import.meta.url),'utf8');
-  for(const [file,src] of Object.entries({'main.ts':main,'bridge.ts':read('agent/bridge.ts'),'commands.mjs':read('agent/commands.mjs'),'scroll-continuity.ts':read('editor/scroll-continuity.ts')})){
-    assert.doesNotMatch(src.replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm,''),/\.dispatchEvent\(|\.click\(|\.requestSubmit\(|\bsend(?:As)?\(/,file);
+test('all app DOM event senders have an identified UI origin or a detached download target',()=>{
+  // press.ts forwards a fresh key release, menu-select.ts forwards a person's choice, and
+  // the Vibe retry submits the person's validated form. All three use send, guarded by sendAs.
+  // Pointer editing restores the viewport after pointerup. Selection, camera movement and
+  // scroll continuity notify listeners only for the UI. The file picker clicks its connected
+  // input only for the UI. saveFile clicks a detached download anchor, which reaches no app
+  // listener and creates no Dispatch, including when a named action starts the save.
+  const allowed=[
+    'agent/dispatch.ts send target.dispatchEvent',
+    'editor/pointer-editor.ts commitKeepingViewport replacement.dispatchEvent',
+    'editor/scroll-continuity.ts rerenderPreservingScroll el.dispatchEvent',
+    'export.ts saveFile link.click',
+    'main.ts action scroll.dispatchEvent',
+    'main.ts applyCamera space.dispatchEvent',
+    'main.ts pickFile input.click',
+  ];
+  const root=new URL('../src/',import.meta.url);
+  const found:string[]=[];
+  for(const file of readdirSync(root,{recursive:true,encoding:'utf8'})){
+    if(!/\.[cm]?[jt]sx?$/.test(file)||file.startsWith('generated/'))continue;
+    const source=ts.createSourceFile(file,readFileSync(new URL(file,root),'utf8'),ts.ScriptTarget.Latest,true);
+    function visit(node:ts.Node,owner:string){
+      if(ts.isFunctionDeclaration(node)&&node.name)owner=node.name.text;
+      if(ts.isCallExpression(node)){
+        const callee=node.expression;
+        const method=ts.isPropertyAccessExpression(callee)?callee.name.text:
+          ts.isElementAccessExpression(callee)&&ts.isStringLiteral(callee.argumentExpression)?callee.argumentExpression.text:undefined;
+        if(method&&['click','dispatchEvent','requestSubmit'].includes(method))
+          found.push(file+' '+owner+' '+callee.getText(source));
+      }
+      ts.forEachChild(node,child=>visit(child,owner));
+    }
+    visit(source,'');
   }
+  assert.deepEqual(found.sort(),allowed.sort());
+});
+
+test('agent routes and named controls dispatch no DOM events and click no control in the document',async()=>{
+  const {page,browser}=await keyboardBrowser();
+  try{
+    await page.goto('http://localhost/');
+    await page.evaluate(()=>{
+      const calls:string[]=[];
+      Object.assign(window,{sentEvents:calls});
+      const dispatch=EventTarget.prototype.dispatchEvent,click=HTMLElement.prototype.click;
+      EventTarget.prototype.dispatchEvent=function(e){calls.push(e.type);return dispatch.call(this,e);};
+      HTMLElement.prototype.click=function(){
+        if(!(this instanceof HTMLAnchorElement&&this.download&&!this.isConnected))calls.push('click() on '+this.tagName);
+        return click.call(this);
+      };
+    });
+    async function run(label:string,kind:string,payload:object,home=false){
+      const ids=await page.evaluate<{blockId:string;pageId:string}>('scene.dispatchBoard('+home+')');
+      if(kind==='act'&&'action' in payload){
+        const data='data' in payload?payload.data as Record<string,string>:{};
+        payload={...payload,data:{id:payload.action==='page'?ids.pageId:ids.blockId,nav:'fit',...data}};
+      }
+      if(kind==='edit')payload={...payload,blockId:ids.blockId};
+      if(kind==='html'||kind==='text')payload={...payload,page_id:ids.pageId};
+      const result=await page.evaluate<{error?:string;ok?:boolean}>(`window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify(payload)},'astra','inApp')`);
+      assert.deepEqual(await page.evaluate('window.sentEvents'),[],label);
+      assert.doesNotMatch(result.error??'',/cannot send a DOM event|writing is off|person is using the screen/,label);
+      if(['edit.add / add','chrome.select / select','chrome.zoom / zoom-fit','outside.save-file / save-project'].includes(label))
+        assert.equal(result.ok,true,label+' '+(result.error??''));
+    }
+    // Both transport adapters and the window API enter runAgentCommand (approval-human-only).
+    // Exercise each route sample, then the names reachable via act, including chrome and Home.
+    // Form-, field- and gesture-only controls have no action name an agent can send.
+    for(const row of commands){
+      if(row.route)await run(row.id,row.route.path.slice('/agent/'.length),{...row.example,reason:'Exercise the named route'});
+      for(const c of row.controls){
+        if(c.kind!=='action'||personOnlyRow(c.name))continue;
+        const data={kind:'cta',tab:'layers',side:'right',...c.data};
+        await run(row.id+' / '+c.name,'act',{action:c.name,data,reason:'Exercise the named control'},actionScreen(c.name)==='home');
+      }
+    }
+    await page.evaluate('scene.dispatchBoard(false)');
+    await page.evaluate('scene.request()');
+    await page.locator('.ask-dialog [data-action="ask-allow"]').press('Enter');
+    assert.ok((await page.evaluate<string[]>('window.sentEvents')).includes('click'),'a fresh personal press reaches the same instrumentation');
+  }finally{await browser.close();}
 });

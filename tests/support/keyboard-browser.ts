@@ -33,6 +33,8 @@ export async function keyboardBrowser(){
       home:()=>{screen='home';render();},
       saveHome:()=>saveLibrary(library),
       redraw:()=>render(),
+      dispatchBoard:(home)=>{markWelcomed();endTour();editorMode='design';openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
+        if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();return {blockId:selected,pageId:project.activePageId};},
       boardJson:()=>JSON.stringify(project,null,2),
       approved:()=>isApproved(project),
     }});
