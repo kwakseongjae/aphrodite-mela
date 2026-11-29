@@ -39,6 +39,24 @@ test('Escape during the first tour delay leaves it pending and one Escape on the
   assert.equal(await page.locator('#app').getAttribute('data-onboarding'),'done');
 });
 
+test('the automatic tour fit bubbles a canvas scroll and closes the open inspector list',async t=>{
+  const {page}=rig;
+  await openSampleDuringDelay(t);
+  await page.locator('.space-frame.active [data-block-id][data-kind=hero]').first().click();
+  const menu=page.locator('.inspector details.menu-select').first();
+  await menu.locator('summary').click();
+  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),true);
+  await page.evaluate(()=>{
+    document.addEventListener('scroll',e=>{
+      if(e.target===document.getElementById('canvas-scroll')&&e.bubbles)document.body.dataset.tourScroll='yes';
+    });
+  });
+  await page.clock.fastForward(400);
+  await assertFirstTourVisible();
+  assert.equal(await page.locator('body').getAttribute('data-tour-scroll'),'yes');
+  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),false);
+});
+
 test('a second Escape 100 ms after closing the Board dialog still lets the first tour appear',async t=>{
   const {page}=rig;
   await openSampleDuringDelay(t);

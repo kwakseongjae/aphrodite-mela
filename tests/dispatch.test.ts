@@ -139,11 +139,11 @@ test('main.ts has no other way to say who is editing',()=>{
   }
 });
 
-test('all app DOM event senders have an identified UI origin or a detached download target',()=>{
+test('all app DOM event senders and automatic camera scrolls have an identified origin',()=>{
   // press.ts forwards a fresh key release, menu-select.ts forwards a person's choice, and
   // the Vibe retry submits the person's validated form. All three use send, guarded by sendAs.
   // Pointer editing restores the viewport after pointerup. Selection, camera movement and
-  // scroll continuity notify listeners only for the UI. The file picker clicks its connected
+  // scroll continuity notify listeners for the UI. The file picker clicks its connected
   // input only for the UI. saveFile clicks a detached download anchor, which reaches no app
   // listener and creates no Dispatch, including when a named action starts the save.
   const allowed=[
@@ -159,7 +159,16 @@ test('all app DOM event senders have an identified UI origin or a detached downl
     'main.ts action scroll.dispatchEvent',
     'main.ts applyCamera space.dispatchEvent',
     'main.ts pickFile input.click',
+    // A board mount restores its camera and may fit its first visible frames. Both inherit
+    // the render's origin, which is undefined on an automatic render and named on an agent render.
+    'main.ts render mountSpace(d)',
+    'main.ts mountSpace applyCamera(d)',
+    'main.ts mountSpace fitAll(d)',
+    // The first tour starts on its timer. The free page asks for another frame by message.
+    'main.ts syncTour startTour()',
+    'main.ts (module) fitFrame(m.id)',
   ];
+  const cameraDispatch=new Map([['mountSpace',0],['applyCamera',0],['fitAll',0],['fitFrame',1],['zoomCenter',1],['startTour',0]]);
   const root=new URL('../src/',import.meta.url);
   const found:string[]=[];
   const files=readdirSync(root,{recursive:true,encoding:'utf8'}).filter(file=>/\.[cm]?[jt]sx?$/.test(file)&&!file.startsWith('generated/'));
@@ -178,6 +187,11 @@ test('all app DOM event senders have an identified UI origin or a detached downl
           ts.isElementAccessExpression(callee)&&ts.isStringLiteral(callee.argumentExpression)?callee.argumentExpression.text:undefined;
         if(method&&['click','dispatchEvent','requestSubmit'].includes(method))
           found.push(file+' '+owner+' '+callee.getText(source));
+        if(file==='main.ts'&&ts.isIdentifier(callee)&&cameraDispatch.has(callee.text)){
+          const origin=node.arguments[cameraDispatch.get(callee.text)!]?.getText(source);
+          if(!origin||origin==='undefined'||callee.text==='mountSpace'||(owner==='mountSpace'&&origin==='d'))
+            found.push(file+' '+owner+' '+node.getText(source));
+        }
         // Resolve the called function so an import alias or namespace still counts.
         const fn=checker.getResolvedSignature(node)?.declaration;
         if(fn?.getSourceFile()===dispatchModule&&ts.isFunctionDeclaration(fn)){
@@ -193,7 +207,7 @@ test('all app DOM event senders have an identified UI origin or a detached downl
       }
       ts.forEachChild(node,child=>visit(child,owner,branch));
     }
-    visit(source,'','');
+    visit(source,'(module)','');
   }
   assert.deepEqual(found.sort(),allowed.sort());
 });
@@ -220,7 +234,8 @@ test('agent routes and named controls dispatch no DOM events and click no contro
       }
       if(kind==='edit')payload={...payload,blockId:ids.blockId};
       if(kind==='html'||kind==='text')payload={...payload,page_id:ids.pageId};
-      const result=await page.evaluate<{error?:string;ok?:boolean}>(`window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify(payload)},'astra','inApp')`);
+      // The test's own board mount can bubble a scroll. Observe the command from its entry point.
+      const result=await page.evaluate<{error?:string;ok?:boolean}>(`window.sentEvents.length=0;window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify(payload)},'astra','inApp')`);
       assert.deepEqual(await page.evaluate('window.sentEvents'),[],label);
       assert.doesNotMatch(result.error??'',/cannot send a DOM event|writing is off|person is using the screen/,label);
       if(['edit.add / add','chrome.select / select','chrome.zoom / zoom-fit','outside.save-file / save-project'].includes(label))

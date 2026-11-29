@@ -59,7 +59,7 @@ test('an agent\'s render draws a page without the files the board came without; 
 /* 5: an open that waited behind another runs only if Home is still where it was asked; a handler that waited writes only
    within the opening of the board it began in. */
 test('queued opens and late handlers keep to the screen and the opening they began in', () => {
-  assert.match(main, /function openProject\(next:Project\)\{editSession\+\+;/);
+  assert.match(main, /function openProject\(next:Project,d\?:Dispatch\)\{editSession\+\+;/);
   assert.match(main, /function sameBoard\(\):\(\)=>boolean\{const id=project\.id,session=editSession;return \(\)=>\{if\(screen==='editor'&&project\.id===id&&editSession===session\)return true;/);
   const open = main.slice(main.indexOf("case 'hub-open':"), main.indexOf("case 'hub-open':") + 400);
   assert.match(open, /await leave\(\(\)=>\{\n[^\n]*\n\s*if\(screen!=='home'\)(?:return;|\{d\.outcome=)/);
