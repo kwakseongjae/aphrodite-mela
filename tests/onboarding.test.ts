@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readOnboarding,writeOnboarding,welcomeHtml,sampleProject,tourSteps,tourCardHtml} from '../src/workspace/onboarding';
 import {personAt} from '../src/agent/dispatch';
+import {dockHtml} from '../src/editor/dock';
 import {newBoard,hasSectionPage} from '../src/editor/starter';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
 import {parseProject} from '../src/model';
@@ -34,6 +35,17 @@ test('the sample project parses, has a desktop and a mobile frame, and keeps the
   assert.deepEqual(frames.map(f=>f.preset).sort(),['desktop','mobile']);
   assert.ok(p.pages[0].blocks.length>=4&&p.pages[1].blocks.length>=3);
   assert.notEqual(sampleProject('en').id,sampleProject('en').id,'fresh id each time');
+});
+
+test('the dock tour names exactly the mode cells and shortcuts the dock draws',()=>{
+  for(const language of ['en','ko'] as const)for(const sections of [true,false]){
+    const dock=dockHtml({language,sections,mode:'design'});
+    const cells=Array.from(dock.matchAll(/data-action="editor-mode"[^>]* · (\d+)"><span>([^<]+)<\/span>/g),([,key,name])=>[name,key]);
+    assert.ok(cells.length);
+    const step=tourSteps(language,sections).find(s=>s.id==='dock')!;
+    const named=Array.from(step.body.matchAll(/([\p{L}]+) ?\((\d+)\)/gu),([,name,key])=>[name,key]);
+    assert.deepEqual(named,cells,language);
+  }
 });
 
 test('the tour has five anchored steps and the last card says start',()=>{
