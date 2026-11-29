@@ -99,7 +99,7 @@ const store=pageStorage(()=>window.localStorage);
 import {placeProposals,resolveProposal} from './agent/proposals';
 import {installMenuSelects} from './design/menu-select';
 import {parseAgentCommand,bridgeExamples,reachedControl,reasonOf,REMOVED_COMMAND,type AgentCommand} from './agent/bridge';
-import {agentDispatch,dispatchOf,isAgentSurface,refusal,sourceFor,typedInto,watchTyping,NOBODY,type AgentSurface,type Dispatch} from './agent/dispatch';
+import {agentDispatch,dispatchOf,send,isAgentSurface,refusal,sourceFor,typedInto,watchTyping,NOBODY,type AgentSurface,type Dispatch} from './agent/dispatch';
 import {listen as tauriListen} from '@tauri-apps/api/event';
 import {readOnboarding,writeOnboarding,welcomeHtml,sampleProject,tourSteps,tourCardHtml} from './workspace/onboarding';
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
@@ -731,7 +731,7 @@ function commit(change: () => void, d: Dispatch, row: string, {source, updateUI 
   if (recorded) { countConnectedChange(recorded,d);persist();recordRun(from,{...changeReceipt(before,project),change:recorded.seq,projectSaved:saves.saved,persistence:saves.saved?'acknowledged':saves.error?'failed':nativeDesktop?'queued':'failed'},d); }
   // A new board's hidden page shown with nothing to record (src/editor/starter.ts) is saved shown.
   else if(before.starter!==project.starter)persist();
-  if (updateUI) {if(pageBefore===project.activePageId)rerenderPreservingScroll(app,render);else render();}
+  if (updateUI) {if(pageBefore===project.activePageId)rerenderPreservingScroll(app,render,d.surface==='ui');else render();}
   return recorded;
 }
 /**
@@ -765,7 +765,7 @@ function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string)
     toast(ui('That step no longer fits the page, so it was skipped.','그 단계는 지금 페이지와 맞지 않아 건너뛰었습니다.'));return;
   }
   if(!done)return;
-  project=done.project;countConnectedChange(done.change,d);persist();recordRun(direction,{...changeReceipt(before,project),...(done.change?{change:done.change.seq}:{}),projectSaved:saves.saved},d);if(before.activePageId===project.activePageId)rerenderPreservingScroll(app,render);else render();
+  project=done.project;countConnectedChange(done.change,d);persist();recordRun(direction,{...changeReceipt(before,project),...(done.change?{change:done.change.seq}:{}),projectSaved:saves.saved},d);if(before.activePageId===project.activePageId)rerenderPreservingScroll(app,render,d.surface==='ui');else render();
 }
 function storeRun(){if(!assemblyRun)return;try{const data=JSON.stringify(assemblyRun);store.setItem(`aphrodite-assembly-run:${assemblyRun.id}`,data);store.setItem('aphrodite-assembly-latest',data);runStorageWarning='';}catch{runStorageWarning='실행 기록 저장 실패 · 새로고침 전에 Download run log를 사용하세요.';}}
 /**
@@ -1507,10 +1507,11 @@ function bindDragAndDrop() {
   canvas.addEventListener('dragleave', e => { if (!canvas.contains(e.relatedTarget as Node)) { canvas.classList.remove('drop-active'); canvas.querySelectorAll('.drop-before').forEach(el => el.classList.remove('drop-before')); } });
   canvas.addEventListener('drop', e => { e.preventDefault(); const kind = e.dataTransfer?.getData('application/aphrodite-component') as BlockKind; const before = (e.target as HTMLElement).closest<HTMLElement>('[data-block-id]')?.dataset.blockId; const d = who(e); if (catalog.some(c => c.kind === kind)) { if (d) addBlock(kind, d, before); } else { canvas.classList.remove('drop-active'); canvas.querySelectorAll('.drop-before').forEach(el => el.classList.remove('drop-before')); } });
 }
-function pickFile(accept: string, handler: (file: File) => Promise<void>) {
+function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<void>) {
+  if(d.surface!=='ui'){d.outcome={status:403,error:refusal(d,'outside.import')};return;}
   const input = document.createElement('input'); input.type = 'file'; input.accept = accept; input.hidden = true; input.dataset.upload = accept;
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
-  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); try{input.showPicker();}catch(error){input.remove();throw error;}
+  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
 async function readImage(file: File): Promise<string> {
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2_000_000) throw new Error('2MB 이하 PNG, JPG, WebP 이미지를 선택해주세요.');
@@ -1576,14 +1577,14 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
   // Relaunching puts the board on disk in place of the one on screen (0.3-R fix 2 #1): the person's alone.
   if(act==='update-relaunch'&&refusal(d,'outside.relaunch'))return;
   if(act&&await updates.handle(act))return;
-  if(act&&await archive.handle(act,el,pickFile,src=>{if(!here())return;commit(()=>{project.reference=src;},d,'edit.reference');referenceModal();}))return;
+  if(act&&await archive.handle(act,el,pickFile.bind(null,d),src=>{if(!here())return;commit(()=>{project.reference=src;},d,'edit.reference');referenceModal();}))return;
   switch (act) {
     case 'language-settings':showModal(ui('Language','언어'),ui('Interface and content are separate preferences.','앱 조작 언어와 콘텐츠 언어는 별개의 설정입니다.'),languageSettingsHtml(uiLanguage,screen==='editor'?(project.contentLanguage??'en'):undefined));break;
     case 'vault-open': vaultProjectId=el.dataset.id||project.id;vaultState=undefined;await showVault();break;
     case 'vault-refresh': await showVault();break;
     case 'vault-back': await showVault(false);break;
     case 'vault-note': showModal(ui('Add a document','문서 추가'),ui('The document is only stored; it is never run as an instruction to an AI.','문서는 저장만 하며 AI 지시로 실행하지 않습니다.'),`<form id="vault-note-form"><label class="form-label">${ui('Filename','파일 이름')}<input name="name" value="brief.md" required maxlength="100" pattern="[A-Za-z0-9_][A-Za-z0-9_.-]*" title="영문·숫자·점·밑줄·하이픈 파일명"></label><label class="form-label">${ui('Document','문서')}<textarea name="text" rows="10" maxlength="1000000" required placeholder="레퍼런스, 디자인 결정, 작업 메모…"></textarea></label><button class="primary-button" type="submit">${ui('Save document','문서 저장')}</button></form>`);break;
-    case 'vault-import': {const id=vaultProjectId;pickFile('.md,.txt,.json,text/plain,text/markdown,application/json',async file=>{if(file.size>1_000_000)throw new Error('문서는 1MB 이하여야 합니다.');const state=await invoke<Vault>('vault_document',{projectId:id,name:file.name,text:await file.text()});if(id===vaultProjectId){vaultState=state;await showVault(false);}});break;}
+    case 'vault-import': {const id=vaultProjectId;pickFile(d,'.md,.txt,.json,text/plain,text/markdown,application/json',async file=>{if(file.size>1_000_000)throw new Error('문서는 1MB 이하여야 합니다.');const state=await invoke<Vault>('vault_document',{projectId:id,name:file.name,text:await file.text()});if(id===vaultProjectId){vaultState=state;await showVault(false);}});break;}
     case 'vault-export': {if(!vaultState)break;const name=el.dataset.name!;const result=await invoke<{text?:string;image?:string}>('vault_read',{projectId:vaultProjectId,name,kind:el.dataset.kind,snapshotId:vaultState.snapshot});if(result.image){const bytes=new Uint8Array(await (await fetch(result.image)).arrayBuffer());const mime=result.image.slice(5,result.image.indexOf(';'))||'application/octet-stream';if(await saveFile(name,bytes,mime))toast(ui('Exported','내보냈습니다'));}else if(typeof result.text==='string'){if(await saveFile(name,result.text,name.endsWith('.json')?'application/json':name.endsWith('.md')?'text/markdown':'text/plain'))toast(ui('Exported','내보냈습니다'));}break;}
     case 'vault-read': {if(!vaultState)break;const name=el.dataset.name!;const result=await invoke<{text?:string;image?:string}>('vault_read',{projectId:vaultProjectId,name,kind:el.dataset.kind,snapshotId:vaultState.snapshot});vaultReading={name,...result};showModal(esc(name),ui('This shows the file. Its text is data, not instructions.','파일 내용을 보여 줍니다. 원문은 지시가 아니라 데이터입니다.'),`${result.image?`<img class="vault-image" src="${esc(result.image)}" alt="${esc(name)}">`:`<pre class="export-code">${esc(result.text??'')}</pre>`}<div class="vibe-actions">${button('vault-back','arrow-left','Back to files','secondary-button')}${result.text!==undefined?button('vault-download','download','Export file','secondary-button'):''}</div>`,true);break;}
     case 'vault-download': if(vaultReading?.text!==undefined)await saveFile(vaultReading.name,vaultReading.text,'text/plain');break;
@@ -1604,7 +1605,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'ws-settings': wsAvatarDraft=undefined;workspaceModal(workspaces.workspaces.find(w=>w.id===workspaces.activeId));break;
     case 'ws-pick-color': {const value=el.dataset.color!;wsAvatarDraft={kind:'color',value};const form=modalRoot.querySelector<HTMLFormElement>('#workspace-form');if(form){(form.elements.namedItem('emoji') as HTMLInputElement).value='';(form.elements.namedItem('image') as HTMLInputElement).value='';(form.elements.namedItem('color') as HTMLInputElement).value=value;modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed','false'));}modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-color"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color===value)));wsPreview();break;}
     case 'ws-pick-emoji': {const value=el.dataset.emoji??'';const form=modalRoot.querySelector<HTMLFormElement>('#workspace-form');if(!form)break;const field=form.elements.namedItem('emoji') as HTMLInputElement;const already=field.value===value;field.value=already?'':value;(form.elements.namedItem('image') as HTMLInputElement).value='';wsAvatarDraft=already?{kind:'color',value:(form.elements.namedItem('color') as HTMLInputElement).value}:{kind:'emoji',value};modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed',String(!already&&b.dataset.emoji===value)));wsPreview();break;}
-    case 'ws-pick-image': pickFile('image/png,image/jpeg,image/webp',async file=>{if(file.size>2_000_000)throw new Error(ui('Pick an image under 2 MB.','2MB 이하 이미지를 골라주세요.'));const data=await readImage(file);const form=modalRoot.querySelector<HTMLFormElement>('#workspace-form');if(!form)return;(form.elements.namedItem('image') as HTMLInputElement).value=data;(form.elements.namedItem('emoji') as HTMLInputElement).value='';wsAvatarDraft={kind:'image',value:data};wsPreview();});break;
+    case 'ws-pick-image': pickFile(d,'image/png,image/jpeg,image/webp',async file=>{if(file.size>2_000_000)throw new Error(ui('Pick an image under 2 MB.','2MB 이하 이미지를 골라주세요.'));const data=await readImage(file);const form=modalRoot.querySelector<HTMLFormElement>('#workspace-form');if(!form)return;(form.elements.namedItem('image') as HTMLInputElement).value=data;(form.elements.namedItem('emoji') as HTMLInputElement).value='';wsAvatarDraft={kind:'image',value:data};wsPreview();});break;
     case 'ws-clear-image': {const form=modalRoot.querySelector<HTMLFormElement>('#workspace-form');if(form)(form.elements.namedItem('image') as HTMLInputElement).value='';wsAvatarDraft={kind:'color',value:WORKSPACE_COLORS[0]};wsPreview();break;}
     case 'ws-delete': {const id=el.dataset.id!;const target=workspaces.workspaces.find(w=>w.id===id);if(!target)break;const count=workspaceCounts(library)[id]??0;showModal(ui('Delete this workspace?','이 작업 공간을 삭제할까요?'),esc(target.name),workspaceDeleteDialogHtml(uiLanguage,id,count),'confirm');break;}
     case 'ws-delete-confirm': {const id=el.dataset.id!;const name=workspaces.workspaces.find(w=>w.id===id)?.name??'';try{const {movedTo}=deleteWorkspace(workspaces,id);
@@ -1665,9 +1666,9 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'tab': tab = el.dataset.tab as typeof tab; if(tab==='archive')await archive.load(); render(); if(tab==='archive'){const host=app.querySelector('.library-content');if(host)archive.hydratePosters(host);} break;
     case 'page-view': openPageView(el.dataset.id!); break;
     case 'page-view-close': closePageView(); break;
-    case 'page-view-edit': {if(leaving||refusal(d,'edit.page-view-edit'))break;const id=pageView?.page;if(!id||!project.pages.some(p=>p.id===id))break;closePageView();if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-view-edit');fitFrame(id);break;}
-    case 'page': {const id=el.dataset.id!;if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(el.dataset.nav==='fit')fitFrame(id);break;}
-    case 'select': selectBlock(el.dataset.id!); {const target=document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`),scroll=app.querySelector<HTMLElement>('#canvas-scroll');if(target&&scroll){const top=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;scroll.scrollTop=Math.max(0,top-40);}} break;
+    case 'page-view-edit': {if(leaving||refusal(d,'edit.page-view-edit'))break;const id=pageView?.page;if(!id||!project.pages.some(p=>p.id===id))break;closePageView();if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-view-edit');fitFrame(id,d);break;}
+    case 'page': {const id=el.dataset.id!;if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(el.dataset.nav==='fit')fitFrame(id,d);break;}
+    case 'select': selectBlock(el.dataset.id!); {const target=document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`),scroll=app.querySelector<HTMLElement>('#canvas-scroll');if(target&&scroll){const top=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;scroll.scrollTop=Math.max(0,top-40);if(d.surface==='ui')scroll.dispatchEvent(new Event('scroll'));}} break;
     case 'dock-hand': dockTool='hand';dockGroupOpen='';render();break;
     case 'dock-group': {
       const group=el.dataset.group??'',focused=el===document.activeElement;
@@ -1679,23 +1680,23 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'welcome-blank': {markWelcomed();closeModal();const btn=document.createElement('button');btn.dataset.action='new-project';app.append(btn);await action(btn,d);btn.remove();break;}
     case 'welcome-dismiss': markWelcomed();closeModal();render();break;
     case 'welcome-show': welcomeModal();break;
-    case 'tour-start': closeModal();if(screen!=='editor'){toast(ui('Open a board first, then start the tour.','보드를 먼저 연 뒤 둘러보기를 시작하세요.'));break;}onboarding={...onboarding,toured:false};startTour();break;
+    case 'tour-start': closeModal();if(screen!=='editor'){toast(ui('Open a board first, then start the tour.','보드를 먼저 연 뒤 둘러보기를 시작하세요.'));break;}onboarding={...onboarding,toured:false};startTour(d);break;
     case 'tour-next': tourIndex++;positionTour();break;
     case 'tour-skip': endTour();break;
     case 'panel-collapse': {const side=el.dataset.side==='right'?'right':'left';panels[side]='collapsed';savePanels();render();break;}
     case 'panel-pin': {const side=el.dataset.side==='right'?'right':'left';panels[side]='open';savePanels();render();break;}
     case 'panel-toggle': {const side=el.dataset.side==='right'?'right':'left';panels[side]=panels[side]==='open'?'collapsed':'open';savePanels();render();break;}
     case 'panels-all': {const next:PanelState=panels.left==='open'||panels.right==='open'?'collapsed':'open';panels={left:next,right:next};savePanels();render();break;}
-    case 'propose-directions': {if(!candidatePages.length)break;if(project.pages.length+candidatePages.length>30){toast(fullBoard(project,uiLanguage==='ko'));break;}const from=project.activePageId;const placed=candidatePages;const done=commit(()=>{ensureSpace(project);placeProposals(project,from,placed.map((p,i)=>({page:p,label:directions[i]?.name??`Direction ${i+1}`})),'reference-direction');},d,'edit.direction');recordRun('proposal:placed',{from,count:placed.length,kind:'reference-direction'},d);candidatePages=[];closeModal();fitAll();undoable(ui(`${placed.length} proposals were placed below the frame. Choose one from its frame label.`,`프레임 아래에 ${placed.length}안을 놓았어요. 프레임 이름표에서 하나를 골라 보세요.`),done);break;}
-    case 'proposal-accept': {const id=el.dataset.id!;const p=project.pages.find(x=>x.id===id);if(!p?.proposal)break;const from=p.proposal.fromPageId;const done=commit(()=>{resolveProposal(project,id,'replace');selected='';},d,'edit.proposal');recordRun('proposal:accepted',{pageId:id,from,mode:'replace'},d);fitFrame(from);undoable(ui('The proposal replaced its source frame.','제안을 원본 프레임에 적용했어요.'),done);break;}
-    case 'proposal-keep': {const id=el.dataset.id!;const p=project.pages.find(x=>x.id===id);if(!p?.proposal)break;const done=commit(()=>{resolveProposal(project,id,'keep');},d,'edit.proposal');recordRun('proposal:kept',{pageId:id},d);fitFrame(id);undoable(ui('The proposal was kept as a page of its own.','제안을 별도 페이지로 남겼어요.'),done);break;}
+    case 'propose-directions': {if(!candidatePages.length)break;if(project.pages.length+candidatePages.length>30){toast(fullBoard(project,uiLanguage==='ko'));break;}const from=project.activePageId;const placed=candidatePages;const done=commit(()=>{ensureSpace(project);placeProposals(project,from,placed.map((p,i)=>({page:p,label:directions[i]?.name??`Direction ${i+1}`})),'reference-direction');},d,'edit.direction');recordRun('proposal:placed',{from,count:placed.length,kind:'reference-direction'},d);candidatePages=[];closeModal();fitAll(d);undoable(ui(`${placed.length} proposals were placed below the frame. Choose one from its frame label.`,`프레임 아래에 ${placed.length}안을 놓았어요. 프레임 이름표에서 하나를 골라 보세요.`),done);break;}
+    case 'proposal-accept': {const id=el.dataset.id!;const p=project.pages.find(x=>x.id===id);if(!p?.proposal)break;const from=p.proposal.fromPageId;const done=commit(()=>{resolveProposal(project,id,'replace');selected='';},d,'edit.proposal');recordRun('proposal:accepted',{pageId:id,from,mode:'replace'},d);fitFrame(from,d);undoable(ui('The proposal replaced its source frame.','제안을 원본 프레임에 적용했어요.'),done);break;}
+    case 'proposal-keep': {const id=el.dataset.id!;const p=project.pages.find(x=>x.id===id);if(!p?.proposal)break;const done=commit(()=>{resolveProposal(project,id,'keep');},d,'edit.proposal');recordRun('proposal:kept',{pageId:id},d);fitFrame(id,d);undoable(ui('The proposal was kept as a page of its own.','제안을 별도 페이지로 남겼어요.'),done);break;}
     case 'proposal-discard': {const id=el.dataset.id!;const p=project.pages.find(x=>x.id===id);if(!p?.proposal)break;const from=p.proposal.fromPageId;const done=commit(()=>{project.pages=project.pages.filter(x=>x.id!==id);if(project.space)delete project.space.frames[id];if(project.activePageId===id){project.activePageId=project.pages.some(x=>x.id===from)?from:firstShown(project).id;selected='';}},d,'edit.proposal');recordRun('proposal:discarded',{pageId:id},d);undoable(ui('The proposal was discarded.','제안을 버렸어요.'),done);break;}
-    case 'zoom-fit': fitAll();break;
-    case 'zoom-frame': fitFrame(project.activePageId);break;
-    case 'zoom-100': zoomCenter(1);break;
-    case 'zoom-in': zoomCenter(stepZoom(camera.zoom,1));break;
-    case 'zoom-out': zoomCenter(stepZoom(camera.zoom,-1));break;
-    case 'tidy-frames': {const done=commit(()=>{project.space=tidyFrames(project.space!,visiblePages(project).map(p=>p.id));},d,'edit.frame');recordRun('frame:tidied',{frames:project.pages.length},d);fitAll();undoable(ui('The frames were tidied into a row.','프레임을 한 줄로 정리했어요.'),done);break;}
+    case 'zoom-fit': fitAll(d);break;
+    case 'zoom-frame': fitFrame(project.activePageId,d);break;
+    case 'zoom-100': zoomCenter(1,d);break;
+    case 'zoom-in': zoomCenter(stepZoom(camera.zoom,1),d);break;
+    case 'zoom-out': zoomCenter(stepZoom(camera.zoom,-1),d);break;
+    case 'tidy-frames': {const done=commit(()=>{project.space=tidyFrames(project.space!,visiblePages(project).map(p=>p.id));},d,'edit.frame');recordRun('frame:tidied',{frames:project.pages.length},d);fitAll(d);undoable(ui('The frames were tidied into a row.','프레임을 한 줄로 정리했어요.'),done);break;}
     case 'new-frame': showModal(ui('New frame','새 프레임'),ui('A frame is a page: desktop, tablet, mobile or a custom width. It inherits the design system.','프레임은 곧 페이지입니다. 데스크톱·태블릿·모바일·사용자 지정 너비 중 고르세요. 디자인 시스템을 그대로 이어받습니다.'),`<form id="frame-form"><label class="form-label">${ui('Frame name','프레임 이름')}<input name="name" required maxlength="60" placeholder="${ui('Home, Onboarding, Checkout…','홈, 온보딩, 결제…')}"></label><label class="form-label">${ui('Size','크기')}<select name="preset">${framePresets.map(o=>`<option value="${o.id}">${uiLanguage==='ko'?o.ko:o.en}</option>`).join('')}</select></label><label class="form-label">${ui('Custom width (px)','사용자 지정 너비 (px)')}<input name="width" type="number" min="240" max="3200" value="1200"></label><button class="primary-button full-width" type="submit">${icon('frame')}${ui('Create frame','프레임 만들기')}</button></form>`);break;
 
     case 'systems': designBridgeModal(); break;
@@ -1704,7 +1705,18 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'brief-preset': modalRoot.querySelector<HTMLTextAreaElement>('[name="brief"]')!.value = el.dataset.value!; break;
     case 'autofill': vibeFormDraft=null;autofillModal(); break;
     case 'vibe-back': autofillModal();break;
-    case 'vibe-retry-replace': {if(!vibeFormDraft)break;vibeFormDraft.set('replace','on');if(currentPage(project).blocks.length)reviewVibe(vibeFormDraft);else autofillModal();break;}
+    case 'vibe-retry-replace': {
+      if(!vibeFormDraft)break;
+      vibeFormDraft.set('replace','on');
+      if(d.surface!=='ui'){
+        if(currentPage(project).blocks.length)reviewVibe(vibeFormDraft);else autofillModal();
+        break;
+      }
+      autofillModal();
+      const form=modalRoot.querySelector<HTMLFormElement>('#vibe-form');
+      if(form?.reportValidity())send(form,new SubmitEvent('submit',{bubbles:true,cancelable:true}),d);
+      break;
+    }
     case 'brand-kit': showModal(ui('Brand kit','브랜드 키트'),ui('Aphrodite\'s logo, colours, type, voice and cutouts, in one place.','Aphrodite의 로고, 색, 서체, 말투, 컷아웃을 모았습니다.'),brandHtml(uiLanguage),true); break;
     case 'apply-omd': {
       const before=fingerprint(project),id=el.dataset.source!;
@@ -1722,7 +1734,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       const id=el.dataset.source!,source=referenceSources.find(s=>s.id===id);
       await saveFile('omd-'+id+'-coverage-issue.md',referenceIssue(id,source?.unmapped.join(', ')??'Coverage'),'text/markdown');break;
     }
-    case 'vibe-image': pickFile('image/png,image/jpeg,image/webp',async file=>{
+    case 'vibe-image': pickFile(d,'image/png,image/jpeg,image/webp',async file=>{
       const form=modalRoot.querySelector<HTMLFormElement>('#vibe-form'),values=form?new FormData(form):null;
       vibeImage=await readImage(file);autofillModal();
       if(values){const next=modalRoot.querySelector<HTMLFormElement>('#vibe-form')!;for(const name of ['pack','language'])(next.elements.namedItem(name) as HTMLSelectElement).value=String(values.get(name));for(const name of ['copy','images','replace'])(next.elements.namedItem(name) as HTMLInputElement).checked=values.has(name);}
@@ -1740,9 +1752,9 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'explorer-reset': explorerFilter={...emptyCatalogFilter};explorerGroup='All';explorerModal(false);break;
     case 'explorer-group': explorerGroup=el.dataset.group!;explorerModal();break;
     case 'explorer-kind-pick': if(catalog.some(c=>c.kind===el.dataset.kind)){explorerKind=el.dataset.kind as BlockKind;explorerModal();modalRoot.querySelector<HTMLElement>(`[data-action="explorer-kind-pick"][data-kind="${explorerKind}"]`)?.focus();}break;
-    case 'explorer-pin': {const c=parseCatalogChoice(JSON.stringify({kind:el.dataset.kind,provider:el.dataset.provider,variant:el.dataset.variant}));if(!c)break;const result=pinShelf(project,c);if(result==='added'){persist();await flushDisk();tab='components';shelfPageIndex=Math.floor(((project.shelf?.length??1)-1)/4);rerenderPreservingScroll(app,render);}refreshExplorerPins();toast(result==='full'?ui('Shelf full (12). Remove an item first.','선반이 가득 찼습니다(12개). 먼저 항목을 제거하세요.'):result==='duplicate'?ui('Already on this board shelf','이미 이 보드 선반에 있습니다'):ui('Pinned. Keep comparing or assemble from shelf.','담았습니다. 계속 비교하거나 선반에서 조립하세요.'));break;}
+    case 'explorer-pin': {const c=parseCatalogChoice(JSON.stringify({kind:el.dataset.kind,provider:el.dataset.provider,variant:el.dataset.variant}));if(!c)break;const result=pinShelf(project,c);if(result==='added'){persist();await flushDisk();tab='components';shelfPageIndex=Math.floor(((project.shelf?.length??1)-1)/4);rerenderPreservingScroll(app,render,d.surface==='ui');}refreshExplorerPins();toast(result==='full'?ui('Shelf full (12). Remove an item first.','선반이 가득 찼습니다(12개). 먼저 항목을 제거하세요.'):result==='duplicate'?ui('Already on this board shelf','이미 이 보드 선반에 있습니다'):ui('Pinned. Keep comparing or assemble from shelf.','담았습니다. 계속 비교하거나 선반에서 조립하세요.'));break;}
     case 'shelf-add': {const c=project.shelf?.[Number(el.dataset.index)];if(c)addBlock(c.kind,d,undefined,c);break;}
-    case 'shelf-page': shelfPageIndex=Number(el.dataset.index);rerenderPreservingScroll(app,render);app.querySelector<HTMLElement>(`.shelf-pagination [aria-current="page"]`)?.focus();break;
+    case 'shelf-page': shelfPageIndex=Number(el.dataset.index);rerenderPreservingScroll(app,render,d.surface==='ui');app.querySelector<HTMLElement>(`.shelf-pagination [aria-current="page"]`)?.focus();break;
     case 'shelf-inspect': {const c=project.shelf?.[Number(el.dataset.index)];if(c)inspectChoice(c,'shelf');break;}
     case 'explorer-inspect': {const c=parseCatalogChoice(JSON.stringify({kind:el.dataset.kind,provider:el.dataset.provider,variant:el.dataset.variant}));if(c)inspectChoice(c,'catalog');break;}
     case 'inspection-back': {const origin=inspection?.origin;inspection=null;if(origin==='catalog')explorerModal();else closeModal();break;}
@@ -1795,7 +1807,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'local-refresh': forgetLocal();await loadLocalLibrary(true);refreshLibraryPanel();toast(ui('Library refreshed','라이브러리를 새로고침했습니다'));break;
     case 'open-link': {const link=linkOut(el.dataset.href??'');if(!trusted||'refused' in link)break;closeModal();if(nativeDesktop)void invoke('open_link',{url:link.href}).catch(()=>toast(ui('Could not open that link.','링크를 열지 못했습니다.')));else window.open(link.href,'_blank','noopener,noreferrer');break;}
     case 'local-reveal': try{const dir=await invoke<string>('image_library_reveal',{project:localScope==='project'?project.id:undefined});toast(dir);}catch(error){toast(String(error));}break;
-    case 'local-import': pickFile('image/png,image/jpeg,image/webp',async file=>{
+    case 'local-import': pickFile(d,'image/png,image/jpeg,image/webp',async file=>{
       if(file.size>12_000_000)throw new Error(ui('Pick an image under 12 MB.','12MB 이하 이미지를 골라주세요.'));
       const bytes=new Uint8Array(await file.arrayBuffer());
       let binary='';for(const byte of bytes)binary+=String.fromCharCode(byte);
@@ -1810,9 +1822,9 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       if(b?.kind!=='products')break;const index=Number(el.dataset.index);if(!Number.isInteger(index)||index<0||index>=Math.min(30,b.text.split('\n').length))break;
       const projectId=project.id,blockId=b.id;
       const assign=(image:string)=>{if(!here())return;const node=currentPage(project).blocks.find(n=>n.id===blockId);if(project.id!==projectId||node?.kind!=='products')return;commit(()=>{const images=[...(node.itemImages??[])];while(images.length<=index)images.push(node.image);images[index]=image;node.itemImages=images;},d,'edit.image',{source:'collection:image'});};
-      if(act==='collection-image-clear')assign('');else if(act==='collection-image-demo')assign('/assets/lighting-hero.png');else pickFile('image/png,image/jpeg,image/webp',async file=>assign(await readImage(file)));break;
+      if(act==='collection-image-clear')assign('');else if(act==='collection-image-demo')assign('/assets/lighting-hero.png');else pickFile(d,'image/png,image/jpeg,image/webp',async file=>assign(await readImage(file)));break;
     }
-    case 'block-image': if (b) pickFile('image/png,image/jpeg,image/webp', async file => { const image = await readImage(file); if (!here()) return; const done=commit(() => { b.image = image; }, d, 'edit.image'); undoable(ui('The image was replaced.','이미지를 바꿨어요.'),done); }); break;
+    case 'block-image': if (b) pickFile(d,'image/png,image/jpeg,image/webp', async file => { const image = await readImage(file); if (!here()) return; const done=commit(() => { b.image = image; }, d, 'edit.image'); undoable(ui('The image was replaced.','이미지를 바꿨어요.'),done); }); break;
     case 'reference': referenceModal(); break;
     case 'demo-reference': { const response = await fetch('/assets/demo-reference.jpg'); if (!response.ok) throw new Error('샘플을 읽지 못했습니다.'); const data = await readImage(new File([await response.blob()], 'reference.jpg', { type: 'image/jpeg' })); if (!here()) break; commit(() => { project.reference = data; }, d, 'edit.reference'); referenceModal(); break; }
     case 'analyze-reference': {
@@ -1846,9 +1858,9 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       const done=commit(() => { const page = structuredClone(candidate); project.pages.push(page); project.activePageId = page.id; selected = page.blocks.find(b => b.kind === 'hero')!.id; }, d, 'edit.direction');
       candidatePages = []; closeModal(); undoable(ui('The direction was added. Pick any component to edit it.','방향을 추가했어요. 컴포넌트를 골라 고쳐 보세요.'),done); break;
     }
-    case 'upload-reference': pickFile('image/png,image/jpeg,image/webp', async file => { const image = await readImage(file); if (!here()) return; commit(() => { project.reference = image; }, d, 'edit.reference'); referenceModal(); }); break;
+    case 'upload-reference': pickFile(d,'image/png,image/jpeg,image/webp', async file => { const image = await readImage(file); if (!here()) return; commit(() => { project.reference = image; }, d, 'edit.reference'); referenceModal(); }); break;
     case 'remove-reference': commit(() => { delete project.reference; }, d, 'edit.reference'); referenceModal(); break;
-    case 'import-md': pickFile('.md,.json,text/markdown,text/plain,application/json', async file => {
+    case 'import-md': pickFile(d,'.md,.json,text/markdown,text/plain,application/json', async file => {
       const text = await file.text();
       if (!here()) return;
       // A design system arrives either as the document a person wrote or as the graph a tool emits.
@@ -1920,7 +1932,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       break;
     }
     case 'save-project': if (await saveFile(fileName(project, 'aphrodite.json'), JSON.stringify(project, null, 2), 'application/json')) toast(ui('Board saved as a file','보드를 파일로 저장했습니다')); break;
-    case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId));await bounded(flushDisk());openProject(loaded);});toast(ui('Board imported unapproved · 기존 보드는 보존됩니다.','보드를 승인되지 않은 상태로 가져왔습니다 · 기존 보드는 보존됩니다.')); }); break;
+    case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(d,`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId));await bounded(flushDisk());openProject(loaded);});toast(ui('Board imported unapproved · 기존 보드는 보존됩니다.','보드를 승인되지 않은 상태로 가져왔습니다 · 기존 보드는 보존됩니다.')); }); break;
     case 'new-project': await guardSwitch();showModal(ui('New board','새 보드'), ui('Your other boards stay in the library. You can open them again any time.','기존 보드는 보관함에 그대로 남습니다. 언제든 다시 열 수 있습니다.'), `<form id="new-project-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" required maxlength="100" placeholder="${ui('Your next idea','다음 아이디어')}" value="Untitled board"></label><button class="primary-button full-width" type="submit">${ui('Create board','보드 만들기')}</button></form>`); break;
     case 'add-page': showModal(ui('New page','새 페이지'), ui('It takes the board\'s design system as it is.','보드의 디자인 시스템을 그대로 이어받습니다.'), `<form id="page-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" required maxlength="60" placeholder="${ui('About, Collection, Contact...','소개, 컬렉션, 연락처…')}"></label><button class="primary-button full-width" type="submit">${ui('Create page','페이지 만들기')}</button></form>`); break;
     case 'page-menu': showModal(ui('Page','페이지'), ui('Rename the page, or duplicate it to start the next screen.','페이지 이름을 바꾸거나 복제해 다음 화면의 시작점으로 쓰세요.'), `<form id="page-rename-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" required maxlength="60" value="${esc(currentPage(project).name)}"></label><button class="primary-button" type="submit">${ui('Rename page','페이지 이름 변경')}</button></form><div class="project-menu-actions">${button('duplicate-page', 'copy', 'Duplicate page', 'secondary-button')}${button('delete-page', 'trash-2', 'Delete page', 'secondary-button', project.pages.length === 1 ? 'disabled' : '')}</div>`); break;
@@ -2078,7 +2090,7 @@ document.addEventListener('submit', async e => {
     toast(id?ui('Workspace updated','작업 공간을 업데이트했습니다'):`‘${name}’ · ${ui('workspace created','작업 공간을 만들었습니다')}`);
     return;
   }
-  if(form.id==='frame-form'){if(!d)return;if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));return;}const preset=(isFramePreset(data.get('preset'))?data.get('preset'):'desktop') as FramePreset;const width=clampWidth(Number(data.get('width')||1200));const frameName=String(data.get('name')??'').trim().slice(0,60)||ui('Frame','프레임');const done=commit(()=>{ensureSpace(project);const created={id:uid(),name:frameName,blocks:[]};project.pages.push(created);project.space!.frames[created.id]=placeFrame(project,preset,width);project.activePageId=created.id;selected='';},d,'edit.page-add');recordRun('frame:created',{pageId:project.activePageId,preset});closeModal();fitFrame(project.activePageId);undoable(ui('The frame was made. Press A to add components.','프레임을 만들었어요. A를 눌러 컴포넌트를 추가해 보세요.'),done);return;}
+  if(form.id==='frame-form'){if(!d)return;if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));return;}const preset=(isFramePreset(data.get('preset'))?data.get('preset'):'desktop') as FramePreset;const width=clampWidth(Number(data.get('width')||1200));const frameName=String(data.get('name')??'').trim().slice(0,60)||ui('Frame','프레임');const done=commit(()=>{ensureSpace(project);const created={id:uid(),name:frameName,blocks:[]};project.pages.push(created);project.space!.frames[created.id]=placeFrame(project,preset,width);project.activePageId=created.id;selected='';},d,'edit.page-add');recordRun('frame:created',{pageId:project.activePageId,preset});closeModal();fitFrame(project.activePageId,d);undoable(ui('The frame was made. Press A to add components.','프레임을 만들었어요. A를 눌러 컴포넌트를 추가해 보세요.'),done);return;}
   if(form.id==='catalog-filter-form'){explorerFilter=normalizeCatalogFilter(String(data.get('query')??''),String(data.get('provider')??'all'));explorerModal();modalRoot.querySelector<HTMLElement>('[aria-label="Search catalog"]')?.focus();return;}
   if(form.id==='language-settings-form'){
     const nextUi=data.get('uiLanguage'),nextContent=data.get('contentLanguage');
@@ -2141,7 +2153,7 @@ function syncTour(){
     clearTimeout(tourTimer);tourTimer=undefined;
   }
 }
-function startTour(){if(screen!=='editor')return;tourIndex=0;tourRoot.hidden=false;fitAll();tourPlan=tourSteps(uiLanguage,hasSectionPage(project)).filter(step=>tourTargetBox(step.target)).map(step=>step.id);positionTour();recordRun('tour:started');}
+function startTour(d?:Dispatch){if(screen!=='editor')return;tourIndex=0;tourRoot.hidden=false;fitAll(d);tourPlan=tourSteps(uiLanguage,hasSectionPage(project)).filter(step=>tourTargetBox(step.target)).map(step=>step.id);positionTour();recordRun('tour:started');}
 function endTour(){document.querySelectorAll('.tour-target').forEach(el=>el.classList.remove('tour-target'));tourIndex=-1;tourRoot.hidden=true;tourRoot.innerHTML='';delete app.dataset.tour;onboarding={...onboarding,toured:true};writeOnboarding(store,onboarding);syncStateAttributes();}
 /** A step's target and its box, while it is on screen and not cut off by the panel it sits in. */
 function tourTargetBox(selector:string){
@@ -2581,18 +2593,20 @@ function mountPanels(){
 function spaceEl(){return document.getElementById('canvas-scroll');}
 function spaceLocal(e:{clientX:number;clientY:number}){const r=spaceEl()!.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top};}
 function scheduleCameraWrite(){clearTimeout(cameraWriteTimer);cameraWriteTimer=window.setTimeout(()=>writeCamera(store,project.id,camera),300);}
-function applyCamera(){
+function applyCamera(d?:Dispatch){
   const space=spaceEl(),world=document.getElementById('space-world');if(!space||!world)return;
   world.style.transform=`translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`;
   space.style.backgroundPosition=`${camera.x}px ${camera.y}px`;space.style.backgroundSize=`${16*camera.zoom}px ${16*camera.zoom}px`;space.style.setProperty('--inv',String(1/camera.zoom));
   const label=document.querySelector('.dock-zoom');if(label)label.textContent=cameraLabel(camera);
   zoom=Math.round(camera.zoom*100);app.dataset.camera=`${Math.round(camera.x)},${Math.round(camera.y)},${camera.zoom.toFixed(2)}`;
-  pointerPosition?.();scheduleCameraWrite();
+  if(d?.surface==='ui')space.dispatchEvent(new Event('scroll',{bubbles:true}));
+  else pointerPosition?.();
+  scheduleCameraWrite();
 }
 function frameBoxes(){return [...document.querySelectorAll<HTMLElement>('.space-frame:not([hidden])')].map(el=>{const f=project.space?.frames[el.dataset.pageId!];return {x:f?.x??0,y:f?.y??0,width:el.offsetWidth,height:Math.max(200,el.offsetHeight),id:el.dataset.pageId!};});}
-function fitAll(){const space=spaceEl();if(!space)return false;const box=unionBox(frameBoxes());if(!box)return false;camera=fitCamera(box,{width:space.clientWidth,height:space.clientHeight},60);applyCamera();recordRun('camera:fit',{scope:'all',zoom:camera.zoom});return true;}
-function fitFrame(pageId:string){const space=spaceEl();if(!space)return;const box=frameBoxes().find(b=>b.id===pageId);if(!box)return;camera=fitCamera(box,{width:space.clientWidth,height:space.clientHeight},48);applyCamera();recordRun('camera:fit',{scope:'frame',pageId,zoom:camera.zoom});}
-function zoomCenter(next:number){const space=spaceEl();if(!space)return;camera=zoomAt(camera,{x:space.clientWidth/2,y:space.clientHeight/2},next);applyCamera();}
+function fitAll(d?:Dispatch){const space=spaceEl();if(!space)return false;const box=unionBox(frameBoxes());if(!box)return false;camera=fitCamera(box,{width:space.clientWidth,height:space.clientHeight},60);applyCamera(d);recordRun('camera:fit',{scope:'all',zoom:camera.zoom});return true;}
+function fitFrame(pageId:string,d?:Dispatch){const space=spaceEl();if(!space)return;const box=frameBoxes().find(b=>b.id===pageId);if(!box)return;camera=fitCamera(box,{width:space.clientWidth,height:space.clientHeight},48);applyCamera(d);recordRun('camera:fit',{scope:'frame',pageId,zoom:camera.zoom});}
+function zoomCenter(next:number,d?:Dispatch){const space=spaceEl();if(!space)return;camera=zoomAt(camera,{x:space.clientWidth/2,y:space.clientHeight/2},next);applyCamera(d);}
 function mountSpace(){
   spaceAbort?.abort();const space=spaceEl();if(!space)return;
   spaceAbort=new AbortController();const signal=spaceAbort.signal;
@@ -2606,11 +2620,11 @@ function mountSpace(){
     e.preventDefault();
     if(e.ctrlKey||e.metaKey){camera=zoomAt(camera,spaceLocal(e),camera.zoom*Math.exp(-e.deltaY*0.01));}
     else camera=panBy(camera,-e.deltaX,-e.deltaY);
-    applyCamera();
+    applyCamera(who(e));
   },{passive:false,signal});
   let gestureZoom=1;
   space.addEventListener('gesturestart',e=>{e.preventDefault();gestureZoom=camera.zoom;},{signal} as AddEventListenerOptions);
-  space.addEventListener('gesturechange',e=>{e.preventDefault();const g=e as unknown as {scale:number;clientX:number;clientY:number};camera=zoomAt(camera,spaceLocal(g),gestureZoom*g.scale);applyCamera();},{signal} as AddEventListenerOptions);
+  space.addEventListener('gesturechange',e=>{e.preventDefault();const g=e as unknown as {scale:number;clientX:number;clientY:number};camera=zoomAt(camera,spaceLocal(g),gestureZoom*g.scale);applyCamera(who(e));},{signal} as AddEventListenerOptions);
   const swallowNextClick=()=>{suppressClickUntil=performance.now()+400;};
   // Empty canvas: click clears the selection, drag draws a marquee (Figma's pointer behaviour).
   space.addEventListener('pointerdown',e=>{
@@ -2662,7 +2676,7 @@ function mountSpace(){
       if(!moved&&Math.hypot(dx,dy)<4)return;
       if(!moved)space.setPointerCapture(ev.pointerId);
       moved=true;
-      if(panning){space.classList.add('panning');camera=panBy(startCamera,dx,dy);applyCamera();}
+      if(panning){space.classList.add('panning');camera=panBy(startCamera,dx,dy);applyCamera(who(ev));}
       else if(frameEl&&origin){frameEl.classList.add('dragging');frameEl.style.left=`${origin.x+dx/camera.zoom}px`;frameEl.style.top=`${origin.y+dy/camera.zoom}px`;}
     };
     const onUp=(ev:PointerEvent)=>{
@@ -2717,8 +2731,8 @@ document.addEventListener('keydown', e => {
   if(screen==='editor'&&!modalRoot.children.length){
     // Space on a toast's button presses it: it pans the board only from the board.
     if(e.code==='Space'){if(e.isTrusted&&!spaceHeld){spaceHeld=true;document.getElementById('canvas-scroll')?.classList.add('pan-ready');}e.preventDefault();return;}
-    if(e.shiftKey&&!e.metaKey&&!e.ctrlKey&&(e.code==='Digit1'||e.code==='Digit2')){e.preventDefault();if(e.code==='Digit1')fitAll();else fitFrame(project.activePageId);return;}
-    if((e.metaKey||e.ctrlKey)&&!e.altKey&&(e.code==='Digit0'||e.code==='Equal'||e.code==='Minus'||e.key==='0'||e.key==='='||e.key==='+'||e.key==='-')){e.preventDefault();if(e.code==='Digit0'||e.key==='0')zoomCenter(1);else if(e.code==='Minus'||e.key==='-')zoomCenter(stepZoom(camera.zoom,-1));else zoomCenter(stepZoom(camera.zoom,1));return;}
+    if(e.shiftKey&&!e.metaKey&&!e.ctrlKey&&(e.code==='Digit1'||e.code==='Digit2')){e.preventDefault();if(e.code==='Digit1')fitAll(who(e));else fitFrame(project.activePageId,who(e));return;}
+    if((e.metaKey||e.ctrlKey)&&!e.altKey&&(e.code==='Digit0'||e.code==='Equal'||e.code==='Minus'||e.key==='0'||e.key==='='||e.key==='+'||e.key==='-')){e.preventDefault();if(e.code==='Digit0'||e.key==='0')zoomCenter(1,who(e));else if(e.code==='Minus'||e.key==='-')zoomCenter(stepZoom(camera.zoom,-1),who(e));else zoomCenter(stepZoom(camera.zoom,1),who(e));return;}
   }
   if(screen==='editor'&&!modalRoot.children.length&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.length===1){const hit=dockShortcut(e.key,hasSectionPage(project));if(hit){e.preventDefault();if(hit.mode){const btn=document.querySelector<HTMLElement>(`[data-action="editor-mode"][data-mode="${hit.mode}"]`);if(btn)void action(btn,dispatchOf(e));}else if(hit.tool){const btn=document.querySelector<HTMLElement>(`.dock [data-tool="${hit.tool.id}"]`);if(btn)void action(btn,dispatchOf(e));}return;}}
   if(screen==='home'){if(e.key==='/'){e.preventDefault();document.querySelector<HTMLInputElement>('#project-search')?.focus();}return;}

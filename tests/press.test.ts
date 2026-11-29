@@ -623,6 +623,57 @@ test('named project patches leave open forms untouched and record a single agent
   }
 });
 
+test('panning the board closes the open inspector list',async()=>{
+  const {page}=rig;
+  await page.locator('[data-block-id][data-kind=hero]').first().click();
+  const menu=page.locator('.inspector details.menu-select').first();
+  await menu.locator('summary').click();
+  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),true);
+  const camera=await page.locator('#app').getAttribute('data-camera');
+  await page.locator('#canvas-scroll').hover();
+  await page.mouse.wheel(0,80);
+  await page.waitForFunction(was=>document.querySelector<HTMLElement>('#app')!.dataset.camera!==was,camera);
+  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),false);
+});
+
+test('a personal file import clicks its file input',async()=>{
+  const {page}=rig;
+  await scene('mark');
+  await agentCall('act',{action:'project'});
+  await page.evaluate(()=>{
+    document.addEventListener('click',e=>{
+      if(e.target instanceof HTMLInputElement&&e.target.type==='file')e.target.dataset.clicked='yes';
+    },true);
+  });
+  await Promise.all([page.waitForEvent('filechooser'),page.locator('#modal-root [data-action="import-project"]').press('Enter')]);
+  assert.equal(await page.locator('input[data-upload]').getAttribute('data-clicked'),'yes');
+});
+
+test('retrying Get Vibe validates and submits the redrawn form with replacement checked',async()=>{
+  const {page}=rig;
+  await scene('mark');
+  assert.equal((await agentCall('act',{action:'autofill',reason:'Review sample copy'})).ok,true);
+  await page.locator('#vibe-form input[name="images"]').uncheck();
+  await page.locator('#vibe-form [type="submit"]').click();
+  const retry=page.locator('[data-action="vibe-retry-replace"]');
+  if(!await retry.count()){
+    await page.locator('[data-action="apply-vibe"]').click();
+    await page.locator('[data-action="autofill"]').first().click();
+    await page.locator('#vibe-form input[name="images"]').uncheck();
+    await page.locator('#vibe-form [type="submit"]').click();
+  }
+  await page.evaluate(()=>{
+    const validate=HTMLFormElement.prototype.reportValidity;
+    HTMLFormElement.prototype.reportValidity=function(){this.dataset.validated='yes';return validate.call(this);};
+    document.addEventListener('submit',e=>{
+      const form=e.target as HTMLFormElement;
+      document.body.dataset.retry=[form.id,form.dataset.validated,new FormData(form).get('replace')].join('/');
+    },true);
+  });
+  await retry.click();
+  assert.equal(await page.locator('body').getAttribute('data-retry'),'vibe-form/yes/on');
+});
+
 test('a named browser save downloads the board with its filename and bytes',async()=>{
   const {readFile}=await import('node:fs/promises');
   const {page}=rig;
