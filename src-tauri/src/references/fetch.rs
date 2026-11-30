@@ -12,11 +12,16 @@ use tokio::time::{timeout_at, Instant};
 use ureq::rustls;
 
 const MAX_REDIRECTS: usize = 5;
-const PUBLIC_ONLY: &str =
-    "Lookup requires a public HTTPS address on port 443 without a username or password.";
-const TOO_MANY_REDIRECTS: &str = "This address redirected too many times.";
-const TIMED_OUT: &str = "The lookup ran out of time.";
-const UNAVAILABLE: &str = "That address did not answer.";
+// These codes cross the Tauri boundary. The archive supplies the words in its current language.
+#[derive(Debug, PartialEq, Eq, serde::Serialize)]
+pub enum LookupError {
+    #[serde(rename = "https_only")]
+    HttpsOnly,
+    #[serde(rename = "not_public")]
+    NotPublic,
+    #[serde(rename = "unavailable")]
+    Unavailable,
+}
 
 fn public_v4(ip: Ipv4Addr) -> bool {
     let [a, b, c, _] = ip.octets();
@@ -50,13 +55,13 @@ fn public_ip(ip: IpAddr) -> bool {
 }
 
 trait Network {
-    async fn resolve(&mut self, name: &str) -> Result<Vec<SocketAddr>, &'static str>;
+    async fn resolve(&mut self, name: &str) -> Result<Vec<SocketAddr>, LookupError>;
     async fn get(
         &mut self,
         url: &Url,
         addresses: &[SocketAddr],
         accept: &str,
-    ) -> Result<Response, &'static str>;
+    ) -> Result<Response, LookupError>;
 }
 
 struct Web {
@@ -77,17 +82,17 @@ impl reqwest::dns::Resolve for PinnedAddresses {
 fn direct_client(
     transport: reqwest::ClientBuilder,
     addresses: &[SocketAddr],
-) -> Result<Client, &'static str> {
+) -> Result<Client, LookupError> {
     transport
         .no_proxy()
         .redirect(reqwest::redirect::Policy::none())
         .dns_resolver(PinnedAddresses(addresses.to_vec()))
         .connect_timeout(Duration::from_secs(8))
         .build()
-        .map_err(|_| UNAVAILABLE)
+        .map_err(|_| LookupError::Unavailable)
 }
 
-fn webpki_transport() -> Result<reqwest::ClientBuilder, &'static str> {
+fn webpki_transport() -> Result<reqwest::ClientBuilder, LookupError> {
     // Use the same bundled roots as the archive's original HTTPS client. Certificate
     // verification runs locally and never fetches extra material from a certificate URL.
     let roots = rustls::RootCertStore {
@@ -97,7 +102,7 @@ fn webpki_transport() -> Result<reqwest::ClientBuilder, &'static str> {
         rustls::crypto::ring::default_provider().into(),
     )
     .with_safe_default_protocol_versions()
-    .map_err(|_| UNAVAILABLE)?
+    .map_err(|_| LookupError::Unavailable)?
     .with_root_certificates(roots)
     .with_no_client_auth();
     Ok(Client::builder().tls_backend_preconfigured(tls))
@@ -108,7 +113,7 @@ fn https_request(
     addresses: &[SocketAddr],
     user_agent: &str,
     accept: &str,
-) -> Result<reqwest::RequestBuilder, &'static str> {
+) -> Result<reqwest::RequestBuilder, LookupError> {
     Ok(
         direct_client(webpki_transport()?.https_only(true), addresses)?
             .get(url.clone())
@@ -118,11 +123,11 @@ fn https_request(
 }
 
 impl Network for Web {
-    async fn resolve(&mut self, name: &str) -> Result<Vec<SocketAddr>, &'static str> {
+    async fn resolve(&mut self, name: &str) -> Result<Vec<SocketAddr>, LookupError> {
         tokio::net::lookup_host((name, 443))
             .await
             .map(Iterator::collect)
-            .map_err(|_| UNAVAILABLE)
+            .map_err(|_| LookupError::Unavailable)
     }
 
     async fn get(
@@ -130,46 +135,48 @@ impl Network for Web {
         url: &Url,
         addresses: &[SocketAddr],
         accept: &str,
-    ) -> Result<Response, &'static str> {
+    ) -> Result<Response, LookupError> {
         https_request(url, addresses, &self.user_agent, accept)?
             .send()
             .await
-            .map_err(|_| UNAVAILABLE)
+            .map_err(|_| LookupError::Unavailable)
     }
 }
 
-async fn destinations(net: &mut impl Network, url: &Url) -> Result<Vec<SocketAddr>, &'static str> {
-    if url.scheme() != "https"
-        || url.port().is_some()
+async fn destinations(net: &mut impl Network, url: &Url) -> Result<Vec<SocketAddr>, LookupError> {
+    if url.scheme() != "https" {
+        return Err(LookupError::HttpsOnly);
+    }
+    if url.port().is_some()
         || !url.username().is_empty()
         || url.password().is_some()
         || url.as_str().len() > MAX_URL
     {
-        return Err(PUBLIC_ONLY);
+        return Err(LookupError::NotPublic);
     }
     let addresses = if let Some(name) = url.domain() {
         let last_label = name.trim_end_matches('.').rsplit('.').next();
         if matches!(last_label, Some("localhost" | "local" | "internal")) {
-            return Err(PUBLIC_ONLY);
+            return Err(LookupError::NotPublic);
         }
         net.resolve(name).await?
     } else {
         let ip = url
             .host_str()
-            .ok_or(PUBLIC_ONLY)?
+            .ok_or(LookupError::NotPublic)?
             .trim_matches(['[', ']'])
             .parse()
-            .map_err(|_| PUBLIC_ONLY)?;
+            .map_err(|_| LookupError::NotPublic)?;
         vec![SocketAddr::new(ip, 443)]
     };
     if addresses.is_empty() {
-        return Err(UNAVAILABLE);
+        return Err(LookupError::Unavailable);
     }
     if addresses
         .iter()
         .any(|addr| addr.port() != 443 || !public_ip(addr.ip()))
     {
-        return Err(PUBLIC_ONLY);
+        return Err(LookupError::NotPublic);
     }
     Ok(addresses)
 }
@@ -179,7 +186,7 @@ async fn fetch(
     mut url: Url,
     accept: &str,
     limit: usize,
-) -> Result<(Url, Vec<u8>), &'static str> {
+) -> Result<(Url, Vec<u8>), LookupError> {
     for redirects in 0..=MAX_REDIRECTS {
         let addresses = destinations(net, &url).await?;
         let mut response = net.get(&url, &addresses, accept).await?;
@@ -191,16 +198,20 @@ async fn fetch(
                 .headers()
                 .get(header::LOCATION)
                 .and_then(|v| v.to_str().ok())
-                .ok_or(UNAVAILABLE)?;
-            url = absolute(&url, location).ok_or(PUBLIC_ONLY)?;
+                .ok_or(LookupError::Unavailable)?;
+            url = absolute(&url, location).ok_or(LookupError::NotPublic)?;
             continue;
         }
         if !response.status().is_success() {
-            return Err(UNAVAILABLE);
+            return Err(LookupError::Unavailable);
         }
         let mut bytes = Vec::new();
         while bytes.len() < limit {
-            let Some(chunk) = response.chunk().await.map_err(|_| UNAVAILABLE)? else {
+            let Some(chunk) = response
+                .chunk()
+                .await
+                .map_err(|_| LookupError::Unavailable)?
+            else {
                 break;
             };
             let take = chunk.len().min(limit - bytes.len());
@@ -208,21 +219,26 @@ async fn fetch(
         }
         return Ok((url, bytes));
     }
-    Err(TOO_MANY_REDIRECTS)
+    Err(LookupError::Unavailable)
 }
 
 async fn lookup(
     net: &mut impl Network,
     address: &str,
     budget: Duration,
-) -> Result<Value, &'static str> {
+) -> Result<Value, LookupError> {
     let deadline = Instant::now() + budget;
     if address.len() > MAX_URL {
-        return Err(PUBLIC_ONLY);
+        return Err(LookupError::NotPublic);
     }
-    let url = Url::parse(address).map_err(|_| PUBLIC_ONLY)?;
+    let url = Url::parse(address).map_err(|_| match address.trim_start().split_once(':') {
+        Some((scheme, _)) if scheme.eq_ignore_ascii_case("https") => LookupError::NotPublic,
+        _ => LookupError::HttpsOnly,
+    })?;
     let page = fetch(net, url, "text/html,application/xhtml+xml", MAX_PAGE_BYTES);
-    let (final_url, bytes) = timeout_at(deadline, page).await.map_err(|_| TIMED_OUT)??;
+    let (final_url, bytes) = timeout_at(deadline, page)
+        .await
+        .map_err(|_| LookupError::Unavailable)??;
     let html = String::from_utf8_lossy(&bytes);
     let title: String = page_title(&html)
         .unwrap_or_default()
@@ -243,7 +259,7 @@ async fn lookup(
     Ok(json!({"url": address, "title": title, "poster": poster}))
 }
 
-pub(super) async fn reference(url: &str, user_agent: String) -> Result<Value, &'static str> {
+pub(super) async fn reference(url: &str, user_agent: String) -> Result<Value, LookupError> {
     lookup(&mut Web { user_agent }, url, Duration::from_secs(20)).await
 }
 

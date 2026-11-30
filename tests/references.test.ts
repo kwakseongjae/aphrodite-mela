@@ -1,8 +1,67 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {createArchive, lookupMessages} from '../src/workspace/archive';
+import {initialProject} from '../src/model';
 import {inReferenceScope,sourceLabel,addedLabel,referencesPanelHtml,posterRef,type Reference} from '../src/design/references';
 
 const entry=(over:Partial<Reference>={}):Reference=>({id:'a1',kind:'link',scope:'shared',url:'https://www.example.com/a',title:'A lamp',addedAt:'2026-09-16T09:00:00Z',addedBy:'claude-code',...over});
+
+test('every Rust lookup code has an English and Korean sentence, and every screen code comes from Rust',()=>{
+  const rust=readFileSync(new URL('../src-tauri/src/references/fetch.rs',import.meta.url),'utf8');
+  const body=rust.match(/enum LookupError\s*\{([^}]+)\}/)?.[1];
+  assert.ok(body,'expected the error type returned by references_fetch');
+  const codes=body.split(',').map(variant=>variant.trim()).filter(Boolean).map(variant=>{
+    const match=variant.match(/^#\[serde\(rename\s*=\s*"([^"]+)"\)\]\s*\w+$/);
+    assert.ok(match,`expected a wire code for ${variant}`);
+    return match[1];
+  });
+  assert.deepEqual(codes.sort(),Object.keys(lookupMessages).sort());
+  for(const [code,[en,ko]] of Object.entries(lookupMessages)){
+    assert.match(en,/[a-z].*\.$/i,code);
+    assert.match(ko,/[가-힣].*\.$/,code);
+  }
+});
+
+test('a lookup explains each outcome in the chosen language and only marks an unanswered card',async t=>{
+  const project=initialProject();
+  const saved=entry({poster:'saved-picture',alive:true});
+  let error:unknown;
+  const writes:Reference[]=[];
+  const invoke=async(command:string,args?:{item:Reference})=>{
+    if(command==='references_list')return {entries:[saved]};
+    if(command==='references_fetch')throw error;
+    if(command==='references_add' && args){writes.push(args.item);return;}
+    throw Error(command);
+  };
+  const original=Object.getOwnPropertyDescriptor(globalThis,'window');
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{__TAURI_INTERNALS__:{invoke}}});
+  t.after(()=>{if(original)Object.defineProperty(globalThis,'window',original);else Reflect.deleteProperty(globalThis,'window');});
+  for(const korean of [false,true]){
+    const messages:string[]=[];
+    const archive=createArchive({desktop:true,project:()=>project,library:()=>({entries:[]}),
+      run:()=>undefined,ui:(en,ko)=>korean?ko:en,toast:text=>messages.push(text),showModal:()=>{},
+      refreshPanel:()=>{},onArchiveTab:()=>true});
+    await archive.load();
+    for(const [reason,english,koreanText,marked] of [
+      ['https_only',/Only HTTPS addresses/,/HTTPS로 시작하는 주소만/,false],
+      ['not_public',/skipped the lookup and kept the card/,/조회하지 않고 카드는 그대로/,false],
+      ['unavailable',/did not answer/,/주소가 답하지 않습니다/,true],
+      [new Error('bridge unavailable'),/did not answer/,/주소가 답하지 않습니다/,true],
+    ] as const){
+      error=reason;
+      writes.length=0;
+      await archive.handle('reference-lookup',{dataset:{id:saved.id}} as unknown as HTMLElement,()=>{},()=>{});
+      assert.match(messages.at(-1)??'',korean?koreanText:english);
+      if(marked){
+        assert.deepEqual(writes.map(item=>[item.url,item.alive]),[[saved.url,false]]);
+      }else{
+        assert.deepEqual(writes,[]);
+        assert.deepEqual(archive.entries(),[saved]);
+      }
+    }
+  }
+});
 
 test('a chip shows its own scope, and All shows both',()=>{
   const entries=[entry({id:'a',scope:'shared'}),entry({id:'b',scope:'project'}),entry({id:'c',scope:'project'})];

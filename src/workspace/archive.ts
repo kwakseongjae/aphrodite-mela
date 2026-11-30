@@ -36,6 +36,12 @@ export type ArchiveHost = {
 
 export type Archive = ReturnType<typeof createArchive>;
 
+export const lookupMessages = {
+  https_only: ['Only HTTPS addresses are looked up.', 'HTTPS로 시작하는 주소만 조회합니다.'],
+  not_public: ['This address isn’t a public web page, so we skipped the lookup and kept the card.', '공개 웹페이지 주소가 아니어서 조회하지 않고 카드는 그대로 두었습니다.'],
+  unavailable: ['That address did not answer. The card is kept and marked.', '주소가 답하지 않습니다. 카드는 남기고 표시해 둡니다.'],
+} as const;
+
 export function createArchive(host: ArchiveHost) {
   /* The reference archive. Held in memory only as a cache of what Rust has on disk; the folder is the
      truth, so every change reloads rather than patching this list. */
@@ -207,11 +213,15 @@ export function createArchive(host: ArchiveHost) {
             try{
               const got=await invoke<{url:string;title:string;poster:string}>('references_fetch',{url:hit.url});
               await invoke('references_add',{item:{kind:hit.kind,url:hit.url,title:got.title||hit.title,note:hit.note,tags:hit.tags,poster:got.poster||undefined,addedBy:hit.addedBy,alive:true},project:scope});
-              host.toast(got.poster?host.ui('Got the title and a picture','제목과 그림을 가져왔습니다'):host.ui('Got the title; the page offered no picture','제목만 가져왔습니다 — 페이지에 그림이 없습니다'));
-            }catch{
+              host.toast(got.poster?host.ui('Got the title and a picture','제목과 그림을 가져왔습니다'):host.ui('Got the title without a picture','그림 없이 제목만 가져왔습니다'));
+            }catch(error){
+              const code=typeof error==='string' && Object.hasOwn(lookupMessages,error)
+                ? error as keyof typeof lookupMessages : 'unavailable';
+              const [en,ko]=lookupMessages[code];
+              if(code!=='unavailable'){host.toast(host.ui(en,ko));break;}
               // The card stays: the point of keeping bytes is that a dead link still shows something.
               await invoke('references_add',{item:{kind:hit.kind,url:hit.url,title:hit.title,note:hit.note,tags:hit.tags,addedBy:hit.addedBy,alive:false},project:scope}).catch(()=>{});
-              host.toast(host.ui('That address did not answer. The card is kept and marked.','주소가 답하지 않습니다. 카드는 남기고 표시해 둡니다.'));
+              host.toast(host.ui(en,ko));
             }
             await loadReferences(true);host.refreshPanel();
             break;

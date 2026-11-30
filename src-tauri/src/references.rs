@@ -372,7 +372,7 @@ fn absolute(page: &tauri::Url, candidate: &str) -> Option<tauri::Url> {
 
 /// Reads a page for its title and its picture. The caller decides what to keep.
 #[tauri::command]
-pub async fn references_fetch(app: AppHandle, url: String) -> Result<Value, &'static str> {
+pub async fn references_fetch(app: AppHandle, url: String) -> Result<Value, fetch::LookupError> {
     fetch::reference(&url, format!("Aphrodite/{}", app.package_info().version)).await
 }
 

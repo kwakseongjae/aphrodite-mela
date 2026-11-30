@@ -95,7 +95,7 @@ impl Script {
             .push_back((url, sockets(addresses), response.into()));
     }
 
-    fn lookup(mut self, url: &str) -> Result<Value, &'static str> {
+    fn lookup(mut self, url: &str) -> Result<Value, LookupError> {
         let result = block_on(lookup(&mut self, url, Duration::from_secs(1)));
         assert!(self.dns.is_empty(), "expected another DNS lookup");
         assert!(self.requests.is_empty(), "expected another request");
@@ -104,7 +104,7 @@ impl Script {
 }
 
 impl Network for Script {
-    async fn resolve(&mut self, name: &str) -> Result<Vec<SocketAddr>, &'static str> {
+    async fn resolve(&mut self, name: &str) -> Result<Vec<SocketAddr>, LookupError> {
         let (expected, addresses) = self.dns.pop_front().expect("unexpected DNS lookup");
         assert_eq!(name, expected);
         if !self.dns_delay.is_zero() {
@@ -118,7 +118,7 @@ impl Network for Script {
         url: &Url,
         addresses: &[SocketAddr],
         _: &str,
-    ) -> Result<reqwest::Response, &'static str> {
+    ) -> Result<reqwest::Response, LookupError> {
         let (expected, pinned, response) =
             self.requests.pop_front().expect("unexpected connection");
         assert_eq!(url.as_str(), expected);
@@ -149,7 +149,6 @@ fn local_names_credentials_ports_and_private_literals_are_refused_before_dns() {
         "https://page.example:8443/",
         "https://person:pass@page.example/",
         "https://person@page.example/",
-        "http://page.example/",
         "https://127.0.0.1/",
         "https://2130706433/",
         "https://0x7f.1/",
@@ -158,7 +157,21 @@ fn local_names_credentials_ports_and_private_literals_are_refused_before_dns() {
         "https://[::ffff:127.0.0.1]/",
         "https://[fd00::1]/",
     ] {
-        assert_eq!(Script::default().lookup(url), Err(PUBLIC_ONLY), "{url}");
+        assert_eq!(
+            Script::default().lookup(url),
+            Err(LookupError::NotPublic),
+            "{url}"
+        );
+    }
+}
+
+#[test]
+fn only_https_addresses_can_be_looked_up() {
+    for address in ["http://page.example/", "page.example", "file:///page"] {
+        assert_eq!(
+            Script::default().lookup(address),
+            Err(LookupError::HttpsOnly)
+        );
     }
 }
 
@@ -171,28 +184,28 @@ fn one_private_dns_answer_refuses_the_whole_hop() {
     ] {
         let mut script = Script::default();
         script.answer("page.example", &answers);
-        assert_eq!(script.lookup(PAGE), Err(PUBLIC_ONLY));
+        assert_eq!(script.lookup(PAGE), Err(LookupError::NotPublic));
     }
 }
 
 #[test]
 fn each_redirect_rechecks_the_address_and_transport() {
-    for location in [
-        "https://192.168.0.1/",
-        "http://page.example/",
-        "//page.example:444/",
-        "https://me@page.example/",
+    for (location, error) in [
+        ("https://192.168.0.1/", LookupError::NotPublic),
+        ("http://page.example/", LookupError::HttpsOnly),
+        ("//page.example:444/", LookupError::NotPublic),
+        ("https://me@page.example/", LookupError::NotPublic),
     ] {
         let mut script = Script::default();
         script.answer("page.example", &[PUBLIC]);
         script.hop(PAGE, &[PUBLIC], redirect(location));
-        assert_eq!(script.lookup(PAGE), Err(PUBLIC_ONLY), "{location}");
+        assert_eq!(script.lookup(PAGE), Err(error), "{location}");
     }
     let mut script = Script::default();
     script.answer("page.example", &[PUBLIC]);
     script.hop(PAGE, &[PUBLIC], redirect("/next"));
     script.answer("page.example", &["127.0.0.1:443"]);
-    assert_eq!(script.lookup(PAGE), Err(PUBLIC_ONLY));
+    assert_eq!(script.lookup(PAGE), Err(LookupError::NotPublic));
 }
 
 #[test]
@@ -202,7 +215,7 @@ fn redirect_limit_stops_before_the_next_lookup() {
         script.answer("page.example", &[PUBLIC]);
         script.hop(PAGE, &[PUBLIC], redirect("/start"));
     }
-    assert_eq!(script.lookup(PAGE), Err(TOO_MANY_REDIRECTS));
+    assert_eq!(script.lookup(PAGE), Err(LookupError::Unavailable));
 }
 
 #[test]
@@ -230,7 +243,7 @@ fn one_deadline_covers_dns_redirects_and_the_optional_picture() {
             if picture {
                 assert_eq!(result.unwrap(), json!({"url":PAGE,"title":"Sky","poster":""}));
             } else {
-                assert_eq!(result, Err(TIMED_OUT));
+                assert_eq!(result, Err(LookupError::Unavailable));
             }
             assert_eq!(Instant::now() - start, budget);
             assert!(script.dns.is_empty());
