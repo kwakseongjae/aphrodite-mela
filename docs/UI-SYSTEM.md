@@ -294,6 +294,7 @@
 | `--ui-radius-1` | `4px` |
 | `--ui-radius-2` | `8px` |
 | `--ui-radius-3` | `12px` |
+| `--ui-radius-4` | `16px` |
 | `--ui-radius-pill` | `999px` |
 | `--ui-hairline` | `1px` |
 | `--ui-ring` | `2px` |
@@ -333,4 +334,15 @@
 | `--ui-ease` | `cubic-bezier(.2, 0, 0, 1)` |
 | `--ui-dur-fast` | `120ms` |
 | `--ui-dur` | `200ms` |
+| `--ui-dur-tip` | `100ms` |
+| `--ui-dur-pop` | `140ms` |
+| `--ui-dur-thumb` | `180ms` |
+| `--ui-dur-move` | `220ms` |
+| `--ui-key` | `20px` |
+| `--ui-quick-w` | `640px` |
+| `--ui-quick-top` | `104px` |
+| `--ui-quick-list-h` | `528px` |
+| `--ui-pop-w` | `216px` |
+| `--ui-pop-max-w` | `320px` |
+| `--ui-tip-max-w` | `280px` |
 <!-- tokens:end -->

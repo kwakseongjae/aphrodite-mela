@@ -90,6 +90,15 @@ import {
   RotateCw,
   Unplug,
   Terminal,
+  Undo2,
+  Redo2,
+  Scan,
+  ZoomIn,
+  ZoomOut,
+  Type,
+  Compass,
+  House,
+  SwatchBook,
 } from 'lucide';
 
 export const icons = {
@@ -184,4 +193,13 @@ export const icons = {
   WandSparkles,
   X,
   Terminal,
+  Undo2,
+  Redo2,
+  Scan,
+  ZoomIn,
+  ZoomOut,
+  Type,
+  Compass,
+  House,
+  SwatchBook,
 };

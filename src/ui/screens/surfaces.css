@@ -21,16 +21,6 @@
 .ui-menu.help-menu > a.ui-menu-item > .ui-icon { margin-left: auto; }
 
 /* The command palette, inside the dialog frame (src/editor/command-palette.ts). */
-.ui-palette { display: flex; flex-direction: column; gap: var(--ui-space-3); font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); word-break: keep-all; }
-.ui-palette > .ui-palette-search { height: var(--ui-control-lg); font-size: var(--ui-text-15); }
-.ui-palette-list { display: flex; flex-direction: column; gap: var(--ui-space-2); max-height: calc(100vh / 2); margin: 0; padding: 0; overflow: auto; list-style: none; }
-.ui-palette-list ul { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.ui-palette-list li { list-style: none; }
-.ui-palette-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.ui-palette-hint { font-size: var(--ui-text-11); line-height: var(--ui-lh-11); color: var(--ui-text-2); }
-.ui-palette .ui-menu-item.is-active { background: var(--ui-bg-hover); }
-.ui-palette-empty { padding: var(--ui-space-4) var(--ui-space-2); color: var(--ui-text-2); }
-.ui-palette > .ui-palette-foot { margin: 0; }
 
 /* The toast stack (#toast in index.html, src/design/toasts.ts): above the dock on the board, low on home. */
 .ui-toast-stack { position: fixed; left: 50%; bottom: var(--ui-space-5); transform: translateX(-50%); z-index: 100; display: grid; justify-items: center; gap: var(--ui-space-2); max-width: calc(var(--ui-control-lg) * 13); pointer-events: none; font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); word-break: keep-all; }

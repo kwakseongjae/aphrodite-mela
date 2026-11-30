@@ -2,11 +2,12 @@ import {esc} from '../html';
 import {icon} from '../design/icon';
 import type {Language} from '../i18n';
 import {themeChoices,type ThemeChoice} from '../theme';
+import {words} from '../ui/words';
 
 export type HelpItem={id:string;action?:string;href?:string;en:string;ko:string;keys?:string};
 
 export const helpItems:readonly (HelpItem|'separator')[]=[
-  {id:'commands',action:'commands',en:'Keyboard shortcuts & commands',ko:'키보드 단축키와 명령',keys:'⌘K'},
+  {id:'commands',action:'commands',...words['help.quick'],keys:'⌘K'},
   {id:'tour-start',action:'tour-start',en:'Editor tour',ko:'에디터 둘러보기'},
   {id:'agent',action:'agent',en:'Assembly console',ko:'조립 콘솔'},
   {id:'agent-connect',action:'agent-connect',en:'Agent connection',ko:'에이전트 연결'},

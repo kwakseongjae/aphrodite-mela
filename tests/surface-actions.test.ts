@@ -36,8 +36,14 @@ const before:Record<string,string[]>={
   languageHome:["field:uiLanguage","form#language-settings-form"],
 };
 
+/**
+ * 0.3-N4: while typing, 빠른 실행 lists only what it found; the old palette appended a "Related" group of everything else in
+ * the matched groups, which the owner's finishing (0.3-N3f) removed. A row a query no longer lists is still reached from the
+ * empty window, so a query state counts a row as kept when the empty window offers it.
+ */
+const emptyWindowOf:Record<string,string>={paletteQuery:'palette'};
 export function dropped(){
-  return Object.entries(before).flatMap(([state,was])=>{const now=new Set(reachable(states[state]()));return was.filter(x=>!now.has(x)).map(x=>state+': '+x);});
+  return Object.entries(before).flatMap(([state,was])=>{const now=new Set([...reachable(states[state]()),...(emptyWindowOf[state]?reachable(states[emptyWindowOf[state]]()):[])]);return was.filter(x=>!now.has(x)).map(x=>state+': '+x);});
 }
 
 test('every surface still offers everything it offered before it moved onto the system',()=>{

@@ -105,7 +105,8 @@ import {readOnboarding,writeOnboarding,welcomeHtml,sampleProject,tourSteps,tourC
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
 import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
 import {devPanelHtml,devPanelCopyPayload} from './editor/dev-panel';
-import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly} from './editor/command-palette';
+import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly,quickKey} from './editor/command-palette';
+import {word} from './ui/words';
 import {libraryRuntimeReady,loadLibraryRuntime,needsLibraryRuntime} from './library-render';
 import {referencesPanelHtml,type ReferenceScope} from './design/references';
 import {createArchive} from './workspace/archive';
@@ -813,7 +814,7 @@ function syncStateAttributes(){
     system:screen==='editor'?project.system.name:'',accent:screen==='editor'?project.system.accent:'',
     approval:screen==='editor'?(isApproved(project)?'approved':'draft'):'',
     viewport:device==='mobile'?'mobile':'desktop',
-    modal:modalRoot.querySelector('#modal-title')?.textContent?.trim()??'',
+    modal:modalRoot.querySelector('#modal-title')?.textContent?.trim()??modalRoot.querySelector('.modal[aria-label]')?.getAttribute('aria-label')??'',
     undo:String(edits.undo.length),redo:String(edits.redo.length),mode:editorMode,
     pageView:pageView?.page??'',
   };
@@ -823,12 +824,16 @@ function syncStateAttributes(){
   if(status&&page)status.innerHTML='<span class="status-dot"></span>'+stateLine({page:page.name,blocks:page.blocks.length,selectedKind:block?.kind,selectedName:catalog.find(c=>c.kind===block?.kind)?.name,system:project.system.name,approved:isApproved(project),viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage});
 }
 function paletteContext(){const page=currentPage(project);return {hasSelection:!!page.blocks.find(b=>b.id===selected),canUndo:edits.undo.length>0,canRedo:edits.redo.length>0,approved:isApproved(project),viewport:(device==='mobile'?'mobile':'desktop') as 'mobile'|'desktop',pages:visiblePages(project).map(p=>({id:p.id,name:p.name,active:p.id===project.activePageId})),sections:hasSectionPage(project),theme};}
+/** The rows a person last ran from 빠른 실행, newest first: this Mac's, kept for the next empty window. */
+const QUICK_RECENT='aphrodite-quick-recent-v1';
+function quickRecent():string[]{try{const v=JSON.parse(store.getItem(QUICK_RECENT)||'[]');return Array.isArray(v)?v.filter((k):k is string=>typeof k==='string').slice(0,3):[];}catch{return [];}}
+function rememberQuick(el:HTMLElement){const key=quickKey(el.dataset.action??'',{...el.dataset});try{store.setItem(QUICK_RECENT,JSON.stringify([key,...quickRecent().filter(k=>k!==key)].slice(0,3)));}catch{/* the list is a convenience */}}
 function commandsModal(query=''){
   if(screen!=='editor')return;
-  showModal(ui('Commands','명령'),ui('Everything you can do here is in this list. Type to narrow it down.','이 화면에서 할 수 있는 일을 모두 모았습니다. 입력하면 걸러집니다.'),commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage));
+  showModal(word('quick.name',uiLanguage),'',commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage,quickRecent()),'quick');
   const input=modalRoot.querySelector<HTMLInputElement>('#command-search');focusOnSurface(input);input?.setSelectionRange(input.value.length,input.value.length);
 }
-function renderPaletteList(query:string){const list=modalRoot.querySelector('#command-list');if(!list)return;const html=commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage);const next=new DOMParser().parseFromString(html,'text/html').querySelector('#command-list');if(next)list.replaceWith(next);}
+function renderPaletteList(query:string){const list=modalRoot.querySelector('#command-list');if(!list)return;const html=commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage,quickRecent());const doc=new DOMParser().parseFromString(html,'text/html'),next=doc.querySelector('#command-list'),field=modalRoot.querySelector('#command-search'),hl=doc.querySelector('#command-search')?.getAttribute('aria-activedescendant');if(next){list.replaceWith(next);hydrateIconsIn(next as HTMLElement);}if(field){if(hl)field.setAttribute('aria-activedescendant',hl);else field.removeAttribute('aria-activedescendant');}}
 const systemDark=()=>typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: dark)').matches;
 /** Light, dark or the Mac's, for the whole app (owner 11/23): the root's attribute, then the window's title bar and paper. Home is drawn again for its button; the editor redraws only the rows that show the choice, never the board. */
 function setTheme(next:ThemeChoice){
@@ -1081,7 +1086,7 @@ function render(d?:Dispatch) {
         <div class="ui-side-title"><button class="panel-project ui-side-name" data-action="project" title="${esc(project.name)}"><span>${esc(project.name)}</span>${icon('chevron-down','ui-icon ui-icon-xs')}</button>${saveBadge(saves.badge)}</div>
       </div>
       <div class="panel-search-row">
-        <button type="button" class="panel-search ui-search" data-action="commands" aria-label="${ui('Search commands, components and frames (⌘K)','명령·컴포넌트·프레임 검색 (⌘K)')}">${icon('search','ui-icon ui-icon-sm')}<span class="ui-search-text">${ui('Search commands, components, frames…','명령·컴포넌트·프레임 검색…')}</span><kbd class="ui-kbd">⌘K</kbd></button>
+        <button type="button" class="panel-search ui-search" data-action="commands" aria-label="${esc(word('quick.name',uiLanguage))} (⌘K)">${icon('search','ui-icon ui-icon-sm')}<span class="ui-search-text">${esc(word('quick.name',uiLanguage))}</span><kbd class="ui-kbd">⌘K</kbd></button>
       </div>
       <div class="section-label ui-list-head"><span class="ui-list-title">${ui('This board','이 보드')}</span><span class="ui-list-count">${shown.length}</span><button class="tiny-button ui-icon-btn" data-action="add-page" aria-label="${ui("Add page","페이지 추가")}" title="${ui("Add page","페이지 추가")}">${icon('plus','ui-icon ui-icon-sm')}</button></div>
       <div class="pages-list">${shown.map(p => `<div class="page-row ${p.id === page.id ? 'active' : ''}"><button class="ui-row ui-row-md" data-action="page" data-nav="fit" data-id="${esc(p.id)}" aria-current="${p.id === page.id}">${p.media?icon(p.media.mime.startsWith('video/')?'play':'image','ui-icon ui-icon-sm'):p.kind==='html'?icon('file-code-2','ui-icon ui-icon-sm'):icon('file','ui-icon ui-icon-sm')}<span class="ui-row-name">${esc(p.name)}</span><span class="ui-row-meta ui-mono">${pageKindTag(p)}</span></button>${p.id === page.id ? `<button class="ui-icon-btn" data-action="page-menu" aria-label="${control('Page options')}" title="${control('Page options')}">${icon('ellipsis','ui-icon ui-icon-sm')}</button>` : ''}</div>`).join('')}</div>
@@ -1294,14 +1299,15 @@ function focusModal(){
   focusOnSurface(first??modal);
 }
 /** A dialog in the system's frame: confirm (420) for a yes-or-no, the usual 560, and wide (960) for two columns side by side. `lead` sits above the title. */
-function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm' = false, lead = '') {
+function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick' = false, lead = '') {
   comparisonObserver?.disconnect(); comparisonObserver = null;
   if (!modalRoot.children.length) rememberFocus('dialog');
   /* A request to edit stays on top of any dialog the person did not open just now — a button's
      continuation after an await, a script's click — which goes under it and shows once it is answered.
      The person's own keys or clicks (⌘K, say) still take the screen; the request comes back when they close it. */
   const ask=askOpen()&&(window.event as Event|undefined)?.isTrusted!==true?modalRoot.querySelector('.ask-modal')?.closest('.modal-backdrop'):null;
-  const markup = `<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ${wide === 'confirm' ? '' : wide ? 'ui-modal-xl wide' : 'ui-modal-md'}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="modal-title"><header class="modal-heading ui-modal-head"><div class="ui-modal-heading">${lead}<h2 id="modal-title" class="ui-modal-title">${title}</h2>${subtitle ? `<p class="ui-modal-text">${subtitle}</p>` : ''}</div><button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${control('Close dialog')}" title="${control('Close dialog')}">${icon('x', 'ui-icon')}</button></header><div class="modal-content ui-modal-body">${body}</div></section></div>`;
+  // 빠른 실행 has no title and no description: its field is the header, and the title only names the dialog.
+  const markup = wide==='quick'?`<div class="modal-backdrop ui-scrim ui-quick-scrim"${ask?' inert':''}><section class="modal ui-modal ui-quick" role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(title)}">${body}</section></div>`:`<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ${wide === 'confirm' ? '' : wide ? 'ui-modal-xl wide' : 'ui-modal-md'}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="modal-title"><header class="modal-heading ui-modal-head"><div class="ui-modal-heading">${lead}<h2 id="modal-title" class="ui-modal-title">${title}</h2>${subtitle ? `<p class="ui-modal-text">${subtitle}</p>` : ''}</div><button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${control('Close dialog')}" title="${control('Close dialog')}">${icon('x', 'ui-icon')}</button></header><div class="modal-content ui-modal-body">${body}</div></section></div>`;
   if(ask){
     // Keep the request and its focused control mounted. The covered dialog cannot take focus.
     ask.previousElementSibling?.remove();
@@ -1970,7 +1976,8 @@ document.addEventListener('click', e => {
   // One drawn before a later change would take that change back instead, so it only goes.
   if(chip){toasts=dismissToast(toasts,Number(chip.dataset.toast));paintToasts();if(!control||!chip.contains(control))return;}
   // Undo takes back the change its toast reports: history() saves what is being typed and compares that change with the last one just before the step.
-  if (control?.hasAttribute('data-palette')) closeModal();
+  // A row of 빠른 실행 that cannot run now stays, with its reason; one that runs closes the window and is remembered as recent.
+  if (control?.hasAttribute('data-palette')){if(control.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}if(pressOrigin(e).isTrusted)rememberQuick(control);closeModal();}
   if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {recordRun('action:failed',{action:control.dataset.action});(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : '작업을 완료하지 못했습니다.');}); return; }
   const block = target.closest<HTMLElement>('[data-block-id]');
   if (block && target.closest('.kit') && target.closest('input,select,button,label')) return;
@@ -2135,16 +2142,20 @@ document.addEventListener('submit', async e => {
         saveLibrary(()=>upsertProject(library,renamed));countConnectedChange(recorded,d);closeModal();render();
       }}}catch(error){channel(error)(error instanceof Error?error.message:'프로젝트 저장 실패');} }
 });
-/** Palette keys move the selection only when the palette owns the press. */
+/** Palette keys move 빠른 실행's highlighted row only when the window owns the press; the field keeps the focus, and a row that cannot run is passed over. */
 function paletteNavigate(key:'ArrowDown'|'ArrowUp'){
-  const items=Array.from(modalRoot.querySelectorAll<HTMLButtonElement>('#command-list [data-palette]:not(:disabled)'));
+  const items=Array.from(modalRoot.querySelectorAll<HTMLButtonElement>('#command-list [data-palette]:not([aria-disabled="true"])'));
   if(!items.length)return;
-  const focused=items.indexOf(document.activeElement as HTMLButtonElement);
-  const current=focused>=0?focused:items.findIndex(item=>item.classList.contains('is-active'));
+  const current=items.findIndex(item=>item.classList.contains('is-active'));
   const next=(current+(key==='ArrowDown'?1:-1)+items.length)%items.length;
-  items.forEach((item,i)=>{item.classList.toggle('is-active',i===next);item.setAttribute('aria-selected',String(i===next));});
-  items[next].scrollIntoView({block:'nearest'});items[next].focus();
+  highlightQuick(items[next]);
 }
+function highlightQuick(row:HTMLElement){
+  modalRoot.querySelectorAll<HTMLElement>('#command-list [data-palette]').forEach(item=>{item.classList.toggle('is-active',item===row);item.setAttribute('aria-selected',String(item===row));});
+  modalRoot.querySelector('#command-search')?.setAttribute('aria-activedescendant',row.id);row.scrollIntoView({block:'nearest'});
+}
+// The pointer carries the highlight: one row is lit at a time, and a row that cannot run is not.
+document.addEventListener('pointermove',e=>{const row=(e.target as HTMLElement).closest?.<HTMLElement>('#command-list [data-palette]');if(row&&!row.classList.contains('is-active')&&row.getAttribute('aria-disabled')!=='true')highlightQuick(row);});
 
 function welcomeModal(){showModal(ui('Welcome to Aphrodite','Aphrodite에 오신 것을 환영합니다'),ui('Start from a sample, or from an empty board.','샘플로 시작하거나, 빈 보드로 시작하세요.'),welcomeHtml(uiLanguage),true);}
 function markWelcomed(){onboarding={...onboarding,welcomed:true};writeOnboarding(store,onboarding);syncStateAttributes();}

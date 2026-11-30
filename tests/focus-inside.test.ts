@@ -78,6 +78,21 @@ test('the board, its panels and its lists draw every focus inside the control an
   assert.deepEqual(board.cuts,[],report(board.cuts));
 });
 
+test('Quick actions draws no ring on its field, and every row is focused inside and uncut',async()=>{
+  const {page}=rig;
+  await page.goto('http://localhost/');
+  await page.evaluate('scene.board()');
+  await page.keyboard.press('Meta+k');
+  const field=page.locator('#command-search');
+  await field.waitFor();
+  const look=await field.evaluate(el=>{const s=getComputedStyle(el),box=getComputedStyle(el.parentElement!);return {shadow:s.boxShadow,outline:s.outlineStyle==='none'?'none':s.outlineWidth,parentShadow:box.boxShadow,border:box.borderTopWidth};});
+  assert.equal(look.shadow,'none');assert.equal(look.outline,'none');assert.equal(look.parentShadow,'none');assert.equal(parseFloat(look.border),0,'the field has no border to turn');
+  const rows=await page.evaluate(()=>document.querySelectorAll('#command-list [data-palette]').length);
+  assert.ok(rows>=20,'the list has its rows');
+  const window=await measure('#modal-root');
+  assert.deepEqual(window.cuts,[],report(window.cuts));
+});
+
 test('the typeface list and the dialogs draw every focus inside the control',async()=>{
   const {page}=rig;
   await page.goto('http://localhost/');

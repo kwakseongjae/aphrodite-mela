@@ -72,7 +72,8 @@ test('Help, the editor button, the command palette and the console title share o
     const help=await page.locator('.help-fab [data-action="agent"]').textContent();
     const button=await page.locator('.library-bottom [data-action="agent"]').getAttribute('aria-label');
     await page.keyboard.press('Control+k');
-    const entry=page.locator('[data-palette][data-action="agent"]');
+    // Once run, the row is also among the recent ones at the top of the window: either is the same row.
+    const entry=page.locator('[data-palette][data-action="agent"]').last();
     const palette=await entry.textContent();
     await entry.click();
     const title=await page.locator('#modal-title').textContent();

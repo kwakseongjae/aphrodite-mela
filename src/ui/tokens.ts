@@ -42,7 +42,7 @@ export const scale={
   'w-regular':'400','w-medium':'500','w-semibold':'600',
   'track-20':'-0.012em','track-28':'-0.022em','track-caps':'0.04em',
   'space-1':'4px','space-2':'8px','space-3':'12px','space-4':'16px','space-5':'24px','space-6':'32px','space-7':'48px',
-  'radius-1':'4px','radius-2':'8px','radius-3':'12px','radius-pill':'999px',
+  'radius-1':'4px','radius-2':'8px','radius-3':'12px','radius-4':'16px','radius-pill':'999px',
   hairline:'1px',ring:'2px',
   'control-sm':'28px','control-md':'32px','control-lg':'40px',
   'icon-12':'12px','icon-14':'14px','icon-16':'16px','icon-20':'20px','icon-stroke':'1.75',
@@ -53,6 +53,8 @@ export const scale={
   'thumb-w':'28px','thumb-h':'20px','handle':'7px','canvas-dot-size':'0.8px','canvas-dot-gap':'16px',
   'disabled-opacity':'0.4','danger-hover':'brightness(0.92)','danger-press':'brightness(0.84)',
   ease:'cubic-bezier(.2, 0, 0, 1)','dur-fast':'120ms',dur:'200ms',
+  'dur-tip':'100ms','dur-pop':'140ms','dur-thumb':'180ms','dur-move':'220ms',
+  'key':'20px','quick-w':'640px','quick-top':'104px','quick-list-h':'528px','pop-w':'216px','pop-max-w':'320px','tip-max-w':'280px',
 } as const;
 
 /**
