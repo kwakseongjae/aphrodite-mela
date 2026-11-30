@@ -1499,7 +1499,7 @@ const commandsForScheme = scheme => [
   chrome('chrome.request', 'The request bar: go to it and write in it', '요청창: 가서 적기', [
     action('request-focus'), field('request-text'),
   ]),
-  chrome('chrome.view-only', 'View only on this board, for the person\'s own hands', '이 보드의 보기 전용, 사람의 손에만', [action('view-only')]),
+  chrome('chrome.view-only', 'View only on this board, for the person\'s own hands', '이 보드의 보기 전용, 사람의 손에만', [personControl('view-only')]),
   chrome('chrome.card-tab', 'Properties or Code on the card', '카드의 속성·코드', [
     action('card-tab', {tab: 'props'}), action('card-tab', {tab: 'code'}), action('approval-show'),
   ]),

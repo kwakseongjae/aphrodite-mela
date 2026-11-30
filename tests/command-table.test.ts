@@ -267,6 +267,7 @@ test('the channel reference lists and counts every route, MCP tool and apply ope
 
 test('looking a kept link up answers only to the person, with its own sentence, while keeping a reference stays an agent tool',()=>{
   assert.equal(personOnlyRow('reference-lookup'),'outside.keep');
+  assert.equal(personOnlyRow('view-only'),'chrome.view-only');
   assert.deepEqual(personRefusal('reference-lookup'),lookupNotice);
   assert.match(lookupNotice.en,/^Only the person at the screen can look a kept link up\.$/);
   assert.match(lookupNotice.ko,/[가-힣]/);

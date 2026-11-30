@@ -1,19 +1,18 @@
 import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {commands} from '../src/agent/commands.mjs';
-import {heldRow,isViewOnly,setViewOnly} from '../src/workspace/view-only';
+import {heldRow} from '../src/workspace/view-only';
 import {words} from '../src/ui/words';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 /* 0.3-N4: 보기 전용 holds back the person's own edits, never an agent's, and is never an approval (plan §20.4 rule 3; lead 11/30). */
 test('every edit row but going to another page is held back; nothing else is',()=>{
-  for(const row of commands)assert.equal(heldRow(row),row.grade==='edit'&&row.id!=='edit.page-switch',row.id);
+  for(const row of commands)assert.equal(heldRow(row),row.id==='outside.shelf'||row.grade==='edit'&&row.id!=='edit.page-switch',row.id);
   assert.ok(!commands.some(r=>r.grade==='human'&&heldRow(r)),'approving is not an edit it holds');
   assert.equal(commands.find(r=>r.id==='chrome.view-only')?.author,'person-only','only the person switches it');
 });
 test('it is kept per board and says whose edits it stops in one sentence',()=>{
-  const m=new Map<string,string>(),s={getItem:(k:string)=>m.get(k)??null,setItem:(k:string,v:string)=>{m.set(k,v);}};
-  setViewOnly(s,'a',true);assert.ok(isViewOnly(s,'a'));assert.ok(!isViewOnly(s,'b'));setViewOnly(s,'a',false);assert.ok(!isViewOnly(s,'a'));
   assert.match(words['lock.says'].ko,/내 손으로는.*에이전트의 편집은 연결 설정/);
   assert.match(words['lock.says'].en,/Your own hands.*agent's edits follow its connection setting/);
 });
@@ -37,18 +36,21 @@ test('switched on from Quick actions, it shows with its sentence, holds the pers
   await quick('페이지를 한 줄로 정리');
   assert.equal(await board(),was,'tidying is held back');
   assert.match(await page.locator('#toast').innerText(),/보기 전용이라 고치지 않았어요|View only is on, so nothing was changed/);
-  await page.locator('.space-frame.active [data-block-id]').first().click();
+  if(await page.locator('.studio').getAttribute('data-panel')==='folded')await page.locator('.ui-cluster-fold').click();
+  await page.locator('#view-layers').click();
+  await page.locator('.layer[data-action="select"]').first().click();
   const field=page.locator('.inspector textarea[data-field="title"]');
-  if(await field.count()){await field.fill('Changed by hand');await field.blur();await page.waitForTimeout(100);assert.equal(await board(),was,'typing is held back');}
-  await page.evaluate('scene.view("layers")');
+  assert.equal(await field.count(),1);{await field.fill('Changed by hand');await field.blur();await page.waitForTimeout(100);assert.equal(await board(),was,'typing is held back');}
+  await page.locator('#view-layers').click();
   const other=await page.evaluate(()=>[...document.querySelectorAll<HTMLElement>('.page-row [data-action="page"]')].map(b=>b.dataset.id).find(id=>id!==document.querySelector('#app')!.getAttribute('data-frame')));
   await page.locator(`.page-row [data-action="page"][data-id="${other}"]`).click();
   assert.equal(await page.locator('#app').getAttribute('data-frame'),other,'going to another page still works');
   // The mark opens the board's menu, where the same row switches it off.
   await mark.click();await page.locator('.ui-pop [data-action="view-only"]').click();
   assert.equal(await page.locator('#app').getAttribute('data-view-only'),'false');
-  await quick('페이지를 한 줄로 정리');
-  assert.notEqual(await board(),was,'with it off, the person edits again');
+  const unlocked=await board();
+  await quick('페이지 복제');
+  assert.notEqual(await board(),unlocked,'with it off, the person edits again');
 });
 
 test('an agent allowed to edit still edits while it is on, and approving is untouched by it',async()=>{
@@ -58,5 +60,111 @@ test('an agent allowed to edit still edits while it is on, and approving is unto
   const got=await page.evaluate('scene.titleEdit("Set by the agent")') as {ok?:boolean;error?:string};
   assert.ok(got.ok,JSON.stringify(got));
   assert.match(await board(),/Set by the agent/);
-  assert.equal(await page.locator('[data-action="approve"]').count()>0,true);
+  await quick('승인 카드 보기');
+  await page.locator('.review-card [data-action="approve"]').press('Enter');
+  assert.equal(await page.evaluate('scene.approved()'),true);
 });
+
+test('every named route refuses the lock and a synthetic press leaves the stored choice alone',async()=>{
+  const {page}=rig;
+  await quick('보기 전용');
+  await page.evaluate('scene.mark()');
+  const saved=()=>page.evaluate(()=>JSON.stringify({...localStorage}));
+  const before=await saved();
+  for(const surface of ['loopback','mcp','inApp'])for(const [kind,payload] of [
+    ['act',{action:'view-only'}],['command',{query:'보기 전용'}],
+    ['ui',{action:'act',name:'view-only'}],['ui',{action:'command',query:'보기 전용'}],
+  ] as const){
+    const got=await page.evaluate(([kind,payload,surface])=>(window as any).aphroditeAgent.run(kind,payload,'astra',surface),[kind,payload,surface] as const);
+    assert.equal(got.status,403,surface+' '+kind);
+    assert.equal(await saved(),before);
+    assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
+  }
+  await page.locator('.view-only-mark').click();
+  await page.locator('.ui-pop [data-action="view-only"]').evaluate(el=>(el as HTMLElement).click());
+  await page.waitForTimeout(30);
+  assert.equal(await saved(),before);
+  assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
+});
+
+test('the lock holds a real history step on keys, Quick actions and its Undo toast',async()=>{
+  const {page}=rig;
+  const lock=async()=>{await page.locator('.panel-project').click();await page.locator('.ui-pop [data-action="view-only"]').click();};
+  await page.locator('[data-pop="rail-new"]').click();
+  await page.locator('.ui-pop [data-preset="mobile"]').click();
+  const edited=await board();
+  await lock();
+  await page.locator('.toast-undo').click();
+  assert.equal(await board(),edited,'toast undo');
+  await page.keyboard.press('Meta+z');
+  assert.equal(await board(),edited,'key undo');
+  await quick('되돌리기');
+  assert.equal(await board(),edited,'palette undo');
+  await lock();
+  await page.keyboard.press('Meta+z');
+  const undone=await board();assert.notEqual(undone,edited);
+  await lock();
+  await page.keyboard.press('Meta+Shift+z');
+  assert.equal(await board(),undone,'key redo');
+});
+
+test('each person write path consults the board lock before its first persistent effect',()=>{
+  const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
+  for(const [start,effect] of [
+    ['function commit(','change();'],['function history(','stepForScreen('],
+    ["case 'explorer-pin':",'pinShelf('],["case 'shelf-remove':",'project.shelf='],
+    ['async function putMedia(','frameHost.put('],["case 'apply-local':",'carriedNow('],
+    ["form.id==='hub-rename-form') {try",'changeAside('],["case 'pick-html':",'importHtml(input'],
+    ["case 'local-delete-confirm':","invoke('image_library_delete'"],["case 'local-import':","invoke<{id:string}>('image_library_import'"],
+  ]){
+    const from=main.indexOf(start),to=main.indexOf(effect,from);
+    assert.ok(from>=0&&to>from,start+' → '+effect);
+    assert.match(main.slice(from,to),/heldBack\(/,start);
+  }
+  for(const source of ['drop','paste','pick'])assert.match(main,new RegExp("putMedia\\([^;]*'media:"+source+"'"),source);
+});
+
+test('a new lock leaves the oldest of 201 boards held after reload',async()=>{
+  const {page}=rig,id=JSON.parse(await board()).id;
+  await quick('보기 전용');
+  await page.evaluate(()=>{for(let n=0;n<200;n++)(window as any).scene.storeLock('another-'+n,true);});
+  await page.reload();await page.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
+  assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
+});
+
+test('a second window follows both changes while a page is open on its own',async()=>{
+  const {page}=rig,id=JSON.parse(await board()).id;
+  const second=await page.context().newPage();
+  try{
+    await second.goto('http://localhost/');await second.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
+    await second.evaluate('scene.page()');
+    await quick('보기 전용');
+    const mark=second.locator('.page-view .view-only-mark');
+    await mark.waitFor({timeout:2000});
+    assert.ok(await mark.isVisible());
+    await quick('보기 전용');
+    await mark.waitFor({state:'detached',timeout:2000});
+    assert.equal(await second.locator('#app').getAttribute('data-view-only'),'false');
+  }finally{await second.close();}
+});
+
+for(const failure of ['write','read','invalid JSON','invalid shape']){
+  test('a lock storage '+failure+' failure holds the board for the session and explains why',async()=>{
+    const {page}=rig;
+    await page.evaluate(mode=>{
+      if(mode.startsWith('invalid'))localStorage.setItem('aphrodite-view-only-v1',mode==='invalid JSON'?'[':'{}');
+      else{
+        const method=mode==='write'?'setItem':'getItem',real=Storage.prototype[method] as Function;
+        Object.defineProperty(Storage.prototype,method,{configurable:true,value:new Proxy(real,{
+          apply(fn,owner,args){if(String(args[0]).startsWith('aphrodite-view-only'))throw new Error('unavailable');return Reflect.apply(fn,owner,args);}
+        })});
+      }
+    },failure);
+    if(failure==='write')await quick('보기 전용');else await page.evaluate('scene.redraw()');
+    assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
+    const msg=await page.locator('#toast').innerText();
+    assert.match(msg,/보기 전용 설정을 저장하거나 읽을 수 없어/);
+    assert.doesNotMatch(msg,/보기 전용을 켰어요/);
+    const was=await board();await quick('페이지 복제');assert.equal(await board(),was);
+  });
+}

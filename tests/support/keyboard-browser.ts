@@ -35,6 +35,7 @@ export async function keyboardBrowser(){
       redraw:()=>render(),
       dispatchBoard:(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();return {blockId:selected,pageId:project.activePageId};},
+      storeLock:(id,on)=>setViewOnly(store,id,on),
       boardJson:()=>JSON.stringify(project,null,2),
       approved:()=>isApproved(project),
       /* 0.3-N4: the card comes with a selection; the component search is in the panel's 자료 view. */
@@ -53,8 +54,9 @@ export async function keyboardBrowser(){
   const browser=await chromium.launch({executablePath,channel:executablePath||bundled?undefined:'chrome',
     args:bundled||executablePath?.includes('headless-shell')?['--single-process','--no-zygote','--disable-gpu']:[]});
   try{
-    const page=await browser.newPage();
-    await page.route('**/*',route=>{
+    const context=await browser.newContext();
+    const page=await context.newPage();
+    await page.context().route('**/*',route=>{
       const url=new URL(route.request().url()),file=output.outputFiles.find(f=>f.path.endsWith(url.pathname));
       if(file&&url.pathname!=='/')return route.fulfill({body:file.text,contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript'});
       if(url.pathname==='/')return route.fulfill({body:'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/editor.css"><div id="app"></div><div id="modal-root"></div><div id="toast" class="ui-toast-stack"></div><script src="/editor.js"></script>',contentType:'text/html'});
