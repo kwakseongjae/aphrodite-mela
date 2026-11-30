@@ -287,6 +287,9 @@ check('one press on a free page selects it, and presses nothing inside it', asyn
   await click(await inPage(enterId, 140, 60));
   assert.equal(await active(), enterId, 'the press selected the free page');
   assert.equal(await pressed(), 0, 'and pressed nothing inside it');
+  // 0.3-N4: the card comes with the pick; once a double press can no longer be under way, the board moves the page out from under it, at the same zoom.
+  await waitFor(() => evaluate(`document.querySelector('.studio')?.dataset.cardArriving === 'false'`), 'the card in'); await sleep(150);
+  assert.equal(await evaluate(`(() => { const p = document.querySelector('[data-page-id="${enterId}"] .board-item').getBoundingClientRect(), c = document.querySelector('.ui-frame-card').getBoundingClientRect(); return p.left + p.width / 2 < c.left; })()`), true, 'the picked page is not under the card');
   assert.equal(await entered(enterId), false);
   assert.equal(await seq(), before + 1, 'selecting a page is the one view change it always was');
 });
@@ -305,6 +308,15 @@ check('a press outside comes back out, and the same press on the page presses no
   assert.equal(await entered(enterId), false, 'out');
   await click(await inPage(enterId, 140, 60));
   assert.equal(await pressed(), 1, 'still one press');
+});
+
+check('a double press on a page where the card comes goes into the page: the card takes no press while it comes in', async () => {
+  // 0.3-N4: fits fill the window, so after one the page may sit where the card will come.
+  await personClicks('zoom-fit'); await sleep(500);
+  await click(await inPage(enterId, 140, 60), 2);
+  assert.equal(await entered(enterId), true, 'in, not swallowed by the card');
+  await click(await emptySpot());
+  assert.equal(await entered(enterId), false, 'and out again');
 });
 
 check('outside the page the wheel moves the board; inside it, the page', async () => {
