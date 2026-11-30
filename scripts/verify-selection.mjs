@@ -19,6 +19,9 @@ await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, devi
 await personClicks('welcome-sample');
 await waitFor(() => evaluate('!!document.querySelector(".space-frame.active [data-block-id]")'), 'the sample canvas');
 await sleep(800);
+// 0.3-N4: the first tour's card sits beside the rail, over the board, where the presses below go; the person skips it first.
+await personClicks('tour-skip');
+await sleep(300);
 
 const mouse = async (type, p, buttons = 0) => send('Input.dispatchMouseEvent', {type, x: p.x, y: p.y, button: 'left', buttons, clickCount: 1});
 const click = async p => { await mouse('mouseMoved', p); await mouse('mousePressed', p, 1); await mouse('mouseReleased', p); await sleep(400); };

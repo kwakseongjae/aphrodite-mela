@@ -141,6 +141,7 @@ async function personPresses(selector) {
 }
 
 check('an agent cannot put the approval back with redo, nor take it away with undo', async () => {
+  await pressDoor('card-tab', {tab: 'props'}); await sleep(600); // 0.3-N4: 속성 brings the card, with the approval at its foot
   await personPresses('.review-card [data-action=approve]');
   await sleep(250);
   assert.equal(await approval(), 'approved', 'the person approved');

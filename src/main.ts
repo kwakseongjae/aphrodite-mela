@@ -1695,7 +1695,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'set-language': {const next=el.dataset.lang;if(next==='en'||next==='ko'){uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome');render(d);updates.paint();if(welcome)welcomeModal();if(tourActive())positionTour();}break;}
     case 'copy-storage-path': {try{await navigator.clipboard.writeText(storagePath);toast(ui('Path copied','경로를 복사했습니다'));}catch{toast(ui('Could not copy. Select the path and copy it.','복사하지 못했습니다. 경로를 선택해 복사하세요.'));}break;}
     case 'view-only': {const on=!viewOnlyNow();setViewOnly(store,project.id,on);toast(word(on?'lock.on':'lock.off',uiLanguage));render(d);break;}
-    case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next)||next===cardTab)break;cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();break;}
+    case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next))break;if(next!==cardTab){cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();}showCard();break;}
     case 'dock-select': dockTool='select';selected='';render(d);break;
     case 'dev-copy': {const payload=devPanelCopyPayload(app,el.dataset.copyTarget??'');if(payload===null)break;try{await navigator.clipboard.writeText(payload);toast(ui('Copied','복사했습니다'));}catch{toast(ui('Could not copy. Select the text and copy it.','복사하지 못했습니다. 텍스트를 선택해 복사하세요.'));}break;}
     case 'home-sidebar': toggleHomeSidebar(d);break;

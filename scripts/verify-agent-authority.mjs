@@ -376,6 +376,8 @@ check('an allowed agent cannot send a page or the board as a file, open the file
 /* 0.3-R ①: an approval is the person's. Nothing but their own approve, and their own undo or redo, gives a board an
    approval it did not have: a fingerprint the content no longer matches goes with the change that made it stale. */
 const approval = () => evaluate(`document.querySelector('#app').dataset.approval`);
+/** 0.3-N4: the approval is at the foot of the card's 속성, and the card comes with a pick or with 속성 chosen: the person chooses 속성. */
+const cardIn = async () => { await personPresses('card-tab', {tab: 'props'}); await sleep(600); };
 /** The person's own mouse on a button drawn on the screen (a trusted click), wherever it is. */
 const pressOn = async selector => {
   const p = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('nothing matches ${selector}'); el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const hit = document.elementFromPoint(x, y); if (!el.contains(hit)) throw new Error('${selector} is covered by ' + hit?.outerHTML.slice(0, 120)); return {x, y}; })()`);
@@ -403,6 +405,7 @@ check('Codex route 1: an agent that puts the brief back after a change leaves th
   assert.equal(await writes('claude-code'), 'on', 'claude-code may write');
   if (await evaluate('document.querySelector("#app").dataset.screen') !== 'editor') { await personClicks('welcome-sample'); await waitFor(() => evaluate('document.querySelector("#app").dataset.screen === "editor"'), 'a board open'); }
   originalBrief = await brief();
+  await cardIn();
   await pressOn('.review-card [data-action="approve"]');
   assert.equal(await approval(), 'approved', 'the person approved with their own mouse');
   await setBrief('Changed by the agent');
@@ -418,6 +421,7 @@ check('Codex route 1: an agent that puts the brief back after a change leaves th
 });
 
 check('Codex route 2: the person\'s own ⌘Z brings the approval back; an agent\'s undo or redo brings back content only', async () => {
+  await cardIn();
   await pressOn('.review-card [data-action="approve"]');
   assert.equal(await approval(), 'approved');
   await setBrief('Changed once more');
@@ -466,6 +470,7 @@ check('right after the person edits a title, Approve direction approves with one
   await evaluate('document.activeElement.blur(), true');
   await sleep(300);
   assert.equal(await approval(), 'draft');
+  await cardIn();
   await pressOn('.review-card [data-action="approve"]');
   assert.equal(await approval(), 'approved', 'one press');
 });
