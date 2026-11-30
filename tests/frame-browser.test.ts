@@ -29,7 +29,7 @@ test('a pick the card would cover moves the board aside, at the same zoom',async
   await page.evaluate('scene.board()');
   const before={zoom:await zoom(),x:await page.locator('.space-frame.active').evaluate(el=>el.getBoundingClientRect().x)};
   await page.evaluate('scene.pick()');
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(900); // past the wait for a second press
   const card=await page.locator('.ui-frame-card').evaluate(el=>el.getBoundingClientRect());
   assert.ok(card.width>0,'the card came with the pick');
   const after=await page.locator('.space-frame.active').evaluate(el=>el.getBoundingClientRect().x);
