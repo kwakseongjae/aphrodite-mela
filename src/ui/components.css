@@ -103,7 +103,7 @@
 .ui-btn-danger { background: var(--ui-danger); color: var(--ui-on-danger); }
 .ui-btn-danger:hover:not(:disabled), .ui-btn-danger.is-hover { filter: var(--ui-danger-hover); }
 .ui-btn-danger:active:not(:disabled), .ui-btn-danger.is-pressed { filter: var(--ui-danger-press); }
-.ui-btn:disabled, .ui-btn.is-disabled { opacity: var(--ui-disabled-opacity); }
+.ui-btn:disabled, .ui-btn.is-disabled, .ui-btn[aria-disabled="true"] { opacity: var(--ui-disabled-opacity); }
 
 .ui-icon-btn {
   appearance: none; cursor: default; padding: 0; border: 0; background: none;
@@ -117,7 +117,7 @@ summary.ui-icon-btn, summary.ui-btn, summary.ui-ws, summary.ui-fab { list-style:
 .ui-icon-btn:active:not(:disabled), .ui-icon-btn.is-pressed { background: var(--ui-bg-active); color: var(--ui-text-1); }
 .ui-icon-btn.ui-icon-btn-md { width: var(--ui-control-md); height: var(--ui-control-md); }
 .ui-icon-btn.is-on, .ui-icon-btn[aria-pressed="true"] { background: var(--ui-accent-soft); color: var(--ui-accent-text); }
-.ui-icon-btn:disabled, .ui-icon-btn.is-disabled { opacity: var(--ui-disabled-opacity); }
+.ui-icon-btn:disabled, .ui-icon-btn.is-disabled, .ui-icon-btn[aria-disabled="true"] { opacity: var(--ui-disabled-opacity); }
 
 .ui-kbd {
   display: inline-flex; align-items: center; height: var(--ui-avatar); padding: 0 var(--ui-space-1);
@@ -394,7 +394,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 }
 .ui-fab:hover:not(:disabled), .ui-fab.is-hover { background: var(--ui-bg-hover); color: var(--ui-text-1); }
 .ui-fab:active:not(:disabled), .ui-fab.is-pressed { background: var(--ui-bg-active); color: var(--ui-text-1); }
-.ui-fab:disabled, .ui-fab.is-disabled { opacity: var(--ui-disabled-opacity); }
+.ui-fab:disabled, .ui-fab.is-disabled, .ui-fab[aria-disabled="true"] { opacity: var(--ui-disabled-opacity); }
 
 /* ── Menu, strip, toast error, modal head, option card, check row (0.3-L3) ── */
 .ui-menu { display: flex; flex-direction: column; min-width: calc(var(--ui-control-lg) * 5); padding: var(--ui-space-1); background: var(--ui-bg-raised); color: var(--ui-text-1); border: var(--ui-hairline) solid var(--ui-line); border-radius: var(--ui-radius-2); box-shadow: var(--ui-shadow-panel); }
