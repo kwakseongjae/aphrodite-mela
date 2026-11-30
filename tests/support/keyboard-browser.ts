@@ -39,6 +39,12 @@ export async function keyboardBrowser(){
       boardJson:()=>JSON.stringify(project,null,2),
       approved:()=>isApproved(project),
       /* 0.3-N4: the card comes with a selection; the component search is in the panel's 자료 view. */
+      placeUnderCard:(id,open=false)=>{
+        const r=boardSection(id).querySelector('.board-item').getBoundingClientRect(),card=app.querySelector('.ui-frame-card').getBoundingClientRect();
+        const x=card.left+(open?-30:60),y=card.top+70;
+        camera={...camera,x:camera.x+x-r.left-45,y:camera.y+y-r.top-40};applyCamera();
+        return {x,y};
+      },
       pick:()=>selectBlock(currentPage(project).blocks[0].id),
       search:()=>{tab='components';showView('assets');render();},
       view:(v)=>{showView(v);render();},

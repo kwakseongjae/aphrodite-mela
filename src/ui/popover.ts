@@ -40,7 +40,12 @@ export function openPop(trigger:HTMLElement,byKey=false,level=0){
   const box=document.createElement('div');
   box.className='ui-menu ui-pop';box.setAttribute('role','menu');box.dataset.popMenu=id;box.tabIndex=-1;
   if(trigger.getAttribute('aria-label'))box.setAttribute('aria-label',trigger.getAttribute('aria-label')!);
-  box.innerHTML=items();layer.append(box);hydrate(box);
+  box.innerHTML=items();
+  if(trigger.dataset.targetBoard)for(const row of box.querySelectorAll<HTMLElement>('[data-action],[data-sub]')){
+    const {targetBoard,targetPage,targetItem}=trigger.dataset;
+    Object.assign(row.dataset,{targetBoard,targetPage,targetItem});
+  }
+  layer.append(box);hydrate(box);
   for(const row of box.querySelectorAll<HTMLElement>('.ui-menu-item'))row.tabIndex=-1;
   const side=(level?'right':trigger.dataset.popSide??'bottom') as Side;
   place(box,trigger,side);
