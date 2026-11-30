@@ -10,11 +10,13 @@
 //! at, never as a command to follow. The tool descriptions say so too.
 use serde_json::{json, Value};
 use std::fs;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use tauri::{AppHandle, Manager};
 
 use crate::image_library::{base64_decode, base64_encode, content_id, extension, safe_scope, sniff};
+
+mod fetch;
 
 const FOLDER: &str = "references";
 const INDEX: &str = "index.json";
@@ -294,22 +296,19 @@ pub fn references_delete(app: AppHandle, id: String, project: Option<String>) ->
 // are fetched here, the way a typeface is. https only, a hard cap on what is read, no scripts run
 // and no page kept. The og:image is stored as bytes so the card survives the link dying.
 
-const MAX_PAGE_BYTES: u64 = 2 * 1024 * 1024;
+const MAX_PAGE_BYTES: usize = 2 * 1024 * 1024;
 /// An og:image is a social preview; sites publish them at a few hundred kilobytes. Four megabytes is
 /// already generous, and the read stops there rather than pulling a whole photograph down a link.
-const MAX_OG_BYTES: u64 = 4 * 1024 * 1024;
-
-fn http() -> ureq::Agent {
-    ureq::AgentBuilder::new()
-        .timeout_connect(std::time::Duration::from_secs(8))
-        .build()
-}
+const MAX_OG_BYTES: usize = 4 * 1024 * 1024;
 
 /// The first `<meta property="og:image" content="…">` (or name=, or twitter:image) in a document.
 pub(crate) fn meta_content(html: &str, keys: &[&str]) -> Option<String> {
-    let lower = html.to_lowercase();
-    for tag_start in lower.match_indices("<meta").map(|(i, _)| i) {
+    let lower = html.to_ascii_lowercase();
+    let mut offset = 0;
+    while let Some(start) = lower[offset..].find("<meta") {
+        let tag_start = offset + start;
         let end = lower[tag_start..].find('>').map(|i| tag_start + i)?;
+        offset = end + 1;
         let tag = &html[tag_start..end];
         let low = &lower[tag_start..end];
         let names_it = keys.iter().any(|key| {
@@ -331,7 +330,7 @@ pub(crate) fn meta_content(html: &str, keys: &[&str]) -> Option<String> {
 /// One attribute out of a tag, quoted either way. Deliberately small: this reads two attributes off
 /// a handful of meta tags, it is not a parser and must not grow into one.
 pub(crate) fn attribute(tag: &str, name: &str) -> Option<String> {
-    let lower = tag.to_lowercase();
+    let lower = tag.to_ascii_lowercase();
     let at = lower.find(&format!("{name}="))?;
     let rest = &tag[at + name.len() + 1..];
     let quote = rest.chars().next()?;
@@ -355,7 +354,7 @@ pub(crate) fn unescape_entities(text: &str) -> String {
 
 /// The document title, when there is one.
 pub(crate) fn page_title(html: &str) -> Option<String> {
-    let lower = html.to_lowercase();
+    let lower = html.to_ascii_lowercase();
     let open = lower.find("<title")?;
     let start = lower[open..].find('>')? + open + 1;
     let end = lower[start..].find("</title>")? + start;
@@ -363,73 +362,18 @@ pub(crate) fn page_title(html: &str) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
-/// Resolves an og:image that was written relative to the page.
-pub(crate) fn absolute(page: &str, candidate: &str) -> Option<String> {
-    if candidate.starts_with("https://") || candidate.starts_with("http://") {
-        return Some(candidate.to_string());
+/// Resolve a redirect or picture relative to the page that supplied it.
+fn absolute(page: &tauri::Url, candidate: &str) -> Option<tauri::Url> {
+    if candidate.len() > MAX_URL {
+        return None;
     }
-    let scheme_end = page.find("://")? + 3;
-    let host_end = page[scheme_end..].find('/').map(|i| scheme_end + i).unwrap_or(page.len());
-    let origin = &page[..host_end];
-    if let Some(rest) = candidate.strip_prefix("//") {
-        return Some(format!("{}://{rest}", &page[..scheme_end - 3]));
-    }
-    if candidate.starts_with('/') {
-        return Some(format!("{origin}{candidate}"));
-    }
-    let dir = page.rfind('/').filter(|i| *i >= host_end).map(|i| &page[..i]).unwrap_or(origin);
-    Some(format!("{dir}/{candidate}"))
+    page.join(candidate).ok()
 }
 
-/// Reads a page for its title and its picture. Returns what it found; the caller decides what to
-/// keep. Nothing is written here.
+/// Reads a page for its title and its picture. The caller decides what to keep.
 #[tauri::command]
-pub fn references_fetch(app: AppHandle, url: String) -> Result<Value, String> {
-    if !url.starts_with("https://") {
-        return Err("only https addresses are looked up".into());
-    }
-    if !safe_url(&url) {
-        return Err("that address cannot be looked up".into());
-    }
-    let user_agent = format!("Aphrodite/{}", app.package_info().version);
-    let response = http()
-        .get(&url)
-        .set("User-Agent", &user_agent)
-        .set("Accept", "text/html,application/xhtml+xml")
-        .timeout(std::time::Duration::from_secs(15))
-        .call()
-        .map_err(|e| format!("could not reach that address: {e}"))?;
-    let mut body = Vec::new();
-    std::io::Read::take(response.into_reader(), MAX_PAGE_BYTES)
-        .read_to_end(&mut body)
-        .map_err(|e| e.to_string())?;
-    let html = String::from_utf8_lossy(&body);
-
-    let title: String = page_title(&html).unwrap_or_default().chars().take(MAX_TITLE).collect();
-    let mut poster = String::new();
-    if let Some(candidate) = meta_content(&html, &["og:image", "twitter:image"]) {
-        if let Some(image_url) = absolute(&url, &candidate) {
-            if safe_url(&image_url) {
-                // A picture that will not load is not a failure to look a link up.
-                if let Ok(image) = http()
-                    .get(&image_url)
-                    .set("User-Agent", &user_agent)
-                    .timeout(std::time::Duration::from_secs(20))
-                    .call()
-                {
-                    let mut bytes = Vec::new();
-                    if std::io::Read::take(image.into_reader(), MAX_OG_BYTES)
-                        .read_to_end(&mut bytes)
-                        .is_ok()
-                        && sniff(&bytes).is_some()
-                    {
-                        poster = base64_encode(&bytes);
-                    }
-                }
-            }
-        }
-    }
-    Ok(json!({"url": url, "title": title, "poster": poster}))
+pub async fn references_fetch(app: AppHandle, url: String) -> Result<Value, &'static str> {
+    fetch::reference(&url, format!("Aphrodite/{}", app.package_info().version)).await
 }
 
 #[cfg(test)]
@@ -455,12 +399,15 @@ mod tests {
 
     #[test]
     fn a_picture_written_relative_to_the_page_is_resolved() {
+        let resolve = |page: &str, candidate: &str| {
+            absolute(&tauri::Url::parse(page).unwrap(), candidate).map(String::from)
+        };
         let page = "https://www.dezeen.com/2026/lighting/index.html";
-        assert_eq!(absolute(page, "https://cdn.x/a.jpg").as_deref(), Some("https://cdn.x/a.jpg"));
-        assert_eq!(absolute(page, "/media/hero.jpg").as_deref(), Some("https://www.dezeen.com/media/hero.jpg"));
-        assert_eq!(absolute(page, "hero.jpg").as_deref(), Some("https://www.dezeen.com/2026/lighting/hero.jpg"));
-        assert_eq!(absolute(page, "//cdn.x/a.jpg").as_deref(), Some("https://cdn.x/a.jpg"));
-        assert_eq!(absolute("https://dezeen.com", "/a.jpg").as_deref(), Some("https://dezeen.com/a.jpg"),
+        assert_eq!(resolve(page, "https://cdn.x/a.jpg").as_deref(), Some("https://cdn.x/a.jpg"));
+        assert_eq!(resolve(page, "/media/hero.jpg").as_deref(), Some("https://www.dezeen.com/media/hero.jpg"));
+        assert_eq!(resolve(page, "hero.jpg").as_deref(), Some("https://www.dezeen.com/2026/lighting/hero.jpg"));
+        assert_eq!(resolve(page, "//cdn.x/a.jpg").as_deref(), Some("https://cdn.x/a.jpg"));
+        assert_eq!(resolve("https://dezeen.com", "/a.jpg").as_deref(), Some("https://dezeen.com/a.jpg"),
             "a bare origin has no path to strip");
     }
 
