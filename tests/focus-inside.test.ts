@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 /*
+ * The person's design drawn inside a block (its links and buttons, in its own styles) is not the app's and is not measured;
+ * the block's own wrapper is.
+ *
  * One focus rule (0.3-N4, carryover from 0.3-N3e): a focus indicator is drawn inside the control's own border box and
  * never outside it, so no clipping parent can cut it; a field turns its own border; the Quick actions field alone draws
  * none. Every focusable element of every surface is focused from the keyboard and measured: what focus adds to its
@@ -17,26 +20,29 @@ type Cut={el:string;why:string};
 /** Runs in the page: plain JavaScript, so nothing the test compiler adds is needed there. */
 const MEASURE=String.raw`(rootSel,every)=>{
     const cuts=[];
-    const name=(el)=>el.tagName.toLowerCase()+(el.id?'#'+el.id:'')+[...el.classList].slice(0,3).map(c=>'.'+c).join('')+(el.dataset.action?'[data-action='+el.dataset.action+']':'');
+    const name=(el)=>el.tagName.toLowerCase()+(el.getAttribute('name')?'[name='+el.getAttribute('name')+']':'')+(el.parentElement?'<'+el.parentElement.tagName+'.'+el.parentElement.className+'<'+(el.parentElement.parentElement?.className??''):'')+'{'+(el.type||'')+'}'+(el.id?'#'+el.id:'')+[...el.classList].slice(0,3).map(c=>'.'+c).join('')+(el.dataset.action?'[data-action='+el.dataset.action+']':'');
     const shadows=(v)=>v==='none'?[]:v.split(/,(?![^(]*\))/).map(s=>s.trim());
     const outward=(s)=>{if(/\binset\b/.test(s))return false;if(/rgba\([^)]*,\s*0\)|transparent/.test(s))return false;const n=(s.replace(/rgba?\([^)]*\)|color\([^)]*\)|oklch\([^)]*\)/g,'').match(/-?[\d.]+px/g)??[]).map(parseFloat);return (n[2]??0)>0||(n[3]??0)>0;};
     const all=[...document.querySelector(rootSel).querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')];
-    const reach=all.filter(el=>!el.disabled&&(every||el.tabIndex>=0)&&!el.closest('[inert],[hidden],.space-world')&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
+    const reach=all.filter(el=>!el.disabled&&(every||el.tabIndex>=0)&&!el.closest('[inert],[hidden]')&&!(el.closest('.design-page')&&!el.matches('.block-wrap,.canvas-add'))&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
     let count=0;
+    const look=(e)=>{if(!e)return '';const s=getComputedStyle(e);return [s.boxShadow,s.outlineStyle,s.outlineColor,s.outlineWidth,s.borderTopColor,s.borderBottomColor,s.backgroundColor].join('|');};
     for(const el of reach){
       document.activeElement?.blur?.();
       const rest=getComputedStyle(el),restShadow=shadows(rest.boxShadow),restOutline=rest.outlineStyle!=='none'&&parseFloat(rest.outlineWidth)>0?rest.outlineColor+rest.outlineWidth+rest.outlineOffset:'';
+      const wrap=el.matches('input,textarea,select')?el.parentElement:null,before=[look(el),look(wrap)].join('#');
       el.focus();
       if(document.activeElement!==el)continue;
       count++;
       const cs=getComputedStyle(el);
+      if(el.id!=='command-search'&&[look(el),look(wrap)].join('#')===before)cuts.push({el:name(el),why:'no focus indicator'});
       const added=shadows(cs.boxShadow).filter(s=>!restShadow.includes(s));
       if(added.some(outward))cuts.push({el:name(el),why:'outward box-shadow '+cs.boxShadow});
       const width=parseFloat(cs.outlineWidth);
       if(cs.outlineStyle!=='none'&&width>0&&!/rgba\([^)]*,\s*0\)|transparent/.test(cs.outlineColor)&&cs.outlineColor+cs.outlineWidth+cs.outlineOffset!==restOutline&&parseFloat(cs.outlineOffset)>-width)
         cuts.push({el:name(el),why:'outline outside the box ('+cs.outlineWidth+' offset '+cs.outlineOffset+')'});
       const box=el.getBoundingClientRect();
-      for(let a=el.parentElement;a&&a!==document.documentElement;a=a.parentElement){
+      for(let a=el.closest('.space-world')?null:el.parentElement;a&&a!==document.documentElement;a=a.parentElement){
         const s=getComputedStyle(a);
         if(s.overflowX==='visible'&&s.overflowY==='visible'&&s.overflow!=='clip')continue;
         const r=a.getBoundingClientRect(),l=r.left+a.clientLeft,t=r.top+a.clientTop,rr=l+a.clientWidth,bb=t+a.clientHeight;
@@ -94,6 +100,7 @@ test('Quick actions draws no ring on its field, and every row is focused inside 
 });
 
 test('the typeface list and the dialogs draw every focus inside the control',async()=>{
+  // (the typeface list first; then every dialog the board opens, below)
   const {page}=rig;
   await page.goto('http://localhost/');
   await page.evaluate('scene.board()');
@@ -117,7 +124,24 @@ test('a menu draws the focus of each row inside the row',async()=>{
   await page.locator('.help-fab > [data-pop="help"]').focus();
   await page.keyboard.press('Enter');
   await page.locator('.ui-pop').waitFor();
-  const menu=await measure('.ui-pop-layer',true);
+  const menu=await measure('.ui-pop',true);
   assert.ok(menu.count>=6,'the help rows');
   assert.deepEqual(menu.cuts,[],report(menu.cuts));
 });
+
+for(const action of ['project','language-settings','export','agent-connect','agent','new-frame','preview','taste']){
+  test('the '+action+' dialog draws every focus inside the control',async()=>{
+    const {page}=rig;
+    await page.goto('http://localhost/');
+    await page.locator('[data-action="welcome-sample"]').click();
+    await page.locator('.space-frame.active').waitFor();
+    await page.evaluate('scene.board()');
+    await page.evaluate((a)=>{const b=document.createElement('button');b.dataset.action=a;b.id='open-it';b.style.cssText='position:fixed;left:0;top:0;width:20px;height:20px;z-index:2147483647';document.body.append(b);},action);
+    await page.locator('#open-it').click();
+    await page.evaluate(()=>document.querySelector('#open-it')?.remove());
+    await page.locator('#modal-root .modal').waitFor();
+    const dialog=await measure('#modal-root');
+    assert.ok(dialog.count>=1,'the dialog has a control');
+    assert.deepEqual(dialog.cuts,[],report(dialog.cuts));
+  });
+}

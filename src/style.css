@@ -9,7 +9,14 @@ button{color:inherit;cursor:pointer;border:0;background:none;display:inline-flex
 button:disabled{opacity:.32;cursor:not-allowed}
 button:not(:disabled):hover{filter:brightness(.96)}
 /* The one focus rule for parts without a ui- class: inside the part's own box, like src/ui/components.css draws it. */
-:where(button,a,summary,[tabindex]):focus-visible{outline:none;box-shadow:inset 0 0 0 var(--ui-ring) var(--ui-focus),inset 0 0 0 calc(var(--ui-ring)*2) var(--ui-bg-raised)}
+:where(button,a,summary,[tabindex]:not([tabindex="-1"])):not(:where(.design-page *)):focus-visible{outline:none;box-shadow:inset 0 0 0 var(--ui-ring) var(--ui-focus),inset 0 0 0 calc(var(--ui-ring)*2) var(--ui-bg-raised)}
+:where([tabindex="-1"]):not(:where(.design-page *)):focus-visible{outline:none}
+/* The older button kinds draw their own shadow, so they take the same inside ring by name. */
+:is(.icon-button,.secondary-button,.primary-button,.danger-button,.approve-button,.tiny-button,.fill-button,.plain-button,.canvas-add):focus-visible{outline:none;box-shadow:inset 0 0 0 var(--ui-ring) var(--ui-focus),inset 0 0 0 calc(var(--ui-ring)*2) var(--ui-bg-raised)}
+/* A block on the canvas shows the keyboard on its own edge, inside, over whatever the design draws. */
+.block-wrap.block-wrap:focus-visible{outline:var(--ui-ring) solid var(--ui-focus);outline-offset:calc(var(--ui-ring)*-1)}
+/* A field box drawn here turns its own border when the field inside it has the focus. */
+.search-box:focus-within{border-color:var(--ui-focus)}
 input:focus:not(:where(.design-page *)),textarea:focus:not(:where(.design-page *)),select:focus:not(:where(.design-page *)){outline:none;border-color:var(--ui-focus)}
 a{color:inherit;text-decoration:none}
 svg{width:16px;height:16px;flex-shrink:0}
@@ -137,6 +144,7 @@ button{transition:background .15s,color .15s}
 .color-inputs>label{display:flex;align-items:center;gap:7px;font-size:9px;color:var(--ui-text-2)}
 .color-inputs input{appearance:none;-webkit-appearance:none;width:15px;height:15px;padding:0;border:0;background:none;cursor:pointer}
 .color-inputs input::-webkit-color-swatch-wrapper{padding:0}
+.color-inputs input:focus-visible{outline:var(--ui-ring) solid var(--ui-focus);outline-offset:calc(var(--ui-ring)*-1);border-radius:3px}
 .color-inputs input::-webkit-color-swatch{border-radius:3px;border:1px solid var(--ui-swatch-edge)}
 .color-inputs code{margin-left:auto;font-family:var(--ui-font-mono);font-size:9px;color:var(--ui-text-3)}
 .paired-fields{display:grid;grid-template-columns:1.4fr 1fr;gap:10px;margin-top:17px}
