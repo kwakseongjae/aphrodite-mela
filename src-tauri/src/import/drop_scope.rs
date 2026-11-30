@@ -44,3 +44,7 @@ fn measure_native_drop_scope() {
         assert_eq!(after, expected);
     }
 }
+
+// Calibrate the live WKWebView probe against an actual Tauri scope object.
+#[path = "../../../scripts/html-drop-probe/watch.rs"]
+mod web_drop_watch;

@@ -43,6 +43,37 @@ Tauri Runtime Wry 2.11.4 routes this window's drop to a window event. Tauri 2.11
 
 Enabling native drops requires a delivery path that bypasses this allowance before notification. Its scope must match the panel before delivery, through handling and after expiry for both files and folders. The shipped window keeps `dragDropEnabled` set to `false`.
 
+## The page’s own drop in WKWebView
+
+The test build used macOS 27.0 (26A428), system WebKit 22625.1.29.11.27, Tauri 2.11.5, tauri-runtime-wry 2.11.4 and Wry 0.55.1. With the shipped window’s `dragDropEnabled: false`, the locked runtime skips installing its native drag listener. Wry’s default callback returns false, so its `performDragOperation:` calls the WKWebView superclass. This establishes the routing from the locked sources. The contents of a Finder drop still need a live observation.
+
+| Question | Result on this Mac |
+| --- | --- |
+| Can the instrumented application build and reach a Finder drop? | The offline native build succeeded. AppKit reported zero screens and Core Graphics reported zero online displays and no event-posting access in the shell. The built process reported an invalid HIServices connection and missed the document-ready deadline. Computer Use denied the separate launch of WK Drop Probe. No trusted drop was delivered. |
+| Does either item API return a directory? | Unmeasured for both `webkitGetAsEntry()` and `getAsFileSystemHandle()`, including their availability in the document. |
+| Can files be walked and read? | Batch sizes, the terminating empty batch, nested file bytes and the 104,857,601-byte read remain unmeasured. |
+| Which hidden items, links and packages reach the page? | Unmeasured for dotfiles, internal, escaping and broken links, a separately dropped link, and an app package. |
+| Does the asset scope change during a page drop? | No live before/during/after sequence was obtained. The offline positive control detects both a pre-existing allowance and a grant revoked between samples. |
+
+The picker counts every directory entry toward 4,096, including hidden entries. In WebKit’s published implementation, directory enumeration filters hidden entries and exposes only file or directory entries. If WKWebView supplies one visible file from a directory with 4,096 additional hidden files, a page cannot reconstruct the picker’s `folder_limit` or its hidden-name diagnostics. The web entry interface also has no native symlink identity. These are reasons to require the picker while the installed engine’s behavior is unverified. [WebKit directory enumeration](https://github.com/WebKit/WebKit/blob/main/Source/WebCore/Modules/entriesapi/DOMFileSystem.cpp), [FileSystemEntry interface](https://wicg.github.io/entries-api/#api-entry).
+
+### Repeating the missing desktop measurement
+
+From the repository root on a Mac with a logged-in desktop, installed dependencies and cached locked crates, run the following commands. The first two prepare the desktop sidecars.
+
+```sh
+node scripts/build-vision.mjs
+CARGO_NET_OFFLINE=true node scripts/build-mcp.mjs
+node scripts/measure-html-drop.mjs
+```
+
+1. Wait for the probe window to show the two API types. Use Finder’s Go to Folder to open the generated fixture location printed in the terminal.
+2. Drop `DropProbe/index.html` alone, then select `index.html` and `second.htm` together and drop them. Drop `DropProbe` itself next. Finally drop `outside-link.html` from inside that folder on its own. Allow each report to finish.
+3. Read the JSON for each drop in the terminal. It records the loose files and both entry APIs captured inside the trusted event, each directory reader’s batch lengths, counts, file byte lengths, prefixes and DOM errors. The two root documents and `Child/index.htm` have different contents. The `many` directory has 257 visible files. `RawLimit` has 4,097 entries, including 4,096 dotfiles. `large.bin` contains 100 MiB plus one byte. The link to the generated neighbour points at the `<p>OUTSIDE` sentinel. `Bundle.app` contains `Contents/Info.plist`.
+4. Close the probe. Rust checks every generated fixture path before showing the window, at drop entry, while reading bytes, after traversal and on exit. It also listens continuously for new asset allowances. A scope change or closing without a completed drop produces a failing exit status. Preserve the terminal transcript with the OS and WebKit versions for this run.
+
+The harness compiles a temporary copy of the native app with an isolated identifier, the same window settings, an embedded local measurement page and a fixture-only scope observer. The page passes observations to Rust. Rust selects the fixture probes itself. The normal command removes its temporary build and fixtures on exit. Use `node scripts/measure-html-drop.mjs --prepare` to keep a standalone diagnostic app and the generated fixture together for a hand run. Close that app and remove the generated directory printed by the command when finished.
+
 ## What comes along
 
 A folder contributes its top-level HTML and HTM documents in filename order. The title names each page, followed by its filename or the numbered default. A numeric viewport width uses the ordinary 240–3,200 pixel range. Other viewports use the 1,440 pixel desktop preset. A byte-order mark takes precedence over an HTML meta charset. A UTF-16 meta label without a BOM means UTF-8. Undecodable HTML bytes become replacement characters.
