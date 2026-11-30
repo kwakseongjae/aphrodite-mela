@@ -616,7 +616,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-quick-field:focus, .ui-quick-field:focus-visible { outline: none; box-shadow: none; }
 .ui-quick-field::placeholder { color: var(--ui-text-2); }
 .ui-quick-field::-webkit-search-cancel-button { display: none; }
-.ui-quick-list { flex: 1 1 auto; min-height: 0; max-height: var(--ui-quick-list-h); margin: 0; padding: var(--ui-space-1) var(--ui-space-2) var(--ui-space-2); overflow: auto; list-style: none; }
+.ui-quick-list { flex: 1 1 auto; min-height: 0; max-height: var(--ui-quick-list-h); margin: 0; padding: var(--ui-space-1) var(--ui-space-2) var(--ui-space-2); overflow: auto; scrollbar-gutter: stable; list-style: none; }
 .ui-quick-list ul { margin: 0; padding: 0; list-style: none; }
 .ui-quick-label { margin: 0; padding: var(--ui-space-3) var(--ui-space-3) var(--ui-space-1); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); font-weight: var(--ui-w-semibold); color: var(--ui-text-2); }
 .ui-quick-row { appearance: none; display: flex; align-items: center; gap: var(--ui-space-3); width: 100%; min-height: var(--ui-control-lg); margin: 0; padding: 0 var(--ui-space-3); border: 0; border-radius: var(--ui-radius-2); background: none; font: inherit; color: var(--ui-text-1); text-align: left; cursor: default; }
