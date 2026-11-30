@@ -60,7 +60,7 @@
 .ui-side.library .pages-list { flex-shrink: 0; max-height: calc(var(--ui-control-md) * 6); overflow: auto; padding: 0 var(--ui-space-2) var(--ui-space-2); }
 .ui-side.library .page-row { display: flex; align-items: center; gap: var(--ui-space-1); }
 .ui-side.library .page-row > .ui-row { flex: 1 1 auto; min-width: 0; }
-.ui-side.library .library-tabs { flex-shrink: 0; border-top: var(--ui-hairline) solid var(--ui-line); }
+.ui-side.library .library-tabs { flex-shrink: 0; gap: var(--ui-space-3); padding: 0 var(--ui-space-3); border-top: var(--ui-hairline) solid var(--ui-line); }
 /* In a short window the tab's content keeps room for a few rows, and the panel scrolls instead of squeezing it shut. */
 .ui-side.library .library-content { min-height: calc(var(--ui-control-lg) * 4); }
 .ui-side.library .library-bottom { flex-shrink: 0; align-items: center; }

@@ -54,28 +54,29 @@
 .ui-caps { font-size: var(--ui-text-11); line-height: var(--ui-lh-11); letter-spacing: var(--ui-track-caps); color: var(--ui-text-3); font-weight: var(--ui-w-medium); }
 
 /* ── Focus: one ring for every part a keyboard can reach ───────── */
-/* The outline is transparent: forced-colours mode drops box-shadow and paints it in the system colour. */
+/* Drawn inside the part's own box, with a gap of raised paper, so no clipping parent can cut it (0.3-N4).
+   The outline is transparent: forced-colours mode drops box-shadow and paints it in the system colour. */
 .ui-btn:focus-visible, .ui-btn.is-focus, .ui-icon-btn:focus-visible, .ui-icon-btn.is-focus, .ui-chip:focus-visible, .ui-chip.is-focus,
 .ui-seg-item:focus-visible, .ui-seg-item.is-focus, .ui-tab:focus-visible, .ui-tab.is-focus, .ui-row:focus-visible, .ui-row.is-focus,
 .ui-attach:focus-visible, .ui-attach.is-focus, .ui-send:focus-visible, .ui-send.is-focus, .ui-search:focus-visible, .ui-search.is-focus, .ui-fab:focus-visible, .ui-fab.is-focus, .ui-menu-item:focus-visible, .ui-menu-item.is-focus, .ui-ws:focus-visible, .ui-ws.is-focus,
 .ui-board-card-thumb:focus-visible, .ui-board-card-thumb.is-focus,
 .ui-switch-input:focus-visible + .ui-switch-track, .ui-switch.is-focus .ui-switch-track, .ui-switch[role="switch"]:focus-visible > .ui-switch-track {
-  outline: var(--ui-ring) solid transparent; box-shadow: 0 0 0 var(--ui-ring) var(--ui-bg-panel), 0 0 0 calc(var(--ui-ring) * 2) var(--ui-focus);
+  outline: var(--ui-ring) solid transparent; box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised);
 }
 /* A state that draws its own shadow keeps it under the ring, rather than replacing the ring. */
 .ui-seg-item.is-on:focus-visible, .ui-seg-item.is-on.is-focus, .ui-seg-item[aria-pressed="true"]:focus-visible, .ui-seg-item[aria-pressed="true"].is-focus,
 .ui-seg-item[aria-checked="true"]:focus-visible, .ui-seg-item[aria-checked="true"].is-focus {
-  box-shadow: 0 0 0 var(--ui-ring) var(--ui-bg-panel), 0 0 0 calc(var(--ui-ring) * 2) var(--ui-focus), var(--ui-shadow-seg);
+  box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised), var(--ui-shadow-seg);
 }
 .ui-btn-primary:active:not(:disabled):focus-visible, .ui-btn-primary:active:not(:disabled).is-focus, .ui-btn-primary.is-pressed:focus-visible, .ui-btn-primary.is-pressed.is-focus,
 .ui-send:active:not(:disabled):focus-visible, .ui-send:active:not(:disabled).is-focus, .ui-send.is-pressed:focus-visible, .ui-send.is-pressed.is-focus {
-  box-shadow: 0 0 0 var(--ui-ring) var(--ui-bg-panel), 0 0 0 calc(var(--ui-ring) * 2) var(--ui-focus), var(--ui-shadow-press);
+  box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised), var(--ui-shadow-press);
 }
 /* Fields draw focus on their own edge: the box is already a boundary. */
 .ui-input:focus-visible, .ui-input.is-focus, .ui-input:focus-within, .ui-textarea:focus-visible, .ui-textarea.is-focus, .ui-select:focus-within, .ui-select.is-focus {
-  outline: var(--ui-ring) solid transparent; border-color: var(--ui-focus); box-shadow: 0 0 0 var(--ui-hairline) var(--ui-focus);
+  outline: var(--ui-ring) solid transparent; border-color: var(--ui-focus); box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-focus);
 }
-.ui-composer:focus-within, .ui-composer.is-focus { outline: var(--ui-ring) solid transparent; border-color: var(--ui-focus); box-shadow: 0 0 0 var(--ui-hairline) var(--ui-focus), var(--ui-shadow-panel); }
+.ui-composer:focus-within, .ui-composer.is-focus { outline: var(--ui-ring) solid transparent; border-color: var(--ui-focus); box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-focus), var(--ui-shadow-panel); }
 
 /* ── Buttons ───────────────────────────────────────────────────── */
 .ui-btn {
@@ -345,7 +346,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-row-thumb { position: relative; display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--ui-thumb-w); height: var(--ui-thumb-h); overflow: hidden; border-radius: calc(var(--ui-radius-1) / 2); background: var(--ui-bg-sunken); box-shadow: 0 0 0 var(--ui-hairline) var(--ui-line); }
 .ui-row-thumb > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
 .ui-row.is-dragging { background: var(--ui-bg-raised); box-shadow: var(--ui-shadow-panel); }
-.ui-row.is-dragging:focus-visible, .ui-row.is-dragging.is-focus { box-shadow: 0 0 0 var(--ui-ring) var(--ui-bg-panel), 0 0 0 calc(var(--ui-ring) * 2) var(--ui-focus), var(--ui-shadow-panel); }
+.ui-row.is-dragging:focus-visible, .ui-row.is-dragging.is-focus { box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised), var(--ui-shadow-panel); }
 .ui-drop-line { height: var(--ui-ring); margin: calc(var(--ui-ring) / -2) var(--ui-space-2); border-radius: var(--ui-ring); background: var(--ui-select); }
 
 /* ── Board: floor, frames, selection, floating toolbar, help (0.3-L3) ── */
@@ -455,9 +456,9 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-option-input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; }
 .ui-option:hover:not(.is-disabled):not(:has(> .ui-option-input:disabled)), .ui-option.is-hover { border-color: var(--ui-edge-control); }
 .ui-option.is-on, .ui-option:has(> .ui-option-input:checked) { border-color: var(--ui-accent); box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-accent); }
-.ui-option:focus-within, .ui-option.is-focus { outline: var(--ui-ring) solid transparent; box-shadow: 0 0 0 var(--ui-ring) var(--ui-bg-panel), 0 0 0 calc(var(--ui-ring) * 2) var(--ui-focus); }
+.ui-option:focus-within, .ui-option.is-focus { outline: var(--ui-ring) solid transparent; box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised); }
 .ui-option.is-on:focus-within, .ui-option.is-on.is-focus, .ui-option:has(> .ui-option-input:checked):focus-within, .ui-option:has(> .ui-option-input:checked).is-focus {
-  box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-accent), 0 0 0 var(--ui-ring) var(--ui-bg-panel), 0 0 0 calc(var(--ui-ring) * 2) var(--ui-focus);
+  box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised), inset 0 0 0 calc(var(--ui-ring) * 2 + var(--ui-hairline)) var(--ui-accent);
 }
 .ui-option.is-disabled, .ui-option:has(> .ui-option-input:disabled) { opacity: var(--ui-disabled-opacity); }
 .ui-option-radio { position: relative; width: var(--ui-icon-16); height: var(--ui-icon-16); margin-top: calc(var(--ui-space-2) + var(--ui-hairline)); border-radius: var(--ui-radius-pill); border: var(--ui-hairline) solid var(--ui-edge-control); background: var(--ui-bg-panel); }
@@ -479,7 +480,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-check-box > .ui-icon { width: var(--ui-icon-12); height: var(--ui-icon-12); stroke-width: calc(var(--ui-icon-stroke) * 1.4); }
 .ui-check:hover .ui-check-input:not(:disabled) + .ui-check-box, .ui-check.is-hover .ui-check-box { border-color: var(--ui-text-1); }
 .ui-check-input:checked + .ui-check-box, .ui-check.is-on .ui-check-box { background: var(--ui-accent); border-color: var(--ui-accent); color: var(--ui-on-accent); }
-.ui-check-input:focus-visible + .ui-check-box, .ui-check.is-focus .ui-check-box { outline: var(--ui-ring) solid transparent; box-shadow: 0 0 0 var(--ui-ring) var(--ui-bg-panel), 0 0 0 calc(var(--ui-ring) * 2) var(--ui-focus); }
+.ui-check-input:focus-visible + .ui-check-box, .ui-check.is-focus .ui-check-box { outline: var(--ui-ring) solid transparent; box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised); }
 .ui-check:has(.ui-check-input:disabled), .ui-check.is-disabled { opacity: var(--ui-disabled-opacity); }
 .ui-check-label { font-weight: var(--ui-w-medium); }
 .ui-check-help { grid-column: 2; margin: calc(var(--ui-space-1) / 2) 0 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
