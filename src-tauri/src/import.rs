@@ -493,3 +493,6 @@ mod tests {
         assert_eq!(reads.get(), 1);
     }
 }
+
+#[cfg(test)]
+mod drop_scope;
