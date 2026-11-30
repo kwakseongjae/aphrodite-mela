@@ -175,6 +175,7 @@ button{transition:background .15s,color .15s}
 .review-card .primary-button{font-size:9px;min-height:32px}
 .status-divider{margin:0 5px;color:var(--ui-text-2)}
 .panel-description{font-size:10px;line-height:1.9;color:var(--ui-text-2);margin:8px 0 18px}
+.layers-blocks{padding:0 15px 17px}.layers-blocks>.panel-description{margin-top:0}
 .empty-state{font-size:11px;color:var(--ui-text-2);grid-column:1/-1;padding:18px 0}
 .layer{display:flex;width:100%;justify-content:start;padding:12px 6px;gap:6px;font-size:10px;border-radius:5px}
 .layer>svg{width:12px;color:var(--ui-text-3)}

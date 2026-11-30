@@ -161,6 +161,7 @@ export const words={
   'assets.archive':pair('Saved references (Archive)','모아 둔 레퍼런스 (Archive)'),
   'layers.title':pair('This board','이 보드'),
   'layers.blocks':pair('Blocks of this page','이 페이지의 블록'),
+  'layers.order':pair('Stacked in the order they appear on the page.','화면 순서대로 쌓이는 구성 요소입니다.'),
   'import.name':pair('Page {n}','페이지 {n}'),
   'import.done':pair('Brought in {n} page(s) from the HTML file.','HTML 파일에서 페이지 {n}개를 들였어요.'),
   'import.left':pair('{n} file(s) could not be brought in.','{n}개는 들이지 못했어요.'),
