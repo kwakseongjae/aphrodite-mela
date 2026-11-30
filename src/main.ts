@@ -89,7 +89,8 @@ import {localRef,parseLocalRef,localRefsIn,dataUrl,cachedLocal,cacheLocal,forget
 import {syncKeyedChildren} from './workspace/grid-sync';
 const hubCardCache=new Map<string,Element>();
 import {bindInspectorCollapse} from './editor/inspector-collapse';
-import {dockHtml,nothingToPreview,dockShortcut,isEditorMode,type EditorMode} from './editor/dock';
+import {dockHtml,nothingToPreview,dockShortcut} from './editor/dock';
+import {cardTabsHtml,isCardTab,type CardTab} from './editor/frame';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
 import {pageStorage} from './storage';
@@ -384,7 +385,9 @@ let query = '';
 /** Undo, redo and the ledger's view of the last committed state (src/ledger/session.ts). */
 let edits = newHistory();
 let zoom = 100;
-let editorMode:EditorMode='design';let dockTool='select';
+let dockTool='select';
+/** The card's tab, 속성 or 코드 (0.3-N4: what the Dev mode showed lives in 코드): the person's last choice on this Mac. */
+let cardTab:CardTab=(()=>{try{const v=store.getItem('aphrodite-card-tab-v1');return isCardTab(v)?v:'props';}catch{return 'props';}})();
 let suppressClickUntil=0;let camera:Camera={x:0,y:0,zoom:1};
 let agentEndpoint:{port:number;token:string;file:string}|undefined;let paletteDebounce=0;
 /* Connected mode: the person keeps the screen and the agents they let in may edit alongside them.
@@ -817,7 +820,7 @@ function syncStateAttributes(){
     approval:screen==='editor'?(isApproved(project)?'approved':'draft'):'',
     viewport:device==='mobile'?'mobile':'desktop',
     modal:modalRoot.querySelector('#modal-title')?.textContent?.trim()??modalRoot.querySelector('.modal[aria-label]')?.getAttribute('aria-label')??'',
-    undo:String(edits.undo.length),redo:String(edits.redo.length),mode:editorMode,
+    undo:String(edits.undo.length),redo:String(edits.redo.length),cardTab,
     pageView:pageView?.page??'',
   };
   syncTour();
@@ -1078,7 +1081,7 @@ function render(d?:Dispatch) {
   const presetIcon:Record<FramePreset,string>={desktop:icon('monitor'),tablet:icon('tablet'),mobile:icon('smartphone'),custom:icon('monitor')};
   if(!insertionTarget())insertParent=undefined;
   // 0.3-L4b: the untouched starter page is not drawn or listed, and the section tools wait for a section page (src/editor/starter.ts).
-  const sections=hasSectionPage(project),shown=visiblePages(project),boardOnly=!sections&&editorMode==='design',tabs=sections?(['components', 'layers', 'assets', 'archive'] as const):tab==='archive'?(['archive'] as const):[];
+  const sections=hasSectionPage(project),shown=visiblePages(project),boardOnly=!sections,tabs=sections?(['components', 'layers', 'assets', 'archive'] as const):tab==='archive'?(['archive'] as const):[];
   paintApp(`
   <div class="studio" data-keep="studio" data-left="${panels.left}" data-right="${panels.right}"${boardOnly?' data-board-only':''} style="--inspector-w:${inspectorWidth}px">
     ${panels.left==='collapsed'?`<button type="button" class="panel-tab panel-tab-left" data-action="panel-pin" data-side="left" aria-label="${ui('Show the library','라이브러리 열기')}" data-tip="${ui('Hover to peek · click to pin','호버해 잠깐 보기 · 클릭해 고정')}">${icon('panel-left')}</button>`:''}
@@ -1104,7 +1107,7 @@ function render(d?:Dispatch) {
 
       ${shown.length?'':`<div class="board-empty ui-empty" role="note">${icon('upload','ui-icon ui-icon-lg')}<p class="ui-empty-title">${ui('This board is empty.','아직 빈 보드예요.')}</p><p class="ui-empty-text">${ui('Drop pictures or videos here, or let an agent put pages on it.','그림이나 영상을 여기에 끌어다 놓거나, 에이전트가 페이지를 올리게 하세요.')}</p><div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('bot','ui-icon ui-icon-sm')}${ui('How to connect an agent','에이전트 연결 방법 보기')}</button></div></div>`}
       ${boardOnly?`<div class="board-actions"><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button class="ui-btn ui-btn-secondary ui-btn-md" data-action="preview"${shown.length?'':` aria-disabled="true" data-why="${esc(nothingToPreview(uiLanguage==='ko'))}"`}>${icon('play','ui-icon ui-icon-sm')}<span>${control('Preview')}</span></button><button class="ui-btn ui-btn-primary ui-btn-md" data-action="export">${icon('arrow-up-right','ui-icon ui-icon-sm')}<span>${control('Export')}</span></button></div>`:panels.right==='collapsed'?`<div class="board-actions board-marks"><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span></div>`:''}
-      ${dockHtml({mode:editorMode,language:uiLanguage,activeTool:dockTool,zoom,openGroup:dockGroupOpen,sections,empty:!shown.length})}
+      ${dockHtml({language:uiLanguage,activeTool:dockTool,zoom,openGroup:dockGroupOpen,sections,empty:!shown.length})}
       <div class="help-fab"><button type="button" class="ui-fab" data-pop="help" data-pop-side="top" aria-haspopup="menu" aria-expanded="false" aria-label="${ui('Help','도움말')}" data-tip="${ui('Help','도움말')}">?</button></div>
     </main>
     <aside class="inspector" aria-label="Design inspector"><div class="inspector-grip" role="separator" aria-orientation="vertical" aria-label="${ui('Resize the inspector','인스펙터 너비 조절')}"></div><div class="inspector-top">${boardOnly||panels.right==='collapsed'?'':`<span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span>`}<button class="inspector-action ui-btn ui-btn-secondary ui-btn-md" data-action="preview">${icon('play','ui-icon ui-icon-sm')}<span>${control('Preview')}</span></button><button class="inspector-action primary ui-btn ui-btn-primary ui-btn-md" data-action="export">${icon('arrow-up-right','ui-icon ui-icon-sm')}<span>${control('Export')}</span></button></div>${inspectorPanelHtml()}</aside>
@@ -1130,13 +1133,23 @@ function layerCommit(command:EditorCommand,e:Event){const d=who(e);if(!d)return 
 function layoutCommit(command:EditorCommand,e:Event){const d=who(e);if(!d)return null;let changed=false;const moved=commit(()=>{changed=applyEditorCommand(currentPage(project).blocks,command);},d,'edit.layout',{source:`pointer:${command.type}`});return changed?moved:null;}
 /** What a move in the layer list or on the canvas says: with Undo for the change it made, or the reason nothing changed. */
 function commandDone(message:string,moved?:Change|null){if(moved)undoable(message,moved);else toast(message);}
-function inspectorPanelHtml(){const page=shownPage(project);return editorMode==='dev'?devPanelHtml(project,page.blocks.find(b=>b.id===selected),uiLanguage):inspectorHtml(page);}
+/** The card: its tabs, then what the tab shows. A picture or a video has no code, so its card shows 속성 and says why 코드 is off. */
+function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='media',tab=media?'props':cardTab;return `<div class="card-head">${cardTabsHtml(cardTab,uiLanguage,media)}</div><div class="card-body" id="card-body" role="tabpanel" aria-labelledby="card-tab-${tab}">${tab==='code'?devPanelHtml(project,page.blocks.find(b=>b.id===selected),uiLanguage):inspectorHtml(page)}</div>`;}
 /**
  * Selecting is not editing, so it does not draw the page again. A full render() replaced the whole
  * canvas on every click — the page flashed and every picture reloaded. Only what shows the selection
  * changes: the outline and its handles, the marks on the section and its layer, the inspector and the assembly bar.
  * A field being edited in the inspector has already been saved by its own `change` as focus left it.
  */
+/** The card's tab moved: the thumb slides on the tabs already drawn, and only what the tab shows is drawn again. */
+function paintCard(){
+  const aside=app.querySelector<HTMLElement>('.inspector'),tabs=aside?.querySelector<HTMLElement>('.card-tabs'),body=aside?.querySelector<HTMLElement>('.card-body');
+  if(!aside||!tabs||!body){render();return;}
+  const next=new DOMParser().parseFromString(inspectorPanelHtml(),'text/html');
+  tabs.dataset.at=next.querySelector<HTMLElement>('.card-tabs')!.dataset.at!;
+  tabs.querySelectorAll<HTMLElement>('[role="tab"]').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.tab===cardTab)));
+  body.replaceWith(next.querySelector('.card-body')!);decorateInspector(shownPage(project));hydrateIconsIn(aside);syncStateAttributes();
+}
 function selectBlock(id:string,d?:Dispatch){
   // A press on the canvas does not always take focus from the field (WebKit keeps it), and a field
   // that is removed while focused never sends `change`. Leaving it first saves the edit, onto the
@@ -1615,7 +1628,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'assembly-toggle': assemblyExpanded=!assemblyExpanded;try{store.setItem('aphrodite-assembly-expanded',String(assemblyExpanded));}catch{}refreshAssemblyBar();break;
     case 'set-language': {const next=el.dataset.lang;if(next==='en'||next==='ko'){uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome');render(d);updates.paint();if(welcome)welcomeModal();if(tourActive())positionTour();}break;}
     case 'copy-storage-path': {try{await navigator.clipboard.writeText(storagePath);toast(ui('Path copied','경로를 복사했습니다'));}catch{toast(ui('Could not copy. Select the path and copy it.','복사하지 못했습니다. 경로를 선택해 복사하세요.'));}break;}
-    case 'editor-mode': {const next=el.dataset.mode;if(!isEditorMode(next)||next===editorMode)break;editorMode=next;render(d);toast(next==='dev'?ui('Dev mode · read-only handoff view','개발 모드 · 읽기 전용 핸드오프 보기'):ui('Design mode','디자인 모드'));break;}
+    case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next)||next===cardTab)break;cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();break;}
     case 'dock-select': dockTool='select';dockGroupOpen='';selected='';render(d);break;
     case 'dev-copy': {const payload=devPanelCopyPayload(app,el.dataset.copyTarget??'');if(payload===null)break;try{await navigator.clipboard.writeText(payload);toast(ui('Copied','복사했습니다'));}catch{toast(ui('Could not copy. Select the text and copy it.','복사하지 못했습니다. 텍스트를 선택해 복사하세요.'));}break;}
     case 'home-sidebar': toggleHomeSidebar(d);break;
@@ -2779,7 +2792,7 @@ document.addEventListener('keydown', e => {
     if(e.shiftKey&&!e.metaKey&&!e.ctrlKey&&(e.code==='Digit1'||e.code==='Digit2')){e.preventDefault();if(e.code==='Digit1')fitAll(who(e));else fitFrame(project.activePageId,who(e));return;}
     if((e.metaKey||e.ctrlKey)&&!e.altKey&&(e.code==='Digit0'||e.code==='Equal'||e.code==='Minus'||e.key==='0'||e.key==='='||e.key==='+'||e.key==='-')){e.preventDefault();if(e.code==='Digit0'||e.key==='0')zoomCenter(1,who(e));else if(e.code==='Minus'||e.key==='-')zoomCenter(stepZoom(camera.zoom,-1),who(e));else zoomCenter(stepZoom(camera.zoom,1),who(e));return;}
   }
-  if(screen==='editor'&&!modalRoot.children.length&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.length===1){const hit=dockShortcut(e.key,hasSectionPage(project));if(hit){e.preventDefault();if(hit.mode){const btn=document.querySelector<HTMLElement>(`[data-action="editor-mode"][data-mode="${hit.mode}"]`);if(btn)void action(btn,dispatchOf(e));}else if(hit.tool){const btn=document.querySelector<HTMLElement>(`.dock [data-tool="${hit.tool.id}"]`);if(btn)void action(btn,dispatchOf(e));}return;}}
+  if(screen==='editor'&&!modalRoot.children.length&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.length===1){const hit=dockShortcut(e.key,hasSectionPage(project));if(hit){e.preventDefault();if(hit.tool){const btn=document.querySelector<HTMLElement>(`.dock [data-tool="${hit.tool.id}"]`);if(btn)void action(btn,dispatchOf(e));}return;}}
   if(screen==='home'){if(e.key==='/'){e.preventDefault();document.querySelector<HTMLInputElement>('#project-search')?.focus();}return;}
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); history(e.shiftKey ? 'redo' : 'undo', who(e)); }
   else if (e.key === '/') { e.preventDefault(); commandsModal(); }

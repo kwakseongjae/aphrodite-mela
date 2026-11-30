@@ -37,14 +37,11 @@ test('the sample project parses, has a desktop and a mobile frame, and keeps the
   assert.notEqual(sampleProject('en').id,sampleProject('en').id,'fresh id each time');
 });
 
-test('the dock tour names exactly the mode cells and shortcuts the dock draws',()=>{
+test('the dock tour names no mode and no mode key, and says where the code went (0.3-N4)',()=>{
   for(const language of ['en','ko'] as const)for(const sections of [true,false]){
-    const dock=dockHtml({language,sections,mode:'design'});
-    const cells=Array.from(dock.matchAll(/data-action="editor-mode"[^>]* · (\d+)"><span>([^<]+)<\/span>/g),([,key,name])=>[name,key]);
-    assert.ok(cells.length);
     const step=tourSteps(language,sections).find(s=>s.id==='dock')!;
-    const named=Array.from(step.body.matchAll(/([\p{L}]+) ?\((\d+)\)/gu),([,name,key])=>[name,key]);
-    assert.deepEqual(named,cells,language);
+    assert.doesNotMatch(step.body,/\(\d\)|모드|[Mm]ode\b|디자인\(|Design \(|개발|Dev\b/,language);
+    assert.match(step.body,language==='ko'?/코드 탭/:/Code tab/);
   }
 });
 

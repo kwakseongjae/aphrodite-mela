@@ -90,12 +90,12 @@ test('a board whose first page is shown (no mark) places the next item beside it
 });
 
 test('without a section page the dock has no add, reference or Get Vibe, and A, R and G do nothing', () => {
-  const none = dockHtml({mode: 'design', language: 'en', sections: false});
+  const none = dockHtml({language: 'en', sections: false});
   for (const action of ['component-explorer', 'reference', 'autofill']) assert.doesNotMatch(none, new RegExp(`data-action="${action}"`), action);
   assert.match(none, /data-action="new-frame"/, 'making a frame, which starts section work, stays');
   for (const key of ['A', 'R', 'G']) assert.equal(dockShortcut(key, false), null, key);
   assert.equal(dockShortcut('F', false)?.tool?.action, 'new-frame');
-  const some = dockHtml({mode: 'design', language: 'en'});
+  const some = dockHtml({language: 'en'});
   assert.match(some, /data-action="component-explorer"/);
   assert.equal(dockShortcut('A')?.tool?.action, 'component-explorer');
 });

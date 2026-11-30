@@ -51,8 +51,8 @@ export const words={
   'qa.panel-left':pair('Show or hide the library','라이브러리 접기와 펴기',['Toggle the library panel','라이브러리 패널 접기/펼치기','패널','사이드바','접기']),
   'qa.panel-right':pair('Show or hide the inspector','인스펙터 접기와 펴기',['Toggle the inspector panel','인스펙터 패널 접기/펼치기','패널','사이드바','접기']),
   'qa.panels-all':pair('Hide or show both panels','양쪽 패널 접기와 펴기',['패널','사이드바','접기']),
-  'qa.mode-design':pair('Design mode','디자인 모드'),
-  'qa.mode-dev':pair('Dev mode · read-only handoff view','개발 모드 · 읽기 전용 핸드오프 보기',['핸드오프','개발','dev','코드']),
+  'qa.card-props':pair('Show properties','속성 보기',['properties','inspector','design','인스펙터']),
+  'qa.card-code':pair('Show code','코드 보기',['code','dev','handoff','markup','개발','핸드오프','마크업','dev mode','개발 모드']),
   'qa.theme':pair('Theme · {name}','테마 · {name}',['theme','테마']),
   'find.theme-system':pair('Match the system','시스템 설정 따르기',['match the system','시스템 설정 따르기','mac','auto','자동']),
   'find.theme-light':pair('Light','밝게',['light','밝게','라이트','밝은','paper','페이퍼']),
@@ -80,6 +80,11 @@ export const words={
   'why.undo':pair('There is nothing to undo yet.','아직 되돌릴 것이 없어요.'),
   'why.redo':pair('There is nothing to redo.','다시 할 것이 없어요.'),
   'why.page':pair('Put a page on the board first.','보드에 페이지를 먼저 올려 주세요.'),
+  // the properties card
+  'card.tabs':pair('Properties and code','속성과 코드'),
+  'card.props':pair('Properties','속성'),
+  'card.code':pair('Code','코드'),
+  'card.codeOffMedia':pair('A picture or a video has no code. Pick a page to see its HTML and CSS variables.','그림이나 영상에는 코드가 없어요. 페이지를 고르면 HTML과 CSS 변수가 보여요.'),
   // the help menu's first row
   'help.quick':pair('Keyboard shortcuts and Quick actions','키보드 단축키와 빠른 실행'),
 } as const satisfies Record<string,Word>;

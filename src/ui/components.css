@@ -665,3 +665,13 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-pop .ui-menu-sep { margin: calc(var(--ui-space-1) + var(--ui-space-1) / 2) var(--ui-space-1); }
 .ui-pop .ui-menu-note { margin: 0; padding: var(--ui-space-1) var(--ui-space-2) calc(var(--ui-space-1) + var(--ui-space-1) / 2); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 @media (prefers-reduced-motion: reduce) { .ui-menu.ui-pop { transition: none; transform: none; } }
+
+/* ── The sliding toggle: one thumb under two or more tabs ──────── */
+.ui-slide { position: relative; display: grid; grid-auto-columns: 1fr; grid-auto-flow: column; padding: calc(var(--ui-space-1) - var(--ui-hairline)); border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-line); }
+.ui-slide-thumb { position: absolute; top: calc(var(--ui-space-1) - var(--ui-hairline)); bottom: calc(var(--ui-space-1) - var(--ui-hairline)); left: calc(var(--ui-space-1) - var(--ui-hairline)); width: calc(50% - var(--ui-space-1) + var(--ui-hairline)); border-radius: var(--ui-radius-2); background: var(--ui-bg-raised); box-shadow: var(--ui-shadow-seg); transition: transform var(--ui-dur-thumb) var(--ui-ease); }
+.ui-slide[data-at="1"] > .ui-slide-thumb { transform: translateX(100%); }
+.ui-slide-item { appearance: none; position: relative; z-index: 1; height: calc(var(--ui-control-sm) - var(--ui-space-1) / 2); margin: 0; padding: 0 var(--ui-space-3); border: 0; border-radius: var(--ui-radius-2); background: none; font: inherit; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); white-space: nowrap; transition: color var(--ui-dur-thumb) var(--ui-ease); }
+.ui-slide-item[aria-selected="true"] { color: var(--ui-text-1); font-weight: var(--ui-w-semibold); }
+.ui-slide-item[aria-disabled="true"] { opacity: var(--ui-disabled-opacity); }
+.ui-slide-item:focus-visible { outline: var(--ui-ring) solid transparent; box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised); }
+@media (prefers-reduced-motion: reduce) { .ui-slide-thumb, .ui-slide-item { transition: none; } }

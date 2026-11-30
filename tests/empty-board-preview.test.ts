@@ -8,7 +8,7 @@ import {editorActions,editorCalls} from './support/editor-calls';
 // 0.3-L5 fix 1: a board that shows no page has nothing to preview; Preview must not open the hidden page a new board starts with.
 test('the dock turns Preview off on an empty board and says why in one sentence',()=>{
   for(const language of ['en','ko'] as const){
-    const off=dockHtml({mode:'design',language,sections:false,empty:true}),on=dockHtml({mode:'design',language,sections:false});
+    const off=dockHtml({language,sections:false,empty:true}),on=dockHtml({language,sections:false});
     const button=(html:string)=>/<button[^>]*data-tool="preview"[^>]*>/.exec(html)![0];
     // 0.3-N4: the reason is the tooltip's, so the button stays where the pointer can reach it, and says it is off.
     assert.match(button(off),/ aria-disabled="true"/);

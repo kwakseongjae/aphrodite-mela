@@ -76,13 +76,16 @@ test('every command-palette entry is some row’s control',()=>{
   const palette=commandTable({hasSelection:true,canUndo:true,canRedo:true,approved:false,viewport:'desktop',pages:[{id:'a',name:'A',active:false},{id:'b',name:'B',active:true}]});
   for(const entry of palette){
     assert.ok(actionControls.has(entry.action),`palette "${entry.id}" runs "${entry.action}", which is in no row`);
-    if(entry.action==='editor-mode')assert.ok(named('action').some(x=>x.control.name==='editor-mode'&&x.control.data?.mode===entry.data?.mode),`editor-mode ${entry.data?.mode} is a row's control`);
+    if(entry.action==='card-tab')assert.ok(named('action').some(x=>x.control.name==='card-tab'&&x.control.data?.tab===entry.data?.tab),`card-tab ${entry.data?.tab} is a row's control`);
+    assert.notEqual(entry.action,'editor-mode','no palette row switches a mode');
   }
 });
 
-test('the editor modes are split between rows by the mode they name',()=>{
-  const modes=named('action').filter(x=>x.control.name==='editor-mode').map(x=>`${x.control.data?.mode}:${x.row}`).sort();
-  assert.deepEqual(modes,['design:chrome.editor-mode','dev:chrome.editor-mode']);
+/* 0.3-N4: no modes (plan §20.4 rule 1). The card's two tabs are one chrome row, told apart by the tab they name. */
+test('no row offers a mode, and the card tabs are one row told apart by their tab',()=>{
+  assert.deepEqual(named('action').filter(x=>x.control.name==='editor-mode'),[]);
+  const tabs=named('action').filter(x=>x.control.name==='card-tab').map(x=>`${x.control.data?.tab}:${x.row}`).sort();
+  assert.deepEqual(tabs,['code:chrome.card-tab','props:chrome.card-tab']);
 });
 
 /* ---- Inspector fields: the change and input handlers, and the space's frame presets ---- */

@@ -9,7 +9,7 @@ const i18n=readFileSync(new URL('../src/i18n.ts',import.meta.url),'utf8');
 const chrome=[
   'Look & feel','Component properties','Layout & nesting','Preview','Export',
   'Approve direction','Assembly console','Pin selected frame','Insert at page root',
-  'Design mode','Get Vibe','Choose design system',
+  'Get Vibe','Choose design system',
   'Selected component','Color palette','Ready to export','Import your DESIGN.md',
   'Add a section','Click to edit · Drag to move the frame',
   'Direction, decided.','Like where this is going?','Reference','Manage board',

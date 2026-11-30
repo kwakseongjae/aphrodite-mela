@@ -6,7 +6,7 @@ import {tourSteps} from '../src/workspace/onboarding';
 
 /* 0.3-L4 ②: the surfaces drawn outside main.ts are made of the parts, their layout is a screen sheet under src/ui, and the old rules are gone. */
 const parts:Record<string,string[]>={
-  dock:['ui-toolbar','ui-toolbar-float','ui-icon-btn','ui-seg','ui-seg-item','ui-toolbar-sep'],
+  dock:['ui-toolbar','ui-toolbar-float','ui-icon-btn','ui-toolbar-sep'],
   dockPointer:['ui-menu','ui-menu-item','ui-menu-key'],
   helpEn:['ui-menu','ui-menu-item','ui-menu-sep','ui-menu-key'],
   palette:['ui-quick-head','ui-quick-field','ui-quick-list','ui-quick-row','ui-quick-label','ui-keys','ui-kbd','ui-quick-foot'],

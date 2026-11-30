@@ -37,11 +37,11 @@ const info:UpdateInfo={current:'0.2.9',latest:'0.3.0',newer:true,name:'Aphrodite
 const ctx={hasSelection:true,canUndo:true,canRedo:true,approved:false,viewport:'desktop' as const,pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'Mobile',active:false}]};
 
 export const states:Record<string,()=>string>={
-  dock:()=>dockHtml({mode:'design',language:'en',activeTool:'select',zoom:100}),
-  dockPointer:()=>dockHtml({mode:'design',language:'en',activeTool:'hand',zoom:100,openGroup:'pointer'}),
-  dockInsert:()=>dockHtml({mode:'dev',language:'ko',zoom:50,openGroup:'insert'}),
-  dockMedia:()=>dockHtml({mode:'dev',language:'en',zoom:100,openGroup:'media'}),
-  dockZoom:()=>dockHtml({mode:'design',language:'ko',zoom:100,openGroup:'zoom'}),
+  dock:()=>dockHtml({language:'en',activeTool:'select',zoom:100}),
+  dockPointer:()=>dockHtml({language:'en',activeTool:'hand',zoom:100,openGroup:'pointer'}),
+  dockInsert:()=>dockHtml({language:'ko',zoom:50,openGroup:'insert'}),
+  dockMedia:()=>dockHtml({language:'en',zoom:100,openGroup:'media'}),
+  dockZoom:()=>dockHtml({language:'ko',zoom:100,openGroup:'zoom'}),
   helpEn:()=>helpMenuHtml('en'),
   helpKo:()=>helpMenuHtml('ko'),
   palette:()=>commandPaletteHtml(commandTable(ctx),'','en'),

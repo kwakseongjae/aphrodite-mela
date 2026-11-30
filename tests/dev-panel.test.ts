@@ -1,3 +1,4 @@
+import {cardTabsHtml} from '../src/editor/frame';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -183,7 +184,7 @@ test('selected block exposes node JSON from the scene manifest', () => {
 test('the property and Dev panels inspect the shown page and clear page details on an empty board',()=>{
   const board=editorBoard(newBoard('Board')),project=board.project;
   const label=(en:string)=>en;
-  const screen={...board,editorMode:'dev',selected:'',uiLanguage:'en',ui:label,control:label,esc,boardWords,icon:label,iconButton:label,button:label,
+  const screen={...board,cardTab:'code',cardTabsHtml,selected:'',uiLanguage:'en',ui:label,control:label,esc,boardWords,icon:label,iconButton:label,button:label,
     currentPage,shownPage,visiblePages,isStarterPage,devPanelHtml,catalog,isApproved,shownState:()=>'',resolveTokens,semanticTokens,semanticLabel:label,fontStack,tokensOpen:false};
   editorCalls(['function commit(','function inspectorPanelHtml(','function inspectorHtml('],screen);
   const {commit,inspectorPanelHtml}=screen as typeof screen & {commit:Function;inspectorPanelHtml:()=>string};
@@ -206,14 +207,14 @@ test('the property and Dev panels inspect the shown page and clear page details 
   assert.equal(JSON.parse(devPanelCopyPayload(rootFrom(summary),'scene')!).activePageId,project.starter);
   screen.selected=selection;
   assert.equal(JSON.parse(devPanelCopyPayload(rootFrom(inspectorPanelHtml()),'node')!).instanceId,block.id);
-  screen.editorMode='design';
+  screen.cardTab='props';
   assert.equal(screen.project.activePageId,screen.project.starter);
   assert.doesNotMatch(inspectorPanelHtml(),/data-field=|class="block-tools"/);
   commit(()=>{screen.project.activePageId='brief';},personAt({isTrusted:true}),'edit.page-switch');
   assert.match(inspectorPanelHtml(),/<textarea[^>]+data-field="title"[^>]*>Shown component<\/textarea>/);
   commit(()=>{screen.project.pages.pop();screen.project.activePageId=project.activePageId;},personAt({isTrusted:true}),'edit.page-delete');
   assert.doesNotMatch(inspectorPanelHtml(),/data-field="title"/);
-  screen.editorMode='dev';
+  screen.cardTab='code';
   assert.doesNotMatch(inspectorPanelHtml(),/data-copy="(?:page-html|node|identity)"/);
   const source='<h1>Shown HTML</h1>';
   commit(()=>screen.project.pages.push({id:'free',name:'Free',blocks:[],kind:'html',html:source}),personAt({isTrusted:true}),'edit.page-add');

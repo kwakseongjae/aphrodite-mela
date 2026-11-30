@@ -1494,8 +1494,8 @@ const commandsForScheme = scheme => [
   chrome('chrome.panels', 'Show or hide the panels', '패널 접기·펼치기', [
     action('panel-collapse'), action('panel-pin'), action('panel-toggle'), action('panels-all'), action('inspector-toggle'), action('assembly-toggle'),
   ]),
-  chrome('chrome.editor-mode', 'Design mode or Dev mode', '디자인 모드·개발 모드', [
-    action('editor-mode', {mode: 'design'}), action('editor-mode', {mode: 'dev'}),
+  chrome('chrome.card-tab', 'Properties or Code on the card', '카드의 속성·코드', [
+    action('card-tab', {tab: 'props'}), action('card-tab', {tab: 'code'}),
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
     action('commands'), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'), action('agent'),

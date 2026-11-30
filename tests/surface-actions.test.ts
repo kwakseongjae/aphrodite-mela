@@ -42,9 +42,14 @@ const before:Record<string,string[]>={
  * empty window, so a query state counts a row as kept when the empty window offers it.
  */
 const emptyWindowOf:Record<string,string>={paletteQuery:'palette'};
+/** 0.3-N4: the mode cells are gone by decision (plan §20.4 rule 1); what the Dev mode showed is the card's 코드 tab (card-tab, main.ts). */
+const removed=new Set(['editor-mode[mode=design]','editor-mode[mode=dev]','editor-mode[mode=design,palette]','editor-mode[mode=dev,palette]']);
 export function dropped(){
-  return Object.entries(before).flatMap(([state,was])=>{const now=new Set([...reachable(states[state]()),...(emptyWindowOf[state]?reachable(states[emptyWindowOf[state]]()):[])]);return was.filter(x=>!now.has(x)).map(x=>state+': '+x);});
+  return Object.entries(before).flatMap(([state,was])=>{const now=new Set([...reachable(states[state]()),...(emptyWindowOf[state]?reachable(states[emptyWindowOf[state]]()):[])]);return was.filter(x=>!now.has(x)&&!removed.has(x)).map(x=>state+': '+x);});
 }
+test('a removed control is gone from every surface, not left behind in one',()=>{
+  for(const [state,html] of Object.entries(states))for(const x of reachable(html()))assert.ok(!removed.has(x),state+': '+x);
+});
 
 test('every surface still offers everything it offered before it moved onto the system',()=>{
   assert.deepEqual(Object.keys(states).sort(),Object.keys(before).sort());
