@@ -12,7 +12,7 @@ Five minutes from a fresh download to an exported build contract. Everything her
 
 - **Language.** The welcome sheet follows your macOS language; switch between English and 한국어 at the top of it. The interface language and the *content* language of samples are separate (content language lives under the language menu → Content language…).
 - **Sample or blank.** *Start with a sample project* opens a small lighting brand with a desktop frame and a mobile frame side by side. *Create a blank project* asks for a name and gives you one empty frame.
-- **The tour.** The first time the editor opens, five cards point at the dock, the search field, a frame label, the inspector and the dock. `Esc` skips it; ⌘K → *Show the editor tour again* replays it.
+- **The tour.** The first time the editor opens, five cards point at the tool rail on the left, 빠른 실행 (Quick actions) on that rail, a frame label, the card at the right and the agent connection. `Esc` skips it; ⌘K → *Show the editor tour again* replays it.
 
 Where things live: projects and the per-project vault are under `~/Library/Application Support/studio.aphrodite.mela/`. Camera position, panel state and onboarding flags are per device.
 
@@ -25,7 +25,7 @@ Where things live: projects and the per-project vault are under `~/Library/Appli
 | Fill | Press `G`, submit the form, then **Apply draft** | Sample copy and images land in the frame; the status line says *Saved* |
 | Edit | Click the hero, change the title in the inspector | The canvas updates as you type |
 | Connect | Allow the named agent’s request | The connection mark counts their changes. Keep editing alongside them. |
-| Handoff | Press `2` for Dev mode; copy markup or page HTML | Read-only inspect panel |
+| Handoff | Pick a block, open the card's **Code** tab; copy markup or page HTML | Read-only code view |
 | Approve & export | Click **Approve direction**, then **Export** → **Download handoff .zip** | `PROMPT.md`, `DESIGN.md`, `tokens.json`, HTML with your images, project file |
 
 ## 4 · Connect your agent
@@ -44,7 +44,7 @@ Reading works whenever the app is open. Changing the design needs **Connected mo
 |---|---|
 | `V` `H` `A` `F` `R` `G` `P` | Select · Hand · Add component · New frame · Reference · Get Vibe · Preview |
 | `1` `2` | Design · Dev |
-| ⌘K or `/` | Search commands, components and frames |
+| ⌘K or `/` | Quick actions: find an action, a component or a frame |
 | Space + drag · wheel · ⌘wheel | Pan · pan · zoom |
 | ⇧1 · ⇧2 · ⌘0 | Fit all frames · fit the current frame · 100% |
 | ⌘\ | Hide or show both side panels |

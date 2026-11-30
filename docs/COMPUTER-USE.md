@@ -53,7 +53,7 @@ Do not infer that this app authenticates to Codex, invokes a generative model, o
 
 These are Aphrodite-owned components, not official SEED/TDS or a certified OmD graph. Avoid claiming a pixel match, fully autonomous scene understanding or production-code parity.
 
-## Dock and modes (added 2026-09-10)
+## Dock and modes (added 2026-09-10; replaced by the workspace frame, 0.3-N4, below)
 
 - The canvas has a floating **dock** at the bottom centre (`.dock`, `role=toolbar`): Select (V, `data-action="dock-select"`), Add component (A, opens the catalog), Layout frame (F, `data-action="add" data-kind="frame"`), Reference (R), Get Vibe (G), Preview (P). Single letters work outside text inputs when no dialog is open.
 - Mode segment on the dock (`data-action="editor-mode" data-mode="design|dev"`, keys 1/2). `#app[data-mode]` mirrors it.
@@ -151,3 +151,17 @@ Home is `#app[data-screen="home"]`, rendered by `src/workspace/home.ts`. Everyth
 - A project card is `article.folio-card[data-project-id]` in grid view and `article.folio-row[data-project-id][role=listitem]` in list view. **Open it with the link `a.folio-open[data-action="hub-open"][data-id="<projectId>"]`** (list view: `a.folio-open.folio-row-open`) — the same action in both views. Favourite is `button.folio-pin[data-action="hub-pin"][data-id][aria-pressed]`; `details.folio-more` holds Files (`vault-open`), `hub-rename`, `hub-duplicate`, `hub-archive` and `hub-delete` (which asks, then `hub-delete-confirm`).
 - **New project**: `data-action="new-project"` — the hero button, and the button inside the empty state (`.folio-empty`) when a filter or search matches nothing.
 - **Recovery row**: a storage or startup error renders `div.folio-warning[role=alert]` with the message and two buttons — `data-action="hub-recovery"` (save the raw storage files) and `data-action="disk-reload"` (re-read the library from disk). It is absent when there is no error, so treat it as a signal, not furniture.
+
+## Workspace frame (0.3-N4)
+
+The editor is one board that fills the window; everything else floats over it. This replaces the dock, the 디자인·개발 mode cells (keys 1 and 2), the fixed left library and the resizable inspector described above.
+
+- **Top left cluster** (`.ui-cluster-left`): the panel icon (`panels-all`, ⌘\, pressed while the panel is open), the board list (`home`), the board's name opening its menu (`data-pop="board"`: rename `project`, 보기 전용 `view-only`, save `save-project`, all boards), the save state, and the 보기 전용 mark while it is on.
+- **Top right cluster** (`.ui-cluster-right`): connection and notice marks, the zoom with its menu (`data-pop="zoom"`: `zoom-in`, `zoom-out`, `zoom-fit` ⇧1, `zoom-frame` ⇧2, `zoom-100` ⌘0), help (`data-pop="help"`), **Preview** (`preview`) and **Export** (`export`). In a window narrower than 1100px the two keep only their icons.
+- **Tool rail** (`.ui-rail`, left edge): New page (`data-pop="rail-new"`: 1440, 834 and 390 wide via `new-frame-preset`, or a named frame via `new-frame`, F), Add a file (`data-pop="rail-file"`: a picture or a video `pick-media`, an HTML file `pick-html`), blocks (`data-pop="rail-block"`, only with a section page: `component-explorer` A, `reference` R, `autofill` G), Quick actions (`commands`, ⌘K) and a separate "…" (`data-pop="rail-more"`). Select (V) and Hand (H) stay on their keys and in Quick actions.
+- **Left panel** (`.ui-frame-panel`): three views, always the same three in the same order: 대화 (`panel-view` `chat`: the connection and what the agent changed), 레이어 (`layers`: the pages and the blocks of this page), 자료 (`assets`: Add a file, the board's pictures and videos, components and the archive). ⌘\ folds and unfolds it; its pin (`panel-pin`) keeps it beside the board.
+- **Card** (`.ui-frame-card`, right): comes with a selection. 속성 (`card-tab` `props`) holds what Design mode showed, led by what was picked, with the board's design and the approval below; 코드 (`card-tab` `code`) holds what Dev mode showed (identity, token CSS, markup, handoff). Its pin (`card-pin`) keeps it open with nothing picked. When it would cover what was picked, the board moves aside at the same zoom.
+- **Request bar** (`.ui-frame-bottom`, ⌘L): in this build it never sends. With a terminal agent connected it turns the request into a line to paste (`request-copy`) and shows the agent's last change; with none, it offers the connection. Notices and the new-version card sit above it.
+- **Board only** (⇧⌘\, `board-only`): everything but the board steps away; one line says how to come back, with 보기 전용 when it is on.
+- **보기 전용** (`view-only`, person-only): holds back the person's own edits on this board; an agent's edits follow its connection setting. It is never an approval.
+- No control carries a native `title`; names show in one tooltip (`data-tip`, keys in `data-keys`, a reason in `data-why`).
