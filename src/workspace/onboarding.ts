@@ -50,9 +50,9 @@ export type TourStep={id:string;target:string|string[];placement:'top'|'bottom'|
 const agentConnectionTargets=[
   '.connect-mark[open] .notice-pop',
   '.connect-mark > summary',
-  '.help-fab[open] [data-action="agent-connect"]',
+  '.ui-pop[data-pop-menu="help"] [data-action="agent-connect"]',
   '.board-empty [data-action="agent-connect"]',
-  '.help-fab > summary',
+  '.help-fab > [data-pop]',
 ];
 export function tourSteps(language:Language,sections=true):TourStep[]{
   const ko=language==='ko';

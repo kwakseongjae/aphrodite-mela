@@ -90,7 +90,7 @@ import {syncKeyedChildren} from './workspace/grid-sync';
 const hubCardCache=new Map<string,Element>();
 import {bindInspectorCollapse} from './editor/inspector-collapse';
 import {dockHtml,nothingToPreview,dockShortcut,isEditorMode,type EditorMode} from './editor/dock';
-import {helpMenuHtml,themeRows} from './editor/help-menu';
+import {helpMenuItems,themeRows} from './editor/help-menu';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
 import {pageStorage} from './storage';
 import {boardWords} from './workspace/board-words';
@@ -108,6 +108,7 @@ import {devPanelHtml,devPanelCopyPayload} from './editor/dev-panel';
 import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly,quickKey} from './editor/command-palette';
 import {word} from './ui/words';
 import {installTips} from './ui/tooltip';
+import {installPops,registerPop,escapePop} from './ui/popover';
 import {libraryRuntimeReady,loadLibraryRuntime,needsLibraryRuntime} from './library-render';
 import {referencesPanelHtml,type ReferenceScope} from './design/references';
 import {createArchive} from './workspace/archive';
@@ -334,7 +335,7 @@ function mountPagePreview(frame:HTMLIFrameElement,p:Project,page:Page){const htm
 let uiLanguage:Language='en';try{uiLanguage=readUiLanguage(store,detectUiLanguage(navigator.language));}catch{}
 let workspaces:WorkspaceBook=readWorkspaces(store,uiLanguage);
 let wsAvatarDraft:WorkspaceAvatar|undefined;
-let dockGroupOpen='';let helpOpen=false;
+let dockGroupOpen='';
 let inspectorWidth=(()=>{try{const v=Number(store.getItem('aphrodite-inspector-w'));return Number.isFinite(v)&&v>=220&&v<=520?v:264;}catch{return 264;}})();
 let homeSidebar:'open'|'collapsed'=(()=>{try{return store.getItem('aphrodite-home-sidebar')==='collapsed'?'collapsed':'open';}catch{return 'open';}})();
 /** The workspaces change on screen only once they are stored: a store that throws leaves both as they were (0.3-P3-fix3 #7). */
@@ -1103,7 +1104,7 @@ function render(d?:Dispatch) {
       ${shown.length?'':`<div class="board-empty ui-empty" role="note">${icon('upload','ui-icon ui-icon-lg')}<p class="ui-empty-title">${ui('This board is empty.','아직 빈 보드예요.')}</p><p class="ui-empty-text">${ui('Drop pictures or videos here, or let an agent put pages on it.','그림이나 영상을 여기에 끌어다 놓거나, 에이전트가 페이지를 올리게 하세요.')}</p><div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('bot','ui-icon ui-icon-sm')}${ui('How to connect an agent','에이전트 연결 방법 보기')}</button></div></div>`}
       ${boardOnly?`<div class="board-actions"><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button class="ui-btn ui-btn-secondary ui-btn-md" data-action="preview"${shown.length?'':` aria-disabled="true" data-why="${esc(nothingToPreview(uiLanguage==='ko'))}"`}>${icon('play','ui-icon ui-icon-sm')}<span>${control('Preview')}</span></button><button class="ui-btn ui-btn-primary ui-btn-md" data-action="export">${icon('arrow-up-right','ui-icon ui-icon-sm')}<span>${control('Export')}</span></button></div>`:panels.right==='collapsed'?`<div class="board-actions board-marks"><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span></div>`:''}
       ${dockHtml({mode:editorMode,language:uiLanguage,activeTool:dockTool,zoom,openGroup:dockGroupOpen,sections,empty:!shown.length})}
-      <details class="help-fab"${helpOpen?' open':''}><summary class="ui-fab" aria-label="${ui('Help','도움말')}" data-tip="${ui('Help','도움말')}">?</summary>${helpMenuHtml(uiLanguage,undefined,undefined,theme)}</details>
+      <div class="help-fab"><button type="button" class="ui-fab" data-pop="help" data-pop-side="top" aria-haspopup="menu" aria-expanded="false" aria-label="${ui('Help','도움말')}" data-tip="${ui('Help','도움말')}">?</button></div>
     </main>
     <aside class="inspector" aria-label="Design inspector"><div class="inspector-grip" role="separator" aria-orientation="vertical" aria-label="${ui('Resize the inspector','인스펙터 너비 조절')}"></div><div class="inspector-top">${boardOnly||panels.right==='collapsed'?'':`<span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span>`}<button class="inspector-action ui-btn ui-btn-secondary ui-btn-md" data-action="preview">${icon('play','ui-icon ui-icon-sm')}<span>${control('Preview')}</span></button><button class="inspector-action primary ui-btn ui-btn-primary ui-btn-md" data-action="export">${icon('arrow-up-right','ui-icon ui-icon-sm')}<span>${control('Export')}</span></button></div>${inspectorPanelHtml()}</aside>
   </div><span id="editor-state" class="sr-state" role="status" aria-live="polite">${stateLine({page:page.name,blocks:page.blocks.length,selectedKind:page.blocks.find(b=>b.id===selected)?.kind,selectedName:page.blocks.find(b=>b.id===selected)?catalog.find(c=>c.kind===page.blocks.find(b=>b.id===selected)!.kind)?.name:undefined,system:project.system.name,approved,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage})}</span>`);
@@ -1966,7 +1967,6 @@ document.addEventListener('click', e => {
   if(performance.now()<suppressClickUntil){e.stopPropagation();e.preventDefault();suppressClickUntil=0;return;}
   const target = e.target as HTMLElement;
   if(dockGroupOpen&&!target.closest('.dock-slot')){dockGroupOpen='';render();return;}
-  document.querySelectorAll<HTMLDetailsElement>('details.help-fab[open]').forEach(d=>{if(!d.contains(target)){d.open=false;helpOpen=false;}});
   document.querySelectorAll<HTMLDetailsElement>('details.folio-more[open],details.folio-lang[open],details.folio-theme[open],details.top-lang[open],details.folio-help[open]').forEach(d=>{if(!d.contains(target))d.open=false;});
   const link=target.closest<HTMLAnchorElement>('a[href^="https://github.com/"]');
   if(link&&nativeDesktop){e.preventDefault();void invoke('open_external',{url:link.href}).catch(()=>toast(ui('Could not open that link.','링크를 열지 못했습니다.')));return;}
@@ -2215,8 +2215,7 @@ document.addEventListener('toggle',e=>{
   if(!(el instanceof HTMLDetailsElement))return;
   if(el.classList.contains('folio-ws'))placeWorkspaceMenu();
   else if(el.classList.contains('folio-more'))placeCardMenu(el);
-  else if(el.classList.contains('help-fab'))helpOpen=el.open;
-  if(el.matches('.help-fab,.connect-mark'))positionAgentTour();
+  if(el.matches('.connect-mark'))positionAgentTour();
 },{capture:true});
 window.addEventListener('resize',()=>placeWorkspaceMenu());
 /* ---- Agent channel: commands arrive over the loopback bridge (desktop) or window.aphroditeAgent (browser) ---- */
@@ -2573,6 +2572,8 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
    whole timeout — which is what an agent calling the moment it saw the endpoint file used to get. */
 const agentListening=nativeDesktop?tauriListen<{id:number;kind:string;payload:unknown;caller?:string}>('agent:command',async ev=>{const result=await runAgentCommand(ev.payload.kind,ev.payload.payload,ev.payload.caller,'loopback');try{await invoke('agent_bridge_reply',{id:ev.payload.id,result});}catch{/* bridge gone */}}):Promise.resolve(undefined);
 installTips();
+installPops(hydrateIconsIn,()=>positionAgentTour());
+registerPop('help',()=>helpMenuItems(uiLanguage,undefined,theme));
 installPress({
   paletteArrow:paletteNavigate,
   releaseSpace:()=>{if(spaceHeld){spaceHeld=false;document.getElementById('canvas-scroll')?.classList.remove('pan-ready');}},
@@ -2584,6 +2585,7 @@ installPress({
     else if(kind==='popover'){
       if(root.classList.contains('tour-card'))endTour();
       else if(root instanceof HTMLDetailsElement){root.open=false;root.querySelector('summary')?.focus();}
+      else if(root.matches('.ui-pop'))escapePop(root);
       else{const group=dockGroupOpen;dockGroupOpen='';render();focusOnSurface(app.querySelector<HTMLElement>(`[data-action="dock-group"][data-group="${CSS.escape(group)}"]`));}
     }else closeModal();
   },

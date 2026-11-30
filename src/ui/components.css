@@ -651,3 +651,16 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-tip.is-why { white-space: normal; width: max-content; }
 .ui-tip .ui-kbd { min-width: var(--ui-key); height: var(--ui-key); justify-content: center; padding: 0 var(--ui-space-1); border-color: var(--ui-text-inverse); background: var(--ui-bg-inverse); color: var(--ui-text-inverse); }
 @media (prefers-reduced-motion: reduce) { .ui-tip { transition: none; } }
+
+/* ── The popover: one for every menu ───────────────────────────── */
+.ui-pop-layer { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
+.ui-menu.ui-pop { position: fixed; min-width: var(--ui-pop-w); max-width: var(--ui-pop-max-w); padding: calc(var(--ui-space-1) + var(--ui-space-1) / 2); border: 0; border-radius: var(--ui-radius-3); box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-line), var(--ui-shadow-window); pointer-events: auto; opacity: 0; transform: scale(0.98); transform-origin: top left; transition: opacity var(--ui-dur-pop) var(--ui-ease), transform var(--ui-dur-pop) var(--ui-ease); }
+.ui-menu.ui-pop.is-open { opacity: 1; transform: none; }
+.ui-menu.ui-pop[data-side="top"] { transform-origin: bottom left; }
+.ui-menu.ui-pop:focus { outline: none; }
+.ui-pop .ui-menu-item { gap: calc(var(--ui-space-2) + var(--ui-space-1) / 2); min-height: var(--ui-control-md); border-radius: var(--ui-radius-2); }
+.ui-pop .ui-menu-item > .ui-icon { flex-shrink: 0; }
+.ui-pop .ui-menu-item > .ui-keys { margin-left: auto; padding-left: var(--ui-space-4); }
+.ui-pop .ui-menu-sep { margin: calc(var(--ui-space-1) + var(--ui-space-1) / 2) var(--ui-space-1); }
+.ui-pop .ui-menu-note { margin: 0; padding: var(--ui-space-1) var(--ui-space-2) calc(var(--ui-space-1) + var(--ui-space-1) / 2); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
+@media (prefers-reduced-motion: reduce) { .ui-menu.ui-pop { transition: none; transform: none; } }

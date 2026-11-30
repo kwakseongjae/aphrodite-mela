@@ -51,7 +51,11 @@ export function themeRows(choice:ThemeChoice,language:Language):string{
  * chrome that already works there is safer than a second set of positioning rules.
  */
 export function helpMenuHtml(language:Language,items:readonly (HelpItem|'separator')[]=helpItems,className='help-menu',theme?:ThemeChoice):string{
+  return `<div class="${className} ui-menu" role="menu">${helpMenuItems(language,items,theme)}</div>`;
+}
+/** The rows alone, for the editor's help popover (src/ui/popover.ts), which draws its own box. */
+export function helpMenuItems(language:Language,items:readonly (HelpItem|'separator')[]=helpItems,theme?:ThemeChoice):string{
   const ko=language==='ko';
   const looks=theme?`<div class="help-sep ui-menu-sep"></div><div role="group" aria-labelledby="help-theme-label" data-theme-menu><p class="ui-menu-label" id="help-theme-label">${ko?'테마':'Theme'}</p>${themeRows(theme,language)}</div>`:'';
-  return `<div class="${className} ui-menu" role="menu">${items.map(item=>item==='separator'?'<div class="help-sep ui-menu-sep"></div>':helpRow(item,ko)).join('')}${looks}</div>`;
+  return `${items.map(item=>item==='separator'?'<div class="help-sep ui-menu-sep"></div>':helpRow(item,ko)).join('')}${looks}`;
 }

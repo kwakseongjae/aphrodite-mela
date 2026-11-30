@@ -15,13 +15,13 @@ beforeEach(async()=>{if(rig.page.url()!=='about:blank')await rig.page.evaluate((
 
 type Cut={el:string;why:string};
 /** Runs in the page: plain JavaScript, so nothing the test compiler adds is needed there. */
-const MEASURE=String.raw`(rootSel)=>{
+const MEASURE=String.raw`(rootSel,every)=>{
     const cuts=[];
     const name=(el)=>el.tagName.toLowerCase()+(el.id?'#'+el.id:'')+[...el.classList].slice(0,3).map(c=>'.'+c).join('')+(el.dataset.action?'[data-action='+el.dataset.action+']':'');
     const shadows=(v)=>v==='none'?[]:v.split(/,(?![^(]*\))/).map(s=>s.trim());
     const outward=(s)=>{if(/\binset\b/.test(s))return false;if(/rgba\([^)]*,\s*0\)|transparent/.test(s))return false;const n=(s.replace(/rgba?\([^)]*\)|color\([^)]*\)|oklch\([^)]*\)/g,'').match(/-?[\d.]+px/g)??[]).map(parseFloat);return (n[2]??0)>0||(n[3]??0)>0;};
     const all=[...document.querySelector(rootSel).querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')];
-    const reach=all.filter(el=>!el.disabled&&el.tabIndex>=0&&!el.closest('[inert],[hidden],.space-world')&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
+    const reach=all.filter(el=>!el.disabled&&(every||el.tabIndex>=0)&&!el.closest('[inert],[hidden],.space-world')&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
     let count=0;
     for(const el of reach){
       document.activeElement?.blur?.();
@@ -47,10 +47,10 @@ const MEASURE=String.raw`(rootSel)=>{
     return {count,cuts};
 }`;
 /** Focuses every keyboard-reachable element under root and reports each that draws outside itself or is clipped. */
-async function measure(root='body'):Promise<{count:number;cuts:Cut[]}>{
+async function measure(root='body',all=false):Promise<{count:number;cuts:Cut[]}>{
   const {page}=rig;
   await page.keyboard.press('Shift');
-  return page.evaluate(`(${MEASURE})(${JSON.stringify(root)})`);
+  return page.evaluate(`(${MEASURE})(${JSON.stringify(root)},${all})`);
 }
 const report=(cuts:Cut[])=>cuts.map(c=>c.el+': '+c.why).join('\n');
 
@@ -108,4 +108,16 @@ test('the typeface list and the dialogs draw every focus inside the control',asy
   await page.evaluate('scene.connections()');
   const connect=await measure('#modal-root');
   assert.deepEqual(connect.cuts,[],report(connect.cuts));
+});
+
+test('a menu draws the focus of each row inside the row',async()=>{
+  const {page}=rig;
+  await page.goto('http://localhost/');
+  await page.evaluate('scene.board()');
+  await page.locator('.help-fab > [data-pop="help"]').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.ui-pop').waitFor();
+  const menu=await measure('.ui-pop-layer',true);
+  assert.ok(menu.count>=6,'the help rows');
+  assert.deepEqual(menu.cuts,[],report(menu.cuts));
 });

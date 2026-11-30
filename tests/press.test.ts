@@ -69,7 +69,9 @@ test('Help, the editor button, the command palette and the console title share o
     await scene('welcome');
     await page.locator(`#modal-root [data-action="set-language"][data-lang="${lang}"]`).click();
     await page.keyboard.press('Escape');
-    const help=await page.locator('.help-fab [data-action="agent"]').textContent();
+    await page.locator('.help-fab [data-pop="help"]').click();
+    const help=await page.locator('.ui-pop [data-action="agent"]').textContent();
+    await page.keyboard.press('Escape');
     const button=await page.locator('.library-bottom [data-action="agent"]').getAttribute('aria-label');
     await page.keyboard.press('Control+k');
     // Once run, the row is also among the recent ones at the top of the window: either is the same row.
@@ -144,9 +146,9 @@ for(const menu of ['connected mark','dock group','editor help','folio-ws','folio
     if(home){await scene('edit');await scene('home');}
     if(menu==='connected mark')await scene('mark');
     const details=home?'.'+menu:menu==='connected mark'?'.connect-mark':'.help-fab';
-    const dock=menu==='dock group';
-    const trigger=page.locator(dock?'[data-action="dock-group"]':details+' > summary').first();
-    const open=page.locator(dock?'.dock-menu':details+'[open]').first();
+    const dock=menu==='dock group',help=menu==='editor help';
+    const trigger=page.locator(dock?'[data-action="dock-group"]':help?'.help-fab > [data-pop]':details+' > summary').first();
+    const open=page.locator(dock?'.dock-menu':help?'.ui-pop':details+'[open]').first();
     await trigger.click();
     const outside=page.locator(home?'#project-search':'#component-search');
     await outside.focus();

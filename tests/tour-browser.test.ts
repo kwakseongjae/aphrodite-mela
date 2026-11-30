@@ -37,16 +37,16 @@ test('the agent tour step follows the visible connection control on a sample boa
   while(await next.count())await next.click();
   assert.equal(await page.locator('#app').getAttribute('data-tour'),'agent');
   const anchor=page.locator('.tour-target');
-  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > summary')),true,'Help opens the connection menu');
+  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > [data-pop]')),true,'Help opens the connection menu');
   await anchor.click();
-  const entry=page.locator('.help-fab [data-action="agent-connect"].tour-target');
+  const entry=page.locator('.ui-pop [data-action="agent-connect"].tour-target');
   await entry.click();
   await page.locator('#modal-root [data-action="agent-connect-toggle"]').click();
   await page.keyboard.press('Escape');
   const mark=page.locator('.connect-mark > summary.tour-target');
   await mark.click();
   await page.locator('.connect-mark [data-action="agent-disconnect"]').click();
-  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > summary')),true);
+  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > [data-pop]')),true);
 });
 
 test('Escape during the first tour delay leaves it pending and one Escape on the visible card ends it',async t=>{
@@ -181,9 +181,9 @@ test('Space on the focused tour Skip button finishes the tour',async()=>{
 test('Escape goes to the dialog, the exposed tour, and then the open help menu',async()=>{
   const {page}=rig;
   await page.locator('[data-action="welcome-sample"]').click();
-  const card=page.locator('.tour-card'),help=page.locator('.help-fab[open]');
+  const card=page.locator('.tour-card'),help=page.locator('.ui-pop[data-pop-menu="help"]');
   await card.waitFor();
-  await page.locator('.help-fab > summary').click();
+  await page.locator('.help-fab > [data-pop]').click();
   await page.locator('#component-search').focus();
   await page.keyboard.press('Control+k');
   await page.locator('#command-search').waitFor();
