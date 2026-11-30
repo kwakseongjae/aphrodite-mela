@@ -23,14 +23,14 @@ test('in a narrow window the top actions keep only their icons, the panel and th
   for(const sel of ['[data-action="preview"]','[data-action="export"]'])assert.match(await page.locator('.ui-cluster-right '+sel).getAttribute('aria-label')??await page.locator('.ui-cluster-right '+sel).innerText(),/\S/,'and still have a name');
 });
 
-test('a fit keeps the card\'s room, and a pick the card would cover moves the board aside, at the same zoom',async()=>{
-  {const {page}=rig;await page.setViewportSize({width:1100,height:800});await page.evaluate('scene.board()');await page.mouse.click(1000,700);await page.keyboard.press('Shift+Digit1');await page.waitForTimeout(300);
+test('a fit fills the window, and a pick the card would cover is moved out from under it, at the same zoom',async()=>{
+  {const {page}=rig;await page.setViewportSize({width:1440,height:900});await page.evaluate('scene.board()');await page.evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());await page.keyboard.press('Shift+Digit1');await page.waitForTimeout(300);
+    // Lead 12/01: no room is kept for a card that is not there; the pages reach toward the window's right edge.
     const right=await page.evaluate(()=>Math.max(...[...document.querySelectorAll('.space-frame')].map(f=>f.getBoundingClientRect().right))),card=await page.locator('.ui-frame-card').evaluate(el=>el.getBoundingClientRect().left);
-    assert.ok(right<=card,`after a fit the pages end (${right}) before the card's place (${card})`);}
+    assert.ok(right>card,`after a fit the pages (${right}) use the room where a card would come (${card})`);}
   const {page}=rig;
   await page.setViewportSize({width:1100,height:800});
   await page.evaluate('scene.board()');
-  // A fit keeps the card's room; pan the page over to where the card comes.
   await page.mouse.move(700,500);await page.mouse.wheel(-650,0);await page.waitForTimeout(300);
   const before={zoom:await zoom(),x:await page.locator('.space-frame.active').evaluate(el=>el.getBoundingClientRect().x)};
   await page.evaluate('scene.pick()');
@@ -39,9 +39,10 @@ test('a fit keeps the card\'s room, and a pick the card would cover moves the bo
   assert.ok(card.width>0,'the card came with the pick');
   const after=await page.locator('.space-frame.active').evaluate(el=>el.getBoundingClientRect().x);
   assert.ok(after<before.x,'the board moved aside');
+  const picked=await page.locator('.space-frame.active [data-block-id]').first().evaluate(el=>el.getBoundingClientRect());
+  assert.ok(picked.left+picked.width/2<card.left,'what was picked is no longer under the card');
   assert.equal(await zoom(),before.zoom,'at the same zoom');
 });
-
 test('with reduced motion nothing slides or fades, and folding ends the same',async()=>{
   const {page}=rig;
   const moving=()=>page.evaluate(()=>['.studio>.library','.studio>.inspector','.ui-views-hl','.ui-slide-thumb'].map(s=>{const el=document.querySelector(s);return el?getComputedStyle(el).transitionDuration.split(',').some(d=>parseFloat(d)>0):null;}));
@@ -120,13 +121,45 @@ test('the card lingers a moment after the pick goes, Esc puts it away, and its p
   assert.equal(await page.locator('.studio').getAttribute('data-panel-pin'),'true','the panel\'s pin is kept');
 });
 
-test('the request bar sits between the panel and the card, never under either, at any width',async()=>{
+test('with the panel open the request bar docks under it in its column; folded, it floats clear of the card, at any width',async()=>{
   const {page}=rig;
   await panelOpen();await page.evaluate('scene.pick()');await page.waitForTimeout(500);
+  const rects=()=>page.evaluate(()=>['.ui-frame-bottom','.ui-frame-panel','.ui-frame-card','.ui-rail'].map(s=>{const r=document.querySelector(s)!.getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom};}));
   for(const width of [1440,1280,1100]){
-    await page.setViewportSize({width,height:800});await page.waitForTimeout(200);
-    const [bar,panel,card]=await page.evaluate(()=>['.ui-frame-bottom','.ui-frame-panel','.ui-frame-card'].map(s=>{const r=document.querySelector(s)!.getBoundingClientRect();return {l:r.left,r:r.right};}));
-    assert.ok(bar.l>=panel.r,`at ${width} the bar (${bar.l}) starts after the panel (${panel.r})`);
-    assert.ok(bar.r<=card.l,`at ${width} the bar (${bar.r}) ends before the card (${card.l})`);
+    await page.setViewportSize({width,height:800});await page.waitForTimeout(250);
+    const [bar,panel]=await rects();
+    assert.ok(Math.abs(bar.l-panel.l)<=1&&Math.abs(bar.r-panel.r)<=1,`at ${width} the bar (${bar.l}–${bar.r}) is the panel's width (${panel.l}–${panel.r})`);
+    assert.ok(bar.t>=panel.b,`at ${width} the bar (${bar.t}) is under the panel (${panel.b})`);
+    assert.ok(bar.b<=800,'and inside the window');
   }
+  await page.keyboard.press('Meta+Backslash');await page.waitForTimeout(250);
+  for(const width of [1440,1280,1100]){
+    await page.setViewportSize({width,height:800});await page.waitForTimeout(250);
+    const [bar,,card,rail]=await rects();
+    assert.ok(bar.l>=rail.r&&bar.r<=card.l,`folded at ${width}, the bar (${bar.l}–${bar.r}) floats between the rail (${rail.r}) and the card (${card.l})`);
+  }
+});
+
+test('빠른 실행 takes the person to the approval card and approves nothing, for the person or an agent',async()=>{
+  const {page}=rig;
+  assert.equal(await page.evaluate('scene.approved()'),false);
+  assert.notEqual(await page.locator('.studio').getAttribute('data-card'),'shown','nothing picked: the card is away');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
+  await page.keyboard.type('Show the approval card');
+  await page.waitForFunction(()=>document.querySelector('#command-list .is-active')?.getAttribute('data-action')==='approval-show');
+  await page.keyboard.press('Enter');await page.waitForTimeout(600);
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','the card came in');
+  assert.equal(await page.locator('.card-tabs').getAttribute('data-at'),'0','on 속성');
+  const inView=await page.locator('.ui-frame-card .review-card [data-action="approve"]').evaluate(el=>{const r=el.getBoundingClientRect(),c=el.closest('.ui-frame-card')!.getBoundingClientRect();return r.top>=c.top&&r.bottom<=c.bottom;});
+  assert.ok(inView,'with Approve direction in view');
+  assert.equal(await page.evaluate('scene.approved()'),false,'and nothing was approved');
+  await page.evaluate('scene.mark()');
+  for(const [kind,payload] of [['command',{query:'Show the approval card'}],['ui',{action:'command',query:'Show the approval card'}],['act',{action:'approval-show'}]] as const)
+    await page.evaluate(`window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify({...payload,reason:'Reveal the approval'})},'claude-code')`);
+  assert.equal(await page.evaluate('scene.approved()'),false,'an agent reaching the row approves nothing');
+  await page.locator('.ui-frame-card .review-card [data-action="approve"]').press('Enter');
+  assert.equal(await page.evaluate('scene.approved()'),true,'the person\'s own press on Approve direction approves');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
+  assert.equal(await page.locator('#command-list [data-action="approval-show"]').count(),0,'an approved board has no direction waiting, so no row');
+  await page.keyboard.press('Escape');
 });

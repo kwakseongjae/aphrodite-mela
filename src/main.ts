@@ -1113,7 +1113,7 @@ function render(d?:Dispatch) {
   if(device==='desktop'&&page.blocks.some(b=>b.variant==='app-shell'))canvas.classList.add('moa-desktop');
   const add=canvas.querySelector('.canvas-add')!.outerHTML;
   canvas.innerHTML=renderTree(page.blocks,project,undefined,(b,content)=>`<div class="block-wrap ${selected===b.id?'selected':''}" data-block-id="${esc(b.id)}" data-kind="${b.kind}" tabindex="0" role="group" aria-label="${esc(b.title)} ${b.kind} block"><div class="block-selection-label" data-move-id="${b.id}">${icon('grip-vertical')}${esc(b.kind)} · ${b.provider??'own'}</div>${b.kind==='frame'?`<span class="editor-frame-name">${esc(b.title)}</span>`:''}${content}</div>`)+add;
-  mountSpace(d);mountBoard(d);mountPeek();placeViewHighlight();
+  mountSpace(d);mountBoard(d);mountPeek();placeViewHighlight();watchBar();
   hydrateLocalImages(app,resolveLocal);
   if(tourActive()&&!tourRoot.hidden)positionTour();
   decorateInspector(shownPage(project));
@@ -1646,7 +1646,7 @@ function sameBoard():()=>boolean{const id=project.id,session=editSession;return 
  * press router establishes that origin. A named agent action always passes false.
  */
 async function action(el: HTMLElement, given: Dispatch | undefined, trusted = false) {
-  if(humanOnlyBlocked(el.dataset.action,{trusted})){toast(ui('Approving a direction is yours to do: press Approve direction yourself.','방향 승인은 사람의 몫입니다. 직접 눌러 승인하세요.'));return;}
+  if(humanOnlyBlocked(el.dataset.action,{trusted})){toast(word('msg.approveYours',uiLanguage));return;}
   // Who may edit is decided the same way: allowing, declining, the switch and disconnecting run only from the person's own input.
   if(isDoorAction(el.dataset.action)&&!trusted){toast(ui('Who may edit is yours to decide: press it yourself.','편집 허용은 사람이 정합니다. 직접 눌러 주세요.'));return;}
   const act = el.dataset.action;
@@ -1695,6 +1695,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'set-language': {const next=el.dataset.lang;if(next==='en'||next==='ko'){uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome');render(d);updates.paint();if(welcome)welcomeModal();if(tourActive())positionTour();}break;}
     case 'copy-storage-path': {try{await navigator.clipboard.writeText(storagePath);toast(ui('Path copied','경로를 복사했습니다'));}catch{toast(ui('Could not copy. Select the path and copy it.','복사하지 못했습니다. 경로를 선택해 복사하세요.'));}break;}
     case 'view-only': {const on=!viewOnlyNow();setViewOnly(store,project.id,on);toast(word(on?'lock.on':'lock.off',uiLanguage));render(d);break;}
+    // 빠른 실행's way to the approval: it brings the card in on 속성 and the approval card into view, and approves nothing (only the person's press on Approve direction does).
+    case 'approval-show': {if(cardTab!=='props'){cardTab='props';paintCard();}showCard();requestAnimationFrame(()=>app.querySelector<HTMLElement>('.ui-frame-card .review-card')?.scrollIntoView({block:'nearest'}));break;}
     case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next))break;if(next!==cardTab){cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();}showCard();break;}
     case 'dock-select': dockTool='select';selected='';render(d);break;
     case 'dev-copy': {const payload=devPanelCopyPayload(app,el.dataset.copyTarget??'');if(payload===null)break;try{await navigator.clipboard.writeText(payload);toast(ui('Copied','복사했습니다'));}catch{toast(ui('Could not copy. Select the text and copy it.','복사하지 못했습니다. 텍스트를 선택해 복사하세요.'));}break;}
@@ -1997,7 +1999,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       let seen=true;
       commit(() => { if(el.dataset.shown!==shownState()){seen=false;return;} project.approvedFingerprint = approvalPrint(project); }, d, 'human.approve');
       if (!seen) { if(andExport)exportModal();toast(ui('The board changed since it was shown. Look at it again, then approve.','보여 드린 뒤 보드가 바뀌었습니다. 다시 확인한 뒤 승인해 주세요.'));break; }
-      if (andExport) openExport(); else toast(ui('Direction approved. 다음 단계로 가져갈 준비가 됐습니다.','방향이 승인됐습니다. 다음 단계로 가져갈 준비가 됐습니다.'));
+      if (andExport) openExport(); else toast(ui('Direction approved. It is ready to take to the next step.','방향이 승인됐습니다. 다음 단계로 가져갈 준비가 됐습니다.'));
       break;
     }
     case 'export': openExport(); break;
@@ -2669,6 +2671,10 @@ for(const id of ['rail-new','rail-file','rail-block','rail-more','theme','board'
 /** The panel's one highlight sits under its view; set from the tab drawn, so a change of view slides it there. */
 function placeViewHighlight(){const views=app.querySelector<HTMLElement>('.ui-views'),on=views?.querySelector<HTMLElement>('[aria-selected="true"]');if(!views||!on)return;views.style.setProperty('--ui-views-x',`${on.offsetLeft}px`);views.style.setProperty('--ui-views-w',`${on.offsetWidth}px`);}
 /** Peek: while the panel is folded, resting on the panel icon shows the panel over the board until the pointer leaves both. */
+/** The request bar's height, for the panel it docks under and the new-version card above it. */
+const barObserver=typeof ResizeObserver==='function'?new ResizeObserver(()=>placeBar()):null;
+function placeBar(){const bar=app.querySelector<HTMLElement>('.ui-frame-bottom');document.documentElement.style.setProperty('--frame-bar-h',`${Math.ceil(bar?.getBoundingClientRect().height??0)}px`);}
+function watchBar(){const bar=app.querySelector<HTMLElement>('.ui-frame-bottom');barObserver?.disconnect();if(bar)barObserver?.observe(bar);placeBar();}
 function mountPeek(){
   const studio=app.querySelector<HTMLElement>('.studio'),fold=studio?.querySelector<HTMLElement>('.ui-cluster-fold'),panel=studio?.querySelector<HTMLElement>('.ui-frame-panel');
   if(!studio||!fold||!panel||studio.dataset.panel!=='folded')return;
@@ -2715,8 +2721,8 @@ function applyCamera(d?:Dispatch){
 }
 function frameBoxes(){return [...document.querySelectorAll<HTMLElement>('.space-frame:not([hidden])')].map(el=>{const f=project.space?.frames[el.dataset.pageId!];return {x:f?.x??0,y:f?.y??0,width:el.offsetWidth,height:Math.max(200,el.offsetHeight),id:el.dataset.pageId!};});}
 /** What of the board the floating frame leaves open: a fit puts the pages there, not under the panel, the card or the bar. */
-/** What a fit keeps clear: the panel, the rail, the top, the request bar, and the card's room even before it comes, so a page picked after a fit is not under it. */
-function viewInsets(){const s=app.querySelector<HTMLElement>('.studio'),w=(sel:string)=>app.querySelector<HTMLElement>(sel)?.getBoundingClientRect().width??0;const panel=s?.dataset.panel==='open'&&s.dataset.panelPin!=='true'?w('.ui-frame-panel')+12:0,bareOnly=s?.dataset.panel==='bare';return bareOnly?{left:0,top:0,right:0,bottom:0}:{left:panel+w('.ui-rail')+12,top:64,right:s?.dataset.cardPin!=='true'?w('.ui-frame-card')+12:0,bottom:(app.querySelector<HTMLElement>('.ui-frame-bottom')?.getBoundingClientRect().height??0)+16};}
+/** What a fit keeps clear: the panel with the request bar docked under it (or the floating bar when the panel is folded), the rail, the top, and the card when it is showing. */
+function viewInsets(){const s=app.querySelector<HTMLElement>('.studio'),w=(sel:string)=>app.querySelector<HTMLElement>(sel)?.getBoundingClientRect().width??0;const open=s?.dataset.panel==='open',panel=open&&s.dataset.panelPin!=='true'?w('.ui-frame-panel')+12:0,bareOnly=s?.dataset.panel==='bare';return bareOnly?{left:0,top:0,right:0,bottom:0}:{left:panel+w('.ui-rail')+12,top:64,right:(s?.dataset.card==='shown'||s?.dataset.card==='leaving')&&s.dataset.cardPin!=='true'?w('.ui-frame-card')+12:0,bottom:open?16:(app.querySelector<HTMLElement>('.ui-frame-bottom')?.getBoundingClientRect().height??0)+16};}
 function fitInto(box:{x:number;y:number;width:number;height:number},space:HTMLElement,pad:number){const i=viewInsets(),c=fitCamera(box,{width:Math.max(200,space.clientWidth-i.left-i.right),height:Math.max(160,space.clientHeight-i.top-i.bottom)},pad);return {...c,x:c.x+i.left,y:c.y+i.top};}
 function fitAll(d?:Dispatch){const space=spaceEl();if(!space)return false;const box=unionBox(frameBoxes());if(!box)return false;camera=fitInto(box,space,60);applyCamera(d);recordRun('camera:fit',{scope:'all',zoom:camera.zoom});return true;}
 function fitFrame(pageId:string,d?:Dispatch){const space=spaceEl();if(!space)return;const box=frameBoxes().find(b=>b.id===pageId);if(!box)return;camera=fitInto(box,space,48);applyCamera(d);recordRun('camera:fit',{scope:'frame',pageId,zoom:camera.zoom});}

@@ -66,6 +66,8 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('board-only','qa.board-only','view',{icon:'maximize',action:'board-only',keys:'⇧ ⌘ \\'}),
     row('card-props','qa.card-props','view',{icon:'sliders-horizontal',action:'card-tab',data:{tab:'props'}}),
     row('card-code','qa.card-code','view',{icon:'file-code-2',action:'card-tab',data:{tab:'code'}}),
+    // A direction waiting for the person: the way to its approval card, which approves nothing itself.
+    ...(ctx.approved?[]:[row('approval-show','qa.approval-show','view',{icon:'scan-eye',action:'approval-show',sub:why('qa.approval-show-sub')})]),
     ...themeChoices.map(c=>({...row(`look-${c}`,'qa.theme','view',{icon:themeIcon[c],action:'hub-theme',data:{scheme:c},check:ctx.theme===c},{name:themeLabel[c].en}),ko:word('qa.theme','ko',{name:themeLabel[c].ko}),keywords:[...findWords('qa.theme'),...(words[themeWords[c]].find??[])]})),
     row('view-only','qa.view-only','view',{icon:'lock-keyhole',action:'view-only',check:!!ctx.viewOnly,sub:why('lock.says')}),
     row('preview','qa.preview','view',{icon:'play',action:'preview',keys:'P',...(page?{}:{off:why('why.page')})}),
