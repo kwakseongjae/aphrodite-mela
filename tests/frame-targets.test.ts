@@ -22,16 +22,19 @@ async function chooseHtml(){
   const [file]=await Promise.all([page.waitForEvent('filechooser'),page.locator('.ui-pop [data-action="pick-html"]').click()]);
   return file;
 }
+async function finishChoice(file:Awaited<ReturnType<typeof chooseHtml>>,html:string){
+  const dir=await mkdtemp(join(tmpdir(),'n4-import-'));
+  try{
+    const path=join(dir,'article.html');await writeFile(path,html);
+    await file.setFiles(path);
+    await rig.page.locator('[data-upload]').waitFor({state:'detached'});
+  }finally{await rm(dir,{recursive:true,force:true});}
+  await rig.page.locator('[data-upload]').waitFor({state:'detached'});
+}
 test('the imported page shown over a hidden starter is the one duplicated from its card',async()=>{
   const {page}=rig;await page.evaluate('scene.board("Import destination")');
   const file=await chooseHtml();
-  const dir=await mkdtemp(join(tmpdir(),'n4-import-'));
-  try{
-    const path=join(dir,'article.html');await writeFile(path,'<title>Article</title><p>A page</p>');
-    await file.setFiles(path);
-    await page.locator('[data-upload]').waitFor({state:'detached'});
-  }finally{await rm(dir,{recursive:true,force:true});}
-  await page.locator('[data-upload]').waitFor({state:'detached'});
+  await finishChoice(file,'<title>Article</title><p>A page</p>');
   const before=await board(),imported=before.pages.find((p:{kind:string})=>p.kind==='html');
   assert.ok(imported,await page.locator('#toast').innerText());assert.notEqual(imported.id,before.activePageId);
   await quick('card-tab');
@@ -104,4 +107,21 @@ test('the request draft follows its board and the field keeps its selection acro
   await page.locator('.ui-cluster [data-action="home"]').click();
   await page.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
   assert.equal(await field.inputValue(),'Board A words');
+});
+
+test('the HTML picker reports the actual omissions and the board page limit',async()=>{
+  const {page}=rig;
+  await finishChoice(await chooseHtml(),'<img src="https://example.invalid/image.png"><img src="missing.png">');
+  let message=await page.locator('#toast').innerText();
+  assert.match(message,/1 remote reference/);assert.match(message,/missing.png/);
+  await page.evaluate('scene.fillPages()');const before=await board();
+  await finishChoice(await chooseHtml(),'<p>Full board</p>');
+  message=await page.locator('#toast').innerText();
+  assert.match(message,/article.html/);assert.match(message,/page limit/);assert.deepEqual(await board(),before);
+});
+test('a file chosen after switching boards lands on neither board',async()=>{
+  const file=await chooseHtml();
+  await rig.page.evaluate('scene.board("Another")');const before=await board();
+  await finishChoice(file,'<p>Late page</p>');assert.deepEqual(await board(),before);
+  assert.match(await rig.page.locator('#toast').innerText(),/board changed/i);
 });

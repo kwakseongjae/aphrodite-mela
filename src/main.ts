@@ -94,6 +94,7 @@ import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHe
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged} from './workspace/view-only';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
+import {importReport} from './import/report';
 import {pageStorage} from './storage';
 import {boardWords} from './workspace/board-words';
 /** Everything the app keeps in the browser goes through this: a browser that refuses storage starts the app on its defaults (src/storage.ts). */
@@ -1859,8 +1860,21 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'pick-media': pickFile(d,mediaMimes.join(','),async file=>{const space=spaceEl();await putMedia([file],screenToWorld(camera,{x:(space?.clientWidth??0)/2,y:(space?.clientHeight??0)/2}),d,'media:pick');});break;
     // "+ 파일" → HTML: the file comes through the same engine and wall as everything else brought in (PR #25), loaded only when asked for.
     case 'pick-html': {if(refusal(d,'edit.import-html')||heldBack(d,'edit.import-html'))break;const {importHtml}=await import('./import/html');
-      const target={current:()=>project,storage:()=>({library,limit:(saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'}) as LibraryLimit}),defaultName:(n:number)=>word('import.name',uiLanguage,{n:String(n)}),commit:(change:()=>void,dd:Dispatch,row:string)=>{commit(change,dd,row);}};
-      const run=async(input:Parameters<typeof importHtml>[0])=>{const report=await importHtml(input,d,target);const left=report.skipped.length+report.documents.length;toast(report.pages.length?word('import.done',uiLanguage,{n:String(report.pages.length)})+(left?' '+word('import.left',uiLanguage,{n:String(left)}):''):word('import.none',uiLanguage));if(report.pages.length){render(d);fitFrame(report.pages[0].id,d);}};
+      const check=()=>{
+        if(!here())throw new Held(word('import.changed',uiLanguage));
+        if(heldBack(d,'edit.import-html'))throw new Held(word('lock.held',uiLanguage));
+        return project;
+      };
+      const target={current:check,storage:()=>({library,limit:(saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'}) as LibraryLimit}),defaultName:(n:number)=>word('import.name',uiLanguage,{n:String(n)}),commit:(change:()=>void,dd:Dispatch,row:string)=>{check();commit(change,dd,row);}};
+      const run=async(input:Parameters<typeof importHtml>[0])=>{
+        try{
+          check();
+          const source='media' in input?{...input,media:(name:string,limit:number)=>{check();return input.media(name,limit);}}:input;
+          const report=await importHtml(source,d,target);
+          toast(importReport(report,uiLanguage));
+          if(report.pages.length&&here()){render(d);fitFrame(report.pages[0].id,d);}
+        }catch(error){if(!(error instanceof Held))throw error;}
+      };
       if(nativeDesktop){const {pickHtml}=await import('./import/native');const granted=await pickHtml(false,d);if(granted)await run(granted);}
       else pickFile(d,'.html,.htm,text/html',async file=>run({text:file,name:file.name}));
       break;}

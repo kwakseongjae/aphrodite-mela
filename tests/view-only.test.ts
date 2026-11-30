@@ -114,7 +114,7 @@ test('each person write path consults the board lock before its first persistent
     ['function commit(','change();'],['function history(','stepForScreen('],
     ["case 'explorer-pin':",'pinShelf('],["case 'shelf-remove':",'project.shelf='],
     ['async function putMedia(','frameHost.put('],["case 'apply-local':",'carriedNow('],
-    ["form.id==='hub-rename-form') {try",'changeAside('],["case 'pick-html':",'importHtml(input'],
+    ["form.id==='hub-rename-form') {try",'changeAside('],["case 'pick-html':",'importHtml(source'],
     ["case 'local-delete-confirm':","invoke('image_library_delete'"],["case 'local-import':","invoke<{id:string}>('image_library_import'"],
   ]){
     const from=main.indexOf(start),to=main.indexOf(effect,from);
