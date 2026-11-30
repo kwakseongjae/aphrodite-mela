@@ -1155,10 +1155,10 @@ function hideCardSoon(now=false){clearTimeout(cardTimer);if(!cardOpen)return;con
 function nudgeForCard(){
   requestAnimationFrame(()=>{
     const card=app.querySelector<HTMLElement>('.ui-frame-card'),frame=app.querySelector<HTMLElement>('.space-frame.active');if(!card||!frame||cardState()!=='shown')return;
-    // What was picked, or else its frame: when the card covers it, the board moves aside just that far, at the same zoom (0.3-N3d 다11).
+    // What was picked, or else its frame: when the card covers it (its middle is under the card), the board moves aside just that far, at the same zoom (0.3-N3d 다11).
     const picked=(selected&&frame.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(selected)}"]`))||frame;
     const c=card.getBoundingClientRect(),f=picked.getBoundingClientRect(),over=f.right-c.left+16,room=viewInsets().left;
-    if(over>0&&f.left<c.left&&f.top<c.bottom&&f.bottom>c.top){const by=Math.min(over,Math.max(0,f.left-room));if(by>0){camera={...camera,x:camera.x-by};applyCamera();}}
+    if(over>0&&f.left+f.width/2>c.left-16&&f.left<c.left&&f.top<c.bottom&&f.bottom>c.top){const by=Math.min(over,Math.max(0,f.left-room));if(by>0){camera={...camera,x:camera.x-by};applyCamera();}}
   });
 }
 /** What the left panel shows: the views are always the same three, in the same order (plan §23.2, rule 2); none opens empty. */
@@ -1759,7 +1759,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'pointer-lab': {if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));break;}const done=commit(()=>{const page=pointerLabPage();project.pages.push(page);project.activePageId=page.id;selected=page.blocks.find(b=>b.kind==='cards')!.id;},d,'edit.page-sample');undoable(ui('The pointer lab was added as a page of its own. Your other pages are kept.','포인터 실험 페이지를 새로 추가했어요. 다른 페이지는 그대로예요.'),done);break;}
     case 'undo': history('undo',d,el.dataset.undoFor); break;
     case 'redo': history('redo',d); break;
-    case 'tab': tab = el.dataset.tab as typeof tab; if(tab==='archive')await archive.load(); render(d); if(tab==='archive'){const host=app.querySelector('.library-content');if(host)archive.hydratePosters(host);} break;
+    case 'tab': tab = el.dataset.tab as typeof tab; showView(tab==='layers'?'layers':'assets'); if(tab==='archive')await archive.load(); render(d); if(tab==='archive'){const host=app.querySelector('.library-content');if(host)archive.hydratePosters(host);} break;
     case 'page-view': openPageView(el.dataset.id!,false,d); break;
     case 'page-view-close': closePageView(); break;
     case 'page-view-edit': {if(leaving||refusal(d,'edit.page-view-edit'))break;const id=pageView?.page;if(!id||!project.pages.some(p=>p.id===id))break;closePageView();if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-view-edit');fitFrame(id,d);break;}

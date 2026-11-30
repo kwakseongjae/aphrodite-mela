@@ -175,13 +175,23 @@ check('a project is never lost by moving it', async () => {
 
 /* 0.3-L4b: a new board looks empty, and the section tools come with a section page (src/editor/starter.ts). */
 const drawn = () => evaluate(`[...document.querySelectorAll('.space-frame:not([hidden])')].map(f => f.querySelector('.frame-name span')?.textContent)`);
-const sectionTools = () => evaluate(`({tabs: !!document.querySelector('.library-tabs'), add: !!document.querySelector('.dock [data-action="component-explorer"]'), media: !!document.querySelector('.dock .dock-slot[data-group="media"]'), system: !!document.querySelector('.system-card')})`);
+/** 0.3-N4: the section tools live in the panel's 자료 view (its component tabs), on the rail (블록 넣기) and in 빠른 실행 (reference, and the design system the panel's card used to open). */
+const view = v => evaluate(`(() => { document.querySelector('[data-action="panel-view"][data-view="${v}"]')?.click(); return true; })()`);
+const sectionTools = async () => { await view('assets'); await sleep(150);
+  const got = await evaluate(`({tabs: !!document.querySelector('.library-tabs [data-tab="components"]'), add: !!document.querySelector('.ui-rail [data-pop="rail-block"]')})`);
+  await clickData('commands'); await sleep(250);
+  got.media = await evaluate(`!!document.querySelector('#command-list [data-action="reference"]')`);
+  got.system = await evaluate(`!!document.querySelector('#command-list [data-action="systems"]')`);
+  for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', {type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+  await sleep(150);
+  return {tabs: got.tabs, add: got.add, media: got.media, system: got.system}; };
 check('a new board shows no frame and no section tools, and A opens nothing', async () => {
   await clickData('new-project'); await sleep(400);
   assert.equal(await personSubmits('#new-project-form', {name: 'Empty board'}), true);
   await sleep(900);
   await clickData('tour-skip'); await sleep(300);
   assert.deepEqual(await drawn(), [], 'no frame is drawn');
+  await view('layers'); await sleep(150);
   assert.equal(await evaluate(`document.querySelectorAll('.pages-list .ui-row').length`), 0, 'and none is listed');
   assert.deepEqual(await sectionTools(), {tabs: false, add: false, media: false, system: false});
   assert.equal(await evaluate(`!!document.querySelector('.board-empty')`), true, 'the board says it is empty and how to fill it');
@@ -246,6 +256,8 @@ check('a new board starts with the camera at its start, wherever the last board 
 check('the empty board says what can be dropped on it: pictures and videos, not HTML files', async () => {
   assert.doesNotMatch(await evaluate(`document.querySelector('.board-empty')?.textContent ?? ''`), /HTML/);
   assert.match(await evaluate(`document.querySelector('.board-empty')?.textContent ?? ''`), /그림|picture/i);
+  await view('assets'); await sleep(150);
+  assert.ok(await evaluate(`!!document.querySelector('.library-drop')`), 'the 자료 view says what can be dropped');
   assert.doesNotMatch(await evaluate(`document.querySelector('.library-drop')?.textContent ?? ''`), /HTML|파일을|files/i);
 });
 check('the first page an agent puts on that board is in view', async () => {

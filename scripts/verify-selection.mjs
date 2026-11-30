@@ -28,8 +28,12 @@ const drag = async (from, to, steps = 6) => {
   await mouse('mouseReleased', to); await sleep(400);
 };
 const blocks = () => evaluate(`Array.from(document.querySelectorAll('.space-frame.active .block-wrap[data-block-id]')).filter(e => !e.parentElement.closest('.block-wrap')).map(e => e.dataset.blockId)`);
-/** A point inside the block, clear of the selection chrome that sits on its edges. */
-const inside = id => evaluate(`(() => { const r = document.querySelector('[data-block-id="${id}"]').getBoundingClientRect(); return {x: r.left + r.width * 0.3, y: r.top + Math.min(r.height / 2, 60)}; })()`);
+/** A point inside the block, clear of the selection chrome that sits on its edges and of the frame's floating parts (0.3-N4: the panel, the card and the request bar float over the board). */
+const inside = id => evaluate(`(() => { const r = document.querySelector('[data-block-id="${id}"]').getBoundingClientRect(); const first = {x: r.left + r.width * 0.3, y: r.top + Math.min(r.height / 2, 60)};
+  const own = p => document.elementFromPoint(p.x, p.y)?.closest('[data-block-id]')?.dataset.blockId === '${id}';
+  if (own(first)) return first;
+  for (let fy = 0.2; fy < 0.9; fy += 0.1) for (let fx = 0.3; fx < 0.9; fx += 0.1) { const p = {x: r.left + r.width * fx, y: r.top + r.height * fy}; if (own(p)) return p; }
+  return first; })()`);
 /**
  * Marks the active frame and starts counting. `canvas` is every element that left #canvas-scroll,
  * descendants included; `app` is the 11/18 measurement (top-level removed nodes anywhere in #app),
@@ -233,6 +237,8 @@ check('selecting on the board leaves a free page running where it is', async () 
   const made = await agent('apply', {reason: 'verify-selection: a free page beside the sections.', base_revision: base, ops: [{op: 'html_page', name: 'Running page', html: '<p>running</p><script>parent.postMessage({boot: 1}, "*")</script>'}]});
   assert.ok(made.ok, JSON.stringify(made));
   await waitFor(() => evaluate('window.__boots === 1'), 'the free page to start once');
+  // 0.3-N4: the pages are listed in the panel's 레이어 view.
+  await evaluate(`(() => { document.querySelector('[data-action="panel-view"][data-view="layers"]')?.click(); return true; })()`); await sleep(200);
   const row = id => evaluate(`(() => { const r = document.querySelector('.pages-list [data-id="${id}"]').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2}; })()`);
   const sample = await evaluate(`document.querySelector('.space-frame.active').dataset.pageId`);
   await click(await row(made.created_pages[0].page_id));
