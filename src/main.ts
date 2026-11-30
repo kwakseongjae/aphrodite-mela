@@ -1,8 +1,9 @@
 import { createIcons, createElement } from 'lucide';
 import {message as nativeQuestion} from '@tauri-apps/plugin-dialog';
 /** Last-resort crash surface: a blank webview hides everything, so what stopped is said in one sheet over the page (src/ui/notices.ts). */
-window.addEventListener('error',e=>showFatal(`${e.message}\n${e.filename??''}:${e.lineno??''}:${e.colno??''}`));
-window.addEventListener('unhandledrejection',e=>showFatal(`Unhandled promise rejection: ${String((e as PromiseRejectionEvent).reason).slice(0,600)}`));
+// An edit 보기 전용 held back (class Held below) has been told to the person already; it is not a failure.
+window.addEventListener('error',e=>{if((e.error as Error|undefined)?.name==='Held'){e.preventDefault();return;}showFatal(`${e.message}\n${e.filename??''}:${e.lineno??''}:${e.colno??''}`);});
+window.addEventListener('unhandledrejection',e=>((e as PromiseRejectionEvent).reason as Error|undefined)?.name==='Held'?e.preventDefault():showFatal(`Unhandled promise rejection: ${String((e as PromiseRejectionEvent).reason).slice(0,600)}`));
  import { icons } from './icons';
 import { assemble, canonicalSystem, catalog, currentPage, agentRevision, approvalPrint, fingerprint, importDesignMarkdown, initialProject, isApproved, makeBlock, parseProject, systems, uid, type BlockKind, type Project,safeImage,MAX_PAGES} from './model';
 import { blockHtml, esc, pageHtml, themeVars, renderTree } from './render';
@@ -91,6 +92,7 @@ const hubCardCache=new Map<string,Element>();
 import {bindInspectorCollapse} from './editor/inspector-collapse';
 import {dockHtml,nothingToPreview,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,type CardTab} from './editor/frame';
+import {isViewOnly,setViewOnly,heldRow} from './workspace/view-only';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
 import {pageStorage} from './storage';
@@ -589,6 +591,11 @@ function turn<T>(go:()=>T|Promise<T>):Promise<T>{
 }
 /** A refusal the person must not miss after a wait: said as a notice, even over the request to edit (0.3-R fix 5 #4). */
 class Unmissable extends Error {}
+/** An edit 보기 전용 held back: the person was told why already, so nothing says it again. */
+class Held extends Error {name='Held';}
+function viewOnlyNow(){return screen==='editor'&&isViewOnly(store,project.id);}
+/** Whether 보기 전용 holds this edit back from the person; when it does, they are told once, with the way out. */
+function heldBack(d:Dispatch,row:string){if(d.author.kind!=='person'||!viewOnlyNow()||!heldRow(commandById[row]))return false;toast(word('lock.held',uiLanguage));return true;}
 /** How a refusal is said: one the person must not miss as a notice, any other as a toast (0.3-R fix 5 #4, fix 6 #3). */
 const channel=(error:unknown)=>error instanceof Unmissable?notice:toast;
 function leave<T>(go:()=>T|Promise<T>):Promise<T>{
@@ -727,6 +734,7 @@ function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor
 function commit(change: () => void, d: Dispatch, row: string, {source, updateUI = true}: {source?: string; updateUI?: boolean} = {}) {
   if(screen!=='editor')throw new Error(HOME_CANVAS_HINT);
   const refused=refusal(d,row);if(refused)throw new Error(refused);
+  if(heldBack(d,row)){render();throw new Held(word('lock.held',uiLanguage));}
   const from=sourceFor(row,source);
   if(d.author.kind!=='agent'&&from.startsWith('agent:'))throw new Error(`${from} is an agent's source`);
   if(updateUI)saveTyping();
@@ -820,7 +828,7 @@ function syncStateAttributes(){
     approval:screen==='editor'?(isApproved(project)?'approved':'draft'):'',
     viewport:device==='mobile'?'mobile':'desktop',
     modal:modalRoot.querySelector('#modal-title')?.textContent?.trim()??modalRoot.querySelector('.modal[aria-label]')?.getAttribute('aria-label')??'',
-    undo:String(edits.undo.length),redo:String(edits.redo.length),cardTab,
+    undo:String(edits.undo.length),redo:String(edits.redo.length),cardTab,viewOnly:String(viewOnlyNow()),
     pageView:pageView?.page??'',
   };
   syncTour();
@@ -828,7 +836,7 @@ function syncStateAttributes(){
   const status=document.querySelector('#editor-state');
   if(status&&page)status.innerHTML='<span class="status-dot"></span>'+stateLine({page:page.name,blocks:page.blocks.length,selectedKind:block?.kind,selectedName:catalog.find(c=>c.kind===block?.kind)?.name,system:project.system.name,approved:isApproved(project),viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage});
 }
-function paletteContext(){const page=currentPage(project);return {hasSelection:!!page.blocks.find(b=>b.id===selected),canUndo:edits.undo.length>0,canRedo:edits.redo.length>0,approved:isApproved(project),viewport:(device==='mobile'?'mobile':'desktop') as 'mobile'|'desktop',pages:visiblePages(project).map(p=>({id:p.id,name:p.name,active:p.id===project.activePageId})),sections:hasSectionPage(project),theme};}
+function paletteContext(){const page=currentPage(project);return {hasSelection:!!page.blocks.find(b=>b.id===selected),canUndo:edits.undo.length>0,canRedo:edits.redo.length>0,approved:isApproved(project),viewport:(device==='mobile'?'mobile':'desktop') as 'mobile'|'desktop',pages:visiblePages(project).map(p=>({id:p.id,name:p.name,active:p.id===project.activePageId})),sections:hasSectionPage(project),theme,viewOnly:viewOnlyNow()};}
 /** The rows a person last ran from 빠른 실행, newest first: this Mac's, kept for the next empty window. */
 const QUICK_RECENT='aphrodite-quick-recent-v1';
 function quickRecent():string[]{try{const v=JSON.parse(store.getItem(QUICK_RECENT)||'[]');return Array.isArray(v)?v.filter((k):k is string=>typeof k==='string').slice(0,3):[];}catch{return [];}}
@@ -1089,7 +1097,7 @@ function render(d?:Dispatch) {
       <button type="button" class="panel-collapse ui-icon-btn" data-action="panel-collapse" data-side="left" aria-label="${ui('Collapse the library','라이브러리 접기')}" data-tip="${ui('Collapse','접기')}">${icon('panel-left-close','ui-icon ui-icon-sm')}</button>
       <div class="panel-head ui-side-head">
         <a class="panel-home" href="#" data-action="home" aria-label="${ui('All boards','전체 보드')}" data-tip="${ui('All boards','전체 보드')}"><img src="/brand/apple-mark.png" width="22" height="22" alt="" draggable="false"></a>
-        <div class="ui-side-title"><button class="panel-project ui-side-name" data-action="project" data-tip="${esc(project.name)}"><span>${esc(project.name)}</span>${icon('chevron-down','ui-icon ui-icon-xs')}</button>${saveBadge(saves.badge)}</div>
+        <div class="ui-side-title"><button class="panel-project ui-side-name" data-action="project" data-tip="${esc(project.name)}"><span>${esc(project.name)}</span>${icon('chevron-down','ui-icon ui-icon-xs')}</button>${saveBadge(saves.badge)}${viewOnlyNow()?`<button type="button" class="ui-chip view-only-mark" data-action="view-only" data-tip="${esc(word('lock.says',uiLanguage))}">${icon('lock-keyhole','ui-icon ui-icon-sm')}<span>${esc(word('lock.name',uiLanguage))}</span></button>`:''}</div>
       </div>
       <div class="panel-search-row">
         <button type="button" class="panel-search ui-search" data-action="commands" aria-label="${esc(word('quick.name',uiLanguage))} (⌘K)">${icon('search','ui-icon ui-icon-sm')}<span class="ui-search-text">${esc(word('quick.name',uiLanguage))}</span><kbd class="ui-kbd">⌘K</kbd></button>
@@ -1128,9 +1136,9 @@ function render(d?:Dispatch) {
 }
 function mountPointer(canvas:HTMLElement,page:Page){disposePointerEditor?.();disposePointerEditor=mountPointerEditor({canvas,onPosition:fn=>{pointerPosition=fn;},blocks:page.blocks,selected,select:id=>{if(selected!==id)selectBlock(id);},commit:layoutCommit,announce:commandDone,ko:uiLanguage==='ko',report:event=>recordRun(`pointer:${event.outcome}`,{gesture:event.gesture})});}
 /** A layer dragged to a new place in the list, as whoever moved it: the change recorded, or null when it changed nothing. */
-function layerCommit(command:EditorCommand,e:Event){const d=who(e);if(!d)return null;let changed=false;const moved=commit(()=>{changed=applyEditorCommand(currentPage(project).blocks,command);if(changed)selected=command.id;},d,'edit.move',{source:'layer:move'});app.querySelector<HTMLElement>(`[data-layer-id="${selected}"]`)?.focus();return changed?moved:null;}
+function layerCommit(command:EditorCommand,e:Event){const d=who(e);if(!d||heldBack(d,'edit.move'))return null;let changed=false;const moved=commit(()=>{changed=applyEditorCommand(currentPage(project).blocks,command);if(changed)selected=command.id;},d,'edit.move',{source:'layer:move'});app.querySelector<HTMLElement>(`[data-layer-id="${selected}"]`)?.focus();return changed?moved:null;}
 /** A component moved or resized by its handles on the canvas, as whoever moved it: the change recorded, or null when it changed nothing. */
-function layoutCommit(command:EditorCommand,e:Event){const d=who(e);if(!d)return null;let changed=false;const moved=commit(()=>{changed=applyEditorCommand(currentPage(project).blocks,command);},d,'edit.layout',{source:`pointer:${command.type}`});return changed?moved:null;}
+function layoutCommit(command:EditorCommand,e:Event){const d=who(e);if(!d||heldBack(d,'edit.layout'))return null;let changed=false;const moved=commit(()=>{changed=applyEditorCommand(currentPage(project).blocks,command);},d,'edit.layout',{source:`pointer:${command.type}`});return changed?moved:null;}
 /** What a move in the layer list or on the canvas says: with Undo for the change it made, or the reason nothing changed. */
 function commandDone(message:string,moved?:Change|null){if(moved)undoable(message,moved);else toast(message);}
 /** The card: its tabs, then what the tab shows. A picture or a video has no code, so its card shows 속성 and says why 코드 is off. */
@@ -1628,6 +1636,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'assembly-toggle': assemblyExpanded=!assemblyExpanded;try{store.setItem('aphrodite-assembly-expanded',String(assemblyExpanded));}catch{}refreshAssemblyBar();break;
     case 'set-language': {const next=el.dataset.lang;if(next==='en'||next==='ko'){uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome');render(d);updates.paint();if(welcome)welcomeModal();if(tourActive())positionTour();}break;}
     case 'copy-storage-path': {try{await navigator.clipboard.writeText(storagePath);toast(ui('Path copied','경로를 복사했습니다'));}catch{toast(ui('Could not copy. Select the path and copy it.','복사하지 못했습니다. 경로를 선택해 복사하세요.'));}break;}
+    case 'view-only': {const on=!viewOnlyNow();setViewOnly(store,project.id,on);toast(word(on?'lock.on':'lock.off',uiLanguage));render(d);break;}
     case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next)||next===cardTab)break;cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();break;}
     case 'dock-select': dockTool='select';dockGroupOpen='';selected='';render(d);break;
     case 'dev-copy': {const payload=devPanelCopyPayload(app,el.dataset.copyTarget??'');if(payload===null)break;try{await navigator.clipboard.writeText(payload);toast(ui('Copied','복사했습니다'));}catch{toast(ui('Could not copy. Select the text and copy it.','복사하지 못했습니다. 텍스트를 선택해 복사하세요.'));}break;}
@@ -1995,7 +2004,7 @@ document.addEventListener('click', e => {
   if (control?.hasAttribute('data-palette')){if(control.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}if(pressOrigin(e).isTrusted)rememberQuick(control);closeModal();}
   // A control that says why it cannot be used does nothing when pressed; its tooltip already told the reason.
   if (control?.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}
-  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {recordRun('action:failed',{action:control.dataset.action});(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : '작업을 완료하지 못했습니다.');}); return; }
+  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;recordRun('action:failed',{action:control.dataset.action});(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : '작업을 완료하지 못했습니다.');}); return; }
   const block = target.closest<HTMLElement>('[data-block-id]');
   if (block && target.closest('.kit') && target.closest('input,select,button,label')) return;
   if (block) { e.preventDefault(); selectBlock(block.dataset.blockId!); }

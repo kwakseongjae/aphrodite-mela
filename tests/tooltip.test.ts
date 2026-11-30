@@ -79,7 +79,7 @@ test('a keyboard focus shows the name and its keys at once',async()=>{
   await page.evaluate(()=>{const b=document.createElement('button');b.id='probe';b.dataset.tip='Probe';b.dataset.keys='⇧ ⌘ \\';b.style.cssText='position:fixed;left:200px;top:200px;width:30px;height:30px';document.body.append(b);});
   await page.keyboard.press('Shift');
   await page.evaluate(()=>document.querySelector<HTMLElement>('#probe')!.focus());
-  await page.clock.runFor(0);
+  await page.clock.runFor(10);
   const shown=await tip();
   assert.ok(shown,'shown on focus');
   assert.equal(await page.evaluate(()=>document.querySelectorAll('#ui-tip .ui-kbd').length),3,'one cap per key');

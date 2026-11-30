@@ -1494,6 +1494,7 @@ const commandsForScheme = scheme => [
   chrome('chrome.panels', 'Show or hide the panels', '패널 접기·펼치기', [
     action('panel-collapse'), action('panel-pin'), action('panel-toggle'), action('panels-all'), action('inspector-toggle'), action('assembly-toggle'),
   ]),
+  chrome('chrome.view-only', 'View only on this board, for the person\'s own hands', '이 보드의 보기 전용, 사람의 손에만', [action('view-only')]),
   chrome('chrome.card-tab', 'Properties or Code on the card', '카드의 속성·코드', [
     action('card-tab', {tab: 'props'}), action('card-tab', {tab: 'code'}),
   ]),

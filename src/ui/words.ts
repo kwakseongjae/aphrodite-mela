@@ -85,6 +85,13 @@ export const words={
   'card.props':pair('Properties','속성'),
   'card.code':pair('Code','코드'),
   'card.codeOffMedia':pair('A picture or a video has no code. Pick a page to see its HTML and CSS variables.','그림이나 영상에는 코드가 없어요. 페이지를 고르면 HTML과 CSS 변수가 보여요.'),
+  // 보기 전용
+  'lock.name':pair('View only','보기 전용'),
+  'lock.says':pair('Your own hands cannot change the board. An agent\'s edits follow its connection setting.','내 손으로는 고쳐지지 않아요. 에이전트의 편집은 연결 설정을 따라요.'),
+  'lock.held':pair('View only is on, so nothing was changed. Turn it off from the board name menu or Quick actions.','보기 전용이라 고치지 않았어요. 보드 이름 메뉴나 빠른 실행에서 끌 수 있어요.'),
+  'lock.on':pair('View only is on. Your own hands cannot change the board.','보기 전용을 켰어요. 내 손으로는 고쳐지지 않아요.'),
+  'lock.off':pair('View only is off.','보기 전용을 껐어요.'),
+  'qa.view-only':pair('View only','보기 전용',['lock','read only','잠금','읽기 전용']),
   // the help menu's first row
   'help.quick':pair('Keyboard shortcuts and Quick actions','키보드 단축키와 빠른 실행'),
 } as const satisfies Record<string,Word>;

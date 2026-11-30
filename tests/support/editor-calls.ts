@@ -27,11 +27,11 @@ export function editorCalls(starts:string[],screen:Record<string,unknown>){
 export function editorBoard(project:Project){
   ensureSpace(project);
   return {project,edits:newHistory(project),screen:'editor',begin,end,placeNewFrames,ensureSpace,revealStarter,refusal,sourceFor,
-    persist:noop,countConnectedChange:noop,recordRun:noop,changeReceipt:noop,saveTyping:noop,render:noop,app:{},rerenderPreservingScroll:noop,saves:{saved:true}};
+    persist:noop,countConnectedChange:noop,heldBack:()=>false,recordRun:noop,changeReceipt:noop,saveTyping:noop,render:noop,app:{},rerenderPreservingScroll:noop,saves:{saved:true}};
 }
 
 /** Dependencies shared by the editor action dispatcher before it reaches the chosen control. */
 export function editorActions(project:Project){
-  return {...editorBoard(project),currentPage,humanOnlyBlocked,isDoorAction,sectionOnly,hasSectionPage,editorMode:'design',
+  return {...editorBoard(project),currentPage,humanOnlyBlocked,isDoorAction,sectionOnly,hasSectionPage,
     selected:'',leaving:0,sameBoard:()=>()=>true,updates:{handle:noop},archive:{handle:noop},pickFile:noop};
 }

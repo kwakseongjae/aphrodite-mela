@@ -16,7 +16,7 @@ import {keyCaps} from '../ui/keys';
 export type QuickGroup='board'|'view'|'agent'|'out'|'help'|'sections';
 export type Command={id:string;action:string;data?:Record<string,string>;en:string;ko:string;group:QuickGroup;icon:string;keys?:string;keywords?:string[];off?:{en:string;ko:string};sub?:{en:string;ko:string};check?:boolean};
 
-export type PaletteContext={hasSelection:boolean;canUndo:boolean;canRedo:boolean;approved:boolean;viewport:'desktop'|'mobile';kinds?:readonly {kind:BlockKind;name:string}[];pages?:readonly {id:string;name:string;active:boolean}[];sections?:boolean;theme?:ThemeChoice;recent?:readonly string[]};
+export type PaletteContext={hasSelection:boolean;canUndo:boolean;canRedo:boolean;approved:boolean;viewport:'desktop'|'mobile';kinds?:readonly {kind:BlockKind;name:string}[];pages?:readonly {id:string;name:string;active:boolean}[];sections?:boolean;theme?:ThemeChoice;recent?:readonly string[];viewOnly?:boolean};
 
 /** The rows that work on sections (0.3-L4b): left out while the board has no section page, like their tools. */
 const sectionCommands:ReadonlySet<string>=new Set(['search','autofill','systems','theme','explorer','reference']);
@@ -68,6 +68,7 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('card-props','qa.card-props','view',{icon:'sliders-horizontal',action:'card-tab',data:{tab:'props'}}),
     row('card-code','qa.card-code','view',{icon:'file-code-2',action:'card-tab',data:{tab:'code'}}),
     ...themeChoices.map(c=>({...row(`look-${c}`,'qa.theme','view',{icon:themeIcon[c],action:'hub-theme',data:{scheme:c},check:ctx.theme===c},{name:themeLabel[c].en}),ko:word('qa.theme','ko',{name:themeLabel[c].ko}),keywords:[...findWords('qa.theme'),...(words[themeWords[c]].find??[])]})),
+    row('view-only','qa.view-only','view',{icon:'lock-keyhole',action:'view-only',check:!!ctx.viewOnly,sub:why('lock.says')}),
     row('preview','qa.preview','view',{icon:'play',action:'preview',keys:'P',...(page?{}:{off:why('why.page')})}),
     row('agent-connect','qa.agent-connect','agent',{icon:'unplug',action:'agent-connect'}),
     row('agent','qa.agent','agent',{icon:'bot',action:'agent'}),
