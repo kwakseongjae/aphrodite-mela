@@ -1323,7 +1323,7 @@ const commandsForScheme = scheme => [
     input: NOTHING,
     ...plain,
     surfaces: UI,
-    controls: [action('copy-prompt'), action('copy-storage-path'), action('dev-copy'), action('request-copy')],
+    controls: [action('copy-prompt'), action('copy-storage-path'), action('dev-copy'), personControl('request-copy')],
   },
   {
     /* What a screen that could not be drawn said, copied for a report: the person's, read before it is taken anywhere (0.3-G2b fix 1). */

@@ -36,6 +36,7 @@ test('the imported page shown over a hidden starter is the one duplicated from i
   assert.ok(imported,await page.locator('#toast').innerText());assert.notEqual(imported.id,before.activePageId);
   await quick('card-tab');
   assert.match(await page.locator('.card-body').innerText(),/Article/);
+  await page.waitForFunction(()=>document.querySelector('.studio')?.getAttribute('data-card-arriving')==='false');
   await page.locator('[data-pop="card-more"]').click();
   await page.locator('.ui-pop [data-action="duplicate-page"]').click();
   const after=await board();assert.equal(after.pages.length,before.pages.length+1);
@@ -54,4 +55,29 @@ test('the card menu closes when a connected writer selects a different page',asy
   const answer=await page.evaluate(id=>(window as any).aphroditeAgent.run('act',{action:'page',data:{id},reason:'Show the other page'},'astra'),id);
   assert.ok(answer.ok,JSON.stringify(answer));assert.equal((await board()).activePageId,id);
   assert.equal(await page.locator('[data-pop-menu="card-more"]').count(),0);
+});
+
+test('an agent command receives the reason on the disabled row and changes nothing',async()=>{
+  const {page}=rig;await page.evaluate('scene.board("Empty")');await page.evaluate('scene.mark()');
+  const was=await board();
+  await page.keyboard.press('Meta+k');
+  const row=page.locator('[data-palette][data-action="duplicate-page"]');
+  assert.equal(await row.getAttribute('aria-disabled'),'true');
+  const why=await row.locator('.ui-quick-why').innerText();
+  await page.keyboard.press('Escape');
+  const got=await page.evaluate(()=>(window as any).aphroditeAgent.run('command',{query:'Duplicate page',reason:'Duplicate the page'},'astra'));
+  assert.equal(got.error,why);assert.deepEqual(await board(),was);
+});
+
+test('copying the request requires the person at the board',async()=>{
+  const {page}=rig;await page.evaluate('scene.mark()');await page.evaluate('scene.redraw()');
+  await page.locator('#request-text').fill('Please review');
+  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText(){document.body.dataset.copied='yes';}}}));
+  await page.locator('[data-action="request-copy"]').evaluate(el=>(el as HTMLElement).click());
+  await page.waitForTimeout(20);assert.equal(await page.locator('body').getAttribute('data-copied'),null);
+  for(const home of [false,true]){
+    if(home)await page.evaluate('scene.home()');
+    const got=await page.evaluate(()=>(window as any).aphroditeAgent.run('act',{action:'request-copy'},'astra'));
+    assert.equal(got.status,403);assert.equal(await page.locator('body').getAttribute('data-copied'),null);
+  }
 });

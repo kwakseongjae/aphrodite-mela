@@ -2,7 +2,7 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {transformSync} from 'esbuild';
 import ts from 'typescript';
-import {commandById} from '../../src/agent/commands.mjs';
+import {commandById,personRefusal} from '../../src/agent/commands.mjs';
 import {heldRow,isViewOnly} from '../../src/workspace/view-only';
 import {word} from '../../src/ui/words';
 import {begin,end,newHistory} from '../../src/ledger/session';
@@ -37,6 +37,6 @@ export function editorBoard(project:Project){
 
 /** Dependencies shared by the editor action dispatcher before it reaches the chosen control. */
 export function editorActions(project:Project){
-  return {...editorBoard(project),currentPage,humanOnlyBlocked,isDoorAction,sectionOnly,hasSectionPage,
+  return {...editorBoard(project),currentPage,personRefusal,humanOnlyBlocked,isDoorAction,sectionOnly,hasSectionPage,
     selected:'',leaving:0,sameBoard:()=>()=>true,updates:{handle:noop},archive:{handle:noop},pickFile:noop};
 }

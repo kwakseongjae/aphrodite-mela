@@ -91,7 +91,7 @@ test('a control that cannot be used says why in a sentence, and its side flips a
   const {page}=rig;
   await page.clock.install();
   await page.evaluate('scene.board()');
-  await page.evaluate(()=>{const wrap=document.createElement('div');wrap.dataset.tipSide='right';wrap.innerHTML='<button id="why" aria-disabled="true" data-tip="Share" data-why="Sharing comes in a later release." style="position:fixed;left:1400px;top:400px;width:30px;height:30px"></button>';document.body.append(wrap);});
+  await page.evaluate(()=>{const wrap=document.createElement('div');wrap.dataset.tipSide='right';wrap.innerHTML='<button id="why" data-action="commands" aria-disabled="true" data-tip="Share" data-why="Sharing comes in a later release." style="position:fixed;left:1400px;top:400px;width:30px;height:30px"></button>';document.body.append(wrap);});
   await page.locator('#why').hover();
   await page.clock.runFor(600);
   const shown=await tip();

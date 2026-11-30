@@ -137,6 +137,7 @@ export const words={
   'chat.nothing':pair('No agent has changed this board yet.','아직 에이전트가 이 보드를 고친 일이 없어요.'),
   'bar.ask':pair('What should we make or change?','무엇을 만들거나 고칠까요?'),
   'bar.askPick':pair('Ask about what you picked','고른 것에 대해 요청하기'),
+  'bar.personal':pair('Only you can copy a request to your clipboard.','요청 문장은 직접 눌러야 클립보드에 복사할 수 있어요.'),
   'bar.label':pair('Request','요청'),
   'bar.copy':pair('Copy a line for the terminal','터미널에 붙일 한 줄 복사'),
   'bar.copied':pair('Copied. Paste it into the terminal where the agent is running.','복사했어요. 에이전트가 도는 터미널에 붙여 넣으세요.'),

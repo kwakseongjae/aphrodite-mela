@@ -82,3 +82,14 @@ test('from the keyboard, a theme row keeps the menu open and hands the focus to 
   await page.keyboard.press('ArrowUp');
   assert.equal(await page.evaluate(()=>(document.activeElement as HTMLElement).dataset.scheme),'light','the arrows still move');
 });
+
+test('a disabled trigger and a disabled submenu refuse pointer and keyboard presses',async()=>{
+  const {page}=rig;
+  await trigger().evaluate(el=>el.setAttribute('aria-disabled','true'));await trigger().click({force:true});
+  assert.equal(await menu().count(),0);
+  const more=page.locator('[data-pop="rail-more"]');await more.press('Enter');
+  const sub=page.locator('.ui-pop [data-sub]');await sub.evaluate(el=>el.setAttribute('aria-disabled','true'));
+  await sub.focus();await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('[data-pop-menu="theme"]').count(),0);
+  await sub.click({force:true});assert.equal(await page.locator('[data-pop-menu="theme"]').count(),0);
+});

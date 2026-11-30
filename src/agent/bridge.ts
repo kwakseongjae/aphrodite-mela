@@ -231,7 +231,7 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
   }
 }
 
-export type NamedControl={action:string;data?:Record<string,string>};
+export type NamedControl={action:string;data?:Record<string,string>;off?:{en:string;ko:string}};
 export function reachedControl(c:AgentCommand,palette:(query:string)=>NamedControl|undefined):NamedControl|undefined{
   if(c.kind==='act')return {action:c.action,data:c.data};
   if(c.kind==='command')return palette(c.query);

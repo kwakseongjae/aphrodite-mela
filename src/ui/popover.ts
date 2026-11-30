@@ -7,6 +7,8 @@
  * the trigger. Opened from the keyboard, the first row takes the focus and the arrows move it. A row with `data-sub`
  * opens its own menu to the side.
  */
+import {pressOrigin} from './press';
+
 type Side='top'|'right'|'bottom'|'left';
 type Open={id:string;box:HTMLElement;trigger:HTMLElement;level:number};
 const menus=new Map<string,()=>string>();
@@ -35,6 +37,7 @@ export function closePops(level=0,focusBack=false){
   changed();
 }
 export function openPop(trigger:HTMLElement,byKey=false,level=0){
+  if(trigger.matches(':disabled,[aria-disabled="true"]')||trigger.closest('[inert]'))return;
   const id=trigger.dataset.pop??trigger.dataset.sub??'',items=menus.get(id);if(!items||!layer)return;
   closePops(level);
   const box=document.createElement('div');
@@ -71,7 +74,7 @@ export function installPops(hydrateIcons:(el:HTMLElement)=>void,onChange:()=>voi
   // A trigger opens its menu (a second press closes it); detail 0 is a click made by a key, which focuses the first row.
   document.addEventListener('click',e=>{
     const t=(e.target as Element).closest?.<HTMLElement>('[data-pop],.ui-pop [data-sub]');
-    if(t){e.preventDefault();const level=t.closest('.ui-pop')?open.find(p=>p.box===t.closest('.ui-pop'))!.level+1:0;
+    if(t){e.preventDefault();if(!pressOrigin(e).isTrusted||t.matches(':disabled,[aria-disabled="true"]'))return;const level=t.closest('.ui-pop')?open.find(p=>p.box===t.closest('.ui-pop'))!.level+1:0;
       if(t.getAttribute('aria-expanded')==='true')closePops(level,level===0);else openPop(t,e.detail===0,level);return;}
     // Read from the path the press took: a row a choice redraws in place (the theme rows) is gone from the menu by now.
     const path=e.composedPath().filter((el):el is HTMLElement=>el instanceof HTMLElement);
@@ -83,6 +86,7 @@ export function installPops(hydrateIcons:(el:HTMLElement)=>void,onChange:()=>voi
   });
   document.addEventListener('pointerdown',e=>{const t=e.target as Element;if(open.length&&!t.closest?.('.ui-pop')&&!t.closest?.('[data-pop]'))closePops(0);},true);
   document.addEventListener('keydown',e=>{
+    if(!e.isTrusted||e.isComposing||e.repeat)return;
     const box=(document.activeElement as Element|null)?.closest?.<HTMLElement>('.ui-pop');if(!box)return;
     const here=open.find(p=>p.box===box);if(!here)return;
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();move(box,e.key==='ArrowDown'?1:-1);}

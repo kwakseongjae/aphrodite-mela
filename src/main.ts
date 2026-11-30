@@ -1692,6 +1692,9 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
   if(isDoorAction(el.dataset.action)&&!trusted){toast(ui('Who may edit is yours to decide: press it yourself.','편집 허용은 사람이 정합니다. 직접 눌러 주세요.'));return;}
   const act = el.dataset.action;
   if(act==='view-only'&&(!trusted||screen!=='editor'||refusal(given,'chrome.view-only'))){toast(word('lock.personal',uiLanguage));return;}
+  if((act==='reference-lookup'||act==='request-copy')&&(!trusted||given?.author.kind!=='person'||refusal(given))){
+    toast(act==='reference-lookup'?personRefusal(act)![uiLanguage]:word('bar.personal',uiLanguage));return;
+  }
   // Keep the original caller across any awaits in the handler.
   const d=given??NOBODY;
   // The recovery sheet must work even when reading the current board fails.
@@ -2498,6 +2501,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     const name=`${control!.action} on ${theirs}`,own=personRefusal(control?.action);
     return {error:own?`${own.en} (${name}) Tell them what you would like and let them press it.`:`${name} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,status:403};
   }
+  if(c.kind==='command'&&control?.off)return {error:control.off[uiLanguage],status:409};
   // Keep the person's pending request open while allowing independent board edits.
   if(askShown()&&(c.kind==='act'||c.kind==='command'))return {error:'a request to edit is waiting for the person\'s answer. Wait for them; edits through apply still work.',status:409};
   lease=verdict.hold;
