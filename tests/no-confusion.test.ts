@@ -5,6 +5,12 @@ import {keyboardBrowser} from './support/keyboard-browser';
 /*
  * Plan §20.4, the six rules of "혼동 없음", rule 2 as reworded in §23.2, held in the running editor (0.3-N4).
  * 1. No mode switch and no word "mode" on the screen.
+ * 2. The same thing is always in the same place: the panel's views (대화 · 레이어 · 자료) and the card's tabs (속성 · 코드) keep
+ *    their number and order whatever is picked (변경 기록 and 메모 join them when they are built, plan §23.2).
+ * 3. What a press does hangs on no unseen state: the one global state is 보기 전용, and while it is on it is always in sight.
+ * 4. What cannot be done is not hidden: it says why, in one sentence.
+ * 5. Folding the frame changes what is seen, never what can be done.
+ * 6. An agent has one name and one place: the 대화 view and the request bar's line, under the name it is listed by.
  */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
@@ -51,4 +57,82 @@ test('rule 1: keys 1 and 2 change nothing, and what the Dev mode showed is the c
   assert.equal(await page.locator('#app').getAttribute('data-card-tab'),'code');
   await page.reload();await page.evaluate('scene.board()');
   assert.equal(await page.locator('#app').getAttribute('data-card-tab'),'code','the person\'s last tab is kept');
+});
+
+const views=()=>rig.page.locator('.ui-views [data-action="panel-view"]').evaluateAll(els=>els.map(e=>(e as HTMLElement).dataset.view));
+const tabs=()=>rig.page.locator('.card-tabs [data-action="card-tab"]').evaluateAll(els=>els.map(e=>(e as HTMLElement).dataset.tab));
+const quick=async(text:string)=>{const {page}=rig;await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();await page.keyboard.type(text);
+  await page.waitForFunction(t=>document.querySelector('#command-list .is-active')?.textContent?.includes(t),text);await page.keyboard.press('Enter');};
+
+test('rule 2: the panel\'s views and the card\'s tabs keep their number and order whatever is picked or shown',async()=>{
+  const {page}=rig;
+  await sample();
+  const seen:string[]=[];
+  const look=async(where:string)=>{seen.push(where);assert.deepEqual(await views(),['chat','layers','assets'],where);assert.deepEqual(await tabs(),['props','code'],where);};
+  await look('nothing picked');
+  for(const view of ['layers','assets','chat']){await page.locator(`[data-action="panel-view"][data-view="${view}"]`).click();await look('on '+view);}
+  await page.locator('.space-frame.active [data-block-id]').first().click();await look('a block picked');
+  await page.locator('[data-action="card-tab"][data-tab="code"]').click();await look('on 코드');
+  await page.evaluate('scene.board("Empty")');await look('a board with no section page');
+  const {cardTabsHtml}=await import('../src/editor/frame');
+  assert.deepEqual([...cardTabsHtml('props','ko',true).matchAll(/data-tab="(\w+)"/g)].map(m=>m[1]),['props','code'],'a picture keeps the 코드 tab, off with its reason');
+  assert.equal(seen.length,7);
+});
+
+test('rule 3: 보기 전용 is in sight whenever it is on: folded, picked, on every view, and with only the board left',async()=>{
+  const {page}=rig;
+  await page.evaluate(()=>localStorage.setItem('aphrodite-ui-language','ko'));await page.goto('http://localhost/');
+  await sample();
+  await quick('보기 전용');
+  const inSight=async(where:string)=>assert.ok(await page.locator('.view-only-mark:visible').count()>=1,where);
+  await inSight('on');
+  await page.keyboard.press('Meta+Backslash');await inSight('panel folded');
+  await page.locator('.space-frame.active [data-block-id]').first().click();await inSight('a block picked');
+  await page.keyboard.press('Meta+Shift+Backslash');assert.equal(await page.locator('.studio').getAttribute('data-panel'),'bare');await inSight('only the board');
+  await page.keyboard.press('Meta+Shift+Backslash');await page.keyboard.press('Meta+Backslash');
+  for(const view of ['layers','assets','chat']){await page.locator(`[data-action="panel-view"][data-view="${view}"]`).click();await inSight(view);}
+  assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
+  // The other things a person sets (the folds, the pins, the view, the tab) change where things are, never what a press does: rule 5.
+});
+
+test('rule 4: on the frame nothing is switched off in silence: every control that is off says why in one sentence',async()=>{
+  const {page}=rig;
+  const offs=async()=>page.evaluate(()=>[...document.querySelectorAll<HTMLElement>('.ui-cluster *, .ui-rail *, .ui-frame-panel-head *, .card-head *, .ui-frame-bottom *, .ui-pop-layer *, #command-list *')]
+    .filter(el=>el.matches('button,a,input,textarea')&&((el as HTMLButtonElement).disabled||el.getAttribute('aria-disabled')==='true'))
+    .map(el=>({name:el.getAttribute('aria-label')||el.textContent!.trim(),native:(el as HTMLButtonElement).disabled,why:el.dataset.why??el.querySelector('.ui-quick-why')?.textContent??''})));
+  await page.evaluate('scene.board("Empty")');
+  const empty=await offs();
+  assert.ok(empty.some(o=>/미리보기|Preview/.test(o.name)),'Preview is off on an empty board, and is checked here');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
+  const all=[...empty,...await offs()];
+  await page.keyboard.press('Escape');
+  for(const o of all){assert.equal(o.native,false,o.name+' is off without a word');assert.match(o.why.trim(),/^[^.]*[^.\s][.]$/,o.name+' says why in one sentence: '+o.why);}
+});
+
+test('rule 5: folding the panel or leaving only the board changes what is seen, never what can be done',async()=>{
+  const {page}=rig;
+  await sample();
+  const rows=async()=>{await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();const got=await page.locator('#command-list [data-palette]').evaluateAll(els=>els.map(e=>(e as HTMLElement).dataset.action+':'+(e.textContent??'').trim()).sort());await page.keyboard.press('Escape');return got;};
+  const open=await rows();
+  await page.keyboard.press('Meta+Backslash');assert.equal(await page.locator('.studio').getAttribute('data-panel'),'folded');
+  assert.deepEqual(await rows(),open,'folded');
+  await page.keyboard.press('Meta+Shift+Backslash');assert.equal(await page.locator('.studio').getAttribute('data-panel'),'bare');
+  assert.deepEqual(await rows(),open,'only the board');
+  await page.keyboard.press('Meta+l');
+  assert.equal(await page.evaluate(()=>document.activeElement?.id),'request-text','⌘L reaches the request bar from only the board too');
+});
+
+test('rule 6: an agent is named once, the same way, in the 대화 view and on the request bar\'s line, and nowhere else',async()=>{
+  const {page}=rig;
+  await sample();
+  await page.evaluate('scene.mark()');
+  const got=await page.evaluate('scene.titleEdit("Set by the agent")') as {ok?:boolean};
+  assert.ok(got.ok);
+  await page.locator('[data-action="panel-view"][data-view="chat"]').click();
+  const chat=await page.locator('.ui-frame-panel').innerText(),line=await page.locator('.ui-bar-status').innerText();
+  const name=/Claude Code/.exec(line)?.[0];
+  assert.ok(name,'the request bar names the agent: '+line);
+  assert.ok(chat.includes(name!),'the 대화 view names it the same way');
+  for(const view of ['layers','assets']){await page.locator(`[data-action="panel-view"][data-view="${view}"]`).click();assert.doesNotMatch(await page.locator('.ui-frame-panel').innerText(),/Claude Code|claude-code/,view);}
+  assert.doesNotMatch(await page.locator('.ui-frame-panel, .ui-frame-bottom').allInnerTexts().then(t=>t.join(' ')),/claude-code/,'never by its raw id');
 });

@@ -61,8 +61,8 @@ export function cardToolsHtml(language:Language,pinned:boolean,more:boolean){
   const pin=t(pinned?'card.unpin':'card.pin',language);
   return `${tipButton('ui-icon-btn ui-card-pin','pin',pin,`data-action="card-pin" aria-pressed="${pinned}"`)}${more?tipButton('ui-icon-btn ui-card-more','ellipsis',t('card.more',language),'data-pop="card-more" aria-haspopup="menu" aria-expanded="false"'):''}`;
 }
-/** Board only: the one line that says how to come back. */
-export function bareHintHtml(language:Language){return `<div class="ui-bare-hint" role="status"><span>${t('bare.hint',language)}</span>${keyCaps('⇧ ⌘ \\')}</div>`;}
+/** Board only: the one line that says how to come back, and 보기 전용 when it is on, which is never out of sight (plan §20.4 rule 3). */
+export function bareHintHtml(language:Language,viewOnly=false){return `<div class="ui-bare-hint" role="status">${viewOnly?`<span class="ui-bare-lock view-only-mark" data-tip="${t('lock.says',language)}">${icon('lock-keyhole','ui-icon ui-icon-sm')}${t('lock.name',language)}</span><span class="ui-cluster-sep" aria-hidden="true"></span>`:''}<span>${t('bare.hint',language)}</span>${keyCaps('⇧ ⌘ \\')}</div>`;}
 
 /** A row of a menu: icon, name, keys; a check for the current one of a choice; danger in red after a line. */
 export type PopRow={action?:string;data?:Record<string,string>;icon?:string;name:W;keys?:string;check?:boolean;danger?:boolean;sub?:string;why?:W}|'sep'|{label:W}|{note:W};
