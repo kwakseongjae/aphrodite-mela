@@ -577,6 +577,8 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 .studio[data-panel="open"][data-panel-pin="true"]>.library{left:0;top:0;bottom:0;border-radius:0;border-width:0 1px 0 0;box-shadow:none;padding-top:var(--frame-top)}
 .card-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:4px;padding:10px 10px 8px 12px;background:var(--ui-bg-panel);border-bottom:1px solid var(--ui-line)}
 .card-head .card-tabs{flex:1}
+/* The request bar sits between the panel and the card, never under either. */
+.studio[data-panel="open"] .ui-frame-bottom,.studio[data-card="shown"] .ui-frame-bottom,.studio[data-card="leaving"] .ui-frame-bottom{width:min(calc(var(--ui-control-lg)*17),calc(100% - 2*(max(var(--frame-panel-w),var(--frame-card-w)) + 24px)))}
 .studio[data-panel="bare"] .ui-cluster,.studio[data-panel="bare"] .ui-rail,.studio[data-panel="bare"] .ui-frame-bottom{opacity:0;pointer-events:none;visibility:hidden}
 .studio[data-panel="open"]:not([data-panel-pin="true"]) .ui-rail{left:calc(var(--frame-panel-w) + 24px)}
 .studio[data-panel="open"][data-panel-pin="true"] .ui-rail{left:calc(var(--frame-panel-w) + 24px)}

@@ -119,3 +119,14 @@ test('the card lingers a moment after the pick goes, Esc puts it away, and its p
   assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','and a pinned card stays with nothing picked');
   assert.equal(await page.locator('.studio').getAttribute('data-panel-pin'),'true','the panel\'s pin is kept');
 });
+
+test('the request bar sits between the panel and the card, never under either, at any width',async()=>{
+  const {page}=rig;
+  await panelOpen();await page.evaluate('scene.pick()');await page.waitForTimeout(500);
+  for(const width of [1440,1280,1100]){
+    await page.setViewportSize({width,height:800});await page.waitForTimeout(200);
+    const [bar,panel,card]=await page.evaluate(()=>['.ui-frame-bottom','.ui-frame-panel','.ui-frame-card'].map(s=>{const r=document.querySelector(s)!.getBoundingClientRect();return {l:r.left,r:r.right};}));
+    assert.ok(bar.l>=panel.r,`at ${width} the bar (${bar.l}) starts after the panel (${panel.r})`);
+    assert.ok(bar.r<=card.l,`at ${width} the bar (${bar.r}) ends before the card (${card.l})`);
+  }
+});
