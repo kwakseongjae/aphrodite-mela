@@ -27,14 +27,21 @@ test('a filled word keeps its blanks only where nothing was given',()=>{
   for(const [key,w] of Object.entries(words))assert.deepEqual([...w.en.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort(),[...w.ko.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort(),key+': both sides take the same blanks');
 });
 
-/** The lines of a module's code (comments left out) that hold a Korean letter. */
+/**
+ * The lines of a module's code (comments left out) that write words of their own: a Korean letter anywhere, or, in markup,
+ * a letter between tags or in a label a person reads (aria-label, placeholder, data-tip, data-why) that is not filled in.
+ */
 function written(file:string,src:string){
-  return src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm,'').split('\n').map((l,i)=>[i+1,l] as const).filter(([,l])=>/[가-힣]/.test(l)).map(([n,l])=>file+':'+n+': '+l.trim().slice(0,80));
+  const own=(l:string)=>/[가-힣]/.test(l)||/<\/?[a-z][\w-]*(?:\s[^<>]*)?>[^<>$`{}]*[A-Za-z][^<>$`{}]*<\/?[a-z]/.test(l)||/(aria-label|placeholder|data-tip|data-why|aria-description)="[^"$]*[A-Za-z]/.test(l);
+  return src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm,'').split('\n').map((l,i)=>[i+1,l] as const).filter(([,l])=>own(l)).map(([n,l])=>file+':'+n+': '+l.trim().slice(0,80));
 }
 test('the surface modules write no sentence of their own: no Korean letter outside the catalogue',()=>{
   assert.deepEqual(surfaces.flatMap(file=>written(file,readFileSync(file,'utf8'))),[]);
 });
 
-test('the check notices a sentence written into a surface, and lets a comment be',()=>{
+test('the check notices a sentence written into a surface, in either language, and lets a comment and a filled-in word be',()=>{
   assert.deepEqual(written('x.ts',"// 빠른 실행\n/* 새 */\nconst a=1;\nconst x=ko?'새 페이지':'New page';"),["x.ts:4: const x=ko?'새 페이지':'New page';"]);
+  assert.deepEqual(written('x.ts','const a=`<b>${w}</b><span>Close</span>`;'),['x.ts:1: const a=`<b>${w}</b><span>Close</span>`;']);
+  assert.deepEqual(written('x.ts','const a=`<button aria-label="Close">${i}</button>`;'),['x.ts:1: const a=`<button aria-label="Close">${i}</button>`;']);
+  assert.deepEqual(written('x.ts','const a=`<button aria-label="${esc(w)}" data-tip="${t}">${icon(\'x\')}</button>`;'),[]);
 });
