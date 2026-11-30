@@ -1,6 +1,7 @@
 import {resolve} from 'node:path';
 import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
+import ts from 'typescript';
 import {readFileSync} from 'node:fs';
 import {commands} from '../src/agent/commands.mjs';
 import {heldRow} from '../src/workspace/view-only';
@@ -16,6 +17,8 @@ test('every edit row but going to another page is held back; nothing else is',()
 test('it is kept per board and says whose edits it stops in one sentence',()=>{
   assert.match(words['lock.says'].ko,/내 손으로는.*에이전트의 편집은 연결 설정/);
   assert.match(words['lock.says'].en,/Your own hands.*agent's edits follow its connection setting/);
+  assert.match(words['lock.says'].en,/archive or delete this board from Home/);
+  assert.match(words['lock.says'].ko,/홈에서는 이 보드를 보관하거나 삭제/);
 });
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
@@ -70,21 +73,22 @@ test('every named route refuses the lock and a synthetic press leaves the stored
   const {page}=rig;
   await quick('보기 전용');
   await page.evaluate('scene.mark()');
-  const saved=()=>page.evaluate(()=>JSON.stringify({...localStorage}));
-  const before=await saved();
+  const beforeBoard=await board(),key='aphrodite-view-only-v2:'+JSON.parse(beforeBoard).id;
+  const saved=()=>page.evaluate(key=>localStorage.getItem(key),key);
+  const before=await saved();assert.equal(before,'true');
   for(const surface of ['loopback','mcp','inApp'])for(const [kind,payload] of [
     ['act',{action:'view-only'}],['command',{query:'보기 전용'}],
     ['ui',{action:'act',name:'view-only'}],['ui',{action:'command',query:'보기 전용'}],
   ] as const){
     const got=await page.evaluate(([kind,payload,surface])=>(window as any).aphroditeAgent.run(kind,payload,'astra',surface),[kind,payload,surface] as const);
     assert.equal(got.status,403,surface+' '+kind);
-    assert.equal(await saved(),before);
+    assert.equal(await saved(),before);assert.equal(await board(),beforeBoard);
     assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
   }
   await page.locator('.view-only-mark').click();
   await page.locator('.ui-pop [data-action="view-only"]').evaluate(el=>(el as HTMLElement).click());
   await page.waitForTimeout(30);
-  assert.equal(await saved(),before);
+  assert.equal(await saved(),before);assert.equal(await board(),beforeBoard);
   assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
 });
 
@@ -111,16 +115,27 @@ test('the lock holds a real history step on keys, Quick actions and its Undo toa
 
 test('each person write path consults the board lock before its first persistent effect',()=>{
   const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
-  for(const [start,effect] of [
-    ['function commit(','change();'],['function history(','stepForScreen('],
-    ["case 'explorer-pin':",'pinShelf('],["case 'shelf-remove':",'project.shelf='],
-    ['async function putMedia(','frameHost.put('],["case 'apply-local':",'carriedNow('],
-    ["form.id==='hub-rename-form') {try",'changeAside('],["case 'pick-html':",'importHtml(source'],
-    ["case 'local-delete-confirm':","invoke('image_library_delete'"],["case 'local-import':","invoke<{id:string}>('image_library_import'"],
-  ]){
-    const from=main.indexOf(start),to=main.indexOf(effect,from);
-    assert.ok(from>=0&&to>from,start+' → '+effect);
-    assert.match(main.slice(from,to),/heldBack\(/,start);
+  const source=ts.createSourceFile('main.ts',main,ts.ScriptTarget.Latest,true);
+  const paths=new Map<string,string>();
+  function collect(node:ts.Node){
+    if(ts.isFunctionDeclaration(node)&&node.name&&node.body)paths.set(node.name.text,node.body.getText(source));
+    if(ts.isCaseClause(node)&&ts.isStringLiteral(node.expression))paths.set('action '+node.expression.text,node.statements.map(s=>s.getText(source)).join('\n'));
+    if(ts.isIfStatement(node)&&node.expression.getText(source).includes("form.id==='hub-rename-form'"))
+      paths.set('Home rename form',node.thenStatement.getText(source));
+    ts.forEachChild(node,collect);
+  }
+  collect(source);
+  const effects:Record<string,string>={
+    commit:'change();',history:'stepForScreen(',putMedia:'frameHost.put(',
+    'action explorer-pin':'pinShelf(','action shelf-remove':'project.shelf=',
+    'Home rename form':'changeAside(','action apply-local':'carriedNow(',
+    'action pick-html':'importHtml(source','action pick-media':'putMedia(',
+    'action local-delete-confirm':"invoke('image_library_delete'",'action local-import':"invoke<{id:string}>('image_library_import'",
+  };
+  for(const [path,effect] of Object.entries(effects)){
+    const body=paths.get(path);assert.ok(body,path);
+    const first=body.indexOf(effect);assert.ok(first>=0,path+' has '+effect);
+    assert.match(body.slice(0,first),/heldBack\(/,path+' checks the lock before '+effect);
   }
   for(const source of ['drop','paste','pick'])assert.match(main,new RegExp("putMedia\\([^;]*'media:"+source+"'"),source);
 });
@@ -214,4 +229,23 @@ test('the shelf and Home rename check the stored lock on their target board',asy
   assert.match(await page.locator('#toast').innerText(),/보기 전용이라/);
   await page.keyboard.press('Escape');await card.locator('[data-action="hub-open"]').first().click();
   assert.equal(JSON.parse(await board()).name,pinned.name);
+});
+
+test('Preview and the Home grid and list show the lock on the board they display',async()=>{
+  const {page}=rig,id=JSON.parse(await board()).id;
+  await quick('보기 전용');
+  await page.locator('.ui-cluster [data-action="preview"]').click();
+  assert.ok(await page.locator('#modal-root .view-only-mark').isVisible(),'Preview');
+  await page.keyboard.press('Escape');await page.locator('.ui-cluster [data-action="home"]').click();
+  const mark=page.locator('[data-project-id="'+id+'"] .view-only-mark');
+  assert.ok(await mark.isVisible(),'grid');
+  await page.locator('[data-action="hub-view"][data-view="list"]').click();
+  assert.ok(await mark.isVisible(),'list');
+  const other=await page.context().newPage();
+  try{
+    await other.goto('http://localhost/');await other.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
+    await other.locator('.view-only-mark').first().click();
+    await other.locator('.ui-pop [data-action="view-only"]').click();
+    await mark.waitFor({state:'detached',timeout:2000});
+  }finally{await other.close();}
 });
