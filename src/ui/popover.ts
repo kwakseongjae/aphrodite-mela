@@ -68,8 +68,13 @@ export function installPops(hydrateIcons:(el:HTMLElement)=>void,onChange:()=>voi
     const t=(e.target as Element).closest?.<HTMLElement>('[data-pop],.ui-pop [data-sub]');
     if(t){e.preventDefault();const level=t.closest('.ui-pop')?open.find(p=>p.box===t.closest('.ui-pop'))!.level+1:0;
       if(t.getAttribute('aria-expanded')==='true')closePops(level,level===0);else openPop(t,e.detail===0,level);return;}
-    const row=(e.target as Element).closest?.<HTMLElement>('.ui-pop .ui-menu-item');
-    if(row&&!row.matches(':disabled,[aria-disabled="true"]')){const back=open[0]?.trigger;closePops(0);if(back&&!document.querySelector('#modal-root .modal'))back.focus({preventScroll:true});}
+    // Read from the path the press took: a row a choice redraws in place (the theme rows) is gone from the menu by now.
+    const path=e.composedPath().filter((el):el is HTMLElement=>el instanceof HTMLElement);
+    const row=path.find(el=>el.classList.contains('ui-menu-item'));
+    if(!row||!path.some(el=>el.classList.contains('ui-pop'))||row.matches(':disabled,[aria-disabled="true"]'))return;
+    // A group marked to stay (a choice the menu shows, like the theme) keeps the menu open to show the new mark.
+    if(path.some(el=>el.hasAttribute('data-pop-stay')))return;
+    const back=open[0]?.trigger;closePops(0);if(back&&!document.querySelector('#modal-root .modal'))back.focus({preventScroll:true});
   });
   document.addEventListener('pointerdown',e=>{const t=e.target as Element;if(open.length&&!t.closest?.('.ui-pop')&&!t.closest?.('[data-pop]'))closePops(0);},true);
   document.addEventListener('keydown',e=>{

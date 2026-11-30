@@ -848,7 +848,8 @@ function showTheme(next:ThemeChoice){
   applyTheme(document.documentElement,next);
   void paintPaper();
   if(screen==='home'){render();return;}
-  document.querySelectorAll<HTMLElement>('[data-theme-menu]').forEach(group=>{group.querySelectorAll('[data-scheme]').forEach(row=>row.remove());group.insertAdjacentHTML('beforeend',themeRows(theme,uiLanguage));hydrateIconsIn(group);});
+  // The rows are drawn again in place; one that held the focus hands it to the new mark, so the keys keep working in an open menu.
+  document.querySelectorAll<HTMLElement>('[data-theme-menu]').forEach(group=>{const held=group.contains(document.activeElement);group.querySelectorAll('[data-scheme]').forEach(row=>row.remove());group.insertAdjacentHTML('beforeend',themeRows(theme,uiLanguage));hydrateIconsIn(group);if(group.closest('.ui-pop'))group.querySelectorAll<HTMLElement>('.ui-menu-item').forEach(row=>{row.tabIndex=-1;});if(held)group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();});
   const search=modalRoot.querySelector<HTMLInputElement>('#command-search');if(search)renderPaletteList(search.value);
 }
 /** The browser bar and the desktop window take the paper of the theme on screen; following the Mac hands the main window back to it (src-tauri/src/look.rs). */

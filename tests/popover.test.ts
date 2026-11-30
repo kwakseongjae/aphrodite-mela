@@ -69,3 +69,16 @@ test('with reduced motion the menu appears without a fade',async()=>{
   assert.equal(await menu().evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
   await page.emulateMedia({reducedMotion:null});
 });
+
+test('from the keyboard, a theme row keeps the menu open and hands the focus to the new mark',async()=>{
+  const {page}=rig;
+  await trigger().focus();await page.keyboard.press('Enter');
+  await page.keyboard.press('End');
+  assert.equal(await page.evaluate(()=>(document.activeElement as HTMLElement).dataset.scheme),'dark');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');
+  assert.equal(await menu().count(),1);
+  assert.equal(await page.evaluate(()=>{const el=document.activeElement as HTMLElement;return el.dataset.scheme+':'+el.getAttribute('aria-checked')+':'+!!el.closest('.ui-pop');}),'dark:true:true');
+  await page.keyboard.press('ArrowUp');
+  assert.equal(await page.evaluate(()=>(document.activeElement as HTMLElement).dataset.scheme),'light','the arrows still move');
+});

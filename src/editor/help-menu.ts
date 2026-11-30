@@ -56,6 +56,6 @@ export function helpMenuHtml(language:Language,items:readonly (HelpItem|'separat
 /** The rows alone, for the editor's help popover (src/ui/popover.ts), which draws its own box. */
 export function helpMenuItems(language:Language,items:readonly (HelpItem|'separator')[]=helpItems,theme?:ThemeChoice):string{
   const ko=language==='ko';
-  const looks=theme?`<div class="help-sep ui-menu-sep"></div><div role="group" aria-labelledby="help-theme-label" data-theme-menu><p class="ui-menu-label" id="help-theme-label">${ko?'테마':'Theme'}</p>${themeRows(theme,language)}</div>`:'';
+  const looks=theme?`<div class="help-sep ui-menu-sep"></div><div role="group" aria-labelledby="help-theme-label" data-theme-menu data-pop-stay><p class="ui-menu-label" id="help-theme-label">${ko?'테마':'Theme'}</p>${themeRows(theme,language)}</div>`:'';
   return `${items.map(item=>item==='separator'?'<div class="help-sep ui-menu-sep"></div>':helpRow(item,ko)).join('')}${looks}`;
 }

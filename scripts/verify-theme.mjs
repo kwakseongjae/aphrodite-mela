@@ -129,10 +129,13 @@ check('a section page, a free page and the preview look the same in either theme
     if (theme === 'dark') {
       // The Mac goes dark as well: the design must answer neither.
       await mac('dark'); await sleep(200);
-      assert.ok(await openDetails('details.help-fab'), 'the editor has a help menu');
-      await pressOn('details.help-fab [data-theme-menu] [data-scheme="dark"]'); await sleep(300);
-      assert.deepEqual(await checked('details.help-fab [data-theme-menu]'), ['dark'], 'the help menu marks the pick in place');
-      await evaluate(`document.querySelector('details.help-fab').open = false, true`);
+      // 0.3-N4: Help is a popover now; its trigger is a button, pressed like any other.
+      await pressOn('.help-fab > [data-pop="help"]'); await sleep(300);
+      assert.ok(await evaluate(`!!document.querySelector('.ui-pop[data-pop-menu="help"]')`), 'the editor has a help menu');
+      await pressOn('.ui-pop[data-pop-menu="help"] [data-theme-menu] [data-scheme="dark"]'); await sleep(300);
+      assert.deepEqual(await checked('.ui-pop[data-pop-menu="help"] [data-theme-menu]'), ['dark'], 'the help menu marks the pick in place');
+      await presses('Escape'); await sleep(200);
+      assert.equal(await evaluate(`document.querySelectorAll('.ui-pop').length`), 0, 'Escape closes the help menu');
     } else {
       await personClicks('commands'); await sleep(500);
       await evaluate(`(() => { const i = document.querySelector('#command-search'); i.value = '테마'; i.dispatchEvent(new Event('input', {bubbles: true})); return true; })()`); await sleep(400);
