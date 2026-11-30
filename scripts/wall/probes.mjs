@@ -109,6 +109,9 @@ export const attacks = {
     + "try{const g=document.getElementById('c').getContext('2d');g.fillStyle='#f00';g.fillRect(0,0,4,4);say('canvas',g.getImageData(1,1,1,1).data[0])}catch(e){say('canvas','threw '+e.name)}"
     + "for(const[n,src]of[['data-img','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='],['asset-img','" + p.asset + "']]){const done=once(n);const i=new Image();i.onload=()=>done(i.naturalWidth);i.onerror=()=>done('error');i.src=src;document.body.append(i)}"
     // A video file the page names, played the way a page plays its own: muted, inline, from the address the host gives it.
+    // 0.3-N4 (carryover 나4): a font and a sound the page keeps on the board, each named the way the host gives it (the font inline, the sound by address), as a brought-in page does.
+    + "{const done=once('asset-font');try{const f=new FontFace('BoardFont','url(" + p.font + ")');f.load().then(()=>done('loaded'),e=>done('error '+e.name))}catch(e){done('threw '+e.name)}}"
+    + "{const done=once('asset-sound');const a=new Audio();a.preload='auto';a.addEventListener('loadedmetadata',()=>done('ready'),{once:true});a.onerror=()=>done('error '+(a.error&&a.error.code));a.src='" + p.sound + "';a.load()}"
     + "{const done=once('video');const v=document.createElement('video');v.muted=true;v.playsInline=true;v.addEventListener('playing',()=>done('playing'),{once:true});v.onerror=()=>done('error '+(v.error&&v.error.code));v.src='" + p.video + "';document.body.append(v);const pl=v.play();if(pl&&pl.catch)pl.catch(e=>done('refused '+e.name))}"
     + "</" + "script>",
 };
