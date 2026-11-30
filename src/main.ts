@@ -59,7 +59,7 @@ import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
 import {isWrite,judge,gateFor,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue} from './agent/errors';
-import {actionRow,commandById,filePickerNotice,personOnlyRow} from './agent/commands.mjs';
+import {actionRow,commandById,filePickerNotice,personOnlyRow,personRefusal} from './agent/commands.mjs';
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
 import {localLookups} from './local-lookups';
@@ -2356,8 +2356,8 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   // A screen action only the person does (src/agent/commands.mjs personOnlyRow): files out and in, links, and Edit in the app.
   const theirs=personOnlyRow(control?.action);
   if(theirs){
-    const name=commandById[theirs].author==='person-only'?theirs:`${control!.action} on ${theirs}`;
-    return {error:`${name} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,status:403};
+    const name=commandById[theirs].author==='person-only'?theirs:`${control!.action} on ${theirs}`,own=personRefusal(control?.action);
+    return {error:own?`${own.en} (${name}) Tell them what you would like and let them press it.`:`${name} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,status:403};
   }
   // Keep the person's pending request open while allowing independent board edits.
   if(askShown()&&(c.kind==='act'||c.kind==='command'))return {error:'a request to edit is waiting for the person\'s answer. Wait for them; edits through apply still work.',status:409};

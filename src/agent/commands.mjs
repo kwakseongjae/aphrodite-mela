@@ -58,6 +58,9 @@ const UI_LOOPBACK = {ui: true, mcp: false, loopback: true, inApp: false};
 
 export const filePickerNotice = 'Only the person at the screen can choose a file.';
 const filePicker = name => ({kind: 'action', name, author: 'person-only'});
+/** Looking a kept link up makes the app fetch that address: the person's press, one link at a time (0.3-N4). */
+export const lookupNotice = {en: 'Only the person at the screen can look a kept link up.', ko: '저장해 둔 링크를 가져오는 일은 화면 앞의 사람만 할 수 있어요.'};
+const personControl = (name, refusal) => ({kind: 'action', name, author: 'person-only', refusal});
 const action = (name, data) => (data ? {kind: 'action', name, data} : {kind: 'action', name});
 const field = (name, data) => (data ? {kind: 'field', name, data} : {kind: 'field', name});
 const form = id => ({kind: 'form', id});
@@ -741,7 +744,7 @@ const commandsForScheme = scheme => [
     },
     ...plain,
     surfaces: BOTH,
-    controls: [action('reference-add-link'), form('reference-form'), filePicker('reference-add-image'), action('reference-lookup')],
+    controls: [action('reference-add-link'), form('reference-form'), filePicker('reference-add-image'), personControl('reference-lookup', lookupNotice)],
     route: {method: 'POST', path: '/agent/keep'},
     example: {url: 'https://example.com/lighting', note: 'the grid breathes'},
     mcp: {
@@ -1531,6 +1534,14 @@ export const commandById = Object.fromEntries(commands.map(row => [row.id, row])
 export function actionRow(name, data = {}) {
   return commands.find(row => row.controls.some(c => c.kind === 'action' && c.name === name &&
     Object.entries(c.data ?? {}).every(([key, value]) => data[key] === value)));
+}
+
+/** What a person-only control says when an agent reaches for it, if it says something of its own. */
+export function personRefusal(actionName) {
+  if (typeof actionName !== 'string') return undefined;
+  const name = actionName.trim().toLowerCase();
+  for (const row of commands) for (const c of row.controls) if (c.kind === 'action' && c.name === name && c.refusal) return c.refusal;
+  return undefined;
 }
 
 /** A named action belonging exclusively to the person. */

@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {personOnlyRow,commands,grades,surfaceNames,commandById,gradeOfKind,kindsOfGrade,loopbackRoutes,mcpTools,type Row} from '../src/agent/commands.mjs';
+import {personOnlyRow,personRefusal,lookupNotice,commands,grades,surfaceNames,commandById,gradeOfKind,kindsOfGrade,loopbackRoutes,mcpTools,type Row} from '../src/agent/commands.mjs';
 import {tools,toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
 import {parseAgentCommand,reachedControl} from '../src/agent/bridge';
 import {judge,gateFor,isRead,isWrite,isAsk,readKinds,askKinds,writeKinds,HUMAN_ONLY_KIND,DOOR_KIND,type Authority} from '../src/agent/authority';
@@ -126,6 +126,8 @@ test('choosing a file is personal even on a row with agent commands',()=>{
     'block-image':'edit.image','collection-image':'edit.image','upload-reference':'edit.reference',
     'vibe-image':'edit.vibe','import-md':'edit.system','local-import':'outside.image-import',
     'vault-import':'outside.vault','ws-pick-image':'outside.workspace','reference-add-image':'outside.keep',
+    // 0.3-N4: looking a kept link up makes the app fetch an address, so it waits for the person's own press too.
+    'reference-lookup':'outside.keep',
   };
   for(const [name,row] of Object.entries(pickers))assert.equal(personOnlyRow(name),row,name);
   for(const name of ['collection-image-demo','demo-reference','vibe-back','choose-system','vault-note','ws-clear-image','reference-add-link'])
@@ -260,5 +262,19 @@ test('the channel reference lists and counts every route, MCP tool and apply ope
   ] as const){
     assert.deepEqual(documented,[...actual].sort(),label);
     assert.ok(channel.includes('**'+actual.length+' '+label+'**'),label);
+  }
+});
+
+test('looking a kept link up answers only to the person, with its own sentence, while keeping a reference stays an agent tool',()=>{
+  assert.equal(personOnlyRow('reference-lookup'),'outside.keep');
+  assert.deepEqual(personRefusal('reference-lookup'),lookupNotice);
+  assert.match(lookupNotice.en,/^Only the person at the screen can look a kept link up\.$/);
+  assert.match(lookupNotice.ko,/[가-힣]/);
+  for(const name of ['reference-add-link','reference-add-image','zoom-fit'])assert.equal(personRefusal(name),undefined,name);
+  assert.ok(commandById['outside.keep'].surfaces.mcp,'aphrodite_keep_reference still records');
+  for(const [kind,payload] of [['act',{action:'reference-lookup'}],['ui',{action:'act',name:'reference-lookup'}]] as const){
+    const parsed=parseAgentCommand(kind,payload as Record<string,string>);
+    assert.ok('command' in parsed);
+    assert.equal(personOnlyRow(reachedControl(parsed.command,()=>undefined)?.action),'outside.keep',kind);
   }
 });

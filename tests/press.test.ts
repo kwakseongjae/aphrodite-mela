@@ -792,3 +792,14 @@ test('a named redo cannot restore approval and the person can still redo their a
   }
   await page.keyboard.press('Control+Shift+z');assert.equal(await scene('approved'),true);
 });
+
+/* 0.3-N4: looking a kept link up makes the app fetch an address; an agent with the door open is told it is the person's press. */
+test('a connected agent cannot look a kept link up, and is told so in one sentence',async()=>{
+  const {page}=rig;
+  await scene('mark');
+  for(const [kind,payload] of [['act',{action:'reference-lookup',data:{id:'r1'}}],['ui',{action:'act',name:'reference-lookup',data:{id:'r1'}}]] as const){
+    const got=await page.evaluate(([k,p])=>(window as unknown as {aphroditeAgent:{run:Function}}).aphroditeAgent.run(k,p,'claude-code'),[kind,payload] as const) as {status?:number;error?:string};
+    assert.equal(got.status,403,kind);
+    assert.match(got.error??'',/^Only the person at the screen can look a kept link up\./,kind);
+  }
+});
