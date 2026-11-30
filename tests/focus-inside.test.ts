@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {keyboardBrowser} from './support/keyboard-browser';
@@ -7,8 +8,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
  * the block's own wrapper is.
  *
  * One focus rule (0.3-N4, carryover from 0.3-N3e): a focus indicator is drawn inside the control's own border box and
- * never outside it, so no clipping parent can cut it; a field turns its own border; the Quick actions field alone draws
- * none. Every focusable element of every surface is focused from the keyboard and measured: what focus adds to its
+ * never outside it, so no clipping parent can cut it; a field turns its own border; the Quick actions field draws none and the request field turns the border of its request bar. Every focusable element of every surface is focused from the keyboard and measured: what focus adds to its
  * outline and box-shadow must stay inside, and its box must sit inside every ancestor that clips.
  */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
@@ -22,7 +22,7 @@ const MEASURE=String.raw`(rootSel,every)=>{
     const cuts=[];
     const name=(el)=>el.tagName.toLowerCase()+(el.getAttribute('name')?'[name='+el.getAttribute('name')+']':'')+(el.parentElement?'<'+el.parentElement.tagName+'.'+el.parentElement.className+'<'+(el.parentElement.parentElement?.className??''):'')+'{'+(el.type||'')+'}'+(el.id?'#'+el.id:'')+[...el.classList].slice(0,3).map(c=>'.'+c).join('')+(el.dataset.action?'[data-action='+el.dataset.action+']':'');
     const shadows=(v)=>v==='none'?[]:v.split(/,(?![^(]*\))/).map(s=>s.trim());
-    const outward=(s)=>{if(/\binset\b/.test(s))return false;if(/rgba\([^)]*,\s*0\)|transparent/.test(s))return false;const n=(s.replace(/rgba?\([^)]*\)|color\([^)]*\)|oklch\([^)]*\)/g,'').match(/-?[\d.]+px/g)??[]).map(parseFloat);return (n[2]??0)>0||(n[3]??0)>0;};
+    const outward=(s)=>{if(/\binset\b/.test(s))return false;if(/rgba\([^)]*,\s*0\)|transparent/.test(s))return false;const n=(s.replace(/rgba?\([^)]*\)|color\([^)]*\)|oklch\([^)]*\)/g,'').match(/-?[\d.]+px/g)??[]).map(parseFloat);return Math.max(Math.abs(n[0]??0),Math.abs(n[1]??0))+(n[2]??0)+(n[3]??0)>0;};
     const all=[...document.querySelector(rootSel).querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')];
     const reach=all.filter(el=>!el.disabled&&(every||el.tabIndex>=0)&&!el.closest('[inert],[hidden]')&&!(el.closest('.design-page')&&!el.matches('.block-wrap,.canvas-add'))&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
     let count=0;
@@ -30,7 +30,7 @@ const MEASURE=String.raw`(rootSel,every)=>{
     for(const el of reach){
       document.activeElement?.blur?.();
       const rest=getComputedStyle(el),restShadow=shadows(rest.boxShadow),restOutline=rest.outlineStyle!=='none'&&parseFloat(rest.outlineWidth)>0?rest.outlineColor+rest.outlineWidth+rest.outlineOffset:'';
-      const wrap=el.matches('input,textarea,select')?el.parentElement:null,before=[look(el),look(wrap)].join('#');
+      const wrap=el.id==='request-text'?el.closest('.ui-bar'):null,before=[look(el),look(wrap)].join('#');
       el.focus();
       if(document.activeElement!==el)continue;
       count++;
@@ -95,7 +95,8 @@ test('Quick actions draws no ring on its field, and every row is focused inside 
   assert.equal(look.shadow,'none');assert.equal(look.outline,'none');assert.equal(look.parentShadow,'none');assert.equal(parseFloat(look.border),0,'the field has no border to turn');
   const rows=await page.evaluate(()=>document.querySelectorAll('#command-list [data-palette]').length);
   assert.ok(rows>=20,'the list has its rows');
-  const window=await measure('#modal-root');
+  const window=await measure('#command-list',true);
+  assert.equal(window.count,rows,'every result actually took focus');
   assert.deepEqual(window.cuts,[],report(window.cuts));
 });
 
@@ -145,3 +146,22 @@ for(const action of ['project','language-settings','export','agent-connect','age
     assert.deepEqual(dialog.cuts,[],report(dialog.cuts));
   });
 }
+
+test('the gallery side body focuses each of its actual controls',async()=>{
+  const gallery=readFileSync('ui-gallery.html','utf8');
+  await rig.page.evaluate(html=>{
+    const side=new DOMParser().parseFromString(html,'text/html').querySelector('.ui-side-body')!;
+    document.body.replaceChildren(side);
+  },gallery);
+  const measured=await measure('.ui-side-body',true);
+  assert.equal(measured.count,6);
+  assert.deepEqual(measured.cuts,[],report(measured.cuts));
+});
+
+test('the request field turns its bar border when focused',async()=>{
+  await rig.page.goto('http://localhost/');await rig.page.evaluate('scene.board()');
+  const bar=rig.page.locator('.ui-bar'),shadow=()=>bar.evaluate(el=>getComputedStyle(el).boxShadow);
+  const rest=await shadow();
+  await rig.page.keyboard.press('Meta+l');assert.equal(await rig.page.evaluate(()=>document.activeElement?.id),'request-text');
+  assert.notEqual(await shadow(),rest);assert.match(await shadow(),/inset/);
+});

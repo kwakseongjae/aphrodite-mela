@@ -1,3 +1,4 @@
+import ts from 'typescript';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -8,7 +9,7 @@ import {words,word} from '../src/ui/words';
  * A pair with a side missing fails; so does a Korean letter written into a surface module, which is how a
  * sentence that skipped the catalogue shows up (the English one has its Korean twin somewhere, or none).
  */
-export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts'];
+export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts'];
 
 test('every word has its English and its Korean, and they are not the same text',()=>{
   const same=new Set(['quick.name','quick.open']);
@@ -32,10 +33,31 @@ test('a filled word keeps its blanks only where nothing was given',()=>{
  * a letter between tags or in a label a person reads (aria-label, placeholder, data-tip, data-why) that is not filled in.
  */
 function written(file:string,src:string){
-  const own=(l:string)=>/[가-힣]/.test(l)||/<\/?[a-z][\w-]*(?:\s[^<>]*)?>[^<>$`{}]*[A-Za-z][^<>$`{}]*<\/?[a-z]/.test(l)||/(aria-label|placeholder|data-tip|data-why|aria-description)="[^"$]*[A-Za-z]/.test(l);
-  return src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm,'').split('\n').map((l,i)=>[i+1,l] as const).filter(([,l])=>own(l)).map(([n,l])=>file+':'+n+': '+l.trim().slice(0,80));
+  const parsed=ts.createSourceFile(file,src,ts.ScriptTarget.Latest,true);
+  const lines=src.split('\n'),bad=new Set<number>();
+  function visit(n:ts.Node){
+    if(ts.isStringLiteralLike(n)||ts.isTemplateHead(n)||ts.isTemplateMiddle(n)||ts.isTemplateTail(n)){
+      const s=n.text, assigned=ts.isVariableDeclaration(n.parent)&&n.parent.initializer===n;
+      if(/[가-힣]/.test(s)||/>[^<>{}$]*[A-Za-z][^<>{}$]*</.test(s)||/(aria-label|placeholder|data-tip|data-why|aria-description)="[A-Za-z][^"]*"/.test(s)||assigned&&/^[A-Z][a-z]+(?: [a-zA-Z]+)+[.!?]?$/.test(s))
+        bad.add(parsed.getLineAndCharacterOfPosition(n.getStart()).line);
+    }
+    ts.forEachChild(n,visit);
+  }
+  visit(parsed);
+  return [...bad].map(i=>file+':'+(i+1)+': '+lines[i].trim().slice(0,80));
 }
 test('the surface modules write no sentence of their own: no Korean letter outside the catalogue',()=>{
+  const sections:Record<string,string[]>={
+    'src/main.ts':['render','panelBodyHtml','requestBarHtml','itemFactsHtml','connectMarkNow','pageLockHtml'],
+    'src/workspace/onboarding.ts':['welcomeHtml','tourSteps','tourCardHtml'],
+    'src/ui/notices.ts':['connectMarkHtml','connectionMenuHtml'],
+  };
+  for(const [file,names] of Object.entries(sections)){
+    const source=ts.createSourceFile(file,readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true);
+    const renderers=source.statements.filter(ts.isFunctionDeclaration).filter(f=>names.includes(f.name?.text??''));
+    assert.equal(renderers.length,names.length,file);
+    assert.deepEqual(renderers.flatMap(f=>written(file,f.getText(source))),[]);
+  }
   assert.deepEqual(surfaces.flatMap(file=>written(file,readFileSync(file,'utf8'))),[]);
 });
 
@@ -45,3 +67,5 @@ test('the check notices a sentence written into a surface, in either language, a
   assert.deepEqual(written('x.ts','const a=`<button aria-label="Close">${i}</button>`;'),['x.ts:1: const a=`<button aria-label="Close">${i}</button>`;']);
   assert.deepEqual(written('x.ts','const a=`<button aria-label="${esc(w)}" data-tip="${t}">${icon(\'x\')}</button>`;'),[]);
 });
+
+test('an interpolated English label is scanned at its declaration',()=>assert.equal(written('x.ts',"const label='Add page';const html=`<b>${label}</b>`;").length,1));

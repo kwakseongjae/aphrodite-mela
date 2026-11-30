@@ -75,9 +75,9 @@ for (const {route, payload, line} of calls) {
 check('disconnecting ends Astra’s editing permission', async () => {
   // At the gate viewport the centre of the popover can sit behind the inspector.
   // Activate the actual controls with fresh keyboard presses and verify the door closed.
-  await evaluate(`document.querySelector('.connect-mark > summary').focus()`);
+  await evaluate(`document.querySelector('.connect-mark > button').focus()`);
   await presses('Enter');
-  await evaluate(`document.querySelector('.connect-mark[open] [data-action="agent-disconnect"]').focus()`);
+  await evaluate(`document.querySelector('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]').focus()`);
   await presses('Enter');
   assert.equal((await run('state')).state.writes, 'off');
   const denied = await run('act', {action:'add',data:{kind:'cta'},reason:'Test disconnect',base_revision:'stale'});

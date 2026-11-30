@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {words} from '../src/ui/words';
 import {controlText} from '../src/i18n';
 
 const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
@@ -19,6 +20,7 @@ const chrome=[
 function escapeRe(value:string){return value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
 function wrapped(phrase:string){
   const q=escapeRe(phrase);
+  if(Object.entries(words).some(([key,w])=>w.en===phrase&&main.includes("word(\x27"+key+"\x27,")))return true;
   return new RegExp(`(?:ui|control)\\(\\s*['"\`]${q}['"\`]`).test(main)
     || new RegExp(`['"\`]${q}['"\`]\\s*:`).test(i18n);
 }

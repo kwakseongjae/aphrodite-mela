@@ -52,7 +52,8 @@ export function installTips(){
   document.addEventListener('pointerdown',e=>{pressed=tipped(e.target);hideTip();},true);
   document.addEventListener('focusin',e=>{const el=tipped(e.target);if(el&&el.matches(':focus-visible'))show(el,true);});
   document.addEventListener('focusout',()=>hideTip());
-  document.addEventListener('keydown',e=>{if(e.key==='Escape'||!owner?.matches(':focus'))hideTip();},true);
+  window.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key==='Enter'||e.key===' '||!owner?.matches(':focus'))hideTip();},true);
+  new MutationObserver(()=>{if(owner&&!owner.isConnected)hideTip();}).observe(document.body,{childList:true,subtree:true});
   window.addEventListener('resize',()=>hideTip());
   document.addEventListener('scroll',()=>hideTip(),true);
 }

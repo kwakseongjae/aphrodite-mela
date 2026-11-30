@@ -148,3 +148,12 @@ test('a free frame shows its height and both zero coordinates',async()=>{
   const facts=await page.locator('.ui-frame-facts span').allTextContents();
   for(const fact of ['H456','X0','Y0'])assert.ok(facts.includes(fact),JSON.stringify(facts));
 });
+
+test('a block removed by a writer leaves usable page controls for the page still shown',async()=>{
+  const {page}=rig;await page.evaluate('scene.pick()');
+  const id=await page.locator('#app').getAttribute('data-selected-id');assert.ok(id);
+  await page.evaluate('scene.item("media")');
+  await page.locator('[data-pop="card-more"]').press('Enter');
+  await page.locator('.ui-pop [data-action="page-menu"]').press('Enter');
+  assert.ok(await page.locator('#page-rename-form').isVisible());
+});

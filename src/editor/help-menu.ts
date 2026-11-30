@@ -8,16 +8,16 @@ export type HelpItem={id:string;action?:string;href?:string;en:string;ko:string;
 
 export const helpItems:readonly (HelpItem|'separator')[]=[
   {id:'commands',action:'commands',...words['help.quick'],keys:'⌘K /'},
-  {id:'tour-start',action:'tour-start',en:'Editor tour',ko:'에디터 둘러보기'},
-  {id:'agent',action:'agent',en:'Assembly console',ko:'조립 콘솔'},
-  {id:'agent-connect',action:'agent-connect',en:'Agent connection',ko:'에이전트 연결'},
-  {id:'taste',action:'taste',en:'What Aphrodite remembers about your taste',ko:'취향에 대해 기억하는 것'},
+  {id:'tour-start',action:'tour-start',...words['help.editorTour']},
+  {id:'agent',action:'agent',...words['qa.agent']},
+  {id:'agent-connect',action:'agent-connect',...words['help.agentConnection']},
+  {id:'taste',action:'taste',...words['help.whatAphroditeRemembersAboutYourTaste']},
   'separator',
-  {id:'brand-kit',action:'brand-kit',en:'Aphrodite Brand Kit',ko:'아프로디테 브랜드 키트'},
-  {id:'release-notes',href:'https://github.com/kwakseongjae/aphrodite-mela/releases',en:'Release notes',ko:'릴리스 노트'},
-  {id:'report-issue',href:'https://github.com/kwakseongjae/aphrodite-mela/issues',en:'Report an issue',ko:'문제 신고'},
+  {id:'brand-kit',action:'brand-kit',...words['help.aphroditeBrandKit']},
+  {id:'release-notes',href:'https://github.com/kwakseongjae/aphrodite-mela/releases',...words['help.releaseNotes']},
+  {id:'report-issue',href:'https://github.com/kwakseongjae/aphrodite-mela/issues',...words['help.reportAnIssue']},
   'separator',
-  {id:'language-settings',action:'language-settings',en:'Language',ko:'언어'},
+  {id:'language-settings',action:'language-settings',...words['qa.language']},
 ];
 
 /**
@@ -39,7 +39,7 @@ function helpRow(item:HelpItem,ko:boolean):string{
 }
 
 /** The three looks, named the same wherever they are offered: home's theme menu, this menu and the command palette. */
-export const themeLabel:Record<ThemeChoice,{en:string;ko:string}>={system:{en:'Match the system',ko:'시스템 설정 따르기'},light:{en:'Light',ko:'밝게'},dark:{en:'Dark',ko:'어둡게'}};
+export const themeLabel:Record<ThemeChoice,{en:string;ko:string}>={system:words['find.theme-system'],light:words['find.theme-light'],dark:words['find.theme-dark']};
 /** One press sets the whole app's look (main.ts setTheme); the rows sit in a group main.ts redraws in place when the choice changes. */
 export function themeRows(choice:ThemeChoice,language:Language):string{
   return themeChoices.map(c=>`<button type="button" class="ui-menu-item" role="menuitemradio" aria-checked="${choice===c}" data-action="hub-theme" data-scheme="${c}"><span>${esc(themeLabel[c][language])}</span>${choice===c?icon('check','ui-icon ui-icon-sm'):''}</button>`).join('');
@@ -56,6 +56,6 @@ export function helpMenuHtml(language:Language,items:readonly (HelpItem|'separat
 /** The rows alone, for the editor's help popover (src/ui/popover.ts), which draws its own box. */
 export function helpMenuItems(language:Language,items:readonly (HelpItem|'separator')[]=helpItems,theme?:ThemeChoice):string{
   const ko=language==='ko';
-  const looks=theme?`<div class="help-sep ui-menu-sep"></div><div role="group" aria-labelledby="help-theme-label" data-theme-menu data-pop-stay><p class="ui-menu-label" id="help-theme-label">${ko?'테마':'Theme'}</p>${themeRows(theme,language)}</div>`:'';
+  const looks=theme?`<div class="help-sep ui-menu-sep"></div><div role="group" aria-labelledby="help-theme-label" data-theme-menu data-pop-stay><p class="ui-menu-label" id="help-theme-label">${words['pop.theme'][language]}</p>${themeRows(theme,language)}</div>`:'';
   return `${items.map(item=>item==='separator'?'<div class="help-sep ui-menu-sep"></div>':helpRow(item,ko)).join('')}${looks}`;
 }

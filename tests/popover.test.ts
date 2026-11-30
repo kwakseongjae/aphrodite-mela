@@ -115,3 +115,14 @@ test('Tab and Shift Tab cycle menu rows, and dismissal restores the live trigger
     assert.ok(await trigger().evaluate(el=>el===document.activeElement),cause);
   }
 });
+
+test('the connected mark opens the same keyboard menu as the rail',async()=>{
+  const {page}=rig;
+  await page.evaluate('scene.mark()');
+  const trigger=page.locator('.connect-mark [data-pop="connection"]');
+  assert.equal(await trigger.count(),1);await trigger.press('Enter');
+  const box=page.locator('.ui-pop[data-pop-menu="connection"]');
+  assert.ok(await box.isVisible());
+  assert.ok(await box.locator('[data-action="agent-disconnect"]').evaluate(el=>document.activeElement===el));
+  await page.keyboard.press('Escape');assert.ok(await trigger.evaluate(el=>document.activeElement===el));
+});

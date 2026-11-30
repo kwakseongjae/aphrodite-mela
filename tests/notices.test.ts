@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync,statSync} from 'node:fs';
 import {join} from 'node:path';
-import {NOTICE_PLACES,troubleKind,troubleDialog,troubleMarkHtml,connectMarkHtml,renderFailedHtml,noticeCardHtml,type Trouble} from '../src/ui/notices';
+import {NOTICE_PLACES,troubleKind,troubleDialog,troubleMarkHtml,connectMarkHtml,connectionMenuHtml,renderFailedHtml,noticeCardHtml,type Trouble} from '../src/ui/notices';
 
 /**
  * 0.3-G2b: a notice has four places and no fifth. A short notice (toast) says a thing is done or refused; a card
@@ -98,10 +98,11 @@ test('the mark that reopens a dialog is a button the person presses, and there i
 });
 
 test('the connected mark keeps disconnecting the person\'s own door, by the same name',()=>{
-  const html=connectMarkHtml({writes:2,allowed:'Claude Code',channel:'127.0.0.1:4410'},false);
+  const facts={writes:2,allowed:'Claude Code',channel:'127.0.0.1:4410'};
+  const html=connectMarkHtml(facts,false)+connectionMenuHtml(facts,false);
   assert.deepEqual(actionsOf(html),['agent-disconnect']);
   assert.match(html,/data-connect-writes[^>]*>2</);
-  assert.match(html,/<summary[\s\S]*Claude Code[\s\S]*<\/summary>/,'who is let in is on the mark itself, not only behind it');
+  assert.match(html,/<button[^>]+data-pop="connection"[\s\S]*Claude Code[\s\S]*<\/button>/,'who is let in is on the mark itself, not only behind it');
   assert.match(html,/⌘Z/,'it says how to take an agent\'s change back');
 });
 
@@ -257,7 +258,7 @@ test('the marks ride on the page seen on its own, every copy counts writes, and 
   assert.match(bar,/<span class="ui-notice-marks" data-notice-marks>\$\{marksHtml\(\)\}<\/span><button type="button" class="page-view-edit/,'beside Edit in the app');
   const bump=main.slice(main.indexOf('function bumpConnect('),main.indexOf('let tokensOpen'));
   assert.doesNotMatch(bump,/app\.querySelector/,'a write is counted on every mark, the page view\'s too');
-  assert.match(main,/document\.addEventListener\('toggle',e=>\{const d=e\.target;if\(!\(d instanceof HTMLDetailsElement\)\|\|!d\.matches\('\.notice-mark-connect'\)\|\|!d\.open\)return;placeMarkPopover\(d\);\},true\);/);
+  assert.match(main,/registerPop\('connection',\(\)=>connectMarkNow\(true\)\)/);
   const css=readFileSync('src/ui/screens/shell.css','utf8');
   assert.match(css,/\.ui-popover\.notice-pop\.is-placed \{ position: fixed;/);
 });
@@ -404,7 +405,7 @@ test('the dialogs scope what they claim, and Space and a resized window leave th
   }
   const main=readFileSync('src/main.ts','utf8');
   assert.match(main,/troubleDialog\(t,screen==='home'\?'home':pageView\?'page':'editor'/);
-  assert.match(main,/window\.addEventListener\('resize',\(\)=>document\.querySelectorAll<HTMLDetailsElement>\('details\.connect-mark\[open\]'\)\.forEach\(placeMarkPopover\)\);/);
+  assert.match(main,/registerPop\('connection',\(\)=>connectMarkNow\(true\)\)/);
 });
 
 /* The browser build has no disk line or missing folder: a refused save there says so in its toast and opens no dialog over
@@ -438,7 +439,7 @@ test('a placed mark popover keeps its whole content on its surface, on Home as i
     assert.equal(value(all,chain,'bottom'),'auto',host+': placed, only its top is set');
     assert.equal(value(all,chain,'position'),'fixed',host);
   }
-  assert.match(value(all,[el(['ui-home-marks']),el(['ui-notice-mark','notice-mark-connect','connect-mark']),pop(false)],'bottom')??'',/100%/,'unplaced on Home, it still opens upward');
+  assert.doesNotMatch(readFileSync('src/ui/screens/shell.css','utf8'),/notice-pop:not\(\.is-placed\)/,'only the shared popover positions the mark');
 });
 
 /* The connected mark's logo is the agent whose change it last counted, kept with the count: a mark drawn afresh (the page

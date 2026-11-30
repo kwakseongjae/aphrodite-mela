@@ -43,9 +43,9 @@ test('the agent tour step follows the visible connection control on a sample boa
   await entry.click();
   await page.locator('#modal-root [data-action="agent-connect-toggle"]').click();
   await page.keyboard.press('Escape');
-  const mark=page.locator('.connect-mark > summary.tour-target');
+  const mark=page.locator('.connect-mark > button.tour-target');
   await mark.click();
-  await page.locator('.connect-mark [data-action="agent-disconnect"]').click();
+  await page.locator('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]').click();
   assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > [data-pop]')),true);
 });
 

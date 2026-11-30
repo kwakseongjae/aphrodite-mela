@@ -1490,11 +1490,11 @@ const commandsForScheme = scheme => [
     action('add-section'), action('pin-frame'), action('insert-root'), field('component-search'),
   ]),
   chrome('chrome.zoom', 'Zoom and fit', '확대·맞춤', [
-    action('zoom-fit'), action('zoom-frame'), action('zoom-100'), action('zoom-in'), action('zoom-out'), action('fit-app'),
+    action('zoom-fit'), action('zoom-frame'), action('zoom-100'), action('zoom-in'), action('zoom-out'),
   ]),
   chrome('chrome.panels', 'Fold the panel, pin it or the card, change its view, or leave only the board', '패널 접기·고정, 카드 고정, 보기 바꾸기, 보드만 보기', [
     action('panels-all'), action('panel-pin'), action('panel-view', {view: 'chat'}), action('panel-view', {view: 'layers'}), action('panel-view', {view: 'assets'}),
-    action('card-pin'), action('board-only'), action('assembly-toggle'),
+    action('card-pin'), action('board-only'),
   ]),
   chrome('chrome.request', 'The request bar: go to it and write in it', '요청창: 가서 적기', [
     action('request-focus'), field('request-text'),

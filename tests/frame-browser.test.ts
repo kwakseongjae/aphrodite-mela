@@ -185,3 +185,15 @@ test('a second page picked beside the open card is moved clear too',async()=>{
   assert.equal(await page.locator('#app').getAttribute('data-frame'),id);
   await page.waitForTimeout(650);assert.equal(await covered(),false);
 });
+
+test('Layers keeps its page rows at 650px and frame state follows each visible surface',async()=>{
+  const {page}=rig;
+  await page.evaluate('scene.board()');
+  await page.setViewportSize({width:650,height:800});
+  await page.locator('[data-view="layers"][data-action]').click();
+  assert.ok(await page.locator('.pages-list .page-row').first().isVisible(),'the count has a visible row');
+  await page.setViewportSize({width:1200,height:800});
+  await page.keyboard.press('Meta+Shift+Backslash');
+  const state=await page.evaluate(()=>(window as any).aphroditeAgent.run('state',{}));
+  assert.equal(state.state.panel,'bare');assert.equal(state.state.card,'hidden');
+});

@@ -1,3 +1,4 @@
+import {word} from './words';
 /**
  * Where a notice goes (0.3-G2b). There are four places and no fifth:
  *
@@ -181,16 +182,16 @@ export type ConnectState = {holderMark?: string; writes: number; allowed: string
  * under it. The data-connect-* hooks are what a write updates in place (src/main.ts bumpConnect).
  */
 export function connectMarkHtml(s: ConnectState, ko: boolean): string {
-  const T = (en: string, k: string) => (ko ? k : en);
-  const name = s.allowed || T('An agent', '에이전트');
-  return '<details class="ui-notice-mark notice-mark-connect connect-mark"><summary class="ui-btn ui-btn-secondary ui-btn-md">'
+  const name = s.allowed || word('connection.anAgent',ko?'ko':'en');
+  return '<span class="ui-notice-mark notice-mark-connect connect-mark"><button type="button" data-pop="connection" aria-expanded="false" aria-haspopup="menu" class="ui-btn ui-btn-secondary ui-btn-md">'
     + '<span class="ui-dot ui-dot-ok" aria-hidden="true"></span><span class="connect-mark-logo" data-connect-mark>' + (s.holderMark ?? '') + '</span>'
-    + '<b data-connect-who>' + esc(name) + '</b><span class="ui-row-meta">' + T('changes', '변경') + ' <b data-connect-writes>' + s.writes + '</b></span></summary>'
-    + '<div class="ui-popover notice-pop" role="group" aria-label="' + T('Connected agent', '연결된 에이전트') + '">'
-    + '<p class="ui-popover-title">' + T('An agent may edit alongside you.', '에이전트가 함께 고칠 수 있어요.') + '</p>'
-    + '<p class="ui-popover-text">' + T('You keep the screen. ⌘Z takes back an agent’s change like your own.', '화면은 그대로 쓰시면 돼요. 에이전트가 고친 것도 ⌘Z로 되돌려요.') + '</p>'
-    + '<dl class="ui-notice-facts"><dt>' + T('Allowed', '허용') + '</dt><dd>' + esc(s.allowed || T('none', '없음')) + '</dd><dt>' + T('Channel', '채널') + '</dt><dd><code class="ui-mono">' + esc(s.channel) + '</code></dd></dl>'
-    + '<div class="ui-popover-foot"><button type="button" class="ui-btn ui-btn-secondary" data-action="agent-disconnect">' + icon('unplug', 'ui-icon ui-icon-sm') + T('Disconnect', '연결 끊기') + '</button></div></div></details>';
+    + '<b data-connect-who>' + esc(name) + '</b><span class="ui-row-meta">' + word('connection.changes',ko?'ko':'en') + ' <b data-connect-writes>' + s.writes + '</b></span></button></span>';
+}
+export function connectionMenuHtml(s: ConnectState, ko: boolean): string {
+  return '<p class="ui-popover-title">' + word('connection.anAgentMayEditAlongsideYou',ko?'ko':'en') + '</p>'
+    + '<p class="ui-popover-text">' + word('connection.youKeepTheScreenZTakesBackAn',ko?'ko':'en') + '</p>'
+    + '<dl class="ui-notice-facts"><dt>' + word('connection.allowed',ko?'ko':'en') + '</dt><dd>' + esc(s.allowed || word('connection.none',ko?'ko':'en')) + '</dd><dt>' + word('connection.channel',ko?'ko':'en') + '</dt><dd><code class="ui-mono">' + esc(s.channel) + '</code></dd></dl>'
+    + '<div class="ui-popover-foot"><button type="button" role="menuitem" class="ui-btn ui-btn-secondary" data-action="agent-disconnect">' + icon('unplug', 'ui-icon ui-icon-sm') + word('connection.disconnect',ko?'ko':'en') + '</button></div>';
 }
 
 /**

@@ -17,13 +17,13 @@ The controls and shortcuts below are for the person using the desktop app or bro
 
 ## Discover what you can do (added 2026-09-10)
 
-- **Command palette**: press **⌘K** (Ctrl-K) or **?** in the editor, or click the **Commands & shortcuts** button in the top bar. It lists every action available on the page (add each component kind, edit, design, review, file) with its shortcut, filterable in English or Korean. Items are ordinary buttons with the same `data-action` hooks as the visible UI. **Approve direction is intentionally not listed** — it must be a direct click after a human decision.
-- **Status line** (bottom bar, `#editor-state`, `role=status`): `Page · N components · Selected <kind> · <design system> · Draft/Approved · Desktop/Mobile · Saved/Unsaved`. Read it after every action instead of guessing.
+- **Command palette**: press **⌘K** (Ctrl-K) or **?** in the editor, or press **Quick actions** on the left rail. It lists every action available on the page (add each component kind, edit, design, review, file) with its shortcut, filterable in English or Korean. Items are ordinary buttons with the same `data-action` hooks as the visible UI. **Approve direction is intentionally not listed** — it must be a direct click after a human decision.
+- **Status line** (screen reader text, `#editor-state`, `role=status`): `Page · N components · Selected <kind> · <design system> · Draft/Approved · Desktop/Mobile · Saved/Unsaved`. Read it after every action instead of guessing.
 - **Machine-readable state** on `#app` (updated after every render and modal change): `data-screen`, `data-language`, `data-saved`, `data-storage`, `data-project`, `data-page`, `data-page-count`, `data-block-count`, `data-selected-id`, `data-selected-kind`, `data-selected-provider`, `data-system`, `data-accent`, `data-approval`, `data-viewport`, `data-modal` (title of the open dialog or empty), `data-undo`, `data-redo`, `data-page-view` (the id of the page seen on its own, or empty).
 - **Naming**: the auto-fill feature is labelled **Get Vibe** in the UI (this document previously said "Auto fill"). Design system presets live under **Choose design system** (`data-action="systems"`); per-token colours are the three colour inputs in the inspector's **Look & feel** card and apply to every page.
-- **Catalog** (`data-action="component-explorer"`): the index lists `implementations · options` per kind; each card shows every variation as a chip (`data-action="explorer-variant-pick"`), **Pin to shelf** and **Add to page**. The assembly bar buttons (Assembly console / Pin selected frame / Insert at page root) carry `title` tooltips explaining what they do.
-- **Assembly bar** is collapsed (one line, `Show` button, `data-action="assembly-toggle"`) until an assembly run exists; the Assembly console button is still reachable from the palette (`agent`). **Get Vibe** on an empty page shows three ways to add structure (brief, reference, catalog) instead of a form.
-- **Keyboard**: `/` find a component, Enter select the focused block, ⌘Z / ⇧⌘Z undo/redo, ⌥↑ / ⌥↓ move the selected component, Esc closes any dialog, Tab/Shift-Tab wrap inside dialogs.
+- **Catalog** (`data-action="component-explorer"`): the index lists `implementations · options` per kind; each card shows every variation as a chip (`data-action="explorer-variant-pick"`), **Pin to shelf** and **Add to page**.
+- **Assembly console** opens from Help or Quick actions (`agent`).
+- **Keyboard**: `/` opens Quick actions, Enter select the focused block, ⌘Z / ⇧⌘Z undo/redo, ⌥↑ / ⌥↓ move the selected component, Esc closes any dialog, Tab/Shift-Tab wrap inside dialogs.
 
 ## Stable state and error signals
 
@@ -53,16 +53,6 @@ Do not infer that this app authenticates to Codex, invokes a generative model, o
 
 These are Aphrodite-owned components, not official SEED/TDS or a certified OmD graph. Avoid claiming a pixel match, fully autonomous scene understanding or production-code parity.
 
-## Dock and modes (added 2026-09-10; replaced by the workspace frame, 0.3-N4, below)
-
-- The canvas has a floating **dock** at the bottom centre (`.dock`, `role=toolbar`): Select (V, `data-action="dock-select"`), Add component (A, opens the catalog), Layout frame (F, `data-action="add" data-kind="frame"`), Reference (R), Get Vibe (G), Preview (P). Single letters work outside text inputs when no dialog is open.
-- Mode segment on the dock (`data-action="editor-mode" data-mode="design|dev"`, keys 1/2). `#app[data-mode]` mirrors it.
-  - **design**: the inspector edits copy, tokens and layout.
-  - **dev**: the inspector becomes a read-only Inspect panel. With a block selected: identity (component id/version/provider/variant/options), tokens as CSS custom properties, the block's rendered markup, the content-contract row format, a Node row set (parent, children, layout) and DESIGN.md; copy keys `identity|tokens|markup|node|design`. With nothing selected the panel is page-level: page HTML (first 6,000 characters shown; the copy holds the full export document), a SCENE node table, a prompt for a coding agent and tokens.json; copy keys `page-html|scene|prompt|tokens-json|design`. All copies go through `data-action="dev-copy" data-copy-target="<key>"`. The page still selects on click.
-- The big workbench heading, the three-step workflow strip and the bottom "Start from a brief" bar are gone from the canvas; Moa app / Pointer lab live in the command palette.
-- Zoom lives on the dock's right end (`data-action="zoom"`, shows the current percentage, cycles 70·85·100·125). The top toolbar no longer has a zoom control.
-- Nothing floats above the dock at rest. The pointer-editor HUD (`.editor-hud`) appears only during a gesture: the drop target while moving a block, `W × H px` while resizing, and a 1.6-second note when a move is cancelled or rejected. Do not wait for it as a ready signal; use the status line and `#app[data-*]` instead.
-
 ## The Space (added 2026-09-10, chunk 7)
 
 The canvas is an open space. Every page of the project is a **frame** placed in world coordinates (`project.space.frames[pageId] = {x, y, preset, width?}`, presets desktop 1440 · tablet 834 · mobile 390 · custom). A camera (pan + zoom) looks at the space; `#app[data-camera="x,y,zoom"]` and `#app[data-frame="<active page id>"]` mirror it. Camera state is per project and per device (localStorage), frame positions travel with the project.
@@ -75,12 +65,6 @@ The canvas is an open space. Every page of the project is a **frame** placed in 
 ### Proposals as frames
 
 Alternatives are not modals any more: **Reference → 3 directions → "Spread all three on the space"** (`data-action="propose-directions"`) places the three candidate pages as proposal frames one row below the source frame (`Page.proposal = {fromPageId, label, kind}`; dashed gold outline; label badge `제안 · <name>`). Each proposal label carries `proposal-accept` (replace the source frame's content), `proposal-keep` (becomes a normal page) and `proposal-discard`. Receipts: `proposal:placed`, `proposal:accepted`, `proposal:kept`, `proposal:discarded`. Approve direction is still a separate human action.
-
-### Panels, search, language
-
-- Left library and right inspector collapse (`data-action="panel-collapse" data-side="left|right"`); when collapsed a floating tab sits at the top corner: hover peeks the panel as an overlay, click pins it (`panel-pin`). ⌘\ hides or shows both. `#app[data-panel-left|right]` mirrors the state.
-- The top bar has a centred search field (`.topbar-search`, `data-action="commands"`) that opens the same palette as ⌘K; `/` opens it too. The palette now searches commands, "Add <component>" entries and frames.
-- Language is a dropdown (`details.top-lang`, `set-language`), the same control as on Home. Content language for samples stays in `language-settings`.
 
 ## First run and the tour (added 2026-09-10, chunk 9)
 
@@ -98,16 +82,8 @@ The left sidebar collapses: `data-action="home-sidebar"` toggles it, `.folio-hom
 
 Filtering, sorting and search update the grid in place (keyed reconciliation), so card elements persist across a filter change. Do not assume a fresh DOM node per filter; re-query by `[data-project-id]`.
 
-## Editor chrome rebuilt, Figma-style (2026-09-12)
+## Working on the canvas
 
-The top bar and the bottom status bar are **gone**. Nothing is lost, it moved:
-
-- **Left panel head**: back to Home (`home`), the project menu (`project`), a save dot, then a row with the command search (`commands`, ⌘K) and Undo/Redo. The assembly-shelf block no longer renders in this panel; the shelf still lives in the catalog explorer.
-- **Dock** (bottom centre): tools are grouped into slots like Figma's. Each slot shows its active tool plus a caret (`data-action="dock-group" data-group="pointer|insert|media|run|zoom"`) that opens a `.dock-menu` of `role="menuitemradio"` items with shortcuts. Groups: pointer (Select V · Hand H), insert (Add component A · New frame F), media (Reference R · Get Vibe G), run (Preview P). The mode segment and the zoom control follow, and the zoom caret opens the zoom commands.
-- **Floating top-right of the canvas**: Preview and Export (`.canvas-corner-top`).
-- **Floating bottom-right**: the `?` help menu (`details.help-fab > summary`, menu `.help-menu[role=menu]`). Eight entries, in order: **Keyboard shortcuts & commands** (`commands`, ⌘K), **Editor tour** (`tour-start`), **Assembly console** (`agent`), **Agent connection** (`agent-connect`, added this month), **Aphrodite Brand Kit** (`brand-kit`), **Release notes** and **Report an issue** (`href` to GitHub, new tab), **Language** (`language-settings`). Esc or a click outside closes it. Home renders the same list without the first four and without Language — see the home section below.
-- **Status**: `#editor-state` still exists with the same `stateLine` text, now visually hidden. Read `#app[data-*]` as before — that contract is unchanged.
-- **Inspector**: no collapse control. Drag its left border (`.inspector-grip`) to resize between 220 and 520px; the width persists. The left panel still collapses (`panel-collapse` / `panel-pin`), and a collapsed panel keeps its grid cell so the canvas simply widens.
 - Dragging a component from the library now carries a preview of that component under the cursor, and the canvas outlines while a drop is possible.
 
 ### Selection and panel corrections (2026-09-12)
@@ -154,7 +130,7 @@ Home is `#app[data-screen="home"]`, rendered by `src/workspace/home.ts`. Everyth
 
 ## Workspace frame (0.3-N4)
 
-The editor is one board that fills the window; everything else floats over it. This replaces the dock, the 디자인·개발 mode cells (keys 1 and 2), the fixed left library and the resizable inspector described above.
+The editor is one board that fills the window; everything else floats over it. The left rail opens tools and the selection card provides Properties and Code.
 
 - **Top left cluster** (`.ui-cluster-left`): the panel icon (`panels-all`, ⌘\, pressed while the panel is open), the board list (`home`), the board's name opening its menu (`data-pop="board"`: rename `project`, 보기 전용 `view-only`, save `save-project`, all boards), the save state, and the 보기 전용 mark while it is on.
 - **Top right cluster** (`.ui-cluster-right`): connection and notice marks, the zoom with its menu (`data-pop="zoom"`: `zoom-in`, `zoom-out`, `zoom-fit` ⇧1, `zoom-frame` ⇧2, `zoom-100` ⌘0), help (`data-pop="help"`), **Preview** (`preview`) and **Export** (`export`). In a window narrower than 1100px the two keep only their icons.

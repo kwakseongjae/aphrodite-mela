@@ -1,3 +1,4 @@
+import ts from 'typescript';
 import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
@@ -9,23 +10,31 @@ import {keyboardBrowser} from './support/keyboard-browser';
  * Name and key caps, a first delay and none among neighbours, hidden on press, shown on keyboard focus, a reason on a
  * control that cannot be used, placed by its edge.
  */
-/** Modules that draw a person's design (a page's own HTML), not the app around it, keep whatever titles the design has. */
-const designContent=new Set(['src/render.ts','src/moa.ts','src/library-render.ts','src/pattern-render.ts','src/moa-render.ts','src/editor/pointer-lab.ts']);
-function sources(dir:string,acc:string[]=[]):string[]{
-  for(const name of readdirSync(dir,{withFileTypes:true})){
-    const path=join(dir,name.name);
-    if(name.isDirectory()){if(!['vendor','generated'].includes(name.name))sources(path,acc);}
-    else if(/\.(ts|mjs)$/.test(name.name)&&!designContent.has(path))acc.push(path);
-  }
-  return acc;
+function sources(dir:string):string[]{
+  return readdirSync(dir,{withFileTypes:true}).flatMap(entry=>{
+    const path=join(dir,entry.name);
+    return entry.isDirectory()?sources(path):/\.(ts|mjs)$/.test(path)?[path]:[];
+  });
 }
-test('no part of the app writes a native title, but an iframe its accessible name',()=>{
-  const found=sources('src').flatMap(file=>readFileSync(file,'utf8').split('\n').flatMap((line,i)=>{
-    const attrs=[...line.matchAll(/(<\w+)?[^<]{0,0}\btitle="/g)].length?[...line.matchAll(/<(\w+)\b[^<>]*?\stitle="/g)].filter(m=>m[1]!=='iframe').map(()=>file+':'+(i+1)+' title attribute'):[];
-    const loose=[...line.matchAll(/[\s'"`]title="/g)].length-[...line.matchAll(/<\w+\b[^<>]*?\stitle="/g)].length;
-    const props=[...line.matchAll(/(\w+)\.title\s*=(?!=)/g)].filter(m=>!['frame','made'].includes(m[1])&&!/^(b|p|c|a|out|card|root|sample|block|page|entry)$/.test(m[1])).map(m=>file+':'+(i+1)+' '+m[1]+'.title=');
-    return [...attrs,...(loose>0?[file+':'+(i+1)+' title="']:[]),...props];
-  }));
+test('no app module writes a native title, including in an unopened dialog',()=>{
+  const files=sources('src');
+  const program=ts.createProgram(files,{allowJs:true,target:ts.ScriptTarget.ESNext,skipLibCheck:true});
+  const checker=program.getTypeChecker(),found:string[]=[];
+  for(const file of files){
+    const source=program.getSourceFile(file)!;
+    const html=(s:string)=>/\stitle\s*=\s*[^>\s]/i.test(s.replace(/<iframe\b[^>]*?\stitle\s*=/gi,'<iframe aria-label='));
+    function visit(n:ts.Node){
+      let owner:ts.Expression|undefined;
+      if(ts.isBinaryExpression(n)&&n.operatorToken.kind===ts.SyntaxKind.EqualsToken&&ts.isPropertyAccessExpression(n.left)&&n.left.name.text==='title')owner=n.left.expression;
+      if(ts.isCallExpression(n)&&ts.isPropertyAccessExpression(n.expression)&&n.expression.name.text==='setAttribute'&&n.arguments[0]&&ts.isStringLiteralLike(n.arguments[0])&&n.arguments[0].text.toLowerCase()==='title')owner=n.expression.expression;
+      const types=owner?checker.getTypeAtLocation(owner):undefined;
+      const tooltip=types&&(types.isUnion()?types.types:[types]).some(t=>t.getProperty('getAttribute')&&!t.getProperty('contentWindow'));
+      const markup=ts.isTemplateExpression(n)?n.head.text+n.templateSpans.map(s=>'{}'+s.literal.text).join(''):ts.isStringLiteral(n)||ts.isNoSubstitutionTemplateLiteral(n)?n.text:'';
+      if(tooltip||html(markup))found.push(file+':'+(source.getLineAndCharacterOfPosition(n.getStart()).line+1));
+      ts.forEachChild(n,visit);
+    }
+    visit(source);
+  }
   assert.deepEqual(found,[]);
 });
 
@@ -38,7 +47,7 @@ const tip=()=>rig.page.evaluate(()=>{const t=document.querySelector<HTMLElement>
 
 test('nothing on home, on a board or in Quick actions carries a title balloon',async()=>{
   const {page}=rig;
-  const titled=()=>page.evaluate(()=>[...document.querySelectorAll('[title]')].filter(el=>el.tagName!=='IFRAME'&&!el.closest('.space-world')).map(el=>el.outerHTML.slice(0,100)));
+  const titled=()=>page.evaluate(()=>[...document.querySelectorAll('[title]')].filter(el=>el.tagName!=='IFRAME'&&(!el.closest('.design-page')||el.matches('[data-action],.block-wrap'))).map(el=>el.outerHTML.slice(0,100)));
   await page.locator('[data-action="welcome-dismiss"]').click();
   assert.deepEqual(await titled(),[],'home');
   await page.evaluate('scene.board()');
@@ -118,3 +127,15 @@ test('a control that cannot be used looks it: Preview on an empty board is dimme
   assert.ok(await off.count(),'Preview is off on an empty board');
   assert.equal(await off.evaluate(el=>getComputedStyle(el).opacity),'0.4');
 });
+
+for(const action of ['Enter','Space','remove']){
+  test('a focused tooltip disappears on '+action,async()=>{
+    const {page}=rig;
+    await page.evaluate('scene.board()');
+    const button=page.locator('.ui-rail [data-pop="rail-new"]');
+    await page.keyboard.press('Shift');await button.focus();
+    await page.locator('#ui-tip.is-on').waitFor();
+    if(action==='remove')await button.evaluate(el=>el.remove());else await page.keyboard.down(action);
+    try{assert.equal(await tip(),null);}finally{if(action!=='remove')await page.keyboard.up(action);}
+  });
+}

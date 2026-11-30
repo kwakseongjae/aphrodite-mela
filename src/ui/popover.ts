@@ -18,13 +18,13 @@ let layer:HTMLElement|undefined,open:Open[]=[],hydrate:(el:HTMLElement)=>void=()
 export function registerPop(id:string,items:()=>string){menus.set(id,items);}
 export function openPops(){return open.map(p=>p.id);}
 
-function rows(box:HTMLElement){return [...box.querySelectorAll<HTMLElement>('.ui-menu-item')].filter(el=>!el.matches(':disabled,[aria-disabled="true"]'));}
+function rows(box:HTMLElement){return [...box.querySelectorAll<HTMLElement>('.ui-menu-item,[role=menuitem]')].filter(el=>!el.matches(':disabled,[aria-disabled="true"]'));}
 function place(box:HTMLElement,trigger:HTMLElement,side:Side){
-  const r=trigger.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight,W=innerWidth,H=innerHeight,gap=6,edge=8;
+  const r=trigger.getBoundingClientRect(),w=box.offsetWidth,h=box.offsetHeight,W=innerWidth,H=innerHeight,mark=box.dataset.popMenu==='connection',gap=mark?4:6,edge=mark?4:8;
   const flipped:Side=side==='bottom'&&r.bottom+gap+h>H-edge&&r.top-gap-h>=edge?'top':side==='top'&&r.top-gap-h<edge?'bottom':side==='right'&&r.right+gap+w>W-edge?'left':side;
   let x=flipped==='right'?r.right+gap:flipped==='left'?r.left-gap-w:r.left;
   let y=flipped==='bottom'?r.bottom+gap:flipped==='top'?r.top-gap-h:r.top;
-  if((flipped==='bottom'||flipped==='top')&&x+w>W-edge)x=r.right-w;
+  if((flipped==='bottom'||flipped==='top')&&(mark||x+w>W-edge))x=r.right-w;
   x=Math.min(Math.max(edge,x),W-w-edge);y=Math.min(Math.max(edge,y),H-h-edge);
   box.style.left=`${Math.round(x)}px`;box.style.top=`${Math.round(y)}px`;box.dataset.side=flipped;
 }
@@ -37,13 +37,22 @@ export function closePops(level=0,focusBack=false){
   if(focusBack)trigger(closing[0])?.focus({preventScroll:true});
   changed();
 }
+export function dismissMenus(){
+  closePops(0,!!document.activeElement?.closest('.ui-pop'));
+  const openMenus=document.querySelectorAll<HTMLDetailsElement>('details[open]:is(.menu-select,.folio-ws,.folio-more,.folio-lang,.folio-theme,.folio-help,.top-lang)');
+  for(const menu of openMenus){
+    const inside=menu.contains(document.activeElement);
+    menu.open=false;
+    if(inside)menu.querySelector('summary')?.focus({preventScroll:true});
+  }
+}
 export function openPop(trigger:HTMLElement,byKey=false,level=0){
   if(document.querySelector('#modal-root .modal,.fatal-scrim'))return;
   if(trigger.matches(':disabled,[aria-disabled="true"]')||trigger.closest('[inert]'))return;
   const id=trigger.dataset.pop??trigger.dataset.sub??'',items=menus.get(id);if(!items||!layer)return;
   closePops(level);
   const box=document.createElement('div');
-  box.className='ui-menu ui-pop';box.setAttribute('role','menu');box.dataset.popMenu=id;box.tabIndex=-1;
+  box.className=id==='connection'?'ui-pop ui-popover notice-pop is-placed':'ui-menu ui-pop';box.setAttribute('role','menu');box.dataset.popMenu=id;box.tabIndex=-1;
   if(trigger.getAttribute('aria-label'))box.setAttribute('aria-label',trigger.getAttribute('aria-label')!);
   box.innerHTML=items();
   if(trigger.dataset.targetBoard)for(const row of box.querySelectorAll<HTMLElement>('[data-action],[data-sub]')){
@@ -51,7 +60,7 @@ export function openPop(trigger:HTMLElement,byKey=false,level=0){
     Object.assign(row.dataset,{targetBoard,targetPage,targetItem});
   }
   layer.append(box);hydrate(box);
-  for(const row of box.querySelectorAll<HTMLElement>('.ui-menu-item'))row.tabIndex=-1;
+  for(const row of box.querySelectorAll<HTMLElement>('.ui-menu-item,[role=menuitem]'))row.tabIndex=-1;
   const side=(level?'right':trigger.dataset.popSide??'bottom') as Side;
   place(box,trigger,side);
   trigger.setAttribute('aria-expanded','true');
@@ -83,7 +92,7 @@ export function installPops(hydrateIcons:(el:HTMLElement)=>void,onChange:()=>voi
       if(t.getAttribute('aria-expanded')==='true')closePops(level,level===0);else openPop(t,e.detail===0,level);return;}
     // Read from the path the press took: a row a choice redraws in place (the theme rows) is gone from the menu by now.
     const path=e.composedPath().filter((el):el is HTMLElement=>el instanceof HTMLElement);
-    const row=path.find(el=>el.classList.contains('ui-menu-item'));
+    const row=path.find(el=>el.matches('.ui-menu-item,[role=menuitem]'));
     if(!row||!path.some(el=>el.classList.contains('ui-pop'))||row.matches(':disabled,[aria-disabled="true"]'))return;
     // A group marked to stay (a choice the menu shows, like the theme) keeps the menu open to show the new mark.
     if(path.some(el=>el.hasAttribute('data-pop-stay')))return;

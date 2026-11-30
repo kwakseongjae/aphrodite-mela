@@ -43,11 +43,10 @@ Reading works whenever the app is open. Changing the design needs **Connected mo
 | Keys | Action |
 |---|---|
 | `V` `H` `A` `F` `R` `G` `P` | Select · Hand · Add component · New frame · Reference · Get Vibe · Preview |
-| `1` `2` | Design · Dev |
 | ⌘K or `/` | Quick actions: find an action, a component or a frame |
 | Space + drag · wheel · ⌘wheel | Pan · pan · zoom |
 | ⇧1 · ⇧2 · ⌘0 | Fit all frames · fit the current frame · 100% |
-| ⌘\ | Hide or show both side panels |
+| ⌘\ | Fold or unfold the left panel |
 | ⌘Z · ⇧⌘Z | Undo · redo |
 
 ## 6 · Troubleshooting

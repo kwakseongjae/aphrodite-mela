@@ -83,13 +83,7 @@ button{transition:background .15s,color .15s}
 .component-info button svg{width:12px}
 .library-hint{display:flex;gap:8px;color:var(--ui-text-3);font-size:9px;line-height:1.8;margin-top:24px;padding-top:16px;border-top:1px dashed var(--ui-line)}
 .library-hint>svg{width:13px;margin-top:3px}
-.system-card{margin:10px 13px 16px;border:1px solid var(--ui-line);background:var(--ui-bg-sunken);border-radius:7px;padding:13px 9px;justify-content:start;gap:10px;text-align:left;flex-shrink:0}
 .system-mini{width:34px;height:38px;background:var(--swatch);color:var(--ui-white);border-radius:5px;display:grid;place-items:center}
-.system-card>div{min-width:0}
-.system-card small{font-size:7px;color:var(--ui-text-3);letter-spacing:1px}
-.system-card strong{display:flex;align-items:center;gap:10px;font-size:11px;font-weight:500;margin:5px 0}
-.system-card strong svg{width:11px;height:11px}
-.system-card div>span{font-size:8px;color:var(--ui-text-2)}
 .workbench{display:flex;flex-direction:column;min-width:0;padding:28px 29px 20px;min-height:0;background:var(--ui-bg-canvas);overflow:auto}
 .kicker{font-size:8px;letter-spacing:1.8px;color:var(--ui-text-2)}
 .workflow{display:flex;align-items:center;margin:26px 0 25px;flex-shrink:0;gap:12px}
@@ -240,8 +234,6 @@ button{transition:background .15s,color .15s}
   .workflow{gap:6px;margin:23px 0}
   .canvas-scroll{padding:22px 13px}
   .library-tabs{gap:17px}
-  .system-card{padding:10px 7px;gap:7px}
-  .system-card div>span{font-size:7px}
   .save-indicator{display:none}
 }
 @media(max-width:1100px){
@@ -250,7 +242,6 @@ button{transition:background .15s,color .15s}
   }
   .inspector-title,.review-card{grid-column:1/-1}
   .inspector-title{grid-row:1;height:44px;min-height:44px;padding:0 88px 0 19px}
-  .inspector-toggle{display:inline-flex;grid-column:2;grid-row:1;justify-self:end;align-self:center;z-index:1;margin-right:12px;font-size:11px;padding:8px 9px;white-space:nowrap;border:1px solid var(--ui-line-strong);background:var(--ui-bg-raised);border-radius:6px}
   .inspector-section{min-width:0}
   .canvas-scroll{min-width:0}
   .assembly-bar,.assembly-bar-header,.assembly-context{min-width:0;max-width:100%}
@@ -259,7 +250,6 @@ button{transition:background .15s,color .15s}
 }
 @media(max-width:650px){
   .library{max-height:360px;border-bottom:1px solid var(--ui-line)}
-  .pages-list,.library>.section-label,.system-card,.library-bottom{display:none}
   .library-content{max-height:250px}
   .component-list{grid-template-columns:repeat(4,1fr)}
   .library-hint{display:none}
@@ -273,7 +263,6 @@ button{transition:background .15s,color .15s}
 .panel-description{color:var(--ui-text-2)}
 .component-info span,.component-info strong{font-size:9px}
 .selected-system small{color:var(--ui-text-3)}
-.system-card div>span{color:var(--ui-text-2)}
 .review-card>p{color:var(--ui-text-2)}
 .form-label{color:var(--ui-text-2)}
 @media(prefers-reduced-motion:reduce){
@@ -310,7 +299,6 @@ input[type=color]:not(:where(.design-page *))::-webkit-color-swatch{border:1px s
 .workbench{position:relative}
 
 .canvas-scroll{padding-bottom:84px}
-#app[data-mode=dev] .inspector input,#app[data-mode=dev] .inspector select,#app[data-mode=dev] .inspector textarea{pointer-events:none;opacity:.55}
 .dev-panel{padding:17px 17px 15px;font-size:12px;color:var(--ui-text-1)}
 .dev-panel-section{padding:14px 0;border-bottom:1px solid var(--ui-line)}
 .dev-panel-section:last-child{border-bottom:0}
@@ -486,7 +474,10 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 .font-pick:hover{background:var(--ui-bg-hover)}
 .font-pick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .font-pick svg{width:14px;height:14px;flex:none;color:var(--ui-text-3)}
-.font-search{margin-bottom:10px}
+.font-search{position:relative;margin-bottom:10px;padding:0;border:0}
+.font-search>svg{position:absolute;left:9px;pointer-events:none}
+.font-search input{padding:7px 8px 7px 29px;border:1px solid var(--ui-line);border-radius:inherit}
+.font-search input:focus{border-color:var(--ui-focus)}
 .font-list{max-height:min(56vh,480px);overflow:auto;display:grid;gap:2px;padding-right:4px}
 .font-row{display:flex;align-items:center;gap:10px;width:100%;padding:9px 10px;border-radius:8px;font-size:15px;color:var(--ui-text-1);text-align:left;background:none;border:1px solid transparent}
 .font-row:hover{background:var(--ui-bg-hover)}

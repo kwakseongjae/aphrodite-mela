@@ -2,7 +2,7 @@
 import {dispatchOf,send} from '../agent/dispatch';
 
 const controls='button,input:not([type="hidden"]),textarea,select,a[href],summary,[tabindex],[contenteditable="true"]';
-const popovers='details[open]:is(.connect-mark,.menu-select,.folio-ws,.folio-more,.folio-lang,.folio-theme,.folio-help,.top-lang),.dock-slot:has(.dock-menu),.ui-pop,.tour-card';
+const popovers='details[open]:is(.menu-select,.folio-ws,.folio-more,.folio-lang,.folio-theme,.folio-help,.top-lang),.ui-pop,.tour-card';
 type Kind='sheet'|'dialog'|'ask'|'palette'|'popover'|'toast'|'page'|'editor';
 type Surface={kind:Kind;root:HTMLElement};
 type Origin={root:HTMLElement;focus:Element|null;control:HTMLElement|null;cancelled?:boolean};
@@ -27,6 +27,8 @@ export function topSurface(includeUnfocusedPopover=false):Surface{
   const modal=document.querySelector<HTMLElement>('#modal-root > :last-child .modal');
   const page=document.querySelector<HTMLElement>('#page-view-root .page-view');
   const root=modal??page??document.body;
+  const pageMenu=page?.querySelector('[data-pop="connection"][aria-expanded="true"]')&&document.querySelector<HTMLElement>('.ui-pop[data-pop-menu="connection"]');
+  if(!modal&&pageMenu&&(includeUnfocusedPopover||pageMenu.contains(document.activeElement)))return {kind:'popover',root:pageMenu};
   // A person's fresh Escape can dismiss a mouse-opened menu even when the click left focus elsewhere.
   if(includeUnfocusedPopover){
     const open=[...root.querySelectorAll<HTMLElement>(popovers)].reverse().find(visible);
