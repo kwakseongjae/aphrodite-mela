@@ -38,7 +38,7 @@ export type Archive = ReturnType<typeof createArchive>;
 
 export const lookupMessages = {
   https_only: ['Only HTTPS addresses are looked up.', 'HTTPS로 시작하는 주소만 조회합니다.'],
-  not_public: ['This address isn’t a public web page, so we skipped the lookup and kept the card.', '공개 웹페이지 주소가 아니어서 조회하지 않고 카드는 그대로 두었습니다.'],
+  not_public: ['This address is not a public web page, so it was not looked up. The card is kept as it was.', '공개 웹페이지 주소가 아니어서 조회하지 않고 카드는 그대로 두었습니다.'],
   unavailable: ['That address did not answer. The card is kept and marked.', '주소가 답하지 않습니다. 카드는 남기고 표시해 둡니다.'],
 } as const;
 

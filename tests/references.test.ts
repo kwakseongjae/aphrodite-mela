@@ -45,7 +45,7 @@ test('a lookup explains each outcome in the chosen language and only marks an un
     await archive.load();
     for(const [reason,english,koreanText,marked] of [
       ['https_only',/Only HTTPS addresses/,/HTTPS로 시작하는 주소만/,false],
-      ['not_public',/skipped the lookup and kept the card/,/조회하지 않고 카드는 그대로/,false],
+      ['not_public',/it was not looked up\. The card is kept as it was\./,/조회하지 않고 카드는 그대로/,false],
       ['unavailable',/did not answer/,/주소가 답하지 않습니다/,true],
       [new Error('bridge unavailable'),/did not answer/,/주소가 답하지 않습니다/,true],
     ] as const){
