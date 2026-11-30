@@ -623,7 +623,8 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-quick-row > .ui-icon { flex-shrink: 0; color: var(--ui-text-2); }
 .ui-quick-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding: var(--ui-space-1) 0; }
 .ui-quick-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.ui-quick-why { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
+.ui-quick-why, .ui-quick-sub { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
+.ui-quick-row.is-active .ui-quick-sub { color: var(--ui-on-accent); }
 .ui-quick-row > .ui-quick-check { color: var(--ui-text-1); }
 .ui-quick-row.is-active { background: var(--ui-accent); color: var(--ui-on-accent); }
 .ui-quick-row.is-active > .ui-icon { color: var(--ui-on-accent); }

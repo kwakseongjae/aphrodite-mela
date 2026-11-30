@@ -154,3 +154,16 @@ test('section-only rows appear only on a board with a section page',()=>{
   assert.doesNotMatch(without,/>Section pages</);assert.doesNotMatch(without,/data-action="component-explorer"/);
   assert.match(withSections,/>Section pages</);assert.match(withSections,/data-action="component-explorer"/);
 });
+
+test('each row has one short name; an explanation is a quiet second line, never brackets in the name',()=>{
+  for(const language of both){
+    const table=commandTable({...ctx,canUndo:true,canRedo:true,sections:true,pages:[{id:'a',name:'Home',active:true}]});
+    for(const c of table)if(!c.id.startsWith('frame-')&&!c.id.startsWith('add-'))assert.doesNotMatch(language==='ko'?c.ko:c.en,/[()]/,c.id+' in '+language);
+    const html=commandPaletteHtml(table,'','en');
+    for(const action of ['brief','moa-recipe','pointer-lab'])assert.match(/<button[^>]*data-action="[\w-]+"[^>]*>[\s\S]*?<\/button>/.exec(html.slice(html.indexOf('data-action="'+action+'"')-260))![0],/<span class="ui-quick-sub">/,action);
+  }
+});
+test('the header holds the icon, the field and the esc cap, and nothing between the field and esc',()=>{
+  const head=/<div class="ui-quick-head">([\s\S]*?)<\/div>/.exec(commandPaletteHtml(commandTable(ctx),'','ko'))![1];
+  assert.match(head,/^<i data-lucide="search"[^>]*><\/i><input [^>]*id="command-search"[^>]*><span class="ui-keys"><kbd class="ui-kbd">esc<\/kbd><\/span>$/);
+});

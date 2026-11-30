@@ -14,7 +14,7 @@ import {keyCaps} from '../ui/keys';
  * marks the current one of a choice.
  */
 export type QuickGroup='board'|'view'|'agent'|'out'|'help'|'sections';
-export type Command={id:string;action:string;data?:Record<string,string>;en:string;ko:string;group:QuickGroup;icon:string;keys?:string;keywords?:string[];off?:{en:string;ko:string};check?:boolean};
+export type Command={id:string;action:string;data?:Record<string,string>;en:string;ko:string;group:QuickGroup;icon:string;keys?:string;keywords?:string[];off?:{en:string;ko:string};sub?:{en:string;ko:string};check?:boolean};
 
 export type PaletteContext={hasSelection:boolean;canUndo:boolean;canRedo:boolean;approved:boolean;viewport:'desktop'|'mobile';kinds?:readonly {kind:BlockKind;name:string}[];pages?:readonly {id:string;name:string;active:boolean}[];sections?:boolean;theme?:ThemeChoice;recent?:readonly string[]};
 
@@ -52,9 +52,9 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('tidy-frames','qa.tidy-frames','board',{icon:'columns-3',action:'tidy-frames'}),
     row('undo','qa.undo','board',{icon:'undo-2',action:'undo',keys:'⌘ Z',...(ctx.canUndo?{}:{off:why('why.undo')})}),
     row('redo','qa.redo','board',{icon:'redo-2',action:'redo',keys:'⇧ ⌘ Z',...(ctx.canRedo?{}:{off:why('why.redo')})}),
-    row('brief','qa.brief','board',{icon:'file-text',action:'brief'}),
-    row('moa','qa.moa','board',{icon:'layout-grid',action:'moa-recipe'}),
-    row('pointer-lab','qa.pointer-lab','board',{icon:'mouse-pointer-2',action:'pointer-lab'}),
+    row('brief','qa.brief','board',{icon:'file-text',action:'brief',sub:why('sub.brief')}),
+    row('moa','qa.moa','board',{icon:'layout-grid',action:'moa-recipe',sub:why('sub.moa')}),
+    row('pointer-lab','qa.pointer-lab','board',{icon:'mouse-pointer-2',action:'pointer-lab',sub:why('sub.pointer-lab')}),
     row('zoom-fit','qa.zoom-fit','view',{icon:'scan',action:'zoom-fit',keys:'⇧ 1'}),
     row('zoom-frame','qa.zoom-frame','view',{icon:'frame',action:'zoom-frame',keys:'⇧ 2',...(page?{}:{off:why('why.page')})}),
     row('zoom-100','qa.zoom-100','view',{icon:'search',action:'zoom-100',keys:'⌘ 0'}),
@@ -132,8 +132,8 @@ export function commandPaletteHtml(commands:Command[],query:string,language:Lang
   let n=0,active=-1;
   const button=(c:Command)=>{
     const k=n++;if(active<0&&!c.off)active=k;
-    const name=esc(language==='ko'?c.ko:c.en),off=c.off?esc(c.off[language]):'';
-    return `<li role="presentation"><button type="button" class="ui-quick-row${k===active?' is-active':''}" role="option" id="quick-row-${k}" tabindex="-1" aria-selected="${k===active}"${c.off?' aria-disabled="true"':''} data-palette data-action="${esc(c.action)}"${Object.entries(c.data??{}).map(([key,v])=>` data-${key}="${esc(v)}"`).join('')}>${icon(c.icon,'ui-icon ui-icon-sm')}<span class="ui-quick-text"><span class="ui-quick-name">${name}</span>${off?`<span class="ui-quick-why">${off}</span>`:''}</span>${c.check?icon('check','ui-icon ui-icon-sm ui-quick-check'):''}${c.keys?keyCaps(c.keys):''}</button></li>`;
+    const name=esc(language==='ko'?c.ko:c.en),off=c.off?esc(c.off[language]):'',sub=!c.off&&c.sub?esc(c.sub[language]):'';
+    return `<li role="presentation"><button type="button" class="ui-quick-row${k===active?' is-active':''}" role="option" id="quick-row-${k}" tabindex="-1" aria-selected="${k===active}"${c.off?' aria-disabled="true"':''} data-palette data-action="${esc(c.action)}"${Object.entries(c.data??{}).map(([key,v])=>` data-${key}="${esc(v)}"`).join('')}>${icon(c.icon,'ui-icon ui-icon-sm')}<span class="ui-quick-text"><span class="ui-quick-name">${name}</span>${off?`<span class="ui-quick-why">${off}</span>`:sub?`<span class="ui-quick-sub">${sub}</span>`:''}</span>${c.check?icon('check','ui-icon ui-icon-sm ui-quick-check'):''}${c.keys?keyCaps(c.keys):''}</button></li>`;
   };
   const section=(label:string,rows:Command[])=>rows.length?`<li class="ui-quick-group" role="presentation"><p class="ui-quick-label" aria-hidden="true">${esc(label)}</p><ul role="group" aria-label="${esc(label)}">${rows.map(button).join('')}</ul></li>`:'';
   let items='';
