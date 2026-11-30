@@ -27,7 +27,7 @@ test('palette html carries real data-action hooks, grouped, escaped, with shortc
   const html=commandPaletteHtml(commandTable(ctx),'','ko');
   assert.match(html,/id="command-search"/);assert.match(html,/role="listbox"/);
   assert.match(html,/data-palette data-action="add" data-kind="hero"/);
-  assert.match(html,/<span class="ui-keys"><kbd class="ui-kbd">⌘<\/kbd><kbd class="ui-kbd">Z<\/kbd><\/span>/,'one cap per key');assert.match(html,/Hero 추가|히어로 추가| 추가</);
+  assert.match(html,/<span class="ui-keys"><kbd class="ui-kbd">⌘<\/kbd><kbd class="ui-kbd">Z<\/kbd><\/span>/,'one cap per key');assert.match(html,/data-action="add" data-kind="hero"[^>]*>(?:(?!<\/button>)[\s\S])*?<span class="ui-quick-name">Editorial hero 추가<\/span>/);
   const empty=commandPaletteHtml(commandTable(ctx),'<script>','en');
   assert.doesNotMatch(empty,/<script>/);assert.match(empty,/Quick actions found nothing for “&lt;script&gt;”/);
 });
@@ -55,6 +55,7 @@ test('ranked search normalises spaces, ranks starts-with first, and lists only w
   assert.equal(normalizeQuery('Get Vibe'),'getvibe');
   assert.equal(filterCommands(cmds,'디자인시스템','ko')[0].action,'systems');
   const design=filterCommands(cmds,'디자인','ko');
+  assert.ok(design.some(c=>c.action==='systems')&&design.some(c=>c.action==='component-explorer'));
   assert.ok(design.findIndex(c=>c.action==='systems')<design.findIndex(c=>c.action==='component-explorer'));
   assert.equal(scoreCommand(design[0],'디자인','ko'),4,'a name that starts with the query comes first');
   assert.ok(design.every(c=>scoreCommand(c,'디자인','ko')>0),'nothing unrelated is appended');
@@ -65,6 +66,7 @@ test('ranked search normalises spaces, ranks starts-with first, and lists only w
   assert.deepEqual(filterCommands(cmds,'  ','ko'),cmds);
   const html=commandPaletteHtml(cmds,'디자인','ko');
   assert.doesNotMatch(html,/ui-quick-label/,'typing shows ranked rows without group heads');
+  assert.match(html,/data-action="systems"/);assert.match(html,/data-action="component-explorer"/);
   assert.ok(html.indexOf('data-action="systems"')<html.indexOf('data-action="component-explorer"'));
 });
 
@@ -138,10 +140,11 @@ test('a row that cannot run now is greyed with its reason, never lit, and comes 
   const html=commandPaletteHtml(table,'','en');
   const undo=/<button[^>]*data-action="undo"[^>]*>[\s\S]*?<\/button>/.exec(html)![0];
   assert.match(undo,/aria-disabled="true"/);assert.match(undo,/There is nothing to undo yet\./);assert.doesNotMatch(undo,/is-active/);
-  for(const action of ['duplicate-page','download-page-html','preview','zoom-frame'])assert.match(/<button[^>]*data-action="([\w-]+)"[^>]*>/.exec(html.slice(html.indexOf('data-action="'+action+'"')-200))![0],/aria-disabled="true"/,action);
+  for(const action of ['duplicate-page','download-page-html','preview','zoom-frame'])assert.match(buttonFor(html,action),/aria-disabled="true"/,action);
   assert.equal((html.match(/is-active/g)??[]).length,1,'one row is lit');
   assert.match(/<button[^>]*is-active[^>]*>/.exec(html)![0],/data-action="new-frame"/);
   const found=filterCommands(table,'re','en');
+  assert.ok(found.some(c=>!!c.off)&&found.some(c=>!c.off));
   assert.ok(found.findIndex(c=>c.off)>found.findIndex(c=>!c.off));
   assert.ok(found.slice(found.findIndex(c=>!!c.off)).every(c=>!!c.off),'greyed rows last');
 });
@@ -160,10 +163,15 @@ test('each row has one short name; an explanation is a quiet second line, never 
     const table=commandTable({...ctx,canUndo:true,canRedo:true,sections:true,pages:[{id:'a',name:'Home',active:true}]});
     for(const c of table)if(!c.id.startsWith('frame-')&&!c.id.startsWith('add-'))assert.doesNotMatch(language==='ko'?c.ko:c.en,/[()]/,c.id+' in '+language);
     const html=commandPaletteHtml(table,'','en');
-    for(const action of ['brief','moa-recipe','pointer-lab'])assert.match(/<button[^>]*data-action="[\w-]+"[^>]*>[\s\S]*?<\/button>/.exec(html.slice(html.indexOf('data-action="'+action+'"')-260))![0],/<span class="ui-quick-sub">/,action);
+    for(const action of ['brief','moa-recipe','pointer-lab'])assert.match(buttonFor(html,action),/<span class="ui-quick-sub">/,action);
   }
 });
 test('the header holds the icon, the field and the esc cap, and nothing between the field and esc',()=>{
   const head=/<div class="ui-quick-head">([\s\S]*?)<\/div>/.exec(commandPaletteHtml(commandTable(ctx),'','ko'))![1];
   assert.match(head,/^<i data-lucide="search"[^>]*><\/i><input [^>]*id="command-search"[^>]*><span class="ui-keys"><kbd class="ui-kbd">esc<\/kbd><\/span>$/);
 });
+
+function buttonFor(html:string,action:string){
+  const row=html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)?.find(b=>b.includes('data-action="'+action+'"'));
+  assert.ok(row,action+' is rendered');return row;
+}

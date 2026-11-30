@@ -44,6 +44,9 @@ export async function keyboardBrowser(){
         Object.assign(project.space.frames[p.id],{x:0,y:0,height:456});render();
       },
       fillPages:()=>{while(project.pages.length<MAX_PAGES)project.pages.push({id:uid(),name:'Full',blocks:[]});ensureSpace(project);render();},
+      shelf:()=>showModal('Shelf','','<section>'+shelfHtml()+'</section>'),
+      watchFileWrites:()=>{const put=frameHost.put.bind(frameHost);let writes=0;
+        frameHost.put=(...args)=>{writes++;return put(...args);};window.scene.fileWrites=()=>writes;},
       storeLock:(id,on)=>setViewOnly(store,id,on),
       boardJson:()=>JSON.stringify(project,null,2),
       approved:()=>isApproved(project),

@@ -17,23 +17,22 @@ async function quick(action:string){
   const {page}=rig;await page.keyboard.press('Meta+k');
   await page.locator('#command-list [data-action="'+action+'"]').first().click();
 }
-async function chooseHtml(){
+async function openFilePicker(kind='pick-html'){
   const {page}=rig;await page.locator('.ui-rail [data-pop="rail-file"]').click();
-  const [file]=await Promise.all([page.waitForEvent('filechooser'),page.locator('.ui-pop [data-action="pick-html"]').click()]);
+  const [file]=await Promise.all([page.waitForEvent('filechooser'),page.locator('.ui-pop [data-action="'+kind+'"]').click()]);
   return file;
 }
-async function finishChoice(file:Awaited<ReturnType<typeof chooseHtml>>,html:string){
+async function finishChoice(file:Awaited<ReturnType<typeof openFilePicker>>,html:string){
   const dir=await mkdtemp(join(tmpdir(),'n4-import-'));
   try{
     const path=join(dir,'article.html');await writeFile(path,html);
     await file.setFiles(path);
     await rig.page.locator('[data-upload]').waitFor({state:'detached'});
   }finally{await rm(dir,{recursive:true,force:true});}
-  await rig.page.locator('[data-upload]').waitFor({state:'detached'});
 }
 test('the imported page shown over a hidden starter is the one duplicated from its card',async()=>{
   const {page}=rig;await page.evaluate('scene.board("Import destination")');
-  const file=await chooseHtml();
+  const file=await openFilePicker();
   await finishChoice(file,'<title>Article</title><p>A page</p>');
   const before=await board(),imported=before.pages.find((p:{kind:string})=>p.kind==='html');
   assert.ok(imported,await page.locator('#toast').innerText());assert.notEqual(imported.id,before.activePageId);
@@ -49,10 +48,7 @@ test('the imported page shown over a hidden starter is the one duplicated from i
 
 test('the card menu closes when a connected writer selects a different page',async()=>{
   const {page}=rig;await page.evaluate('scene.mark()');
-  await quick('card-tab');
-  await page.waitForFunction(()=>document.querySelector('.studio')?.getAttribute('data-card-arriving')==='false');
-  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
-  await page.locator('[data-pop="card-more"]').click();
+  await quick('card-tab');await page.locator('[data-pop="card-more"]').click();
   assert.ok(await page.locator('[data-pop-menu="card-more"]').isVisible());
   const a=await board(),id=a.pages.find((p:{id:string})=>p.id!==a.activePageId).id;
   const answer=await page.evaluate(id=>(window as any).aphroditeAgent.run('act',{action:'page',data:{id},reason:'Show the other page'},'astra'),id);
@@ -111,16 +107,16 @@ test('the request draft follows its board and the field keeps its selection acro
 
 test('the HTML picker reports the actual omissions and the board page limit',async()=>{
   const {page}=rig;
-  await finishChoice(await chooseHtml(),'<img src="https://example.invalid/image.png"><img src="missing.png">');
+  await finishChoice(await openFilePicker(),'<img src="https://example.invalid/image.png"><img src="missing.png">');
   let message=await page.locator('#toast').innerText();
   assert.match(message,/1 remote reference/);assert.match(message,/missing.png/);
   await page.evaluate('scene.fillPages()');const before=await board();
-  await finishChoice(await chooseHtml(),'<p>Full board</p>');
+  await finishChoice(await openFilePicker(),'<p>Full board</p>');
   message=await page.locator('#toast').innerText();
   assert.match(message,/article.html/);assert.match(message,/page limit/);assert.deepEqual(await board(),before);
 });
 test('a file chosen after switching boards lands on neither board',async()=>{
-  const file=await chooseHtml();
+  const file=await openFilePicker();
   await rig.page.evaluate('scene.board("Another")');const before=await board();
   await finishChoice(file,'<p>Late page</p>');assert.deepEqual(await board(),before);
   assert.match(await rig.page.locator('#toast').innerText(),/board changed/i);
@@ -156,4 +152,16 @@ test('a block removed by a writer leaves usable page controls for the page still
   await page.locator('[data-pop="card-more"]').press('Enter');
   await page.locator('.ui-pop [data-action="page-menu"]').press('Enter');
   assert.ok(await page.locator('#page-rename-form').isVisible());
+});
+
+test('a picture picker keeps the board of the original press before storing any file',async()=>{
+  const {page}=rig;
+  await page.evaluate('scene.watchFileWrites()');
+  const file=await openFilePicker('pick-media');
+  await page.evaluate('scene.board("Another")');const before=await board();
+  await file.setFiles('public/brand/apple-mark.png');
+  await page.locator('[data-upload]').waitFor({state:'detached'});
+  await page.getByText(/board changed while/i).first().waitFor();
+  assert.deepEqual(await board(),before);
+  assert.equal(await page.evaluate('scene.fileWrites()'),0);
 });

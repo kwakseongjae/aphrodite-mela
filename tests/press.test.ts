@@ -72,7 +72,10 @@ test('Help, the command palette and the console title share one name (0.3-N4: th
     await page.locator(`#modal-root [data-action="set-language"][data-lang="${lang}"]`).click();
     await page.keyboard.press('Escape');
     await page.locator('.help-fab [data-pop="help"]').click();
-    const help=await page.locator('.ui-pop [data-action="agent"]').textContent();
+    assert.equal(await page.locator('.ui-frame-panel [data-action="agent"]').count(),0);
+    const helpRow=page.locator('.ui-pop [data-action="agent"]');
+    assert.equal(await helpRow.count(),1);
+    const help=await helpRow.textContent();
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+k');
     // Once run, the row is also among the recent ones at the top of the window: either is the same row.

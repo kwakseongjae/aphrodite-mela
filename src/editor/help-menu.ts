@@ -11,7 +11,7 @@ export const helpItems:readonly (HelpItem|'separator')[]=[
   {id:'tour-start',action:'tour-start',...words['help.editorTour']},
   {id:'agent',action:'agent',...words['qa.agent']},
   {id:'agent-connect',action:'agent-connect',...words['help.agentConnection']},
-  {id:'taste',action:'taste',...words['help.whatAphroditeRemembersAboutYourTaste']},
+  {id:'taste',action:'taste',...words['help.taste']},
   'separator',
   {id:'brand-kit',action:'brand-kit',...words['help.aphroditeBrandKit']},
   {id:'release-notes',href:'https://github.com/kwakseongjae/aphrodite-mela/releases',...words['help.releaseNotes']},

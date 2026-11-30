@@ -55,6 +55,7 @@ test('with reduced motion nothing slides or fades, and folding ends the same',as
   assert.equal(await page.locator('.studio>.library').evaluate(el=>getComputedStyle(el).visibility),'hidden','folded as with motion');
   await page.locator('[data-action="panels-all"]').click();
   assert.equal(await page.locator('.studio>.library').evaluate(el=>getComputedStyle(el).visibility),'visible');
+  assert.equal(await page.locator('#app').getAttribute('data-panel-visible'),'true');
 });
 
 test('the new-version card sits above the request bar on a board',async()=>{
@@ -99,9 +100,13 @@ test('folded, the panel peeks while the pointer is on its icon and goes when it 
   assert.equal(await page.locator('.studio').getAttribute('data-panel'),'folded');
   await page.locator('.ui-cluster-fold').hover();
   assert.equal(await page.locator('.studio').evaluate(el=>el.classList.contains('is-peek')),true,'it peeks');
+  const state=await page.evaluate(()=>(window as any).aphroditeAgent.run('state',{}));
+  assert.equal(state.state.panelVisible,'true');assert.ok(state.state.panelView);
+  assert.equal(state.state.panelLeft,'open');
   assert.equal(await page.locator('.studio>.library').evaluate(el=>getComputedStyle(el).visibility),'visible');
   await page.mouse.move(900,700);await page.waitForTimeout(450);
   assert.equal(await page.locator('.studio').evaluate(el=>el.classList.contains('is-peek')),false,'and goes');
+  assert.equal(await page.locator('#app').getAttribute('data-panel-visible'),'false');
 });
 
 test('the card lingers a moment after the pick goes, Esc puts it away, and its pin and the panel\'s pin are kept',async()=>{
@@ -196,4 +201,38 @@ test('Layers keeps its page rows at 650px and frame state follows each visible s
   await page.keyboard.press('Meta+Shift+Backslash');
   const state=await page.evaluate(()=>(window as any).aphroditeAgent.run('state',{}));
   assert.equal(state.state.panel,'bare');assert.equal(state.state.card,'hidden');
+});
+
+test('an agent page switch moves the covered pick without sending a delayed scroll event',async()=>{
+  const {page}=rig;await page.evaluate('scene.mark()');
+  const result=await page.evaluate(()=>(window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'A',html:'<p>A</p>'}],reason:'Add a page'},'astra'));
+  assert.ok(result.ok,JSON.stringify(result));
+  const id=result.created_pages[0].page_id;
+  await page.evaluate(id=>(window as any).scene.placeUnderCard(id),id);
+  const was=await page.locator('#app').getAttribute('data-camera');
+  await page.evaluate(()=>{document.addEventListener('scroll',e=>{if(!e.isTrusted)document.body.dataset.synthetic='yes';},true);});
+  const got=await page.evaluate(id=>(window as any).aphroditeAgent.run('act',{action:'page',data:{id},reason:'Show page A'},'astra'),id);
+  assert.ok(got.ok,JSON.stringify(got));
+  await page.waitForFunction(w=>document.querySelector('#app')?.getAttribute('data-camera')!==w,was);
+  assert.equal(await page.locator('body').getAttribute('data-synthetic'),null);
+});
+
+test('the connection and save trouble marks can both be pressed on each board surface and on Home',async()=>{
+  const {page}=rig;
+  await page.evaluate('scene.mark()');await page.evaluate('scene.disk()');await page.evaluate('scene.edit()');
+  await page.waitForFunction(()=>typeof (window as any).failWrite==='function');
+  await page.evaluate("failWrite(new Error('disk full'))");
+  await page.locator('#modal-root .modal').waitFor();await page.keyboard.press('Escape');
+  async function reachable(scope:string){
+    for(const target of ['[data-action="notice-open"]','[data-pop="connection"]']){
+      const control=page.locator(scope+' '+target);
+      assert.equal(await control.count(),1,scope+' '+target);
+      assert.ok(await control.evaluate(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),scope+' '+target);
+    }
+  }
+  await reachable('.studio');
+  await page.keyboard.press('Meta+Backslash');await reachable('.studio');
+  await page.evaluate('scene.page()');await reachable('.page-view');
+  await page.locator('.page-view [data-action="page-view-close"]').click();
+  await page.locator('.ui-cluster [data-action="home"]').click();await reachable('#app');
 });

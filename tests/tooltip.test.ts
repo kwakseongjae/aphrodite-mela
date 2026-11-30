@@ -139,3 +139,13 @@ for(const action of ['Enter','Space','remove']){
     try{assert.equal(await tip(),null);}finally{if(action!=='remove')await page.keyboard.up(action);}
   });
 }
+
+test('removing a hovered owner dismisses its tooltip without moving focus or the pointer',async()=>{
+  const {page}=rig;await page.evaluate('scene.board()');
+  const button=page.locator('.ui-rail [data-pop="rail-file"]');
+  await button.hover();await page.locator('#ui-tip.is-on').waitFor();
+  assert.equal(await button.evaluate(el=>el===document.activeElement),false);
+  await button.evaluate(el=>el.remove());
+  await page.locator('#ui-tip.is-on').waitFor({state:'detached'});
+  assert.equal(await tip(),null);
+});

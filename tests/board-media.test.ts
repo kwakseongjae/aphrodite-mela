@@ -224,12 +224,11 @@ test('the sidebar sends people to the board where a dropped picture is placed',a
   assert.equal(page.name,'Photo.png');
   const frame=screen.project.space!.frames[page.id];
   assert.deepEqual([frame.x,frame.y],[60,70]);assert.equal(screen.project.ledger?.changes.at(-1)?.source,'media:drop');
-  const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
-  // 0.3-N4: the + 파일 menu says it, from the words catalogue.
-  const {word}=await import('../src/ui/words');
-  assert.match(word('pop.dropNote','en'),/drag pictures and videos onto the board/);
-  assert.match(word('pop.dropNote','ko'),/보드에 끌어다 놓/);
-  assert.ok(readFileSync(new URL('../src/editor/frame.ts',import.meta.url),'utf8').includes("note:'pop.dropNote'"));void main;
+  const {frameMenus}=await import('../src/editor/frame');
+  for(const [language,caption] of [['en','You can also drag pictures and videos onto the board.'],['ko','그림이나 영상은 보드에 끌어다 놓아도 돼요.']] as const){
+    const menu=frameMenus({language,panelOpen:true,viewOnly:false,media:false,theme:'system'},'')['rail-file'];
+    assert.ok(menu.includes('<p class="ui-menu-note">'+caption+'</p>'),menu);
+  }
 });
 
 test('a page can carry fonts and sounds through the board store without making them standalone media items', async () => {

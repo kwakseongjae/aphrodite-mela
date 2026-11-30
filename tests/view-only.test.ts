@@ -1,3 +1,4 @@
+import {resolve} from 'node:path';
 import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -168,3 +169,49 @@ for(const failure of ['write','read','invalid JSON','invalid shape']){
     const was=await board();await quick('페이지 복제');assert.equal(await board(),was);
   });
 }
+
+test('locked drops and clipboard pastes refuse before storing any file bytes',async()=>{
+  const {page}=rig;
+  await page.context().grantPermissions(['clipboard-read','clipboard-write']);
+  await page.evaluate('scene.watchFileWrites()');await quick('보기 전용');
+  const before=await board();
+  const cdp=await page.context().newCDPSession(page);
+  try{
+    const data={items:[],files:[resolve('public/brand/apple-mark.png')],dragOperationsMask:1};
+    for(const type of ['dragEnter','dragOver','drop'] as const)await cdp.send('Input.dispatchDragEvent',{type,x:670,y:450,data});
+    await page.waitForFunction(()=>document.querySelector('#toast')?.textContent?.includes('보기 전용이라'));
+    assert.equal(await page.evaluate('scene.fileWrites()'),0);assert.equal(await board(),before);
+    await page.evaluate(async()=>{
+      const canvas=document.createElement('canvas');canvas.width=canvas.height=2;
+      const blob=await new Promise<Blob>(done=>canvas.toBlob(b=>done(b!)!,'image/png'));
+      await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);
+      document.querySelector('#toast')!.replaceChildren();
+      (document.activeElement as HTMLElement)?.blur();
+    });
+    await cdp.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'v',code:'KeyV',modifiers:4,windowsVirtualKeyCode:86,commands:['paste']});
+    await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'v',code:'KeyV',modifiers:4});
+    await page.waitForFunction(()=>document.querySelector('#toast')?.textContent?.includes('보기 전용이라'),undefined,{timeout:2500});
+    assert.equal(await page.evaluate('scene.fileWrites()'),0);assert.equal(await board(),before);
+  }finally{await cdp.detach();await page.context().clearPermissions();}
+});
+
+test('the shelf and Home rename check the stored lock on their target board',async()=>{
+  const {page}=rig;
+  page.setDefaultTimeout(3500);
+  const catalog=async()=>{await page.locator('.ui-rail [data-pop="rail-block"]').click();await page.locator('.ui-pop [data-action="component-explorer"]').click();};
+  await catalog();await page.locator('[data-action="explorer-pin"]:enabled').first().click();await page.keyboard.press('Escape');
+  const pinned=JSON.parse(await board());
+  assert.ok(pinned.shelf.length>0);await quick('보기 전용');
+  await catalog();await page.locator('[data-action="explorer-pin"]:enabled').first().click();
+  assert.equal(await board(),JSON.stringify(pinned,null,2));await page.keyboard.press('Escape');
+  await page.evaluate('scene.shelf()');
+  await page.locator('[data-action="shelf-remove"]').first().click();
+  assert.equal(await board(),JSON.stringify(pinned,null,2));
+  await page.keyboard.press('Escape');await page.locator('.ui-cluster [data-action="home"]').click();
+  const card=page.locator('[data-project-id="'+pinned.id+'"]');
+  await card.locator('.folio-more summary').click();await card.locator('[data-action="hub-rename"]').click();
+  assert.equal(await page.locator('#hub-rename-form').count(),0);
+  assert.match(await page.locator('#toast').innerText(),/보기 전용이라/);
+  await page.keyboard.press('Escape');await card.locator('[data-action="hub-open"]').first().click();
+  assert.equal(JSON.parse(await board()).name,pinned.name);
+});

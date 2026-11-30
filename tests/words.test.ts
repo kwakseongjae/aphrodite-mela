@@ -9,7 +9,7 @@ import {words,word} from '../src/ui/words';
  * A pair with a side missing fails; so does a Korean letter written into a surface module, which is how a
  * sentence that skipped the catalogue shows up (the English one has its Korean twin somewhere, or none).
  */
-export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts'];
+export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/state-line.ts','src/editor/save-badge.ts'];
 
 test('every word has its English and its Korean, and they are not the same text',()=>{
   const same=new Set(['quick.name','quick.open']);
@@ -48,9 +48,9 @@ function written(file:string,src:string){
 }
 test('the surface modules write no sentence of their own: no Korean letter outside the catalogue',()=>{
   const sections:Record<string,string[]>={
-    'src/main.ts':['render','panelBodyHtml','requestBarHtml','itemFactsHtml','connectMarkNow','pageLockHtml'],
+    'src/main.ts':['render','panelBodyHtml','requestBarHtml','itemFactsHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml','reviewCardHtml'],
     'src/workspace/onboarding.ts':['welcomeHtml','tourSteps','tourCardHtml'],
-    'src/ui/notices.ts':['connectMarkHtml','connectionMenuHtml'],
+    'src/ui/notices.ts':['connectMarkHtml','connectionMenuHtml','troubleMarkHtml'],
   };
   for(const [file,names] of Object.entries(sections)){
     const source=ts.createSourceFile(file,readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true);

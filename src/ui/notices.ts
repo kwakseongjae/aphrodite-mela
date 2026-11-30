@@ -170,8 +170,8 @@ export function noticeCardHtml(kind: string, state: string, inner: string): stri
 /** The mark that says saving stopped, and opens the dialog again. Nothing when nothing is wrong. */
 export function troubleMarkHtml(t: Trouble | undefined, ko: boolean): string {
   if (!t) return '';
-  const label = t.kind === 'vanished' ? (ko ? '폴더를 찾을 수 없음' : 'Folder not found') : (ko ? '저장 안 됨' : 'Not saved');
-  return '<button type="button" class="ui-btn ui-btn-secondary ui-btn-md ui-notice-mark notice-mark-trouble" data-action="notice-open" data-tip="' + (ko ? '무슨 일인지 다시 보기' : 'See what happened') + '">'
+  const label = t.kind === 'vanished' ? (word('notice.folder',ko?'ko':'en')) : (word('notice.unsaved',ko?'ko':'en'));
+  return '<button type="button" class="ui-btn ui-btn-secondary ui-btn-md ui-notice-mark notice-mark-trouble" data-action="notice-open" data-tip="' + (word('notice.details',ko?'ko':'en')) + '">'
     + '<span class="ui-dot ui-dot-warn" aria-hidden="true"></span><span>' + label + '</span></button>';
 }
 
@@ -183,13 +183,13 @@ export type ConnectState = {holderMark?: string; writes: number; allowed: string
  */
 export function connectMarkHtml(s: ConnectState, ko: boolean): string {
   const name = s.allowed || word('connection.anAgent',ko?'ko':'en');
-  return '<span class="ui-notice-mark notice-mark-connect connect-mark"><button type="button" data-pop="connection" aria-expanded="false" aria-haspopup="menu" class="ui-btn ui-btn-secondary ui-btn-md">'
+  return '<span class="ui-notice-mark notice-mark-connect connect-mark"><button type="button" data-pop="connection" data-pop-label="' + word('connection.label',ko?'ko':'en') + '" aria-expanded="false" aria-haspopup="menu" class="ui-btn ui-btn-secondary ui-btn-md">'
     + '<span class="ui-dot ui-dot-ok" aria-hidden="true"></span><span class="connect-mark-logo" data-connect-mark>' + (s.holderMark ?? '') + '</span>'
     + '<b data-connect-who>' + esc(name) + '</b><span class="ui-row-meta">' + word('connection.changes',ko?'ko':'en') + ' <b data-connect-writes>' + s.writes + '</b></span></button></span>';
 }
 export function connectionMenuHtml(s: ConnectState, ko: boolean): string {
-  return '<p class="ui-popover-title">' + word('connection.anAgentMayEditAlongsideYou',ko?'ko':'en') + '</p>'
-    + '<p class="ui-popover-text">' + word('connection.youKeepTheScreenZTakesBackAn',ko?'ko':'en') + '</p>'
+  return '<p class="ui-popover-title">' + word('connection.explanation',ko?'ko':'en') + '</p>'
+    + '<p class="ui-popover-text">' + word('connection.undoHelp',ko?'ko':'en') + '</p>'
     + '<dl class="ui-notice-facts"><dt>' + word('connection.allowed',ko?'ko':'en') + '</dt><dd>' + esc(s.allowed || word('connection.none',ko?'ko':'en')) + '</dd><dt>' + word('connection.channel',ko?'ko':'en') + '</dt><dd><code class="ui-mono">' + esc(s.channel) + '</code></dd></dl>'
     + '<div class="ui-popover-foot"><button type="button" role="menuitem" class="ui-btn ui-btn-secondary" data-action="agent-disconnect">' + icon('unplug', 'ui-icon ui-icon-sm') + word('connection.disconnect',ko?'ko':'en') + '</button></div>';
 }

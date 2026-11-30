@@ -53,7 +53,8 @@ export function openPop(trigger:HTMLElement,byKey=false,level=0){
   closePops(level);
   const box=document.createElement('div');
   box.className=id==='connection'?'ui-pop ui-popover notice-pop is-placed':'ui-menu ui-pop';box.setAttribute('role','menu');box.dataset.popMenu=id;box.tabIndex=-1;
-  if(trigger.getAttribute('aria-label'))box.setAttribute('aria-label',trigger.getAttribute('aria-label')!);
+  const label=trigger.dataset.popLabel??trigger.getAttribute('aria-label');
+  if(label)box.setAttribute('aria-label',label);
   box.innerHTML=items();
   if(trigger.dataset.targetBoard)for(const row of box.querySelectorAll<HTMLElement>('[data-action],[data-sub]')){
     const {targetBoard,targetPage,targetItem}=trigger.dataset;

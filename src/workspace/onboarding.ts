@@ -21,12 +21,12 @@ export function writeOnboarding(storage:Pick<Storage,'setItem'>,state:Onboarding
 /** First-run sheet on Home: what this is, pick a language, start with a sample or a blank project. */
 export function welcomeHtml(language:Language):string{
   const points:[string,string,string][]=[
-    [icon('bot','ui-icon'),word('tour.agentsPutPagesOnTheBoard',language),word('tour.aConnectedAgentSuchAsClaudeCodeOr',language)],
-    [icon('scan-eye','ui-icon'),word('tour.youLookAndChoose',language),word('tour.youSeeThePagesSideBySideAnd',language)],
-    [icon('file-up','ui-icon'),word('tour.handItOverAsAFile',language),word('tour.aBoardSavesAsOneFileWhoeverReceives',language)],
-    [icon('hard-drive','ui-icon'),word('tour.itStaysOnThisMac',language),word('tour.boardsAreKeptInAFolderOnThis',language)],
+    [icon('bot','ui-icon'),word('welcome.agentTitle',language),word('welcome.agentDescription',language)],
+    [icon('scan-eye','ui-icon'),word('welcome.choiceTitle',language),word('welcome.choiceDescription',language)],
+    [icon('file-up','ui-icon'),word('welcome.fileTitle',language),word('welcome.fileDescription',language)],
+    [icon('hard-drive','ui-icon'),word('welcome.storageTitle',language),word('welcome.storageDescription',language)],
   ];
-  return `<div class="welcome ui-welcome"><div class="ui-welcome-art"><img src="/brand/cutouts/aphrodite.png" alt="" width="360" height="360"></div><div class="ui-welcome-body"><div class="ui-seg ui-welcome-lang" role="group" aria-label="${word('qa.language',language)}">${(['en','ko'] as const).map(l=>`<button type="button" class="ui-seg-item" data-action="set-language" data-lang="${l}" aria-pressed="${language===l}">${word('language.english',l)}</button>`).join('')}</div><ul class="ui-welcome-points">${points.map(([ic,h,p])=>`<li>${ic}<div><strong>${esc(h)}</strong><span>${esc(p)}</span></div></li>`).join('')}</ul><div class="ui-welcome-actions"><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="welcome-sample">${icon('sparkles','ui-icon ui-icon-sm')}${word('tour.startWithASampleBoard',language)}</button><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="welcome-blank">${word('tour.createABlankBoard',language)}</button><button type="button" class="ui-btn ui-btn-quiet ui-btn-md ui-welcome-skip" data-action="welcome-dismiss">${word('tour.notNow',language)}</button></div><p class="ui-help">${word('tour.theSampleIsASmallFurnitureBrandA',language)}</p></div></div>`;
+  return `<div class="welcome ui-welcome"><div class="ui-welcome-art"><img src="/brand/cutouts/aphrodite.png" alt="" width="360" height="360"></div><div class="ui-welcome-body"><div class="ui-seg ui-welcome-lang" role="group" aria-label="${word('qa.language',language)}">${(['en','ko'] as const).map(l=>`<button type="button" class="ui-seg-item" data-action="set-language" data-lang="${l}" aria-pressed="${language===l}">${word('language.nativeName',l)}</button>`).join('')}</div><ul class="ui-welcome-points">${points.map(([ic,h,p])=>`<li>${ic}<div><strong>${esc(h)}</strong><span>${esc(p)}</span></div></li>`).join('')}</ul><div class="ui-welcome-actions"><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="welcome-sample">${icon('sparkles','ui-icon ui-icon-sm')}${word('welcome.sample',language)}</button><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="welcome-blank">${word('welcome.blank',language)}</button><button type="button" class="ui-btn ui-btn-quiet ui-btn-md ui-welcome-skip" data-action="welcome-dismiss">${word('welcome.later',language)}</button></div><p class="ui-help">${word('welcome.sampleDescription',language)}</p></div></div>`;
 }
 
 /** A small furniture brand: a filled desktop page and a mobile page, placed side by side on the space. */
@@ -55,11 +55,11 @@ const agentConnectionTargets=[
 ];
 export function tourSteps(language:Language,sections=true):TourStep[]{
   return [
-    {id:'dock',target:'.ui-rail',placement:'right',title:word('tour.toolsSitOnTheRailAtTheLeft',language),body:(sections?word('tour.vSelectHHandAAddAComponent',language):word('tour.useVToSelectHToPanF',language))+' '+word('tour.theCodeOfWhatYouPickIsOn',language)},
-    {id:'search',target:'.ui-rail [data-action="commands"]',placement:'right',title:word('tour.quickActionsFindsEverything',language),body:word('tour.pressKToOpenIt',language)+' '+(sections?word('tour.typeTheNameOfAnActionABlock',language):word('tour.typeTheNameOfAnActionOrA',language))},
-    {id:'frame',target:'.space-frame.active .frame-head',placement:'bottom',title:word('tour.pagesAreFramesOnTheBoard',language),body:word('tour.dragAFrameByItsNameAndChange',language)},
-    {id:'inspector',target:'.inspector',placement:'left',title:word('tour.theCardAtTheRightShowsWhatYou',language),body:word('tour.propertiesHoldsTheTokensCopyAndLayoutOf',language)},
-    {id:'agent',target:agentConnectionTargets,placement:'left',title:word('tour.agentsWorkOnThisBoardToo',language),body:word('tour.aConnectedAgentPutsPagesOnTheBoard',language)},
+    {id:'dock',target:'.ui-rail',placement:'right',title:word('tour.railTitle',language),body:(sections?word('tour.sectionKeys',language):word('tour.boardKeys',language))+' '+word('tour.codeHint',language)},
+    {id:'search',target:'.ui-rail [data-action="commands"]',placement:'right',title:word('tour.searchTitle',language),body:word('tour.searchKey',language)+' '+(sections?word('tour.searchSections',language):word('tour.searchPages',language))},
+    {id:'frame',target:'.space-frame.active .frame-head',placement:'bottom',title:word('tour.frameTitle',language),body:word('tour.frameBody',language)},
+    {id:'inspector',target:'.inspector',placement:'left',title:word('tour.cardTitle',language),body:word('tour.cardBody',language)},
+    {id:'agent',target:agentConnectionTargets,placement:'left',title:word('tour.agentTitle',language),body:word('tour.agentBody',language)},
   ];
 }
 export function tourCardHtml(step:TourStep,index:number,total:number,language:Language):string{
