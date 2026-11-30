@@ -35,17 +35,15 @@ export const COPY_BYTES = 100 * 1024 * 1024;
 export class ImportFiles {
   readonly media = new Map<string, StoredMedia>();
   private readonly sheets = new Map<string, Promise<Uint8Array>>();
-  private remainingRead = READ_BYTES;
-  private remainingCopy = COPY_BYTES;
-  constructor(readonly disk?: GrantedFiles) {}
+  constructor(readonly disk?: GrantedFiles, private readonly budget = {read: READ_BYTES, copy: COPY_BYTES}, readonly siblings = !!disk) {}
 
   async read(name: string, kind: 'document' | 'style' | 'script'): Promise<Uint8Array> {
     const cached = kind === 'style' && this.sheets.get(name);
     if (cached) return cached;
-    if (!this.remainingRead) throw 'read_limit';
-    const read = this.disk!.read(name, kind, this.remainingRead).then(bytes => {
-      if (bytes.length > this.remainingRead) throw 'read_limit';
-      this.remainingRead -= bytes.length;
+    if (!this.budget.read) throw 'read_limit';
+    const read = this.disk!.read(name, kind, this.budget.read).then(bytes => {
+      if (bytes.length > this.budget.read) throw 'read_limit';
+      this.budget.read -= bytes.length;
       return bytes;
     });
     if (kind === 'style') this.sheets.set(name, read);
@@ -55,13 +53,13 @@ export class ImportFiles {
   async binary(name: string) {
     const cached = this.media.get(name);
     if (cached) return cached;
-    if (!this.remainingRead) throw 'read_limit';
-    if (!this.remainingCopy) throw 'copy_limit';
-    const file = await this.disk!.media(name, Math.min(this.remainingCopy, this.remainingRead));
+    if (!this.budget.read) throw 'read_limit';
+    if (!this.budget.copy) throw 'copy_limit';
+    const file = await this.disk!.media(name, Math.min(this.budget.copy, this.budget.read));
     this.media.set(name, file);
-    if (file.bytes > this.remainingCopy || file.bytes > this.remainingRead) throw 'copy_limit';
-    this.remainingRead -= file.bytes;
-    this.remainingCopy -= file.bytes;
+    if (file.bytes > this.budget.copy || file.bytes > this.budget.read) throw 'copy_limit';
+    this.budget.read -= file.bytes;
+    this.budget.copy -= file.bytes;
     return file;
   }
 }
@@ -72,6 +70,9 @@ export class References {
   private followed = 0;
   skippedCount = 0;
   remote = 0;
+  readonly network = {script: 0, style: 0, font: 0, other: 0};
+  remoteBase = false;
+  countRemote(kind: keyof References['network'] = 'other') { this.remote++; this.network[kind]++; }
   private expanded = 0;
   constructor(readonly source: ImportFiles, private readonly report: (issue: Issue) => void) {}
 
@@ -84,22 +85,23 @@ export class References {
     };
   }
   skip(name: string, code: string) { this.skippedCount++; this.report({name, code}); }
-  locate(url: string, directory: string | null) {
+  locate(url: string, directory: string | null, kind: keyof References['network'] = 'other') {
     const to = address(url, directory ?? '');
-    if (to.kind === 'remote') this.remote++;
+    if (this.remoteBase && directory === null && url.trim() && !/^(?:[a-z][\w+.-]*:|[?#]|\/\/)/i.test(url.trim())) this.countRemote(kind);
+    if (to.kind === 'remote') this.countRemote(kind);
     else if (to.kind === 'outside' || to.kind === 'hidden') this.skip(url, to.kind);
     else if (to.kind === 'local') {
       if (directory === null) this.skip(url, 'outside_base');
       else if (to.name.split('/').some(part => part.startsWith('.'))) this.skip(url, 'hidden');
-      else if (!this.source.disk) this.skip(url, 'no_folder');
+      else if (!this.source.siblings) this.skip(url, 'no_folder');
       else if (this.followed >= MAX_REFERENCES) this.skip(url, 'reference_limit');
       else { this.followed++; return to; }
     }
     return undefined;
   }
 
-  async media(url: string, directory: string | null): Promise<string> {
-    const to = this.locate(url, directory);
+  async media(url: string, directory: string | null, kind: keyof References['network'] = 'other'): Promise<string> {
+    const to = this.locate(url, directory, kind);
     if (!to) return portable(url);
     if (!/\.(?:png|jpe?g|gif|webp|mp4|webm|woff2?|ttf|otf|wav|ogg|mp3)$/i.test(to.name)) {
       this.skip(url, 'unsupported'); return portable(url);
