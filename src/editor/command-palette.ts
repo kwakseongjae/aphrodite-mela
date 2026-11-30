@@ -16,7 +16,7 @@ import {keyCaps} from '../ui/keys';
 export type QuickGroup='board'|'view'|'agent'|'out'|'help'|'sections';
 export type Command={id:string;action:string;data?:Record<string,string>;en:string;ko:string;group:QuickGroup;icon:string;keys?:string;keywords?:string[];off?:{en:string;ko:string};sub?:{en:string;ko:string};check?:boolean};
 
-export type PaletteContext={tool?:'select'|'hand';hasSelection:boolean;canUndo:boolean;canRedo:boolean;approved:boolean;viewport:'desktop'|'mobile';kinds?:readonly {kind:BlockKind;name:string}[];pages?:readonly {id:string;name:string;active:boolean}[];sections?:boolean;theme?:ThemeChoice;recent?:readonly string[];viewOnly?:boolean};
+export type PaletteContext={media?:boolean;section?:boolean;tool?:'select'|'hand';hasSelection:boolean;canUndo:boolean;canRedo:boolean;approved:boolean;viewport:'desktop'|'mobile';kinds?:readonly {kind:BlockKind;name:string}[];pages?:readonly {id:string;name:string;active:boolean}[];sections?:boolean;theme?:ThemeChoice;recent?:readonly string[];viewOnly?:boolean};
 
 /** The rows that work on sections (0.3-L4b): left out while the board has no section page, like their tools. */
 const sectionCommands:ReadonlySet<string>=new Set(['search','autofill','systems','theme','explorer','reference']);
@@ -65,7 +65,7 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('panels-all','qa.panels-all','view',{icon:'panel-left',action:'panels-all',keys:'⌘ \\'}),
     row('board-only','qa.board-only','view',{icon:'maximize',action:'board-only',keys:'⇧ ⌘ \\'}),
     row('card-props','qa.card-props','view',{icon:'sliders-horizontal',action:'card-tab',data:{tab:'props'}}),
-    row('card-code','qa.card-code','view',{icon:'file-code-2',action:'card-tab',data:{tab:'code'}}),
+    row('card-code','qa.card-code','view',{icon:'file-code-2',action:'card-tab',data:{tab:'code'},...(ctx.media?{off:why('card.codeOffMedia')}:{})}),
     // A direction waiting for the person: the way to its approval card, which approves nothing itself.
     ...(ctx.approved?[]:[row('approval-show','qa.approval-show','view',{icon:'scan-eye',action:'approval-show',sub:why('qa.approval-show-sub')})]),
     ...themeChoices.map(c=>({...row(`look-${c}`,'qa.theme','view',{icon:themeIcon[c],action:'hub-theme',data:{scheme:c},check:ctx.theme===c},{name:themeLabel[c].en}),ko:word('qa.theme','ko',{name:themeLabel[c].ko}),keywords:[...findWords('qa.theme'),...(words[themeWords[c]].find??[])]})),
@@ -75,7 +75,7 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('agent-connect','qa.agent-connect','agent',{icon:'unplug',action:'agent-connect'}),
     row('agent','qa.agent','agent',{icon:'bot',action:'agent'}),
     row('export','qa.export','out',{icon:'arrow-up-right',action:'export'}),
-    row('page-html','qa.download-page-html','out',{icon:'file-code-2',action:'download-page-html',...(page?{}:{off:why('why.page')})}),
+    row('page-html','qa.download-page-html','out',{icon:'file-code-2',action:'download-page-html',...(!page?{off:why('why.page')}:ctx.section?{off:why('why.sectionHtml')}:{})}),
     row('save','qa.save','out',{icon:'download',action:'save-project'}),
     row('language','qa.language','help',{icon:'languages',action:'language-settings'}),
     row('content-language','qa.content-language','help',{icon:'type',action:'language-settings'}),

@@ -65,7 +65,7 @@ export function cardToolsHtml(language:Language,pinned:boolean,more:boolean){
 export function bareHintHtml(language:Language,viewOnly=false){return `<div class="ui-bare-hint" role="status">${viewOnly?`<span class="ui-bare-lock view-only-mark" data-tip="${t('lock.says',language)}">${icon('lock-keyhole','ui-icon ui-icon-sm')}${t('lock.name',language)}</span><span class="ui-cluster-sep" aria-hidden="true"></span>`:''}<span>${t('bare.hint',language)}</span>${keyCaps('⇧ ⌘ \\')}</div>`;}
 
 /** A row of a menu: icon, name, keys; a check for the current one of a choice; danger in red after a line. */
-export type PopRow={action?:string;data?:Record<string,string>;icon?:string;name:W;keys?:string;check?:boolean;danger?:boolean;sub?:string;why?:W}|'sep'|{label:W}|{note:W};
+export type PopRow={action?:string;data?:Record<string,string>;icon?:string;name:W;keys?:string;check?:boolean;danger?:boolean;sub?:string;why?:W;off?:W}|'sep'|{label:W}|{note:W};
 export function popRowsHtml(rows:readonly PopRow[],language:Language){
   return rows.map(r=>{
     if(r==='sep')return '<div class="ui-menu-sep" role="separator"></div>';
@@ -74,12 +74,12 @@ export function popRowsHtml(rows:readonly PopRow[],language:Language){
     const data=Object.entries(r.data??{}).map(([k,v])=>` data-${k}="${esc(v)}"`).join('');
     const role=r.check!==undefined?`menuitemcheckbox" aria-checked="${r.check}`:'menuitem';
     const lead=r.check!==undefined?(r.check?icon('check','ui-icon ui-icon-sm'):'<i class="ui-menu-check"></i>'):r.icon?icon(r.icon,'ui-icon ui-icon-sm'):'';
-    return `<button type="button" class="ui-menu-item${r.danger?' is-danger':''}" role="${role}"${r.action?` data-action="${esc(r.action)}"`:''}${r.sub?` data-sub="${esc(r.sub)}" aria-haspopup="menu"`:''}${data}>${lead}<span>${t(r.name,language)}</span>${r.keys?keyCaps(r.keys):''}${r.sub?icon('chevron-right','ui-icon ui-icon-sm'):''}</button>${r.why?`<p class="ui-menu-note">${t(r.why,language)}</p>`:''}`;
+    return `<button type="button" class="ui-menu-item${r.danger?' is-danger':''}" role="${role}"${r.action?` data-action="${esc(r.action)}"`:''}${r.sub?` data-sub="${esc(r.sub)}" aria-haspopup="menu"`:''}${data}${r.off?` aria-disabled="true" data-why="${t(r.off,language)}"`:''}>${lead}<span>${t(r.name,language)}</span>${r.keys?keyCaps(r.keys):''}${r.sub?icon('chevron-right','ui-icon ui-icon-sm'):''}</button>${r.why?`<p class="ui-menu-note">${t(r.why,language)}</p>`:''}`;
   }).join('');
 }
 
 /** Every menu of the frame, by the id its trigger names (data-pop); each row runs what a button with its data-action runs. */
-export type MenuState={language:Language;panelOpen:boolean;viewOnly:boolean;media:boolean;theme:string};
+export type MenuState={language:Language;panelOpen:boolean;viewOnly:boolean;media:boolean;onlyPage?:boolean;section?:boolean;theme:string};
 export function frameMenus(s:MenuState,themeRowsHtml:string):Record<string,string>{
   const rows=(list:PopRow[])=>popRowsHtml(list,s.language);
   return {
@@ -90,6 +90,6 @@ export function frameMenus(s:MenuState,themeRowsHtml:string):Record<string,strin
     theme:`<div data-theme-menu data-pop-stay>${themeRowsHtml}</div>`,
     board:rows([{icon:'pencil',name:'pop.rename',action:'project'},{check:s.viewOnly,name:'lock.name',action:'view-only',why:'lock.says'},'sep',{icon:'download',name:'qa.save',action:'save-project'},{icon:'house',name:'qa.home',action:'home'}]),
     zoom:rows([{icon:'zoom-in',name:'qa.zoom-in',action:'zoom-in',keys:'⌘ +'},{icon:'zoom-out',name:'qa.zoom-out',action:'zoom-out',keys:'⌘ −'},{icon:'scan',name:'qa.zoom-fit',action:'zoom-fit',keys:'⇧ 1'},{icon:'frame',name:'qa.zoom-frame',action:'zoom-frame',keys:'⇧ 2'},{icon:'search',name:'qa.zoom-100',action:'zoom-100',keys:'⌘ 0'}]),
-    'card-more':rows([{icon:'pencil',name:'pop.pageMenu',action:'page-menu'},{icon:'copy',name:'pop.duplicate',action:'duplicate-page'},{icon:'play',name:'frame.preview',action:'preview',keys:'P'},...(s.media?[]:[{icon:'file-code-2',name:'pop.pageHtml',action:'download-page-html'} as PopRow]),'sep',{icon:'trash-2',name:'pop.deletePage',action:'delete-page',danger:true}]),
+    'card-more':rows([{icon:'pencil',name:'pop.pageMenu',action:'page-menu'},{icon:'copy',name:'pop.duplicate',action:'duplicate-page'},{icon:'play',name:'frame.preview',action:'preview',keys:'P'},...(s.media?[]:[{icon:'file-code-2',name:'pop.pageHtml',action:'download-page-html',off:s.section?'why.sectionHtml':undefined} as PopRow]),'sep',{icon:'trash-2',name:'pop.deletePage',action:'delete-page',danger:true,off:s.onlyPage?'why.onlyPage':undefined}]),
   };
 }

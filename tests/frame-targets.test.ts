@@ -125,3 +125,26 @@ test('a file chosen after switching boards lands on neither board',async()=>{
   await finishChoice(file,'<p>Late page</p>');assert.deepEqual(await board(),before);
   assert.match(await rig.page.locator('#toast').innerText(),/board changed/i);
 });
+
+test('section export and deleting the only page each have a reason',async()=>{
+  const {page}=rig;await page.evaluate('scene.onePage()');
+  await quick('card-tab');await page.locator('[data-pop="card-more"]').press('Enter');
+  for(const name of ['download-page-html','delete-page']){
+    const row=page.locator('.ui-pop [data-action="'+name+'"]');
+    assert.equal(await row.getAttribute('aria-disabled'),'true',name);
+    assert.match(await row.getAttribute('data-why')??'',/\S/);
+  }
+});
+test('Properties opens from the bare board and a picture has no enabled Code row',async()=>{
+  const {page}=rig;await page.evaluate('scene.item("media")');
+  await page.keyboard.press('Meta+Shift+Backslash');await quick('card-tab');
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown');
+  await page.keyboard.press('Meta+k');const code=page.locator('[data-palette][data-tab="code"]');
+  assert.equal(await code.getAttribute('aria-disabled'),'true');
+  assert.match(await code.locator('.ui-quick-why').innerText(),/picture|video/i);
+});
+test('a free frame shows its height and both zero coordinates',async()=>{
+  const {page}=rig;await page.evaluate('scene.item("html")');await quick('card-tab');
+  const facts=await page.locator('.ui-frame-facts span').allTextContents();
+  for(const fact of ['H456','X0','Y0'])assert.ok(facts.includes(fact),JSON.stringify(facts));
+});

@@ -82,6 +82,8 @@ export const words={
   // 빠른 실행: why a row cannot run now
   'why.undo':pair('There is nothing to undo yet.','아직 되돌릴 것이 없어요.'),
   'why.redo':pair('There is nothing to redo.','다시 할 것이 없어요.'),
+  'why.onlyPage':pair('This is the only page on the board.','이 보드에 남은 마지막 페이지예요.'),
+  'why.sectionHtml':pair('Use Export for a section page.','섹션 페이지는 내보내기를 이용해 주세요.'),
   'why.page':pair('Put a page on the board first.','보드에 페이지를 먼저 올려 주세요.'),
   // the properties card
   'card.tabs':pair('Properties and code','속성과 코드'),

@@ -35,6 +35,14 @@ export async function keyboardBrowser(){
       redraw:()=>render(),
       dispatchBoard:(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();return {blockId:selected,pageId:project.activePageId};},
+      onePage:()=>{project.pages=[currentPage(project)];render();},
+      item:(kind)=>{
+        const p=currentPage(project);
+        p.kind=kind;p.blocks=[];
+        if(kind==='html')p.html='<p>Page</p>';
+        else p.media={src:'media:'+'a'.repeat(64),width:32,height:24,mime:'image/png'};
+        Object.assign(project.space.frames[p.id],{x:0,y:0,height:456});render();
+      },
       fillPages:()=>{while(project.pages.length<MAX_PAGES)project.pages.push({id:uid(),name:'Full',blocks:[]});ensureSpace(project);render();},
       storeLock:(id,on)=>setViewOnly(store,id,on),
       boardJson:()=>JSON.stringify(project,null,2),
