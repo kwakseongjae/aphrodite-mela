@@ -4,7 +4,7 @@ use cap_std::fs::Dir;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use rustix::fs::{openat, Mode, OFlags};
 use serde::Serialize;
-use std::{collections::{BTreeSet, VecDeque}, fs, io::Read, path::{Component, Path, PathBuf}, sync::{Arc, Mutex}, time::{Duration, Instant}};
+use std::{collections::{BTreeSet, HashMap, VecDeque}, fs, io::Read, path::{Component, Path, PathBuf}, sync::{Arc, Mutex}, time::{Duration, Instant}};
 use tauri::{AppHandle, Emitter, Manager, WebviewWindow};
 use tauri_plugin_dialog::DialogExt;
 
@@ -31,7 +31,8 @@ struct Budget { read: u64, copy: u64 }
 struct Grant {
     dir: Dir,
     handed_path: PathBuf,
-    budget: Mutex<Budget>,
+    budget: Arc<Mutex<Budget>>,
+    previews: Mutex<HashMap<String, Arc<Vec<u8>>>>,
 }
 
 fn io_code(error: std::io::Error) -> Code {
@@ -158,23 +159,31 @@ impl Grant {
     }
 }
 
-struct Entry { chosen: Chosen, root: Arc<Grant>, until: Instant, waiting: bool }
+struct Entry {
+    chosen: Chosen, root: Arc<Grant>, until: Instant, waiting: bool, directory: bool,
+    groups: HashMap<String, Arc<Grant>>, catalogs: HashMap<bool, ProjectSelection>,
+}
 #[derive(Default)]
 struct Grants(VecDeque<Entry>);
+fn selected_root(path: &Path, refuse_hidden: bool) -> Result<(Dir, bool, PathBuf), Code> {
+    if !path.is_absolute() { return Err("outside"); }
+    let parent = path.parent().unwrap_or(path);
+    let held = open_root(parent, &fs::symlink_metadata(parent).map_err(io_code)?)?;
+    let (dir, directory) = match path.file_name() {
+        Some(name) => selected_in(held, name)?,
+        None if path == Path::new("/") => (held, true),
+        None => return Err("invalid_name"),
+    };
+    let handed_path = if directory { path } else { parent }.to_owned();
+    if refuse_hidden && handed_path.file_name().is_some_and(|n| n.as_encoded_bytes().starts_with(b".")) {
+        return Err("hidden");
+    }
+    Ok((dir, directory, handed_path))
+}
+
 impl Grants {
     fn give(&mut self, path: &Path, now: Instant, waiting: bool) -> Result<Chosen, Code> {
-        if !path.is_absolute() { return Err("outside"); }
-        let parent = path.parent().unwrap_or(path);
-        let held = open_root(parent, &fs::symlink_metadata(parent).map_err(io_code)?)?;
-        let (dir, directory) = match path.file_name() {
-            Some(name) => selected_in(held, name)?,
-            None if path == Path::new("/") => (held, true),
-            None => return Err("invalid_name"),
-        };
-        let handed_path = if directory { path } else { parent }.to_owned();
-        if waiting && handed_path.file_name().is_some_and(|n| n.as_encoded_bytes().starts_with(b".")) {
-            return Err("hidden");
-        }
+        let (dir, directory, handed_path) = selected_root(path, waiting)?;
         const MAX_DOCUMENTS: usize = 128;
         let mut overflow = 0;
         let names = if directory {
@@ -193,16 +202,25 @@ impl Grants {
             vec![path.file_name().and_then(|s| s.to_str()).ok_or("invalid_name")?.to_owned()]
         };
         let chosen = Chosen { grant: token()?, names, overflow };
-        self.0.retain(|e| e.until > now);
-        if self.0.len() >= 20 { self.0.pop_front(); }
-        self.0.push_back(Entry { chosen: chosen.clone(), root: Arc::new(Grant {dir, handed_path, budget: Mutex::new(Budget {read: 128 << 20, copy: 100 << 20})}), until: now + LIFETIME, waiting });
+        let root = Grant::new(dir, handed_path, project_budget());
+        self.insert(Entry {chosen: chosen.clone(), root, until: now+LIFETIME, waiting, directory,
+            groups: HashMap::new(), catalogs: HashMap::new()}, now);
         Ok(chosen)
     }
 
+    fn insert(&mut self, entry: Entry, now: Instant) {
+        self.0.retain(|e| e.until > now);
+        if self.0.len() >= 20 { self.0.pop_front(); }
+        self.0.push_back(entry);
+    }
     fn get(&self, id: &str, now: Instant) -> Result<Arc<Grant>, Code> {
-        let entry = self.0.iter().find(|e| e.chosen.grant == id).ok_or("invalid_grant")?;
-        if now >= entry.until { return Err("expired_grant"); }
-        Ok(entry.root.clone())
+        for entry in &self.0 {
+            let grant = if entry.chosen.grant == id { Some(&entry.root) } else { entry.groups.get(id) };
+            if let Some(grant) = grant {
+                return if now < entry.until { Ok(grant.clone()) } else { Err("expired_grant") };
+            }
+        }
+        Err("invalid_grant")
     }
 }
 
@@ -496,3 +514,7 @@ mod tests {
 
 #[cfg(test)]
 mod drop_scope;
+
+mod projects;
+pub use projects::*;
+use projects::project_budget;
