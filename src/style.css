@@ -570,6 +570,7 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 .studio[data-panel="folded"]:not(.is-peek)>.library,.studio[data-panel="bare"]>.library{opacity:0;transform:translateX(-12px);pointer-events:none;visibility:hidden}
 .studio.is-peek>.library{z-index:46}
 .studio>.inspector{position:absolute;right:12px;top:var(--frame-top);width:var(--frame-card-w);max-height:calc(100% - var(--frame-top) - 12px);z-index:38;display:flex;flex-direction:column;overflow:auto;border:1px solid var(--ui-line);border-radius:var(--ui-radius-4);background:var(--ui-bg-panel);box-shadow:var(--ui-shadow-panel);transition:opacity var(--ui-dur-move) var(--ui-ease),transform var(--ui-dur-move) var(--ui-ease);scrollbar-width:thin}
+.studio[data-card-arriving="true"]>.inspector{pointer-events:none}
 .studio[data-card="hidden"]>.inspector{opacity:0;transform:translateX(8px);pointer-events:none;visibility:hidden}
 .studio[data-card="leaving"]>.inspector{opacity:.45}
 .studio[data-card-pin="true"][data-card="shown"]>.inspector{top:0;right:0;bottom:0;max-height:none;border-radius:0;border-width:0 0 0 1px;box-shadow:none;padding-top:var(--frame-top)}

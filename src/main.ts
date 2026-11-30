@@ -1143,13 +1143,14 @@ function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='m
 let panelView:PanelView=(()=>{try{const v=store.getItem('aphrodite-panel-view-v1');return isPanelView(v)?v:'chat';}catch{return 'chat';}})();
 let pins:{panel:boolean;card:boolean}=(()=>{try{const v=JSON.parse(store.getItem('aphrodite-pins-v1')||'{}');return {panel:v.panel===true,card:v.card===true};}catch{return {panel:false,card:false};}})();
 function savePins(){try{store.setItem('aphrodite-pins-v1',JSON.stringify(pins));}catch{/* holds for this launch */}}
-let bare=false,cardOpen=false,cardTimer=0,requestText='';
+let bare=false,cardOpen=false,cardTimer=0,requestText='',cardArriving=false,arriveTimer=0,nudgeTimer=0;
 /** The card is up while something is picked or it is pinned; it lingers a moment after the pick goes, and never shows on the board alone. */
 function cardState(){return bare?'hidden':pins.card||cardOpen?'shown':'hidden';}
-function paintFrameState(){const studio=app.querySelector<HTMLElement>('.studio');if(!studio)return;studio.dataset.card=cardState();studio.dataset.cardPin=String(pins.card);syncStateAttributes();}
+function paintFrameState(){const studio=app.querySelector<HTMLElement>('.studio');if(!studio)return;studio.dataset.card=cardState();studio.dataset.cardPin=String(pins.card);studio.dataset.cardArriving=String(cardArriving);syncStateAttributes();}
 /** Opens the panel on one of its views (the person's choice, kept for the next launch). */
 function showView(next:PanelView){panelView=next;try{store.setItem('aphrodite-panel-view-v1',next);}catch{/* holds for this launch */}bare=false;if(panels.left!=='open'){panels={left:'open',right:'open'};savePanels();}}
-function showCard(){clearTimeout(cardTimer);if(cardOpen)return;cardOpen=true;paintFrameState();nudgeForCard();}
+/** A double press lands its second press where the first was: as the card comes, it takes no pointer and the board holds still until a double press could no longer be under way; any press in that time keeps the board where it is. */
+function showCard(){clearTimeout(cardTimer);if(cardOpen)return;cardOpen=true;cardArriving=true;paintFrameState();clearTimeout(arriveTimer);arriveTimer=window.setTimeout(()=>{cardArriving=false;paintFrameState();},450);clearTimeout(nudgeTimer);nudgeTimer=window.setTimeout(nudgeForCard,450);}
 function hideCardSoon(now=false){clearTimeout(cardTimer);if(!cardOpen)return;const studio=app.querySelector<HTMLElement>('.studio');if(now||pins.card){cardOpen=false;paintFrameState();return;}if(studio)studio.dataset.card='leaving';cardTimer=window.setTimeout(()=>{cardOpen=false;paintFrameState();},1000);}
 /** The picked page is moved out from under the card by as much as the card covers it, the zoom kept. */
 function nudgeForCard(){
@@ -1464,7 +1465,7 @@ function answerAsk(allow:boolean){
   refreshConnection();
   toast(allow?`${callerText(by)} ${ui('may now edit alongside you.','이(가) 함께 편집할 수 있습니다.')}`:ui('Declined. They can ask again later.','거절했습니다. 나중에 다시 요청할 수 있습니다.'));
 }
-document.addEventListener('pointerdown',()=>{pointerHeld=true;},true);
+document.addEventListener('pointerdown',()=>{pointerHeld=true;clearTimeout(nudgeTimer);},true);
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{pointerHeld=false;setTimeout(offerAsk,0);},true);
 function systemModal() {
   showModal(ui('Design system','디자인 시스템'), ui('Changing the system changes the colours and styles of every page.','시스템을 바꾸면 모든 페이지의 색상과 스타일이 함께 바뀝니다.'), `<div class="systems-grid">${systems.map(s => `<button class="system-option ${project.system.id === s.id ? 'active' : ''}" data-action="choose-system" data-system="${s.id}"><div class="system-preview" style="background:${s.background};color:${s.foreground};--preview-accent:${s.accent}"><span style="font-family:${s.font === 'serif' ? 'Georgia' : 'Arial'}">Aa</span><i style="background:${s.accent}"></i><i style="background:${s.foreground}"></i></div><div><strong>${s.name}</strong>${project.system.id === s.id ? icon('circle-check') : icon('arrow-up-right')}</div><p>${boardWords(s.description)}</p></button>`).join('')}</div><div class="modal-note">Material / shadcn / SEED / Astryx를 고르면 지원되는 새 컴포넌트에 어댑터가 기본 적용됩니다. 기존 컴포넌트는 Implementation에서 선택하세요. Karrot inspired / Toss는 색상 참조 프리셋입니다.</div>${button('import-md', 'file-up', 'Import a design system', 'secondary-button full-width')}<p class="fine-print">${ui('A DESIGN.md, or a design-system graph as .json. Named colours are painted; the rest is kept with the board so a round trip loses nothing.','DESIGN.md 또는 디자인 시스템 그래프(.json). 이름이 맞는 색은 화면에 적용하고, 나머지는 보드에 그대로 보관해 왕복해도 잃지 않습니다.')}</p>`);

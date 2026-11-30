@@ -34,7 +34,7 @@ test('a fit keeps the card\'s room, and a pick the card would cover moves the bo
   await page.mouse.move(700,500);await page.mouse.wheel(-650,0);await page.waitForTimeout(300);
   const before={zoom:await zoom(),x:await page.locator('.space-frame.active').evaluate(el=>el.getBoundingClientRect().x)};
   await page.evaluate('scene.pick()');
-  await page.waitForTimeout(400);
+  await page.waitForTimeout(900); // the board holds still while a double press could be under way
   const card=await page.locator('.ui-frame-card').evaluate(el=>el.getBoundingClientRect());
   assert.ok(card.width>0,'the card came with the pick');
   const after=await page.locator('.space-frame.active').evaluate(el=>el.getBoundingClientRect().x);
@@ -50,6 +50,7 @@ test('with reduced motion nothing slides or fades, and folding ends the same',as
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.deepEqual(await moving(),[false,false,false,false]);
   await page.locator('[data-action="panels-all"]').click();
+  assert.equal(await page.locator('.studio').getAttribute('data-panel'),'folded');
   assert.equal(await page.locator('.studio>.library').evaluate(el=>getComputedStyle(el).visibility),'hidden','folded as with motion');
   await page.locator('[data-action="panels-all"]').click();
   assert.equal(await page.locator('.studio>.library').evaluate(el=>getComputedStyle(el).visibility),'visible');
@@ -60,4 +61,27 @@ test('the new-version card sits above the request bar on a board',async()=>{
   const [card,bar]=await page.evaluate(()=>{const layer=document.querySelector<HTMLElement>('.ui-update-layer')!;layer.hidden=false;layer.innerHTML='<div class="ui-card" style="width:320px;height:120px"></div>';
     return [layer.getBoundingClientRect().bottom,document.querySelector('.ui-frame-bottom')!.getBoundingClientRect().top];});
   assert.ok(card<=bar,`the card (${card}) ends above the request bar (${bar})`);
+});
+
+test('a double press where the card comes goes to the board: the card takes no pointer as it arrives, and nothing on it is pressed',async()=>{
+  const {page}=rig;
+  await page.setViewportSize({width:1100,height:800});
+  await page.evaluate('scene.board()');
+  await page.mouse.move(700,500);await page.mouse.wheel(-300,0);await page.waitForTimeout(300);
+  const card=await page.locator('.ui-frame-card').evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.left,y:r.top,w:r.width,h:r.height};});
+  // A point on a block of the page that sits where the card's foot (its approval) will be.
+  const target=await page.evaluate(c=>{for(let y=Math.min(c.y+c.h,760)-20;y>c.y+60;y-=20)for(let x=c.x+20;x<c.x+c.w-10;x+=20){const b=document.elementFromPoint(x,y)?.closest<HTMLElement>('.space-frame.active [data-block-id]');if(b)return {x,y,id:b.dataset.blockId};}return null;},card);
+  assert.ok(target,'a block of the page lies where the card comes: '+JSON.stringify({card,frame:await page.locator('.space-frame.active').evaluate(el=>el.getBoundingClientRect().toJSON())}));
+  const before=await page.evaluate('scene.boardJson()');
+  await page.evaluate(()=>{(window as unknown as {presses:boolean[]}).presses=[];document.addEventListener('pointerdown',e=>(window as unknown as {presses:boolean[]}).presses.push(!!(e.target as HTMLElement).closest?.('.ui-frame-card')),true);});
+  // A person's double press: the second press comes a moment after the first has brought the card in.
+  await page.mouse.click(target!.x,target!.y);await page.waitForTimeout(250);await page.mouse.click(target!.x,target!.y,{clickCount:2});
+  await page.waitForTimeout(600);
+  const presses=await page.evaluate(()=>(window as unknown as {presses:boolean[]}).presses);
+  assert.ok(presses.length>=2&&presses.every(p=>!p),'every press went to the board, none to the card: '+JSON.stringify(presses));
+  assert.equal(await page.evaluate('scene.approved()'),false,'the approval was not pressed');
+  assert.equal(await page.locator('#modal-root .modal').count(),0,'nothing on the card opened a dialog');
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','the card came with the pick');
+  assert.equal(await page.locator('.studio').getAttribute('data-card-arriving'),'false','and takes the pointer once it is in');
+  void before;
 });
