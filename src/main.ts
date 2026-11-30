@@ -215,7 +215,7 @@ const pageViewKey=(p:Page)=>frameKey(p.id,p.html??JSON.stringify(p.media??p.bloc
 function pageLockHtml(){return `<span class="ui-cluster-lock view-only-mark" data-tip="${esc(word('lock.says',uiLanguage))}">${icon('lock-keyhole','ui-icon ui-icon-sm')}${esc(word('lock.name',uiLanguage))}</span>`;}
 function openPageView(id:string,hop=false,d?:Dispatch){
   const page=project.pages.find(p=>p.id===id);if(!page||screen!=='editor')return;
-  leavePage();pageView={project:project.id,page:id,key:pageViewKey(page)};pageViewEntered=false;if(!hop){pageViewStopped=false;pageViewHops.reset();}
+  closePops(0,!!document.activeElement?.closest('.ui-pop'));leavePage();pageView={project:project.id,page:id,key:pageViewKey(page)};pageViewEntered=false;if(!hop){pageViewStopped=false;pageViewHops.reset();}
   const kind=page.kind==='html'?ui('Page','페이지'):page.media?(page.media.mime.startsWith('video/')?ui('Video','영상'):ui('Picture','그림')):ui('Section page','섹션 페이지');
   pageViewRoot.innerHTML=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${ui('Back to the board (Esc)','보드로 돌아가기 (Esc)')}" data-tip="${ui('Back to the board','보드로 돌아가기')}" data-keys="Esc">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from">${esc(project.name)}</span><span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span data-page-lock>${viewOnlyNow()?pageLockHtml():''}</span><span class="ui-pagebar-push"></span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${ui('Edit in the app','앱에서 편집')}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
   hydrateIconsIn(pageViewRoot);syncStateAttributes();
@@ -464,6 +464,7 @@ function dismissSheet(sheet:{remove():void}){
   offerTrouble();
 }
 function showFatal(detail:string){
+  closePops(0,!!document.activeElement?.closest('.ui-pop'));
   let ko=document.documentElement.lang==='ko',board=false;
   try{ko=uiLanguage==='ko';board=screen==='editor';}catch{/* stopped before the state was set */}
   if(!fatalUp())rememberFocus('sheet');
@@ -848,7 +849,14 @@ function paletteContext(){const page=currentPage(project);return {tool:(dockTool
 const QUICK_RECENT='aphrodite-quick-recent-v1';
 function quickRecent():string[]{try{const v=JSON.parse(store.getItem(QUICK_RECENT)||'[]');return Array.isArray(v)?v.filter((k):k is string=>typeof k==='string').slice(0,3):[];}catch{return [];}}
 function rememberQuick(el:HTMLElement){const key=quickKey(el.dataset.action??'',{...el.dataset});try{store.setItem(QUICK_RECENT,JSON.stringify([key,...quickRecent().filter(k=>k!==key)].slice(0,3)));}catch{/* the list is a convenience */}}
+function cancelPaletteRepaint(){clearTimeout(paletteDebounce);paletteDebounce=0;}
+function flushPaletteQuery(){
+  if(!paletteDebounce)return;
+  cancelPaletteRepaint();
+  const field=modalRoot.querySelector<HTMLInputElement>('#command-search');if(field)renderPaletteList(field.value);
+}
 function commandsModal(query=''){
+  cancelPaletteRepaint();
   if(screen!=='editor')return;
   showModal(word('quick.name',uiLanguage),'',commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage,quickRecent()),'quick');
   const input=modalRoot.querySelector<HTMLInputElement>('#command-search');focusOnSurface(input);input?.setSelectionRange(input.value.length,input.value.length);
@@ -910,6 +918,12 @@ function paintMarks(){
 /** Repaints only that slot. A connection opening must not reload every picture on the page. */
 function refreshConnection(){
   paintMarks();
+  const bottom=app.querySelector<HTMLElement>('.ui-frame-bottom');
+  if(screen==='editor'&&bottom){
+    const next=document.createElement('template');next.innerHTML=requestBarHtml();morph(bottom,next.content);
+    const chat=app.querySelector<HTMLElement>('#panel-body[data-view="chat"]');
+    if(chat)chat.innerHTML=panelBodyHtml(visiblePages(project),currentPage(project),hasSectionPage(project));
+  }
   const left=allowedText(),copy=homeCopy[uiLanguage];
   document.querySelectorAll<HTMLElement>('.folio-toggle').forEach(b=>{b.setAttribute('aria-checked',String(connectMode));b.dataset.tip=connectMode?(left?`${copy.agentOn} · ${left}`:copy.agentOn):copy.agentOff;const note=b.querySelector('.folio-toggle-left');if(!left)note?.remove();else if(note)note.textContent=left;else b.querySelector('.folio-switch')?.insertAdjacentHTML('beforebegin',`<small class="folio-toggle-left">${left}</small>`);});
   hydrateIcons();syncStateAttributes();
@@ -1119,7 +1133,7 @@ function render(d?:Dispatch) {
       <div class="ui-frame-panel-body" id="panel-body" role="tabpanel" aria-labelledby="view-${panelView}" data-view="${panelView}">${panelBodyHtml(shown,page,sections)}</div>
     </aside>
     <aside class="inspector ui-frame-card" aria-label="${esc(word('card.label',uiLanguage))}">${inspectorPanelHtml()}</aside>
-    <div class="ui-frame-bottom">${requestBarHtml()}</div>
+    <div class="ui-frame-bottom" data-keep="request:${esc(project.id)}">${requestBarHtml()}</div>
     ${bare?bareHintHtml(uiLanguage,viewOnlyNow()):''}
   </div><span id="editor-state" class="sr-state" role="status" aria-live="polite">${stateLine({page:page.name,blocks:page.blocks.length,selectedKind:page.blocks.find(b=>b.id===selected)?.kind,selectedName:page.blocks.find(b=>b.id===selected)?catalog.find(c=>c.kind===page.blocks.find(b=>b.id===selected)!.kind)?.name:undefined,system:project.system.name,approved,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage})}</span>`);
   const canvas=app.querySelector('#design-canvas')!;
@@ -1157,7 +1171,7 @@ function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='m
 let panelView:PanelView=(()=>{try{const v=store.getItem('aphrodite-panel-view-v1');return isPanelView(v)?v:'chat';}catch{return 'chat';}})();
 let pins:{panel:boolean;card:boolean}=(()=>{try{const v=JSON.parse(store.getItem('aphrodite-pins-v1')||'{}');return {panel:v.panel===true,card:v.card===true};}catch{return {panel:false,card:false};}})();
 function savePins(){try{store.setItem('aphrodite-pins-v1',JSON.stringify(pins));}catch{/* holds for this launch */}}
-let bare=false,cardOpen=false,cardLeaving=false,cardTimer=0,requestText='',cardArriving=false,arriveTimer=0,nudgeTimer=0;
+let bare=false,cardOpen=false,cardLeaving=false,cardTimer=0,cardArriving=false,arriveTimer=0,nudgeTimer=0;
 /** The card is up while something is picked or it is pinned; it lingers a moment after the pick goes, and never shows on the board alone. */
 function cardState(){return bare?'hidden':pins.card?'shown':cardOpen?(cardLeaving?'leaving':'shown'):'hidden';}
 function paintFrameState(){const studio=app.querySelector<HTMLElement>('.studio');if(!studio)return;studio.dataset.card=cardState();studio.dataset.cardPin=String(pins.card);studio.dataset.cardArriving=String(cardArriving);syncStateAttributes();}
@@ -1209,16 +1223,24 @@ function panelBodyHtml(shown:Page[],page:Page,sections:boolean){
   return `<div class="ui-frame-assets-top"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-pop="rail-file" aria-haspopup="menu" aria-expanded="false">${icon('file-plus','ui-icon ui-icon-sm')}<span>${esc(word('rail.file',l))}</span></button><p class="ui-help library-drop">${esc(word('pop.dropNote',l))}</p></div><div class="section-label ui-list-head"><span class="ui-list-title">${esc(word('assets.mine',l))}</span><span class="ui-list-count">${media.length}</span></div>${media.length?`<div class="pages-list">${media.map(p=>`<div class="page-row"><button class="ui-row ui-row-md" data-action="page" data-nav="fit" data-id="${esc(p.id)}">${icon(p.media!.mime.startsWith('video/')?'play':'image','ui-icon ui-icon-sm')}<span class="ui-row-name">${esc(p.name)}</span><span class="ui-row-meta ui-mono">${esc(p.media!.mime.split('/')[1]??'')}</span></button></div>`).join('')}</div>`:`<p class="ui-empty-text ui-frame-assets-none">${esc(word('assets.none',l))}</p>`}<div class="library-tabs ui-tabs" role="tablist" aria-label="${esc(word('view.assets',l))}">${sub.map(t=>`<button role="tab" aria-selected="${t===subTab}" class="ui-tab ${t===subTab?'active':''}" data-action="tab" data-tab="${t}">${control(t[0].toUpperCase()+t.slice(1))}</button>`).join('')}</div><div class="library-content">${(()=>{const was=tab;tab=subTab;const h=libraryHtml();tab=was;return h;})()}</div>`;
 }
 /** The request bar. In-app chat is not in this build, so it never sends: with a terminal agent connected it makes the request into a line to paste; with none, it offers the connection. */
+const requestDrafts=new Map<string,string>();
+const requestText=()=>requestDrafts.get(project.id)??'';
 function requestBarHtml(){
   const l=uiLanguage,connected=connectionMode()==='connected'&&allowedAgents.length>0;
   const last=connected?(project.ledger?.changes??[]).filter(c=>c.author.kind==='agent'&&!c.view).at(-1):undefined;
   const pick=selected?currentPage(project).blocks.find(b=>b.id===selected)?.title:cardOpen?shownPage(project).name:'';
-  return `<div class="ui-notice-slot">${last?`<p class="ui-bar-status" role="status">${icon('terminal','ui-icon ui-icon-sm')}<span>${esc(word('bar.last',l,{name:describeCaller(last.author.name).name,reason:last.reason||last.source}))}</span></p>`:''}</div><div class="ui-bar" role="group" aria-label="${esc(word('bar.label',l))}"><textarea id="request-text" class="ui-bar-field" rows="1" aria-label="${esc(word('bar.label',l))}" placeholder="${esc(word(pick?'bar.askPick':'bar.ask',l))}">${esc(requestText)}</textarea><div class="ui-bar-foot">${connected?`<span class="ui-bar-agent" data-tip="${esc(word('bar.note',l))}">${icon('terminal','ui-icon ui-icon-sm')}${esc(word('bar.agent',l,{name:allowedText()}))}</span><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="request-copy">${icon('copy','ui-icon ui-icon-sm')}<span>${esc(word('bar.copy',l))}</span></button>`:`<span class="ui-bar-note">${esc(word('bar.noAgent',l))}</span><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('unplug','ui-icon ui-icon-sm')}<span>${esc(word('chat.connect',l))}</span></button>`}</div></div>`;
+  return `<div class="ui-notice-slot">${last?`<p class="ui-bar-status" role="status">${icon('terminal','ui-icon ui-icon-sm')}<span>${esc(word('bar.last',l,{name:describeCaller(last.author.name).name,reason:last.reason||last.source}))}</span></p>`:''}</div><div class="ui-bar" data-keep="bar" role="group" aria-label="${esc(word('bar.label',l))}"><textarea data-keep="draft" data-keep-whole id="request-text" class="ui-bar-field" rows="1" aria-label="${esc(word('bar.label',l))}" placeholder="${esc(word(pick?'bar.askPick':'bar.ask',l))}">${esc(requestText())}</textarea><div class="ui-bar-foot">${connected?`<span class="ui-bar-agent" data-tip="${esc(word('bar.note',l))}">${icon('terminal','ui-icon ui-icon-sm')}${esc(word('bar.agent',l,{name:allowedText()}))}</span><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="request-copy">${icon('copy','ui-icon ui-icon-sm')}<span>${esc(word('bar.copy',l))}</span></button>`:`<span class="ui-bar-note">${esc(word('bar.noAgent',l))}</span><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('unplug','ui-icon ui-icon-sm')}<span>${esc(word('chat.connect',l))}</span></button>`}</div></div>`;
 }
 /** The line a person pastes into the terminal where the agent runs: their request, and which board and pick it is about. */
+function focusRequest(text?:string,d?:Dispatch){
+  if(bare){bare=false;render(d);}
+  const field=app.querySelector<HTMLTextAreaElement>('#request-text');
+  if(field&&text!==undefined){requestDrafts.set(project.id,text);field.value=text;}
+  focusOnSurface(field);
+}
 function requestLine(){
   const pickName=selected?currentPage(project).blocks.find(b=>b.id===selected)?.title:cardOpen?shownPage(project).name:'';
-  return word('bar.line',uiLanguage,{request:requestText.trim(),board:project.name,pick:pickName?word('bar.linePick',uiLanguage,{name:pickName}):''});
+  return word('bar.line',uiLanguage,{request:requestText().trim(),board:project.name,pick:pickName?word('bar.linePick',uiLanguage,{name:pickName}):''});
 }
 /** A free page or a file on the board: what it is, its size and place, and what can be done with it here. */
 function itemFactsHtml(page:Page){
@@ -1424,6 +1446,7 @@ function focusModal(){
 }
 /** A dialog in the system's frame: confirm (420) for a yes-or-no, the usual 560, and wide (960) for two columns side by side. `lead` sits above the title. */
 function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick' = false, lead = '') {
+  closePops(0,!!document.activeElement?.closest('.ui-pop'));
   comparisonObserver?.disconnect(); comparisonObserver = null;
   if (!modalRoot.children.length) rememberFocus('dialog');
   /* A request to edit stays on top of any dialog the person did not open just now — a button's
@@ -1441,7 +1464,7 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
   hydrateNativeLibraries(modalRoot);
   syncStateAttributes();
 }
-function closeModal() { analysisGeneration++; comparisonObserver?.disconnect(); comparisonObserver = null; modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
+function closeModal() { cancelPaletteRepaint();analysisGeneration++; comparisonObserver?.disconnect(); comparisonObserver = null; modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
   // A request closed by anything but the person's answer (answerAsk) is still waiting: it comes back.
   offerAsk();
   offerTrouble();
@@ -1842,8 +1865,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       else pickFile(d,'.html,.htm,text/html',async file=>run({text:file,name:file.name}));
       break;}
     case 'board-only': {bare=!bare;closePops();render(d);break;}
-    case 'request-focus': {if(bare){bare=false;render(d);}focusOnSurface(app.querySelector<HTMLElement>('#request-text'));break;}
-    case 'request-copy': {if(!requestText.trim()){toast(word('bar.empty',uiLanguage));focusOnSurface(app.querySelector<HTMLElement>('#request-text'));break;}try{await navigator.clipboard.writeText(requestLine());toast(word('bar.copied',uiLanguage));}catch{toast(word('bar.copyFailed',uiLanguage));}break;}
+    case 'request-focus': {focusRequest(el.dataset.request,d);break;}
+    case 'request-copy': {if(!requestText().trim()){toast(word('bar.empty',uiLanguage));focusOnSurface(app.querySelector<HTMLElement>('#request-text'));break;}try{await navigator.clipboard.writeText(requestLine());toast(word('bar.copied',uiLanguage));}catch{toast(word('bar.copyFailed',uiLanguage));}break;}
     case 'new-frame-preset': {const preset=el.dataset.preset;if(!isFramePreset(preset)||preset==='custom'||!d)break;if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));break;}const name=framePresets.find(o=>o.id===preset);const done=commit(()=>{ensureSpace(project);const created={id:uid(),name:(uiLanguage==='ko'?name?.ko:name?.en)?.split(' ·')[0]??preset,blocks:[]};project.pages.push(created);project.space!.frames[created.id]=placeFrame(project,preset,1200);project.activePageId=created.id;selected='';},d,'edit.page-add');recordRun('frame:created',{pageId:project.activePageId,preset});fitFrame(project.activePageId,d);showCard(false,d);undoable(ui('The page was made.','페이지를 만들었어요.'),done);break;}
     case 'propose-directions': {if(!candidatePages.length)break;if(project.pages.length+candidatePages.length>30){toast(fullBoard(project,uiLanguage==='ko'));break;}const from=project.activePageId;const placed=candidatePages;const done=commit(()=>{ensureSpace(project);placeProposals(project,from,placed.map((p,i)=>({page:p,label:directions[i]?.name??`Direction ${i+1}`})),'reference-direction');},d,'edit.direction');recordRun('proposal:placed',{from,count:placed.length,kind:'reference-direction'},d);candidatePages=[];closeModal();fitAll(d);undoable(ui(`${placed.length} proposals were placed below the frame. Choose one from its frame label.`,`프레임 아래에 ${placed.length}안을 놓았어요. 프레임 이름표에서 하나를 골라 보세요.`),done);break;}
     case 'proposal-accept': {const id=el.dataset.id!;const p=project.pages.find(x=>x.id===id);if(!p?.proposal)break;const from=p.proposal.fromPageId;const done=commit(()=>{resolveProposal(project,id,'replace');selected='';},d,'edit.proposal');recordRun('proposal:accepted',{pageId:id,from,mode:'replace'},d);fitFrame(from,d);undoable(ui('The proposal replaced its source frame.','제안을 원본 프레임에 적용했어요.'),done);break;}
@@ -2118,7 +2141,7 @@ document.addEventListener('click', e => {
   if(chip){toasts=dismissToast(toasts,Number(chip.dataset.toast));paintToasts();if(!control||!chip.contains(control))return;}
   // Undo takes back the change its toast reports: history() saves what is being typed and compares that change with the last one just before the step.
   // A row of 빠른 실행 that cannot run now stays, with its reason; one that runs closes the window and is remembered as recent.
-  if (control?.hasAttribute('data-palette')){if(control.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}if(pressOrigin(e).isTrusted)rememberQuick(control);closeModal();}
+  if (control?.hasAttribute('data-palette')){if(control.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}if(pressOrigin(e).isTrusted&&control.dataset.request===undefined)rememberQuick(control);closeModal();}
   // A control that says why it cannot be used does nothing when pressed; its tooltip already told the reason.
   if (control?.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}
   if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;recordRun('action:failed',{action:control.dataset.action});(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : '작업을 완료하지 못했습니다.');}); return; }
@@ -2131,10 +2154,10 @@ document.addEventListener('contextmenu',e=>{
   e.preventDefault();document.querySelectorAll<HTMLDetailsElement>('details.folio-more[open]').forEach(d=>{d.open=false;});const menu=card.querySelector<HTMLDetailsElement>('details.folio-more');if(menu){cardMenuPoint={x:e.clientX,y:e.clientY};menu.open=true;menu.querySelector<HTMLElement>('button')?.focus();}
 });
 document.addEventListener('input', e => {
-  if((e.target as HTMLElement).id==='request-text'){requestText=(e.target as HTMLTextAreaElement).value;return;}
+  if((e.target as HTMLElement).id==='request-text'){requestDrafts.set(project.id,(e.target as HTMLTextAreaElement).value);return;}
   if((e.target as HTMLElement).closest?.('#workspace-form')){const t=e.target as HTMLInputElement;if(t.name==='emoji'){modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.emoji===t.value)));if(t.value)(modalRoot.querySelector<HTMLFormElement>('#workspace-form')!.elements.namedItem('image') as HTMLInputElement).value='';}if(t.name==='color'){const f=modalRoot.querySelector<HTMLFormElement>('#workspace-form')!;(f.elements.namedItem('emoji') as HTMLInputElement).value='';(f.elements.namedItem('image') as HTMLInputElement).value='';wsAvatarDraft={kind:'color',value:t.value};modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-color"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color?.toLowerCase()===t.value.toLowerCase())));modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed','false'));}wsPreview();}
   if((e.target as HTMLElement).id==='font-search'){fontQuery=(e.target as HTMLInputElement).value;const list=modalRoot.querySelector('.font-list');const scroll=list?.scrollTop??0;fontPickerModal();modalRoot.querySelector<HTMLInputElement>('#font-search')!.value=fontQuery;const next=modalRoot.querySelector('.font-list');if(next)next.scrollTop=scroll;return;}
-  if((e.target as HTMLElement).id==='command-search'){const value=(e.target as HTMLInputElement).value;clearTimeout(paletteDebounce);paletteDebounce=window.setTimeout(()=>{if(modalRoot.querySelector('#command-search'))renderPaletteList(value);},value?90:0);return;}
+  if((e.target as HTMLElement).id==='command-search'){const value=(e.target as HTMLInputElement).value;clearTimeout(paletteDebounce);paletteDebounce=window.setTimeout(flushPaletteQuery,value?90:0);return;}
   const target = e.target as HTMLInputElement;
   if(target.id==='proposal-color'||target.id==='proposal-font'){themeDraft=themeProposal(project,target.id==='proposal-color'?target.value:themeDraft!.candidate.system.accent,target.id==='proposal-font'?target.value as 'serif'|'sans':themeDraft!.candidate.system.font);themeReview();return;}
   if(target.id==='project-search'){hubQuery=target.value;hubRefresh();return;}
@@ -2552,7 +2575,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     // A waiting request whose agent has since been let in some other way (the switch) has nothing left to ask.
     if(askState?.answered==='pending'&&!askShown()&&callerMode(askState.by)!=='design')askState={...askState,answered:'allowed'};
     const outcome=considerAsk(who,callerMode(who),askState,Date.now());
-    if(outcome.status==='asked'){askState={by:who,at:Date.now(),answered:'pending',id:`ask-${++askSeq}-${Date.now().toString(36)}`};offerAsk();if(!askOpen())toast(`${callerText(who)} ${ui('is asking to edit alongside you.','이(가) 함께 편집하기를 요청합니다.')}`);}
+    if(outcome.status==='asked'){closePops(0,!!document.activeElement?.closest('.ui-pop'));askState={by:who,at:Date.now(),answered:'pending',id:`ask-${++askSeq}-${Date.now().toString(36)}`};offerAsk();if(!askOpen())toast(`${callerText(who)} ${ui('is asking to edit alongside you.','이(가) 함께 편집하기를 요청합니다.')}`);}
     return {ok:true,status:outcome.status,message:outcome.message,mode:callerMode(who)};
   }
   // A batch supplies its reason and revision below, once parseBatch has checked them.
@@ -2737,7 +2760,7 @@ function mountPeek(){
 }
 
 installPress({
-  paletteArrow:paletteNavigate,
+  paletteArrow:paletteNavigate,flushPaletteQuery,
   releaseSpace:()=>{if(spaceHeld){spaceHeld=false;document.getElementById('canvas-scroll')?.classList.remove('pan-ready');}},
   escape:({kind,root})=>{
     if(kind==='sheet')dismissSheet(root);
@@ -2902,6 +2925,11 @@ document.addEventListener('keydown', e => {
     return;
   }
   if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&(e.code==='KeyK'||e.key.toLowerCase()==='k')){e.preventDefault();if(modalRoot.querySelector('#command-search'))closeModal();else commandsModal();return;}
+  if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&!e.shiftKey&&(e.code==='KeyL'||e.key.toLowerCase()==='l')){
+    const field=modalRoot.querySelector<HTMLInputElement>('#command-search');
+    if(field||!modalRoot.children.length){e.preventDefault();const text=field?.value;if(field)closeModal();focusRequest(text||undefined);}
+    return;
+  }
   if (modalRoot.children.length||topSurface().kind==='toast')return;
   if ((e.target as HTMLElement).matches('input,textarea,select')) return;
   if(screen==='editor'&&e.key==='?'&&!modalRoot.children.length){e.preventDefault();commandsModal();return;}
@@ -2917,7 +2945,6 @@ document.addEventListener('keydown', e => {
   else if (e.key === '/') { e.preventDefault(); commandsModal(); }
   else if ((e.metaKey||e.ctrlKey)&&e.shiftKey&&(e.code==='Backslash'||e.key==='\\'||e.key==='|')) { e.preventDefault(); bare=!bare; closePops(); render(); }
   else if ((e.metaKey||e.ctrlKey)&&(e.code==='Backslash'||e.key==='\\')) { e.preventDefault(); panels={left:panels.left==='open'?'collapsed':'open',right:'open'}; savePanels(); if(bare)bare=false; render(); }
-  else if (screen==='editor'&&(e.metaKey||e.ctrlKey)&&!e.shiftKey&&(e.code==='KeyL'||e.key.toLowerCase()==='l')) { e.preventDefault(); if(bare){bare=false;render();} focusOnSurface(app.querySelector<HTMLElement>('#request-text')); }
   else if (e.key === 'Enter' && (e.target as HTMLElement).dataset.blockId) { selectBlock((e.target as HTMLElement).dataset.blockId!); document.querySelector<HTMLTextAreaElement>('[data-field="title"]')?.focus(); }
 });
 installPatternRuntime(document);

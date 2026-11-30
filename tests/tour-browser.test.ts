@@ -194,10 +194,10 @@ test('Escape goes to the dialog, the exposed tour, and then the open help menu',
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#command-search').count(),0);
   assert.ok(await card.isVisible());
-  assert.ok(await help.isVisible());
+  assert.equal(await help.count(),0,'opening the palette closed help');
   await page.keyboard.press('Escape');
   assert.equal(await card.count(),0);
-  assert.ok(await help.isVisible());
+  await page.locator('.help-fab > [data-pop]').click();assert.ok(await help.isVisible());
   await page.keyboard.press('Escape');
   assert.equal(await help.count(),0);
 });

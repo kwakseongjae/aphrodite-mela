@@ -160,8 +160,10 @@ for(const menu of ['connected mark','rail menu','editor help','folio-ws','folio-
     await scene('welcome');
     await page.keyboard.press('Escape');
     assert.equal(await page.locator('#modal-root .modal').count(),0);
-    assert.ok(await open.isVisible(),'the dialog received the first Escape');
+    if(rail||help)assert.equal(await open.count(),0,'the dialog dismissed the open popover');
+    else assert.ok(await open.isVisible(),'the dialog received the first Escape');
     assert.ok(await outside.evaluate(el=>el===document.activeElement));
+    if(rail||help){await trigger.click();assert.ok(await open.isVisible());}
     await page.keyboard.press('Escape');
     assert.equal(await open.count(),0);
   });

@@ -17,6 +17,7 @@ export const words={
   'quick.recent':pair('Recent','최근'),
   'quick.move':pair('move','이동'),'quick.run':pair('run','실행'),'quick.close':pair('close','닫기'),
   'quick.none':pair('Quick actions found nothing for “{q}”.','빠른 실행에서 “{q}”에 맞는 것을 찾지 못했어요.'),
+  'quick.ask':pair('Ask in the request bar','요청창에 부탁하기'),
   'quick.noneSub':pair('Try other words.','다른 말로 찾아 보세요.'),
   'quick.open':pair('Quick actions','빠른 실행'),
   // 빠른 실행: groups

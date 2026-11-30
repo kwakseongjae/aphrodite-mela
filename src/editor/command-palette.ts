@@ -82,7 +82,7 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('tour','qa.tour','help',{icon:'compass',action:'tour-start'}),
     row('welcome','qa.welcome','help',{icon:'sparkles',action:'welcome-show'}),
     row('home','qa.home','help',{icon:'house',action:'home'}),
-    row('search','qa.search','sections',{icon:'search',action:'focus-component-search',keys:'/'}),
+    row('search','qa.search','sections',{icon:'search',action:'focus-component-search'}),
     row('autofill','qa.autofill','sections',{icon:'sparkles',action:'autofill',keys:'G'}),
     row('systems','qa.systems','sections',{icon:'palette',action:'systems'}),
     row('explorer','qa.explorer','sections',{icon:'blocks',action:'component-explorer',keys:'A'}),
@@ -145,6 +145,7 @@ export function commandPaletteHtml(commands:Command[],query:string,language:Lang
     items=section(word('quick.recent',language),recentRows)+groupOrder.map(g=>section(word(groupWord[g],language),commands.filter(c=>c.group===g))).join('');
   }else items=filterCommands(commands,query,language).map(button).join('');
   const none=`<li class="ui-quick-none" role="status">${icon('search-x','ui-icon')}<b>${esc(word('quick.none',language,{q:query.trim()}))}</b><span>${esc(word('quick.noneSub',language))}</span></li>`;
+  if(!items)items=none+button(row('request-query','quick.ask','agent',{icon:'message-square',action:'request-focus',data:{request:query}}));
   return `<div class="ui-quick-head">${icon('search','ui-icon')}<input id="command-search" class="ui-quick-field" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list"${active>=0?` aria-activedescendant="quick-row-${active}"`:''} aria-label="${esc(word('quick.name',language))}" placeholder="${esc(word('quick.field',language))}" value="${esc(query)}">${keyCaps('esc')}</div><ul class="ui-quick-list" role="listbox" aria-label="${esc(word('quick.list',language))}" id="command-list">${items||none}</ul><div class="ui-quick-foot" aria-hidden="true"><span>${keyCaps('↑ ↓')}${esc(word('quick.move',language))}</span><span>${keyCaps('↵')}${esc(word('quick.run',language))}</span><span>${keyCaps('esc')}${esc(word('quick.close',language))}</span></div>`;
 }
 

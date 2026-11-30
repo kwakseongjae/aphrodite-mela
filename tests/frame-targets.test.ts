@@ -81,3 +81,27 @@ test('copying the request requires the person at the board',async()=>{
     assert.equal(got.status,403);assert.equal(await page.locator('body').getAttribute('data-copied'),null);
   }
 });
+
+test('allow and disconnect repaint the visible chat and request controls immediately',async()=>{
+  const {page}=rig;await page.locator('#view-chat').click();
+  assert.ok(await page.locator('.ui-frame-chat-none').isVisible());
+  await page.evaluate('scene.request()');await page.locator('[data-action="ask-allow"]').click();
+  assert.ok(await page.locator('.ui-bar [data-action="request-copy"]').isVisible());
+  assert.ok(await page.locator('.ui-frame-chat').isVisible());
+  await page.locator('.ui-frame-chat [data-action="agent-connect"]').click();
+  await page.locator('.modal [data-action="agent-connect-toggle"]').click();await page.keyboard.press('Escape');
+  assert.ok(await page.locator('.ui-frame-chat-none').isVisible());
+  assert.ok(await page.locator('.ui-bar [data-action="agent-connect"]').isVisible());
+});
+test('the request draft follows its board and the field keeps its selection across a redraw',async()=>{
+  const {page}=rig,id=(await board()).id;
+  const field=page.locator('#request-text');
+  await field.fill('Board A words');await field.evaluate(el=>{(el as HTMLTextAreaElement).setSelectionRange(2,5);(window as any).oldField=el;});
+  await page.evaluate('scene.redraw()');
+  assert.deepEqual(await field.evaluate(el=>[el===(window as any).oldField,el===document.activeElement,(el as HTMLTextAreaElement).selectionStart,(el as HTMLTextAreaElement).selectionEnd]),[true,true,2,5]);
+  await page.evaluate('scene.board("B")');
+  assert.equal(await field.inputValue(),'');await field.fill('B words');
+  await page.locator('.ui-cluster [data-action="home"]').click();
+  await page.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
+  assert.equal(await field.inputValue(),'Board A words');
+});

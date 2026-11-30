@@ -93,3 +93,25 @@ test('a disabled trigger and a disabled submenu refuse pointer and keyboard pres
   assert.equal(await page.locator('[data-pop-menu="theme"]').count(),0);
   await sub.click({force:true});assert.equal(await page.locator('[data-pop-menu="theme"]').count(),0);
 });
+
+for(const surface of ['quick','request','fatal'] as const)test(surface+' dismisses the menu before presenting its controls',async()=>{
+  const {page}=rig;await trigger().press('Enter');assert.ok(await menu().isVisible());
+  if(surface==='quick')await page.keyboard.press('Meta+k');
+  else await page.evaluate(surface==='request'?'scene.request()':'scene.sheet()');
+  await page.locator(surface==='quick'?'#command-search':surface==='request'?'.ask-modal':'.fatal-scrim').waitFor();
+  assert.equal(await page.locator('.ui-pop').count(),0);
+});
+test('Tab and Shift Tab cycle menu rows, and dismissal restores the live trigger',async()=>{
+  const {page}=rig;
+  for(const cause of ['resize','scroll','redraw']){
+    await trigger().press('Enter');
+    const rows=menu().locator('.ui-menu-item');assert.ok(await rows.count()>1);
+    await page.keyboard.press('Tab');assert.ok(await rows.nth(1).evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Shift+Tab');assert.ok(await rows.first().evaluate(el=>el===document.activeElement));
+    if(cause==='resize')await page.setViewportSize({width:1400,height:890});
+    if(cause==='scroll')await page.locator('#canvas-scroll').dispatchEvent('scroll');
+    if(cause==='redraw'){await page.evaluate('scene.redraw()');await page.keyboard.press('Escape');}
+    await menu().waitFor({state:'detached'});
+    assert.ok(await trigger().evaluate(el=>el===document.activeElement),cause);
+  }
+});

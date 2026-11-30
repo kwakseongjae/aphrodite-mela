@@ -58,7 +58,7 @@ export function restoreFocus(preferred?:HTMLElement|null){
 }
 
 function cycle(root:HTMLElement,back:boolean){
-  const items=[...root.querySelectorAll<HTMLElement>(controls)].filter(el=>!el.matches('[tabindex="-1"]')&&visible(el));
+  const items=[...root.querySelectorAll<HTMLElement>(controls)].filter(el=>(root.matches('.ui-pop')||!el.matches('[tabindex="-1"]'))&&visible(el));
   const i=items.indexOf(document.activeElement as HTMLElement);
   const next=i<0?(back?items.length-1:0):(i+(back?-1:1)+items.length)%items.length;
   items[next]?.focus();
@@ -95,6 +95,7 @@ type Actions={
   escape:(surface:Surface,e:KeyboardEvent)=>void;
   paletteArrow:(key:'ArrowDown'|'ArrowUp',e:KeyboardEvent)=>void;
   releaseSpace:()=>void;
+  flushPaletteQuery:()=>void;
 };
 
 /** Observe releases on window before routing a fresh press at document capture. */
@@ -142,6 +143,7 @@ export function installPress(actions:Actions){
     const key=keyName(e),down=e.type==='keydown',surface=topSurface(key==='Escape'&&fresh.has(e));
     const inside=surface.root.contains(document.activeElement);
     if(key==='Enter'||key===' '){
+      if(key==='Enter'&&surface.kind==='palette'&&document.activeElement?.id==='command-search')actions.flushPaletteQuery();
       const control=buttonFor(surface,key);
       const origin=down?held.get(e.code||e.key):releases.get(e);
       const stale=!down&&(!origin||origin.cancelled||origin.root!==surface.root||origin.focus!==document.activeElement);

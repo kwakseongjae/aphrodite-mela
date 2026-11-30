@@ -33,3 +33,27 @@ test('between the field and esc there is nothing drawn: no border, no element, a
   assert.deepEqual(seen.borders,['0px','0px','none','none']);
   assert.ok(seen.caret&&seen.focused);
 });
+
+test('Enter resolves the edited query immediately and reopening cancels the previous search',async()=>{
+  const {page}=rig;await page.clock.install();
+  await page.keyboard.press('Meta+k');
+  await page.locator('#command-search').fill('View only');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('zzyyxwx');
+  await page.keyboard.press('Escape');await page.keyboard.press('Meta+k');await page.clock.runFor(150);
+  assert.equal(await page.locator('#command-search').inputValue(),'');
+  assert.ok(await page.locator('#command-list [data-action="new-frame"]').count()>0);
+});
+test('unmatched words go to the request bar, and its shortcut works inside Quick actions',async()=>{
+  const {page}=rig;
+  for(const key of ['Enter','Meta+l']){
+    await page.keyboard.press('Meta+k');
+    const text='zzyy <wave> '+key;
+    await page.locator('#command-search').fill(text);
+    await page.locator('.ui-quick-none').waitFor();await page.keyboard.press(key);
+    assert.equal(await page.locator('#command-search').count(),0);
+    const field=page.locator('#request-text');
+    assert.ok(await field.evaluate(el=>el===document.activeElement));assert.equal(await field.inputValue(),text);
+  }
+});

@@ -10,7 +10,7 @@
 import {pressOrigin} from './press';
 
 type Side='top'|'right'|'bottom'|'left';
-type Open={id:string;box:HTMLElement;trigger:HTMLElement;level:number};
+type Open={selector:string;id:string;box:HTMLElement;trigger:HTMLElement;level:number};
 const menus=new Map<string,()=>string>();
 let layer:HTMLElement|undefined,open:Open[]=[],hydrate:(el:HTMLElement)=>void=()=>{},changed:()=>void=()=>{};
 
@@ -32,11 +32,13 @@ function place(box:HTMLElement,trigger:HTMLElement,side:Side){
 export function closePops(level=0,focusBack=false){
   const closing=open.filter(p=>p.level>=level);if(!closing.length)return;
   open=open.filter(p=>p.level<level);
-  for(const p of closing){p.box.remove();p.trigger.setAttribute('aria-expanded','false');}
-  if(focusBack)closing[0].trigger.focus({preventScroll:true});
+  const trigger=(p:Open)=>p.trigger.isConnected?p.trigger:document.querySelector<HTMLElement>(p.selector);
+  for(const p of closing){p.box.remove();trigger(p)?.setAttribute('aria-expanded','false');}
+  if(focusBack)trigger(closing[0])?.focus({preventScroll:true});
   changed();
 }
 export function openPop(trigger:HTMLElement,byKey=false,level=0){
+  if(document.querySelector('#modal-root .modal,.fatal-scrim'))return;
   if(trigger.matches(':disabled,[aria-disabled="true"]')||trigger.closest('[inert]'))return;
   const id=trigger.dataset.pop??trigger.dataset.sub??'',items=menus.get(id);if(!items||!layer)return;
   closePops(level);
@@ -53,7 +55,10 @@ export function openPop(trigger:HTMLElement,byKey=false,level=0){
   const side=(level?'right':trigger.dataset.popSide??'bottom') as Side;
   place(box,trigger,side);
   trigger.setAttribute('aria-expanded','true');
-  open.push({id,box,trigger,level});
+  const region=trigger.closest('.page-view,.ui-frame-panel,.ui-rail,.ui-cluster,.ui-frame-card');
+  const scope=region?'.'+CSS.escape(region.classList[0])+' ':'';
+  const selector=scope+`[data-${level?'sub':'pop'}="${CSS.escape(id)}"]`+[...trigger.classList].map(cls=>'.'+CSS.escape(cls)).join('');
+  open.push({id,box,trigger,level,selector});
   // Told once it shows, and again once its fade has ended, so what points at a row (the tour) finds it visible.
   box.addEventListener('transitionend',()=>changed(),{once:true});
   requestAnimationFrame(()=>{box.classList.add('is-open');changed();});
@@ -82,7 +87,7 @@ export function installPops(hydrateIcons:(el:HTMLElement)=>void,onChange:()=>voi
     if(!row||!path.some(el=>el.classList.contains('ui-pop'))||row.matches(':disabled,[aria-disabled="true"]'))return;
     // A group marked to stay (a choice the menu shows, like the theme) keeps the menu open to show the new mark.
     if(path.some(el=>el.hasAttribute('data-pop-stay')))return;
-    const back=open[0]?.trigger;closePops(0);if(back&&!document.querySelector('#modal-root .modal'))back.focus({preventScroll:true});
+    closePops(0,!document.querySelector('#modal-root .modal,.fatal-scrim'));
   });
   document.addEventListener('pointerdown',e=>{const t=e.target as Element;if(open.length&&!t.closest?.('.ui-pop')&&!t.closest?.('[data-pop]'))closePops(0);},true);
   document.addEventListener('keydown',e=>{
@@ -94,8 +99,8 @@ export function installPops(hydrateIcons:(el:HTMLElement)=>void,onChange:()=>voi
     else if(e.key==='ArrowRight'){const sub=(document.activeElement as HTMLElement).closest<HTMLElement>('[data-sub]');if(sub){e.preventDefault();openPop(sub,true,here.level+1);}}
     else if(e.key==='ArrowLeft'&&here.level>0){e.preventDefault();closePops(here.level,true);}
   });
-  window.addEventListener('resize',()=>closePops(0));
-  document.addEventListener('scroll',e=>{if(!(e.target as Element).closest?.('.ui-pop'))closePops(0);},true);
+  window.addEventListener('resize',()=>closePops(0,true));
+  document.addEventListener('scroll',e=>{if(!(e.target as Element).closest?.('.ui-pop'))closePops(0,true);},true);
 }
 /** Escape on an open menu (src/ui/press.ts routes it here): the top one closes and its trigger takes the focus. */
 export function escapePop(box:HTMLElement){const here=open.find(p=>p.box===box)??open[open.length-1];if(here)closePops(here.level,true);}

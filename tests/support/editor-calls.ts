@@ -38,5 +38,5 @@ export function editorBoard(project:Project){
 /** Dependencies shared by the editor action dispatcher before it reaches the chosen control. */
 export function editorActions(project:Project){
   return {...editorBoard(project),currentPage,personRefusal,humanOnlyBlocked,isDoorAction,sectionOnly,hasSectionPage,
-    selected:'',leaving:0,sameBoard:()=>()=>true,updates:{handle:noop},archive:{handle:noop},pickFile:noop};
+    selected:'',leaving:0,closePops:noop,sameBoard:()=>()=>true,updates:{handle:noop},archive:{handle:noop},pickFile:noop};
 }
