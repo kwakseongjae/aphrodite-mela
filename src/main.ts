@@ -1523,10 +1523,10 @@ function exportModal(requested = 'prompt') {
 modalRoot.addEventListener('change', e => { const input = e.target as HTMLInputElement; if (!input.matches?.('[data-export-scripts],[name="export-videos"]')) return; exportChoice = input.matches('[data-export-scripts]') ? {...exportChoice, scripts: input.checked} : {...exportChoice, videos: input.value === 'out' ? 'out' : 'beside'}; exportModal(modalRoot.querySelector<HTMLElement>('.export-tabs .active')?.dataset.view ?? 'prompt'); });
 function addBlock(kind: BlockKind, d: Dispatch, before?: string, choice?:{provider:string;variant:string}) {
   const pageKind=currentPage(project).kind;if (pageKind) { toast(pageKind==='html'?ui('This page is HTML, which has no sections. Open a section page to add one.','이 페이지는 HTML이라 섹션이 없습니다. 섹션 페이지를 열어 추가하세요.'):ui('This is a picture or a video, which has no sections. Open a section page to add one.','그림·영상에는 섹션이 없습니다. 섹션 페이지를 열어 추가하세요.')); return; }
-  if (currentPage(project).blocks.length >= 100) { toast('페이지당 최대 100개 컴포넌트를 지원합니다.'); return; }
+  if (currentPage(project).blocks.length >= 100) { toast(word('msg.pageFull',uiLanguage)); return; }
   const blocks=currentPage(project).blocks,b=choice?explorerBlock(kind,choice.provider,choice.variant):makeBlock(kind),target=blocks.find(x=>x.id===before);
   b.parentId=target?(target.kind==='frame'?target.id:target.parentId):insertionTarget();
-  if(!canParent([...blocks,b],b.id,b.parentId)){recordRun('catalog:rejected',{reason:'invalid-depth',parentId:b.parentId});toast('이 프레임에는 더 깊게 중첩할 수 없습니다. 삽입 대상을 바꾸세요.');return;}
+  if(!canParent([...blocks,b],b.id,b.parentId)){recordRun('catalog:rejected',{reason:'invalid-depth',parentId:b.parentId});toast(word('msg.tooDeep',uiLanguage));return;}
   if(!choice&&supportsProvider(project.system.id,kind))b.provider=project.system.id;
   const parentName=b.parentId?nodePath(blocks,b.parentId).replace(/^Page root \/ /,''):ui('the page','페이지');
   const done=commit(()=>{const index=target?.kind==='frame'?-1:blocks.findIndex(x=>x.id===before);blocks.splice(index<0?blocks.length:index,0,b);selected=b.id;},d,'edit.add',{source:before?'catalog:drop':'catalog:add'});
@@ -1613,9 +1613,9 @@ function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<
   input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
 async function readImage(file: File): Promise<string> {
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2_000_000) throw new Error('2MB 이하 PNG, JPG, WebP 이미지를 선택해주세요.');
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2_000_000) throw new Error(word('msg.imageRule',uiLanguage));
   const data = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); });
-  await new Promise<void>((resolve, reject) => { const img = new Image(); img.onload = () => resolve(); img.onerror = () => reject(new Error('유효한 이미지 파일이 아닙니다.')); img.src = data; });
+  await new Promise<void>((resolve, reject) => { const img = new Image(); img.onload = () => resolve(); img.onerror = () => reject(new Error(word('msg.imageBad',uiLanguage))); img.src = data; });
   return data;
 }
 function referenceModal() {
@@ -1750,12 +1750,12 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'storage-info': showModal(ui('Storage','저장 위치'),ui('Everything stays on this Mac. No account, no cloud.','모든 것이 이 Mac에만 저장됩니다. 계정도, 클라우드도 없습니다.'),storageDialogHtml(uiLanguage,storagePath));break;
     case 'hub-backup': await backupLibrary();break;
     case 'hub-recovery': await saveFile('aphrodite-recovery.json',nativeDesktop?JSON.stringify(await invoke('workspace_recovery'),null,2):store.getItem(LIBRARY_KEY)??store.getItem(LEGACY_KEY)??'{}','application/json');break;
-    case 'pin-frame': if(b?.kind==='frame'){insertParent=b.id;recordRun('target:pinned',{nodeId:b.id},d);refreshAssemblyBar();toast('삽입 대상 고정됨 · 자식을 추가해도 유지됩니다.');}break;
+    case 'pin-frame': if(b?.kind==='frame'){insertParent=b.id;recordRun('target:pinned',{nodeId:b.id},d);refreshAssemblyBar();toast(word('msg.targetPinned',uiLanguage));}break;
     case 'insert-root': insertParent=undefined;recordRun('target:root',{},d);refreshAssemblyBar();break;
     case 'assembly-empty': if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));break;}commit(()=>{const p:Page={id:uid(),name:`Assembly ${project.pages.length+1}`,blocks:[]};project.pages.push(p);project.activePageId=p.id;selected='';insertParent=undefined;},d,'edit.page-add',{source:'assembly:new-page'});closeModal();break;
     case 'assembly-brief': await saveFile('ASSEMBLY-BRIEF.md',assemblyBrief(project,selected,insertionTarget()),'text/markdown');break;
     case 'assembly-log': if(assemblyRun)await saveFile(`assembly-${assemblyRun.id}.json`,JSON.stringify({...assemblyRun,scope:'Editor receipts only; not a model trace, video, or usage report.'},null,2),'application/json');break;
-    case 'assembly-review': if(assemblyRun?.projectId!==project.id){toast('실행을 시작한 보드로 돌아가세요.');break;}recordRun('review:requested',{approved:false},d);if(assemblyRun&&assemblyRun.status!=='ended'){assemblyRun.status='review-requested';storeRun();}refreshAssemblyBar();agentModal();break;
+    case 'assembly-review': if(assemblyRun?.projectId!==project.id){toast(word('msg.runBoard',uiLanguage));break;}recordRun('review:requested',{approved:false},d);if(assemblyRun&&assemblyRun.status!=='ended'){assemblyRun.status='review-requested';storeRun();}refreshAssemblyBar();agentModal();break;
     case 'assembly-end': if(!trusted)break;recordRun('run:ended',{},d);if(assemblyRun){assemblyRun.status='ended';assemblyRun.endedAt=new Date().toISOString();storeRun();}refreshAssemblyBar();agentModal();break;
     case 'fit-app': zoom=Math.max(25,Math.min(100,Math.floor(((app.querySelector('.canvas-scroll')?.clientWidth??768)-48)/1440*100)));device='desktop';render(d);break;
     case 'moa-recipe': {if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));break;}zoom=45;const done=commit(()=>{const page=moaPage();project.pages.push(page);project.activePageId=page.id;selected=page.blocks[0].id;},d,'edit.page-sample');undoable(ui('The Moa sample was added as a page of its own. Edit any node, and try it in Preview. Your other pages are kept.','Moa 견본을 새 페이지로 추가했어요. 노드를 하나씩 고치고 미리보기에서 눌러 볼 수 있어요. 다른 페이지는 그대로예요.'),done);break;}
@@ -1880,7 +1880,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'explorer-add': closeModal();addBlock(el.dataset.kind as BlockKind,d,undefined,{provider:el.dataset.provider!,variant:el.dataset.variant!});break;
     case 'add-section': tab = 'components'; showView('assets'); render(d); document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
     case 'move-up': case 'move-down': if (b) commit(() => { const from = blocks.indexOf(b), to = from + (act === 'move-up' ? -1 : 1); if (to >= 0 && to < blocks.length) [blocks[from], blocks[to]] = [blocks[to], blocks[from]]; }, d, 'edit.move'); break;
-    case 'duplicate-block': if (blocks.length >= 100) { toast('페이지당 최대 100개 컴포넌트를 지원합니다.'); break; } if (b) commit(() => { const copy = { ...b, id: uid() }; blocks.splice(blocks.indexOf(b) + 1, 0, copy); selected = copy.id; }, d, 'edit.duplicate'); break;
+    case 'duplicate-block': if (blocks.length >= 100) { toast(word('msg.pageFull',uiLanguage)); break; } if (b) commit(() => { const copy = { ...b, id: uid() }; blocks.splice(blocks.indexOf(b) + 1, 0, copy); selected = copy.id; }, d, 'edit.duplicate'); break;
     case 'delete-block': if (b) { const done=commit(() => { blocks.forEach(child=>{if(child.parentId===b.id)child.parentId=b.parentId;});blocks.splice(blocks.indexOf(b), 1); selected = ''; }, d, 'edit.delete'); undoable(ui('The component was removed. What was inside it stays.','컴포넌트를 지웠어요. 안에 있던 것은 그대로 남아요.'),done); } break;
     case 'asset-category': {assetCategory=el.dataset.category as SampleCategory|'all'|'local';if(assetCategory==='local')await loadLocalLibrary();refreshLibraryPanel();break;}
     case 'apply-local': {const id=el.dataset.id!;const src=localRef(id);
@@ -1947,7 +1947,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'compare-directions': {
       if (!referenceAnalysis) break;
       const title = modalRoot.querySelector<HTMLTextAreaElement>('#reference-title')!.value.trim();
-      if (!title) { toast('제목을 입력해주세요.'); break; }
+      if (!title) { toast(word('msg.titleNeeded',uiLanguage)); break; }
       const copy = { title, text: modalRoot.querySelector<HTMLTextAreaElement>('#reference-copy')!.value, label: modalRoot.querySelector<HTMLInputElement>('#reference-label')!.value, eyebrow: 'A NEW PERSPECTIVE' };
       referenceDraft = { copy, useCrop: !!modalRoot.querySelector<HTMLInputElement>('#reference-use-crop')?.checked };
       {
@@ -2161,7 +2161,7 @@ document.addEventListener('change', e => {
 });
 function reviewVibe(data:FormData){
     vibeFormDraft=data;
-    if(!data.has('copy')&&!data.has('images')){toast('채울 항목을 선택하세요.');return;}
+    if(!data.has('copy')&&!data.has('images')){toast(word('msg.fillWhat',uiLanguage));return;}
     const language=data.get('language');if(language!=='en'&&language!=='ko')throw new Error('Unsupported content language');
     const plan=planVibe(currentPage(project).blocks,String(data.get('pack')),{copy:data.has('copy'),images:data.has('images'),replace:data.has('replace'),image:vibeImage,language,brandName:project.name});
     vibePending={plan,board:project.id,revision:fingerprint(project)};
@@ -2213,11 +2213,11 @@ document.addEventListener('submit', async e => {
   // The forms below change the design; `d!` there is this line's doing.
   if (['brief-form', 'rename-form', 'page-rename-form', 'page-form'].includes(form.id) && !d) return;
   if (['page-form', 'brief-form'].includes(form.id) && project.pages.length >= 30) { toast(fullBoard(project,uiLanguage==='ko')); return; }
-  if (!['vibe-form','assembly-run-form'].includes(form.id) && !name) { toast('이름을 입력해주세요.'); return; }
+  if (!['vibe-form','assembly-run-form'].includes(form.id) && !name) { toast(word('msg.nameNeeded',uiLanguage)); return; }
   if(form.id==='vault-note-form'){try{vaultState=await invoke<Vault>('vault_document',{projectId:vaultProjectId,name,text:String(data.get('text')??'')});await showVault(false);}catch(error){toast(String(error));}return;}
   if(form.id==='vibe-form'){reviewVibe(data);return;}
   if(form.id==='assembly-run-form'){
-    if(assemblyRun&&assemblyRun.status!=='ended'){toast('현재 실행을 먼저 종료하세요.');return;}
+    if(assemblyRun&&assemblyRun.status!=='ended'){toast(word('msg.runEndFirst',uiLanguage));return;}
     assemblyRun=newRun(project,String(data.get('intent')??''),String(data.get('model')??''),innerWidth,innerHeight);recordRun('run:started',{zoom,device,selectedId:selected,insertParentId:insertionTarget()??null,referencePresent:!!project.reference});closeModal();refreshAssemblyBar();toast(ui('Assembly run 시작 · 로컬 편집 기록만 수집합니다.','조립 실행을 시작했습니다 · 로컬 편집 기록만 수집합니다.'));return;
   }
   if (form.id === 'brief-form') {
