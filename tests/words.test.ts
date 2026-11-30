@@ -1,0 +1,40 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {words,word} from '../src/ui/words';
+
+/**
+ * 0.3-N4: every sentence and name on the frame's new surfaces lives in one catalogue, in English and Korean.
+ * A pair with a side missing fails; so does a Korean letter written into a surface module, which is how a
+ * sentence that skipped the catalogue shows up (the English one has its Korean twin somewhere, or none).
+ */
+export const surfaces:string[]=[];
+
+test('every word has its English and its Korean, and they are not the same text',()=>{
+  const same=new Set(['quick.name','quick.open']);
+  for(const [key,w] of Object.entries(words)){
+    assert.ok(w.en.trim(),key+' has English');assert.ok(w.ko.trim(),key+' has Korean');
+    assert.match(w.ko,/[가-힣]|^[A-Z][\w .·{}%()-]*$/,key+': the Korean side reads as Korean');
+    assert.doesNotMatch(w.en,/[가-힣]/,key+': the English side has no Korean');
+    if(!same.has(key)&&!/[가-힣]/.test(w.ko))assert.notEqual(w.en,w.ko,key);
+  }
+});
+
+test('a filled word keeps its blanks only where nothing was given',()=>{
+  assert.equal(word('quick.none','ko',{q:'회전'}),'빠른 실행에서 “회전”에 맞는 것을 찾지 못했어요.');
+  assert.equal(word('quick.none','en',{q:'spin'}),'Quick actions found nothing for “spin”.');
+  assert.equal(word('qa.go','en'),'Go to page · {name}');
+  for(const [key,w] of Object.entries(words))assert.deepEqual([...w.en.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort(),[...w.ko.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort(),key+': both sides take the same blanks');
+});
+
+/** The lines of a module's code (comments left out) that hold a Korean letter. */
+function written(file:string,src:string){
+  return src.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm,'').split('\n').map((l,i)=>[i+1,l] as const).filter(([,l])=>/[가-힣]/.test(l)).map(([n,l])=>file+':'+n+': '+l.trim().slice(0,80));
+}
+test('the surface modules write no sentence of their own: no Korean letter outside the catalogue',()=>{
+  assert.deepEqual(surfaces.flatMap(file=>written(file,readFileSync(file,'utf8'))),[]);
+});
+
+test('the check notices a sentence written into a surface, and lets a comment be',()=>{
+  assert.deepEqual(written('x.ts',"// 빠른 실행\n/* 새 */\nconst a=1;\nconst x=ko?'새 페이지':'New page';"),["x.ts:4: const x=ko?'새 페이지':'New page';"]);
+});
