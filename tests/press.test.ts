@@ -310,7 +310,11 @@ test('an open connection mark leaves Space, Tab and Enter at the focus outside i
   await search.focus();await page.keyboard.type('a b');
   assert.equal(await search.inputValue(),'a b');
   assert.equal(await page.locator('.ui-pop[data-pop-menu="connection"]').count(),1);
-  await page.locator('.ui-cluster-name').focus();await page.keyboard.press('Enter');await page.locator('.ui-pop [data-action="project"]').press('Enter');
+  await page.locator('.ui-cluster-name').evaluate(el=>(el as HTMLElement).focus({preventScroll:true}));
+  await page.keyboard.press('Enter');
+  const rename=page.locator('.ui-pop [data-action="project"]');
+  assert.ok(await rename.evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Enter');
   assert.equal(await page.locator('#rename-form').count(),1);
 });
 

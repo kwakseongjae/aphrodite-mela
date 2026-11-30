@@ -48,7 +48,10 @@ test('the imported page shown over a hidden starter is the one duplicated from i
 
 test('the card menu closes when a connected writer selects a different page',async()=>{
   const {page}=rig;await page.evaluate('scene.mark()');
-  await quick('card-tab');await page.locator('[data-pop="card-more"]').click();
+  await quick('card-tab');
+  await page.waitForFunction(()=>document.querySelector('.studio')?.getAttribute('data-card-arriving')==='false');
+  await page.evaluate(()=>new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve()))));
+  await page.locator('[data-pop="card-more"]').click();
   assert.ok(await page.locator('[data-pop-menu="card-more"]').isVisible());
   const a=await board(),id=a.pages.find((p:{id:string})=>p.id!==a.activePageId).id;
   const answer=await page.evaluate(id=>(window as any).aphroditeAgent.run('act',{action:'page',data:{id},reason:'Show the other page'},'astra'),id);

@@ -72,13 +72,13 @@ export function openPop(trigger:HTMLElement,byKey=false,level=0){
   // Told once it shows, and again once its fade has ended, so what points at a row (the tour) finds it visible.
   box.addEventListener('transitionend',()=>changed(),{once:true});
   requestAnimationFrame(()=>{box.classList.add('is-open');changed();});
-  if(byKey)rows(box)[0]?.focus();
+  if(byKey)rows(box)[0]?.focus({preventScroll:true});
 }
 function move(box:HTMLElement,by:number|'first'|'last'){
   const list=rows(box);if(!list.length)return;
   const at=list.indexOf(document.activeElement as HTMLElement);
   const next=by==='first'?0:by==='last'?list.length-1:(at+by+list.length)%list.length;
-  list[next].focus();
+  list[next].focus({preventScroll:true});
 }
 
 /** Installs the popover layer and its listeners; `hydrateIcons` draws the icons a menu's rows carry, `onChange` hears a menu open or close. */
@@ -110,7 +110,11 @@ export function installPops(hydrateIcons:(el:HTMLElement)=>void,onChange:()=>voi
     else if(e.key==='ArrowLeft'&&here.level>0){e.preventDefault();closePops(here.level,true);}
   });
   window.addEventListener('resize',()=>closePops(0,true));
-  document.addEventListener('scroll',e=>{if(!(e.target as Element).closest?.('.ui-pop'))closePops(0,true);},true);
+  document.addEventListener('scroll',e=>{
+    const scroller=e.target;
+    if(scroller===document||scroller instanceof Element&&(scroller.id==='canvas-scroll'||open.some(p=>scroller.contains(p.trigger))))
+      closePops(0,true);
+  },true);
 }
 /** Escape on an open menu (src/ui/press.ts routes it here): the top one closes and its trigger takes the focus. */
 export function escapePop(box:HTMLElement){const here=open.find(p=>p.box===box)??open[open.length-1];if(here)closePops(here.level,true);}

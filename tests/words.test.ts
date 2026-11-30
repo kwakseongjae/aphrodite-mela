@@ -11,11 +11,12 @@ import {words,word} from '../src/ui/words';
  */
 export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/state-line.ts','src/editor/save-badge.ts'];
 
-test('every word has its English and its Korean, and they are not the same text',()=>{
-  const same=new Set(['quick.name','quick.open']);
+test('every catalogue entry has both languages, including the shared frame notation',()=>{
+  const same=new Set(['frame.autoHeight','frame.blockLabel','item.width','item.height','item.x','item.y']);
   for(const [key,w] of Object.entries(words)){
     assert.ok(w.en.trim(),key+' has English');assert.ok(w.ko.trim(),key+' has Korean');
-    assert.match(w.ko,/[가-힣]|^[A-Z][\w .·{}%()-]*$/,key+': the Korean side reads as Korean');
+    if(same.has(key))assert.equal(w.en,w.ko,key);
+    else assert.match(w.ko,/[가-힣]|^[A-Z][\w .·{}%()-]*$/,key+': the Korean side reads as Korean');
     assert.doesNotMatch(w.en,/[가-힣]/,key+': the English side has no Korean');
     if(!same.has(key)&&!/[가-힣]/.test(w.ko))assert.notEqual(w.en,w.ko,key);
   }
@@ -38,7 +39,7 @@ function written(file:string,src:string){
   function visit(n:ts.Node){
     if(ts.isStringLiteralLike(n)||ts.isTemplateHead(n)||ts.isTemplateMiddle(n)||ts.isTemplateTail(n)){
       const s=n.text, assigned=ts.isVariableDeclaration(n.parent)&&n.parent.initializer===n;
-      if(/[가-힣]/.test(s)||/>[^<>{}$]*[A-Za-z][^<>{}$]*</.test(s)||/(aria-label|placeholder|data-tip|data-why|aria-description)="[A-Za-z][^"]*"/.test(s)||assigned&&/^[A-Z][a-z]+(?: [a-zA-Z]+)+[.!?]?$/.test(s))
+      if(/[가-힣]/.test(s)||/>[^<>{}$]*[A-Za-z][^<>{}$]*</.test(s)||/(aria-label|placeholder|data-tip|data-why|aria-description)="[A-Za-z][^"]*"/.test(s)||assigned&&/^[A-Z][a-z]+(?: [a-zA-Z]+)*[.!?]?$/.test(s))
         bad.add(parsed.getLineAndCharacterOfPosition(n.getStart()).line);
     }
     ts.forEachChild(n,visit);
@@ -68,4 +69,6 @@ test('the check notices a sentence written into a surface, in either language, a
   assert.deepEqual(written('x.ts','const a=`<button aria-label="${esc(w)}" data-tip="${t}">${icon(\'x\')}</button>`;'),[]);
 });
 
-test('an interpolated English label is scanned at its declaration',()=>assert.equal(written('x.ts',"const label='Add page';const html=`<b>${label}</b>`;").length,1));
+test('an interpolated English label is scanned at its declaration',()=>{
+  for(const label of ['Add page','Close'])assert.equal(written('x.ts',"const label='"+label+"';const html=`<b>${label}</b>`;").length,1,label);
+});

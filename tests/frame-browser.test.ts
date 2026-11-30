@@ -48,6 +48,8 @@ test('with reduced motion nothing slides or fades, and folding ends the same',as
   const moving=()=>page.evaluate(()=>['.studio>.library','.studio>.inspector','.ui-views-hl','.ui-slide-thumb'].map(s=>{const el=document.querySelector(s);return el?getComputedStyle(el).transitionDuration.split(',').some(d=>parseFloat(d)>0):null;}));
   await panelOpen();await page.evaluate('scene.pick()');
   assert.deepEqual(await moving(),[true,true,true,true],'with motion on, each part moves, so the check below means something');
+  await page.mouse.move(900,700);
+  await page.waitForFunction(()=>!document.querySelector('.studio')!.classList.contains('is-peek'));
   await page.emulateMedia({reducedMotion:'reduce'});
   assert.deepEqual(await moving(),[false,false,false,false]);
   await page.keyboard.press('Meta+Backslash');

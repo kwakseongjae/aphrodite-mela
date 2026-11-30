@@ -109,7 +109,11 @@ test('Tab and Shift Tab cycle menu rows, and dismissal restores the live trigger
     await page.keyboard.press('Tab');assert.ok(await rows.nth(1).evaluate(el=>el===document.activeElement));
     await page.keyboard.press('Shift+Tab');assert.ok(await rows.first().evaluate(el=>el===document.activeElement));
     if(cause==='resize')await page.setViewportSize({width:1400,height:890});
-    if(cause==='scroll')await page.locator('#canvas-scroll').dispatchEvent('scroll');
+    if(cause==='scroll'){
+      await page.locator('.ui-frame-panel-body').dispatchEvent('scroll');
+      assert.ok(await menu().isVisible(),'scrolling a separate panel keeps this trigger in place');
+      await page.locator('#canvas-scroll').dispatchEvent('scroll');
+    }
     if(cause==='redraw'){await page.evaluate('scene.redraw()');await page.keyboard.press('Escape');}
     await menu().waitFor({state:'detached'});
     assert.ok(await trigger().evaluate(el=>el===document.activeElement),cause);
