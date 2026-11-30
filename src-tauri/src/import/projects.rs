@@ -26,6 +26,7 @@ struct Folder {
     names: Vec<String>,
     overflow: usize,
     issues: Vec<Issue>,
+    unlisted: BTreeMap<Code, usize>,
 }
 #[derive(Clone, Default, Serialize)]
 pub struct ProjectSelection {
@@ -124,22 +125,24 @@ fn folder(grant: String, root: &Grant, mut names: Vec<String>, issues: Vec<Issue
         names,
         issues,
         overflow,
+        unlisted: BTreeMap::new(),
     }
 }
 
-// Bound the whole discovery pass as well as any one directory. A scan that runs out
-// never returns a prefix as if it were a complete project.
+// Count each directory independently. Bound the names sent for discovery issues across the tree.
 fn scan(
     root: &Grant,
     grant: String,
     children: bool,
-    left: &mut usize,
+    diagnostics: &mut usize,
 ) -> Result<(Folder, Vec<String>), Code> {
     let mut names = vec![];
     let mut dirs = vec![];
     let mut issues = vec![];
-    for entry in root.dir.entries().map_err(io_code)? {
-        *left = left.checked_sub(1).ok_or("folder_limit")?;
+    for (index, entry) in root.dir.entries().map_err(io_code)?.enumerate() {
+        if index == MAX_SCAN {
+            return Err("folder_limit");
+        }
         let entry = entry.map_err(io_code)?;
         let native = entry.file_name();
         let Ok(name) = native.clone().into_string() else {
@@ -162,14 +165,15 @@ fn scan(
         } else if html_name(Path::new(&name)) {
             names.push(name);
             continue;
+        } else if (kind.is_file() || kind.is_symlink())
+            && (matches!(ext.as_str(), "css" | "js" | "mjs" | "cjs")
+                || crate::board::media_extension(&ext))
+        {
+            "unreferenced"
         } else if kind.is_symlink() {
             "symlink"
         } else if !kind.is_file() {
             "not_file"
-        } else if matches!(ext.as_str(), "css" | "js" | "mjs" | "cjs")
-            || crate::board::media_extension(&ext)
-        {
-            "unreferenced"
         } else {
             "not_html"
         };
@@ -177,7 +181,13 @@ fn scan(
     }
     dirs.sort();
     issues.sort_by(|a, b| a.name.cmp(&b.name));
-    Ok((folder(grant, root, names, issues), dirs))
+    let mut group = folder(grant, root, names, issues);
+    let retained = (*diagnostics).min(group.issues.len());
+    for issue in group.issues.drain(retained..) {
+        *group.unlisted.entry(issue.code).or_default() += 1;
+    }
+    *diagnostics -= retained;
+    Ok((group, dirs))
 }
 
 impl Entry {
@@ -187,8 +197,13 @@ impl Entry {
         }
         let mut result = ProjectSelection::default();
         if self.directory {
-            let mut left = MAX_SCAN;
-            let (top, children) = scan(&self.root, self.chosen.grant.clone(), tree, &mut left)?;
+            let mut diagnostics = MAX_NAMES;
+            let (top, children) = scan(
+                &self.root,
+                self.chosen.grant.clone(),
+                tree,
+                &mut diagnostics,
+            )?;
             result.folders.push(top);
             for name in children {
                 let picked =
@@ -210,11 +225,9 @@ impl Entry {
                     self.root.budget.clone(),
                 );
                 let id = token()?;
-                match scan(&group, id.clone(), false, &mut left) {
+                match scan(&group, id.clone(), false, &mut diagnostics) {
                     Ok((child, _)) => {
-                        if child.names.is_empty() {
-                            result.issues.push(issue(name, "no_html"));
-                        } else {
+                        if !child.names.is_empty() {
                             self.groups.insert(id, group);
                         }
                         result.folders.push(child);
@@ -250,7 +263,7 @@ impl Grants {
     fn choose(
         &mut self,
         paths: &[PathBuf],
-        tree: bool,
+        folder_mode: Option<bool>,
         now: Instant,
     ) -> Result<ProjectSelection, Code> {
         let mut result = ProjectSelection::default();
@@ -268,7 +281,14 @@ impl Grants {
                     continue;
                 }
             };
-            if directory {
+            if directory != folder_mode.is_some() {
+                result.issues.push(issue(
+                    path.file_name().unwrap_or_default().to_string_lossy(),
+                    "changed",
+                ));
+                continue;
+            }
+            if let Some(tree) = folder_mode {
                 let held = Grant::new(dir, root, budget.clone());
                 let mut entry = Entry {
                     chosen: Chosen {
@@ -362,7 +382,7 @@ pub async fn html_project_pick(
             .grants
             .lock()
             .unwrap()
-            .choose(&paths, tree, Instant::now())
+            .choose(&paths, folder.then_some(tree), Instant::now())
             .map(Some)
     })
     .await

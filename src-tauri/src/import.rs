@@ -224,7 +224,7 @@ impl Grants {
     }
 }
 
-pub struct ImportState { grants: Mutex<Grants>, shell: String }
+pub struct ImportState { grants: Arc<Mutex<Grants>>, shell: String }
 impl ImportState {
     fn shell<R: tauri::Runtime>(&self, window: &WebviewWindow<R>, shell: &str) -> Result<(), Code> {
         if window.label() == "main" && shell == self.shell { Ok(()) } else { Err("person_only") }
@@ -238,7 +238,17 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         // receives neither the shell credential nor any grant through the frame message protocol.
         .js_init_script(format!("if(window===top)Object.defineProperty(window,'__APHRODITE_IMPORT__',{{value:'{key}'}});"))
         .setup(move |app, _| {
-            app.manage(ImportState { grants: Mutex::default(), shell: key });
+            let grants = Arc::new(Mutex::new(Grants::default()));
+            let idle = Arc::downgrade(&grants);
+            app.manage(ImportState { grants, shell: key });
+            // Release pinned directories and in-memory preview bytes even if the panel is never used again.
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(Duration::from_secs(30)).await;
+                    let Some(grants) = idle.upgrade() else { break; };
+                    grants.lock().unwrap().0.retain(|entry| entry.until > Instant::now());
+                }
+            });
             if let Ok(base) = app.path().app_data_dir() {
                 tauri::async_runtime::spawn_blocking(move || crate::board::sweep_imports(&base));
             }
@@ -339,7 +349,7 @@ mod tests {
         let grant = grants.get(&chosen.grant, Instant::now()).unwrap();
         let mut context = mock_context(noop_assets());
         context.config_mut().identifier = app_data.path().to_str().unwrap().into();
-        let app = mock_builder().manage(ImportState {grants: Mutex::new(grants), shell: "test".into()}).build(context).unwrap();
+        let app = mock_builder().manage(ImportState {grants: Arc::new(Mutex::new(grants)), shell: "test".into()}).build(context).unwrap();
         let web = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
         tauri::async_runtime::block_on(async {
             let lock = grant.budget.lock().unwrap();

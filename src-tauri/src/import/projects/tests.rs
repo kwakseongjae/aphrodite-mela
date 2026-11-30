@@ -60,7 +60,7 @@ fn preview_keeps_verified_bytes_in_the_grant_until_a_whole_board_is_ready() {
     let selection = grants
         .choose(
             &[temp.path().join("a.html"), temp.path().join("missing.html")],
-            false,
+            None,
             now,
         )
         .unwrap();
@@ -89,7 +89,7 @@ fn many_selected_files_share_one_lease_and_sources_and_missing_files_are_reporte
     fs::write(&jsx, "<Page/>").unwrap();
     paths.push(jsx);
     let mut grants = Grants::default();
-    let selection = grants.choose(&paths, false, Instant::now()).unwrap();
+    let selection = grants.choose(&paths, None, Instant::now()).unwrap();
     assert_eq!(selection.folders.len(), 1);
     assert_eq!(selection.folders[0].names.len(), 35);
     assert!(selection
@@ -97,4 +97,85 @@ fn many_selected_files_share_one_lease_and_sources_and_missing_files_are_reporte
         .iter()
         .any(|i| i.name == "page.jsx" && i.code == "not_html"));
     assert_eq!(grants.0.len(), 1);
+}
+
+#[test]
+fn one_oversized_folder_cannot_consume_another_projects_scan_allowance() {
+    let temp = tempfile::Builder::new().prefix("h3-").tempdir().unwrap();
+    let big = temp.path().join("A");
+    let small = temp.path().join("B");
+    fs::create_dir(&big).unwrap();
+    fs::create_dir(&small).unwrap();
+    for i in 0..=MAX_SCAN {
+        fs::write(big.join(format!("{i}")), "").unwrap();
+    }
+    fs::write(small.join("index.html"), "<p>").unwrap();
+    let selection = Grants::default()
+        .choose(&[temp.path().into()], Some(true), Instant::now())
+        .unwrap();
+    assert!(selection
+        .issues
+        .iter()
+        .any(|i| i.name == "A" && i.code == "folder_limit"));
+    assert!(selection
+        .folders
+        .iter()
+        .any(|f| f.name == "B" && f.names == ["index.html"]));
+}
+
+#[test]
+fn neither_a_project_pick_nor_an_os_folder_handover_changes_the_asset_scope() {
+    let temp = tempfile::Builder::new().prefix("h3-").tempdir().unwrap();
+    let selected = temp.path().join("project");
+    fs::create_dir(&selected).unwrap();
+    let file = selected.join("index.html");
+    fs::write(&file, "<p>").unwrap();
+    let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+    context.config_mut().identifier = temp.path().to_str().unwrap().into();
+    let app = tauri::test::mock_builder().build(context).unwrap();
+    let scope = app.asset_protocol_scope();
+    let probe = || [temp.path(), &selected, &file].map(|p| scope.is_allowed(p));
+    let now = Instant::now();
+    let mut grants = Grants::default();
+    for os in [false, true] {
+        assert_eq!(probe(), [false; 3]);
+        let choice = if os {
+            let grant = grants.give(&selected, now, true).unwrap().grant;
+            grants.describe(&grant, true, now).unwrap()
+        } else {
+            grants
+                .choose(std::slice::from_ref(&selected), Some(true), now)
+                .unwrap()
+        };
+        let id = &choice.folders[0].grant;
+        assert!(grants
+            .get(id, now)
+            .unwrap()
+            .reader("index.html", Kind::Document, 10)
+            .is_ok());
+        assert_eq!(probe(), [false; 3]);
+        assert!(matches!(
+            grants.get(id, now + LIFETIME),
+            Err("expired_grant")
+        ));
+        assert_eq!(probe(), [false; 3]);
+    }
+}
+
+#[test]
+fn a_substituted_directory_in_a_files_pick_never_becomes_a_folder_grant() {
+    let temp = tempfile::Builder::new().prefix("h3-").tempdir().unwrap();
+    let replaced = temp.path().join("was.html");
+    fs::create_dir(&replaced).unwrap();
+    fs::write(replaced.join("unexpected.html"), "<p>").unwrap();
+    let actual = temp.path().join("selected.htm");
+    fs::write(&actual, "<p>").unwrap();
+    let choice = Grants::default()
+        .choose(&[replaced, actual], None, Instant::now())
+        .unwrap();
+    assert_eq!(choice.folders[0].names, ["selected.htm"]);
+    assert!(choice
+        .issues
+        .iter()
+        .any(|i| i.name == "was.html" && i.code == "changed"));
 }
