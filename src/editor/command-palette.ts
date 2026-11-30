@@ -5,6 +5,7 @@ import type {Language} from '../i18n';
 import {themeChoices,type ThemeChoice} from '../theme';
 import {themeLabel} from './help-menu';
 import {word,words,findWords,type WordKey} from '../ui/words';
+import {keyCaps} from '../ui/keys';
 
 /**
  * One row of 빠른 실행 (Quick actions), the window ⌘K opens. `action`/`data` map 1:1 to the existing data-action dispatcher,
@@ -120,8 +121,6 @@ export function quickKey(action:string,data:Record<string,string|undefined>={}){
 
 const groupOrder:QuickGroup[]=['board','view','agent','out','help','sections'];
 const groupWord:Record<QuickGroup,WordKey>={board:'group.board',view:'group.view',agent:'group.agent',out:'group.out',help:'group.help',sections:'group.sections'};
-/** Key caps, one per key. */
-export function keyCaps(keys:string){return `<span class="ui-keys">${keys.split(' ').filter(Boolean).map(k=>`<kbd class="ui-kbd">${esc(k)}</kbd>`).join('')}</span>`;}
 
 /**
  * 빠른 실행: no title and no description; the field is the header. Recent rows first on an empty query, then the groups;

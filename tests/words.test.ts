@@ -8,7 +8,7 @@ import {words,word} from '../src/ui/words';
  * A pair with a side missing fails; so does a Korean letter written into a surface module, which is how a
  * sentence that skipped the catalogue shows up (the English one has its Korean twin somewhere, or none).
  */
-export const surfaces=['src/editor/command-palette.ts'];
+export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts'];
 
 test('every word has its English and its Korean, and they are not the same text',()=>{
   const same=new Set(['quick.name','quick.open']);

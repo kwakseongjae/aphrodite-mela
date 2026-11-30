@@ -145,7 +145,7 @@ test('home, the help menu and the palette offer the same three looks, with the o
   const rows=(html:string)=>[...html.matchAll(/<button[^>]*role="menuitemradio" aria-checked="(true|false)" data-action="hub-theme" data-scheme="(\w+)"/g)].map(m=>m[2]+':'+m[1]);
   const home=workspaceHome({version:1,entries:[]},'recent','','','dark','ko');
   assert.deepEqual(rows(home),['system:false','light:false','dark:true'],'home');
-  assert.match(home,/<details class="folio-theme"><summary class="ui-icon-btn" aria-label="테마" title="테마 · 어둡게">/);
+  assert.match(home,/<details class="folio-theme"><summary class="ui-icon-btn" aria-label="테마" data-tip="테마 · 어둡게">/);
   assert.deepEqual(rows(helpMenuHtml('en',undefined,undefined,'system')),['system:true','light:false','dark:false'],'the help menu');
   assert.deepEqual(rows(helpMenuHtml('en')),[],'a menu given no theme has none');
   const looks=commandTable({hasSelection:false,canUndo:false,canRedo:false,approved:false,viewport:'desktop',theme:'light'}).filter(c=>c.action==='hub-theme');

@@ -30,7 +30,7 @@ export function reachable(html:string){
   for(const m of html.matchAll(/<(\w+)\b([^>]*)>/g)){
     const attrs=[...m[2].matchAll(/\s(data-[\w-]+|id|class)="([^"]*)"/g)];
     const act=attrs.find(x=>x[1]==='data-action');
-    if(act){const extra=attrs.filter(x=>x[1].startsWith('data-')&&x[1]!=='data-action').map(x=>x[1]==='data-id'?'id='+(names.get(x[2])??x[2]):x[1].slice(5)+'='+x[2]).sort();out.add(act[2]+(extra.length?'['+extra.join(',')+']':''));}
+    if(act){const extra=attrs.filter(x=>x[1].startsWith('data-')&&x[1]!=='data-action'&&!['data-tip','data-keys','data-why','data-tip-side'].includes(x[1])).map(x=>x[1]==='data-id'?'id='+(names.get(x[2])??x[2]):x[1].slice(5)+'='+x[2]).sort();out.add(act[2]+(extra.length?'['+extra.join(',')+']':''));}
     const id=attrs.find(x=>x[1]==='id');if(m[1]==='form'&&id)out.add('form#'+id[2]);if(m[1]==='input'&&id)out.add('input#'+id[2]);
     if(m[1]==='a'){const h=m[2].match(/\shref="([^"#][^"]*)"/);if(h)out.add('link:'+h[1]);}
     if(m[1]==='input'||m[1]==='textarea'){const nm=m[2].match(/\sname="([^"]+)"/);if(nm)out.add('field:'+nm[1]);}

@@ -644,3 +644,10 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-keys { display: inline-flex; gap: calc(var(--ui-space-1) - var(--ui-hairline)); }
 .ui-keys > .ui-kbd { justify-content: center; min-width: var(--ui-key); height: var(--ui-key); padding: 0 var(--ui-space-1); border-radius: var(--ui-radius-1); background: var(--ui-bg-sunken); font-family: var(--ui-font-sans); font-weight: var(--ui-w-medium); color: var(--ui-text-2); }
 @media (prefers-reduced-motion: reduce) { .ui-quick-row { transition: none; } }
+
+/* ── The tooltip: one for every icon-only control ──────────────── */
+.ui-tip { position: fixed; z-index: 120; display: inline-flex; align-items: center; gap: var(--ui-space-2); max-width: var(--ui-tip-max-w); padding: var(--ui-space-1) var(--ui-space-2); border-radius: var(--ui-radius-2); background: var(--ui-bg-inverse); color: var(--ui-text-inverse); box-shadow: var(--ui-shadow-panel); font-family: var(--ui-font-sans); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity var(--ui-dur-tip) var(--ui-ease); }
+.ui-tip.is-on { opacity: 1; }
+.ui-tip.is-why { white-space: normal; width: max-content; }
+.ui-tip .ui-kbd { min-width: var(--ui-key); height: var(--ui-key); justify-content: center; padding: 0 var(--ui-space-1); border-color: var(--ui-text-inverse); background: var(--ui-bg-inverse); color: var(--ui-text-inverse); }
+@media (prefers-reduced-motion: reduce) { .ui-tip { transition: none; } }

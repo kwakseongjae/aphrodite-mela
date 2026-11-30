@@ -74,7 +74,7 @@ export function nothingToPreview(ko:boolean){return ko?'보드에 보이는 페�
 function toolButton(item:DockItem,state:{activeTool?:string;language:Language;empty?:boolean}){
   const label=copy(item,state.language==='ko');
   const off=item.action==='preview'&&state.empty;
-  return `<button type="button" class="dock-tool ui-icon-btn" data-action="${esc(item.action)}"${dataAttrs(item.data)} data-tool="${esc(item.id)}" aria-pressed="${state.activeTool===item.id}" aria-label="${esc(label)}" title="${esc(off?nothingToPreview(state.language==='ko'):`${label} · ${item.key}`)}"${off?' disabled':''}>${icon(item.icon,'ui-icon')}</button>`;
+  return `<button type="button" class="dock-tool ui-icon-btn" data-action="${esc(item.action)}"${dataAttrs(item.data)} data-tool="${esc(item.id)}" aria-pressed="${state.activeTool===item.id}" aria-label="${esc(label)}" data-tip="${esc(label)}" data-keys="${esc(item.key)}"${off?` aria-disabled="true" data-why="${esc(nothingToPreview(state.language==='ko'))}"`:''}>${icon(item.icon,'ui-icon')}</button>`;
 }
 
 function toolMenu(group:DockGroup,current:DockItem,ko:boolean){
@@ -100,8 +100,8 @@ export function dockHtml(state:{mode:EditorMode;language:Language;activeTool?:st
     const menu=open?toolMenu(group,current,ko):'';
     return `<div class="dock-slot" data-group="${esc(group.id)}">${toolButton(current,state)}${caret}${menu}</div>`;
   }).join('');
-  const modes=editorModes.map(m=>`<button type="button" class="dock-mode ui-seg-item" data-action="editor-mode" data-mode="${m}" aria-pressed="${state.mode===m}" title="${esc(ko?modeCopy[m].hintKo:modeCopy[m].hintEn)} · ${modeCopy[m].key}"><span>${esc(ko?modeCopy[m].ko:modeCopy[m].en)}</span></button>`).join('');
-  const zoom=state.zoom?`<span class="dock-divider ui-toolbar-sep"></span><div class="dock-slot" data-group="zoom"><button type="button" class="dock-zoom ui-btn ui-btn-quiet" data-action="zoom-fit" title="${esc(ko?'전체 보기 ⇧1 · 프레임 맞춤 ⇧2 · 100% ⌘0 · ⌘휠 줌':'Fit all ⇧1 · Fit frame ⇧2 · 100% ⌘0 · ⌘wheel zoom')}">${state.zoom}%</button>${caretButton('zoom',state.openGroup==='zoom',ko)}${state.openGroup==='zoom'?zoomMenu(ko):''}</div>`:'';
+  const modes=editorModes.map(m=>`<button type="button" class="dock-mode ui-seg-item" data-action="editor-mode" data-mode="${m}" aria-pressed="${state.mode===m}" data-tip="${esc(ko?modeCopy[m].hintKo:modeCopy[m].hintEn)} · ${modeCopy[m].key}"><span>${esc(ko?modeCopy[m].ko:modeCopy[m].en)}</span></button>`).join('');
+  const zoom=state.zoom?`<span class="dock-divider ui-toolbar-sep"></span><div class="dock-slot" data-group="zoom"><button type="button" class="dock-zoom ui-btn ui-btn-quiet" data-action="zoom-fit" data-tip="${esc(ko?'전체 보기 ⇧1 · 프레임 맞춤 ⇧2 · 100% ⌘0 · ⌘휠 줌':'Fit all ⇧1 · Fit frame ⇧2 · 100% ⌘0 · ⌘wheel zoom')}">${state.zoom}%</button>${caretButton('zoom',state.openGroup==='zoom',ko)}${state.openGroup==='zoom'?zoomMenu(ko):''}</div>`:'';
   return `<div class="dock ui-toolbar ui-toolbar-float" role="toolbar" aria-label="${ko?'도구':'Tools'}" data-mode="${state.mode}"><div class="dock-tools">${tools}</div><span class="dock-divider ui-toolbar-sep"></span><div class="dock-modes ui-seg" role="group" aria-label="${ko?'모드':'Mode'}">${modes}</div>${zoom}</div>`;
 }
 

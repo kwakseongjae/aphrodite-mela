@@ -14,13 +14,15 @@ import {initialProject} from '../../src/model';
  * the bare data- marks main.ts finds things by, the forms and their fields, ids, links out and menus that
  * open in place. The same reading as tests/home-actions.test.ts, widened to selects and bare marks.
  */
+/** What a control's tooltip says (0.3-N4) is how it reads, not what it reaches. */
+const tipMarks=new Set(['data-tip','data-keys','data-why','data-tip-side']);
 export function reachable(html:string){
   const out=new Set<string>();
   for(const m of html.matchAll(/<(\w+)\b([^>]*)>/g)){
     const attrs=[...m[2].matchAll(/\s(data-[\w-]+|id|class|name|href)(?:="([^"]*)")?/g)].map(a=>[a[1],a[2]??''] as const);
     const get=(k:string)=>attrs.find(a=>a[0]===k)?.[1];
     const act=get('data-action');
-    if(act!==undefined){const extra=attrs.filter(a=>a[0].startsWith('data-')&&a[0]!=='data-action').map(a=>a[0].slice(5)+(a[1]?'='+a[1]:'')).sort();out.add(act+(extra.length?'['+extra.join(',')+']':''));}
+    if(act!==undefined){const extra=attrs.filter(a=>a[0].startsWith('data-')&&a[0]!=='data-action'&&!tipMarks.has(a[0])).map(a=>a[0].slice(5)+(a[1]?'='+a[1]:'')).sort();out.add(act+(extra.length?'['+extra.join(',')+']':''));}
     else for(const [k] of attrs)if(k==='data-palette'||k==='data-toast')out.add('mark:'+k);
     const id=get('id');if(id&&['form','input','ul','select','textarea'].includes(m[1]))out.add(m[1]+'#'+id);
     if(m[1]==='a'){const h=get('href');if(h&&!h.startsWith('#'))out.add('link:'+h);}

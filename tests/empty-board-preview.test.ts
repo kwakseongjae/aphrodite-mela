@@ -10,8 +10,9 @@ test('the dock turns Preview off on an empty board and says why in one sentence'
   for(const language of ['en','ko'] as const){
     const off=dockHtml({mode:'design',language,sections:false,empty:true}),on=dockHtml({mode:'design',language,sections:false});
     const button=(html:string)=>/<button[^>]*data-tool="preview"[^>]*>/.exec(html)![0];
-    assert.match(button(off),/ disabled/);
-    assert.ok(button(off).includes(`title="${nothingToPreview(language==='ko')}"`));
+    // 0.3-N4: the reason is the tooltip's, so the button stays where the pointer can reach it, and says it is off.
+    assert.match(button(off),/ aria-disabled="true"/);
+    assert.ok(button(off).includes(`data-why="${nothingToPreview(language==='ko')}"`));
     assert.doesNotMatch(button(on),/disabled/);
     assert.match(nothingToPreview(language==='ko'),/^[^.]+[.]$/,'one sentence');
   }
@@ -32,6 +33,6 @@ test('Preview on a board with no shown page tells the person why and opens nothi
 test('the board actions bar turns its Preview off the same way',async()=>{
   const {readFileSync}=await import('node:fs');
   const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
-  assert.ok(main.includes('data-action="preview"${shown.length?\'\':` disabled title="${esc(nothingToPreview(uiLanguage===\'ko\'))}"`}>'));
+  assert.ok(main.includes('data-action="preview"${shown.length?\'\':` aria-disabled="true" data-why="${esc(nothingToPreview(uiLanguage===\'ko\'))}"`}>'));
   assert.ok(main.includes('empty:!shown.length'));
 });

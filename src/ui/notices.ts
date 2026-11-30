@@ -170,7 +170,7 @@ export function noticeCardHtml(kind: string, state: string, inner: string): stri
 export function troubleMarkHtml(t: Trouble | undefined, ko: boolean): string {
   if (!t) return '';
   const label = t.kind === 'vanished' ? (ko ? '폴더를 찾을 수 없음' : 'Folder not found') : (ko ? '저장 안 됨' : 'Not saved');
-  return '<button type="button" class="ui-btn ui-btn-secondary ui-btn-md ui-notice-mark notice-mark-trouble" data-action="notice-open" title="' + (ko ? '무슨 일인지 다시 보기' : 'See what happened') + '">'
+  return '<button type="button" class="ui-btn ui-btn-secondary ui-btn-md ui-notice-mark notice-mark-trouble" data-action="notice-open" data-tip="' + (ko ? '무슨 일인지 다시 보기' : 'See what happened') + '">'
     + '<span class="ui-dot ui-dot-warn" aria-hidden="true"></span><span>' + label + '</span></button>';
 }
 
