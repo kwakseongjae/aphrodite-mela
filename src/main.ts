@@ -834,7 +834,7 @@ function syncStateAttributes(){
   const status=document.querySelector('#editor-state');
   if(status&&page)status.innerHTML='<span class="status-dot"></span>'+stateLine({page:page.name,blocks:page.blocks.length,selectedKind:block?.kind,selectedName:catalog.find(c=>c.kind===block?.kind)?.name,system:project.system.name,approved:isApproved(project),viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage});
 }
-function paletteContext(){const page=currentPage(project);return {hasSelection:!!page.blocks.find(b=>b.id===selected),canUndo:edits.undo.length>0,canRedo:edits.redo.length>0,approved:isApproved(project),viewport:(device==='mobile'?'mobile':'desktop') as 'mobile'|'desktop',pages:visiblePages(project).map(p=>({id:p.id,name:p.name,active:p.id===project.activePageId})),sections:hasSectionPage(project),theme,viewOnly:viewOnlyNow()};}
+function paletteContext(){const page=currentPage(project);return {tool:(dockTool==='hand'?'hand':'select') as 'select'|'hand',hasSelection:!!page.blocks.find(b=>b.id===selected),canUndo:edits.undo.length>0,canRedo:edits.redo.length>0,approved:isApproved(project),viewport:(device==='mobile'?'mobile':'desktop') as 'mobile'|'desktop',pages:visiblePages(project).map(p=>({id:p.id,name:p.name,active:p.id===project.activePageId})),sections:hasSectionPage(project),theme,viewOnly:viewOnlyNow()};}
 /** The rows a person last ran from 빠른 실행, newest first: this Mac's, kept for the next empty window. */
 const QUICK_RECENT='aphrodite-quick-recent-v1';
 function quickRecent():string[]{try{const v=JSON.parse(store.getItem(QUICK_RECENT)||'[]');return Array.isArray(v)?v.filter((k):k is string=>typeof k==='string').slice(0,3):[];}catch{return [];}}

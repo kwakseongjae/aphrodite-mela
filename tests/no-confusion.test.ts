@@ -92,6 +92,13 @@ test('rule 3: 보기 전용 is in sight whenever it is on: folded, picked, on ev
   await page.keyboard.press('Meta+Shift+Backslash');await page.keyboard.press('Meta+Backslash');
   for(const view of ['layers','assets','chat']){await page.locator(`[data-action="panel-view"][data-view="${view}"]`).click();await inSight(view);}
   assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
+  // The hand tool is the other thing a press can hang on: while it is held, the board shows a grab hand and 빠른 실행 checks its row.
+  await page.evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());await page.keyboard.press('h');
+  assert.equal(await page.locator('#canvas-scroll').getAttribute('data-tool'),'hand');
+  assert.equal(await page.locator('#canvas-scroll').evaluate(el=>getComputedStyle(el).cursor),'grab');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
+  assert.equal(await page.locator('#command-list [data-action="dock-hand"] .ui-quick-check').count()+await page.locator('#command-list [data-action="dock-hand"][aria-checked="true"]').count()>0,true,'빠른 실행 shows which tool is held');
+  await page.keyboard.press('Escape');await page.keyboard.press('v');
   // The other things a person sets (the folds, the pins, the view, the tab) change where things are, never what a press does: rule 5.
 });
 

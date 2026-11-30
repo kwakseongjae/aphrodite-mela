@@ -12,7 +12,7 @@ Five minutes from a fresh download to an exported build contract. Everything her
 
 - **Language.** The welcome sheet follows your macOS language; switch between English and 한국어 at the top of it. The interface language and the *content* language of samples are separate (content language lives under the language menu → Content language…).
 - **Sample or blank.** *Start with a sample project* opens a small lighting brand with a desktop frame and a mobile frame side by side. *Create a blank project* asks for a name and gives you one empty frame.
-- **The tour.** The first time the editor opens, five cards point at the tool rail on the left, 빠른 실행 (Quick actions) on that rail, a frame label, the card at the right and the agent connection. `Esc` skips it; ⌘K → *Show the editor tour again* replays it.
+- **The tour.** The first time the editor opens, a few cards point at the tool rail on the left, 빠른 실행 (Quick actions) on that rail, a frame label and the agent connection, plus the card at the right when something is already picked (each card is shown only when what it points at is on screen). `Esc` skips it; ⌘K → *Show the editor tour again* replays it.
 
 Where things live: projects and the per-project vault are under `~/Library/Application Support/studio.aphrodite.mela/`. Camera position, panel state and onboarding flags are per device.
 

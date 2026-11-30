@@ -16,7 +16,7 @@ import {keyCaps} from '../ui/keys';
 export type QuickGroup='board'|'view'|'agent'|'out'|'help'|'sections';
 export type Command={id:string;action:string;data?:Record<string,string>;en:string;ko:string;group:QuickGroup;icon:string;keys?:string;keywords?:string[];off?:{en:string;ko:string};sub?:{en:string;ko:string};check?:boolean};
 
-export type PaletteContext={hasSelection:boolean;canUndo:boolean;canRedo:boolean;approved:boolean;viewport:'desktop'|'mobile';kinds?:readonly {kind:BlockKind;name:string}[];pages?:readonly {id:string;name:string;active:boolean}[];sections?:boolean;theme?:ThemeChoice;recent?:readonly string[];viewOnly?:boolean};
+export type PaletteContext={tool?:'select'|'hand';hasSelection:boolean;canUndo:boolean;canRedo:boolean;approved:boolean;viewport:'desktop'|'mobile';kinds?:readonly {kind:BlockKind;name:string}[];pages?:readonly {id:string;name:string;active:boolean}[];sections?:boolean;theme?:ThemeChoice;recent?:readonly string[];viewOnly?:boolean};
 
 /** The rows that work on sections (0.3-L4b): left out while the board has no section page, like their tools. */
 const sectionCommands:ReadonlySet<string>=new Set(['search','autofill','systems','theme','explorer','reference']);
@@ -60,8 +60,8 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('zoom-100','qa.zoom-100','view',{icon:'search',action:'zoom-100',keys:'⌘ 0'}),
     row('zoom-in','qa.zoom-in','view',{icon:'zoom-in',action:'zoom-in',keys:'⌘ +'}),
     row('zoom-out','qa.zoom-out','view',{icon:'zoom-out',action:'zoom-out',keys:'⌘ −'}),
-    row('tool-select','qa.tool-select','view',{icon:'mouse-pointer-2',action:'dock-select',keys:'V'}),
-    row('tool-hand','qa.tool-hand','view',{icon:'hand',action:'dock-hand',keys:'H'}),
+    row('tool-select','qa.tool-select','view',{icon:'mouse-pointer-2',action:'dock-select',keys:'V',check:ctx.tool!=='hand'}),
+    row('tool-hand','qa.tool-hand','view',{icon:'hand',action:'dock-hand',keys:'H',check:ctx.tool==='hand'}),
     row('panels-all','qa.panels-all','view',{icon:'panel-left',action:'panels-all',keys:'⌘ \\'}),
     row('board-only','qa.board-only','view',{icon:'maximize',action:'board-only',keys:'⇧ ⌘ \\'}),
     row('card-props','qa.card-props','view',{icon:'sliders-horizontal',action:'card-tab',data:{tab:'props'}}),
