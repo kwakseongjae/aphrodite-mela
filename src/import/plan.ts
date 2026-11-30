@@ -11,7 +11,7 @@ import {clip, wholeText} from '../text';
 import {libraryRefusal, upsertProject, type Library} from '../workspace/library';
 import {IMPORT_HTML, prepare, type GrantedFiles, type ImportTarget, type Issue, type PreparedDocument} from './html';
 import {MAX_TEXT_BYTES} from './document';
-import {COPY_BYTES, ImportFiles, MAX_DIAGNOSTICS, MAX_DOCUMENTS, READ_BYTES, readCode, References} from './references';
+import {COPY_BYTES, ImportFiles, MAX_DIAGNOSTICS, MAX_DOCUMENTS, READ_BYTES, readCode, References, type NetworkReference} from './references';
 
 export type ProjectFolder = Pick<GrantedFiles, 'names' | 'read'> & {
   name: string; issues: Issue[]; overflow: number; loose?: boolean; unlisted?: Record<string, number>;
@@ -28,19 +28,19 @@ export type PlanTarget = Omit<ImportTarget, 'storage'> & {
 type Files = {count: number; bytes: number; names: string[];};
 type PageDescription = {
   file: string; folder: string; name: string; title: string | null; bytes: number; width: number;
-  remote: number; network: References['network']; files: Files;
+  remote: number; network: References['network']; networkReferences: NetworkReference[]; files: Files;
 };
 type Destination = 'current' | 'new';
 type BoardDescription = {
   id: string; name: string; destination: Destination; base_revision: string;
   pages: PageDescription[]; files: Files; code?: string;
 };
-type PlanIssue = Issue & {folder?: string; document?: string;};
+type PlanIssue = Issue & {folder?: string; document?: string; fileKind?: string;};
 export type HtmlPlan = {
   boards: BoardDescription[]; issues: PlanIssue[]; omitted: number; omittedByCode: Record<string, number>;
   limits: string[]; splits: {folder: string; first: number; remaining: number;}[];
 };
-type Candidate = {doc: PreparedDocument; source: ProjectFolder; store: ImportFiles; refs: References;};
+type Candidate = {doc: PreparedDocument; source: ProjectFolder; store: ImportFiles; refs: References; networkReferences: NetworkReference[];};
 type PreparedBoard = {base: Project; next?: Project; resources: {source: ProjectFolder; hashes: string[];}[]; view: BoardDescription;};
 type Pending = {boards: PreparedBoard[]; workspaceId: string;};
 const pending = new WeakMap<HtmlPlan, Pending>();
@@ -118,6 +118,21 @@ function fromFiles(files: readonly File[]): ProjectSelection {
   return {folders, issues};
 }
 
+/** Call inside the drop event. An OS project drop needs picker-grade discovery, including
+ * entries WebKit may omit. Ask for one fresh pick before reading any member of the drop. */
+export function describeHtmlDrop(transfer: DataTransfer): ProjectSelection | null {
+  if (!transfer.types.includes('Files')) return null;
+  // Inspect kinds only. Even a directory named "page.html" can have an item of kind "file".
+  for (const item of transfer.items) {
+    if (item.kind !== 'file') continue;
+    try {
+      const entry = item.webkitGetAsEntry?.();
+      if (entry?.isDirectory) return {folders: [], issues: [{name: entry.name, code: 'folder_picker_required'}]};
+    } catch { /* A protected or unreadable item takes the same whole-selection fallback. */ }
+  }
+  return {folders: [], issues: [{name: '', code: 'project_picker_required'}]};
+}
+
 /** The selection is made by the panel or delivered by the OS. Only relative display names leave here. */
 export async function planHtmlImport(input: ProjectSelection | File | readonly File[], destination: Destination, target: PlanTarget): Promise<HtmlPlan> {
   const selection = 'folders' in input ? input : fromFiles('arrayBuffer' in input ? [input] : input);
@@ -135,8 +150,12 @@ export async function planHtmlImport(input: ProjectSelection | File | readonly F
   };
   const report = (issue: PlanIssue, kind: keyof typeof counts = 'documents') => {
     if (issue.code.endsWith('_limit') || issue.code === 'too_large') limits.add(issue.code);
-    if (counts[kind]++ < MAX_DIAGNOSTICS) plan.issues.push({...issue});
-    else omit(issue.code);
+    if (counts[kind]++ >= MAX_DIAGNOSTICS) { omit(issue.code); return; }
+    const row = {...issue};
+    if (kind === 'documents' && (row.code === 'not_html' || row.code === 'unreferenced')) {
+      row.fileKind = row.name.match(/\.([a-z0-9]+)$/i)?.[1].toLowerCase() ?? 'other';
+    }
+    plan.issues.push(row);
   };
   for (const issue of selection.issues) report(issue);
   let forecast = library;
@@ -146,7 +165,7 @@ export async function planHtmlImport(input: ProjectSelection | File | readonly F
     const pages = docs.map((c, i) => ({
       file: c.doc.file, folder: c.source.name, title: c.doc.title || null,
       name: clip(c.doc.title || c.doc.file || target.defaultName(start + i), 60), bytes: c.doc.bytes, width: c.doc.width ?? 1440,
-      remote: c.refs.remote, network: {...c.refs.network}, files: filesOf([c])
+      remote: c.refs.remote, network: {...c.refs.network}, networkReferences: c.networkReferences, files: filesOf([c])
     }));
     const view: BoardDescription = {id: base.id, name: base.name, destination: receiver ? 'current' : 'new', base_revision: agentRevision(base), pages, files: filesOf(docs)};
     const resources = docs.map(({doc, store, source}) => ({
@@ -199,10 +218,12 @@ export async function planHtmlImport(input: ProjectSelection | File | readonly F
     };
     for (const {file, source} of jobs) {
       const folder = source.folder;
-      const refs = new References(source.files, issue => report({...issue, folder: folder.name, document: file}, 'references'));
+      const networkReferences: NetworkReference[] = [];
+      const refs = new References(source.files, issue => report({...issue, folder: folder.name, document: file}, 'references'),
+        reference => networkReferences.push(reference));
       try {
         const doc = await prepare(file, source.input, refs);
-        batch.push({doc, source: folder, store: source.files, refs});
+        batch.push({doc, source: folder, store: source.files, refs, networkReferences});
         source.accepted++;
         accepted++;
         for (const name of doc.names) {

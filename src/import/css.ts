@@ -126,9 +126,13 @@ async function sheetText(source: string, dir: string | null, refs: References, e
     const first = values(node.params).nodes.find(n => n.type !== 'space' && n.type !== 'comment');
     const url = first && argument(first);
     if (url === undefined || !first) continue;
-    if (!leading.has(node)) { refs.skip(url, 'css_import_position'); continue; }
-    if (++imports > IMPORTS_PER_SHEET) { refs.skip(url, 'css_import_limit'); continue; }
-    const to = refs.locate(url, dir, 'style');
+    const refusal = !leading.has(node) ? 'css_import_position' : ++imports > IMPORTS_PER_SHEET ? 'css_import_limit' : undefined;
+    if (refusal) {
+      refs.noteNetwork(url, dir, 'stylesheet');
+      refs.skip(url, refusal);
+      continue;
+    }
+    const to = refs.locate(url, dir, 'stylesheet');
     if (!to) { if (portable(url) !== url) node.params = '"#"'; continue; }
     if (chain.includes(to.name)) { refs.skip(url, 'css_cycle'); continue; }
     if (chain.length >= IMPORT_DEPTH + 1) { refs.skip(url, 'css_depth'); continue; }

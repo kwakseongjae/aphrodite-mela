@@ -5,7 +5,7 @@ import {begin, end, newHistory, step} from '../src/ledger/session';
 import {agentRevision, type Project} from '../src/model';
 import {newBoard} from '../src/editor/starter';
 import {upsertProject, type Library} from '../src/workspace/library';
-import {planHtmlImport, applyHtmlPlan, type PlanTarget, type ProjectFolder} from '../src/import/plan';
+import {describeHtmlDrop, planHtmlImport, applyHtmlPlan, type PlanTarget, type ProjectFolder} from '../src/import/plan';
 import {commandById} from '../src/agent/commands.mjs';
 
 const person = personAt({isTrusted: true})!;
@@ -268,4 +268,73 @@ test('two plans installing after a wait use the latest library in each transacti
   const results=await Promise.all(plans.map(plan=>applyHtmlPlan(plan,person,target)));
   assert.deepEqual(results.map(r=>r.boards[0].code),['made','made']);
   assert.deepEqual(boards().map(p=>p.name).sort(),['One','Open','Two']);
+});
+
+test('each page identifies every inspected network reference and the distinct bytes it brings', async () => {
+  const {target} = setup();
+  const contents = {
+    'one.html': '<script defer src="//cdn.invalid/a"></script><link rel=stylesheet href="local.css"><img src="p.png"><img src="p.png">',
+    'two.htm': '<base href="https://other.invalid/"><link rel=preload as=font href="font.woff"><a href="guide">guide</a><img src="//cdn.invalid/a">',
+    'local.css': '@import "//cdn.invalid/sheet"; @font-face{src:url(https://cdn.invalid/font)} a{background:url(//cdn.invalid/a)}',
+  };
+  const source = fixture('Group', contents);
+  source.names = ['one.html', 'two.htm'];
+  const {boards: [board]} = await planHtmlImport({folders: [source], issues: []}, 'new', target);
+  assert.deepEqual(board.pages.map(p => [p.file, p.networkReferences]), [
+    ['one.html', [
+      {url: '//cdn.invalid/a', kind: 'script'}, {url: '//cdn.invalid/sheet', kind: 'stylesheet'},
+      {url: 'https://cdn.invalid/font', kind: 'font'}, {url: '//cdn.invalid/a', kind: 'other'},
+    ]],
+    ['two.htm', [
+      {url: 'https://other.invalid/', kind: 'other'}, {url: 'font.woff', kind: 'font'},
+      {url: 'guide', kind: 'other'}, {url: '//cdn.invalid/a', kind: 'other'},
+    ]],
+  ]);
+  assert.deepEqual(board.pages.map(p => p.remote), [4, 4]);
+  assert.deepEqual(board.pages.map(p => p.files), [
+    {count: 2, bytes: Buffer.byteLength(contents['local.css']) + 8, names: ['local.css', 'p.png']},
+    {count: 0, bytes: 0, names: []},
+  ]);
+});
+
+test('selection refusals, unused top-level files and loose files carry displayable kind codes', async () => {
+  const {target} = setup();
+  const source = fixture('Site', {'index.htm': '<img src="used.png">'});
+  source.issues = [
+    {name: 'Doc.PDF', code: 'not_html'}, {name: 'notes', code: 'not_html'},
+    {name: 'used.png', code: 'unreferenced'}, {name: 'unused.WOFF2', code: 'unreferenced'},
+  ];
+  const plan = await planHtmlImport({folders: [source], issues: [{name: 'component.JSX', code: 'not_html'}]}, 'current', target);
+  assert.deepEqual(plan.issues.map(i => [i.name, i.code, i.fileKind]), [
+    ['component.JSX', 'not_html', 'jsx'], ['Doc.PDF', 'not_html', 'pdf'],
+    ['notes', 'not_html', 'other'], ['unused.WOFF2', 'unreferenced', 'woff2'],
+  ]);
+  const loose = await planHtmlImport(new File([''], 'component.TSX'), 'new', target);
+  assert.equal(loose.issues.find(i => i.code === 'not_html')?.fileKind, 'tsx');
+});
+
+test('a project drop requires a fresh pick as one selection and never asks for bytes or a path', async () => {
+  const {target, boards} = setup();
+  let reads = 0;
+  function transfer(entries: (() => unknown)[], types = ['Files']) {
+    return {types, get files() { reads++; throw Error('flattened selection'); }, items: entries.map(getEntry => ({
+      kind: 'file', webkitGetAsEntry: getEntry, getAsFile() { reads++; throw Error('read file'); },
+    }))} as unknown as DataTransfer;
+  }
+  const directory = {name: 'pages.html', isDirectory: true, get fullPath() { reads++; throw Error('path'); }};
+  const file = {name: 'one.htm', isDirectory: false};
+  assert.equal(describeHtmlDrop(transfer([], ['text/plain'])), null);
+  for (const [entries, expected] of [
+    [[() => file, () => directory], 'folder_picker_required'],
+    [[() => null], 'project_picker_required'], [[() => file], 'project_picker_required'],
+    [[() => {throw Error('protected');}], 'project_picker_required'], [[], 'project_picker_required'],
+  ] as const) {
+    const input = describeHtmlDrop(transfer([...entries]))!;
+    const plan = await planHtmlImport(input, 'new', target);
+    assert.deepEqual(plan.issues.map(i => i.code), [expected]);
+    assert.deepEqual(plan.boards, []);
+    assert.deepEqual((await applyHtmlPlan(plan, person, target)).boards, []);
+  }
+  assert.equal(reads, 0);
+  assert.equal(boards().length, 1);
 });

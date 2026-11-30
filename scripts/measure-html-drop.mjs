@@ -28,7 +28,7 @@ try {
   file('DropProbe/Child/index.htm', '<p>CHILD');
   file('DropProbe/.hidden.html', '<p>HIDDEN');
   file('Neighbour/outside.html', '<p>OUTSIDE');
-  file('DropProbe/Bundle.app/Contents/Info.plist', '<plist version="1.0"><dict/></plist>');
+  file('DropProbe/Bundle.app/Contents/Info.plist', '<plist version="1.0"><dict><key>CFBundlePackageType</key><string>APPL</string></dict></plist>');
   paths.push('DropProbe/Bundle.app');
   for (const [name, target] of Object.entries({
     'inside-link.html': 'index.html', 'outside-link.html': '../Neighbour/outside.html',
@@ -57,8 +57,7 @@ try {
   cpSync('scripts/html-drop-probe/scope.rs', join(native, 'src/drop_probe.rs'));
   cpSync('scripts/html-drop-probe/watch.rs', join(native, 'src/probe_watch.rs'));
   const main = join(native, 'src/main.rs');
-  const original = readFileSync(main, 'utf8');
-  let source = original;
+  let source = readFileSync(main, 'utf8');
   for (const [anchor, replacement] of [
     ['mod agent;', 'mod drop_probe;\nmod agent;'],
     ['.setup(|app| {', '.setup(|app| {\n            drop_probe::observe(app);'],

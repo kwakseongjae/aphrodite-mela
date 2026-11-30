@@ -6,32 +6,28 @@ use std::{
         Arc,
     },
 };
-use tauri::scope::fs::{Event, Scope};
+use tauri::scope::fs::Scope;
 
 pub struct Watch {
     scope: Scope,
     paths: Vec<PathBuf>,
-    widened: Arc<AtomicBool>,
+    changed: Arc<AtomicBool>,
 }
 
 impl Watch {
     pub fn new(scope: Scope, paths: Vec<PathBuf>) -> Self {
-        let widened = Arc::new(AtomicBool::new(false));
-        let flag = widened.clone();
-        scope.listen(move |event| {
-            if matches!(event, Event::PathAllowed(_)) {
-                flag.store(true, Ordering::SeqCst);
-            }
-        });
+        let changed = Arc::new(AtomicBool::new(false));
+        let flag = changed.clone();
+        scope.listen(move |_| flag.store(true, Ordering::SeqCst));
         Self {
             scope,
             paths,
-            widened,
+            changed,
         }
     }
 
     pub fn untouched(&self) -> bool {
-        !self.widened.load(Ordering::SeqCst) && self.paths.iter().all(|p| !self.scope.is_allowed(p))
+        !self.changed.load(Ordering::SeqCst) && self.paths.iter().all(|p| !self.scope.is_allowed(p))
     }
 }
 

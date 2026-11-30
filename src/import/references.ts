@@ -31,6 +31,7 @@ export const MAX_DIAGNOSTICS = 128;
 export const MAX_REFERENCES = 500;
 export const READ_BYTES = 128 * 1024 * 1024;
 export const COPY_BYTES = 100 * 1024 * 1024;
+export type NetworkReference = {url: string; kind: 'script' | 'stylesheet' | 'font' | 'other'};
 
 export class ImportFiles {
   readonly media = new Map<string, StoredMedia>();
@@ -72,9 +73,17 @@ export class References {
   remote = 0;
   readonly network = {script: 0, style: 0, font: 0, other: 0};
   remoteBase = false;
-  countRemote(kind: keyof References['network'] = 'other') { this.remote++; this.network[kind]++; }
+  noteNetwork(url: string, directory: string | null, kind: NetworkReference['kind'] = 'other', resolved = address(url, directory ?? '')) {
+    const relativeToRemote = this.remoteBase && directory === null && url.trim() &&
+      !/^(?:[a-z][\w+.-]*:|[?#]|\/\/)/i.test(url.trim());
+    if (!relativeToRemote && resolved.kind !== 'remote') return;
+    this.remote++;
+    this.network[kind === 'stylesheet' ? 'style' : kind]++;
+    this.onNetwork?.({url, kind});
+  }
   private expanded = 0;
-  constructor(readonly source: ImportFiles, private readonly report: (issue: Issue) => void) {}
+  constructor(readonly source: ImportFiles, private readonly report: (issue: Issue) => void,
+    private readonly onNetwork?: (reference: NetworkReference) => void) {}
 
   checkpoint() {
     const names = new Set(this.names), files = new Map(this.files), expanded = this.expanded;
@@ -85,11 +94,10 @@ export class References {
     };
   }
   skip(name: string, code: string) { this.skippedCount++; this.report({name, code}); }
-  locate(url: string, directory: string | null, kind: keyof References['network'] = 'other') {
+  locate(url: string, directory: string | null, kind: NetworkReference['kind'] = 'other') {
     const to = address(url, directory ?? '');
-    if (this.remoteBase && directory === null && url.trim() && !/^(?:[a-z][\w+.-]*:|[?#]|\/\/)/i.test(url.trim())) this.countRemote(kind);
-    if (to.kind === 'remote') this.countRemote(kind);
-    else if (to.kind === 'outside' || to.kind === 'hidden') this.skip(url, to.kind);
+    this.noteNetwork(url, directory, kind, to);
+    if (to.kind === 'outside' || to.kind === 'hidden') this.skip(url, to.kind);
     else if (to.kind === 'local') {
       if (directory === null) this.skip(url, 'outside_base');
       else if (to.name.split('/').some(part => part.startsWith('.'))) this.skip(url, 'hidden');
@@ -100,7 +108,7 @@ export class References {
     return undefined;
   }
 
-  async media(url: string, directory: string | null, kind: keyof References['network'] = 'other'): Promise<string> {
+  async media(url: string, directory: string | null, kind: NetworkReference['kind'] = 'other'): Promise<string> {
     const to = this.locate(url, directory, kind);
     if (!to) return portable(url);
     if (!/\.(?:png|jpe?g|gif|webp|mp4|webm|woff2?|ttf|otf|wav|ogg|mp3)$/i.test(to.name)) {

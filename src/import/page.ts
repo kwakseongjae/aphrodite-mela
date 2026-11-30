@@ -47,7 +47,7 @@ function baseDirectory(nodes: Element[], refs: References): string | null {
     return path.endsWith('/') || /(?:^|\/)\.{1,2}$/.test(path) ? to.name : parent(to.name);
   }
   if (to.kind === 'keep' && (!url || /^[#?]/.test(url))) return '';
-  if (to.kind === 'remote') { refs.remoteBase = true; refs.countRemote(); }
+  if (to.kind === 'remote') { refs.noteNetwork(url, ''); refs.remoteBase = true; }
   else refs.skip(url, to.kind === 'hidden' ? 'hidden' : 'outside');
   return null;
 }
@@ -96,7 +96,7 @@ export async function resolvePage(source: string, nodes: Element[], refs: Refere
     const stylesheet = tag === 'link' && (attr(e, 'rel') ?? '').toLowerCase().split(/\s+/).includes('stylesheet');
     const external = stylesheet ? href : tag === 'script' ? src : undefined;
     if (external !== undefined) {
-      const to = refs.locate(external, dir, stylesheet ? 'style' : 'script');
+      const to = refs.locate(external, dir, stylesheet ? 'stylesheet' : 'script');
       const refused = inlineRefusal(e, stylesheet);
       if (to && refused) refs.skip(external, refused);
       else if (to) {
@@ -143,10 +143,10 @@ export async function resolvePage(source: string, nodes: Element[], refs: Refere
         // Ordinary navigation never opens a sibling. The base and external sheets/scripts were counted above.
         if (tag !== 'base' && !(external !== undefined && key === (stylesheet ? 'href' : 'src'))) {
           const to = address(value, dir ?? '');
-          if (to.kind === 'remote') {
-            const as = tag === 'link' && attr(e, 'as')?.toLowerCase();
-            refs.countRemote(as === 'font' || as === 'style' || as === 'script' ? as : 'other');
-          }
+          const as = tag === 'link' && attr(e, 'as')?.toLowerCase();
+          const modulePreload = tag === 'link' && (attr(e, 'rel') ?? '').toLowerCase().split(/\s+/).includes('modulepreload');
+          const kind = as === 'style' ? 'stylesheet' : as === 'font' ? 'font' : as === 'script' || modulePreload ? 'script' : 'other';
+          refs.noteNetwork(value, dir, kind, to);
           if (to.kind === 'outside') refs.skip(value, 'outside');
         }
         value = portable(value);
