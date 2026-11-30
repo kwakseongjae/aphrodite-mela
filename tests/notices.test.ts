@@ -145,7 +145,11 @@ test('a mark stays where it can be seen when the panel it sits in is folded',asy
   assert.match(outsideSide(folded),/notice-open/,'with the side list folded it is drawn outside it');
   const main=readFileSync('src/main.ts','utf8');
   assert.match(main.slice(main.indexOf('function toggleHomeSidebar('),main.indexOf('function toggleHomeSidebar(')+1500),/classList\.(add|toggle)\('ui-home-marks-float'/,'folding the side list in place takes the marks with it');
-  assert.match(main,/panels\.right==='collapsed'\?`<div class="board-actions board-marks"><span class="ui-notice-marks" data-notice-marks>/,'with the inspector folded the marks sit over the board, where Preview sits on a board of pages');
+  // 0.3-N4: on a board the marks sit in the top right cluster, which no fold takes away; only 보드만 보기 leaves the board alone.
+  const {clusterRightHtml}=await import('../src/editor/frame');
+  assert.match(clusterRightHtml({language:'ko',panelOpen:false,boardName:'B',saveBadge:'',viewOnly:false,marks:mark,zoom:100,sections:true,empty:false,emptyWhy:'',view:'chat',panelPin:false,cardPin:false}),/data-notice-marks>[^]*notice-open/);
+  assert.match(main,/\$\{clusterRightHtml\(fs\)\}/,'the cluster is drawn whether the panel is open or folded');
+  assert.doesNotMatch(main,/<aside[^`]*\$\{clusterRightHtml/,'and never inside a panel');
 });
 
 /* Astra high 2: what the render-failed sheet offers is the person's: an agent can neither copy its details to the

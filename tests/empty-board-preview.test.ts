@@ -1,15 +1,17 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {newBoard,visiblePages} from '../src/editor/starter';
-import {dockHtml,nothingToPreview} from '../src/editor/dock';
+import {nothingToPreview} from '../src/editor/dock';
+import {clusterRightHtml} from '../src/editor/frame';
 import {personAt} from '../src/agent/dispatch';
 import {editorActions,editorCalls} from './support/editor-calls';
 
 // 0.3-L5 fix 1: a board that shows no page has nothing to preview; Preview must not open the hidden page a new board starts with.
-test('the dock turns Preview off on an empty board and says why in one sentence',()=>{
+test('the top Preview is off on an empty board and says why in one sentence',()=>{
   for(const language of ['en','ko'] as const){
-    const off=dockHtml({language,sections:false,empty:true}),on=dockHtml({language,sections:false});
-    const button=(html:string)=>/<button[^>]*data-tool="preview"[^>]*>/.exec(html)![0];
+    const base={language,panelOpen:true,boardName:'Board',saveBadge:'',viewOnly:false,marks:'',zoom:100,sections:true,empty:false,emptyWhy:'',view:'chat' as const,panelPin:false,cardPin:false};
+    const off=clusterRightHtml({...base,empty:true,emptyWhy:nothingToPreview(language==='ko')}),on=clusterRightHtml(base);
+    const button=(html:string)=>/<button[^>]*data-action="preview"[^>]*>/.exec(html)![0];
     // 0.3-N4: the reason is the tooltip's, so the button stays where the pointer can reach it, and says it is off.
     assert.match(button(off),/ aria-disabled="true"/);
     assert.ok(button(off).includes(`data-why="${nothingToPreview(language==='ko')}"`));
@@ -30,9 +32,8 @@ test('Preview on a board with no shown page tells the person why and opens nothi
   }
 });
 
-test('the board actions bar turns its Preview off the same way',async()=>{
+test('the board hands the top Preview whether it shows a page, and the reason in the chosen language',async()=>{
   const {readFileSync}=await import('node:fs');
   const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
-  assert.ok(main.includes('data-action="preview"${shown.length?\'\':` aria-disabled="true" data-why="${esc(nothingToPreview(uiLanguage===\'ko\'))}"`}>'));
-  assert.ok(main.includes('empty:!shown.length'));
+  assert.ok(main.includes("empty:!shown.length,emptyWhy:nothingToPreview(uiLanguage==='ko')"));
 });

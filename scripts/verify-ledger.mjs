@@ -24,7 +24,10 @@ import {join} from 'node:path';
 const filesDir = mkdtempSync(join(tmpdir(), 'aphrodite-ledger-'));
 const PICTURE = join(filesDir, 'dot.png');
 writeFileSync(PICTURE, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
-const removeFiles = () => { try { unlinkSync(PICTURE); rmdirSync(filesDir); } catch {} };
+/** A page to bring in from an HTML file (0.3-N4: + 파일 on the rail), written and removed the same way. */
+const HTML_FILE = join(filesDir, 'page.html');
+writeFileSync(HTML_FILE, '<!doctype html><html><head><title>Brought in</title></head><body><h1>Brought in by hand</h1></body></html>');
+const removeFiles = () => { try { unlinkSync(PICTURE); unlinkSync(HTML_FILE); rmdirSync(filesDir); } catch {} };
 
 const {evaluate, send, personClicks, personPresses, presses, close} = await openApp({port: 4207, cdp: 9367, profile: '/tmp/aphrodite-ledger-profile'});
 const checks = [];
@@ -523,6 +526,15 @@ const person = {
     for (const type of ['dragEnter', 'dragOver', 'drop']) await send('Input.dispatchDragEvent', {type, x: to.x, y: to.y, data});
     await waitFor(() => evaluate(`!!document.querySelector('.board-media img[src]')`), 'the picture on the board', 20);
   }},
+  // 0.3-N4: an HTML file the person chooses from + 파일 comes in as one change, through the browser's own chooser.
+  'edit.import-html': {source: 'board:import-html', setup: async () => { await send('Page.enable'); await send('Page.setInterceptFileChooserDialog', {enabled: true}); }, run: async () => {
+    await personPresses('pick-html');
+    await waitFor(() => evaluate(`!!document.querySelector('input[type=file][data-upload]')`), 'the HTML picker', 10);
+    const {result: {root}} = await send('DOM.getDocument', {depth: 0});
+    const {result: {nodeId}} = await send('DOM.querySelector', {nodeId: root.nodeId, selector: 'input[type=file][data-upload]'});
+    await send('DOM.setFileInputFiles', {nodeId, files: [HTML_FILE]});
+    await sleep(800);
+  }, after: () => send('Page.setInterceptFileChooserDialog', {enabled: false})},
 };
 // The engine-only import has no control to press yet. Its unit test drives the real ledger and undo.
 // As soon as the screen supplies a control, this gate requires a recipe for it too.

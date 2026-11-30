@@ -39,8 +39,6 @@ button{transition:background .15s,color .15s}
 .primary-button{background:var(--ui-accent);color:var(--ui-on-accent);box-shadow:0 2px 3px color-mix(in srgb, var(--ui-text-1) 3%, transparent)}
 .secondary-button{border:1px solid var(--ui-line-strong);background:var(--ui-bg-raised)}
 .plain-button{font-size:11px;padding:8px 9px;white-space:nowrap}
-.studio{display:grid;grid-template-columns:248px minmax(420px,1fr) 264px;flex:1;min-height:0;min-width:0}
-.library{border-right:1px solid var(--ui-line);background:var(--ui-bg-panel);display:flex;flex-direction:column;min-height:0;min-width:0;overflow:auto}
 .section-label{font-size:9px;letter-spacing:1.1px;color:var(--ui-text-2);display:flex;justify-content:space-between;align-items:center;padding:0 20px;margin:7px 0 12px}
 .tiny-button{width:22px;height:22px;color:var(--ui-text-2)}
 .tiny-button svg{width:13px}
@@ -119,7 +117,6 @@ button{transition:background .15s,color .15s}
 .drop-active{outline:2px dashed var(--ui-select)}
 .canvas-add{border:1px dashed var(--ui-line-strong);display:flex;width:100%;align-items:center;gap:5px;justify-content:center;min-height:44px;font-size:9px;color:var(--ui-text-2);background:var(--ui-bg-panel)}
 .canvas-add svg{width:13px;height:13px}
-.inspector{border-left:1px solid var(--ui-line);background:var(--ui-bg-panel);overflow:auto;min-width:0;scrollbar-width:thin;scrollbar-color:var(--ui-line-strong) transparent}
 .inspector-title{display:flex;align-items:center;justify-content:space-between;padding:21px 19px 18px;border-bottom:1px solid var(--ui-line);font-size:11px}
 .inspector-kicker{font-size:7px;color:var(--ui-text-3);letter-spacing:.9px}
 .inspector-section{padding:17px 17px 15px;border-bottom:1px solid var(--ui-line)}
@@ -231,7 +228,6 @@ button{transition:background .15s,color .15s}
   to{opacity:1;transform:translateY(0)}
 }
 @media(min-width:1600px){
-  .studio{grid-template-columns:270px minmax(420px,1fr) 290px}
   .workbench{padding:33px 40px 22px}
   .component-thumbnail{height:83px}
   .canvas-scroll{padding:25px 30px 40px}
@@ -239,7 +235,6 @@ button{transition:background .15s,color .15s}
   .library-content{padding-left:19px;padding-right:19px}
 }
 @media(max-width:1250px){
-  .studio{grid-template-columns:210px minmax(400px,1fr) 235px}
   .workbench{padding:22px 18px 15px}
   .workflow{gap:6px;margin:23px 0}
   .canvas-scroll{padding:22px 13px}
@@ -248,12 +243,7 @@ button{transition:background .15s,color .15s}
   .system-card div>span{font-size:7px}
   .save-indicator{display:none}
 }
-.inspector-toggle{display:none}
 @media(max-width:1100px){
-  .studio{grid-template-columns:minmax(0,190px) minmax(380px,1fr);grid-template-rows:minmax(0,1fr) auto;overflow:auto}
-  .library,.workbench,.inspector{min-width:0;min-height:0;overflow:auto}
-  .inspector{grid-column:1/-1;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);border-top:1px solid var(--ui-line);border-left:0;max-height:42vh;overflow:auto;transition:max-height .2s}
-  .studio.inspector-collapsed .inspector{max-height:44px;overflow:hidden}
   @media(prefers-reduced-motion:reduce){
     .inspector{transition:none}
   }
@@ -267,7 +257,6 @@ button{transition:background .15s,color .15s}
   .assembly-bar-header{flex-wrap:wrap}
 }
 @media(max-width:650px){
-  .studio{display:flex;flex-direction:column}
   .library{max-height:360px;border-bottom:1px solid var(--ui-line)}
   .pages-list,.library>.section-label,.system-card,.library-bottom{display:none}
   .library-content{max-height:250px}
@@ -405,26 +394,6 @@ input[type=color]:not(:where(.design-page *))::-webkit-color-swatch{border:1px s
 .top-lang-menu button[aria-checked="true"]{font-weight:600}
 .top-lang-menu button svg{width:14px;height:14px;color:var(--ui-select)}
 .top-lang-menu [role="menuitem"]{border-top:1px solid var(--ui-line);margin-top:4px;padding-top:9px;border-radius:0 0 6px 6px;color:var(--ui-text-2)}
-.studio{position:relative}
-.library{position:relative}
-.inspector{position:relative}
-.panel-collapse{position:absolute;top:10px;right:8px;z-index:5;width:26px;height:26px;border-radius:7px;color:var(--ui-text-2);display:inline-flex;align-items:center;justify-content:center;opacity:0;transition:opacity .12s}
-.panel-collapse svg{width:15px;height:15px}
-.library:hover .panel-collapse,.inspector:hover .panel-collapse,.panel-collapse:focus-visible{opacity:1}
-.panel-collapse:hover{background:var(--ui-bg-hover);color:var(--ui-text-1)}
-.studio[data-left="collapsed"]:not(.peek-left)>.library{opacity:0;pointer-events:none;overflow:hidden;padding-left:0;padding-right:0;border-right-color:transparent}
-.studio[data-right="collapsed"]:not(.peek-right)>.inspector{opacity:0;pointer-events:none;overflow:hidden;padding-left:0;padding-right:0;border-left-color:transparent}
-.studio[data-left="collapsed"]{grid-template-columns:0px minmax(0,1fr) var(--inspector-w,264px)}
-.studio[data-right="collapsed"]{grid-template-columns:var(--library-w,248px) minmax(0,1fr) 0px}
-.studio[data-left="collapsed"][data-right="collapsed"]{grid-template-columns:0px minmax(0,1fr) 0px}
-.studio.peek-left>.library,.studio.peek-right>.inspector{display:block;position:absolute;top:56px;bottom:96px;width:280px;z-index:30;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-bg-panel);box-shadow:var(--ui-shadow-window);overflow:auto}
-.studio.peek-left>.library{left:12px}
-.studio.peek-right>.inspector{right:12px}
-.panel-tab{position:absolute;top:12px;z-index:31;width:36px;height:36px;border-radius:10px;display:inline-flex;align-items:center;justify-content:center;color:var(--ui-text-2);background:color-mix(in srgb, var(--ui-bg-raised) 94%, transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid var(--ui-line);box-shadow:var(--ui-shadow-panel)}
-.panel-tab svg{width:17px;height:17px}
-.panel-tab:hover{background:var(--ui-bg-raised);color:var(--ui-select)}
-.panel-tab-left{left:12px}
-.panel-tab-right{right:12px}
 .frame-proposal-actions{display:inline-flex;gap:4px;margin-left:6px}
 
 .danger-button{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 14px;border-radius:8px;background:var(--ui-danger);color:var(--ui-on-danger);font-size:13px}
@@ -453,25 +422,11 @@ input[type=color]:not(:where(.design-page *))::-webkit-color-swatch{border:1px s
 .frame-meta .menu-select summary{min-height:22px;padding:0 6px 0 8px;font:11px var(--ui-font-sans);border-radius:6px}
 .frame-meta .menu-select summary svg{width:12px;height:12px}
 .form-label .menu-select,.edit-field .menu-select{margin-top:4px}
-/* The studio tracks animate; a collapsed panel keeps its grid cell so the canvas never shifts column. */
-.studio{grid-template-columns:var(--library-w,248px) minmax(0,1fr) var(--inspector-w,264px);transition:grid-template-columns .26s cubic-bezier(.22,.7,.2,1)}
-.studio>.library,.studio>.inspector{transition:opacity .18s ease,padding .26s cubic-bezier(.22,.7,.2,1),border-color .26s ease}
-.studio[data-left="collapsed"]:not(.peek-left)>.library>*{min-width:248px}
-.studio[data-right="collapsed"]:not(.peek-right)>.inspector>*{min-width:264px}
-.studio.is-resizing{transition:none}
 @media (prefers-reduced-motion:reduce){
-  .studio,.studio>.library,.studio>.inspector{transition:none}
 }
-/* Drag the inspector's left border to resize it, Figma-style. */
-.inspector-grip{position:absolute;left:-3px;top:0;bottom:0;width:7px;cursor:col-resize;z-index:12;background:transparent}
-.inspector-grip::after{content:"";position:absolute;left:2px;top:0;bottom:0;width:2px;background:transparent;transition:background .14s}
-.inspector-grip:hover::after,.inspector-grip.is-dragging::after{background:var(--ui-select)}
-body.is-col-resizing{cursor:col-resize;user-select:none;-webkit-user-select:none}
 /* The canvas fills its cell: the workbench framing padding is gone. */
 .workbench{padding:0;background:transparent}
 .canvas-scroll.space{border:0;border-radius:0;padding:0}
-/* Left panel head, search row and the floating corner cluster */
-.help-fab{position:absolute;right:16px;bottom:18px;z-index:23}
 
 .sr-state{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .drag-ghost{position:fixed;left:0;top:0;z-index:90;pointer-events:none;display:flex;align-items:center;gap:9px;max-width:230px;padding:7px 11px 7px 8px;border-radius:10px;background:color-mix(in srgb, var(--ui-bg-raised) 97%, transparent);border:1px solid var(--ui-line);box-shadow:0 18px 40px -18px color-mix(in srgb, var(--ui-text-1) 60%, transparent);font-size:12px;color:var(--ui-text-1);transform:translate(-999px,-999px);transition:border-color .12s,box-shadow .12s}
@@ -494,14 +449,7 @@ body.is-col-resizing{cursor:col-resize;user-select:none;-webkit-user-select:none
 .component-card.shelf-dragging{opacity:.45}
 .drag-ghost-native{transform:none;position:fixed;top:-1000px;left:-1000px}
 .drag-ghost .component-thumbnail{width:100%;height:100%;margin:0;transform:scale(.9);transform-origin:center}
-.studio>.library{grid-column:1}
-.studio>.workbench{grid-column:2}
-.studio>.inspector{grid-column:3}
-.studio.peek-left>.library,.studio.peek-right>.inspector{grid-column:auto}
-.inspector-top{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:10px 14px;border-bottom:1px solid var(--ui-line);background:var(--ui-bg-panel);position:sticky;top:0;z-index:6}
 .marquee{position:fixed;z-index:24;pointer-events:none;border:1px solid var(--ui-select);background:color-mix(in srgb, var(--ui-select) 10%, transparent);border-radius:2px}
-/* A peeking panel floats above the canvas overlays it covers. */
-.studio.peek-left>.library,.studio.peek-right>.inspector{z-index:45}
 .asset-chips{display:flex;flex-wrap:wrap;gap:5px;padding:0 0 10px}
 .asset-chip{height:26px;padding:0 10px;border-radius:99px;border:1px solid var(--ui-line-strong);background:var(--ui-bg-raised);font-size:11.5px;color:var(--ui-text-2)}
 .asset-chip:hover{background:var(--ui-bg-hover)}
@@ -608,12 +556,35 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 .official-pending{display:grid;place-items:center;min-height:110px;border:1px dashed var(--ui-line);border-radius:9px;background:repeating-linear-gradient(45deg,var(--ui-bg-sunken) 0 8px,var(--ui-bg-panel) 8px 16px)}
 .official-pending-note{font:11px/13px var(--ui-font-mono);color:var(--ui-text-3);letter-spacing:.04em;text-transform:uppercase}
 .section-label,.text-link{color:var(--ui-text-2)}
-/* 0.3-L4b: a board with no section page has no inspector; preview and export float over the board, and the untouched starter page is not drawn. */
-.studio[data-board-only]{grid-template-columns:var(--library-w,248px) minmax(0,1fr) 0}
-.studio[data-board-only][data-left="collapsed"]{grid-template-columns:0 minmax(0,1fr) 0}
-.studio[data-board-only]>.inspector,.studio[data-board-only] .panel-tab-right{display:none}
 .space-frame[hidden]{display:none}
-.library-fill{flex:1}
-.board-actions{position:absolute;top:12px;right:16px;z-index:6;display:flex;gap:8px}
-/* 0.3-N4: the card's tabs, 속성 · 코드, sit at the top of what the card shows. */
-.card-head{padding:12px 16px 4px}.card-head .card-tabs{width:100%}
+
+
+/* 0.3-N4, layout 다: the board fills the window and the frame floats over it. */
+.studio{position:relative;flex:1;min-height:0;display:block}
+.studio>.workbench{position:absolute;inset:0;z-index:0;padding:0;background:transparent;overflow:hidden;transition:left var(--ui-dur-move) var(--ui-ease),right var(--ui-dur-move) var(--ui-ease)}
+.studio[data-panel="open"][data-panel-pin="true"]>.workbench{left:calc(var(--frame-panel-w) + 24px)}
+.studio[data-card="shown"][data-card-pin="true"]>.workbench{right:calc(var(--frame-card-w) + 24px)}
+.studio{--frame-panel-w:320px;--frame-card-w:300px;--frame-top:60px}
+.studio>.library{position:absolute;left:12px;top:var(--frame-top);bottom:12px;width:var(--frame-panel-w);z-index:38;display:flex;flex-direction:column;min-height:0;overflow:hidden;border:1px solid var(--ui-line);border-radius:var(--ui-radius-4);background:var(--ui-bg-panel);box-shadow:var(--ui-shadow-panel);transition:opacity var(--ui-dur-move) var(--ui-ease),transform var(--ui-dur-move) var(--ui-ease)}
+.studio[data-panel="folded"]:not(.is-peek)>.library,.studio[data-panel="bare"]>.library{opacity:0;transform:translateX(-12px);pointer-events:none;visibility:hidden}
+.studio.is-peek>.library{z-index:46}
+.studio>.inspector{position:absolute;right:12px;top:var(--frame-top);width:var(--frame-card-w);max-height:calc(100% - var(--frame-top) - 12px);z-index:38;display:flex;flex-direction:column;overflow:auto;border:1px solid var(--ui-line);border-radius:var(--ui-radius-4);background:var(--ui-bg-panel);box-shadow:var(--ui-shadow-panel);transition:opacity var(--ui-dur-move) var(--ui-ease),transform var(--ui-dur-move) var(--ui-ease);scrollbar-width:thin}
+.studio[data-card="hidden"]>.inspector{opacity:0;transform:translateX(8px);pointer-events:none;visibility:hidden}
+.studio[data-card="leaving"]>.inspector{opacity:.45}
+.studio[data-card-pin="true"][data-card="shown"]>.inspector{top:0;right:0;bottom:0;max-height:none;border-radius:0;border-width:0 0 0 1px;box-shadow:none;padding-top:var(--frame-top)}
+.studio[data-panel="open"][data-panel-pin="true"]>.library{left:0;top:0;bottom:0;border-radius:0;border-width:0 1px 0 0;box-shadow:none;padding-top:var(--frame-top)}
+.card-head{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:4px;padding:10px 10px 8px 12px;background:var(--ui-bg-panel);border-bottom:1px solid var(--ui-line)}
+.card-head .card-tabs{flex:1}
+.studio[data-panel="bare"] .ui-cluster,.studio[data-panel="bare"] .ui-rail,.studio[data-panel="bare"] .ui-frame-bottom{opacity:0;pointer-events:none;visibility:hidden}
+.studio[data-panel="open"]:not([data-panel-pin="true"]) .ui-rail{left:calc(var(--frame-panel-w) + 24px)}
+.studio[data-panel="open"][data-panel-pin="true"] .ui-rail{left:calc(var(--frame-panel-w) + 24px)}
+.board-empty{z-index:5}
+@media (max-width:1100px){
+  .studio{--frame-panel-w:272px;--frame-card-w:256px}
+  .ui-cluster-label{display:none}
+}
+@media (prefers-reduced-motion:reduce){
+  .studio>.workbench,.studio>.library,.studio>.inspector{transition:none}
+}
+/* The new-version card sits in the notice slot above the request bar on a board (plan §23.2). */
+body:has(#app[data-screen="editor"]) .ui-update-layer{left:50%;right:auto;transform:translateX(-50%);bottom:calc(var(--ui-control-lg)*3 + var(--ui-space-5))}

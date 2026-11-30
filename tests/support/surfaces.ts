@@ -1,4 +1,4 @@
-import {dockHtml} from '../../src/editor/dock';
+import {railHtml,clusterLeftHtml,clusterRightHtml,panelHeadHtml,cardToolsHtml,frameMenus,type FrameState} from '../../src/editor/frame';
 import {helpMenuHtml} from '../../src/editor/help-menu';
 import {commandPaletteHtml,commandTable} from '../../src/editor/command-palette';
 import {toastHtml} from '../../src/design/toasts';
@@ -24,6 +24,7 @@ export function reachable(html:string){
     const act=get('data-action');
     if(act!==undefined){const extra=attrs.filter(a=>a[0].startsWith('data-')&&a[0]!=='data-action'&&!tipMarks.has(a[0])).map(a=>a[0].slice(5)+(a[1]?'='+a[1]:'')).sort();out.add(act+(extra.length?'['+extra.join(',')+']':''));}
     else for(const [k] of attrs)if(k==='data-palette'||k==='data-toast')out.add('mark:'+k);
+    const pop=get('data-pop');if(pop)out.add('pop:'+pop);
     const id=get('id');if(id&&['form','input','ul','select','textarea'].includes(m[1]))out.add(m[1]+'#'+id);
     if(m[1]==='a'){const h=get('href');if(h&&!h.startsWith('#'))out.add('link:'+h);}
     if(['input','textarea','select'].includes(m[1])){const nm=get('name');if(nm)out.add('field:'+nm);}
@@ -36,12 +37,22 @@ const project=initialProject();
 const info:UpdateInfo={current:'0.2.9',latest:'0.3.0',newer:true,name:'Aphrodite_0.3.0.dmg',url:'https://example.test/a.dmg',size:9_000_000,notes:'https://example.test/notes',summary:['One','Two']};
 const ctx={hasSelection:true,canUndo:true,canRedo:true,approved:false,viewport:'desktop' as const,pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'Mobile',active:false}]};
 
+const frame:FrameState={language:'en',panelOpen:true,boardName:'Board',saveBadge:'',viewOnly:false,marks:'',zoom:100,sections:true,empty:false,emptyWhy:'',view:'chat',panelPin:false,cardPin:false};
+const menus=()=>frameMenus({language:'en',panelOpen:true,viewOnly:false,media:false,theme:'system'},'');
+
 export const states:Record<string,()=>string>={
-  dock:()=>dockHtml({language:'en',activeTool:'select',zoom:100}),
-  dockPointer:()=>dockHtml({language:'en',activeTool:'hand',zoom:100,openGroup:'pointer'}),
-  dockInsert:()=>dockHtml({language:'ko',zoom:50,openGroup:'insert'}),
-  dockMedia:()=>dockHtml({language:'en',zoom:100,openGroup:'media'}),
-  dockZoom:()=>dockHtml({language:'ko',zoom:100,openGroup:'zoom'}),
+  clusterLeft:()=>clusterLeftHtml({...frame,viewOnly:true}),
+  clusterRight:()=>clusterRightHtml(frame),
+  rail:()=>railHtml(frame),
+  panelHead:()=>panelHeadHtml(frame),
+  cardTools:()=>cardToolsHtml('en',false,true),
+  railNew:()=>menus()['rail-new'],
+  railFile:()=>menus()['rail-file'],
+  railBlock:()=>menus()['rail-block'],
+  railMore:()=>menus()['rail-more'],
+  boardMenu:()=>menus().board,
+  zoomMenu:()=>menus().zoom,
+  cardMore:()=>menus()['card-more'],
   helpEn:()=>helpMenuHtml('en'),
   helpKo:()=>helpMenuHtml('ko'),
   palette:()=>commandPaletteHtml(commandTable(ctx),'','en'),

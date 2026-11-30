@@ -1102,7 +1102,8 @@ const commandsForScheme = scheme => [
     ledger: sources('editor:change', 'assembly:new-page'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('add-page'), form('page-form'), action('new-frame'), form('frame-form'), action('assembly-empty')],
+    controls: [action('add-page'), form('page-form'), action('new-frame'), form('frame-form'), action('assembly-empty'),
+      action('new-frame-preset', {preset: 'desktop'}), action('new-frame-preset', {preset: 'tablet'}), action('new-frame-preset', {preset: 'mobile'})],
   },
   {
     id: 'edit.page-sample',
@@ -1174,7 +1175,7 @@ const commandsForScheme = scheme => [
     ledger: sources('board:import-html'),
     author: 'person-only',
     surfaces: UI,
-    controls: [],
+    controls: [filePicker('pick-html')],
   },
   {
     /* 0.3-P2: a picture or a video the person drops from the Finder or pastes; an agent's arrives with
@@ -1185,10 +1186,10 @@ const commandsForScheme = scheme => [
     input: NOTHING,
     reason: 'none',
     revision: 'none',
-    ledger: sources('media:drop', 'media:paste'),
+    ledger: sources('media:drop', 'media:paste', 'media:pick'),
     author: 'transport',
     surfaces: UI,
-    controls: [gesture('media-drop'), gesture('media-paste')],
+    controls: [gesture('media-drop'), gesture('media-paste'), filePicker('pick-media')],
   },
   {
     id: 'edit.project-rename',
@@ -1322,7 +1323,7 @@ const commandsForScheme = scheme => [
     input: NOTHING,
     ...plain,
     surfaces: UI,
-    controls: [action('copy-prompt'), action('copy-storage-path'), action('dev-copy')],
+    controls: [action('copy-prompt'), action('copy-storage-path'), action('dev-copy'), action('request-copy')],
   },
   {
     /* What a screen that could not be drawn said, copied for a report: the person's, read before it is taken anywhere (0.3-G2b fix 1). */
@@ -1485,14 +1486,18 @@ const commandsForScheme = scheme => [
     action('home'), action('home-sidebar'), action('ws-switch'), action('hub-filter'), action('hub-view'), action('hub-theme'), field('project-search'),
   ]),
   chrome('chrome.select', 'Select, pick a tool, or find a component', '선택·도구·컴포넌트 찾기', [
-    action('select'), action('dock-select'), action('dock-hand'), action('dock-group'), action('tab'), action('focus-component-search'),
+    action('select'), action('dock-select'), action('dock-hand'), action('tab'), action('focus-component-search'),
     action('add-section'), action('pin-frame'), action('insert-root'), field('component-search'),
   ]),
   chrome('chrome.zoom', 'Zoom and fit', '확대·맞춤', [
     action('zoom-fit'), action('zoom-frame'), action('zoom-100'), action('zoom-in'), action('zoom-out'), action('fit-app'),
   ]),
-  chrome('chrome.panels', 'Show or hide the panels', '패널 접기·펼치기', [
-    action('panel-collapse'), action('panel-pin'), action('panel-toggle'), action('panels-all'), action('inspector-toggle'), action('assembly-toggle'),
+  chrome('chrome.panels', 'Fold the panel, pin it or the card, change its view, or leave only the board', '패널 접기·고정, 카드 고정, 보기 바꾸기, 보드만 보기', [
+    action('panels-all'), action('panel-pin'), action('panel-view', {view: 'chat'}), action('panel-view', {view: 'layers'}), action('panel-view', {view: 'assets'}),
+    action('card-pin'), action('board-only'), action('assembly-toggle'),
+  ]),
+  chrome('chrome.request', 'The request bar: go to it and write in it', '요청창: 가서 적기', [
+    action('request-focus'), field('request-text'),
   ]),
   chrome('chrome.view-only', 'View only on this board, for the person\'s own hands', '이 보드의 보기 전용, 사람의 손에만', [action('view-only')]),
   chrome('chrome.card-tab', 'Properties or Code on the card', '카드의 속성·코드', [

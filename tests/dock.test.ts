@@ -1,68 +1,30 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {dockGroups,dockHtml,dockShortcut,dockTools} from '../src/editor/dock';
+import {dockGroups,dockShortcut,dockTools} from '../src/editor/dock';
+import {railHtml,frameMenus,clusterRightHtml,type FrameState} from '../src/editor/frame';
 
-test('the dock lists every tool with its data-action, and no mode switch (0.3-N4: the Dev view is the card\'s 코드 tab)',()=>{
-  const html=dockHtml({language:'ko',activeTool:'select'});
-  for(const g of dockGroups){
-    const shown=g.items.find(i=>i.id==='select')??g.items[0];
-    assert.match(html,new RegExp(`class="dock-slot" data-group="${g.id}"`));
-    assert.match(html,new RegExp(`data-action="${shown.action}"[^>]*data-tool="${shown.id}"`));
+const base:FrameState={language:'en' as const,panelOpen:true,boardName:'Board',saveBadge:'',viewOnly:false,marks:'',zoom:100,sections:true,empty:false,emptyWhy:'',view:'chat' as const,panelPin:false,cardPin:false};
+const menuState={language:'en' as const,panelOpen:true,viewOnly:false,media:false,theme:'system'};
+
+test('the rail holds the tools that add, each opening its menu, then 빠른 실행, and a separate "…"; no mode switch (0.3-N4: the Dev view is the card\'s 코드 tab)',()=>{
+  for(const language of ['en','ko'] as const){
+    const html=railHtml({...base,language});
+    assert.deepEqual([...html.matchAll(/data-pop="([^"]+)"/g)].map(m=>m[1]),['rail-new','rail-file','rail-block','rail-more']);
+    assert.match(html,/class="ui-rail-pill"[\s\S]*data-action="commands"[\s\S]*<\/div><button[^>]*class="ui-rail-btn ui-rail-more"/,'"…" sits outside the pill');
+    assert.doesNotMatch(html,/개발|모드|[Mm]ode\b|data-action="editor-mode"/);
+    for(const m of html.matchAll(/<button[^>]*>/g))assert.match(m[0],/aria-label="[^"]+" data-tip="[^"]+"/,'an icon-only control says its name');
   }
-  assert.match(html,/data-tool="select" aria-pressed="true"/);
-  assert.doesNotMatch(html,/개발|디자인|모드|에이전트/);
-  assert.equal((html.match(/data-action="editor-mode"/g)??[]).length,0);
 });
 
-test('every group renders one slot; the active tool of a group is the one shown; a group with one item has no caret',()=>{
-  const html=dockHtml({language:'en',activeTool:'hand'});
-  assert.equal((html.match(/class="dock-slot"/g)??[]).length,dockGroups.length);
-  assert.match(html,/data-tool="hand" aria-pressed="true"/);
-  assert.doesNotMatch(html,/class="dock-tool ui-icon-btn"[^>]*data-tool="select"/);
-  assert.match(html,/data-tool="add" aria-pressed="false"/);
-  assert.match(html,/class="dock-caret ui-icon-btn"[^>]*data-group="pointer"/);
-  assert.match(html,/class="dock-caret ui-icon-btn"[^>]*data-group="insert"/);
-  assert.match(html,/class="dock-caret ui-icon-btn"[^>]*data-group="media"/);
-  assert.doesNotMatch(html,/class="dock-caret ui-icon-btn"[^>]*data-group="run"/);
-  const vibe=dockHtml({language:'en',activeTool:'vibe'});
-  assert.match(vibe,/data-tool="vibe" aria-pressed="true"/);
-  assert.doesNotMatch(vibe,/class="dock-tool ui-icon-btn"[^>]*data-tool="reference"/);
-});
-
-test('openGroup renders exactly one dock-menu with a menuitemradio per item, the active one checked, and a kbd per item',()=>{
-  const group=dockGroups.find(g=>g.id==='pointer')!;
-  const html=dockHtml({language:'en',activeTool:'select',openGroup:'pointer'});
-  assert.equal((html.match(/class="dock-menu ui-menu"/g)??[]).length,1);
-  assert.match(html,/class="dock-menu ui-menu" role="menu" data-group="pointer"/);
-  assert.match(html,/class="dock-caret ui-icon-btn"[^>]*data-group="pointer"[^>]*aria-expanded="true"/);
-  assert.equal((html.match(/role="menuitemradio"/g)??[]).length,group.items.length);
-  assert.match(html,/role="menuitemradio" aria-checked="true"[^>]*data-tool="select"/);
-  assert.match(html,/role="menuitemradio" aria-checked="false"[^>]*data-tool="hand"/);
-  for(const item of group.items)assert.match(html,new RegExp(`<span class="ui-menu-key">${item.key}</span>`));
-  assert.match(html,/data-action="dock-hand"[^>]*data-tool="hand"/);
-  const closed=dockHtml({language:'en',activeTool:'select'});
-  assert.doesNotMatch(closed,/class="dock-menu ui-menu"/);
-  const insert=dockHtml({language:'ko',activeTool:'add',openGroup:'insert',zoom:85});
-  assert.equal((insert.match(/class="dock-menu ui-menu"/g)??[]).length,1);
-  assert.match(insert,/data-group="insert"/);
-  assert.match(insert,/data-action="new-frame"/);
-  assert.doesNotMatch(insert,/data-group="zoom"[^>]*class="dock-menu ui-menu"|class="dock-menu ui-menu"[^>]*data-group="zoom"/);
-});
-
-test('the zoom caret and zoom menu appear',()=>{
-  const html=dockHtml({language:'en',zoom:85,openGroup:'zoom'});
-  assert.match(html,/class="dock-slot" data-group="zoom"/);
-  assert.match(html,/class="dock-caret ui-icon-btn"[^>]*data-group="zoom"[^>]*aria-expanded="true"/);
-  assert.match(html,/class="dock-menu ui-menu" role="menu" data-group="zoom"/);
-  for(const action of ['zoom-in','zoom-out','zoom-100','zoom-fit','zoom-frame'])assert.match(html,new RegExp(`data-action="${action}"`));
-  assert.match(html,/<span class="ui-menu-key">⌘\+<\/span>/);
-  assert.match(html,/<span class="ui-menu-key">⌘−<\/span>/);
-  assert.match(html,/<span class="ui-menu-key">⌘0<\/span>/);
-  assert.match(html,/<span class="ui-menu-key">⇧1<\/span>/);
-  assert.match(html,/<span class="ui-menu-key">⇧2<\/span>/);
-  const closed=dockHtml({language:'en',zoom:85});
-  assert.match(closed,/class="dock-caret ui-icon-btn"[^>]*data-group="zoom"[^>]*aria-expanded="false"/);
-  assert.doesNotMatch(closed,/class="dock-menu ui-menu"/);
+test('every rail menu runs the tools the dock ran, with their single keys, and the zoom menu every zoom with its keys',()=>{
+  const menus=frameMenus(menuState,'');
+  assert.match(menus['rail-new'],/data-action="new-frame"[\s\S]*>F</);
+  for(const preset of ['desktop','tablet','mobile'])assert.match(menus['rail-new'],new RegExp(`data-action="new-frame-preset" data-preset="${preset}"`));
+  for(const [action,key] of [['component-explorer','A'],['reference','R'],['autofill','G']])assert.match(menus['rail-block'],new RegExp(`data-action="${action}"[^>]*>[\\s\\S]*?${key}<`),action);
+  assert.match(menus['rail-more'],/data-action="preview"/);
+  assert.match(menus['rail-more'],/data-sub="theme"/);
+  for(const action of ['zoom-in','zoom-out','zoom-100','zoom-fit','zoom-frame'])assert.match(menus.zoom,new RegExp(`data-action="${action}"`));
+  assert.match(clusterRightHtml(base),/data-pop="zoom"[^>]*>100%</);
 });
 
 test('single-letter shortcuts map to tools; digits and unknown keys map to null',()=>{
@@ -75,5 +37,3 @@ test('single-letter shortcuts map to tools; digits and unknown keys map to null'
   assert.deepEqual(dockTools.map(t=>t.id),dockGroups.flatMap(g=>g.items.map(i=>i.id)));
   assert.deepEqual(dockTools.map(t=>t.id),['select','hand','add','frame','reference','vibe','preview']);
 });
-
-test('the dock shows the zoom control when a zoom value is given',()=>{assert.match(dockHtml({language:'en',zoom:85}),/data-action="zoom-fit"[^>]*>85%</);assert.doesNotMatch(dockHtml({language:'en'}),/dock-zoom/);});

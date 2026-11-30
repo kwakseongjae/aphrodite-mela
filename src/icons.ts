@@ -57,7 +57,6 @@ import {
   MousePointer2,
   Palette,
   Pencil,
-  PanelLeftClose,
   PanelBottom,
   PanelLeft,
   PanelRight,
@@ -99,6 +98,12 @@ import {
   Compass,
   House,
   SwatchBook,
+  FilePlus,
+  MessageSquare,
+  Layers,
+  Pin,
+  Maximize,
+  ArrowDownRight,
 } from 'lucide';
 
 export const icons = {
@@ -161,7 +166,6 @@ export const icons = {
   MousePointer2,
   Palette,
   Pencil,
-  PanelLeftClose,
   PanelBottom,
   PanelLeft,
   PanelRight,
@@ -202,4 +206,10 @@ export const icons = {
   Compass,
   House,
   SwatchBook,
+  FilePlus,
+  MessageSquare,
+  Layers,
+  Pin,
+  Maximize,
+  ArrowDownRight,
 };

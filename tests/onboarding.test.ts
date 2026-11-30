@@ -2,7 +2,6 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readOnboarding,writeOnboarding,welcomeHtml,sampleProject,tourSteps,tourCardHtml} from '../src/workspace/onboarding';
 import {personAt} from '../src/agent/dispatch';
-import {dockHtml} from '../src/editor/dock';
 import {newBoard,hasSectionPage} from '../src/editor/starter';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
 import {parseProject} from '../src/model';
@@ -59,10 +58,10 @@ test('the first-run tour counts visible targets and names the shortcuts a new bo
     const project=newBoard('First board'),app={dataset:{tour:''}},tourRoot={hidden:true,innerHTML:'',querySelector:()=>({style:{},offsetWidth:320,offsetHeight:140})};
     let searchVisible=true;
     const connect='.board-empty [data-action="agent-connect"]';
-    const targets=new Set(['.dock','.panel-search',connect]);
+    const targets=new Set(['.ui-rail','.ui-rail [data-action="commands"]',connect]);
     const document={querySelectorAll:()=>[],querySelector:(selector:string)=>{
       const visible=targets.has(selector),width=visible?100:0;
-      return {classList:{add:noop},checkVisibility:()=>true,closest:()=>selector==='.panel-search'&&!searchVisible?{getBoundingClientRect:()=>({left:0,right:0,top:0,bottom:800})}:null,
+      return {classList:{add:noop},checkVisibility:()=>true,closest:()=>selector==='.ui-rail [data-action="commands"]'&&!searchVisible?{getBoundingClientRect:()=>({left:0,right:0,top:0,bottom:800})}:null,
         getBoundingClientRect:()=>({left:20,top:30,right:20+width,bottom:30+width,width,height:width})};
     }};
     const screen={...editorActions(project),app,document,uiLanguage,tourRoot,tourSteps,tourCardHtml,hasSectionPage,

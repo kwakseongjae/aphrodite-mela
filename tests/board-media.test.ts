@@ -225,9 +225,11 @@ test('the sidebar sends people to the board where a dropped picture is placed',a
   const frame=screen.project.space!.frames[page.id];
   assert.deepEqual([frame.x,frame.y],[60,70]);assert.equal(screen.project.ledger?.changes.at(-1)?.source,'media:drop');
   const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
-  const caption=main.match(/<span class="library-drop">(.+?)<\/span>/)![1];
-  assert.ok(caption.includes('Drop pictures or videos onto the board.'));
-  assert.ok(caption.includes('그림이나 영상을 보드에 끌어다 놓으세요.'));
+  // 0.3-N4: the + 파일 menu says it, from the words catalogue.
+  const {word}=await import('../src/ui/words');
+  assert.match(word('pop.dropNote','en'),/drag pictures and videos onto the board/);
+  assert.match(word('pop.dropNote','ko'),/보드에 끌어다 놓/);
+  assert.ok(readFileSync(new URL('../src/editor/frame.ts',import.meta.url),'utf8').includes("note:'pop.dropNote'"));void main;
 });
 
 test('a page can carry fonts and sounds through the board store without making them standalone media items', async () => {

@@ -55,7 +55,6 @@
 .ui-side.library .panel-project > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-side.library .panel-project > .ui-icon { flex-shrink: 0; color: var(--ui-text-2); }
 .ui-side.library .panel-save.warning > .ui-icon { color: var(--ui-warn-text); }
-.ui-side.library .panel-search-row { flex-shrink: 0; padding: var(--ui-space-3) var(--ui-space-3) 0; }
 .ui-side.library .section-label { flex-shrink: 0; padding: var(--ui-space-4) var(--ui-space-2) var(--ui-space-1) var(--ui-space-4); }
 .ui-side.library .pages-list { flex-shrink: 0; max-height: calc(var(--ui-control-md) * 6); overflow: auto; padding: 0 var(--ui-space-2) var(--ui-space-2); }
 .ui-side.library .page-row { display: flex; align-items: center; gap: var(--ui-space-1); }

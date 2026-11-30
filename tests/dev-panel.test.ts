@@ -1,4 +1,5 @@
-import {cardTabsHtml} from '../src/editor/frame';
+import {cardTabsHtml,cardToolsHtml} from '../src/editor/frame';
+import {isFreePage} from '../src/free-page';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
@@ -185,7 +186,7 @@ test('the property and Dev panels inspect the shown page and clear page details 
   const board=editorBoard(newBoard('Board')),project=board.project;
   const label=(en:string)=>en;
   const screen={...board,cardTab:'code',cardTabsHtml,selected:'',uiLanguage:'en',ui:label,control:label,esc,boardWords,icon:label,iconButton:label,button:label,
-    currentPage,shownPage,visiblePages,isStarterPage,devPanelHtml,catalog,isApproved,shownState:()=>'',resolveTokens,semanticTokens,semanticLabel:label,fontStack,tokensOpen:false};
+    currentPage,shownPage,visiblePages,isStarterPage,devPanelHtml,catalog,isApproved,shownState:()=>'',resolveTokens,semanticTokens,semanticLabel:label,fontStack,tokensOpen:false,isFreePage,cardToolsHtml,pins:{panel:false,card:false},itemFactsHtml:()=>''};
   editorCalls(['function commit(','function inspectorPanelHtml(','function inspectorHtml('],screen);
   const {commit,inspectorPanelHtml}=screen as typeof screen & {commit:Function;inspectorPanelHtml:()=>string};
   commit(()=>project.pages.push({id:'brief',name:'Launch brief',blocks:[]}),personAt({isTrusted:true}),'edit.page-add');

@@ -164,6 +164,7 @@ test('all app DOM event senders and automatic camera scrolls have an identified 
     'main.ts render mountSpace(d)',
     'main.ts mountSpace applyCamera(d)',
     'main.ts mountSpace fitAll(d)',
+    'main.ts nudgeForCard applyCamera()',
     // The first tour starts on its timer. The free page asks for another frame by message.
     'main.ts syncTour startTour()',
     'main.ts (module) fitFrame(m.id)',
