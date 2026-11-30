@@ -65,7 +65,8 @@ test('the automatic tour fit bubbles a canvas scroll and closes the open inspect
   await openSampleDuringDelay(t);
   await page.locator('.space-frame.active [data-block-id][data-kind=hero]').first().click();
   const menu=page.locator('.inspector details.menu-select').first();
-  await menu.locator('summary').click();
+  // 0.3-N4: the card takes no pointer while it comes in (a double press may be under way), so the list is opened from the keyboard.
+  await menu.locator('summary').press('Enter');
   assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),true);
   await page.evaluate(()=>{
     document.addEventListener('scroll',e=>{

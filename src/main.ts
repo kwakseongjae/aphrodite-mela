@@ -2836,11 +2836,12 @@ document.addEventListener('keydown', e => {
     if(!modalRoot.children.length&&!pageView)return;}
   if(pageView&&!modalRoot.children.length)return;
   if((e.key==='Escape'||e.code==='Escape')&&enteredPage){leavePage();return;}
+  // Esc on the board puts the card away, before Esc closes anything else.
+  if(screen==='editor'&&e.key==='Escape'&&!modalRoot.children.length&&!openPops().length&&cardOpen&&!pins.card&&!(e.target as HTMLElement).closest?.('input,textarea,select,[contenteditable]')){hideCardSoon(true);return;}
   if (e.key === 'Escape' || e.code === 'Escape') {
     closeModal();
     return;
   }
-  if(screen==='editor'&&e.key==='Escape'&&!modalRoot.children.length&&!openPops().length&&cardOpen&&!pins.card&&!(e.target as HTMLElement).closest?.('input,textarea,select,[contenteditable]'))hideCardSoon(true);
   if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&(e.code==='KeyK'||e.key.toLowerCase()==='k')){e.preventDefault();if(modalRoot.querySelector('#command-search'))closeModal();else commandsModal();return;}
   if (modalRoot.children.length||topSurface().kind==='toast')return;
   if ((e.target as HTMLElement).matches('input,textarea,select')) return;
