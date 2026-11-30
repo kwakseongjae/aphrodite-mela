@@ -33,10 +33,13 @@ export async function keyboardBrowser(){
       home:()=>{screen='home';render();},
       saveHome:()=>saveLibrary(library),
       redraw:()=>render(),
-      dispatchBoard:(home)=>{markWelcomed();endTour();editorMode='design';openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
+      dispatchBoard:(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();return {blockId:selected,pageId:project.activePageId};},
       boardJson:()=>JSON.stringify(project,null,2),
       approved:()=>isApproved(project),
+      /* 0.3-N4: the card comes with a selection; the component search is in the panel's 자료 view. */
+      pick:()=>selectBlock(currentPage(project).blocks[0].id),
+      search:()=>{tab='components';showView('assets');render();},
     }});
   `;
   const output=await build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',

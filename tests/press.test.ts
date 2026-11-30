@@ -9,6 +9,8 @@ before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.browser.close();});
 const scene=(command:string)=>rig.page.evaluate('scene.'+command+'()');
 const focused=()=>rig.page.evaluate(()=> (document.activeElement as HTMLElement)?.dataset.action);
+/** 0.3-N4: renaming the board is the first row of the menu on its name. */
+const boardDialog=async()=>{await rig.page.locator('.ui-cluster-name').click();await rig.page.locator('.ui-pop [data-action="project"]').click();};
 beforeEach(async()=>{
   if(rig.page.url()!=='about:blank')await rig.page.evaluate(()=>localStorage.clear());
   await rig.page.goto('http://localhost/');
@@ -50,7 +52,7 @@ test('Space held before the request, including its native button click on releas
 test('Enter on Draw again never redoes an approval on the palette exposed by redraw',async()=>{
   const {page}=rig;
   // The approval and its Undo are ordinary trusted presses, leaving a real Redo on the palette.
-  await page.locator('[data-action="approve"]').focus();await page.keyboard.press('Enter');
+  await scene('pick');await page.locator('[data-action="approve"]').focus();await page.keyboard.press('Enter');
   assert.equal(await scene('approved'),true);await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);
   await scene('palette');const redo=page.locator('[data-palette][data-action="redo"]');await redo.focus();
   await redo.evaluate(el=>el.classList.add('is-active'));await scene('sheet');
@@ -63,7 +65,7 @@ test('palette navigation leaves a focused toast alone',async()=>{
   await page.keyboard.press('ArrowDown');assert.ok(await toast.evaluate(el=>el===document.activeElement));
   await page.keyboard.press('Enter');assert.equal(await page.locator('#command-list').count(),1);
 });
-test('Help, the editor button, the command palette and the console title share one name',async()=>{
+test('Help, the command palette and the console title share one name (0.3-N4: the panel\'s console button is gone)',async()=>{
   const {page}=rig;
   for(const [lang,name] of [['en','Assembly console'],['ko','조립 콘솔']]){
     await scene('welcome');
@@ -72,14 +74,13 @@ test('Help, the editor button, the command palette and the console title share o
     await page.locator('.help-fab [data-pop="help"]').click();
     const help=await page.locator('.ui-pop [data-action="agent"]').textContent();
     await page.keyboard.press('Escape');
-    const button=await page.locator('.library-bottom [data-action="agent"]').getAttribute('aria-label');
     await page.keyboard.press('Control+k');
     // Once run, the row is also among the recent ones at the top of the window: either is the same row.
     const entry=page.locator('[data-palette][data-action="agent"]').last();
     const palette=await entry.textContent();
     await entry.click();
     const title=await page.locator('#modal-title').textContent();
-    assert.deepEqual({help,button,palette,title},{help:name,button:name,palette:name,title:name},lang);
+    assert.deepEqual({help,palette,title},{help:name,palette:name,title:name},lang);
     await page.keyboard.press('Escape');
   }
 });
@@ -124,7 +125,7 @@ test('Escape closes the open connection popover and returns to its summary',asyn
 for(const focusInside of [false,true]){
   test('only the person can dismiss the connection mark with '+(focusInside?'focus inside':'focus outside'),async()=>{
     const {page}=rig;
-    await scene('mark');
+    await scene('mark');await scene('search');
     await page.locator('.connect-mark > summary').click();
     const open=page.locator('.connect-mark[open]');
     const focus=focusInside?open.locator('button'):page.locator('#component-search');
@@ -140,15 +141,16 @@ for(const focusInside of [false,true]){
   });
 }
 
-for(const menu of ['connected mark','dock group','editor help','folio-ws','folio-lang','folio-theme','folio-help','folio-more']){
+for(const menu of ['connected mark','rail menu','editor help','folio-ws','folio-lang','folio-theme','folio-help','folio-more']){
   test('Escape closes the dialog first, then the unfocused '+menu,async()=>{
     const {page}=rig,home=menu.startsWith('folio-');
     if(home){await scene('edit');await scene('home');}
     if(menu==='connected mark')await scene('mark');
+    if(!home)await scene('search');
     const details=home?'.'+menu:menu==='connected mark'?'.connect-mark':'.help-fab';
-    const dock=menu==='dock group',help=menu==='editor help';
-    const trigger=page.locator(dock?'[data-action="dock-group"]':help?'.help-fab > [data-pop]':details+' > summary').first();
-    const open=page.locator(dock?'.dock-menu':help?'.ui-pop':details+'[open]').first();
+    const rail=menu==='rail menu',help=menu==='editor help';
+    const trigger=page.locator(rail?'.ui-rail [data-pop="rail-new"]':help?'.help-fab > [data-pop]':details+' > summary').first();
+    const open=page.locator(rail||help?'.ui-pop':details+'[open]').first();
     await trigger.click();
     const outside=page.locator(home?'#project-search':'#component-search');
     await outside.focus();
@@ -167,7 +169,8 @@ for(const menu of ['connected mark','dock group','editor help','folio-ws','folio
 
 test('dialog Tab wraps in both directions and Escape restores its opener',async()=>{
   const {page}=rig;
-  const opener=page.locator('[data-action="project"]').first();await opener.focus();await page.keyboard.press('Enter');
+  // 0.3-N4: the rename sits in the board's menu; the dialog gives focus back to the menu's trigger.
+  const opener=page.locator('.ui-cluster-name');await opener.focus();await page.keyboard.press('Enter');await page.locator('.ui-pop [data-action="project"]').press('Enter');
   const buttons=page.locator('#modal-root button:visible');
   await buttons.last().focus();await page.keyboard.press('Tab');assert.ok(await buttons.first().evaluate(el=>el===document.activeElement));
   await page.keyboard.press('Shift+Tab');assert.ok(await buttons.last().evaluate(el=>el===document.activeElement));
@@ -253,7 +256,7 @@ test('a focused toast returns focus to the palette when it expires',async()=>{
 test('focus sent below a dialog, palette or request returns to its last focused control',async()=>{
   const {page}=rig;
   for(const open of ['dialog','palette','request']){
-    if(open==='dialog')await page.locator('[data-action="project"]').first().click();
+    if(open==='dialog')await boardDialog();
     else await scene(open);
     const onTop=page.locator('#modal-root button:visible').last();
     await onTop.focus();
@@ -270,7 +273,7 @@ for(const surface of ['board dialog','palette']){
   test('a composing Enter and its release leave the '+surface+' text field alone',async()=>{
     const {page}=rig;
     if(surface==='palette')await scene('palette');
-    else await page.locator('[data-action="project"]').first().click();
+    else await boardDialog();
     const field=page.locator(surface==='palette'?'#command-search':'#rename-form input');
     await field.fill('한글');
     if(surface==='palette'){
@@ -292,7 +295,7 @@ for(const surface of ['board dialog','palette']){
 }
 
 test('an open connection mark leaves Space, Tab and Enter at the focus outside it',async()=>{
-  const {page}=rig;await scene('mark');
+  const {page}=rig;await scene('mark');await scene('search');
   const search=page.locator('#component-search'),summary=page.locator('.connect-mark summary').first();
   await search.focus();await page.keyboard.press('Tab');
   const next=await page.evaluateHandle(()=>document.activeElement);
@@ -301,22 +304,22 @@ test('an open connection mark leaves Space, Tab and Enter at the focus outside i
   await search.focus();await page.keyboard.type('a b');
   assert.equal(await search.inputValue(),'a b');
   assert.equal(await page.locator('.connect-mark[open]').count(),1);
-  await page.locator('[data-action="project"]').first().focus();await page.keyboard.press('Enter');
+  await page.locator('.ui-cluster-name').focus();await page.keyboard.press('Enter');await page.locator('.ui-pop [data-action="project"]').press('Enter');
   assert.equal(await page.locator('#rename-form').count(),1);
 });
 
-test('the dock group opened by keyboard keeps focus across its redraw and Escape closes it',async()=>{
-  const {page}=rig,group=page.locator('.dock [data-action="dock-group"]').first();
+test('a rail menu opened by keyboard takes focus to its first row, and Escape closes it and gives focus back',async()=>{
+  const {page}=rig,group=page.locator('.ui-rail [data-pop="rail-new"]');
   await group.focus();await page.keyboard.press('Enter');
-  assert.ok(await group.evaluate(el=>el===document.activeElement));
-  assert.equal(await page.locator('.dock-menu').count(),1);
+  assert.equal(await page.locator('.ui-pop').count(),1);
+  assert.ok(await page.locator('.ui-pop .ui-menu-item').first().evaluate(el=>el===document.activeElement));
   await page.keyboard.press('Escape');
-  assert.equal(await page.locator('.dock-menu').count(),0);
+  assert.equal(await page.locator('.ui-pop').count(),0);
   assert.ok(await group.evaluate(el=>el===document.activeElement));
 });
 
 test('Space pans over a focused editor button and never approves the board',async()=>{
-  const {page}=rig;await page.locator('[data-action="approve"]').focus();
+  const {page}=rig;await scene('pick');await page.locator('[data-action="approve"]').focus();
   await page.keyboard.down('Space');
   assert.equal(await page.locator('#canvas-scroll.pan-ready').count(),1);
   await page.keyboard.up('Space');
@@ -780,7 +783,7 @@ test('picking another page by name preserves the target of a concurrent batch',a
 });
 
 test('a named redo cannot restore approval and the person can still redo their approval',async()=>{
-  const {page}=rig;await scene('mark');
+  const {page}=rig;await scene('mark');await scene('pick');
   await page.locator('[data-action="approve"]').focus();await page.keyboard.press('Enter');
   assert.equal(await scene('approved'),true);
   await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);

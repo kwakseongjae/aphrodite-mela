@@ -1147,6 +1147,8 @@ let bare=false,cardOpen=false,cardTimer=0,requestText='';
 /** The card is up while something is picked or it is pinned; it lingers a moment after the pick goes, and never shows on the board alone. */
 function cardState(){return bare?'hidden':pins.card||cardOpen?'shown':'hidden';}
 function paintFrameState(){const studio=app.querySelector<HTMLElement>('.studio');if(!studio)return;studio.dataset.card=cardState();studio.dataset.cardPin=String(pins.card);syncStateAttributes();}
+/** Opens the panel on one of its views (the person's choice, kept for the next launch). */
+function showView(next:PanelView){panelView=next;try{store.setItem('aphrodite-panel-view-v1',next);}catch{/* holds for this launch */}bare=false;if(panels.left!=='open'){panels={left:'open',right:'open'};savePanels();}}
 function showCard(){clearTimeout(cardTimer);if(cardOpen)return;cardOpen=true;paintFrameState();nudgeForCard();}
 function hideCardSoon(now=false){clearTimeout(cardTimer);if(!cardOpen)return;const studio=app.querySelector<HTMLElement>('.studio');if(now||pins.card){cardOpen=false;paintFrameState();return;}if(studio)studio.dataset.card='leaving';cardTimer=window.setTimeout(()=>{cardOpen=false;paintFrameState();},1000);}
 /** The picked page is moved out from under the card by as much as the card covers it, the zoom kept. */
@@ -1683,7 +1685,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'hub-theme': {const next=el.dataset.scheme;setTheme(isThemeChoice(next)?next:shownTheme(theme,systemDark())==='dark'?'light':'dark');break;}
     case 'home': await leave(()=>{screen='home';closeModal();render(d);window.scrollTo(0,0);});break;
     case 'commands': commandsModal(); break;
-    case 'focus-component-search': tab='components';render(d);document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
+    case 'focus-component-search': tab='components';showView('assets');render(d);document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
     case 'assembly-toggle': assemblyExpanded=!assemblyExpanded;try{store.setItem('aphrodite-assembly-expanded',String(assemblyExpanded));}catch{}refreshAssemblyBar();break;
     case 'set-language': {const next=el.dataset.lang;if(next==='en'||next==='ko'){uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome');render(d);updates.paint();if(welcome)welcomeModal();if(tourActive())positionTour();}break;}
     case 'copy-storage-path': {try{await navigator.clipboard.writeText(storagePath);toast(ui('Path copied','경로를 복사했습니다'));}catch{toast(ui('Could not copy. Select the path and copy it.','복사하지 못했습니다. 경로를 선택해 복사하세요.'));}break;}
@@ -1773,7 +1775,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'panels-all': {panels={left:panels.left==='open'?'collapsed':'open',right:'open'};savePanels();if(bare)bare=false;render(d);break;}
     case 'panel-pin': {pins={...pins,panel:!pins.panel};savePins();render(d);break;}
     case 'card-pin': {pins={...pins,card:!pins.card};savePins();if(!pins.card&&!cardOpen)hideCardSoon(true);render(d);break;}
-    case 'panel-view': {const next=el.dataset.view;if(!isPanelView(next))break;panelView=next;try{store.setItem('aphrodite-panel-view-v1',next);}catch{/* holds for this launch */}if(panels.left!=='open'){panels={left:'open',right:'open'};savePanels();}render(d);break;}
+    case 'panel-view': {const next=el.dataset.view;if(!isPanelView(next))break;showView(next);render(d);break;}
     // "+ 파일": a picture or a video chosen from this Mac goes where a dropped one would, at the middle of the board in view.
     case 'pick-media': pickFile(d,mediaMimes.join(','),async file=>{const space=spaceEl();await putMedia([file],screenToWorld(camera,{x:(space?.clientWidth??0)/2,y:(space?.clientHeight??0)/2}),d,'media:pick');});break;
     // "+ 파일" → HTML: the file comes through the same engine and wall as everything else brought in (PR #25), loaded only when asked for.
@@ -1871,7 +1873,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'proposal-back': themeReview();break;
     case 'proposal-export': if(themeDraft)await saveFile('aphrodite-theme-draft.zip',await exportBundle(themeDraft.candidate),'application/zip');break;
     case 'explorer-add': closeModal();addBlock(el.dataset.kind as BlockKind,d,undefined,{provider:el.dataset.provider!,variant:el.dataset.variant!});break;
-    case 'add-section': tab = 'components'; render(d); document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
+    case 'add-section': tab = 'components'; showView('assets'); render(d); document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
     case 'move-up': case 'move-down': if (b) commit(() => { const from = blocks.indexOf(b), to = from + (act === 'move-up' ? -1 : 1); if (to >= 0 && to < blocks.length) [blocks[from], blocks[to]] = [blocks[to], blocks[from]]; }, d, 'edit.move'); break;
     case 'duplicate-block': if (blocks.length >= 100) { toast('페이지당 최대 100개 컴포넌트를 지원합니다.'); break; } if (b) commit(() => { const copy = { ...b, id: uid() }; blocks.splice(blocks.indexOf(b) + 1, 0, copy); selected = copy.id; }, d, 'edit.duplicate'); break;
     case 'delete-block': if (b) { const done=commit(() => { blocks.forEach(child=>{if(child.parentId===b.id)child.parentId=b.parentId;});blocks.splice(blocks.indexOf(b), 1); selected = ''; }, d, 'edit.delete'); undoable(ui('The component was removed. What was inside it stays.','컴포넌트를 지웠어요. 안에 있던 것은 그대로 남아요.'),done); } break;
