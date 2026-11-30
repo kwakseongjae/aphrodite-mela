@@ -18,7 +18,7 @@ test('a press opens the menu by its trigger, inside the window, and a second pre
   assert.equal(await trigger().getAttribute('aria-expanded'),'true');
   assert.equal(await menu().getAttribute('role'),'menu');
   const [t,m]=await Promise.all([trigger().boundingBox(),menu().boundingBox()]);
-  assert.ok(m!.y+m!.height<=t!.y,'it opens above a trigger that asks for the top');
+  assert.ok(m!.y>=t!.y+t!.height,'it opens below a trigger at the top of the window');
   assert.ok(m!.x>=0&&m!.x+m!.width<=1440&&m!.y>=0,'and stays in the window');
   assert.ok(await menu().locator('[data-action="tour-start"]').count(),'the rows are the help rows');
   await trigger().click();

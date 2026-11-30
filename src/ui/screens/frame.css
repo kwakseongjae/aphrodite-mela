@@ -14,7 +14,7 @@
 .ui-cluster-name > span { overflow: hidden; text-overflow: ellipsis; }
 .ui-cluster-name:hover, .ui-cluster-name[aria-expanded="true"] { background: var(--ui-bg-hover); }
 .ui-cluster-name:focus-visible, .ui-cluster-home:focus-visible { outline: var(--ui-ring) solid transparent; box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised); }
-.ui-chip.ui-cluster-lock { gap: var(--ui-space-1); }
+.ui-btn.ui-cluster-lock { gap: var(--ui-space-1); }
 .ui-cluster-zoom { min-width: calc(var(--ui-control-lg) + var(--ui-space-2)); justify-content: flex-end; font-variant-numeric: tabular-nums; }
 .ui-cluster .ui-cluster-caret { margin-left: calc(var(--ui-space-2) * -1); color: var(--ui-text-2); pointer-events: none; }
 .ui-cluster .ui-notice-marks:empty { display: none; }

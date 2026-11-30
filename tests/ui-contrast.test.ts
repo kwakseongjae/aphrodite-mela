@@ -28,7 +28,7 @@ const policy:DrawPolicy={
   colours:Object.keys(themes.light),
   meta:rule=>/\.ui-(caps|kbd|tab-count|row-meta|side-sub|frame-size|menu-key|option-ext|board-card-when|pagebar-slash|pagebar-size|popover-step)$|::placeholder$/.test(rule),
   fills:(target,host)=>target.classes.has('ui-switch-track')||target.classes.has('ui-dot')||target.classes.has('ui-drop-line')||target.classes.has('ui-progress-bar')||(target.element==='after'&&!!host?.classes.has('ui-tab')),
-  silent:target=>['img','iframe','video'].includes(target.tag??'')||['ui-switch-input','ui-switch-track','ui-dot','ui-toolbar-sep','ui-scrim','ui-drop-line','ui-frame-sheet','ui-selection','ui-handle','ui-menu-sep','ui-option-radio','ui-check-box','ui-board-card-thumb','ui-swatch','ui-progress-bar'].some(k=>target.classes.has(k)),
+  silent:target=>['img','iframe','video'].includes(target.tag??'')||['ui-switch-input','ui-switch-track','ui-dot','ui-toolbar-sep','ui-cluster-sep','ui-rail-sep','ui-scrim','ui-drop-line','ui-frame-sheet','ui-selection','ui-handle','ui-menu-sep','ui-option-radio','ui-check-box','ui-board-card-thumb','ui-swatch','ui-progress-bar'].some(k=>target.classes.has(k)),
   decorative:['line'],
 };
 

@@ -51,15 +51,15 @@ test('the first tooltip waits, a neighbour shows at once, and pressing hides it 
   const {page}=rig;
   await page.clock.install();
   await page.evaluate('scene.board()');
-  const a=page.locator('[data-action="add-page"]'),b=page.locator('.page-row.active [data-action="page-menu"]');
+  const a=page.locator('.ui-rail [data-pop="rail-new"]'),b=page.locator('.ui-rail [data-pop="rail-file"]');
   await a.hover();
   await page.clock.runFor(300);
   assert.equal(await tip(),null,'not yet');
   await page.clock.runFor(250);
-  assert.match((await tip())?.text??'',/Add page|페이지 추가/);
+  assert.match((await tip())?.text??'',/New page|새 페이지/);
   await b.hover();
   await page.clock.runFor(0);
-  assert.match((await tip())?.text??'',/Page options|페이지 옵션|페이지 메뉴|페이지/,'a neighbour at once');
+  assert.match((await tip())?.text??'',/Add a file|파일 넣기/,'a neighbour at once');
   await page.evaluate(()=>{const p=document.createElement('button');p.id='probe';p.dataset.tip='Probe';p.style.cssText='position:fixed;left:600px;top:300px;width:30px;height:30px';document.body.append(p);});
   await page.locator('#probe').hover();await page.clock.runFor(600);
   assert.equal((await tip())?.text,'Probe');

@@ -40,10 +40,12 @@ test('switched on from Quick actions, it shows with its sentence, holds the pers
   await page.locator('.space-frame.active [data-block-id]').first().click();
   const field=page.locator('.inspector textarea[data-field="title"]');
   if(await field.count()){await field.fill('Changed by hand');await field.blur();await page.waitForTimeout(100);assert.equal(await board(),was,'typing is held back');}
+  await page.evaluate('scene.view("layers")');
   const other=await page.evaluate(()=>[...document.querySelectorAll<HTMLElement>('.page-row [data-action="page"]')].map(b=>b.dataset.id).find(id=>id!==document.querySelector('#app')!.getAttribute('data-frame')));
   await page.locator(`.page-row [data-action="page"][data-id="${other}"]`).click();
   assert.equal(await page.locator('#app').getAttribute('data-frame'),other,'going to another page still works');
-  await mark.click();
+  // The mark opens the board's menu, where the same row switches it off.
+  await mark.click();await page.locator('.ui-pop [data-action="view-only"]').click();
   assert.equal(await page.locator('#app').getAttribute('data-view-only'),'false');
   await quick('페이지를 한 줄로 정리');
   assert.notEqual(await board(),was,'with it off, the person edits again');

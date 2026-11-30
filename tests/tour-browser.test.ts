@@ -81,7 +81,7 @@ test('the automatic tour fit bubbles a canvas scroll and closes the open inspect
 test('a second Escape 100 ms after closing the Board dialog still lets the first tour appear',async t=>{
   const {page}=rig;
   await openSampleDuringDelay(t);
-  await page.locator('[data-action="project"]').first().click();
+  await page.locator('.ui-cluster-name').click();await page.locator('.ui-pop [data-action="project"]').click();
   assert.ok(await page.locator('#rename-form').isVisible());
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#rename-form').count(),0);
@@ -105,7 +105,7 @@ test('a connected agent pressing Escape during the delay still lets the first to
 test('a dialog opened during the first tour delay gets Escape before the tour starts',async t=>{
   const {page}=rig;
   await openSampleDuringDelay(t);
-  await page.locator('[data-action="project"]').first().click();
+  await page.locator('.ui-cluster-name').click();await page.locator('.ui-pop [data-action="project"]').click();
   await page.clock.fastForward(1000);
   const card=page.locator('.tour-card');
   assert.equal(await card.count(),0);
@@ -115,6 +115,7 @@ test('a dialog opened during the first tour delay gets Escape before the tour st
   await page.keyboard.up('Escape');
   await page.clock.fastForward(400);
   assert.ok(await card.isVisible());
+  await page.evaluate('scene.search()');
   await page.locator('#component-search').focus();
   await page.keyboard.press('Escape');
   assert.equal(await card.isVisible(),false);
@@ -156,6 +157,7 @@ for(const focus of ['component search','tour Skip']){
     await page.evaluate('scene.mark()');
     const card=page.locator('.tour-card');
     await card.waitFor();
+    if(focus!=='tour Skip')await page.evaluate('scene.search()');
     const control=focus==='tour Skip'?card.locator('[data-action="tour-skip"]'):page.locator('#component-search');
     await control.focus();
     assert.ok(await control.evaluate(el=>el===document.activeElement));
@@ -183,6 +185,7 @@ test('Escape goes to the dialog, the exposed tour, and then the open help menu',
   await page.locator('[data-action="welcome-sample"]').click();
   const card=page.locator('.tour-card'),help=page.locator('.ui-pop[data-pop-menu="help"]');
   await card.waitFor();
+  await page.evaluate('scene.search()');
   await page.locator('.help-fab > [data-pop]').click();
   await page.locator('#component-search').focus();
   await page.keyboard.press('Control+k');
