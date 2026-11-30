@@ -1,7 +1,8 @@
 import {invoke} from '@tauri-apps/api/core';
 import {refusal, type Dispatch} from '../agent/dispatch';
 import type {StoredMedia} from '../free-page';
-import type {GrantedFiles} from './html';
+import type {GrantedFiles, Issue} from './html';
+import type {ProjectSelection} from './plan';
 
 type Chosen = {grant: string; names: string[]; overflow: number};
 function credential() {
@@ -10,8 +11,9 @@ function credential() {
   return shell;
 }
 
+const choices = new WeakMap<GrantedFiles,{grant:string; shell:string}>();
 function files({grant, names, overflow}: Chosen, shell: string): GrantedFiles {
-  return Object.freeze({overflow, names: Object.freeze(names),
+  const input = Object.freeze({overflow, names: Object.freeze(names),
     read: async (name: string, kind: 'document' | 'style' | 'script', limit: number) => new Uint8Array(await invoke<ArrayBuffer>('html_import_read', {shell, grant, name, kind, limit})),
     media: (name: string, limit: number) => invoke<StoredMedia & {receipt?: string}>('html_import_media', {shell, grant, name, limit}),
     finish: async (kept: string[], staged: (StoredMedia & {receipt?: string})[]) => {
@@ -20,6 +22,8 @@ function files({grant, names, overflow}: Chosen, shell: string): GrantedFiles {
       if (receipts.length) await invoke('html_import_finish', {shell, receipts});
     },
   });
+  choices.set(input,{grant,shell});
+  return input;
 }
 
 /** The open panel returns a capability (or null on cancel). Its caller never supplies a path. */
@@ -35,4 +39,32 @@ export async function takeGrantedHtml(): Promise<GrantedFiles[]> {
   const shell = credential();
   const chosen = await invoke<Chosen[]>('html_import_take', {shell});
   return chosen.map(item => files(item, shell));
+}
+
+type NativeSelection = {folders:(Chosen & {name:string; issues:Issue[]; unlisted?:Record<string,number>})[]; issues:Issue[]};
+function selection(native: NativeSelection, shell: string): ProjectSelection {
+  return {issues:native.issues, folders:native.folders.map(folder=>{
+    const {grant} = folder;
+    const {names,read} = files(folder,shell);
+    return {name:folder.name, names, read, overflow:folder.overflow, issues:folder.issues, unlisted:folder.unlisted,
+      inspect:(name,limit)=>invoke<StoredMedia>('html_project_inspect',{shell,grant,name,limit}),
+      check:()=>invoke<void>('html_project_check',{shell,grant}),
+      publish:hashes=>invoke<void>('html_project_publish',{shell,grant,hashes}),
+    };
+  })};
+}
+
+/** A native multi-file or folder selection. Tree mode looks one folder further. */
+export async function pickProjectHtml(mode: 'files'|'folder'|'tree', dispatch: Dispatch | undefined): Promise<ProjectSelection | null> {
+  if (refusal(dispatch,'edit.import-html') || refusal(dispatch,'outside.import')) throw 'person_only';
+  const shell = credential();
+  const chosen = await invoke<NativeSelection | null>('html_project_pick',{shell,folder:mode!=='files',tree:mode==='tree'});
+  return chosen && selection(chosen,shell);
+}
+
+/** Turn an existing pick or native OS handover into the same selection, on its original deadline. */
+export async function describeHtmlChoice(input: GrantedFiles, tree = false): Promise<ProjectSelection> {
+  const auth = choices.get(input);
+  if (!auth) throw 'invalid_grant';
+  return selection(await invoke<NativeSelection>('html_project_describe',{...auth,tree}),auth.shell);
 }
