@@ -10,7 +10,7 @@
 import assert from 'node:assert/strict';
 import {openApp, runChecks, sleep} from './lib/headless.mjs';
 
-const {agent, personClicks, personPresses: pressDoor, personSubmits, presses, evaluate, send, close} = await openApp({port: 4184, cdp: 9335, profile: '/tmp/aphrodite-tools-profile'});
+const {pressVisible, chooseQuick, agent, personClicks, personPresses: pressDoor, personSubmits, presses, evaluate, send, close} = await openApp({port: 4184, cdp: 9335, profile: '/tmp/aphrodite-tools-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 const blockCount = () => evaluate(`document.querySelectorAll('#design-canvas [data-block-id]').length`);
@@ -131,18 +131,9 @@ check('an unknown component kind is refused with the real ones listed', async ()
 });
 
 const approval = () => evaluate(`document.querySelector('#app').dataset.approval`);
-/** The person's own click on a real control: a trusted event, which approving needs. */
-async function personPresses(selector) {
-  const at = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) return null;
-    el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2;
-    return document.elementFromPoint(x, y)?.closest('[data-action]') === el.closest('[data-action]') ? {x, y} : null; })()`);
-  assert.ok(at, `${selector} is on screen and nothing covers it`);
-  for (const type of ['mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', {type, x: at.x, y: at.y, button: 'left', clickCount: 1});
-}
-
 check('an agent cannot put the approval back with redo, nor take it away with undo', async () => {
-  await pressDoor('card-tab', {tab: 'props'}); await sleep(600); // 0.3-N4: 속성 brings the card, with the approval at its foot
-  await personPresses('.review-card [data-action=approve]');
+  await chooseQuick('[data-action="approval-show"]');
+  await pressVisible('.review-card [data-action=approve]');
   await sleep(250);
   assert.equal(await approval(), 'approved', 'the person approved');
   await presses('z', 4);

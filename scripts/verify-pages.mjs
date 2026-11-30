@@ -54,7 +54,7 @@ const udp = dgram.createSocket('udp4');
 udp.on('message', message => packets.push(message.length));
 await new Promise(resolve => udp.bind(UDP, '127.0.0.1', resolve));
 
-const {evaluate, send, agent, personClicks, personPresses, personSubmits, presses, close} = await openApp({port: PORT, cdp: 9383, profile: '/tmp/aphrodite-pages-profile'});
+const {pressVisible, chooseQuick, chooseView, evaluate, send, agent, personClicks, personPresses, personSubmits, presses, close} = await openApp({port: PORT, cdp: 9383, profile: '/tmp/aphrodite-pages-profile'});
 /** Preconnect opens a TCP connection and sends nothing: a listener that counts them. */
 const TCP = TRAP + 6;
 const connections = [];
@@ -312,8 +312,20 @@ check('a press outside comes back out, and the same press on the page presses no
 
 check('a double press on a page where the card comes goes into the page: the card takes no press while it comes in', async () => {
   // 0.3-N4: fits fill the window, so after one the page may sit where the card will come.
-  await personClicks('zoom-fit'); await sleep(500);
-  await click(await inPage(enterId, 140, 60), 2);
+  await chooseView('layers');
+  await pressVisible('.pages-list [data-action="page"][data-id="'+sampleId+'"]');
+  await presses('Escape');
+  await waitFor(()=>evaluate("document.querySelector('.studio').dataset.card === 'hidden'"),'card to close');
+  await chooseQuick('[data-action="zoom-fit"]');
+  assert.equal(await active(),sampleId);
+  const at=await inPage(enterId,140,60);
+  await mouse('mouseMoved',at,{button:'none'});
+  await mouse('mousePressed',at,{buttons:1});await mouse('mouseReleased',at);
+  assert.equal(await active(),enterId);
+  assert.equal(await evaluate("document.querySelector('.studio').dataset.cardArriving"),'true');
+  const before=await seq();
+  await mouse('mousePressed',at,{buttons:1,clickCount:2});await mouse('mouseReleased',at,{clickCount:2});
+  assert.equal(await seq(),before,'the second press recorded no board or view change');
   assert.equal(await entered(enterId), true, 'in, not swallowed by the card');
   await click(await emptySpot());
   assert.equal(await entered(enterId), false, 'and out again');
@@ -1026,7 +1038,9 @@ check('a page sent as one file runs nothing and reaches nothing where it is open
     await sleep(300);
     await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
     // A real press carries what the button was drawn over (0.3-R): the review card's.
-    await personPresses(opening, opening === 'approve' ? {shown: await evaluate(`document.querySelector('.review-card [data-action="approve"]')?.dataset.shown ?? ''`)} : {}); await sleep(600);
+    if(opening==='approve'){await chooseQuick('[data-action="card-tab"][data-tab="props"]');await pressVisible('.review-card [data-action="approve"]');}
+    else await pressVisible('.ui-cluster-right [data-action="export"]');
+    await sleep(600);
     assert.equal(await evaluate(`!!document.querySelector('[data-export-page]')`), opens, `${opening} ${opens ? 'opens the dialog' : 'opens no dialog'}`);
     if (!opens) continue;
     assert.equal(await evaluate(`document.querySelector('[data-export-scripts]').checked`), false, `opened by ${opening}, the dialog leaves the scripts out`);
@@ -1283,9 +1297,9 @@ check('a page sent with its video beside it is a zip of the page and the video, 
 });
 
 check('a board saved as a board file opens again as a new board, its pages running, its history someone else\'s, and no approval with it', async () => {
-  await personPresses('page', {id: viewId}); await sleep(300);
-  await personPresses('export'); await sleep(600);
-  if (await evaluate(`!!document.querySelector('[data-action="approve-export"]')`)) { await personPresses('approve-export', {shown: await evaluate(`document.querySelector('#modal-root [data-action="approve-export"]').dataset.shown`)}); await sleep(400); }
+  await chooseView('layers');await pressVisible('.pages-list [data-action="page"][data-id="'+viewId+'"]');
+  await pressVisible('.ui-cluster-right [data-action="export"]');await sleep(600);
+  if (await evaluate(`!!document.querySelector('[data-action="approve-export"]')`)) { await pressVisible('#modal-root [data-action="approve-export"]'); await sleep(400); }
   assert.equal(await evaluate('document.querySelector("#app").dataset.approval'), 'approved', 'the board sent is approved here');
   const save = await downloads();
   const board = await save('download-board-file');

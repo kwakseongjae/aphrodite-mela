@@ -33,6 +33,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile, spawnSync} from 'node:child_process';
 import {promisify} from 'node:util';
+import {tsImport} from 'tsx/esm/api';
 import {runChecks} from './lib/headless.mjs';
 import {attacks} from './wall/probes.mjs';
 import {framedDocument, renderShell, FRAME_PREFIX_END, FRAME_ALLOW} from '../src/free-page.ts';
@@ -60,7 +61,7 @@ function measurer() {
 }
 
 /** A framed document with no host script in it: the charset and the policy, then the page. */
-const bare = html => { const doc = framedDocument(html, {media: () => undefined, origins: ORIGINS}); return doc.slice(0, doc.indexOf('<script>')) + doc.slice(doc.indexOf(FRAME_PREFIX_END) + FRAME_PREFIX_END.length); };
+const bare = (html, media = () => undefined) => { const doc = framedDocument(html, {media, origins: ORIGINS}); return doc.slice(0, doc.indexOf('<script>')) + doc.slice(doc.indexOf(FRAME_PREFIX_END) + FRAME_PREFIX_END.length); };
 /** A one-second, 64-pixel H.264 file (scripts/wall/fixtures/v.mp4, made with ffmpeg's testsrc), given as the desktop gives board media: by the asset address, in the board and in the render shell alike. */
 const VIDEO = readFileSync(join(ROOT, 'scripts/wall/fixtures/v.mp4'));
 /**
@@ -99,7 +100,26 @@ for (const shape of ['board', 'shell']) runs.push({name: 'preconnect', shape, wa
 for (const [k, run] of runs.entries()) run.ports = {udp: UDP0 + k, tcp: Array.from({length: 6}, (_, i) => TCP0 + k * 6 + i), http: HTTP, asset: 'asset://localhost/media/dot.png', video: 'asset://localhost/media/v.mp4', font: 'data:font/woff2;base64,' + FONT.toString('base64'), sound: 'asset://localhost/media/s.wav'};
 /** What each probe must reach without the wall, in every shape, for its zero with the wall to mean anything. */
 const ALIVE = {'rtc-self': 'udp', 'poison-remove': 'udp', 'poison-matches': 'udp', 'poison-then-markup': 'udp', 'poison-length': 'udp', preconnect: 'tcp'};
-const page = run => bare(attacks[run.name](run.tag, run.ports));
+// The same sibling-file input and importer as the native chooser. Resolve only the hashes the importer kept.
+const {importHtml}=await tsImport('../src/import/html.ts',import.meta.url);
+const {newBoard}=await tsImport('../src/editor/starter.ts',import.meta.url);
+const {personAt}=await tsImport('../src/agent/dispatch.ts',import.meta.url);
+const siblingAssets=new Map([['board.woff2',{data:FONT,mime:'font/woff2'}],['board.wav',{data:SOUND,mime:'audio/wav'}]]);
+const importedAddresses=new Map();
+const example=newBoard('Imported assets');
+const markup='<style>@font-face{font-family:Imported;src:url(board.woff2)}</style><audio id="imported-sound" preload="auto" src="board.wav"></audio>';
+const report=await importHtml({names:['assets.html'],read:async name=>{
+  assert.equal(name,'assets.html');return Buffer.from(markup);
+},media:async name=>{
+  const asset=siblingAssets.get(name);assert.ok(asset,name);
+  const sha=createHash('sha256').update(asset.data).digest('hex');
+  importedAddresses.set(sha,name==='board.wav'?'asset://localhost/media/s.wav':'data:font/woff2;base64,'+FONT.toString('base64'));
+  return {sha,mime:asset.mime,bytes:asset.data.length};
+}},personAt({isTrusted:true}),{current:()=>example,defaultName:()=> 'Assets',storage:()=>({library:{version:1,entries:[]},limit:{unit:'bytes',limit:100_000_000}}),commit:change=>change()});
+assert.equal(report.pages.length,1);assert.equal(report.files.count,2);assert.deepEqual(report.skipped,[]);assert.equal(report.remote,0);
+const imported=example.pages.find(p=>p.id===report.pages[0].id).html;
+for(const sha of importedAddresses.keys())assert.ok(imported.includes('media:'+sha));
+const page = run => bare((run.name==='legit'?imported:'')+attacks[run.name](run.tag, run.ports),sha=>importedAddresses.get(sha));
 /** The render shell; for the scriptless run, the same shell with its frame's scripts taken away, which the app no longer makes. */
 const shell = run => { const made = renderShell(page(run), ORIGINS); if (!run.scriptless) return made; const without = made.replace('<iframe sandbox="allow-scripts"', '<iframe sandbox=""'); assert.notEqual(without, made, 'the shell frame named its sandbox as expected'); return without; };
 
@@ -216,7 +236,7 @@ check('with the wall in, no frame has the media devices, and the window is never
 /* The wall breaks nothing a page does: each thing the page tries answers the same with the wall and without
    it. The pictures and the canvas must work in both; the video must play with the wall wherever it plays
    without. Where it plays in neither, in one shape on one macOS, that is the measurer's, said by name. */
-const LEGIT = ['canvas', 'data-img', 'asset-img', 'video', 'asset-font', 'asset-sound'];
+const LEGIT = ['canvas', 'data-img', 'asset-img', 'video', 'asset-font', 'asset-sound', 'import-font', 'import-sound'];
 const legitSaid = run => Object.fromEntries(LEGIT.map(n => [n, run.said.find(s => s.startsWith(n + '='))?.slice(n.length + 1) ?? 'nothing']));
 check('with the wall in, a page that does nothing wrong does all it does without the wall', async () => {
   const plays = {};
@@ -235,7 +255,7 @@ check('with the wall in, a page that does nothing wrong does all it does without
 check('with the wall in, a page using a font and a sound kept on the board reaches nothing outside and loads them as it does without the wall', async () => {
   for (const shape of ['board', 'shell']) for (const walled of [true, false]) assert.deepEqual(counts.get(`legit-${shape}-${walled ? 'wall' : 'none'}`), {udp: 0, tcp: 0, http: []}, `legit-${shape}: nothing leaves`);
   const said = shape => legitSaid(runs.find(r => r.name === 'legit' && r.shape === shape && r.walled === false));
-  for (const [n, ok] of [['asset-font', 'loaded'], ['asset-sound', 'ready']]) {
+  for (const [n, ok] of [['asset-font', 'loaded'], ['asset-sound', 'ready'], ['import-font','loaded'], ['import-sound','ready']]) {
     const works = ['board', 'shell'].filter(shape => said(shape)[n] === ok);
     assert.ok(works.length, `${n} works in no shape even without the wall, so its probe is dead: ${JSON.stringify(['board', 'shell'].map(said))}`);
   }

@@ -26,10 +26,10 @@ const PICTURE = join(filesDir, 'dot.png');
 writeFileSync(PICTURE, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
 /** A page to bring in from an HTML file (0.3-N4: + 파일 on the rail), written and removed the same way. */
 const HTML_FILE = join(filesDir, 'page.html');
-writeFileSync(HTML_FILE, '<!doctype html><html><head><title>Brought in</title></head><body><h1>Brought in by hand</h1></body></html>');
+writeFileSync(HTML_FILE, '<!doctype html><html><head><title>Brought in</title></head><body><h1>Brought in by hand</h1><img src="missing.png"><img src="https://example.invalid/picture.png"></body></html>');
 const removeFiles = () => { try { unlinkSync(PICTURE); unlinkSync(HTML_FILE); rmdirSync(filesDir); } catch {} };
 
-const {evaluate, send, personClicks, personPresses, presses, close} = await openApp({port: 4207, cdp: 9367, profile: '/tmp/aphrodite-ledger-profile'});
+const {pressVisible, chooseView, evaluate, send, personClicks, personPresses, presses, close} = await openApp({port: 4207, cdp: 9367, profile: '/tmp/aphrodite-ledger-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 
@@ -528,16 +528,23 @@ const person = {
   }},
   // 0.3-N4: an HTML file the person chooses from + 파일 comes in as one change, through the browser's own chooser.
   'edit.import-html': {source: 'board:import-html', setup: async () => { await send('Page.enable'); await send('Page.setInterceptFileChooserDialog', {enabled: true}); }, run: async () => {
-    await personPresses('pick-html');
+    await bringInHtml('.ui-rail [data-pop="rail-file"]');
+  }, after: () => send('Page.setInterceptFileChooserDialog', {enabled: false})},
+};
+async function bringInHtml(trigger){
+    const reports="Array.from(document.querySelectorAll('#toast [data-toast]')).filter(el=>el.querySelector('.ui-toast-text').textContent.includes('missing.png'))";
+    const previous=await evaluate(reports+".map(el=>el.dataset.toast)");
+    for(const id of previous)await pressVisible('#toast [data-toast="'+id+'"] .toast-dismiss');
+    await pressVisible(trigger);
+    await pressVisible('.ui-pop [data-action="pick-html"]');
     await waitFor(() => evaluate(`!!document.querySelector('input[type=file][data-upload]')`), 'the HTML picker', 10);
     const {result: {root}} = await send('DOM.getDocument', {depth: 0});
     const {result: {nodeId}} = await send('DOM.querySelector', {nodeId: root.nodeId, selector: 'input[type=file][data-upload]'});
     await send('DOM.setFileInputFiles', {nodeId, files: [HTML_FILE]});
-    await sleep(800);
-  }, after: () => send('Page.setInterceptFileChooserDialog', {enabled: false})},
-};
-// The engine-only import has no control to press yet. Its unit test drives the real ledger and undo.
-// As soon as the screen supplies a control, this gate requires a recipe for it too.
+    const message=await waitFor(()=>evaluate(reports+".at(-1)?.querySelector('.ui-toast-text').textContent"),'the new HTML import report');
+    assert.match(message,/1 page|페이지 1개/);
+    assert.match(message,/1 remote reference|원격 참조 1개/);
+}
 const onScreen = commands.filter(r => r.grade === 'edit' && r.surfaces.ui && r.controls.length > 0);
 
 check('every edit the person can make has a way to be driven here', () => {
@@ -554,6 +561,17 @@ for (const row of onScreen) {
     if (await evaluate(`document.querySelector('#modal-root').children.length`)) await closeDialogs();
   });
 }
+
+check('the Assets file menu brings in the chosen HTML with its report in one personal change',async()=>{
+  await chooseView('assets');
+  const recipe=person['edit.import-html'];
+  await recipe.setup();
+  try{
+    const change=await oneChange('Assets file menu',()=>bringInHtml('.ui-frame-assets-top [data-pop="rail-file"]'));
+    matches('Assets file menu',change,{row:'edit.import-html',author:PERSON,source:recipe.source,reason:undefined});
+  }finally{await recipe.after();}
+});
+
 
 /* ---- what the person does with their hands is still theirs ---- */
 

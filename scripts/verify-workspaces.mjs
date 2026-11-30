@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import {openApp, runChecks, sleep} from './lib/headless.mjs';
 
-const {agent, evaluate, personClicks, personPresses, personSubmits, presses, send, close} =
+const {chooseView, pressVisible, agent, evaluate, personClicks, personPresses, personSubmits, presses, send, close} =
   await openApp({port: 4193, cdp: 9344, profile: '/tmp/aphrodite-ws-check'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
@@ -176,10 +176,10 @@ check('a project is never lost by moving it', async () => {
 /* 0.3-L4b: a new board looks empty, and the section tools come with a section page (src/editor/starter.ts). */
 const drawn = () => evaluate(`[...document.querySelectorAll('.space-frame:not([hidden])')].map(f => f.querySelector('.frame-name span')?.textContent)`);
 /** 0.3-N4: the section tools live in the panel's 자료 view (its component tabs), on the rail (블록 넣기) and in 빠른 실행 (reference, and the design system the panel's card used to open). */
-const view = v => evaluate(`(() => { document.querySelector('[data-action="panel-view"][data-view="${v}"]')?.click(); return true; })()`);
+const view = chooseView;
 const sectionTools = async () => { await view('assets'); await sleep(150);
   const got = await evaluate(`({tabs: !!document.querySelector('.library-tabs [data-tab="components"]'), add: !!document.querySelector('.ui-rail [data-pop="rail-block"]')})`);
-  await clickData('commands'); await sleep(250);
+  await pressVisible('.ui-rail [data-action="commands"]'); await sleep(250);
   got.media = await evaluate(`!!document.querySelector('#command-list [data-action="reference"]')`);
   got.system = await evaluate(`!!document.querySelector('#command-list [data-action="systems"]')`);
   for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', {type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
@@ -189,7 +189,7 @@ check('a new board shows no frame and no section tools, and A opens nothing', as
   await clickData('new-project'); await sleep(400);
   assert.equal(await personSubmits('#new-project-form', {name: 'Empty board'}), true);
   await sleep(900);
-  await clickData('tour-skip'); await sleep(300);
+  if(await evaluate("!!document.querySelector('.tour-card')"))await pressVisible('.tour-card [data-action="tour-skip"]'); await sleep(300);
   assert.deepEqual(await drawn(), [], 'no frame is drawn');
   await view('layers'); await sleep(150);
   assert.equal(await evaluate(`document.querySelectorAll('.pages-list .ui-row').length`), 0, 'and none is listed');
@@ -242,7 +242,7 @@ const sideBySide = () => evaluate(`(() => { const r = [...document.querySelector
 const newBoard = async name => {
   await clickData('new-project'); await sleep(400);
   assert.equal(await personSubmits('#new-project-form', {name}), true);
-  await sleep(900); await clickData('tour-skip'); await sleep(300);
+  await sleep(900); if(await evaluate("!!document.querySelector('.tour-card')"))await pressVisible('.tour-card [data-action="tour-skip"]'); await sleep(300);
 };
 const BRIEFING = '<!doctype html><html><body><h1>Briefing</h1></body></html>';
 check('a new board starts with the camera at its start, wherever the last board was looked at', async () => {
