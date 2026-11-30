@@ -1152,16 +1152,14 @@ function showView(next:PanelView){panelView=next;try{store.setItem('aphrodite-pa
 function showCard(){clearTimeout(cardTimer);if(cardOpen)return;cardOpen=true;paintFrameState();nudgeForCard();}
 function hideCardSoon(now=false){clearTimeout(cardTimer);if(!cardOpen)return;const studio=app.querySelector<HTMLElement>('.studio');if(now||pins.card){cardOpen=false;paintFrameState();return;}if(studio)studio.dataset.card='leaving';cardTimer=window.setTimeout(()=>{cardOpen=false;paintFrameState();},1000);}
 /** The picked page is moved out from under the card by as much as the card covers it, the zoom kept. */
-/** Waits out a double press (the second press of which goes into a page) before moving anything; any press in between keeps the board still. */
-let nudgeTimer=0;
 function nudgeForCard(){
-  clearTimeout(nudgeTimer);nudgeTimer=window.setTimeout(()=>requestAnimationFrame(()=>{
+  requestAnimationFrame(()=>{
     const card=app.querySelector<HTMLElement>('.ui-frame-card'),frame=app.querySelector<HTMLElement>('.space-frame.active');if(!card||!frame||cardState()!=='shown')return;
     // What was picked, or else its frame: when the card covers it (its middle is under the card), the board moves aside just that far, at the same zoom (0.3-N3d 다11).
     const picked=(selected&&frame.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(selected)}"]`))||frame;
     const c=card.getBoundingClientRect(),f=picked.getBoundingClientRect(),over=f.right-c.left+16,room=viewInsets().left;
     if(over>0&&f.left+f.width/2>c.left-16&&f.top<c.bottom&&f.bottom>c.top){const by=Math.min(over,Math.max(0,f.left-room));if(by>0){camera={...camera,x:camera.x-by};applyCamera();}}
-  }),450);
+  });
 }
 /** What the left panel shows: the views are always the same three, in the same order (plan §23.2, rule 2); none opens empty. */
 function panelBodyHtml(shown:Page[],page:Page,sections:boolean){
@@ -1466,7 +1464,7 @@ function answerAsk(allow:boolean){
   refreshConnection();
   toast(allow?`${callerText(by)} ${ui('may now edit alongside you.','이(가) 함께 편집할 수 있습니다.')}`:ui('Declined. They can ask again later.','거절했습니다. 나중에 다시 요청할 수 있습니다.'));
 }
-document.addEventListener('pointerdown',()=>{pointerHeld=true;clearTimeout(nudgeTimer);},true);
+document.addEventListener('pointerdown',()=>{pointerHeld=true;},true);
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{pointerHeld=false;setTimeout(offerAsk,0);},true);
 function systemModal() {
   showModal(ui('Design system','디자인 시스템'), ui('Changing the system changes the colours and styles of every page.','시스템을 바꾸면 모든 페이지의 색상과 스타일이 함께 바뀝니다.'), `<div class="systems-grid">${systems.map(s => `<button class="system-option ${project.system.id === s.id ? 'active' : ''}" data-action="choose-system" data-system="${s.id}"><div class="system-preview" style="background:${s.background};color:${s.foreground};--preview-accent:${s.accent}"><span style="font-family:${s.font === 'serif' ? 'Georgia' : 'Arial'}">Aa</span><i style="background:${s.accent}"></i><i style="background:${s.foreground}"></i></div><div><strong>${s.name}</strong>${project.system.id === s.id ? icon('circle-check') : icon('arrow-up-right')}</div><p>${boardWords(s.description)}</p></button>`).join('')}</div><div class="modal-note">Material / shadcn / SEED / Astryx를 고르면 지원되는 새 컴포넌트에 어댑터가 기본 적용됩니다. 기존 컴포넌트는 Implementation에서 선택하세요. Karrot inspired / Toss는 색상 참조 프리셋입니다.</div>${button('import-md', 'file-up', 'Import a design system', 'secondary-button full-width')}<p class="fine-print">${ui('A DESIGN.md, or a design-system graph as .json. Named colours are painted; the rest is kept with the board so a round trip loses nothing.','DESIGN.md 또는 디자인 시스템 그래프(.json). 이름이 맞는 색은 화면에 적용하고, 나머지는 보드에 그대로 보관해 왕복해도 잃지 않습니다.')}</p>`);
@@ -2716,7 +2714,8 @@ function applyCamera(d?:Dispatch){
 }
 function frameBoxes(){return [...document.querySelectorAll<HTMLElement>('.space-frame:not([hidden])')].map(el=>{const f=project.space?.frames[el.dataset.pageId!];return {x:f?.x??0,y:f?.y??0,width:el.offsetWidth,height:Math.max(200,el.offsetHeight),id:el.dataset.pageId!};});}
 /** What of the board the floating frame leaves open: a fit puts the pages there, not under the panel, the card or the bar. */
-function viewInsets(){const s=app.querySelector<HTMLElement>('.studio'),w=(sel:string)=>app.querySelector<HTMLElement>(sel)?.getBoundingClientRect().width??0;const panel=s?.dataset.panel==='open'&&s.dataset.panelPin!=='true'?w('.ui-frame-panel')+12:0,bareOnly=s?.dataset.panel==='bare';return bareOnly?{left:0,top:0,right:0,bottom:0}:{left:panel+w('.ui-rail')+12,top:64,right:s?.dataset.card==='shown'&&s.dataset.cardPin!=='true'?w('.ui-frame-card')+12:0,bottom:(app.querySelector<HTMLElement>('.ui-frame-bottom')?.getBoundingClientRect().height??0)+16};}
+/** What a fit keeps clear: the panel, the rail, the top, the request bar, and the card's room even before it comes, so a page picked after a fit is not under it. */
+function viewInsets(){const s=app.querySelector<HTMLElement>('.studio'),w=(sel:string)=>app.querySelector<HTMLElement>(sel)?.getBoundingClientRect().width??0;const panel=s?.dataset.panel==='open'&&s.dataset.panelPin!=='true'?w('.ui-frame-panel')+12:0,bareOnly=s?.dataset.panel==='bare';return bareOnly?{left:0,top:0,right:0,bottom:0}:{left:panel+w('.ui-rail')+12,top:64,right:s?.dataset.cardPin!=='true'?w('.ui-frame-card')+12:0,bottom:(app.querySelector<HTMLElement>('.ui-frame-bottom')?.getBoundingClientRect().height??0)+16};}
 function fitInto(box:{x:number;y:number;width:number;height:number},space:HTMLElement,pad:number){const i=viewInsets(),c=fitCamera(box,{width:Math.max(200,space.clientWidth-i.left-i.right),height:Math.max(160,space.clientHeight-i.top-i.bottom)},pad);return {...c,x:c.x+i.left,y:c.y+i.top};}
 function fitAll(d?:Dispatch){const space=spaceEl();if(!space)return false;const box=unionBox(frameBoxes());if(!box)return false;camera=fitInto(box,space,60);applyCamera(d);recordRun('camera:fit',{scope:'all',zoom:camera.zoom});return true;}
 function fitFrame(pageId:string,d?:Dispatch){const space=spaceEl();if(!space)return;const box=frameBoxes().find(b=>b.id===pageId);if(!box)return;camera=fitInto(box,space,48);applyCamera(d);recordRun('camera:fit',{scope:'frame',pageId,zoom:camera.zoom});}

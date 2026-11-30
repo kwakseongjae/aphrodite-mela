@@ -23,13 +23,18 @@ test('in a narrow window the top actions keep only their icons, the panel and th
   for(const sel of ['[data-action="preview"]','[data-action="export"]'])assert.match(await page.locator('.ui-cluster-right '+sel).getAttribute('aria-label')??await page.locator('.ui-cluster-right '+sel).innerText(),/\S/,'and still have a name');
 });
 
-test('a pick the card would cover moves the board aside, at the same zoom',async()=>{
+test('a fit keeps the card\'s room, and a pick the card would cover moves the board aside, at the same zoom',async()=>{
+  {const {page}=rig;await page.setViewportSize({width:1100,height:800});await page.evaluate('scene.board()');await page.mouse.click(1000,700);await page.keyboard.press('Shift+Digit1');await page.waitForTimeout(300);
+    const right=await page.evaluate(()=>Math.max(...[...document.querySelectorAll('.space-frame')].map(f=>f.getBoundingClientRect().right))),card=await page.locator('.ui-frame-card').evaluate(el=>el.getBoundingClientRect().left);
+    assert.ok(right<=card,`after a fit the pages end (${right}) before the card's place (${card})`);}
   const {page}=rig;
   await page.setViewportSize({width:1100,height:800});
   await page.evaluate('scene.board()');
+  // A fit keeps the card's room; pan the page over to where the card comes.
+  await page.mouse.move(700,500);await page.mouse.wheel(-650,0);await page.waitForTimeout(300);
   const before={zoom:await zoom(),x:await page.locator('.space-frame.active').evaluate(el=>el.getBoundingClientRect().x)};
   await page.evaluate('scene.pick()');
-  await page.waitForTimeout(900); // past the wait for a second press
+  await page.waitForTimeout(400);
   const card=await page.locator('.ui-frame-card').evaluate(el=>el.getBoundingClientRect());
   assert.ok(card.width>0,'the card came with the pick');
   const after=await page.locator('.space-frame.active').evaluate(el=>el.getBoundingClientRect().x);
