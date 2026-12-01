@@ -1218,7 +1218,7 @@ function panelBodyHtml(shown:Page[],page:Page,sections:boolean){
   const l=uiLanguage;
   if(panelView==='chat'){
     const connected=connectionMode()==='connected'&&allowedAgents.length>0;
-    if(!connected)return `<div class="ui-empty ui-frame-chat-none">${icon('message-square','ui-icon ui-icon-lg')}<p class="ui-empty-title">${esc(word('chat.none',l))}</p><p class="ui-empty-text">${esc(word('chat.noneText',l))}</p><div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('unplug','ui-icon ui-icon-sm')}${esc(word('chat.connect',l))}</button></div></div>`;
+    if(!connected)return `<div class="ui-empty ui-frame-chat-none">${icon('message-square','ui-icon ui-icon-lg')}<p class="ui-empty-title">${esc(word('chat.none',l))}</p><p class="ui-empty-text">${esc(word('chat.noneText',l))}</p></div>`;
     const done=(project.ledger?.changes??[]).filter(c=>c.author.kind==='agent'&&!c.view).slice(-30).reverse();
     const time=(at:string)=>{const d=new Date(at);return Number.isNaN(d.getTime())?'':d.toLocaleTimeString(l==='ko'?'ko-KR':'en-US',{hour:'2-digit',minute:'2-digit'});};
     const where=(c:Change)=>{const p=project.pages.find(x=>x.id===c.anchors.pages[0]);return p?`<span class="ui-chip">${esc(p.name)}</span>`:'';};

@@ -95,6 +95,23 @@ test('allow and disconnect repaint the visible chat and request controls immedia
   assert.ok(await page.locator('.ui-frame-chat-none').isVisible());
   assert.ok(await page.locator('.ui-bar [data-action="agent-connect"]').isVisible());
 });
+test('with no agent connected the request bar holds the one way to connect, and folding, a narrow window or the board alone keep a way there',async()=>{
+  const {page}=rig;await page.locator('#view-chat').click();
+  assert.ok(await page.locator('.ui-frame-chat-none').isVisible());
+  // Owner 12/01: the chat view only says what will show there; the request bar's button is the one to press.
+  assert.equal(await page.locator('.ui-frame-chat-none [data-action="agent-connect"], .ui-frame-chat-none button').count(),0);
+  assert.equal(await page.locator('#app [data-action="agent-connect"]:visible').count(),1);
+  assert.ok(await page.locator('.ui-bar [data-action="agent-connect"]').isVisible());
+  await page.keyboard.press('Meta+Backslash');await page.waitForTimeout(250);
+  assert.ok(await page.locator('.ui-bar [data-action="agent-connect"]').isVisible(),'folded');
+  await page.keyboard.press('Meta+Backslash');await page.waitForTimeout(250);
+  await page.setViewportSize({width:820,height:700});await page.waitForTimeout(250);
+  assert.ok(await page.locator('.ui-bar [data-action="agent-connect"]').isVisible(),'narrow');
+  await page.setViewportSize({width:1440,height:900});
+  await page.keyboard.press('Meta+Shift+Backslash');await page.waitForTimeout(250);
+  await quick('agent-connect');
+  assert.ok(await page.locator('.modal [data-action="agent-connect-toggle"]').isVisible(),'board alone');
+});
 test('the request draft follows its board and the field keeps its selection across a redraw',async()=>{
   const {page}=rig,id=(await board()).id;
   const field=page.locator('#request-text');
