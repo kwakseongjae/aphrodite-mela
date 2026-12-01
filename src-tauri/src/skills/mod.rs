@@ -127,7 +127,7 @@ pub async fn skills_install(
         .iter()
         .find(|s| s.name == name)
         .ok_or_else(|| vec![reason("unknown", &name)])?;
-    background(move || store::install(&home, skill, &mut fetch::Github::default())).await
+    background(move || store::install(&home, skill, &mut fetch::Github::new()?)).await
 }
 #[tauri::command]
 pub async fn skills_remove(

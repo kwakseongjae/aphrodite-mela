@@ -1,6 +1,7 @@
 //! Enumerate git tree modes before reading any raw bytes. No archive is extracted.
 use super::*;
-use std::{io::Read, time::Duration};
+use sha1::{Digest, Sha1};
+use std::time::Duration;
 use tauri::Url;
 
 pub(super) enum Reply {
@@ -10,47 +11,77 @@ pub(super) enum Reply {
 pub(super) trait Network {
     fn request(&mut self, url: &Url, limit: usize) -> Result<Reply>;
 }
-pub(super) struct Github(ureq::Agent);
-impl Default for Github {
-    fn default() -> Self {
-        Self(
-            ureq::AgentBuilder::new()
-                .try_proxy_from_env(false)
-                .redirects(0)
-                .timeout(Duration::from_secs(10))
-                .user_agent("Aphrodite-Skill-Book")
-                .build(),
+pub(super) struct Github(reqwest::Client);
+impl Github {
+    pub(super) fn new() -> Result<Self> {
+        // Bundled trust roots keep certificate verification offline, without a client identity.
+        use ureq::rustls;
+        let roots = rustls::RootCertStore {
+            roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+        };
+        let tls = rustls::ClientConfig::builder_with_provider(
+            rustls::crypto::ring::default_provider().into(),
         )
+        .with_safe_default_protocol_versions()
+        .map_err(|_| vec![reason("network", "TLS")])?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+        reqwest::Client::builder()
+            .tls_backend_preconfigured(tls)
+            .https_only(true)
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .timeout(Duration::from_secs(10))
+            .user_agent("Aphrodite-Skill-Book")
+            .build()
+            .map(Self)
+            .map_err(|_| vec![reason("network", "GitHub")])
     }
 }
 impl Network for Github {
     fn request(&mut self, url: &Url, limit: usize) -> Result<Reply> {
-        let error = || vec![reason("network", url.path())];
-        let response = self.0.get(url.as_str()).call().map_err(|_| error())?;
-        match response.status() {
-            301 | 302 | 303 | 307 | 308 => {
-                return response
-                    .header("location")
-                    .map(|s| Reply::Redirect(s.into()))
-                    .ok_or_else(error)
+        // Called in the Tauri blocking worker. The async client's deadline spans DNS through body EOF.
+        tauri::async_runtime::block_on(async {
+            let error = || vec![reason("network", url.path())];
+            let mut response = self.0.get(url.clone()).send().await.map_err(|_| error())?;
+            match response.status().as_u16() {
+                301 | 302 | 303 | 307 | 308 => {
+                    return response
+                        .headers()
+                        .get(reqwest::header::LOCATION)
+                        .and_then(|v| v.to_str().ok())
+                        .map(|s| Reply::Redirect(s.into()))
+                        .ok_or_else(error)
+                }
+                200 => {}
+                _ => return Err(error()),
             }
-            200 => {}
-            _ => return Err(error()),
+            if response.content_length().is_some_and(|n| n > limit as u64) {
+                return fail("response_limit", url.path());
+            }
+            let mut body = Vec::new();
+            while let Some(chunk) = response.chunk().await.map_err(|_| error())? {
+                if chunk.len() > limit - body.len() {
+                    return fail("response_limit", url.path());
+                }
+                body.extend_from_slice(&chunk);
+            }
+            Ok(Reply::Bytes(body))
+        })
+    }
+}
+fn pinned_url(url: &Url, commit: &str) -> bool {
+    let path: Vec<_> = url.path().trim_start_matches('/').split('/').collect();
+    match (url.host_str(), path.as_slice()) {
+        (Some("api.github.com"), ["repos", _, _, "git", "trees", reference, ..]) => {
+            reference.split(':').next() == Some(commit)
         }
-        if response
-            .header("content-length")
-            .and_then(|s| s.parse::<u64>().ok())
-            .is_some_and(|n| n > limit as u64)
-        {
-            return fail("response_limit", url.path());
-        }
-        let mut body = Vec::new();
-        response
-            .into_reader()
-            .take(limit as u64 + 1)
-            .read_to_end(&mut body)
-            .map_err(|_| error())?;
-        Ok(Reply::Bytes(body))
+        (Some("raw.githubusercontent.com"), [_, _, reference, _, ..]) => *reference == commit,
+        (
+            Some("codeload.github.com"),
+            [_, _, "zip" | "tar.gz" | "legacy.zip" | "legacy.tar.gz", reference],
+        ) => *reference == commit,
+        _ => false,
     }
 }
 fn get(net: &mut impl Network, mut url: Url, limit: usize, commit: &str) -> Result<Vec<u8>> {
@@ -66,12 +97,7 @@ fn get(net: &mut impl Network, mut url: Url, limit: usize, commit: &str) -> Resu
         {
             return fail("host", url.path());
         }
-        if !url
-            .path_segments()
-            .into_iter()
-            .flatten()
-            .any(|p| p.split(':').next() == Some(commit))
-        {
+        if !pinned_url(&url, commit) {
             return fail("pin", url.path());
         }
         match net.request(&url, limit)? {
@@ -99,6 +125,7 @@ struct Node {
     #[serde(rename = "type")]
     kind: String,
     size: Option<u64>,
+    sha: String,
 }
 fn tree(net: &mut impl Network, skill: &Skill, folder: bool) -> Result<Vec<Node>> {
     let path = format!(
@@ -131,6 +158,7 @@ pub(super) fn snapshot(net: &mut impl Network, s: &Skill) -> Result<Files> {
     checked_path(&s.folder, true)?;
     let mut inventory = BTreeMap::new();
     let mut spellings = BTreeMap::new();
+    let mut blob_ids = BTreeMap::new();
     let mut total = 0;
     for root in [false, true] {
         if root
@@ -165,6 +193,7 @@ pub(super) fn snapshot(net: &mut impl Network, s: &Skill) -> Result<Files> {
                 .filter(|n| *n <= FILE_LIMIT as u64)
                 .ok_or_else(|| vec![reason("file_limit", &p)])? as usize;
             total += bytes;
+            blob_ids.insert(p.clone(), node.sha);
             inventory.insert(p, (bytes, if root { "root" } else { "folder" }));
             if total > TOTAL_LIMIT || inventory.len() > COUNT_LIMIT {
                 return fail("skill_limit", &s.name);
@@ -195,7 +224,10 @@ pub(super) fn snapshot(net: &mut impl Network, s: &Skill) -> Result<Files> {
         segments.extend(path.split('/'));
         drop(segments);
         let bytes = get(net, url, size, &s.commit)?;
-        if bytes.len() != size {
+        let mut blob = Sha1::new();
+        blob.update(format!("blob {}\0", bytes.len()).as_bytes());
+        blob.update(&bytes);
+        if bytes.len() != size || format!("{:x}", blob.finalize()) != blob_ids[&path] {
             return fail("inventory", &path);
         }
         files.insert(path, bytes);

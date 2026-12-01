@@ -4,7 +4,7 @@ import type {StoredMedia} from '../free-page';
 import type {GrantedFiles} from './html';
 
 type Chosen = {grant: string; names: string[]; overflow: number};
-function credential() {
+export function credential() {
   const shell = typeof window !== 'undefined' && (window as Window & {__APHRODITE_IMPORT__?: string}).__APHRODITE_IMPORT__;
   if (!shell) throw 'person_only';
   return shell;

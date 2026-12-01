@@ -100,7 +100,7 @@ struct Fake {
 impl Default for Fake {
     fn default() -> Self {
         Self {
-            folder: serde_json::json!([{"path":"SKILL.md","mode":"100644","type":"blob","size":files()["SKILL.md"].len()}]),
+            folder: serde_json::json!([{"path":"SKILL.md","sha":"46369e39dc051ab3ed7461237d3722ee0e756ebd","mode":"100644","type":"blob","size":files()["SKILL.md"].len()}]),
             requests: vec![],
             redirect: None,
         }
@@ -115,7 +115,7 @@ impl fetch::Network for Fake {
         assert!(url.path().contains(&"a".repeat(40)), "{}", url);
         let payload=match (url.host_str().unwrap(),url.query(),url.path().ends_with("/LICENSE")){
             ("api.github.com",Some(_),_)=>serde_json::json!({"tree":self.folder,"truncated":false}).to_string().into_bytes(),
-            ("api.github.com",None,_)=>br#"{"tree":[{"path":"LICENSE","mode":"100644","type":"blob","size":3}],"truncated":false}"#.to_vec(),
+            ("api.github.com",None,_)=>br#"{"tree":[{"path":"LICENSE","sha":"8ab70c0254878ca8a5a15e98c7d32b4f7c5710c9","mode":"100644","type":"blob","size":3}],"truncated":false}"#.to_vec(),
             (_,_,true)=>b"MIT".to_vec(),
             _=>files()["SKILL.md"].clone(),
         };
@@ -138,7 +138,7 @@ fn fetch_uses_only_the_commit_and_matches_all_files_including_root_terms() {
         ("skill.MD", "100644", 1, "collision"),
     ] {
         let mut net = Fake::default();
-        net.folder.as_array_mut().unwrap().push(serde_json::json!({"path":path,"mode":mode,"type":if mode=="040000"{"tree"}else{"blob"},"size":size}));
+        net.folder.as_array_mut().unwrap().push(serde_json::json!({"path":path,"sha":"unused","mode":mode,"type":if mode=="040000"{"tree"}else{"blob"},"size":size}));
         assert_eq!(
             fetch::snapshot(&mut net, &sample()).unwrap_err()[0].code,
             code
@@ -149,7 +149,10 @@ fn fetch_uses_only_the_commit_and_matches_all_files_including_root_terms() {
             .all(|u| u.starts_with("https://api.github.com/")));
     }
     let mut net = Fake::default();
-    net.folder = serde_json::Value::Array(vec![net.folder[0].clone(); 10_000]);
+    net.folder = serde_json::Value::Array(vec![
+        serde_json::json!({"path":"a","mode":"100644","type":"blob","sha":"unused","size":1});
+        10_000
+    ]);
     assert_eq!(
         fetch::snapshot(&mut net, &sample()).unwrap_err()[0].code,
         "skill_limit"
@@ -292,4 +295,100 @@ fn incomplete_installs_and_unsafe_manual_skills_cannot_be_served() {
     assert!(store::status(other.path()).is_err());
     assert!(store::install(other.path(), &sample(), &mut Fake::default()).is_err());
     assert!(store::status(std::path::Path::new("relative")).is_err());
+}
+
+#[test]
+fn a_same_length_raw_response_must_match_the_pinned_git_blob() {
+    let mut net = Fake::default();
+    net.folder[0]["sha"] = serde_json::json!("0".repeat(40));
+    assert_eq!(
+        fetch::snapshot(&mut net, &sample()).unwrap_err()[0].code,
+        "inventory"
+    );
+}
+#[test]
+fn a_redirect_cannot_hide_the_pin_in_a_branch_relative_filename() {
+    let mut net = Fake {
+        redirect: Some(format!(
+            "https://raw.githubusercontent.com/author/repo/main/{}/SKILL.md",
+            "a".repeat(40)
+        )),
+        ..Fake::default()
+    };
+    assert_eq!(
+        fetch::snapshot(&mut net, &sample()).unwrap_err()[0].code,
+        "pin"
+    );
+    assert_eq!(net.requests.len(), 1);
+}
+
+#[test]
+fn status_distinguishes_unsafe_edits_from_an_intact_install_and_keeps_their_paths() {
+    let home = tempfile::tempdir().unwrap();
+    store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
+    let skill = home.path().join(".aphrodite/skills/sample");
+    std::fs::write(skill.join("a.py"), b"mine").unwrap();
+    std::fs::write(skill.join("SKILL.md"), b"new words").unwrap();
+    let row = store::status(home.path()).unwrap().pop().unwrap();
+    assert!(row.edits.contains_key("SKILL.md"));
+    assert!(row.reasons.contains(&reason("file_type", "a.py")));
+    assert!(store::read(home.path(), "sample", "SKILL.md").is_err());
+}
+
+#[test]
+#[ignore = "requires APHRODITE_LIVE_SKILL_COMMIT and the author's GitHub repository"]
+fn live_install_checks_the_jakub_snapshot_in_a_temporary_home() {
+    let mut skill = CATALOGUE
+        .skills
+        .iter()
+        .find(|s| s.name == "make-interfaces-feel-better")
+        .unwrap()
+        .clone();
+    let full = std::env::var("APHRODITE_LIVE_SKILL_COMMIT")
+        .expect("supply the full commit from the recorded snapshot");
+    assert!(full_pin(&full) && full.starts_with(&skill.commit));
+    skill.commit = full;
+    skill.pin = "verified".into();
+    let home = tempfile::tempdir().unwrap();
+    let outcome = store::install(home.path(), &skill, &mut fetch::Github::new().unwrap()).unwrap();
+    assert_eq!(outcome.code, "installed");
+    assert!(outcome.index_saved);
+    let row = store::status(home.path()).unwrap().pop().unwrap();
+    assert_eq!(row.integrity, Some("intact"));
+    assert!(row.reasons.is_empty());
+    assert_eq!(
+        row.bytes,
+        skill.files.iter().map(|f| f.bytes).sum::<usize>()
+    );
+    assert_eq!(
+        store::read(home.path(), &skill.name, "SKILL.md")
+            .unwrap()
+            .text
+            .len(),
+        11818
+    );
+    assert_eq!(
+        store::remove(home.path(), &skill.name, &Default::default())
+            .unwrap()
+            .code,
+        "removed"
+    );
+}
+
+#[test]
+fn a_replacement_directory_cannot_inherit_an_old_install_record() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
+    let root = home.path().join(".aphrodite/skills");
+    fs::rename(root.join("sample"), root.join(".kept-by-person")).unwrap();
+    fs::create_dir(root.join("sample")).unwrap();
+    fs::write(root.join("sample/SKILL.md"), files()["SKILL.md"].clone()).unwrap();
+    let row = store::status(home.path()).unwrap().pop().unwrap();
+    assert_eq!(row.state, "personal");
+    assert_eq!(
+        store::remove(home.path(), "sample", &BTreeMap::new()).unwrap_err()[0].code,
+        "personal"
+    );
+    assert!(root.join("sample/SKILL.md").exists());
 }

@@ -74,6 +74,14 @@
         "location": "folder",
         "file": "LICENSE.txt"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "license"
+        ],
+        "agentYaml": null
+      },
       "kind": "dir",
       "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.",
       "links": [
@@ -85,7 +93,7 @@
       "recommended": true,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add anthropics/skills --skill frontend-design"
+      "installCommand": "/plugin marketplace add anthropics/skills\n/plugin install example-skills@anthropic-agent-skills"
     },
     {
       "name": "web-design-guidelines",
@@ -110,20 +118,27 @@
         "location": "readme",
         "file": null
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "metadata"
+        ],
+        "agentYaml": null
+      },
       "kind": "review",
       "description": "Review UI code for Web Interface Guidelines compliance. Use when asked to \"review my UI\", \"check accessibility\", \"audit design\", \"review UX\", or \"check my site against best practices\".",
       "links": [
         "https://github.com/vercel-labs/agent-skills",
         "https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines",
         "https://vercel.com/design/guidelines",
-        "https://skills.sh/vercel-labs/agent-skills/web-design-guidelines",
-        "https://skills.sh/vercel-labs/agent-skills"
+        "https://skills.sh/vercel-labs/agent-skills/web-design-guidelines"
       ],
-      "authorPage": "https://skills.sh/vercel-labs/agent-skills",
+      "authorPage": "https://vercel.com/design/guidelines",
       "recommended": true,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add vercel-labs/agent-skills --skill web-design-guidelines"
+      "installCommand": "npx skills add vercel-labs/agent-skills"
     },
     {
       "name": "design-critique",
@@ -148,6 +163,14 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "argument-hint"
+        ],
+        "agentYaml": null
+      },
       "kind": "review",
       "description": "Get structured design feedback on usability, hierarchy, and consistency. Trigger with \"review this design\", \"critique this mockup\", \"what do you think of this screen?\", or when sharing a Figma link or screenshot for feedback at any stage from exploration to final polish.",
       "links": [
@@ -159,7 +182,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add anthropics/knowledge-work-plugins --skill design-critique"
+      "installCommand": "claude plugin marketplace add anthropics/knowledge-work-plugins\nclaude plugin install design@knowledge-work-plugins"
     },
     {
       "name": "accessibility-review",
@@ -184,6 +207,14 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "argument-hint"
+        ],
+        "agentYaml": null
+      },
       "kind": "a11y",
       "description": "Run a WCAG 2.1 AA accessibility audit on a design or page. Trigger with \"audit accessibility\", \"check a11y\", \"is this accessible?\", or when reviewing a design for color contrast, keyboard navigation, touch target size, or screen reader behavior before handoff.",
       "links": [
@@ -194,7 +225,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add anthropics/knowledge-work-plugins --skill accessibility-review"
+      "installCommand": "claude plugin marketplace add anthropics/knowledge-work-plugins\nclaude plugin install design@knowledge-work-plugins"
     },
     {
       "name": "ux-copy",
@@ -219,6 +250,14 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "argument-hint"
+        ],
+        "agentYaml": null
+      },
       "kind": "copy",
       "description": "Write or review UX copy — microcopy, error messages, empty states, CTAs. Trigger with \"write copy for\", \"what should this button say?\", \"review this error message\", or when naming a CTA, wording a confirmation dialog, filling an empty state, or writing onboarding text.",
       "links": [
@@ -229,7 +268,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add anthropics/knowledge-work-plugins --skill ux-copy"
+      "installCommand": "claude plugin marketplace add anthropics/knowledge-work-plugins\nclaude plugin install design@knowledge-work-plugins"
     },
     {
       "name": "design-system",
@@ -254,6 +293,14 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "argument-hint"
+        ],
+        "agentYaml": null
+      },
       "kind": "dir",
       "description": "Audit, document, or extend your design system. Use when checking for naming inconsistencies or hardcoded values across components, writing documentation for a component's variants, states, and accessibility notes, or designing a new pattern that fits the existing system.",
       "links": [
@@ -264,7 +311,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add anthropics/knowledge-work-plugins --skill design-system"
+      "installCommand": "claude plugin marketplace add anthropics/knowledge-work-plugins\nclaude plugin install design@knowledge-work-plugins"
     },
     {
       "name": "design-handoff",
@@ -289,6 +336,14 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "argument-hint"
+        ],
+        "agentYaml": null
+      },
       "kind": "dev",
       "description": "Generate developer handoff specs from a design. Use when a design is ready for engineering and needs a spec sheet covering layout, design tokens, component props, interaction states, responsive breakpoints, edge cases, and animation details.",
       "links": [
@@ -299,7 +354,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add anthropics/knowledge-work-plugins --skill design-handoff"
+      "installCommand": "claude plugin marketplace add anthropics/knowledge-work-plugins\nclaude plugin install design@knowledge-work-plugins"
     },
     {
       "name": "make-interfaces-feel-better",
@@ -354,9 +409,15 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": "interface (display_name, short_description) only"
+      },
       "kind": "polish",
-      "description": "Design engineering principles for making interfaces feel polished.",
-      "descriptionExcerpt": true,
+      "description": "Design engineering principles for making interfaces feel polished. Use when building UI components, reviewing frontend code, implementing animations, hover states, shadows, borders, typography, icons, micro-interactions, enter/exit animations, or any visual detail work. Supports quick and full review modes. Triggers on UI polish, design details, \"make it feel better\", \"feels off\", stagger animations, border radius, optical alignment, font smoothing, tabular numbers, image outlines, box shadows, icons, icon stroke weight, icon states, motion restraint.",
       "links": [
         "https://github.com/jakubkrehel/make-interfaces-feel-better",
         "https://jakub.kr/writing/details-that-make-interfaces-feel-better"
@@ -365,7 +426,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add jakubkrehel/make-interfaces-feel-better --skill make-interfaces-feel-better"
+      "installCommand": "npx skills add jakubkrehel/make-interfaces-feel-better"
     },
     {
       "name": "baseline-ui",
@@ -390,6 +451,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "polish",
       "description": "Quickly deslop UI code by fixing spacing, hierarchy, typography, and small layout issues. Use when the interface needs a fast cleanup or polish pass.",
       "links": [
@@ -401,7 +469,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add ibelick/ui-skills --skill baseline-ui"
+      "installCommand": "npx skills add https://github.com/ibelick/ui-skills --skill baseline-ui"
     },
     {
       "name": "fixing-accessibility",
@@ -426,6 +494,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "a11y",
       "description": "Audit and fix HTML accessibility issues including ARIA labels, keyboard navigation, focus management, color contrast, and form errors. Use when adding interactive controls, forms, dialogs, or reviewing WCAG compliance.",
       "links": [
@@ -437,7 +512,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add ibelick/ui-skills --skill fixing-accessibility"
+      "installCommand": "npx skills add https://github.com/ibelick/ui-skills --skill fixing-accessibility"
     },
     {
       "name": "improve-ui",
@@ -472,6 +547,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": "interface (display_name, short_description, default_prompt) and policy (products, allow_implicit_invocation: true); no dependencies"
+      },
       "kind": "review",
       "description": "Audit an existing product surface against its own design evidence, identify verified UI problems, and write self-contained implementation plans for another agent. Strictly read-only on product source. Use when asked to review, refine, improve, or clean up an interface without replacing its identity; investigate design-system drift; or prepare a design handoff.",
       "links": [
@@ -488,7 +570,7 @@
           "file": "agents/openai.yaml"
         }
       ],
-      "installCommand": "npx skills add ibelick/ui-skills --skill improve-ui"
+      "installCommand": "npx skills add https://github.com/ibelick/ui-skills --skill improve-ui"
     },
     {
       "name": "emil-design-eng",
@@ -513,6 +595,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "polish",
       "description": "Emil Kowalski's design-engineering philosophy for UI polish, component design, animation decisions, and the invisible details that make software feel great. Use when building or reviewing a UI component's interactions and polish (press and hover states, popover origin, tooltip timing, transitions vs keyframes, clip-path techniques, drag details) and no narrower skill fits.",
       "links": [
@@ -525,7 +614,7 @@
       "recommended": true,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill emil-design-eng"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "animate",
@@ -555,6 +644,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "anim",
       "description": "Build an animation from scratch, making the decisions in the order that determines whether it feels right — should it animate at all, what purpose, which tool, which properties, which curve and duration, how it interrupts, how it exits.",
       "links": [
@@ -566,7 +662,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill animate"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "choreograph",
@@ -596,6 +692,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "anim",
       "description": "Coordinate several elements that animate together — decide what moves, in what order, how much they overlap, and what stays still — so a group reads as one intentional motion instead of a pile of separate animations.",
       "links": [
@@ -607,7 +710,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill choreograph"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "apple-design",
@@ -632,6 +735,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "anim",
       "description": "Apple's approach to interface design and fluid, physical motion, translated for the web.",
       "links": [
@@ -643,7 +753,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill apple-design"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "animation-performance",
@@ -668,6 +778,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "anim",
       "description": "Keep web animations inside the frame budget — animate composite-only properties, keep motion off the main thread when the page is busy, and find the cause when an animation drops frames.",
       "links": [
@@ -679,7 +796,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill animation-performance"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "animation-vocabulary",
@@ -704,6 +821,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "anim",
       "description": "Reverse-lookup glossary that turns a vague description of a web animation or motion effect into its exact term (\"the bouncy thing when a popover opens\" → Pop in; \"the iOS rubber-band scroll\" → Rubber-banding).",
       "links": [
@@ -715,7 +839,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill animation-vocabulary"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "find-animation-opportunities",
@@ -740,6 +864,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "anim",
       "description": "Search a codebase or UI for places that don't animate but should, and reject everything that shouldn't.",
       "links": [
@@ -751,7 +882,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill find-animation-opportunities"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "improve-animations",
@@ -786,6 +917,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "anim",
       "description": "Survey a codebase's animation and motion code as a senior motion advisor, then produce a prioritized audit and self-contained implementation plans for other agents (or cheaper models) to execute.",
       "links": [
@@ -797,7 +935,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill improve-animations"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "remove-animations",
@@ -822,6 +960,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "anim",
       "description": "Find the animations an interface doesn't need and remove them — motion on keyboard actions, high-frequency surfaces, functional data, and decoration with no purpose — then clean up what they leave behind.",
       "links": [
@@ -833,7 +978,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill remove-animations"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "gestures",
@@ -858,6 +1003,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "anim",
       "description": "Build drag, swipe, and sheet interactions that track the finger 1:1 and stay interruptible.",
       "links": [
@@ -869,7 +1021,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill gestures"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "break-ui",
@@ -899,6 +1051,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "review",
       "description": "Try to break a piece of UI by feeding it worst-case data — long names, unbreakable emails, one-letter names, missing fields, huge counts, zero items, long labels, non-Latin text, emoji, extreme numbers — then render it behind a \"Demo data / Worst case\" toggle and report everything that broke, with the fix for each.",
       "links": [
@@ -910,7 +1069,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill break-ui"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "review-animations",
@@ -940,6 +1099,14 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "disable-model-invocation"
+        ],
+        "agentYaml": null
+      },
       "kind": "anim",
       "description": "Reviews animation and motion code against a high craft bar derived from Emil Kowalski's design engineering philosophy.",
       "links": [
@@ -951,7 +1118,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill review-animations"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "mobile-native",
@@ -976,6 +1143,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "polish",
       "description": "Make a web app feel native on a phone — the small CSS and meta-tag fixes that separate \"a website in a browser\" from something that feels installed.",
       "links": [
@@ -987,7 +1161,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill mobile-native"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "prototype",
@@ -1017,6 +1191,14 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "disable-model-invocation"
+        ],
+        "agentYaml": null
+      },
       "kind": "dir",
       "description": "Build multiple genuinely different versions of a UI piece you describe, rendered behind a visual picker so you can flip through them live and promote the one that feels right.",
       "links": [
@@ -1028,7 +1210,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill prototype"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "pick-ui-library",
@@ -1053,6 +1235,14 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "disable-model-invocation"
+        ],
+        "agentYaml": null
+      },
       "kind": "dev",
       "description": "Pick the library for a frontend task from a curated list — primitives, toasts, drawers, command menus, OTP, numbers, charts, virtualization, drag and drop, state, styling.",
       "links": [
@@ -1064,7 +1254,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill pick-ui-library"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "ask-emil",
@@ -1089,6 +1279,14 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "disable-model-invocation"
+        ],
+        "agentYaml": null
+      },
       "kind": "polish",
       "description": "Ask which skill or flow fits your situation.",
       "links": [
@@ -1100,7 +1298,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill ask-emil"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "learn-taste",
@@ -1125,6 +1323,14 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description",
+          "disable-model-invocation"
+        ],
+        "agentYaml": null
+      },
       "kind": "dir",
       "description": "Turn a session's design corrections into rules, with their why, in DESIGN.md, a project skill, or a lint check.",
       "links": [
@@ -1136,7 +1342,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill learn-taste"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "ask-sonner",
@@ -1166,6 +1372,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "dev",
       "description": "Guide to Sonner, the React toast library — install and wire up the Toaster, pick the right toast() call, promise and loading toasts, updating, dismissing and persisting toasts, styling, theming and icons, positioning and multiple toasters.",
       "links": [
@@ -1177,7 +1390,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill ask-sonner"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "animate-expo",
@@ -1207,6 +1420,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "anim",
       "description": "Build animations in React Native and Expo, making the decisions in the order that determines whether they feel right — should it animate, which thread it runs on, which properties, spring or timing, how the gesture hands off, how it degrades.",
       "links": [
@@ -1218,7 +1438,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill animate-expo"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     },
     {
       "name": "write-swift",
@@ -1243,6 +1463,13 @@
         "location": "root",
         "file": "LICENSE"
       },
+      "declarations": {
+        "headerKeys": [
+          "name",
+          "description"
+        ],
+        "agentYaml": null
+      },
       "kind": "dev",
       "description": "How to write modern Swift well — modeling with value types, Swift 6 data-race safety and approachable concurrency (@concurrent, main-actor-by-default, actors, task groups), protocols and generics (some vs any), API design, performance and ARC, Swift Testing, macros, and the modern language features agents don't know about yet.",
       "links": [
@@ -1254,7 +1481,7 @@
       "recommended": false,
       "installable": true,
       "refusals": [],
-      "installCommand": "npx skills add emilkowalski/skills --skill write-swift"
+      "installCommand": "npx skills@latest add emilkowalski/skills"
     }
   ],
   "scripted": [

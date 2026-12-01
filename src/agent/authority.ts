@@ -6,7 +6,7 @@
  * the same request made with `curl` meets the same answer. Reading is always allowed; writing needs
  * the person to have opened the door (Connected mode).
  */
-import {gradeOfKind, kindsOfGrade} from './commands.mjs';
+import {gradeOfKind, kindsOfGrade, personalSkillRow} from './commands.mjs';
 
 export type Mode = 'design' | 'connected';
 export type Holder = {label: string; since: number};
@@ -16,7 +16,7 @@ export type Holder = {label: string; since: number};
  * names were remembered.
  */
 export type Authority = {mode: Mode; holder: Holder | null; now: number; allowed?: readonly string[]};
-export type Verdict = {allow: true; hold: Holder | null} | {allow: false; status: 403 | 409 | 423; error: string};
+export type Verdict = {allow: true; hold: Holder | null} | {allow: false; status: 403 | 409 | 423; error: string; code?: string};
 
 /*
  * Which kind is a read and which a write is the command table's to say (commands.mjs): each row that
@@ -119,7 +119,9 @@ export function humanOnlyBlocked(action: string | undefined, origin: {trusted: b
  * `reaches` names the control resolved by act or a palette query. Both follow the same approval
  * and connection rules as a direct request for that action.
  */
-export function gateFor(command: {kind: string; action?: string}, reaches?: string): string {
+export function gateFor(command: {kind: string; action?: string; query?: string}, reaches?: string): string {
+  const skill = personalSkillRow(reaches) ?? personalSkillRow(command.kind === 'command' ? command.query : command.action);
+  if (skill) return skill;
   if (isHumanOnlyAction(reaches) || (command.kind === 'act' && isHumanOnlyAction(command.action))) return HUMAN_ONLY_KIND;
   if (isDoorAction(reaches) || (command.kind === 'act' && isDoorAction(command.action))) return DOOR_KIND;
   if (command.kind === 'library') return command.action === 'list' ? 'images' : 'library';
@@ -161,10 +163,14 @@ export function connectionState(mode: Mode): {connection: Mode; writes: 'on' | '
   return {connection: mode, writes: mode === 'design' ? 'off' : 'on'};
 }
 
+export function personalSkillRefusal(row:string) {
+  return {code:'person_only', status:403 as const, error:`${row} is the person's to do, from their own screen. Tell them what you would like and let them press it.`};
+}
 export function judge(kind: string, caller: string, a: Authority): Verdict {
   // A connected writer still cannot make the person’s decisions.
   if (kind === HUMAN_ONLY_KIND) return {allow: false, status: 403, error: HUMAN_ONLY_ERROR};
   if (kind === DOOR_KIND) return {allow: false, status: 403, error: DOOR_ERROR};
+  if (personalSkillRow(kind)) return {allow:false, ...personalSkillRefusal(kind)};
   const grade = gradeOfKind(kind);
   // A row graded human that is not one of the two above is refused the same way.
   if (grade === 'human') return {allow: false, status: 403, error: HUMAN_ONLY_ERROR};

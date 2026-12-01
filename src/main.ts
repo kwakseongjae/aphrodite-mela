@@ -1,3 +1,5 @@
+import {skillBook} from './skills/native';
+import {explainSkillError} from './skills/book';
 import { createIcons, createElement } from 'lucide';
 import {message as nativeQuestion} from '@tauri-apps/plugin-dialog';
 /** Last-resort crash surface: a blank webview hides everything, so what stopped is said in one sheet over the page (src/ui/notices.ts). */
@@ -58,9 +60,9 @@ import {workspaceFormHtml} from './workspace/workspace-ui';
 import {semanticTokens,resolveTokens,type SemanticToken} from './design/tokens';
 import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
-import {isWrite,judge,gateFor,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
+import {isWrite,judge,gateFor,personalSkillRefusal,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue} from './agent/errors';
-import {actionRow,commandById,filePickerNotice,personOnlyRow,personRefusal} from './agent/commands.mjs';
+import {actionRow,commandById,filePickerNotice,personalSkillRow,personOnlyRow,personRefusal} from './agent/commands.mjs';
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
 import {localLookups} from './local-lookups';
@@ -2602,8 +2604,9 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   if(!isAgentSurface(surface))return {error:'an agent arrives on loopback, mcp or inApp'};
   // Half of a surrogate pair on its own is refused on its value, wherever in the command it is (0.3-R): the desktop cannot save it.
   const half=halfPairIn({kind,payload,caller});if(half)return {error:`${half} holds half of a surrogate pair on its own, which cannot be saved. Write the whole character, or leave it out.`,status:400};
+  const direct=personalSkillRow(kind);if(direct)return personalSkillRefusal(direct);
   const parsed=parseAgentCommand(kind,payload);
-  if('error' in parsed)return {error:parsed.error,status:parsed.error===REMOVED_COMMAND?410:400};
+  if('error' in parsed)return {...parsed,status:parsed.error===REMOVED_COMMAND?410:400};
   const c:AgentCommand=parsed.command;
   const who=normalizeCaller(caller);
   // Approving is judged here, before the lease or anything else moves: every agent door (the loopback
@@ -2611,7 +2614,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   const control=reachedControl(c,query=>filterCommands(commandTable(paletteContext()),query,uiLanguage)[0]);
   const gate=gateFor(c,control?.action);
   const verdict=judge(gate,who,currentAuthority());
-  if(!verdict.allow)return {error:verdict.error,status:verdict.status};
+  if(!verdict.allow)return {error:verdict.error,status:verdict.status,...(verdict.code?{code:verdict.code}:{})};
   // While a close or a restart is under way, by the closer's own word (0.3-R fix 3 #16, fix 4 #2).
   if(closer.busy()&&isWrite(gate))return {error:'Aphrodite is saving to close or restart, so nothing was changed. Try again once it is open.',status:423};
   // A screen action only the person does (src/agent/commands.mjs personOnlyRow): files out and in, links, and Edit in the app.
@@ -2637,6 +2640,11 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     if(screen!=='editor')return {ok:true,screen:'home',visible:false,hint:HOME_CANVAS_HINT};
     const read=c.kind==='html'?pageHtmlRead(project,c):pageTextRead(project,c);
     return 'error' in read?read:{...read,...revisionInfo(),link:openLink(project.id,c.pageId??project.activePageId)};
+  }
+  if(c.kind==='skills'||c.kind==='skill'){
+    if(screen!=='editor')return {ok:true,screen:'home',visible:false,hint:HOME_CANVAS_HINT};
+    try{return c.kind==='skills'?await skillBook.list(project.id):await skillBook.read(c.name,c.file,c);}
+    catch(e){return explainSkillError(e);}
   }
   if(c.kind==='components')return {ok:true,...componentVocabulary()};
   if(c.kind==='changes'){

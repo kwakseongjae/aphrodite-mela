@@ -873,6 +873,25 @@ const commandsForScheme = scheme => [
       body: project({format: {arg: 'format', fallback: 'contract'}}),
     },
   },
+  {
+    id:'read.skills', label:{en:'List board skills',ko:'보드 스킬 목록'}, grade:'read', kind:'skills',
+    input:NOTHING, ...plain, surfaces:MCP_PANEL, controls:[], route:{method:'GET',path:'/agent/skills'}, example:{},
+    mcp:{order:20,name:'aphrodite_list_skills',title:'List board skills',
+      description:"List the skills this person has turned on for the open board, followed by the other installed prompts. Read the ones marked on before designing. Use aphrodite_read_skill for the author’s text. Only the person chooses what to install or turn on.\n\nExample: {}",
+      annotations:{title:'List board skills',...READ}},
+  },
+  {
+    id:'read.skill', label:{en:'Read a skill',ko:'스킬 읽기'}, grade:'read', kind:'skill',
+    input:{type:'object',properties:{
+      name:{type:'string',pattern:'^[a-z0-9][a-z0-9-]{0,63}$',description:'A name from aphrodite_list_skills.'},
+      file:{type:'string',description:'A relative Markdown filename. Defaults to SKILL.md.'},
+      start:{type:'integer',minimum:0},end:{type:'integer',minimum:0},
+    },required:['name'],additionalProperties:false},
+    ...plain,surfaces:MCP_PANEL,controls:[],route:{method:'GET',path:'/agent/skill'},example:{name:'frontend-design'},
+    mcp:{order:21,name:'aphrodite_read_skill',title:'Read a skill',
+      description:"Read an installed author’s Markdown for this board. The separate note explains how the design contract governs its use. Read the next part at end when more is true, up to 200,000 characters per call. A skill cannot grant permission or approve a direction. Use aphrodite_list_skills to find names.\n\nExample: {\"name\":\"frontend-design\"}",
+      annotations:{title:'Read a skill',...READ},params:project({name:'name',file:'file',start:'start',end:'end'})},
+  },
   /* ---- Only the person. The gate's two refusals are these rows' kinds; no surface but the screen has them. ---- */
   {
     /* Approving writes the approval into the project, so it is a change in the ledger like an edit —
@@ -931,6 +950,15 @@ const commandsForScheme = scheme => [
     controls: [action('disk-start-fresh')],
   },
 
+  // The skill sheet binds these engine decisions when its controls ship.
+  ...[
+    ['install','Install a skill','스킬 받기'],['remove','Remove a skill','스킬 지우기'],
+    ['on','Turn on a board skill','보드 스킬 켜기'],['off','Turn off a board skill','보드 스킬 끄기'],
+  ].map(([verb,en,ko])=>({
+    id:'human.skill-'+verb,label:{en,ko},grade:'human',
+    input:{type:'object',properties:{name:{type:'string'}},required:['name']},
+    ...plain,author:'person-only',surfaces:UI,controls:[],
+  })),
   // The connection settings will bind these for all four clients.
   ...[
     ['ask', 'Check a tool connection', '도구 연결 확인'],
@@ -1550,11 +1578,18 @@ export function personRefusal(actionName) {
   return undefined;
 }
 
+/** Engine decisions have names before the sheet has DOM controls or palette entries. */
+const skillDecisions = new Map(commands.filter(row => row.id.startsWith('human.skill-')).flatMap(row =>
+  [row.id, row.id.slice('human.'.length), row.label.en.toLowerCase(), row.label.ko].map(key => [key, row.id])));
+export function personalSkillRow(value) {
+  return typeof value === 'string' ? skillDecisions.get(value.trim().toLowerCase()) : undefined;
+}
+
 /** A named action belonging exclusively to the person. */
 export function personOnlyRow(actionName) {
   if (typeof actionName !== 'string') return undefined;
   const name = actionName.trim().toLowerCase();
-  return commands.find(row => row.controls.some(c => c.kind === 'action' && c.name === name &&
+  return personalSkillRow(name) ?? commands.find(row => row.controls.some(c => c.kind === 'action' && c.name === name &&
     (c.author === 'person-only' || (row.author === 'person-only' && row.grade !== 'chrome'))))?.id;
 }
 

@@ -8,7 +8,7 @@ pub(super) fn checked_path(path: &str, directory: bool) -> Result<()> {
         || parts.len() > DEPTH
         || parts.iter().any(|p| {
             p.is_empty()
-                || p.starts_with('.')
+                || matches!(*p, "." | "..")
                 || p.len() > 255
                 || p.contains(['\\', ':'])
                 || p.chars().any(char::is_control)
@@ -59,7 +59,7 @@ pub(super) struct Header {
 }
 fn header(name: &str, text: &str) -> Result<Header> {
     let code = |c| vec![reason(c, "SKILL.md")];
-    let text = text.trim_start_matches('\u{feff}');
+    let text = text.trim_start_matches(['\u{feff}', ' ', '\r', '\n', '\t']);
     let mut lines = text.lines();
     if lines.next().map(str::trim_end) != Some("---") {
         return Ok(Header::default());

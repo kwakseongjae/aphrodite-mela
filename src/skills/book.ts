@@ -1,0 +1,86 @@
+import catalogue from './catalogue.json';
+import {boardChoices,skillName} from './board';
+import {refusal,type Dispatch} from '../agent/dispatch';
+import {words,type WordKey} from '../ui/words';
+import {htmlWindow} from '../free-page';
+
+export {catalogue};
+type SkillKey=Extract<WordKey,`skill.${string}`>;
+export type Code=SkillKey extends `skill.${infer C}`?C:never;
+export type Reason={code:Code;file:string};
+export type Edits=Record<string,string|null>;
+export type DiskSkill={
+  name:string;state:'installed'|'personal';description:string|null;kind:string|null;
+  licence:{spdx:string;location:string;file:string|null}|string|null;bytes:number;
+  integrity:'intact'|'edited'|'unreadable'|null;edits:Edits;reasons:Reason[];commit:string|null;installedAt:number|null;
+};
+type FileReceipt={code:'installed'|'exists'|'removed';indexSaved:boolean};
+export interface SkillDisk {
+  status():Promise<DiskSkill[]>;
+  install(name:string):Promise<FileReceipt>;
+  remove(name:string,knownEdits:Edits):Promise<FileReceipt>;
+  read(name:string,file:string):Promise<{text:string;licence:DiskSkill['licence']}>;
+}
+export function skillWords(code:Code){return words[`skill.${code}`];}
+function reject(code:Code,file=''):never {throw [{code,file}] satisfies Reason[];}
+function person(d:Dispatch|undefined,verb:string){if(refusal(d,'human.skill-'+verb))reject('person_only');}
+export function explainSkillError(err:unknown){
+  const reasons:Reason[]=Array.isArray(err)&&err.length&&err.every(r=>r&&Object.hasOwn(words,'skill.'+r.code)&&typeof r.file==='string')?err:[{code:'io',file:''}];
+  const {code}=reasons[0];
+  const error=reasons.map(r=>r.file?`${skillWords(r.code).en} (${r.file})`:skillWords(r.code).en).join(' ');
+  return {error,code,reasons,status:code==='person_only'?403:409};
+}
+export function createSkillBook(store:Pick<Storage,'setItem'|'getItem'>,disk:SkillDisk){
+  const choices=boardChoices(store);
+  async function list(board:string){
+    const rows=await disk.status();
+    const order=choices.names(board).filter(n=>rows.some(r=>r.name===n&&!r.reasons.length));
+    const sorted=[...order.map(n=>rows.find(r=>r.name===n)!),...rows.filter(r=>!order.includes(r.name))];
+    return {ok:true,skills:sorted.map(({name,description,kind,licence,bytes,state,reasons})=>({name,description,kind,licence,bytes,state,on:order.includes(name),readable:!reasons.length,reasons})),
+      ...(!order.length?{note:skillWords('none').en}:{})};
+  }
+  return {
+    async status(board:string){
+      const diskSkills=await disk.status();
+      const on=choices.names(board);
+      const present=diskSkills.map(s=>({...s,on:on.includes(s.name)&&!s.reasons.length}));
+      const missing=catalogue.skills.filter(s=>!present.some(p=>p.name===s.name)).map(s=>({name:s.name,state:'missing' as const,on:false}));
+      return {catalogue,skills:[...present,...missing]};
+    },
+    async switch(board:string,name:string,on:boolean,d:Dispatch|undefined){
+      person(d,on?'on':'off');
+      if(!skillName.test(name))reject('name',name);
+      let usable:Set<string>|undefined;
+      if(on){
+        const rows=await disk.status(),skill=rows.find(s=>s.name===name);
+        if(!skill)reject('missing',name);
+        if(skill.reasons.length)throw skill.reasons;
+        usable=new Set(rows.filter(s=>!s.reasons.length).map(s=>s.name));
+      }
+      const result=await choices.change(board,name,on,usable);
+      return {...result,message:skillWords(result.code)};
+    },
+    async install(name:string,d:Dispatch|undefined){
+      person(d,'install');
+      const scripted=catalogue.scripted.find(s=>s.repository===name);
+      if(scripted)throw [{code:'scripted',file:name,link:scripted.link,installCommand:scripted.installCommand}];
+      try{const r=await disk.install(name);return {...r,message:skillWords(r.code)};}
+      catch(e){
+        const s=catalogue.skills.find(s=>s.name===name);
+        if(!s||!Array.isArray(e))throw e;
+        throw e.map(r=>({...r,link:s.links[0],installCommand:s.installCommand}));
+      }
+    },
+    async remove(name:string,d:Dispatch|undefined,knownEdits:Edits={}){
+      person(d,'remove');
+      const r=await disk.remove(name,knownEdits);
+      return {...r,message:skillWords(r.code)};
+    },
+    list,
+    async read(name:string,file='SKILL.md',range:{start?:number;end?:number}={}){
+      const {text,licence}=await disk.read(name,file);
+      const {html,...page}=htmlWindow(text,range);
+      return {ok:true,note:skillWords('note').en,name,file,licence,...page,text:html};
+    },
+  };
+}

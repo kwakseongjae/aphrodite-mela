@@ -42,6 +42,7 @@ pub struct Status {
     pub name: String,
     pub state: &'static str,
     pub edits: Edits,
+    pub integrity: Option<&'static str>,
     pub reasons: Vec<Reason>,
     pub description: Option<String>,
     pub kind: Option<String>,
@@ -150,44 +151,65 @@ struct Snapshot {
     files: Files,
     dirs: BTreeSet<String>,
     bytes: usize,
+    entries: usize,
+    reasons: Vec<Reason>,
 }
 impl Snapshot {
+    fn inspect(dir: &File) -> Result<Self> {
+        let mut snapshot = Self::default();
+        snapshot.walk(dir, "")?;
+        Ok(snapshot)
+    }
     fn scan(dir: &File) -> Result<Self> {
-        let mut s = Self::default();
-        s.walk(dir, "")?;
-        Ok(s)
+        let snapshot = Self::inspect(dir)?;
+        if snapshot.reasons.is_empty() {
+            Ok(snapshot)
+        } else {
+            Err(snapshot.reasons)
+        }
     }
     fn walk(&mut self, dir: &File, prefix: &str) -> Result<()> {
         for name in d::names(dir, COUNT_LIMIT * DEPTH)? {
             let path = format!("{prefix}{name}");
-            let kind = d::kind(dir, &name).map_err(|mut e| {
-                e[0].file = path.clone();
-                e
-            })?;
-            let directory = kind == FileType::Directory;
-            checked_path(&path, directory)?;
-            if directory {
-                self.dirs.insert(path.clone());
-                if self.dirs.len() > COUNT_LIMIT * DEPTH {
-                    return fail("skill_limit", &path);
+            self.entries += 1;
+            if self.entries > COUNT_LIMIT * DEPTH {
+                return fail("skill_limit", &path);
+            }
+            if let Err(mut errors) = self.entry(dir, &name, &path) {
+                if is_code(&errors, "skill_limit") {
+                    return Err(errors);
                 }
-                self.walk(&d::open(dir, &name, true)?, &format!("{path}/"))?;
-            } else {
-                check_type(&path)?;
-                if self.files.len() == COUNT_LIMIT {
-                    return fail("skill_limit", &path);
+                for r in &mut errors {
+                    if r.file == name {
+                        r.file = path.clone();
+                    }
                 }
-                let bytes = d::read(dir, &name, FILE_LIMIT).map_err(|mut e| {
-                    e[0].file = path.clone();
-                    e
-                })?;
-                self.bytes += bytes.len();
-                if self.bytes > TOTAL_LIMIT {
-                    return fail("skill_limit", &path);
-                }
-                self.files.insert(path, bytes);
+                self.reasons.extend(errors);
             }
         }
+        Ok(())
+    }
+    fn entry(&mut self, dir: &File, name: &str, path: &str) -> Result<()> {
+        let directory = d::kind(dir, name)? == FileType::Directory;
+        checked_path(path, directory)?;
+        if directory {
+            self.dirs.insert(path.into());
+            return self.walk(&d::open(dir, name, true)?, &format!("{path}/"));
+        }
+        if self.entries - self.dirs.len() > COUNT_LIMIT {
+            return fail("skill_limit", path);
+        }
+        check_type(path)?;
+        let remaining = TOTAL_LIMIT - self.bytes;
+        let bytes = d::read(dir, name, FILE_LIMIT.min(remaining)).map_err(|e| {
+            if remaining < FILE_LIMIT && is_code(&e, "file_limit") {
+                vec![reason("skill_limit", path)]
+            } else {
+                e
+            }
+        })?;
+        self.bytes += bytes.len();
+        self.files.insert(path.into(), bytes);
         Ok(())
     }
 }
@@ -214,6 +236,7 @@ fn describe(root: &File, name: String, record: Option<&Record>) -> Option<Status
             "personal"
         },
         edits: Edits::new(),
+        integrity: record.map(|_| "unreadable"),
         reasons: vec![],
         bytes: 0,
         description: record.map(|r| r.description.clone()),
@@ -227,10 +250,20 @@ fn describe(root: &File, name: String, record: Option<&Record>) -> Option<Status
         if record.is_none() && !exists(&dir, "SKILL.md")? {
             return Ok(false);
         }
-        let snapshot = Snapshot::scan(&dir)?;
+        let snapshot = Snapshot::inspect(&dir)?;
         row.bytes = snapshot.bytes;
         if let Some(r) = record {
             row.edits = changes(&r.files, &digests(&snapshot.files));
+            row.integrity = Some(if !snapshot.reasons.is_empty() {
+                "unreadable"
+            } else if row.edits.is_empty() {
+                "intact"
+            } else {
+                "edited"
+            });
+        }
+        if !snapshot.reasons.is_empty() {
+            return Err(snapshot.reasons);
         }
         let header = judge(&name, &snapshot.files)?;
         if record.is_none() {

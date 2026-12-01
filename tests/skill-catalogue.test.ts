@@ -20,6 +20,10 @@ test('the checked catalogue can be reproduced from the November evidence alone',
     assert.ok(kinds.some((k:{id:string})=>k.id===skill.kind));
     assert.ok(skill.files.some((f:{path:string})=>f.path==='SKILL.md'));
     assert.ok(skill.links.every((l:string)=>new URL(l).protocol==='https:'));
+    if(skill.installable){
+      assert.ok(!skill.declarations.headerKeys.some((k:string)=>['allowed-tools','hooks','tools','mcpServers','context'].includes(k)));
+      assert.ok(!skill.declarations.agentYaml||skill.declarations.agentYaml==='interface (display_name, short_description) only');
+    }
     for(const f of skill.files){
       assert.ok(Number.isSafeInteger(f.bytes)&&f.bytes>=0);
       if(skill.installable){
