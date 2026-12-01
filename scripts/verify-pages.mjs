@@ -79,7 +79,7 @@ const makePage = async (name, html, extra = {}) => {
 // Everything the app document is refused, from the first byte it loads.
 await send('Page.enable', {});
 await send('Page.addScriptToEvaluateOnNewDocument', {source: `window.__violations = []; document.addEventListener('securitypolicyviolation', e => window.__violations.push({directive: e.effectiveDirective, blocked: e.blockedURI, source: e.sourceFile}));
-  window.__frameMessages = []; addEventListener('message', e => window.__frameMessages.push(e.data));`});
+  window.__frameMessages = []; window.__frameFrom = []; addEventListener('message', e => { window.__frameMessages.push(e.data); window.__frameFrom.push(e.source && e.source === document.querySelector('#page-view-root iframe')?.contentWindow ? 'view' : 'board'); });`});
 await send('Page.reload', {});
 await sleep(500);
 await waitFor(() => evaluate('!!window.aphroditeAgent && !!document.querySelector("#app")'), 'the app to boot again');
@@ -262,6 +262,8 @@ const active = () => evaluate('document.querySelector(".space-frame.active")?.da
 const entered = id => evaluate(`(() => { const s = document.querySelector('[data-page-id="${id}"]'); return s.classList.contains('entered') && !s.querySelector('iframe').inert; })()`);
 /** A point inside a free page, in the page's own pixels, wherever the camera has it. */
 const inPage = (id, x, y) => evaluate(`(() => { const r = document.querySelector('[data-page-id="${id}"] .board-item').getBoundingClientRect(); const z = Number(document.querySelector('#app').dataset.camera.split(',')[2]); return {x: r.left + ${x} * z, y: r.top + ${y} * z}; })()`);
+/** How many times the page seen on its own has started in the page view's own frame (its frame on the board says the same word). */
+const viewBoots = () => evaluate(`window.__frameMessages.filter((m, i) => m && m.boot === 'alone' && window.__frameFrom[i] === 'view').length`);
 const messages = (key) => evaluate(`window.__frameMessages.filter(m => m && m[${JSON.stringify(key)}] !== undefined).map(m => m[${JSON.stringify(key)}])`);
 const pressed = async () => (await messages('pressed')).at(-1) ?? 0;
 const emptySpot = () => evaluate(`(() => { const s = document.querySelector('#canvas-scroll').getBoundingClientRect(); const frames = [...document.querySelectorAll('.space-frame')].map(f => f.getBoundingClientRect());
@@ -329,6 +331,12 @@ check('a double press on a page where the card comes goes into the page: the car
   assert.equal(await entered(enterId), true, 'in, not swallowed by the card');
   await click(await emptySpot());
   assert.equal(await entered(enterId), false, 'and out again');
+  // The checks after press and wheel on this page while its card shows or fades: the person brings it back from Layers, which fits it beside its card.
+  await chooseView('layers');
+  await pressVisible('.pages-list [data-action="page"][data-id="'+enterId+'"]');
+  await waitFor(()=>evaluate("document.querySelector('.studio').dataset.card === 'shown'"),'card to show');
+  assert.ok(await evaluate(`(() => { const p = document.querySelector('[data-page-id="${enterId}"] .board-item').getBoundingClientRect(), c = document.querySelector('.studio > .inspector').getBoundingClientRect(); return p.right < c.left; })()`), 'the page is clear of the card');
+  await click(await emptySpot());
 });
 
 check('outside the page the wheel moves the board; inside it, the page', async () => {
@@ -760,9 +768,9 @@ let viewId;
 check('a page opens on its own, framed the way every free page is; inside it the page runs, and leaving it edits nothing', async () => {
   viewId = await makePage('Seen alone', `<!doctype html><body style="margin:0;font:16px sans-serif"><button id="b" style="position:fixed;left:20px;top:20px;width:240px;height:80px">Pressed</button><a id="pg" href="page:${sampleId}" style="position:fixed;left:20px;top:140px;display:block;width:240px;height:40px">the sample</a><script>parent.postMessage({boot: 'alone'}, '*'); let n = 0; document.getElementById('b').onclick = () => parent.postMessage({alonePressed: ++n}, '*');</script></body>`);
   await personPresses('page', {id: viewId}); await sleep(400);
-  const before = await seq(), boots = (await messages('boot')).filter(b => b === 'alone').length;
+  const before = await seq(), boots = await viewBoots();
   await personPresses('page-view', {id: viewId});
-  await waitFor(async () => (await messages('boot')).filter(b => b === 'alone').length > boots, 'the page to start on its own');
+  await waitFor(async () => (await viewBoots()) > boots, 'the page to start on its own');
   assert.equal(await pageView(), viewId);
   const frame = await evaluate(`(() => { const f = document.querySelector('#page-view-root iframe'); return f && {sandbox: f.getAttribute('sandbox'), allow: f.getAttribute('allow'), page: f.dataset.framePage, inert: f.inert}; })()`);
   assert.deepEqual(frame, {sandbox: 'allow-scripts', allow: FRAME_ALLOW, page: viewId, inert: false});
@@ -774,9 +782,9 @@ check('a page opens on its own, framed the way every free page is; inside it the
   assert.equal(await active(), viewId, 'the board\'s open page is the one it was');
   await personPresses('page-view-close'); await sleep(300);
   assert.equal(await pageView(), '');
-  const again = (await messages('boot')).filter(b => b === 'alone').length;
+  const again = await viewBoots();
   await personPresses('page-view', {id: viewId});
-  await waitFor(async () => (await messages('boot')).filter(b => b === 'alone').length > again, 'the page to start again');
+  await waitFor(async () => (await viewBoots()) > again, 'the page to start again');
   await click(at);
   await send('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
   await sleep(300);
