@@ -11,6 +11,13 @@ use judge::*;
 #[cfg(test)]
 mod tests;
 
+const INSTALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
+fn remaining(deadline: std::time::Instant) -> Result<std::time::Duration> {
+    deadline
+        .checked_duration_since(std::time::Instant::now())
+        .filter(|d| !d.is_zero())
+        .ok_or_else(|| vec![reason("deadline", "install")])
+}
 const FILE_LIMIT: usize = 256 * 1024;
 const TOTAL_LIMIT: usize = 1024 * 1024;
 const COUNT_LIMIT: usize = 40;

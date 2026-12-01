@@ -3,7 +3,11 @@ use fs2::FileExt;
 use rustix::fs::FileType;
 use sha2::{Digest, Sha256};
 use std::{
-    collections::BTreeSet, fs::File, os::unix::fs::MetadataExt, path::Path, time::SystemTime,
+    collections::BTreeSet,
+    fs::File,
+    os::unix::fs::MetadataExt,
+    path::Path,
+    time::{Duration, Instant, SystemTime},
 };
 use xattr::FileExt as Xattr;
 
@@ -83,6 +87,19 @@ fn locked(home: &Path, create: bool) -> Result<File> {
     let root = d::root(home, create)?;
     FileExt::lock_exclusive(&root).map_err(d::io("skills"))?;
     Ok(root)
+}
+fn install_lock(home: &Path, create: bool, deadline: Instant) -> Result<File> {
+    let root = d::root(home, create)?;
+    loop {
+        let budget = remaining(deadline)?;
+        match FileExt::try_lock_exclusive(&root) {
+            Ok(()) => return Ok(root),
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                std::thread::sleep(budget.min(Duration::from_millis(10)));
+            }
+            Err(e) => return Err(d::io("skills")(e)),
+        }
+    }
 }
 fn check_name(name: &str) -> Result<()> {
     if valid_name(name) {
@@ -343,9 +360,17 @@ fn clear_tree(dir: &File, paths: &BTreeSet<String>, dirs: &BTreeSet<String>) -> 
     Ok(())
 }
 pub(super) fn install(home: &Path, s: &Skill, net: &mut impl fetch::Network) -> Result<Outcome> {
+    install_until(home, s, net, Instant::now() + INSTALL_TIMEOUT)
+}
+pub(super) fn install_until(
+    home: &Path,
+    s: &Skill,
+    net: &mut impl fetch::Network,
+    deadline: Instant,
+) -> Result<Outcome> {
     check_name(&s.name)?;
     // No directory or receipt is created until the fetched skill passes every rule.
-    match locked(home, false) {
+    match install_lock(home, false, deadline) {
         Ok(root) if exists(&root, &s.name)? => {
             return Ok(Outcome {
                 code: "exists",
@@ -355,8 +380,8 @@ pub(super) fn install(home: &Path, s: &Skill, net: &mut impl fetch::Network) -> 
         Err(e) if !is_code(&e, "missing") => return Err(e),
         _ => {}
     }
-    let files = fetch::snapshot(net, s)?;
-    let root = locked(home, true)?;
+    let files = fetch::snapshot(net, s, deadline)?;
+    let root = install_lock(home, true, deadline)?;
     if exists(&root, &s.name)? {
         return Ok(Outcome {
             code: "exists",
@@ -397,6 +422,7 @@ pub(super) fn install(home: &Path, s: &Skill, net: &mut impl fetch::Network) -> 
         )
         .map_err(d::io(RECEIPT))?;
         d::sync(&dir)?;
+        remaining(deadline)?;
         d::rename(&root, &stage, &s.name, true)?;
         idx.skills.insert(s.name.clone(), record);
         Ok(Outcome {

@@ -29,6 +29,8 @@ export const words={
   'skill.inventory':pair("The files at this commit differ from the catalogue.","이 커밋의 파일 목록이나 크기가 카탈로그와 달라요."),
   'skill.symlink':pair("This path contains a symbolic link.","이 경로에 심볼릭 링크가 있어요."),
   'skill.owner':pair("This path belongs to another account.","이 경로는 다른 사용자 계정의 소유예요."),
+  'skill.renamed':pair("GitHub redirected this renamed repository. The catalogue needs its new repository name.","이름이 바뀐 저장소로 GitHub가 안내했어요. 카탈로그에 새 저장소 이름이 필요해요."),
+  'skill.deadline':pair("The skill installation exceeded its time limit.","스킬을 받는 제한 시간이 지났어요."),
   'skill.pin':pair("The catalogue needs a verified full commit before this skill can be installed.","받으려면 확인된 전체 커밋 번호가 필요해요."),
   'skill.network':pair("Aphrodite could not read the pinned files from GitHub.","GitHub에서 고정된 판의 파일을 읽지 못했어요."),
   'skill.host':pair("Downloads must use an approved GitHub host over HTTPS.","허용된 GitHub 주소에서 HTTPS로만 받을 수 있어요."),

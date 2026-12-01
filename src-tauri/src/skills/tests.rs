@@ -92,6 +92,9 @@ fn sample() -> Skill {
     ];
     s
 }
+fn snapshot(net: &mut impl fetch::Network, skill: &Skill) -> Result<Files> {
+    fetch::snapshot(net, skill, std::time::Instant::now() + INSTALL_TIMEOUT)
+}
 struct Fake {
     folder: serde_json::Value,
     requests: Vec<String>,
@@ -107,7 +110,12 @@ impl Default for Fake {
     }
 }
 impl fetch::Network for Fake {
-    fn request(&mut self, url: &tauri::Url, _limit: usize) -> Result<fetch::Reply> {
+    fn request(
+        &mut self,
+        url: &tauri::Url,
+        _limit: usize,
+        _deadline: std::time::Instant,
+    ) -> Result<fetch::Reply> {
         self.requests.push(url.to_string());
         if let Some(dest) = self.redirect.take() {
             return Ok(fetch::Reply::Redirect(dest));
@@ -125,7 +133,7 @@ impl fetch::Network for Fake {
 #[test]
 fn fetch_uses_only_the_commit_and_matches_all_files_including_root_terms() {
     let mut net = Fake::default();
-    let f = fetch::snapshot(&mut net, &sample()).unwrap();
+    let f = snapshot(&mut net, &sample()).unwrap();
     assert_eq!(f["LICENSE"], b"MIT");
     assert_eq!(f["SKILL.md"], files()["SKILL.md"]);
     assert_eq!(net.requests.len(), 4);
@@ -139,10 +147,7 @@ fn fetch_uses_only_the_commit_and_matches_all_files_including_root_terms() {
     ] {
         let mut net = Fake::default();
         net.folder.as_array_mut().unwrap().push(serde_json::json!({"path":path,"sha":"unused","mode":mode,"type":if mode=="040000"{"tree"}else{"blob"},"size":size}));
-        assert_eq!(
-            fetch::snapshot(&mut net, &sample()).unwrap_err()[0].code,
-            code
-        );
+        assert_eq!(snapshot(&mut net, &sample()).unwrap_err()[0].code, code);
         assert!(net
             .requests
             .iter()
@@ -154,7 +159,7 @@ fn fetch_uses_only_the_commit_and_matches_all_files_including_root_terms() {
         10_000
     ]);
     assert_eq!(
-        fetch::snapshot(&mut net, &sample()).unwrap_err()[0].code,
+        snapshot(&mut net, &sample()).unwrap_err()[0].code,
         "skill_limit"
     );
 }
@@ -171,20 +176,14 @@ fn invalid_pins_and_redirects_do_not_reach_a_second_destination() {
             redirect: Some(to.into()),
             ..Fake::default()
         };
-        assert_eq!(
-            fetch::snapshot(&mut net, &sample()).unwrap_err()[0].code,
-            "host"
-        );
+        assert_eq!(snapshot(&mut net, &sample()).unwrap_err()[0].code, "host");
         assert_eq!(net.requests.len(), 1);
     }
     for pin in ["main", "HEAD", "abcd123"] {
         let mut skill = sample();
         skill.commit = pin.into();
         let mut net = Fake::default();
-        assert_eq!(
-            fetch::snapshot(&mut net, &skill).unwrap_err()[0].code,
-            "pin"
-        );
+        assert_eq!(snapshot(&mut net, &skill).unwrap_err()[0].code, "pin");
         assert!(net.requests.is_empty());
     }
 }
@@ -302,7 +301,7 @@ fn a_same_length_raw_response_must_match_the_pinned_git_blob() {
     let mut net = Fake::default();
     net.folder[0]["sha"] = serde_json::json!("0".repeat(40));
     assert_eq!(
-        fetch::snapshot(&mut net, &sample()).unwrap_err()[0].code,
+        snapshot(&mut net, &sample()).unwrap_err()[0].code,
         "inventory"
     );
 }
@@ -315,10 +314,7 @@ fn a_redirect_cannot_hide_the_pin_in_a_branch_relative_filename() {
         )),
         ..Fake::default()
     };
-    assert_eq!(
-        fetch::snapshot(&mut net, &sample()).unwrap_err()[0].code,
-        "pin"
-    );
+    assert_eq!(snapshot(&mut net, &sample()).unwrap_err()[0].code, "pin");
     assert_eq!(net.requests.len(), 1);
 }
 
@@ -448,4 +444,69 @@ fn frontmatter_boundaries_must_agree_with_the_consumer() {
         let f = BTreeMap::from([("SKILL.md".into(), text.as_bytes().to_vec())]);
         assert!(judge("sample", &f).is_ok(), "{text:?}");
     }
+}
+
+#[test]
+fn repository_rename_and_unused_archive_host_are_refused_before_the_next_request() {
+    for (destination, code) in [
+        ("/repositories/42/git/trees/pinned".to_string(), "renamed"),
+        (
+            format!(
+                "https://codeload.github.com/author/repo/zip/{}",
+                sample().commit
+            ),
+            "host",
+        ),
+    ] {
+        let mut net = Fake {
+            redirect: Some(destination),
+            ..Fake::default()
+        };
+        assert_eq!(snapshot(&mut net, &sample()).unwrap_err()[0].code, code);
+        assert_eq!(net.requests.len(), 1);
+    }
+}
+
+#[test]
+fn an_install_has_one_deadline_across_requests_and_lock_waits() {
+    use std::time::{Duration, Instant};
+    struct Slow(Fake, Vec<Instant>);
+    impl fetch::Network for Slow {
+        fn request(
+            &mut self,
+            url: &tauri::Url,
+            limit: usize,
+            deadline: Instant,
+        ) -> Result<fetch::Reply> {
+            self.1.push(deadline);
+            if self.1.len() == 2 {
+                std::thread::sleep(deadline.saturating_duration_since(Instant::now()));
+            }
+            self.0.request(url, limit, deadline)
+        }
+    }
+    let home = tempfile::tempdir().unwrap();
+    let mut net = Slow(Fake::default(), vec![]);
+    let deadline = Instant::now() + Duration::from_millis(100);
+    assert_eq!(
+        store::install_until(home.path(), &sample(), &mut net, deadline).unwrap_err()[0].code,
+        "deadline"
+    );
+    assert_eq!(net.1, [deadline, deadline]);
+    assert!(!home.path().join(".aphrodite").exists());
+    let root = dir::root(home.path(), true).unwrap();
+    fs2::FileExt::lock_exclusive(&root).unwrap();
+    let mut net = Fake::default();
+    assert_eq!(
+        store::install_until(
+            home.path(),
+            &sample(),
+            &mut net,
+            Instant::now() + Duration::from_millis(20)
+        )
+        .unwrap_err()[0]
+            .code,
+        "deadline"
+    );
+    assert!(net.requests.is_empty());
 }
