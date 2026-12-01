@@ -116,6 +116,32 @@ fn display_only(text: &str) -> bool {
                     })
             })
 }
+// Claude Code 2.1.327 extracts fenced and inline commands with
+// /```!\s*\n?([\s\S]*?)\n?```/g and /(?<=^|\s)!`([^`]+)`/gm.
+// The line-leading ! command form is also reserved by the skill book.
+fn shell_directive(text: &str) -> bool {
+    if text
+        .split_once("```!")
+        .is_some_and(|(_, rest)| rest.contains("```"))
+    {
+        return true;
+    }
+    if text.match_indices("!`").any(|(i, marker)| {
+        let boundary = text[..i]
+            .chars()
+            .next_back()
+            .is_none_or(|c| c.is_whitespace() || c == '\u{feff}');
+        boundary
+            && text[i + marker.len()..]
+                .find('`')
+                .is_some_and(|end| end > 0)
+    }) {
+        return true;
+    }
+    text.lines()
+        .map(str::trim_start)
+        .any(|line| line.starts_with('!') && !line.starts_with("![") && !line.starts_with("!`"))
+}
 pub(super) fn judge(name: &str, files: &Files) -> Result<Header> {
     if !valid_name(name) {
         return fail("name", name);
@@ -158,12 +184,7 @@ pub(super) fn judge(name: &str, files: &Files) -> Result<Header> {
             }
             if path == "SKILL.md" {
                 found = header(name, text)?;
-                if text.contains("!`")
-                    || text
-                        .lines()
-                        .map(str::trim_start)
-                        .any(|s| s.starts_with('!') && !s.starts_with("!["))
-                {
+                if shell_directive(text) {
                     return fail("shell", path);
                 }
             }

@@ -392,3 +392,33 @@ fn a_replacement_directory_cannot_inherit_an_old_install_record() {
     );
     assert!(root.join("sample/SKILL.md").exists());
 }
+
+#[test]
+fn shell_directives_match_the_consumer_forms() {
+    for body in [
+        "```!\necho sample\n```",
+        " \t```! \t echo sample```",
+        "prefix ```!echo sample```",
+        "before !`sample` after",
+        "!\u{60}line one\nline two\u{60}",
+        "  ! sample",
+    ] {
+        let f = BTreeMap::from([("SKILL.md".into(), prompt("", body))]);
+        assert_eq!(
+            judge("sample", &f).unwrap_err(),
+            [reason("shell", "SKILL.md")],
+            "{body:?}"
+        );
+    }
+    for body in [
+        "```sh\necho sample\n```",
+        "``` !\nordinary fence\n```",
+        "Wow!`code`.",
+        "![caption](image)",
+        "A literal !` with no end.",
+        "Use !`` here.",
+    ] {
+        let f = BTreeMap::from([("SKILL.md".into(), prompt("", body))]);
+        assert!(judge("sample", &f).is_ok(), "{body:?}");
+    }
+}
