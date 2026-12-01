@@ -510,3 +510,24 @@ fn an_install_has_one_deadline_across_requests_and_lock_waits() {
     );
     assert!(net.requests.is_empty());
 }
+
+#[test]
+fn status_identifies_the_directory_copy_across_edits_and_replacements() {
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    store::install(h, &sample(), &mut Fake::default()).unwrap();
+    let root = h.join(".aphrodite/skills");
+    let original = store::status(h).unwrap().remove(0).copy_id.unwrap();
+    std::fs::write(root.join("sample/SKILL.md"), prompt("", "edited")).unwrap();
+    assert_eq!(
+        store::status(h).unwrap()[0].copy_id.as_ref(),
+        Some(&original)
+    );
+    std::fs::rename(root.join("sample"), root.join(".kept")).unwrap();
+    std::fs::create_dir(root.join("sample")).unwrap();
+    std::fs::write(root.join("sample/SKILL.md"), prompt("", "mine")).unwrap();
+    assert_ne!(
+        store::status(h).unwrap()[0].copy_id.as_ref(),
+        Some(&original)
+    );
+}

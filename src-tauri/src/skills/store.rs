@@ -43,6 +43,7 @@ struct Index {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    pub copy_id: Option<String>,
     pub name: String,
     pub state: &'static str,
     pub edits: Edits,
@@ -246,6 +247,7 @@ fn changes(original: &Digests, now: &Digests) -> Edits {
 }
 fn describe(root: &File, name: String, record: Option<&Record>) -> Option<Status> {
     let mut row = Status {
+        copy_id: None,
         name: name.clone(),
         state: if record.is_some() {
             "installed"
@@ -267,6 +269,18 @@ fn describe(root: &File, name: String, record: Option<&Record>) -> Option<Status
         if record.is_none() && !exists(&dir, "SKILL.md")? {
             return Ok(false);
         }
+        let meta = dir.metadata().map_err(d::io(&name))?;
+        let created = meta
+            .created()
+            .map_err(d::io(&name))?
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .map_err(|_| vec![reason("io", &name)])?;
+        row.copy_id = Some(format!(
+            "{}:{}:{}",
+            meta.dev(),
+            meta.ino(),
+            created.as_nanos()
+        ));
         let snapshot = Snapshot::inspect(&dir)?;
         row.bytes = snapshot.bytes;
         if let Some(r) = record {

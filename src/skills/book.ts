@@ -1,5 +1,5 @@
 import catalogue from './catalogue.json';
-import {boardChoices,skillName} from './board';
+import {boardChoices,skillName,type ChoiceStore} from './board';
 import {refusal,type Dispatch} from '../agent/dispatch';
 import {words,type WordKey} from '../ui/words';
 import {htmlWindow} from '../free-page';
@@ -10,7 +10,7 @@ export type Code=SkillKey extends `skill.${infer C}`?C:never;
 export type Reason={code:Code;file:string};
 export type Edits=Record<string,string|null>;
 export type DiskSkill={
-  name:string;state:'installed'|'personal';description:string|null;kind:string|null;
+  name:string;copyId?:string;state:'installed'|'personal';description:string|null;kind:string|null;
   licence:{spdx:string;location:string;file:string|null}|string|null;bytes:number;
   integrity:'intact'|'edited'|'unreadable'|null;edits:Edits;reasons:Reason[];commit:string|null;installedAt:number|null;
 };
@@ -30,11 +30,12 @@ export function explainSkillError(err:unknown){
   const error=reasons.map(r=>r.file?`${skillWords(r.code).en} (${r.file})`:skillWords(r.code).en).join(' ');
   return {error,code,reasons,status:code==='person_only'?403:409};
 }
-export function createSkillBook(store:Pick<Storage,'setItem'|'getItem'>,disk:SkillDisk){
+export function createSkillBook(store:ChoiceStore,disk:SkillDisk){
   const choices=boardChoices(store);
+  const copies=(rows:DiskSkill[])=>new Map(rows.filter(r=>!r.reasons.length).map(r=>[r.name,r.copyId]));
   async function list(board:string){
     const rows=await disk.status();
-    const order=choices.names(board).filter(n=>rows.some(r=>r.name===n&&!r.reasons.length));
+    const order=choices.names(board,copies(rows));
     const sorted=[...order.map(n=>rows.find(r=>r.name===n)!),...rows.filter(r=>!order.includes(r.name))];
     return {ok:true,skills:sorted.map(({name,description,kind,licence,bytes,state,reasons})=>({name,description,kind,licence,bytes,state,on:order.includes(name),readable:!reasons.length,reasons})),
       ...(!order.length?{note:skillWords('none').en}:{})};
@@ -42,7 +43,7 @@ export function createSkillBook(store:Pick<Storage,'setItem'|'getItem'>,disk:Ski
   return {
     async status(board:string){
       const diskSkills=await disk.status();
-      const on=choices.names(board);
+      const on=choices.names(board,copies(diskSkills));
       const present=diskSkills.map(s=>({...s,on:on.includes(s.name)&&!s.reasons.length}));
       const missing=catalogue.skills.filter(s=>!present.some(p=>p.name===s.name)).map(s=>({name:s.name,state:'missing' as const,on:false}));
       return {catalogue,skills:[...present,...missing]};
@@ -50,15 +51,17 @@ export function createSkillBook(store:Pick<Storage,'setItem'|'getItem'>,disk:Ski
     async switch(board:string,name:string,on:boolean,d:Dispatch|undefined){
       person(d,on?'on':'off');
       if(!skillName.test(name))reject('name',name);
-      let usable:Set<string>|undefined;
-      if(on){
-        const rows=await disk.status(),skill=rows.find(s=>s.name===name);
-        if(!skill)reject('missing',name);
-        if(skill.reasons.length)throw skill.reasons;
-        usable=new Set(rows.filter(s=>!s.reasons.length).map(s=>s.name));
-      }
-      const result=await choices.change(board,name,on,usable);
-      return {...result,message:skillWords(result.code)};
+      return choices.locked(async canSave=>{
+        let usable:ReturnType<typeof copies>|undefined;
+        if(on){
+          const rows=await disk.status(),skill=rows.find(s=>s.name===name);
+          if(!skill)reject('missing',name);
+          if(skill.reasons.length)throw skill.reasons;
+          usable=copies(rows);
+        }
+        const result=choices.change(board,name,on,usable,canSave);
+        return {...result,message:skillWords(result.code)};
+      });
     },
     async install(name:string,d:Dispatch|undefined){
       person(d,'install');
@@ -73,9 +76,12 @@ export function createSkillBook(store:Pick<Storage,'setItem'|'getItem'>,disk:Ski
     },
     async remove(name:string,d:Dispatch|undefined,knownEdits:Edits={}){
       person(d,'remove');
-      const r=await disk.remove(name,knownEdits);
-      return {...r,message:skillWords(r.code)};
+      return choices.locked(async canSave=>{
+        const r=await disk.remove(name,knownEdits);
+        return {...r,choicesSaved:choices.forgetName(name,canSave),message:skillWords(r.code)};
+      });
     },
+    forgetBoard:choices.forgetBoard,
     list,
     async read(name:string,file='SKILL.md',range:{start?:number;end?:number}={}){
       const {text,licence}=await disk.read(name,file);

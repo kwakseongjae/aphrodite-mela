@@ -1,44 +1,81 @@
-/** This store belongs to the local person. Board files and agent commands never supply it. */
-type Store=Pick<Storage,'getItem'|'setItem'>;
+/** Board choices live in this person's storage, outside the shared board document. */
+export type ChoiceStore = Pick<Storage,'length'|'key'|'getItem'|'setItem'|'removeItem'>;
 export const skillName=/^[a-z0-9][a-z0-9-]{0,63}$/;
-export function boardChoices(store:Store){
-  const last=new Map<string,string[]>(),unsaved=new Set<string>();
-  const key=(id:string)=>'aphrodite-board-skills-v1:'+id;
+const prefix='aphrodite-board-skills-v1:';
+type Choice={name:string;copyId?:string};
+type Copies=Map<string,string|undefined>;
+
+function parse(value:string|null):Choice[]{
+  const items:unknown=JSON.parse(value??'[]');
+  if(!Array.isArray(items)||items.length>3)throw Error('Invalid board choices');
+  // Older records contain names alone. They cannot identify a replacement directory.
+  const choices=items.map(item=>typeof item==='string'?{name:item}:item);
+  if(!choices.every(c=>c&&typeof c.name==='string'&&skillName.test(c.name)
+    &&(c.copyId===undefined||typeof c.copyId==='string'))
+    ||new Set(choices.map(c=>c.name)).size!==choices.length)throw Error('Invalid board choice');
+  return choices;
+}
+export function boardChoices(store:ChoiceStore){
+  const last=new Map<string,Choice[]>(),unsaved=new Set<string>();
   function load(id:string){
     try{
-      const saved:unknown=JSON.parse(store.getItem(key(id))??'[]');
-      if(!Array.isArray(saved)||saved.length>3||new Set(saved).size!==saved.length||!saved.every(n=>typeof n==='string'&&skillName.test(n)))throw Error();
+      const saved=parse(store.getItem(prefix+id));
       if(!unsaved.has(id))last.set(id,saved);
-      return {names:last.get(id)??[],read:true};
-    }catch{return {names:last.get(id)??[],read:false};}
+      return {choices:last.get(id)??[],read:true};
+    }catch{return {choices:last.get(id)??[],read:false};}
   }
-  function change(id:string,name:string,on:boolean,usable?:Set<string>,canSave=true){
-    const current=load(id);
-    const names=current.names.filter(n=>!usable||usable.has(n));
-    if(on&&!names.includes(name)&&names.length>=3)return {code:'three',saved:!unsaved.has(id)&&current.read} as const;
-    const next=on?[...new Set([...names,name])]:names.filter(n=>n!==name);
-    last.set(id,next);
+  function save(id:string,choices:Choice[],canSave:boolean){
+    last.set(id,choices);
     try{
-      if(!current.read||!canSave)throw Error();
-      store.setItem(key(id),JSON.stringify(next));
+      if(!canSave)throw Error();
+      if(choices.length)store.setItem(prefix+id,JSON.stringify(choices));
+      else store.removeItem(prefix+id);
       unsaved.delete(id);
-      return {code:on?'on':'off',saved:true} as const;
-    }catch{
-      unsaved.add(id);
-      return {code:'unsaved',saved:false} as const;
-    }
+      return true;
+    }catch{unsaved.add(id);return false;}
+  }
+  function matches(c:Choice,copies:Copies){
+    return copies.has(c.name)&&copies.get(c.name)===c.copyId;
+  }
+  // Switching and forgetting across boards share a lock across windows.
+  async function locked<T>(act:(canSave:boolean)=>T|Promise<T>):Promise<T>{
+    let locks:LockManager|undefined;
+    try{locks=globalThis.navigator?.locks;}catch{return act(false);}
+    if(!locks)return act(true);
+    let started=false;
+    try{return await locks.request(prefix,()=>{started=true;return act(true);});}
+    catch(error){if(started)throw error;return act(false);}
   }
   return {
-    names:(id:string)=>[...load(id).names],
-    async change(id:string,name:string,on:boolean,usable?:Set<string>){
-      try {
-        const locks=globalThis.navigator?.locks;
-        if(locks)return await locks.request(key(id),()=>change(id,name,on,usable));
-      } catch {
-        // An opaque or locked-down window can refuse even the navigator.locks getter.
-        return change(id,name,on,usable,false);
-      }
-      return change(id,name,on,usable);
+    names(id:string,copies:Copies){return load(id).choices.filter(c=>matches(c,copies)).map(c=>c.name);},
+    locked,
+    change(id:string,name:string,on:boolean,copies:Copies|undefined,canSave:boolean){
+      const current=load(id);
+      const choices=current.choices.filter(c=>!copies||matches(c,copies));
+      const chosen=choices.some(c=>c.name===name);
+      if(on&&!chosen&&choices.length>=3)return {code:'three',saved:!unsaved.has(id)&&current.read} as const;
+      const next=on?(chosen?choices:[...choices,{name,copyId:copies?.get(name)}]):choices.filter(c=>c.name!==name);
+      const saved=save(id,next,canSave&&current.read);
+      return {code:saved?(on?'on':'off'):'unsaved',saved} as const;
     },
+    forgetName(name:string,canSave:boolean){
+      const boards=new Set(last.keys());
+      let saved=canSave;
+      try{
+        for(let i=0;i<store.length;i++){
+          const key=store.key(i);
+          if(key?.startsWith(prefix))boards.add(key.slice(prefix.length));
+        }
+      }catch{saved=false;}
+      for(const id of boards){
+        const current=load(id);
+        if(current.choices.some(c=>c.name===name)){
+          if(!save(id,current.choices.filter(c=>c.name!==name),canSave&&current.read))saved=false;
+        }
+        if(!current.read)saved=false;
+      }
+      return saved;
+    },
+    forgetBoard(id:string){return locked(canSave=>save(id,[],canSave));},
   };
 }
