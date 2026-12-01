@@ -5,7 +5,7 @@ import {message as nativeQuestion} from '@tauri-apps/plugin-dialog';
 window.addEventListener('error',e=>{if((e.error as Error|undefined)?.name==='Held'){e.preventDefault();return;}showFatal(`${e.message}\n${e.filename??''}:${e.lineno??''}:${e.colno??''}`);});
 window.addEventListener('unhandledrejection',e=>((e as PromiseRejectionEvent).reason as Error|undefined)?.name==='Held'?e.preventDefault():showFatal(`Unhandled promise rejection: ${String((e as PromiseRejectionEvent).reason).slice(0,600)}`));
  import { icons } from './icons';
-import { assemble, canonicalSystem, catalog, currentPage, agentRevision, approvalPrint, fingerprint, importDesignMarkdown, initialProject, isApproved, makeBlock, parseProject, systems, uid, type BlockKind, type Project,safeImage,MAX_PAGES} from './model';
+import { assemble, canonicalSystem, catalog, currentPage, agentRevision, approvalPrint, fingerprint, importDesignMarkdown, initialProject, isApproved, makeBlock, parseProject, systems, uid, type Block, type BlockKind, type Project,safeImage,MAX_PAGES} from './model';
 import { blockHtml, esc, pageHtml, themeVars, renderTree } from './render';
 import {catalogView} from './design/catalog-view';
 import {filteredKinds,normalizeCatalogFilter,emptyCatalogFilter} from './design/catalog-filter';
@@ -19,7 +19,7 @@ import {supportsComponentTheme,componentAccent,primaryEffect,type ComponentTheme
 import {hydrateNativeLibraries} from './design/native-library';
 import {mountNativePreview} from './design/native-preview';
 import {themeProposal,applyThemeProposal} from './design/theme-proposal';
-import { canParent, validLayout } from './layout';
+import { canParent, frameStyle, layoutStyle, validLayout } from './layout';
 import {mountPointerEditor} from './editor/pointer-editor';
 import {applyEditorCommand,type EditorCommand} from './editor/commands';
 import {mountLayerReorder} from './editor/layer-reorder';
@@ -1290,7 +1290,8 @@ function selectBlock(id:string,d?:Dispatch){
   hydrateIconsIn(aside);refreshAssemblyBar();syncStateAttributes();
   mountPointer(canvas,page);
 }
-/** What the inspector adds for the selected block once it is drawn. render() and selectBlock() both call it. */
+/** The value offered in the fixed-width field when the block uses a percentage. */
+const defaultBlockWidthPx=320;
 function cardItemId(page:Page){return page.blocks.find(b=>b.id===selected)?.id??'';}
 function bindCardTarget(root:ParentNode,page:Page){
   for(const el of root.querySelectorAll<HTMLElement>('[data-action],[data-pop],input,textarea,select,form')){
@@ -1322,7 +1323,7 @@ function decorateInspector(page:Page){
     const library=`<label class="edit-field">${ui('Implementation','구현')}<select id="component-provider" aria-label="Component implementation">${candidates.map(([key,v])=>`<option value="${key}" ${(b.provider??'own')===key?'selected':''}>${v.name}</option>`).join('')}</select></label><p class="panel-description">${esc(boardWords(providers[b.provider??'own'].source))}<br>${esc(word('msg.providers',uiLanguage))}</p>`;
     const numeric=(key:string,label:string,value:number,min:number,max:number)=>`<label class="edit-field">${label}<input type="number" data-layout="${key}" aria-label="${label}" min="${min}" max="${max}" value="${value}"></label>`;
     const l=b.layout??{};
-    const layout=`<h3>${ui('Layout & nesting','레이아웃·중첩')}</h3><label class="edit-field">${ui('Parent frame','상위 프레임')}<select id="parent-frame" aria-label="Parent frame"><option value="">${ui('Page root','페이지 최상위')}</option>${page.blocks.filter(x=>x.kind==='frame'&&canParent(page.blocks,b.id,x.id)).map(x=>`<option value="${x.id}" ${b.parentId===x.id?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label>${numeric('width',ui('Width percent','너비 비율'),l.width??100,10,100)}${numeric('widthPx',ui('Fixed width px','고정 너비 px'),l.widthPx??320,64,2000)}${numeric('height',ui('Height px','높이 px'),l.height??240,100,2000)}${b.kind==='frame'?`${select('layout-mode',ui('Frame layout','프레임 레이아웃'),['flow','free'],l.mode??'flow')}${numeric('columns',ui('Frame columns','프레임 열'),l.columns??1,1,4)}${numeric('gap',ui('Frame gap','프레임 간격'),l.gap??16,0,96)}${numeric('padding',ui('Frame padding','프레임 여백'),l.padding??24,0,96)}`:b.parentId?`${numeric('x',ui('Position X','위치 X'),l.x??0,0,1500)}${numeric('y',ui('Position Y','위치 Y'),l.y??0,0,1500)}`:''}<p class="panel-description">${esc(word('msg.nesting',uiLanguage))}</p>`;
+    const layout=`<h3>${ui('Layout & nesting','레이아웃·중첩')}</h3><label class="edit-field">${ui('Parent frame','상위 프레임')}<select id="parent-frame" aria-label="Parent frame"><option value="">${ui('Page root','페이지 최상위')}</option>${page.blocks.filter(x=>x.kind==='frame'&&canParent(page.blocks,b.id,x.id)).map(x=>`<option value="${x.id}" ${b.parentId===x.id?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label>${numeric('width',ui('Width percent','너비 비율'),l.width??100,10,100)}${numeric('widthPx',ui('Fixed width px','고정 너비 px'),l.widthPx??defaultBlockWidthPx,64,2000)}${numeric('height',ui('Height px','높이 px'),l.height??240,100,2000)}${b.kind==='frame'?`${select('layout-mode',ui('Frame layout','프레임 레이아웃'),['flow','free'],l.mode??'flow')}${numeric('columns',ui('Frame columns','프레임 열'),l.columns??1,1,4)}${numeric('gap',ui('Frame gap','프레임 간격'),l.gap??16,0,96)}${numeric('padding',ui('Frame padding','프레임 여백'),l.padding??24,0,96)}`:b.parentId?`${numeric('x',ui('Position X','위치 X'),l.x??0,0,1500)}${numeric('y',ui('Position Y','위치 Y'),l.y??0,0,1500)}`:''}<p class="panel-description">${esc(word('msg.nesting',uiLanguage))}</p>`;
     app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',library+layout);
     if(b.kind==='frame')app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',select('variant',ui('Frame recipe','프레임 레시피'),patternVariants('frame'),b.variant??'default')+'<p class="panel-description">app-* 레시피는 열·간격 규칙을 고정합니다. 일반 레이아웃 편집은 default로 전환하세요.</p>');
   }
@@ -1330,7 +1331,7 @@ function decorateInspector(page:Page){
    const mode=inspected.theme?.mode??'project';
    const effect=primaryEffect(inspected);
    app.querySelector('#component-provider')?.closest('label')?.insertAdjacentHTML('afterend',`<p class="panel-description" role="status">${ui('Primary affects: ','메인 색상 적용 영역: ')}${ui(effect,({'fill':'채움 배경','text-border':'글자·테두리 (ghost는 글자)','border':'테두리만','neutral':'중립형 — 현재 변형의 기본 글자·배경에는 미적용'} as Record<string,string>)[effect])}</p>${mode==='custom'?`<label class="edit-field">${ui('HEX','HEX')}<input id="component-theme-hex" aria-label="Component primary hex" value="${componentAccent(inspected,project.system.accent)}" maxlength="7" pattern="#[a-fA-F0-9]{6}"></label>`:''}`);
-   app.querySelector('#component-provider')?.closest('label')?.insertAdjacentHTML('afterend',`<label class="edit-field">${ui('Component primary color','컴포넌트 메인 색상')}<select id="component-theme-mode" aria-label="Component color policy"><option value="project" ${mode==='project'?'selected':''}>${ui('Follow board','보드 색상 적용')}</option><option value="source" ${mode==='source'?'selected':''}>${ui('Adapter baseline','어댑터 기본색')}</option><option value="custom" ${mode==='custom'?'selected':''}>${ui('Custom color','개별 색상 지정')}</option></select></label>${mode==='custom'?`<label class="edit-field">${ui('Custom primary','개별 메인 색상')}<input type="color" id="component-theme-accent" aria-label="Component custom primary" value="${componentAccent(inspected,project.system.accent)}"></label>`:''}<p class="panel-description">${ui('Primary only. Fonts and surfaces still follow existing adapters. Baseline is not a full original DS.','메인 색상만 변경합니다. 폰트·표면색은 기존 어댑터를 따릅니다. 기본색은 원본 DS 전체 복원이 아닙니다.')}<br>${componentAccent(inspected,project.system.accent)}</p>`);
+   app.querySelector('#component-provider')?.closest('label')?.insertAdjacentHTML('afterend',`<label class="edit-field">${ui('Component primary color','컴포넌트 메인 색상')}<select id="component-theme-mode" aria-label="Component color policy"><option value="project" ${mode==='project'?'selected':''}>${ui('Follow board','보드 색상 적용')}</option><option value="source" ${mode==='source'?'selected':''}>${ui('Adapter baseline','어댑터 기본색')}</option><option value="custom" ${mode==='custom'?'selected':''}>${ui('Custom color','개별 색상 지정')}</option></select></label>${mode==='custom'?`<label class="edit-field">${ui('Custom primary','개별 메인 색상')}<input type="color" id="component-theme-accent" aria-label="Component custom primary" value="${componentAccent(inspected,project.system.accent)}"></label>`:''}<p class="panel-description">${ui('Primary only. Fonts and surfaces still follow existing adapters. Baseline is not a full original DS.','메인 색상만 변경합니다. 폰트·표면색은 기존 어댑터를 따릅니다. 기본색은 원본 DS 전체 복원이 아닙니다.')}<br><span data-component-accent>${componentAccent(inspected,project.system.accent)}</span></p>`);
   }
   bindCardTarget(app.querySelector('.inspector')!,page);
   dismissStaleCardMenus();
@@ -1437,7 +1438,7 @@ function componentCards() {
   return list.map(c => `<div class="component-card" draggable="true" data-component="${c.kind}"><div class="component-thumbnail thumb-${c.kind}" aria-hidden="true"><div class="mini-nav"><b></b><span></span><span></span></div><div class="mini-body"><div class="mini-lines"><b></b><span></span><span></span><em></em></div><div class="mini-image">${icon(c.icon)}</div></div></div><div class="component-info"><div><strong>${c.name}</strong><span>${c.category}${isPattern(c.kind)?` · ${patternVariants(c.kind).length} ${ui('variants','변형')}`:''}</span></div><button data-action="add" data-kind="${c.kind}" aria-label="Add ${c.name}" data-tip="${ui(`Add ${c.name}`,`${c.name} 추가`)}">${icon('plus')}</button></div></div>`).join('') || `<p class="empty-state">${ui('No matching components.','일치하는 컴포넌트가 없습니다.')}</p>`;
 }
 /** The approval, at the foot of 속성 whatever page is shown: approving is the board's, and only a person's fresh press. */
-function reviewCardHtml(){return `<div class="review-card"><img class="paper-review-art" src="/brand/cutouts/${isApproved(project)?'paper-dove':'review'}.png" alt="" width="96" height="96"><span class="review-symbol">${icon(isApproved(project) ? 'circle-check' : 'scan-eye')}</span><strong>${isApproved(project) ? word('card.approved',uiLanguage) : word('card.consider',uiLanguage)}</strong><p>${word(isApproved(project) ? 'msg.reviewDone' : 'msg.reviewAsk',uiLanguage)}</p>${button('approve', isApproved(project) ? 'arrow-up-right' : 'check', isApproved(project) ? 'Ready to export' : 'Approve direction', isApproved(project) ? 'primary-button' : 'approve-button', `data-shown="${esc(shownState())}"`)}</div>`;}
+function reviewCardHtml(){const approved=isApproved(project);return `<div class="review-card"><img class="paper-review-art" src="/brand/cutouts/${approved?'paper-dove':'review'}.png" alt="" width="96" height="96"><span class="review-symbol">${icon(approved ? 'circle-check' : 'scan-eye')}</span><strong>${approved ? word('card.approved',uiLanguage) : word('card.consider',uiLanguage)}</strong><p>${word(approved ? 'msg.reviewDone' : 'msg.reviewAsk',uiLanguage)}</p>${button('approve', approved ? 'arrow-up-right' : 'check', approved ? 'Ready to export' : 'Approve direction', approved ? 'primary-button' : 'approve-button', `data-shown="${esc(shownState())}"`)}</div>`;}
 function inspectorHtml(page:Page) {
   const b = page.id===project.activePageId ? page.blocks.find(b => b.id === selected) : undefined;
   const design=`<div class="inspector-title"><span>${ui('Design','디자인')}</span><span class="inspector-kicker">${ui('BOARD TOKENS','보드 토큰')}</span></div>
@@ -2159,6 +2160,17 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'agent-disconnect': setAllowed([]);lease=null;askState=null;refreshConnection();toast(ui('Agents can read, but no longer edit.','에이전트는 읽기만 할 수 있습니다.'));break;
   }
 }
+// Some browsers leave a field focused on a button press. Commit it synchronously without scrolling
+// the control away. Only this focus transfer may update a review button that is already being pressed.
+let fieldDestination:HTMLButtonElement|undefined;
+app.addEventListener('pointerdown',e=>{
+  const field=document.activeElement;
+  if(!e.isTrusted||!e.isPrimary||e.button!==0||!field?.closest('.inspector')||!typedInto(field))return;
+  const button=(e.target as Element).closest<HTMLButtonElement>('.ui-frame-card button,.ui-rail button');
+  if(!button)return;
+  fieldDestination=button;
+  try{button.focus({preventScroll:true});}finally{fieldDestination=undefined;}
+});
 document.addEventListener('click', e => {
   if(performance.now()<suppressClickUntil){e.stopPropagation();e.preventDefault();suppressClickUntil=0;return;}
   const target = e.target as HTMLElement;
@@ -2195,6 +2207,66 @@ document.addEventListener('input', e => {
   if(target.id==='project-search'){hubQuery=target.value;hubRefresh();return;}
   if (target.id === 'component-search') { query = target.value; document.querySelector('.component-list')!.innerHTML = componentCards(); hydrateIcons(); bindDragAndDrop(); }
 });
+/** A typed field commits as focus leaves. Keep the controls under the pointer mounted until the native click. */
+function paintEditedBlock(b:Block,layoutOnly=false){
+  const blocks=currentPage(project).blocks;
+  const wrap=app.querySelector<HTMLElement>(`.block-wrap[data-block-id="${CSS.escape(b.id)}"]`)!;
+  if(layoutOnly){
+    wrap.parentElement!.style.cssText=layoutStyle(b,blocks);
+    const frame=wrap.querySelector<HTMLElement>(':scope > .layout-frame');
+    if(frame)frame.style.cssText=frameStyle(b);
+  }else if(b.kind==='frame'){
+    wrap.setAttribute('aria-label',`${b.title} frame block`);
+    wrap.querySelector('.editor-frame-name')!.textContent=b.title;
+    const frame=wrap.querySelector<HTMLElement>(':scope > .layout-frame')!;
+    frame.setAttribute('aria-label',b.title);
+    const lane=frame.querySelector(':scope > .moa-lane-title');if(lane)lane.textContent=b.title;
+  }else{
+    const label=wrap.querySelector('.block-selection-label')!.outerHTML;
+    wrap.innerHTML=label+blockHtml(b,project,blocks);
+    hydrateIconsIn(wrap);hydrateNativeLibraries(wrap);hydrateLocalImages(wrap,resolveLocal);
+  }
+  pointerPosition?.();
+  const move=document.querySelector<HTMLElement>('.editor-move');if(move){move.textContent=`↔ ${b.title.slice(0,30)}`;move.setAttribute('aria-label',`Move ${b.title}`);}
+  document.querySelectorAll<HTMLElement>('.editor-handle').forEach(h=>h.setAttribute('aria-label',`Resize ${b.title} ${h.dataset.handle}`));
+  const filled=app.querySelector('.selected-component-label>span');if(filled)filled.textContent=control(b.filled?'Filled':'Draft');
+  if(!isApproved(project)){
+    app.querySelector('.frame-approved')?.remove();
+    const badge=app.querySelector('.draft-badge');if(badge){badge.textContent=control('Draft');badge.classList.remove('approved');}
+  }
+  app.querySelector('[data-action="undo"]')?.toggleAttribute('disabled',!edits.undo.length);
+  app.querySelector('[data-action="redo"]')?.toggleAttribute('disabled',!edits.redo.length);
+  paintFieldReview();
+  syncStateAttributes();
+}
+/** Each approval control names one shown board. A different edit retires it, even if the pointer is
+ * still down or its click handler is awaiting dispatch. Only the field this very press left belongs to it. */
+function paintFieldReview(){
+  const review = document.querySelector('.review-card');
+  const approve=review?.querySelector('button');
+  if(!review||!approve)return;
+  const template=document.createElement('template');template.innerHTML=reviewCardHtml();
+  const next=template.content.firstElementChild!,button=next.querySelector('button')!;
+  if(approve.dataset.shown===button.dataset.shown)return;
+  if(approve!==fieldDestination){
+    bindCardTarget(next,shownPage(project));review.replaceWith(next);hydrateIconsIn(next);
+    return;
+  }
+  if(approve.className!==button.className){
+    const box=approve.getBoundingClientRect();
+    for(const selector of ['img','.review-symbol','strong','p'])review.querySelector(selector)!.replaceWith(next.querySelector(selector)!);
+    approve.className=button.className;
+    approve.querySelector('span')!.textContent=button.querySelector('span')!.textContent;
+    approve.firstElementChild!.replaceWith(button.firstElementChild!);
+    hydrateIconsIn(review);
+    // The two labels have different button heights. Keep even the pressed edge in place for this gesture.
+    approve.style.setProperty('--review-press-height',box.height+'px');
+    approve.addEventListener('pointerdown',()=>approve.style.removeProperty('--review-press-height'),{once:true});
+    const inspector=approve.closest<HTMLElement>('.inspector')!;
+    inspector.scrollTop+=approve.getBoundingClientRect().top-box.top;
+  }
+  approve.dataset.shown = shownState();
+}
 document.addEventListener('change', e => {
   if(screen==='home')return;
   const target = e.target as HTMLInputElement;
@@ -2220,45 +2292,38 @@ document.addEventListener('change', e => {
        input event through this same handler, so without it an agent editing a field would be filed
        as the person correcting the machine — the taste file would end up describing the agent. */
     if(e.isTrusted&&archive.firstEditOf(b.id,key))recordRun('person:edit',{blockId:b.id,field:key});
-    // Keep the inspector's DOM stable on blur so the user's next click is not lost.
-    const wrap = document.querySelector<HTMLElement>(`[data-block-id="${b.id}"]`)!;
-    if(b.kind==='frame'){
-      wrap.setAttribute('aria-label',`${b.title} frame block`);
-      const name=wrap.querySelector<HTMLElement>(':scope > .editor-frame-name');if(name)name.textContent=b.title;
-      const frame=wrap.querySelector<HTMLElement>(':scope > .layout-frame');frame?.setAttribute('aria-label',b.title);
-      const lane=frame?.querySelector<HTMLElement>(':scope > .moa-lane-title');if(lane)lane.textContent=b.title;
-    }else{
-      const label = wrap.querySelector('.block-selection-label')!.outerHTML;
-      wrap.innerHTML = label + blockHtml(b,project);
-    }
-    const move=document.querySelector<HTMLElement>('.editor-move');if(move){move.textContent=`↔ ${b.title.slice(0,30)}`;move.setAttribute('aria-label',`Move ${b.title}`);}
-    document.querySelectorAll<HTMLElement>('.editor-handle').forEach(h=>h.setAttribute('aria-label',`Resize ${b.title} ${h.dataset.handle}`));
-    document.querySelector('[data-action="undo"]')?.removeAttribute('disabled');
-    document.querySelector('[data-action="redo"]')?.setAttribute('disabled', '');
-    const badge = document.querySelector('.draft-badge'); if(badge){badge.textContent = control('Draft'); badge.classList.remove('approved');}
-    const filled = document.querySelector('.selected-component-label>span'); if (filled) filled.textContent = control('Filled');
-    const review = document.querySelector('.review-card');
-    if(review){
-    review.querySelector('strong')!.textContent = word('card.consider',uiLanguage);
-    review.querySelector('p')!.textContent = word('msg.reviewAsk',uiLanguage);
-    const approve = review.querySelector('button')!; approve.className = 'approve-button'; approve.innerHTML = icon('check') + `<span>${control('Approve direction')}</span>`;
-    // The card shows the board as the canvas now does, so the person's next press approves this (0.3-R fix 1 #4).
-    approve.dataset.shown = shownState();
-    }
-    syncStateAttributes();
-    hydrateIcons();
+    paintEditedBlock(b);
   }
   else if(target.id==='component-provider' && b && supportsProvider(target.value,b.kind)) commit(()=>{b.provider=target.value as keyof typeof providers;if(!supportsComponentTheme(b))delete b.theme;},d,'edit.component-theme');
   else if(target.id==='component-theme-mode'&&b&&supportsComponentTheme(b)&&['project','source','custom'].includes(target.value))commit(()=>{b.theme=target.value==='custom'?{mode:'custom',accent:componentAccent(b,project.system.accent)}:{mode:target.value as ComponentTheme['mode']};},d,'edit.component-theme',{source:'theme:component-policy'});
-  else if(['component-theme-accent','component-theme-hex'].includes(target.id)&&b&&supportsComponentTheme(b)){if(!/^#[a-f0-9]{6}$/i.test(target.value)){target.value=componentAccent(b,project.system.accent);toast(ui('Use six-digit HEX, for example #2255cc','6자리 HEX를 입력하세요. 예: #2255cc'));return;}commit(()=>{b.theme={mode:'custom',accent:target.value};},d,'edit.component-theme',{source:'theme:component-color'});}
+  else if(['component-theme-accent','component-theme-hex'].includes(target.id)&&b&&supportsComponentTheme(b)){
+    if(!/^#[a-f0-9]{6}$/i.test(target.value)){target.value=componentAccent(b,project.system.accent);toast(ui('Use six-digit HEX, for example #2255cc','6자리 HEX를 입력하세요. 예: #2255cc'));return;}
+    commit(()=>{b.theme={mode:'custom',accent:target.value};},d,'edit.component-theme',{source:'theme:component-color',updateUI:false});
+    const accent=componentAccent(b,project.system.accent);
+    for(const input of app.querySelectorAll<HTMLInputElement>('#component-theme-accent,#component-theme-hex'))input.value=accent;
+    const readout=app.querySelector('[data-component-accent]');if(readout)readout.textContent=accent;
+    paintEditedBlock(b);
+  }
   else if(target.id==='parent-frame' && b && canParent(currentPage(project).blocks,b.id,target.value||undefined)) commit(()=>{b.parentId=target.value||undefined;},d,'edit.layout');
-  else if(target.dataset.layout && b) {const layout={...b.layout,[target.dataset.layout]:Number(target.value)};if(target.dataset.layout==='width')delete layout.widthPx;if(validLayout(layout))commit(()=>{b.layout=layout;},d,'edit.layout');else{toast('레이아웃 입력 범위를 확인해주세요.');render();}}
+  else if(target.dataset.layout && b) {
+    const key=target.dataset.layout,layout={...b.layout,[key]:Number(target.value)};
+    if(key==='width')delete layout.widthPx;
+    if(validLayout(layout)){
+      commit(()=>{b.layout=layout;},d,'edit.layout',{updateUI:false});
+      if(key==='width')app.querySelector<HTMLInputElement>('[data-layout="widthPx"]')!.value=String(defaultBlockWidthPx);
+      paintEditedBlock(b,true);
+    }else{toast('레이아웃 입력 범위를 확인해주세요.');render();}
+  }
   else if(target.dataset.kitOption==='layout-mode' && b?.kind==='frame' && ['flow','free'].includes(target.value)) commit(()=>{b.layout={...b.layout,mode:target.value as 'flow'|'free'};},d,'edit.layout');
   else if (target.id === 'hero-variant' && b?.kind === 'hero' && patternVariants('hero').includes(target.value)) commit(() => { b.variant = target.value; }, d, 'edit.variant');
   else if (target.dataset.kitOption && b) {
     const key=target.dataset.kitOption;
     if (key==='variant' && patternVariants(b.kind).includes(target.value)) commit(()=>{b.variant=target.value;},d,'edit.variant');
-    else if (['state','density','columns','media','mediaText','placeholder'].includes(key)) commit(()=>{b.options={...b.options,[key]:key==='columns'?Number(target.value):target.value.slice(0,key==='placeholder'?200:20000)} as PatternOptions;},d,'edit.variant');
+    else if (key==='mediaText'||key==='placeholder'){
+      commit(()=>{b.options={...b.options,[key]:target.value.slice(0,key==='placeholder'?200:20000)};},d,'edit.variant',{updateUI:false});
+      target.value=b.options![key]!;paintEditedBlock(b);
+    }
+    else if (['state','density','columns','media'].includes(key)) commit(()=>{b.options={...b.options,[key]:key==='columns'?Number(target.value):target.value} as PatternOptions;},d,'edit.variant');
   }
   else if (target.dataset.token) {
     const token = target.dataset.token as 'accent' | 'background' | 'foreground' | SemanticToken;

@@ -166,6 +166,9 @@ button{transition:background .15s,color .15s}
 .review-card>p{font-size:8px;color:var(--ui-text-2);margin:7px 0 13px;line-height:1.5}
 .approve-button{background:var(--ui-bg-raised);border:1px solid var(--ui-line-strong);color:var(--ui-text-1);width:100%;font-size:9px;min-height:32px;padding:8px}
 .approve-button svg{width:12px}
+/* The review glyph changes when a focused edit makes the board a draft. Its button owns the hit. */
+.review-card button > [aria-hidden="true"]{pointer-events:none}
+.review-card .approve-button:active{min-height:var(--review-press-height,32px)}
 .review-card .primary-button{font-size:9px;min-height:32px}
 .status-divider{margin:0 5px;color:var(--ui-text-2)}
 .panel-description{font-size:10px;line-height:1.9;color:var(--ui-text-2);margin:8px 0 18px}
