@@ -340,43 +340,92 @@ fn status_distinguishes_unsafe_edits_from_an_intact_install_and_keeps_their_path
 }
 
 #[test]
-#[ignore = "requires APHRODITE_LIVE_SKILL_COMMIT and the author's GitHub repository"]
-fn live_install_checks_the_jakub_snapshot_in_a_temporary_home() {
-    let mut skill = CATALOGUE
-        .skills
+#[ignore = "contact the six pinned GitHub repositories"]
+fn live_install_from_every_catalogue_repository() {
+    use std::collections::BTreeSet;
+    use std::time::Instant;
+
+    struct Observed {
+        github: fetch::Github,
+        fetched: Vec<(String, usize)>,
+    }
+    impl fetch::Network for Observed {
+        fn request(
+            &mut self,
+            url: &tauri::Url,
+            limit: usize,
+            deadline: Instant,
+        ) -> Result<fetch::Reply> {
+            let response = self.github.request(url, limit, deadline)?;
+            if let fetch::Reply::Bytes(bytes) = &response {
+                if url.host_str() == Some("raw.githubusercontent.com") {
+                    let path = url.path().split('/').skip(4).collect::<Vec<_>>().join("/");
+                    self.fetched.push((path, bytes.len()));
+                }
+            }
+            Ok(response)
+        }
+    }
+    let recommended = [
+        "frontend-design",
+        "emil-design-eng",
+        "web-design-guidelines",
+    ];
+    let mut repositories = BTreeSet::new();
+    let mut failures = Vec::new();
+    let selections = recommended
         .iter()
-        .find(|s| s.name == "make-interfaces-feel-better")
-        .unwrap()
-        .clone();
-    let full = std::env::var("APHRODITE_LIVE_SKILL_COMMIT")
-        .expect("supply the full commit from the recorded snapshot");
-    assert!(full_pin(&full) && full.starts_with(&skill.commit));
-    skill.commit = full;
-    skill.pin = "verified".into();
-    let home = tempfile::tempdir().unwrap();
-    let outcome = store::install(home.path(), &skill, &mut fetch::Github::new().unwrap()).unwrap();
-    assert_eq!(outcome.code, "installed");
-    assert!(outcome.index_saved);
-    let row = store::status(home.path()).unwrap().pop().unwrap();
-    assert_eq!(row.integrity, Some("intact"));
-    assert!(row.reasons.is_empty());
+        .map(|name| CATALOGUE.skills.iter().find(|s| s.name == *name).unwrap())
+        .chain(CATALOGUE.skills.iter().filter(|s| s.installable));
+    for skill in selections {
+        if !repositories.insert(&skill.repository) {
+            continue;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let mut net = Observed {
+            github: fetch::Github::new().unwrap(),
+            fetched: vec![],
+        };
+        let result = store::install(home.path(), skill, &mut net);
+        println!(
+            "{} @ {}: {:?} => {:?}",
+            skill.name, skill.commit, net.fetched, result
+        );
+        match result {
+            Ok(receipt) if receipt.code == "installed" && receipt.index_saved => {
+                assert_eq!(net.fetched.len(), skill.files.len());
+                let row = store::status(home.path()).unwrap().pop().unwrap();
+                assert_eq!(row.integrity, Some("intact"));
+                assert!(row.reasons.is_empty());
+                assert_eq!(
+                    row.bytes,
+                    skill.files.iter().map(|f| f.bytes).sum::<usize>()
+                );
+                let read = store::read(home.path(), &skill.name, "SKILL.md").unwrap();
+                assert_eq!(
+                    read.text.len(),
+                    skill
+                        .files
+                        .iter()
+                        .find(|f| f.path == "SKILL.md")
+                        .unwrap()
+                        .bytes
+                );
+                assert_eq!(
+                    store::remove(home.path(), &skill.name, &Default::default())
+                        .unwrap()
+                        .code,
+                    "removed"
+                );
+            }
+            _ => failures.push(&skill.name),
+        }
+    }
     assert_eq!(
-        row.bytes,
-        skill.files.iter().map(|f| f.bytes).sum::<usize>()
+        repositories,
+        CATALOGUE.skills.iter().map(|s| &s.repository).collect()
     );
-    assert_eq!(
-        store::read(home.path(), &skill.name, "SKILL.md")
-            .unwrap()
-            .text
-            .len(),
-        11818
-    );
-    assert_eq!(
-        store::remove(home.path(), &skill.name, &Default::default())
-            .unwrap()
-            .code,
-        "removed"
-    );
+    assert!(failures.is_empty(), "live installs failed: {failures:?}");
 }
 
 #[test]
