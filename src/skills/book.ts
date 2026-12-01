@@ -10,7 +10,7 @@ export type Code=SkillKey extends `skill.${infer C}`?C:never;
 export type Reason={code:Code;file:string};
 export type Edits=Record<string,string|null>;
 export type DiskSkill={
-  name:string;copyId?:string;state:'installed'|'personal';description:string|null;kind:string|null;
+  name:string;copyId?:string;state:'installed'|'personal'|'recovery';recovery?:{folder:string;original:string|null;restored:boolean};description:string|null;kind:string|null;
   licence:{spdx:string;location:string;file:string|null}|string|null;bytes:number;
   integrity:'intact'|'edited'|'unreadable'|null;edits:Edits;reasons:Reason[];commit:string|null;installedAt:number|null;
 };
@@ -34,7 +34,7 @@ export function createSkillBook(store:ChoiceStore,disk:SkillDisk){
   const choices=boardChoices(store);
   const copies=(rows:DiskSkill[])=>new Map(rows.filter(r=>!r.reasons.length).map(r=>[r.name,r.copyId]));
   async function list(board:string){
-    const rows=await disk.status();
+    const rows=(await disk.status()).filter(r=>r.state!=='recovery');
     const order=choices.names(board,copies(rows));
     const sorted=[...order.map(n=>rows.find(r=>r.name===n)!),...rows.filter(r=>!order.includes(r.name))];
     return {ok:true,skills:sorted.map(({name,description,kind,licence,bytes,state,reasons})=>({name,description,kind,licence,bytes,state,on:order.includes(name),readable:!reasons.length,reasons})),

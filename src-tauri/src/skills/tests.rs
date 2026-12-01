@@ -531,3 +531,68 @@ fn status_identifies_the_directory_copy_across_edits_and_replacements() {
         Some(&original)
     );
 }
+
+#[test]
+fn status_sweeps_staging_without_following_links() {
+    use std::{fs, os::unix::fs::symlink};
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".aphrodite/skills");
+    fs::create_dir_all(root.join(".install-crash/partial")).unwrap();
+    fs::write(root.join(".install-crash/partial/file.tmp"), b"incomplete").unwrap();
+    fs::write(root.join(".index-crash"), b"partial index").unwrap();
+    fs::write(home.path().join("mine"), b"keep").unwrap();
+    symlink(home.path(), root.join(".install-crash/link")).unwrap();
+    assert!(store::status(home.path()).unwrap().is_empty());
+    assert!(!root.join(".install-crash").exists());
+    assert!(!root.join(".index-crash").exists());
+    assert_eq!(fs::read(home.path().join("mine")).unwrap(), b"keep");
+}
+#[test]
+fn status_reports_interrupted_removals_and_restores_only_to_a_free_name() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    store::install(h, &sample(), &mut Fake::default()).unwrap();
+    let root = h.join(".aphrodite/skills");
+    let hidden = ".remove-interrupted";
+    fs::write(root.join("sample/SKILL.md"), prompt("", "my changes")).unwrap();
+    fs::rename(root.join("sample"), root.join(hidden)).unwrap();
+    fs::create_dir(root.join("sample")).unwrap();
+    fs::write(root.join("sample/SKILL.md"), prompt("", "replacement")).unwrap();
+    let rows = serde_json::to_value(store::status(h).unwrap()).unwrap();
+    let pending = rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["name"] == hidden)
+        .expect("status reports the preserved folder");
+    assert_eq!(
+        pending["recovery"],
+        serde_json::json!({"folder":hidden,"original":"sample","restored":false})
+    );
+    assert_eq!(
+        fs::read(root.join("sample/SKILL.md")).unwrap(),
+        prompt("", "replacement")
+    );
+    fs::rename(root.join("sample"), root.join(".kept")).unwrap();
+    let rows = serde_json::to_value(store::status(h).unwrap()).unwrap();
+    assert_eq!(rows[0]["name"], "sample");
+    assert_eq!(rows[0]["integrity"], "edited");
+    assert_eq!(
+        rows[0]["recovery"],
+        serde_json::json!({"folder":hidden,"original":"sample","restored":true})
+    );
+    assert_eq!(
+        fs::read(root.join("sample/SKILL.md")).unwrap(),
+        prompt("", "my changes")
+    );
+    assert!(!root.join(hidden).exists());
+    fs::create_dir(root.join(".remove-unknown")).unwrap();
+    let rows = serde_json::to_value(store::status(h).unwrap()).unwrap();
+    assert!(rows
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|r| r["name"] == ".remove-unknown" && r["recovery"]["original"].is_null()));
+    assert!(root.join(".remove-unknown").is_dir());
+}

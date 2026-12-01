@@ -41,8 +41,16 @@ struct Index {
     extra: BTreeMap<String, serde_json::Value>,
 }
 #[derive(Debug, Serialize)]
+struct Recovery {
+    folder: String,
+    original: Option<String>,
+    restored: bool,
+}
+#[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    recovery: Option<Recovery>,
     pub copy_id: Option<String>,
     pub name: String,
     pub state: &'static str,
@@ -75,14 +83,17 @@ fn identity(dir: &File) -> Result<(u64, u64)> {
     let m = dir.metadata().map_err(d::io("directory"))?;
     Ok((m.dev() as u64, m.ino()))
 }
-fn receipt(dir: &File, name: &str) -> Result<Option<Record>> {
+fn bound_receipt(dir: &File, name: &str) -> Result<Option<Record>> {
     let Some(bytes) = dir.get_xattr(RECEIPT).map_err(d::io(name))? else {
         return Ok(None);
     };
     let id = identity(dir)?;
     Ok(serde_json::from_slice::<Record>(&bytes)
         .ok()
-        .filter(|r| r.name == name && (r.device, r.inode) == id))
+        .filter(|r| valid_name(&r.name) && (r.device, r.inode) == id))
+}
+fn receipt(dir: &File, name: &str) -> Result<Option<Record>> {
+    Ok(bound_receipt(dir, name)?.filter(|r| r.name == name))
 }
 fn locked(home: &Path, create: bool) -> Result<File> {
     let root = d::root(home, create)?;
@@ -245,10 +256,11 @@ fn changes(original: &Digests, now: &Digests) -> Edits {
         .map(|k| (k.clone(), now.get(k).cloned()))
         .collect()
 }
-fn describe(root: &File, name: String, record: Option<&Record>) -> Option<Status> {
-    let mut row = Status {
+fn status_row(name: &str, record: Option<&Record>) -> Status {
+    Status {
+        recovery: None,
         copy_id: None,
-        name: name.clone(),
+        name: name.to_owned(),
         state: if record.is_some() {
             "installed"
         } else {
@@ -263,7 +275,10 @@ fn describe(root: &File, name: String, record: Option<&Record>) -> Option<Status
         licence: record.map(|r| serde_json::json!(r.licence)),
         commit: record.map(|r| r.commit.clone()),
         installed_at: record.map(|r| r.installed_at),
-    };
+    }
+}
+fn describe(root: &File, name: String, record: Option<&Record>) -> Option<Status> {
+    let mut row = status_row(&name, record);
     let mut scan = || -> Result<bool> {
         let dir = d::open(root, &name, true)?;
         if record.is_none() && !exists(&dir, "SKILL.md")? {
@@ -312,12 +327,61 @@ fn describe(root: &File, name: String, record: Option<&Record>) -> Option<Status
         _ => Some(row),
     }
 }
+// Staging is private, and staging and publication both hold the root lock.
+fn discard_stage(parent: &File, name: &str, depth: usize) -> Result<()> {
+    match d::kind(parent, name) {
+        Ok(FileType::Directory) => {
+            if depth > DEPTH {
+                return fail("skill_limit", name);
+            }
+            let dir = d::open(parent, name, true)?;
+            for entry in d::names(&dir, COUNT_LIMIT * DEPTH)? {
+                discard_stage(&dir, &entry, depth + 1)?;
+            }
+            d::unlink(parent, name, true)
+        }
+        Ok(_) => d::unlink(parent, name, false),
+        Err(e) if is_code(&e, "symlink") => d::unlink(parent, name, false),
+        Err(e) => Err(e),
+    }
+}
+fn sweep(root: &File) -> Result<Vec<Recovery>> {
+    let mut reports = Vec::new();
+    for folder in d::names(root, usize::MAX)? {
+        if folder.starts_with(".install-") {
+            discard_stage(root, &folder, 0)?;
+        } else if folder.starts_with(".index-") {
+            d::unlink(root, &folder, false)?;
+        } else if folder.starts_with(".remove-") {
+            // The receipt travels with the renamed directory. A forged index or copied
+            // receipt must never designate a destination for an automatic restore.
+            let original = d::open(root, &folder, true)
+                .and_then(|dir| bound_receipt(&dir, &folder))
+                .ok()
+                .flatten()
+                .map(|r| r.name);
+            let restored = original
+                .as_ref()
+                .is_some_and(|name| d::rename(root, &folder, name, true).is_ok());
+            if restored {
+                d::sync(root)?;
+            }
+            reports.push(Recovery {
+                folder,
+                original,
+                restored,
+            });
+        }
+    }
+    Ok(reports)
+}
 pub(super) fn status(home: &Path) -> Result<Vec<Status>> {
     let root = match locked(home, false) {
         Ok(r) => r,
         Err(e) if is_code(&e, "missing") => return Ok(vec![]),
         Err(e) => return Err(e),
     };
+    let reports = sweep(&root)?;
     let idx = index(&root)?;
     let mut rows = vec![];
     for name in d::names(&root, usize::MAX)?
@@ -331,6 +395,22 @@ pub(super) fn status(home: &Path) -> Result<Vec<Status>> {
         if let Some(row) = describe(&root, name, r) {
             rows.push(row);
         }
+    }
+    for report in reports {
+        if report.restored {
+            if let Some(row) = rows
+                .iter_mut()
+                .find(|r| Some(&r.name) == report.original.as_ref())
+            {
+                row.recovery = Some(report);
+                continue;
+            }
+        }
+        let mut row = status_row(&report.folder, None);
+        row.state = "recovery";
+        row.reasons.push(reason("remove_pending", &report.folder));
+        row.recovery = Some(report);
+        rows.push(row);
     }
     Ok(rows)
 }
