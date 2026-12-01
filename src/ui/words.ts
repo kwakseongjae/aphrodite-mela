@@ -304,7 +304,9 @@ export const words={
   'import.none':pair('There was no HTML page to bring in.','들일 수 있는 HTML 페이지가 없었어요.'),
   // 보기 전용
   'lock.personal':pair('Only you can switch View only.','보기 전용은 직접 눌러야 바꿀 수 있어요.'),
-  'lock.storage':pair('The View only setting could not be saved or read. This board will stay in View only for this session.','보기 전용 설정을 저장하거나 읽을 수 없어 이번에는 이 보드를 보기 전용으로 유지해요.'),
+  'lock.unread':pair('The saved setting could not be read, so this board opened in View only.','저장된 설정을 읽을 수 없어 이 보드를 보기 전용으로 열었어요.'),
+  'lock.unsavedOn':pair('This setting could not be saved, so View only is on until you close this window.','설정을 저장하지 못해서 이 창을 닫을 때까지만 보기 전용이 켜져 있어요.'),
+  'lock.unsavedOff':pair('This setting could not be saved, so View only is off until you close this window.','설정을 저장하지 못해서 이 창을 닫을 때까지만 보기 전용이 꺼져 있어요.'),
   'lock.name':pair('View only','보기 전용'),
   'lock.says':pair('Your own hands cannot change the board. An agent\'s edits follow its connection setting.','내 손으로는 고쳐지지 않아요. 에이전트의 편집은 연결 설정을 따라요.'),
   'lock.homeSays':pair('View only: your own hands cannot change this board, but you can still archive or delete it here.','보기 전용이라 내 손으로는 고쳐지지 않지만, 여기서 보관하거나 삭제할 수는 있어요.'),

@@ -2,6 +2,7 @@ import {resolve} from 'node:path';
 import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import ts from 'typescript';
+import type {Page} from 'playwright-core';
 import {readFileSync} from 'node:fs';
 import {commands} from '../src/agent/commands.mjs';
 import {heldRow} from '../src/workspace/view-only';
@@ -26,9 +27,9 @@ let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.browser.close();});
 beforeEach(async()=>{await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');await rig.page.evaluate(()=>{localStorage.clear();localStorage.setItem('aphrodite-ui-language','ko');});await rig.page.goto('http://localhost/');await rig.page.locator('[data-action="welcome-sample"]').click();await rig.page.locator('.space-frame.active').waitFor();await rig.page.evaluate('scene.board()');});
-const quick=async(text:string)=>{const {page}=rig;await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();await page.keyboard.type(text);
+const quick=async(text:string,page=rig.page)=>{await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();await page.keyboard.type(text);
   await page.waitForFunction(t=>document.querySelector('#command-list .is-active')?.textContent?.includes(t),text);await page.keyboard.press('Enter');};
-const board=()=>rig.page.evaluate('scene.boardJson()') as Promise<string>;
+const board=(page=rig.page)=>page.evaluate('scene.boardJson()') as Promise<string>;
 
 test('switched on from Quick actions, it shows with its sentence, holds the person\'s edits, and lets them move between pages',async()=>{
   const {page}=rig;
@@ -70,27 +71,41 @@ test('an agent allowed to edit still edits while it is on, and approving is unto
   assert.equal(await page.evaluate('scene.approved()'),true);
 });
 
-test('every named route refuses the lock and a synthetic press leaves the stored choice alone',async()=>{
-  const {page}=rig;
-  await quick('보기 전용');
+const lockKey=(id:string)=>'aphrodite-view-only-v2:'+id;
+const storedLock=(id:string)=>rig.page.evaluate(key=>localStorage.getItem(key),lockKey(id));
+const shownLock=(page:Page)=>page.locator('#app').getAttribute('data-view-only');
+const menuLock=async(page:Page)=>{
+  await page.locator('.panel-project').click();
+  await page.locator('.ui-pop [data-action="view-only"]').click();
+};
+
+async function assertPersonOnly(page:Page,on:boolean,query='보기 전용'){
   await page.evaluate('scene.mark()');
-  const beforeBoard=await board(),key='aphrodite-view-only-v2:'+JSON.parse(beforeBoard).id;
-  const saved=()=>page.evaluate(key=>localStorage.getItem(key),key);
-  const before=await saved();assert.equal(before,'true');
+  const beforeBoard=await board(page),id=JSON.parse(beforeBoard).id,before=await storedLock(id);
+  const unchanged=async()=>{
+    assert.equal(await storedLock(id),before);
+    assert.equal(await board(page),beforeBoard);
+    assert.equal(await shownLock(page),String(on));
+  };
   for(const surface of ['loopback','mcp','inApp'])for(const [kind,payload] of [
-    ['act',{action:'view-only'}],['command',{query:'보기 전용'}],
-    ['ui',{action:'act',name:'view-only'}],['ui',{action:'command',query:'보기 전용'}],
+    ['act',{action:'view-only'}],['command',{query}],
+    ['ui',{action:'act',name:'view-only'}],['ui',{action:'command',query}],
   ] as const){
     const got=await page.evaluate(([kind,payload,surface])=>(window as any).aphroditeAgent.run(kind,payload,'astra',surface),[kind,payload,surface] as const);
     assert.equal(got.status,403,surface+' '+kind);
-    assert.equal(await saved(),before);assert.equal(await board(),beforeBoard);
-    assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
+    await unchanged();
   }
-  await page.locator('.view-only-mark').click();
+  await page.locator('.panel-project').click();
   await page.locator('.ui-pop [data-action="view-only"]').evaluate(el=>(el as HTMLElement).click());
-  await page.waitForTimeout(30);
-  assert.equal(await saved(),before);assert.equal(await board(),beforeBoard);
-  assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
+  await unchanged();
+  if(await page.locator('.ui-pop').isVisible())await page.keyboard.press('Escape');
+}
+
+test('every named route refuses the lock and a synthetic press leaves the stored choice alone',async()=>{
+  await quick('보기 전용');
+  assert.equal(await storedLock(JSON.parse(await board()).id),'true');
+  assert.ok((await receipts(rig.page)).includes(words['lock.on'].ko));
+  await assertPersonOnly(rig.page,true);
 });
 
 test('the lock holds a real history step on keys, Quick actions and its Undo toast',async()=>{
@@ -165,26 +180,125 @@ test('a second window follows both changes while a page is open on its own',asyn
   }finally{await second.close();}
 });
 
-for(const failure of ['write','read','invalid JSON','invalid shape']){
-  test('a lock storage '+failure+' failure holds the board for the session and explains why',async()=>{
-    const {page}=rig;
-    await page.evaluate(mode=>{
-      if(mode.startsWith('invalid'))localStorage.setItem('aphrodite-view-only-v1',mode==='invalid JSON'?'[':'{}');
-      else{
-        const method=mode==='write'?'setItem':'getItem',real=Storage.prototype[method] as Function;
-        Object.defineProperty(Storage.prototype,method,{configurable:true,value:new Proxy(real,{
-          apply(fn,owner,args){if(String(args[0]).startsWith('aphrodite-view-only'))throw new Error('unavailable');return Reflect.apply(fn,owner,args);}
-        })});
+// Dismiss earlier receipts so each press has to produce exactly its own sentence.
+const clearReceipts=async(page:Page)=>{
+  const dismiss=page.locator('#toast .toast-dismiss');
+  while(await dismiss.count())await dismiss.first().click();
+};
+const receipts=(page:Page)=>page.locator('#toast .ui-toast-text').allTextContents();
+const onlyReceipt=async(page:Page,expected:RegExp)=>{
+  const messages=await receipts(page);
+  assert.equal(messages.length,1,JSON.stringify(messages));
+  assert.match(messages[0],expected);
+};
+async function tryDuplicate(page:Page,held:boolean,query='페이지 복제'){
+  const was=await board(page);
+  await quick(query,page);
+  if(held)assert.equal(await board(page),was);
+  else assert.equal(JSON.parse(await board(page)).pages.length,JSON.parse(was).pages.length+1);
+}
+
+test('wholly refused storage opens editable and both personal switches work until the window closes',async()=>{
+  const page=await rig.page.context().newPage();
+  try{
+    await page.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Refused','SecurityError');}}));
+    await page.goto('http://localhost/');
+    await page.locator('.ui-welcome [data-action="set-language"][data-lang="en"]').click();
+    await page.locator('[data-action="welcome-sample"]').click();
+    await page.evaluate('scene.board()');
+    assert.equal(await shownLock(page),'false');
+    assert.ok(!(await receipts(page)).some(text=>text.includes('View only')));
+    await tryDuplicate(page,false,'Duplicate the picked page');
+    await assertPersonOnly(page,false,'View only');
+    await clearReceipts(page);
+    await menuLock(page);
+    await onlyReceipt(page,/could not be saved.*View only is on until you close this window/i);
+    await tryDuplicate(page,true,'Duplicate the picked page');
+    await assertPersonOnly(page,true,'View only');
+    await clearReceipts(page);
+    await quick('View only',page);
+    await onlyReceipt(page,/could not be saved.*View only is off until you close this window/i);
+    assert.equal(await shownLock(page),'false');
+    await tryDuplicate(page,false,'Duplicate the picked page');
+  }finally{await page.close();}
+});
+
+for(const failure of ['throwing read','invalid v2','invalid legacy JSON','invalid legacy shape']){
+  test(failure+' opens held with one notice and a personal switch releases the board',async()=>{
+    const id=JSON.parse(await board()).id,key=lockKey(id);
+    await rig.page.evaluate(({key,failure})=>{
+      if(failure==='throwing read')localStorage.setItem(key,'false');
+      else if(failure==='invalid v2')localStorage.setItem(key,'broken');
+      else localStorage.setItem('aphrodite-view-only-v1',failure==='invalid legacy JSON'?'[':'{}');
+    },{key,failure});
+    const page=await rig.page.context().newPage();
+    try{
+      if(failure==='throwing read')await page.addInitScript(key=>{
+        const read=Storage.prototype.getItem;
+        Storage.prototype.getItem=function(k){if(k===key)throw Error('unreadable');return read.call(this,k);};
+      },key);
+      await page.goto('http://localhost/');
+      const notice=page.locator('#toast [data-toast]').filter({hasText:/저장된 설정을 읽을 수 없어 이 보드를 보기 전용으로 열었어요/});
+      assert.equal(await notice.count(),0,'opening Home must not use up the notice for this board');
+      await page.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
+      assert.equal(await shownLock(page),'true');
+      await page.evaluate('scene.redraw()');
+      assert.equal(await notice.count(),1);
+      assert.equal(await notice.locator('.ui-toast-count').count(),0,'redrawing must not repeat the notice');
+      await tryDuplicate(page,true);
+      await assertPersonOnly(page,true);
+      await clearReceipts(page);
+      if(failure==='throwing read'||failure==='invalid legacy JSON')await menuLock(page);
+      else await quick('보기 전용',page);
+      assert.deepEqual(await receipts(page),[words['lock.off'].ko]);
+      assert.equal(await shownLock(page),'false');
+      assert.equal(await storedLock(id),'false');
+      await tryDuplicate(page,false);
+      if(failure==='throwing read'){
+        for(const on of [true,false]){
+          await menuLock(rig.page);
+          await page.locator('#app[data-view-only="'+on+'"]').waitFor({timeout:2000});
+        }
       }
-    },failure);
-    if(failure==='write')await quick('보기 전용');else await page.evaluate('scene.redraw()');
-    assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
-    const msg=await page.locator('#toast').innerText();
-    assert.match(msg,/보기 전용 설정을 저장하거나 읽을 수 없어/);
-    assert.doesNotMatch(msg,/보기 전용을 켰어요/);
-    const was=await board();await quick('페이지 복제');assert.equal(await board(),was);
+    }finally{await page.close();}
   });
 }
+
+test('a failed write switches this window in either direction and the other window only follows saved changes',async()=>{
+  const {page}=rig,id=JSON.parse(await board()).id;
+  const other=await page.context().newPage();
+  try{
+    await other.goto('http://localhost/');
+    await other.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
+    await page.evaluate(key=>{
+      const write=Storage.prototype.setItem;
+      Storage.prototype.setItem=function(k,v){if(k===key)throw Error('cannot save');write.call(this,k,v);};
+    },lockKey(id));
+    await clearReceipts(page);
+    await menuLock(page);
+    await onlyReceipt(page,/저장하지 못해서 이 창을 닫을 때까지만 보기 전용이 켜져 있어요/);
+    // A legacy client saving a different board has not changed this board's setting.
+    await other.evaluate(()=>localStorage.setItem('aphrodite-view-only-v1','["another-board"]'));
+    await tryDuplicate(page,true);
+    await assertPersonOnly(page,true);
+    assert.equal(await storedLock(id),null);
+    assert.equal(await shownLock(other),'false');
+
+    await menuLock(other);
+    await clearReceipts(page);
+    await quick('보기 전용');
+    await onlyReceipt(page,/저장하지 못해서 이 창을 닫을 때까지만 보기 전용이 꺼져 있어요/);
+    await assertPersonOnly(page,false);
+    await tryDuplicate(page,false);
+    assert.equal(await storedLock(id),'true');
+    assert.equal(await shownLock(other),'true');
+
+    await menuLock(other);
+    await menuLock(other);
+    await page.waitForFunction(()=>document.querySelector('#app')?.getAttribute('data-view-only')==='true',undefined,{timeout:2000});
+    await tryDuplicate(page,true);
+  }finally{await other.close();}
+});
 
 test('locked drops and clipboard pastes refuse before storing any file bytes',async()=>{
   const {page}=rig;

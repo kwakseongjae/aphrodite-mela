@@ -91,7 +91,7 @@ import {syncKeyedChildren} from './workspace/grid-sync';
 const hubCardCache=new Map<string,Element>();
 import {nothingToPreview,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
-import {isViewOnly,setViewOnly,heldRow,lockStorageChanged} from './workspace/view-only';
+import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
 import {importReport} from './import/report';
@@ -609,7 +609,7 @@ function turn<T>(go:()=>T|Promise<T>):Promise<T>{
 class Unmissable extends Error {}
 /** An edit 보기 전용 held back: the person was told why already, so nothing says it again. */
 class Held extends Error {name='Held';}
-function boardLocked(board:string){return isViewOnly(store,board,()=>notice(word('lock.storage',uiLanguage)));}
+function boardLocked(board:string){return isViewOnly(store,board,screen==='editor'&&project.id===board?()=>notice(word('lock.unread',uiLanguage)):undefined);}
 function viewOnlyNow(){return screen==='editor'&&boardLocked(project.id);}
 /** Whether 보기 전용 holds this edit back from the person; when it does, they are told once, with the way out. */
 function heldBack(d:Dispatch,row:string,board=project.id){
@@ -905,8 +905,10 @@ async function paintPaper(){
   try{await nativeLook(invoke,theme);}catch{/* the page is drawn in its theme either way */}
 }
 if(typeof matchMedia==='function')matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>{if(theme==='system')void paintPaper();});
-// Another tab of the app picked, or its storage was cleared: this one shows the same, and keeps nothing of its own.
+// Follow the saved lock even when its board is closed in this window.
 window.addEventListener('storage',e=>{
+  if(!e.isTrusted||e.storageArea!==store)return;
+  followStoredLock(store,e);
   if(screen==='editor'&&lockStorageChanged(e.key,project.id))render();
   if(screen==='home')paintHomeLocks(e.key);
 });
@@ -1778,7 +1780,11 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'focus-component-search': tab='components';showView('assets');render(d);document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
     case 'set-language': {const next=el.dataset.lang;if(next==='en'||next==='ko'){uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome');render(d);updates.paint();if(welcome)welcomeModal();if(tourActive())positionTour();}break;}
     case 'copy-storage-path': {try{await navigator.clipboard.writeText(storagePath);toast(ui('Path copied','경로를 복사했습니다'));}catch{toast(ui('Could not copy. Select the path and copy it.','복사하지 못했습니다. 경로를 선택해 복사하세요.'));}break;}
-    case 'view-only': {const on=!viewOnlyNow();const saved=setViewOnly(store,project.id,on);toast(word(saved?(on?'lock.on':'lock.off'):'lock.storage',uiLanguage));render(d);break;}
+    case 'view-only': {
+      const on=!viewOnlyNow(),saved=setViewOnly(store,project.id,on);
+      const receipt=on?(saved?'lock.on':'lock.unsavedOn'):(saved?'lock.off':'lock.unsavedOff');
+      toast(word(receipt,uiLanguage));render(d);break;
+    }
     // 빠른 실행's way to the approval: it brings the card in on 속성 and the approval card into view, and approves nothing (only the person's press on Approve direction does).
     case 'approval-show': {if(bare){bare=false;render(d);}if(cardTab!=='props'){cardTab='props';paintCard();}showCard(false,d);requestAnimationFrame(()=>app.querySelector<HTMLElement>('.ui-frame-card .review-card')?.scrollIntoView({block:'nearest'}));break;}
     case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next))break;if(next==='code'&&shownPage(project).media){toast(word('card.codeOffMedia',uiLanguage));break;}if(bare){bare=false;render(d);}if(next!==cardTab){cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();}showCard(false,d);break;}
