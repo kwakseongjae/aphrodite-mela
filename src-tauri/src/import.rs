@@ -208,7 +208,7 @@ impl Grants {
 
 pub struct ImportState { grants: Mutex<Grants>, shell: String }
 impl ImportState {
-    fn shell<R: tauri::Runtime>(&self, window: &WebviewWindow<R>, shell: &str) -> Result<(), Code> {
+    pub(crate) fn shell<R: tauri::Runtime>(&self, window: &WebviewWindow<R>, shell: &str) -> Result<(), Code> {
         if window.label() == "main" && shell == self.shell { Ok(()) } else { Err("person_only") }
     }
 }

@@ -3,8 +3,10 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
+mod dir;
 mod fetch;
 mod judge;
+mod store;
 use judge::*;
 #[cfg(test)]
 mod tests;
@@ -57,8 +59,6 @@ struct Skill {
     description: String,
     installable: bool,
     refusals: Vec<Reason>,
-    links: Vec<String>,
-    install_command: String,
 }
 #[derive(Deserialize)]
 struct Catalogue {
@@ -78,4 +78,76 @@ fn full_pin(s: &str) -> bool {
     s.len() == 40
         && s.bytes()
             .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+}
+
+// The shell credential is supplied only to the main frame. Neither HOME nor a source URL is an IPC argument.
+use crate::import::ImportState;
+use tauri::{State, WebviewWindow};
+fn shell_home(
+    window: &WebviewWindow,
+    state: &ImportState,
+    shell: &str,
+) -> Result<std::path::PathBuf> {
+    state
+        .shell(window, shell)
+        .map_err(|_| vec![reason("person_only", "")])?;
+    std::env::var_os("HOME")
+        .map(Into::into)
+        .ok_or_else(|| vec![reason("home", "HOME")])
+}
+async fn background<T: Send + 'static>(
+    job: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    tauri::async_runtime::spawn_blocking(job)
+        .await
+        .map_err(|_| vec![reason("io", "skills")])?
+}
+#[tauri::command]
+pub async fn skills_status(
+    window: WebviewWindow,
+    state: State<'_, ImportState>,
+    shell: String,
+) -> Result<Vec<store::Status>> {
+    let home = shell_home(&window, &state, &shell)?;
+    background(move || store::status(&home)).await
+}
+#[tauri::command]
+pub async fn skills_install(
+    window: WebviewWindow,
+    state: State<'_, ImportState>,
+    shell: String,
+    name: String,
+) -> Result<store::Outcome> {
+    let home = shell_home(&window, &state, &shell)?;
+    if !valid_name(&name) {
+        return fail("name", &name);
+    }
+    let skill = CATALOGUE
+        .skills
+        .iter()
+        .find(|s| s.name == name)
+        .ok_or_else(|| vec![reason("unknown", &name)])?;
+    background(move || store::install(&home, skill, &mut fetch::Github::default())).await
+}
+#[tauri::command]
+pub async fn skills_remove(
+    window: WebviewWindow,
+    state: State<'_, ImportState>,
+    shell: String,
+    name: String,
+    known_edits: Option<store::Edits>,
+) -> Result<store::Outcome> {
+    let home = shell_home(&window, &state, &shell)?;
+    background(move || store::remove(&home, &name, &known_edits.unwrap_or_default())).await
+}
+#[tauri::command]
+pub async fn skills_read(
+    window: WebviewWindow,
+    state: State<'_, ImportState>,
+    shell: String,
+    name: String,
+    file: Option<String>,
+) -> Result<store::Read> {
+    let home = shell_home(&window, &state, &shell)?;
+    background(move || store::read(&home, &name, file.as_deref().unwrap_or("SKILL.md"))).await
 }

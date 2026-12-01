@@ -1,0 +1,435 @@
+use super::{dir as d, *};
+use fs2::FileExt;
+use rustix::fs::FileType;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::BTreeSet, fs::File, os::unix::fs::MetadataExt, path::Path, time::SystemTime,
+};
+use xattr::FileExt as Xattr;
+
+const INDEX: &str = ".aphrodite-skills.json";
+// Moves with the published directory. Copying it to a different inode does not transfer ownership.
+const RECEIPT: &str = "user.studio.aphrodite.skill-receipt";
+type Digests = BTreeMap<String, String>;
+pub type Edits = BTreeMap<String, Option<String>>;
+
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+struct Record {
+    name: String,
+    repository: String,
+    folder: String,
+    commit: String,
+    installed_at: u64,
+    device: u64,
+    inode: u64,
+    files: Digests,
+    licence: Licence,
+    kind: String,
+    description: String,
+    #[serde(flatten)]
+    extra: BTreeMap<String, serde_json::Value>,
+}
+#[derive(Default, Deserialize, Serialize)]
+struct Index {
+    skills: BTreeMap<String, Record>,
+    #[serde(flatten)]
+    extra: BTreeMap<String, serde_json::Value>,
+}
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Status {
+    pub name: String,
+    pub state: &'static str,
+    pub edits: Edits,
+    pub reasons: Vec<Reason>,
+    pub description: Option<String>,
+    pub kind: Option<String>,
+    pub licence: Option<serde_json::Value>,
+    pub bytes: usize,
+    pub commit: Option<String>,
+    pub installed_at: Option<u64>,
+}
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Outcome {
+    pub code: &'static str,
+    pub index_saved: bool,
+}
+#[derive(Debug, Serialize)]
+pub struct Read {
+    pub text: String,
+    pub licence: Option<serde_json::Value>,
+}
+
+fn is_code(err: &[Reason], code: &str) -> bool {
+    err.first().is_some_and(|r| r.code == code)
+}
+fn identity(dir: &File) -> Result<(u64, u64)> {
+    let m = dir.metadata().map_err(d::io("directory"))?;
+    Ok((m.dev() as u64, m.ino()))
+}
+fn receipt(dir: &File, name: &str) -> Result<Option<Record>> {
+    let Some(bytes) = dir.get_xattr(RECEIPT).map_err(d::io(name))? else {
+        return Ok(None);
+    };
+    let id = identity(dir)?;
+    Ok(serde_json::from_slice::<Record>(&bytes)
+        .ok()
+        .filter(|r| r.name == name && (r.device, r.inode) == id))
+}
+fn locked(home: &Path, create: bool) -> Result<File> {
+    let root = d::root(home, create)?;
+    FileExt::lock_exclusive(&root).map_err(d::io("skills"))?;
+    Ok(root)
+}
+fn check_name(name: &str) -> Result<()> {
+    if valid_name(name) {
+        Ok(())
+    } else {
+        fail("name", name)
+    }
+}
+fn exists(root: &File, name: &str) -> Result<bool> {
+    match d::kind(root, name) {
+        Ok(_) => Ok(true),
+        Err(e) if is_code(&e, "missing") => Ok(false),
+        Err(e) => Err(e),
+    }
+}
+fn temp(prefix: &str) -> String {
+    format!(".{prefix}-{}", uuid::Uuid::new_v4())
+}
+fn save(root: &File, index: &Index) -> Result<()> {
+    let bytes = serde_json::to_vec(index).map_err(|_| vec![reason("io", INDEX)])?;
+    let tmp = temp("index");
+    let result = (|| {
+        d::write(root, &tmp, &bytes)?;
+        d::rename(root, &tmp, INDEX, false)?;
+        d::sync(root)
+    })();
+    if result.is_err() {
+        let _ = d::unlink(root, &tmp, false);
+    }
+    result
+}
+fn index(root: &File) -> Result<Index> {
+    let previous = match d::read(root, INDEX, 8 * 1024 * 1024) {
+        Ok(b) => serde_json::from_slice::<Index>(&b).ok(),
+        Err(e) if is_code(&e, "missing") || is_code(&e, "file_limit") => None,
+        Err(e) => return Err(e),
+    };
+    // A crash can leave a healthy but stale index on either side of publication or removal.
+    let mut entries = BTreeMap::new();
+    for name in d::names(root, usize::MAX)?
+        .into_iter()
+        .filter(|n| valid_name(n))
+    {
+        if let Ok(dir) = d::open(root, &name, true) {
+            if let Some(mut r) = receipt(&dir, &name)? {
+                if let Some(old) = previous.as_ref().and_then(|i| i.skills.get(&name)) {
+                    if (old.device, old.inode) == (r.device, r.inode) {
+                        r.extra = old.extra.clone();
+                    }
+                }
+                entries.insert(name, r);
+            }
+        }
+    }
+    let damaged = previous.is_none() && exists(root, INDEX)?;
+    let mut index = previous.unwrap_or_default();
+    if damaged || index.skills != entries {
+        index.skills = entries;
+        save(root, &index)?;
+    }
+    Ok(index)
+}
+
+#[derive(Default)]
+struct Snapshot {
+    files: Files,
+    dirs: BTreeSet<String>,
+    bytes: usize,
+}
+impl Snapshot {
+    fn scan(dir: &File) -> Result<Self> {
+        let mut s = Self::default();
+        s.walk(dir, "")?;
+        Ok(s)
+    }
+    fn walk(&mut self, dir: &File, prefix: &str) -> Result<()> {
+        for name in d::names(dir, COUNT_LIMIT * DEPTH)? {
+            let path = format!("{prefix}{name}");
+            let kind = d::kind(dir, &name).map_err(|mut e| {
+                e[0].file = path.clone();
+                e
+            })?;
+            let directory = kind == FileType::Directory;
+            checked_path(&path, directory)?;
+            if directory {
+                self.dirs.insert(path.clone());
+                if self.dirs.len() > COUNT_LIMIT * DEPTH {
+                    return fail("skill_limit", &path);
+                }
+                self.walk(&d::open(dir, &name, true)?, &format!("{path}/"))?;
+            } else {
+                check_type(&path)?;
+                if self.files.len() == COUNT_LIMIT {
+                    return fail("skill_limit", &path);
+                }
+                let bytes = d::read(dir, &name, FILE_LIMIT).map_err(|mut e| {
+                    e[0].file = path.clone();
+                    e
+                })?;
+                self.bytes += bytes.len();
+                if self.bytes > TOTAL_LIMIT {
+                    return fail("skill_limit", &path);
+                }
+                self.files.insert(path, bytes);
+            }
+        }
+        Ok(())
+    }
+}
+fn digests(files: &Files) -> Digests {
+    files
+        .iter()
+        .map(|(p, b)| (p.clone(), format!("{:x}", Sha256::digest(b))))
+        .collect()
+}
+fn changes(original: &Digests, now: &Digests) -> Edits {
+    original
+        .keys()
+        .chain(now.keys())
+        .filter(|k| original.get(*k) != now.get(*k))
+        .map(|k| (k.clone(), now.get(k).cloned()))
+        .collect()
+}
+fn describe(root: &File, name: String, record: Option<&Record>) -> Option<Status> {
+    let mut row = Status {
+        name: name.clone(),
+        state: if record.is_some() {
+            "installed"
+        } else {
+            "personal"
+        },
+        edits: Edits::new(),
+        reasons: vec![],
+        bytes: 0,
+        description: record.map(|r| r.description.clone()),
+        kind: record.map(|r| r.kind.clone()),
+        licence: record.map(|r| serde_json::json!(r.licence)),
+        commit: record.map(|r| r.commit.clone()),
+        installed_at: record.map(|r| r.installed_at),
+    };
+    let mut scan = || -> Result<bool> {
+        let dir = d::open(root, &name, true)?;
+        if record.is_none() && !exists(&dir, "SKILL.md")? {
+            return Ok(false);
+        }
+        let snapshot = Snapshot::scan(&dir)?;
+        row.bytes = snapshot.bytes;
+        if let Some(r) = record {
+            row.edits = changes(&r.files, &digests(&snapshot.files));
+        }
+        let header = judge(&name, &snapshot.files)?;
+        if record.is_none() {
+            row.description = header.description;
+            row.licence = header.licence.map(Into::into);
+        }
+        Ok(true)
+    };
+    match scan() {
+        Ok(false) => None,
+        Err(e) => {
+            row.reasons = e;
+            Some(row)
+        }
+        _ => Some(row),
+    }
+}
+pub(super) fn status(home: &Path) -> Result<Vec<Status>> {
+    let root = match locked(home, false) {
+        Ok(r) => r,
+        Err(e) if is_code(&e, "missing") => return Ok(vec![]),
+        Err(e) => return Err(e),
+    };
+    let idx = index(&root)?;
+    let mut rows = vec![];
+    for name in d::names(&root, usize::MAX)?
+        .into_iter()
+        .filter(|n| valid_name(n))
+    {
+        if matches!(d::kind(&root, &name), Ok(FileType::RegularFile)) {
+            continue;
+        }
+        let r = idx.skills.get(&name);
+        if let Some(row) = describe(&root, name, r) {
+            rows.push(row);
+        }
+    }
+    Ok(rows)
+}
+pub(super) fn read(home: &Path, name: &str, file: &str) -> Result<Read> {
+    check_name(name)?;
+    checked_path(file, false)?;
+    if !file.ends_with(".md") {
+        return fail("file_type", file);
+    }
+    let root = locked(home, false)?;
+    let dir = d::open(&root, name, true)?;
+    let mut snap = Snapshot::scan(&dir)?;
+    let header = judge(name, &snap.files)?;
+    let licence = receipt(&dir, name)?
+        .map(|r| serde_json::json!(r.licence))
+        .or_else(|| header.licence.map(Into::into));
+    let bytes = snap
+        .files
+        .remove(file)
+        .ok_or_else(|| vec![reason("missing", file)])?;
+    Ok(Read {
+        text: String::from_utf8(bytes).map_err(|_| vec![reason("text", file)])?,
+        licence,
+    })
+}
+fn directories<'a>(paths: impl Iterator<Item = &'a String>) -> BTreeSet<String> {
+    paths
+        .flat_map(|p| p.match_indices('/').map(move |(i, _)| p[..i].to_owned()))
+        .collect()
+}
+// Remove only the enumerated paths. A new file makes rmdir fail and stays on disk.
+fn clear_tree(dir: &File, paths: &BTreeSet<String>, dirs: &BTreeSet<String>) -> Result<()> {
+    for (name, directory) in paths
+        .iter()
+        .map(|p| (p, false))
+        .chain(dirs.iter().rev().map(|p| (p, true)))
+    {
+        let parent = d::parent(dir, name, false)?;
+        d::unlink(&parent, name.rsplit('/').next().unwrap(), directory)?;
+    }
+    Ok(())
+}
+pub(super) fn install(home: &Path, s: &Skill, net: &mut impl fetch::Network) -> Result<Outcome> {
+    check_name(&s.name)?;
+    // No directory or receipt is created until the fetched skill passes every rule.
+    match locked(home, false) {
+        Ok(root) if exists(&root, &s.name)? => {
+            return Ok(Outcome {
+                code: "exists",
+                index_saved: true,
+            })
+        }
+        Err(e) if !is_code(&e, "missing") => return Err(e),
+        _ => {}
+    }
+    let files = fetch::snapshot(net, s)?;
+    let root = locked(home, true)?;
+    if exists(&root, &s.name)? {
+        return Ok(Outcome {
+            code: "exists",
+            index_saved: true,
+        });
+    }
+    let mut idx = index(&root)?;
+    let stage = temp("install");
+    d::mkdir(&root, &stage, false)?;
+    let dir = d::open(&root, &stage, true)?;
+    let result: Result<Outcome> = (|| {
+        for (p, b) in &files {
+            let parent = d::parent(&dir, p, true)?;
+            d::write(&parent, p.rsplit('/').next().unwrap(), b)?;
+            d::sync(&parent)?;
+        }
+        let (device, inode) = identity(&dir)?;
+        let record = Record {
+            name: s.name.clone(),
+            repository: s.repository.clone(),
+            folder: s.folder.clone(),
+            commit: s.commit.clone(),
+            installed_at: SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+            device,
+            inode,
+            files: digests(&files),
+            licence: s.licence.clone(),
+            kind: s.kind.clone(),
+            description: s.description.clone(),
+            extra: Default::default(),
+        };
+        dir.set_xattr(
+            RECEIPT,
+            &serde_json::to_vec(&record).map_err(|_| vec![reason("io", RECEIPT)])?,
+        )
+        .map_err(d::io(RECEIPT))?;
+        d::sync(&dir)?;
+        d::rename(&root, &stage, &s.name, true)?;
+        idx.skills.insert(s.name.clone(), record);
+        Ok(Outcome {
+            code: "installed",
+            index_saved: save(&root, &idx).is_ok(),
+        })
+    })();
+    if result.is_err() {
+        if let Ok(snap) = Snapshot::scan(&dir) {
+            let _ = clear_tree(&dir, &snap.files.into_keys().collect(), &snap.dirs);
+        }
+        let _ = d::unlink(&root, &stage, true);
+        if result.as_ref().is_err_and(|e| is_code(e, "exists")) && exists(&root, &s.name)? {
+            return Ok(Outcome {
+                code: "exists",
+                index_saved: true,
+            });
+        }
+    }
+    result
+}
+fn removable(dir: &File, record: &Record, known: &Edits) -> Result<Snapshot> {
+    if receipt(dir, &record.name)?
+        .as_ref()
+        .map(|r| (r.device, r.inode))
+        != Some((record.device, record.inode))
+    {
+        return fail("personal", &record.name);
+    }
+    let s = Snapshot::scan(dir)?;
+    if let Some(p) = s.files.keys().find(|p| !record.files.contains_key(*p)) {
+        return fail("untracked", p);
+    }
+    if let Some(p) = s.dirs.difference(&directories(record.files.keys())).next() {
+        return fail("untracked", p);
+    }
+    if changes(&record.files, &digests(&s.files)) != *known {
+        return fail("edited", &record.name);
+    }
+    Ok(s)
+}
+pub(super) fn remove(home: &Path, name: &str, known: &Edits) -> Result<Outcome> {
+    check_name(name)?;
+    let root = locked(home, false)?;
+    let mut idx = index(&root)?;
+    let dir = d::open(&root, name, true)?;
+    let record = idx
+        .skills
+        .get(name)
+        .ok_or_else(|| vec![reason("personal", name)])?;
+    removable(&dir, record, known)?;
+    let trash = temp("remove");
+    d::rename(&root, name, &trash, true)?;
+    let result = (|| {
+        let moved = d::open(&root, &trash, true)?;
+        let s = removable(&moved, record, known)?;
+        clear_tree(&moved, &s.files.into_keys().collect(), &s.dirs)?;
+        d::unlink(&root, &trash, true)
+    })();
+    if let Err(e) = result {
+        d::rename(&root, &trash, name, true)?;
+        return Err(e);
+    }
+    idx.skills.remove(name);
+    Ok(Outcome {
+        code: "removed",
+        index_saved: save(&root, &idx).is_ok(),
+    })
+}
