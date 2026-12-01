@@ -33,7 +33,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile, spawnSync} from 'node:child_process';
 import {promisify} from 'node:util';
-import {tsImport} from 'tsx/esm/api';
+import {register} from 'tsx/esm/api';
 import {runChecks} from './lib/headless.mjs';
 import {attacks} from './wall/probes.mjs';
 import {framedDocument, renderShell, FRAME_PREFIX_END, FRAME_ALLOW} from '../src/free-page.ts';
@@ -101,9 +101,11 @@ for (const [k, run] of runs.entries()) run.ports = {udp: UDP0 + k, tcp: Array.fr
 /** What each probe must reach without the wall, in every shape, for its zero with the wall to mean anything. */
 const ALIVE = {'rtc-self': 'udp', 'poison-remove': 'udp', 'poison-matches': 'udp', 'poison-then-markup': 'udp', 'poison-length': 'udp', preconnect: 'tcp'};
 // The same sibling-file input and importer as the native chooser. Resolve only the hashes the importer kept.
-const {importHtml}=await tsImport('../src/import/html.ts',import.meta.url);
-const {newBoard}=await tsImport('../src/editor/starter.ts',import.meta.url);
-const {personAt}=await tsImport('../src/agent/dispatch.ts',import.meta.url);
+// One namespace, so the importer checks the person against the same module that named them (each tsImport loads its own copy).
+const ts=register({namespace:'verify-wall'});
+const {importHtml}=await ts.import('../src/import/html.ts',import.meta.url);
+const {newBoard}=await ts.import('../src/editor/starter.ts',import.meta.url);
+const {personAt}=await ts.import('../src/agent/dispatch.ts',import.meta.url);
 const siblingAssets=new Map([['board.woff2',{data:FONT,mime:'font/woff2'}],['board.wav',{data:SOUND,mime:'audio/wav'}]]);
 const importedAddresses=new Map();
 const example=newBoard('Imported assets');
