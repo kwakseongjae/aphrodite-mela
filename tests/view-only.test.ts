@@ -17,8 +17,9 @@ test('every edit row but going to another page is held back; nothing else is',()
 test('it is kept per board and says whose edits it stops in one sentence',()=>{
   assert.match(words['lock.says'].ko,/내 손으로는.*에이전트의 편집은 연결 설정/);
   assert.match(words['lock.says'].en,/Your own hands.*agent's edits follow its connection setting/);
-  assert.match(words['lock.says'].en,/archive or delete this board from Home/);
-  assert.match(words['lock.says'].ko,/홈에서는 이 보드를 보관하거나 삭제/);
+  // Lead 12/01: the board's sentence says whose edits it stops; Home's archive and delete are said only on Home.
+  for(const language of ['en','ko'] as const)assert.doesNotMatch(words['lock.says'][language],/archive|delete|보관|삭제/,language);
+  for(const key of ['lock.homeSays','lock.heldHome'] as const){assert.match(words[key].en,/archive or delete it here/,key);assert.match(words[key].ko,/여기서 보관하거나 삭제/,key);}
 });
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;

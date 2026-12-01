@@ -213,24 +213,25 @@ const pageViewHops=hopLimit();
 addEventListener('blur',()=>setTimeout(()=>{const on=document.activeElement;if(pageView&&on instanceof HTMLIFrameElement&&pageViewRoot.contains(on))pageViewEntered=true;},0));
 const pageViewRoot=document.createElement('div');pageViewRoot.id='page-view-root';document.body.append(pageViewRoot);
 const pageViewKey=(p:Page)=>frameKey(p.id,p.html??JSON.stringify(p.media??p.blocks));
-function pageLockHtml(){return `<span class="ui-cluster-lock view-only-mark" data-tip="${esc(word('lock.says',uiLanguage))}">${icon('lock-keyhole','ui-icon ui-icon-sm')}${esc(word('lock.name',uiLanguage))}</span>`;}
-function paintBoardLock(host:HTMLElement,id:string){
-  const mark=host.querySelector('.view-only-mark');
+/** 보기 전용 beside the board's name wherever the board is seen without the frame (one page on its own, Preview, Home): the cluster chip's icon, gap and line, as a quiet tag. */
+function pageLockHtml(says:'lock.says'|'lock.homeSays'='lock.says'){return `<span class="ui-lock-tag view-only-mark" data-tip="${esc(word(says,uiLanguage))}">${icon('lock-keyhole','ui-icon ui-icon-sm')}<span>${esc(word('lock.name',uiLanguage))}</span></span>`;}
+function paintBoardLock(anchor:HTMLElement,id:string,says:'lock.says'|'lock.homeSays'='lock.says'){
+  const next=anchor.nextElementSibling,mark=next?.matches('.view-only-mark')?next:null;
   const held=boardLocked(id);
-  if(held&&!mark){host.insertAdjacentHTML('beforeend',pageLockHtml());hydrateIconsIn(host);}
+  if(held&&!mark){anchor.insertAdjacentHTML('afterend',pageLockHtml(says));hydrateIconsIn(anchor.parentElement!);}
   else if(!held&&mark)mark.remove();
 }
 function paintHomeLocks(key?:string|null){
   for(const card of app.querySelectorAll<HTMLElement>('[data-project-id]')){
-    const id=card.dataset.projectId!,status=card.querySelector<HTMLElement>('.ui-board-card-by');
-    if(status&&(key===undefined||lockStorageChanged(key,id)))paintBoardLock(status,id);
+    const id=card.dataset.projectId!,name=card.querySelector<HTMLElement>('.ui-board-card-name,.ui-row-name');
+    if(name&&(key===undefined||lockStorageChanged(key,id)))paintBoardLock(name,id,'lock.homeSays');
   }
 }
 function openPageView(id:string,hop=false,d?:Dispatch){
   const page=project.pages.find(p=>p.id===id);if(!page||screen!=='editor')return;
   dismissMenus();leavePage();pageView={project:project.id,page:id,key:pageViewKey(page)};pageViewEntered=false;if(!hop){pageViewStopped=false;pageViewHops.reset();}
   const kind=page.kind==='html'?word('pageView.page',uiLanguage):page.media?(page.media.mime.startsWith('video/')?word('pageView.video',uiLanguage):word('pageView.picture',uiLanguage)):word('pageView.section',uiLanguage);
-  pageViewRoot.innerHTML=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage)}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="Esc">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from">${esc(project.name)}</span><span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span data-page-lock>${viewOnlyNow()?pageLockHtml():''}</span><span class="ui-pagebar-push"></span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
+  pageViewRoot.innerHTML=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage)}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="Esc">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from" data-page-lock>${esc(project.name)}</span>${viewOnlyNow()?pageLockHtml():''}<span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span class="ui-pagebar-push"></span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
   hydrateIconsIn(pageViewRoot);syncStateAttributes();
   const body=pageViewRoot.querySelector<HTMLElement>('[data-page-view-body]')!;
   if(isFreePage(page))void freePageFrame(page,'page-view-frame',made=>{body.append(made);},d).then(frame=>{if(!frame){if(body.isConnected)body.innerHTML=unframedHtml(page);return;}if(!frame.isConnected)return;return loadFreePage(frame,page,frameKey(page.id,page.html),frameHost);}).catch(error=>toast(word('frame.drawFailed',uiLanguage,{error:String(error)})));
@@ -613,7 +614,7 @@ function viewOnlyNow(){return screen==='editor'&&boardLocked(project.id);}
 /** Whether 보기 전용 holds this edit back from the person; when it does, they are told once, with the way out. */
 function heldBack(d:Dispatch,row:string,board=project.id){
   if(d.author.kind!=='person'||!heldRow(commandById[row])||!boardLocked(board))return false;
-  toast(word('lock.held',uiLanguage));
+  toast(word(screen==='home'?'lock.heldHome':'lock.held',uiLanguage));
   return true;
 }
 /** How a refusal is said: one the person must not miss as a notice, any other as a toast (0.3-R fix 5 #4, fix 6 #3). */
@@ -1122,8 +1123,8 @@ function render(d?:Dispatch) {
   if(pageView){const seen=project.pages.find(p=>p.id===pageView!.page);if(pageView.project!==project.id||!seen)closePageView();else if(pageViewKey(seen)!==pageView.key)openPageView(seen.id,false,d);}
   const lockSlot=pageViewRoot.querySelector<HTMLElement>('[data-page-lock]');
   if(lockSlot)paintBoardLock(lockSlot,project.id);
-  const previewInfo=modalRoot.querySelector<HTMLElement>('[data-preview-board]');
-  if(previewInfo)paintBoardLock(previewInfo,previewInfo.dataset.previewBoard!);
+  const previewInfo=modalRoot.querySelector<HTMLElement>('[data-preview-board]'),previewTitle=modalRoot.querySelector<HTMLElement>('.ui-modal-title');
+  if(previewInfo&&previewTitle)paintBoardLock(previewTitle,previewInfo.dataset.previewBoard!);
   ensureSpace(project);const activeFrame=project.space!.frames[page.id];device=activeFrame.preset==='mobile'?'mobile':'desktop';
   const presetIcon:Record<FramePreset,string>={desktop:icon('monitor'),tablet:icon('tablet'),mobile:icon('smartphone'),custom:icon('monitor')};
   if(!insertionTarget())insertParent=undefined;
@@ -2106,7 +2107,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'download-board-file': { if(refusal(d,'outside.export-page'))break;const board=project,receipt=exportRun(board),name=fileName(board,BOARD_FILE.extension);el.setAttribute('disabled','');try{const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));const out=await writeBoardFile(board,{...go.host,local:go.local});const accepted=await saveFile(name,out.bytes,'application/zip');const missing=out.left.filter(f=>!go.withheld.has(f)).length;receipt('board:exported',{byteLength:out.bytes.length,left:missing,withheld:go.withheld.size},d);if(accepted)toast([missing?ui(`Board saved · ${missing} file(s) this Mac does not have were left out`,`보드를 저장했습니다 · 이 Mac에 없는 파일 ${missing}개는 빠졌습니다`):ui(`Board saved as a .${BOARD_FILE.extension} file`,`보드를 .${BOARD_FILE.extension} 파일로 저장했습니다`),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));}catch(error){toast(error instanceof Error?error.message:String(error));}finally{el.removeAttribute('disabled');}break;}
     case 'download-bundle': { const board=project,receipt=exportRun(board),name=fileName(board,'zip');el.setAttribute('disabled', ''); try { const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));const bytes = await exportBundle(board,go.local,go.host);const accepted=await saveFile(name, bytes, 'application/zip');receipt('handoff:save-returned',{saveApiAccepted:accepted,byteLength:bytes.length,artifactIndependentlyVerified:false},d);if(accepted)toast([ui('Handoff exported · Your direction travels with it','핸드오프를 내보냈습니다 · 방향이 함께 갑니다'),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · ')); } finally { el.removeAttribute('disabled'); } break; }
     case 'preview': { if(!visiblePages(project).length){toast(nothingToPreview(uiLanguage==='ko'));break;} recordRun('preview:opened',{device,interactionCapture:false},d); const page = shownPage(project), free = isFreePage(page); showModal(ui('Preview','미리보기'), device === 'mobile' ? ui(`${esc(page.name)} at the 375px mobile width.`,`${esc(page.name)} 페이지를 375px 모바일 너비로 봅니다.`) : ui(`${esc(page.name)} at a responsive desktop width.`,`${esc(page.name)} 페이지를 반응형 데스크톱 너비로 봅니다.`), free ? `<div class="preview-frame ${device} preview-free" data-preview-free></div>` : `<iframe class="preview-frame ${device}" title="${ui('Live design preview','실시간 디자인 미리보기')}" sandbox="allow-scripts"></iframe>`, true); const info=modalRoot.querySelector<HTMLElement>('.ui-modal-text');
-      if(info){info.dataset.previewBoard=project.id;paintBoardLock(info,project.id);}
+      if(info){info.dataset.previewBoard=project.id;const title=modalRoot.querySelector<HTMLElement>('.ui-modal-title');if(title)paintBoardLock(title,project.id);}
       if(free){const slot=modalRoot.querySelector<HTMLElement>('[data-preview-free]')!;slot.closest('.modal')?.classList.add('preview-modal');void freePageFrame(page,`preview-frame ${device}`,made=>{made.title=ui('Live design preview','실시간 디자인 미리보기');slot.replaceWith(made);},d).then(frame=>{if(!frame){slot.innerHTML=unframedHtml(page);return;}if(frame.isConnected)return loadFreePage(frame,page,frameKey(page.id,page.html),frameHost);});} else mountPagePreview(modalRoot.querySelector<HTMLIFrameElement>('iframe')!,project,page); } break;
     case 'close-modal': if(askOpen()){if(trusted)answerAsk(false);break;} closeModal(); break;
     case 'project': showModal(ui('Board','보드'), ui('Keep the board as a file and pick it up again any time.','보드를 파일로 보관하고, 언제든 다시 이어서 작업하세요.'), `<form id="rename-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" required maxlength="100" value="${esc(project.name)}"></label><button class="primary-button" type="submit">${ui('Rename board','보드 이름 변경')}</button></form><div class="project-menu-actions">${button('save-project', 'download', 'Save a backup file', 'secondary-button')}${button('import-project', 'folder-open', 'Open board', 'secondary-button')}${button('new-project', 'plus', 'New board', 'secondary-button')}${button('vault-open','folder','Board library','secondary-button')}</div><p class="fine-print">각 보드는 보관함에 자동 저장됩니다. 보드 간 Undo는 분리됩니다. 기기 밖 백업은 "백업 파일로 저장"을 사용하세요.</p>`); break;

@@ -514,6 +514,13 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-board-card:hover .ui-board-card-actions, .ui-board-card:focus-within .ui-board-card-actions, .ui-board-card.is-hover .ui-board-card-actions, .ui-board-card-actions.is-pinned { opacity: 1; }
 .ui-board-card-actions > .ui-icon-btn, .ui-board-card-actions > details > .ui-icon-btn { background: var(--ui-bg-raised); }
 .ui-board-card-head { display: flex; align-items: baseline; gap: var(--ui-space-2); }
+/* 보기 전용 as a quiet tag beside a board's name (one page on its own, Preview, Home): the cluster chip's icon, gap and line. */
+.ui-lock-tag { display: inline-flex; flex: 0 0 auto; align-items: center; gap: var(--ui-space-1); color: var(--ui-text-2); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); font-weight: var(--ui-w-medium); white-space: nowrap; vertical-align: middle; }
+.ui-modal-heading:has(> .ui-lock-tag) > .ui-modal-title { display: inline; }
+.ui-modal-title + .ui-lock-tag { margin-left: var(--ui-space-2); }
+.ui-board-card-head:has(> .ui-lock-tag) > .ui-board-card-name, .ui-row-name:has(+ .ui-lock-tag) { flex: 0 1 auto; }
+.ui-board-card-head > .ui-lock-tag, .ui-row-name + .ui-lock-tag { margin-right: auto; }
+.ui-board-card-head > .ui-lock-tag { align-self: center; }
 .ui-board-card-name { flex: 1 1 auto; min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); font-weight: var(--ui-w-semibold); }
 .ui-board-card-counts { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); white-space: nowrap; }
 .ui-board-card-by { display: flex; align-items: center; gap: var(--ui-space-2); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); white-space: nowrap; }
