@@ -1,6 +1,6 @@
 # The skill book
 
-Pressing Install takes a copy from the author's pinned commit into `~/.aphrodite/skills/<name>/`. An existing directory wins. Installing, turning a skill on for a board, turning it off and removing it are personal decisions. A board can have three skills on. Other installed prompts remain available by name. Board choices live on this Mac. A failed save keeps the choice in the current window and returns an unsaved receipt.
+Pressing Install takes a copy from the author's pinned commit into `~/.aphrodite/skills/<name>/`. An existing directory wins, including a personal folder with a different capitalization. Status shows its actual spelling. A folder with an invalid skill name stays unreadable. Installing, turning a skill on for a board, turning it off and removing it are personal decisions. A board can have three skills on. Other installed prompts remain available by name. Board choices live on this Mac. A failed save keeps the choice in the current window and returns an unsaved receipt.
 
 The catalogue contains source metadata. Installation needs a verified 40-character commit and matching source paths, sizes and Git blob identities. Fetches use anonymous HTTPS requests to fixed GitHub hosts. A skill may contain 40 files, eight path components, 256 KiB per file and 1 MiB in total.
 
@@ -10,4 +10,6 @@ Each installed file keeps the author's bytes. The installer copies root notices 
 
 A folder you create with a `SKILL.md` under `~/.aphrodite/skills/` appears as a personal skill. Aphrodite checks the entire folder again before returning any Markdown. Removal and install undo use Aphrodite's original per-file hashes. Review changed files before removing an edited copy. A new file belongs to you. Move it to a safe place first if you want Aphrodite to remove the rest.
 
-To remove a skill by hand, open `~/.aphrodite/skills/` in Finder with **Go → Go to Folder**, then move that skill's folder to the Trash. The next status read reconciles the index. The index is `.aphrodite-skills.json`. Its recovery copy for each installation is an extended attribute bound to that directory's identity.
+To remove a skill by hand, open `~/.aphrodite/skills/` in Finder with **Go → Go to Folder**, then move that skill's folder to the Trash. The next status read reconciles the index. The index is `.aphrodite-skills.json`. Its recovery copy for each installation is an extended attribute bound to that directory's identity. When Time Machine restores the folder as a new directory, Aphrodite treats it as a personal skill (“mine”). You can remove that copy in Finder.
+
+Aphrodite needs to open the home directory itself. If the last component of `HOME` is a symbolic link, opening the skill book returns the `home` refusal.

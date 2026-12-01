@@ -45,7 +45,8 @@ export function createSkillBook(store:ChoiceStore,disk:SkillDisk){
       const diskSkills=await disk.status();
       const on=choices.names(board,copies(diskSkills));
       const present=diskSkills.map(s=>({...s,on:on.includes(s.name)&&!s.reasons.length}));
-      const missing=catalogue.skills.filter(s=>!present.some(p=>p.name===s.name)).map(s=>({name:s.name,state:'missing' as const,on:false}));
+      const occupied=new Set(present.map(p=>p.name.normalize('NFD').toUpperCase().toLowerCase()));
+      const missing=catalogue.skills.filter(s=>!occupied.has(s.name)).map(s=>({name:s.name,state:'missing' as const,on:false}));
       return {catalogue,skills:[...present,...missing]};
     },
     async switch(board:string,name:string,on:boolean,d:Dispatch|undefined){

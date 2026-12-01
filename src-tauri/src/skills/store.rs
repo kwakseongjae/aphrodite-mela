@@ -142,6 +142,20 @@ fn exists(root: &File, name: &str) -> Result<bool> {
         Err(e) => Err(e),
     }
 }
+fn case_twin(root: &File, name: &str) -> Result<Option<String>> {
+    Ok(d::names(root, usize::MAX)?
+        .into_iter()
+        .find(|other| other != name && folded(other) == name))
+}
+fn occupied(root: &File, name: &str) -> Result<bool> {
+    if exists(root, name)? {
+        return Ok(true);
+    }
+    match case_twin(root, name)? {
+        Some(other) => exists(root, &other),
+        None => Ok(false),
+    }
+}
 fn temp(prefix: &str) -> String {
     format!(".{prefix}-{}", uuid::Uuid::new_v4())
 }
@@ -375,9 +389,10 @@ fn sweep(root: &File) -> Result<Vec<Recovery>> {
                 .ok()
                 .flatten()
                 .map(|r| r.name);
-            let restored = original
-                .as_ref()
-                .is_some_and(|name| d::rename(root, &folder, name, true).is_ok());
+            let restored = original.as_ref().is_some_and(|name| {
+                matches!(occupied(root, name), Ok(false))
+                    && d::rename(root, &folder, name, true).is_ok()
+            });
             if restored {
                 d::sync(root)?;
             }
@@ -401,9 +416,15 @@ pub(super) fn status(home: &Path) -> Result<Vec<Status>> {
     let mut rows = vec![];
     for name in d::names(&root, usize::MAX)?
         .into_iter()
-        .filter(|n| valid_name(n))
+        .filter(|n| valid_name(&folded(n)))
     {
         if matches!(d::kind(&root, &name), Ok(FileType::RegularFile)) {
+            continue;
+        }
+        if !valid_name(&name) {
+            let mut row = status_row(&name, None);
+            row.reasons.push(reason("name", &name));
+            rows.push(row);
             continue;
         }
         let r = idx.skills.get(&name);
@@ -436,6 +457,13 @@ pub(super) fn read(home: &Path, name: &str, file: &str) -> Result<Read> {
         return fail("file_type", file);
     }
     let root = locked(home, false)?;
+    // On case-insensitive volumes openat accepts an alias. Only serve the listed spelling.
+    if !d::names(&root, usize::MAX)?
+        .iter()
+        .any(|listed| listed == name)
+    {
+        return fail("missing", name);
+    }
     let dir = d::open(&root, name, true)?;
     let mut snap = Snapshot::scan(&dir)?;
     let header = judge(name, &snap.files)?;
@@ -480,7 +508,7 @@ pub(super) fn install_until(
     check_name(&s.name)?;
     // No directory or receipt is created until the fetched skill passes every rule.
     match install_lock(home, false, deadline) {
-        Ok(root) if exists(&root, &s.name)? => {
+        Ok(root) if occupied(&root, &s.name)? => {
             return Ok(Outcome {
                 code: "exists",
                 index_saved: true,
@@ -491,7 +519,7 @@ pub(super) fn install_until(
     }
     let files = fetch::snapshot(net, s, deadline)?;
     let root = install_lock(home, true, deadline)?;
-    if exists(&root, &s.name)? {
+    if occupied(&root, &s.name)? {
         return Ok(Outcome {
             code: "exists",
             index_saved: true,

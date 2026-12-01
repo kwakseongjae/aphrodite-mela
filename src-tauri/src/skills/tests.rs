@@ -717,3 +717,36 @@ fn the_readme_only_licence_is_explained_in_the_record_and_status() {
     assert!(recorded["file"].is_null());
     assert_eq!(std::fs::read_dir(root.join("sample")).unwrap().count(), 1);
 }
+
+#[test]
+fn a_case_fold_twin_is_personal_occupies_the_name_and_cannot_be_read_through_an_alias() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    let root = h.join(".aphrodite/skills");
+    fs::create_dir_all(root.join("Sample")).unwrap();
+    fs::write(root.join("Sample/SKILL.md"), prompt("", "mine")).unwrap();
+    let mut net = Fake::default();
+    assert_eq!(
+        store::install(h, &sample(), &mut net).unwrap().code,
+        "exists"
+    );
+    assert!(net.requests.is_empty());
+    let rows = store::status(h).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].name, "Sample");
+    assert_eq!(rows[0].state, "personal");
+    assert_eq!(rows[0].reasons, [reason("name", "Sample")]);
+    for name in ["Sample", "sample"] {
+        assert!(store::read(h, name, "SKILL.md").is_err());
+    }
+    assert!(store::remove(h, "sample", &Default::default()).is_err());
+    assert!(root.join("Sample/SKILL.md").is_file());
+}
+#[test]
+fn a_home_whose_final_component_is_a_link_is_refused() {
+    let home = tempfile::tempdir().unwrap();
+    let link = home.path().join("linked");
+    std::os::unix::fs::symlink(home.path(), &link).unwrap();
+    assert_eq!(store::status(&link).unwrap_err(), [reason("home", "HOME")]);
+}
