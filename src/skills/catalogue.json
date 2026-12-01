@@ -55,8 +55,8 @@
       "name": "frontend-design",
       "repository": "anthropics/skills",
       "folder": "skills/frontend-design",
-      "commit": "e4bb5d9",
-      "pin": "unverified",
+      "commit": "e4bb5d960d87126ff3b3a8af1a104b7db67560ba",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -99,8 +99,8 @@
       "name": "web-design-guidelines",
       "repository": "vercel-labs/agent-skills",
       "folder": "skills/web-design-guidelines",
-      "commit": "5a37a63",
-      "pin": "unverified",
+      "commit": "5a37a6329fbad3666c3207392a6a7c0110e92efb",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -144,8 +144,8 @@
       "name": "design-critique",
       "repository": "anthropics/knowledge-work-plugins",
       "folder": "design/skills/design-critique",
-      "commit": "5e504ae",
-      "pin": "unverified",
+      "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -188,8 +188,8 @@
       "name": "accessibility-review",
       "repository": "anthropics/knowledge-work-plugins",
       "folder": "design/skills/accessibility-review",
-      "commit": "5e504ae",
-      "pin": "unverified",
+      "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -231,8 +231,8 @@
       "name": "ux-copy",
       "repository": "anthropics/knowledge-work-plugins",
       "folder": "design/skills/ux-copy",
-      "commit": "5e504ae",
-      "pin": "unverified",
+      "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -274,8 +274,8 @@
       "name": "design-system",
       "repository": "anthropics/knowledge-work-plugins",
       "folder": "design/skills/design-system",
-      "commit": "5e504ae",
-      "pin": "unverified",
+      "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -317,8 +317,8 @@
       "name": "design-handoff",
       "repository": "anthropics/knowledge-work-plugins",
       "folder": "design/skills/design-handoff",
-      "commit": "5e504ae",
-      "pin": "unverified",
+      "commit": "5e504ae11498f2b8daa30d86b7dab97b2ecd8092",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -360,8 +360,8 @@
       "name": "make-interfaces-feel-better",
       "repository": "jakubkrehel/make-interfaces-feel-better",
       "folder": "skills/make-interfaces-feel-better",
-      "commit": "6d9f2f1",
-      "pin": "unverified",
+      "commit": "6d9f2f1df10e8ce2ae1708598a73b0506fb98794",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -432,8 +432,8 @@
       "name": "baseline-ui",
       "repository": "ibelick/ui-skills",
       "folder": "skills/baseline-ui",
-      "commit": "8185e64",
-      "pin": "unverified",
+      "commit": "8185e64690b8f5e4e7a18df600ea2e67cf3a7128",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -475,8 +475,8 @@
       "name": "fixing-accessibility",
       "repository": "ibelick/ui-skills",
       "folder": "skills/fixing-accessibility",
-      "commit": "8185e64",
-      "pin": "unverified",
+      "commit": "8185e64690b8f5e4e7a18df600ea2e67cf3a7128",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -518,8 +518,8 @@
       "name": "improve-ui",
       "repository": "ibelick/ui-skills",
       "folder": "skills/improve-ui",
-      "commit": "8185e64",
-      "pin": "unverified",
+      "commit": "8185e64690b8f5e4e7a18df600ea2e67cf3a7128",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -576,8 +576,8 @@
       "name": "emil-design-eng",
       "repository": "emilkowalski/skills",
       "folder": "skills/emil-design-eng",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -620,8 +620,8 @@
       "name": "animate",
       "repository": "emilkowalski/skills",
       "folder": "skills/animate",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "RECIPES.md",
@@ -668,8 +668,8 @@
       "name": "choreograph",
       "repository": "emilkowalski/skills",
       "folder": "skills/choreograph",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "RECIPES.md",
@@ -716,8 +716,8 @@
       "name": "apple-design",
       "repository": "emilkowalski/skills",
       "folder": "skills/apple-design",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -759,8 +759,8 @@
       "name": "animation-performance",
       "repository": "emilkowalski/skills",
       "folder": "skills/animation-performance",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -802,8 +802,8 @@
       "name": "animation-vocabulary",
       "repository": "emilkowalski/skills",
       "folder": "skills/animation-vocabulary",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -845,8 +845,8 @@
       "name": "find-animation-opportunities",
       "repository": "emilkowalski/skills",
       "folder": "skills/find-animation-opportunities",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -888,8 +888,8 @@
       "name": "improve-animations",
       "repository": "emilkowalski/skills",
       "folder": "skills/improve-animations",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "AUDIT.md",
@@ -941,8 +941,8 @@
       "name": "remove-animations",
       "repository": "emilkowalski/skills",
       "folder": "skills/remove-animations",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -984,8 +984,8 @@
       "name": "gestures",
       "repository": "emilkowalski/skills",
       "folder": "skills/gestures",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -1027,8 +1027,8 @@
       "name": "break-ui",
       "repository": "emilkowalski/skills",
       "folder": "skills/break-ui",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "CATALOG.md",
@@ -1075,8 +1075,8 @@
       "name": "review-animations",
       "repository": "emilkowalski/skills",
       "folder": "skills/review-animations",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -1124,8 +1124,8 @@
       "name": "mobile-native",
       "repository": "emilkowalski/skills",
       "folder": "skills/mobile-native",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -1167,8 +1167,8 @@
       "name": "prototype",
       "repository": "emilkowalski/skills",
       "folder": "skills/prototype",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "PICKER.md",
@@ -1216,8 +1216,8 @@
       "name": "pick-ui-library",
       "repository": "emilkowalski/skills",
       "folder": "skills/pick-ui-library",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -1260,8 +1260,8 @@
       "name": "ask-emil",
       "repository": "emilkowalski/skills",
       "folder": "skills/ask-emil",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -1304,8 +1304,8 @@
       "name": "learn-taste",
       "repository": "emilkowalski/skills",
       "folder": "skills/learn-taste",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",
@@ -1348,8 +1348,8 @@
       "name": "ask-sonner",
       "repository": "emilkowalski/skills",
       "folder": "skills/ask-sonner",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "API.md",
@@ -1396,8 +1396,8 @@
       "name": "animate-expo",
       "repository": "emilkowalski/skills",
       "folder": "skills/animate-expo",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "RECIPES.md",
@@ -1444,8 +1444,8 @@
       "name": "write-swift",
       "repository": "emilkowalski/skills",
       "folder": "skills/write-swift",
-      "commit": "cdc447a",
-      "pin": "unverified",
+      "commit": "cdc447ac47ade70daa931b5134a56f9ba0b26e95",
+      "pin": "verified",
       "files": [
         {
           "path": "SKILL.md",

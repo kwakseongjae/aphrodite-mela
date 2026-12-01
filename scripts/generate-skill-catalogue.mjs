@@ -3,12 +3,12 @@ import {writeFileSync} from 'node:fs';
 // Author commands were checked at the recorded revisions in each README and ibelick's per-skill command builder.
 // The folded Jakub description was completed from the 11,818-byte SKILL.md at the same revision.
 const repositories = [
-  ["anthropics/skills",{"commit":"e4bb5d9","authorPage":null,"command":"/plugin marketplace add anthropics/skills\n/plugin install example-skills@anthropic-agent-skills"}],
-  ["anthropics/knowledge-work-plugins",{"commit":"5e504ae","authorPage":null,"command":"claude plugin marketplace add anthropics/knowledge-work-plugins\nclaude plugin install design@knowledge-work-plugins"}],
-  ["emilkowalski/skills",{"commit":"cdc447a","authorPage":"https://aiforui.dev/skills","command":"npx skills@latest add emilkowalski/skills"}],
-  ["vercel-labs/agent-skills",{"commit":"5a37a63","authorPage":"https://vercel.com/design/guidelines","command":"npx skills add vercel-labs/agent-skills"}],
-  ["jakubkrehel/make-interfaces-feel-better",{"commit":"6d9f2f1","authorPage":"https://jakub.kr/writing/details-that-make-interfaces-feel-better","command":"npx skills add jakubkrehel/make-interfaces-feel-better"}],
-  ["ibelick/ui-skills",{"commit":"8185e64","authorPage":"https://www.ui-skills.com/","command":"npx skills add https://github.com/ibelick/ui-skills --skill {name}"}]
+  ["anthropics/skills",{"commit":"e4bb5d960d87126ff3b3a8af1a104b7db67560ba","authorPage":null,"command":"/plugin marketplace add anthropics/skills\n/plugin install example-skills@anthropic-agent-skills"}],
+  ["anthropics/knowledge-work-plugins",{"commit":"5e504ae11498f2b8daa30d86b7dab97b2ecd8092","authorPage":null,"command":"claude plugin marketplace add anthropics/knowledge-work-plugins\nclaude plugin install design@knowledge-work-plugins"}],
+  ["emilkowalski/skills",{"commit":"cdc447ac47ade70daa931b5134a56f9ba0b26e95","authorPage":"https://aiforui.dev/skills","command":"npx skills@latest add emilkowalski/skills"}],
+  ["vercel-labs/agent-skills",{"commit":"5a37a6329fbad3666c3207392a6a7c0110e92efb","authorPage":"https://vercel.com/design/guidelines","command":"npx skills add vercel-labs/agent-skills"}],
+  ["jakubkrehel/make-interfaces-feel-better",{"commit":"6d9f2f1df10e8ce2ae1708598a73b0506fb98794","authorPage":"https://jakub.kr/writing/details-that-make-interfaces-feel-better","command":"npx skills add jakubkrehel/make-interfaces-feel-better"}],
+  ["ibelick/ui-skills",{"commit":"8185e64690b8f5e4e7a18df600ea2e67cf3a7128","authorPage":"https://www.ui-skills.com/","command":"npx skills add https://github.com/ibelick/ui-skills --skill {name}"}]
 ];
 const kinds = [
   {"id":"dir","names":["Design direction","디자인 방향"]},
