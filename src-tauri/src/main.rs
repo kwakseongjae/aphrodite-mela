@@ -12,6 +12,7 @@ mod opened;
 mod page_wall;
 mod reference;
 mod references;
+mod skills;
 mod snapshot;
 mod taste;
 mod update;
