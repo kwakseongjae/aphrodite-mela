@@ -195,17 +195,18 @@ pub(super) fn snapshot(net: &mut impl Network, s: &Skill, deadline: Instant) -> 
     let mut blob_ids = BTreeMap::new();
     let mut total = 0;
     for root in [false, true] {
-        if root
+        let folder_licensed = root
             && inventory.keys().any(|p: &String| {
                 licence(p) && p.rsplit('/').next().unwrap_or("").starts_with("LICENSE")
-            })
-        {
-            break;
-        }
+            });
         for node in tree(net, s, !root, deadline)? {
             let p = node.path;
-            if root && (p.contains('/') || !(p.starts_with("LICENSE") || p.starts_with("NOTICE"))) {
-                continue;
+            if root {
+                let wanted =
+                    p.starts_with("NOTICE") || (!folder_licensed && p.starts_with("LICENSE"));
+                if p.contains('/') || !wanted {
+                    continue;
+                }
             }
             let dir = node.mode == "040000" && node.kind == "tree";
             checked_path(&p, dir)?;

@@ -97,6 +97,7 @@ fn snapshot(net: &mut impl fetch::Network, skill: &Skill) -> Result<Files> {
 }
 struct Fake {
     folder: serde_json::Value,
+    root: serde_json::Value,
     requests: Vec<String>,
     redirect: Option<String>,
 }
@@ -104,6 +105,7 @@ impl Default for Fake {
     fn default() -> Self {
         Self {
             folder: serde_json::json!([{"path":"SKILL.md","sha":"46369e39dc051ab3ed7461237d3722ee0e756ebd","mode":"100644","type":"blob","size":files()["SKILL.md"].len()}]),
+            root: serde_json::json!([{"path":"LICENSE","sha":"8ab70c0254878ca8a5a15e98c7d32b4f7c5710c9","mode":"100644","type":"blob","size":3}]),
             requests: vec![],
             redirect: None,
         }
@@ -121,11 +123,17 @@ impl fetch::Network for Fake {
             return Ok(fetch::Reply::Redirect(dest));
         }
         assert!(url.path().contains(&"a".repeat(40)), "{}", url);
-        let payload=match (url.host_str().unwrap(),url.query(),url.path().ends_with("/LICENSE")){
-            ("api.github.com",Some(_),_)=>serde_json::json!({"tree":self.folder,"truncated":false}).to_string().into_bytes(),
-            ("api.github.com",None,_)=>br#"{"tree":[{"path":"LICENSE","sha":"8ab70c0254878ca8a5a15e98c7d32b4f7c5710c9","mode":"100644","type":"blob","size":3}],"truncated":false}"#.to_vec(),
-            (_,_,true)=>b"MIT".to_vec(),
-            _=>files()["SKILL.md"].clone(),
+        let payload = if url.host_str() == Some("api.github.com") {
+            let tree = if url.query().is_some() {
+                &self.folder
+            } else {
+                &self.root
+            };
+            serde_json::to_vec(&serde_json::json!({"tree":tree, "truncated":false})).unwrap()
+        } else if url.path().ends_with("/SKILL.md") {
+            files()["SKILL.md"].clone()
+        } else {
+            b"MIT".to_vec()
         };
         Ok(fetch::Reply::Bytes(payload))
     }
@@ -595,4 +603,68 @@ fn status_reports_interrupted_removals_and_restores_only_to_a_free_name() {
         .iter()
         .any(|r| r["name"] == ".remove-unknown" && r["recovery"]["original"].is_null()));
     assert!(root.join(".remove-unknown").is_dir());
+}
+
+#[test]
+fn a_root_notice_accompanies_a_folder_licence_and_must_be_in_the_inventory() {
+    let mut net = Fake::default();
+    let licence = net.root[0].clone();
+    net.folder.as_array_mut().unwrap().push(licence.clone());
+    let mut notice = licence;
+    notice["path"] = "NOTICE.txt".into();
+    net.root.as_array_mut().unwrap().push(notice);
+    let mut skill = sample();
+    skill.files[1].source = "folder".into();
+    assert_eq!(
+        snapshot(&mut net, &skill).unwrap_err(),
+        [reason("inventory", "NOTICE.txt")]
+    );
+    skill.files.push(Expected {
+        path: "NOTICE.txt".into(),
+        source: "root".into(),
+        bytes: 3,
+    });
+    let home = tempfile::tempdir().unwrap();
+    assert_eq!(
+        store::install(home.path(), &skill, &mut net).unwrap().code,
+        "installed"
+    );
+    assert_eq!(
+        std::fs::read(home.path().join(".aphrodite/skills/sample/NOTICE.txt")).unwrap(),
+        b"MIT"
+    );
+    assert!(net
+        .requests
+        .iter()
+        .any(|url| url.ends_with(&format!("{}/NOTICE.txt", skill.commit))));
+}
+#[test]
+fn the_readme_only_licence_is_explained_in_the_record_and_status() {
+    let web = CATALOGUE
+        .skills
+        .iter()
+        .find(|s| s.name == "web-design-guidelines")
+        .unwrap();
+    let mut skill = sample();
+    skill.licence = web.licence.clone();
+    skill.files.retain(|f| f.source != "root");
+    let mut net = Fake {
+        root: serde_json::json!([]),
+        ..Fake::default()
+    };
+    let home = tempfile::tempdir().unwrap();
+    store::install(home.path(), &skill, &mut net).unwrap();
+    let root = home.path().join(".aphrodite/skills");
+    let index: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join(".aphrodite-skills.json")).unwrap())
+            .unwrap();
+    let row = store::status(home.path()).unwrap().pop().unwrap();
+    let recorded = &index["skills"]["sample"]["licence"];
+    assert_eq!(row.licence.as_ref(), Some(recorded));
+    assert_eq!(
+        recorded["statement"],
+        "MIT, stated in the README; the repository has no licence file"
+    );
+    assert!(recorded["file"].is_null());
+    assert_eq!(std::fs::read_dir(root.join("sample")).unwrap().count(), 1);
 }

@@ -88,9 +88,24 @@ fn bound_receipt(dir: &File, name: &str) -> Result<Option<Record>> {
         return Ok(None);
     };
     let id = identity(dir)?;
-    Ok(serde_json::from_slice::<Record>(&bytes)
+    let mut record = serde_json::from_slice::<Record>(&bytes)
         .ok()
-        .filter(|r| valid_name(&r.name) && (r.device, r.inode) == id))
+        .filter(|r| valid_name(&r.name) && (r.device, r.inode) == id);
+    // Receipts from the first catalogue predate source paths and README statements.
+    if let Some(r) = record.as_mut().filter(|r| r.licence.evidence.is_none()) {
+        if let Some(skill) = CATALOGUE.skills.iter().find(|s| {
+            s.name == r.name
+                && s.repository == r.repository
+                && s.folder == r.folder
+                && s.commit == r.commit
+                && s.licence.spdx == r.licence.spdx
+                && s.licence.file == r.licence.file
+                && s.licence.location == r.licence.location
+        }) {
+            r.licence = skill.licence.clone();
+        }
+    }
+    Ok(record)
 }
 fn receipt(dir: &File, name: &str) -> Result<Option<Record>> {
     Ok(bound_receipt(dir, name)?.filter(|r| r.name == name))

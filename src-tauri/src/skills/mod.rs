@@ -48,6 +48,10 @@ struct Expected {
 }
 #[derive(Clone, Deserialize, Serialize, Debug, PartialEq)]
 struct Licence {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    evidence: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    statement: Option<String>,
     spdx: String,
     location: String,
     file: Option<String>,

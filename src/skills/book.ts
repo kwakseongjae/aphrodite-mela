@@ -11,7 +11,7 @@ export type Reason={code:Code;file:string};
 export type Edits=Record<string,string|null>;
 export type DiskSkill={
   name:string;copyId?:string;state:'installed'|'personal'|'recovery';recovery?:{folder:string;original:string|null;restored:boolean};description:string|null;kind:string|null;
-  licence:{spdx:string;location:string;file:string|null}|string|null;bytes:number;
+  licence:{spdx:string;location:string;file:string|null;evidence?:string;statement?:string}|string|null;bytes:number;
   integrity:'intact'|'edited'|'unreadable'|null;edits:Edits;reasons:Reason[];commit:string|null;installedAt:number|null;
 };
 type FileReceipt={code:'installed'|'exists'|'removed';indexSaved:boolean};

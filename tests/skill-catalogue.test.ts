@@ -37,3 +37,16 @@ test('the checked catalogue can be reproduced from the November evidence alone',
   assert.deepEqual(skills.filter((s:{installable:boolean})=>!s.installable).map((s:{name:string})=>s.name),['improve-ui']);
   for(const repo of scripted)assert.ok(repo.installCommand&&new URL(repo.link).protocol==='https:');
 });
+
+test('each repository names the actual pinned source of its licence',()=>{
+  const {skills}=JSON.parse(readFileSync('src/skills/catalogue.json','utf8'));
+  const sources:Record<string,[string,string]>={
+    'anthropics/skills':['Apache-2.0','skills/frontend-design/LICENSE.txt'],
+    'anthropics/knowledge-work-plugins':['Apache-2.0','LICENSE'],
+    'emilkowalski/skills':['MIT','LICENSE'],
+    'vercel-labs/agent-skills':['MIT','README.md'],
+    'jakubkrehel/make-interfaces-feel-better':['MIT','LICENSE'],
+    'ibelick/ui-skills':['MIT','LICENSE'],
+  };
+  for(const {repository,licence} of skills)assert.deepEqual([licence.spdx,licence.evidence],sources[repository]);
+});

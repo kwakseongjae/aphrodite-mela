@@ -71,6 +71,7 @@
       ],
       "licence": {
         "spdx": "Apache-2.0",
+        "evidence": "skills/frontend-design/LICENSE.txt",
         "location": "folder",
         "file": "LICENSE.txt"
       },
@@ -115,6 +116,8 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "README.md",
+        "statement": "MIT, stated in the README; the repository has no licence file",
         "location": "readme",
         "file": null
       },
@@ -160,6 +163,7 @@
       ],
       "licence": {
         "spdx": "Apache-2.0",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -204,6 +208,7 @@
       ],
       "licence": {
         "spdx": "Apache-2.0",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -247,6 +252,7 @@
       ],
       "licence": {
         "spdx": "Apache-2.0",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -290,6 +296,7 @@
       ],
       "licence": {
         "spdx": "Apache-2.0",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -333,6 +340,7 @@
       ],
       "licence": {
         "spdx": "Apache-2.0",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -406,6 +414,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -448,6 +457,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -491,6 +501,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -544,6 +555,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -592,6 +604,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -641,6 +654,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -689,6 +703,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -732,6 +747,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -775,6 +791,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -818,6 +835,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -861,6 +879,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -914,6 +933,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -957,6 +977,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -1000,6 +1021,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -1048,6 +1070,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -1096,6 +1119,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -1140,6 +1164,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -1188,6 +1213,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -1232,6 +1258,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -1276,6 +1303,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -1320,6 +1348,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -1369,6 +1398,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -1417,6 +1447,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
@@ -1460,6 +1491,7 @@
       ],
       "licence": {
         "spdx": "MIT",
+        "evidence": "LICENSE",
         "location": "root",
         "file": "LICENSE"
       },
