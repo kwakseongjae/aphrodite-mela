@@ -422,3 +422,30 @@ fn shell_directives_match_the_consumer_forms() {
         assert!(judge("sample", &f).is_ok(), "{body:?}");
     }
 }
+
+#[test]
+fn frontmatter_boundaries_must_agree_with_the_consumer() {
+    for text in [
+        "---\nname: sample\n...\nallowed-tools: []\n---\n",
+        "---\ndescription: left---right\n---\n",
+        "---\nname: sample\n---suffix\n---\n",
+        "---\ndescription: |\n  ---\n---\n",
+        "\u{feff}---\nname: sample\n---\n",
+        " \n---\nname: sample\n---\n",
+    ] {
+        let f = BTreeMap::from([("SKILL.md".into(), text.as_bytes().to_vec())]);
+        assert_eq!(
+            judge("sample", &f).unwrap_err(),
+            [reason("frontmatter", "SKILL.md")],
+            "{text:?}"
+        );
+    }
+    for text in [
+        "--- \r\nname: sample\r\n--- \r\n...\nprose---here",
+        "ordinary prose\n---\n",
+        "---\n\nname: sample\n---",
+    ] {
+        let f = BTreeMap::from([("SKILL.md".into(), text.as_bytes().to_vec())]);
+        assert!(judge("sample", &f).is_ok(), "{text:?}");
+    }
+}

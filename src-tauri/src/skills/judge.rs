@@ -59,23 +59,36 @@ pub(super) struct Header {
 }
 fn header(name: &str, text: &str) -> Result<Header> {
     let code = |c| vec![reason(c, "SKILL.md")];
-    let text = text.trim_start_matches(['\u{feff}', ' ', '\r', '\n', '\t']);
-    let mut lines = text.lines();
-    if lines.next().map(str::trim_end) != Some("---") {
+    // Claude Code 2.1.327 uses /^---\s*\n([\s\S]*?)---\s*\n?/.
+    // Only accept a header if its first closing substring is the whole closing line.
+    let candidate = text.trim_start_matches(|c: char| c.is_whitespace() || c == '\u{feff}');
+    let mut lines = candidate.lines();
+    let opening = lines.next().unwrap_or("");
+    if opening.trim_end_matches(js_space) != "---" && opening.trim_end() != "---" {
         return Ok(Header::default());
     }
-    let mut yaml = String::new();
-    loop {
-        match lines.next() {
-            Some(line) if line.trim_end() == "---" || line.trim_end() == "..." => break,
-            Some(line) => {
-                yaml.push_str(line);
-                yaml.push('\n');
-            }
-            None => return Err(code("frontmatter")),
-        }
+    if candidate.len() != text.len() || opening.trim_end_matches(js_space) != "---" {
+        return Err(code("frontmatter"));
     }
-    let value: Value = serde_yaml::from_str(&yaml).map_err(|_| code("frontmatter"))?;
+    let mut yaml = String::new();
+    for line in lines {
+        if line.trim_end_matches(js_space) == "---" {
+            return parse_header(name, &yaml);
+        }
+        if line.contains("---") || line.trim() == "..." {
+            return Err(code("frontmatter"));
+        }
+        yaml.push_str(line);
+        yaml.push('\n');
+    }
+    Err(code("frontmatter"))
+}
+fn js_space(c: char) -> bool {
+    (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
+}
+fn parse_header(name: &str, yaml: &str) -> Result<Header> {
+    let code = |c| vec![reason(c, "SKILL.md")];
+    let value: Value = serde_yaml::from_str(yaml).map_err(|_| code("frontmatter"))?;
     let map = value.as_mapping().ok_or_else(|| code("frontmatter"))?;
     for (k, v) in map {
         let k = k.as_str().ok_or_else(|| code("frontmatter"))?;
@@ -127,10 +140,7 @@ fn shell_directive(text: &str) -> bool {
         return true;
     }
     if text.match_indices("!`").any(|(i, marker)| {
-        let boundary = text[..i]
-            .chars()
-            .next_back()
-            .is_none_or(|c| c.is_whitespace() || c == '\u{feff}');
+        let boundary = text[..i].chars().next_back().is_none_or(js_space);
         boundary
             && text[i + marker.len()..]
                 .find('`')
