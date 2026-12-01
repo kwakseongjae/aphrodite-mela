@@ -1,0 +1,1292 @@
+{
+  "kinds": [
+    {
+      "id": "dir",
+      "names": [
+        "Design direction",
+        "디자인 방향"
+      ]
+    },
+    {
+      "id": "polish",
+      "names": [
+        "UI polish",
+        "디테일 다듬기"
+      ]
+    },
+    {
+      "id": "anim",
+      "names": [
+        "Animation",
+        "애니메이션"
+      ]
+    },
+    {
+      "id": "review",
+      "names": [
+        "Design review",
+        "디자인 리뷰"
+      ]
+    },
+    {
+      "id": "a11y",
+      "names": [
+        "Accessibility",
+        "접근성"
+      ]
+    },
+    {
+      "id": "copy",
+      "names": [
+        "UX writing",
+        "UX 라이팅"
+      ]
+    },
+    {
+      "id": "dev",
+      "names": [
+        "Development",
+        "개발"
+      ]
+    }
+  ],
+  "skills": [
+    {
+      "name": "frontend-design",
+      "repository": "anthropics/skills",
+      "folder": "skills/frontend-design",
+      "commit": "e4bb5d9",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 9390,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE.txt",
+          "bytes": 10174,
+          "source": "folder"
+        }
+      ],
+      "licence": {
+        "spdx": "Apache-2.0",
+        "location": "folder",
+        "file": "LICENSE.txt"
+      },
+      "kind": "dir",
+      "description": "Guidance for distinctive, intentional visual design when building new UI or reshaping an existing one. Helps with aesthetic direction, typography, and making choices that don't read as templated defaults.",
+      "links": [
+        "https://github.com/anthropics/skills",
+        "https://github.com/anthropics/skills/tree/main/skills/frontend-design",
+        "https://skills.sh/anthropics/skills/frontend-design"
+      ],
+      "authorPage": null,
+      "recommended": true,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add anthropics/skills --skill frontend-design"
+    },
+    {
+      "name": "web-design-guidelines",
+      "repository": "vercel-labs/agent-skills",
+      "folder": "skills/web-design-guidelines",
+      "commit": "5a37a63",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 2077,
+          "source": "folder"
+        },
+        {
+          "path": "references/command.md",
+          "bytes": 8055,
+          "source": "folder"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "readme",
+        "file": null
+      },
+      "kind": "review",
+      "description": "Review UI code for Web Interface Guidelines compliance. Use when asked to \"review my UI\", \"check accessibility\", \"audit design\", \"review UX\", or \"check my site against best practices\".",
+      "links": [
+        "https://github.com/vercel-labs/agent-skills",
+        "https://github.com/vercel-labs/agent-skills/tree/main/skills/web-design-guidelines",
+        "https://vercel.com/design/guidelines",
+        "https://skills.sh/vercel-labs/agent-skills/web-design-guidelines",
+        "https://skills.sh/vercel-labs/agent-skills"
+      ],
+      "authorPage": "https://skills.sh/vercel-labs/agent-skills",
+      "recommended": true,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add vercel-labs/agent-skills --skill web-design-guidelines"
+    },
+    {
+      "name": "design-critique",
+      "repository": "anthropics/knowledge-work-plugins",
+      "folder": "design/skills/design-critique",
+      "commit": "5e504ae",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 3923,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 11607,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "Apache-2.0",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "review",
+      "description": "Get structured design feedback on usability, hierarchy, and consistency. Trigger with \"review this design\", \"critique this mockup\", \"what do you think of this screen?\", or when sharing a Figma link or screenshot for feedback at any stage from exploration to final polish.",
+      "links": [
+        "https://github.com/anthropics/knowledge-work-plugins",
+        "https://github.com/anthropics/knowledge-work-plugins/tree/main/design",
+        "https://skills.sh/anthropics/knowledge-work-plugins/design-critique"
+      ],
+      "authorPage": null,
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add anthropics/knowledge-work-plugins --skill design-critique"
+    },
+    {
+      "name": "accessibility-review",
+      "repository": "anthropics/knowledge-work-plugins",
+      "folder": "design/skills/accessibility-review",
+      "commit": "5e504ae",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 4278,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 11607,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "Apache-2.0",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "a11y",
+      "description": "Run a WCAG 2.1 AA accessibility audit on a design or page. Trigger with \"audit accessibility\", \"check a11y\", \"is this accessible?\", or when reviewing a design for color contrast, keyboard navigation, touch target size, or screen reader behavior before handoff.",
+      "links": [
+        "https://github.com/anthropics/knowledge-work-plugins",
+        "https://github.com/anthropics/knowledge-work-plugins/tree/main/design"
+      ],
+      "authorPage": null,
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add anthropics/knowledge-work-plugins --skill accessibility-review"
+    },
+    {
+      "name": "ux-copy",
+      "repository": "anthropics/knowledge-work-plugins",
+      "folder": "design/skills/ux-copy",
+      "commit": "5e504ae",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 3436,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 11607,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "Apache-2.0",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "copy",
+      "description": "Write or review UX copy — microcopy, error messages, empty states, CTAs. Trigger with \"write copy for\", \"what should this button say?\", \"review this error message\", or when naming a CTA, wording a confirmation dialog, filling an empty state, or writing onboarding text.",
+      "links": [
+        "https://github.com/anthropics/knowledge-work-plugins",
+        "https://github.com/anthropics/knowledge-work-plugins/tree/main/design"
+      ],
+      "authorPage": null,
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add anthropics/knowledge-work-plugins --skill ux-copy"
+    },
+    {
+      "name": "design-system",
+      "repository": "anthropics/knowledge-work-plugins",
+      "folder": "design/skills/design-system",
+      "commit": "5e504ae",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 5600,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 11607,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "Apache-2.0",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "dir",
+      "description": "Audit, document, or extend your design system. Use when checking for naming inconsistencies or hardcoded values across components, writing documentation for a component's variants, states, and accessibility notes, or designing a new pattern that fits the existing system.",
+      "links": [
+        "https://github.com/anthropics/knowledge-work-plugins",
+        "https://github.com/anthropics/knowledge-work-plugins/tree/main/design"
+      ],
+      "authorPage": null,
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add anthropics/knowledge-work-plugins --skill design-system"
+    },
+    {
+      "name": "design-handoff",
+      "repository": "anthropics/knowledge-work-plugins",
+      "folder": "design/skills/design-handoff",
+      "commit": "5e504ae",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 3953,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 11607,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "Apache-2.0",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "dev",
+      "description": "Generate developer handoff specs from a design. Use when a design is ready for engineering and needs a spec sheet covering layout, design tokens, component props, interaction states, responsive breakpoints, edge cases, and animation details.",
+      "links": [
+        "https://github.com/anthropics/knowledge-work-plugins",
+        "https://github.com/anthropics/knowledge-work-plugins/tree/main/design"
+      ],
+      "authorPage": null,
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add anthropics/knowledge-work-plugins --skill design-handoff"
+    },
+    {
+      "name": "make-interfaces-feel-better",
+      "repository": "jakubkrehel/make-interfaces-feel-better",
+      "folder": "skills/make-interfaces-feel-better",
+      "commit": "6d9f2f1",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 11818,
+          "source": "folder"
+        },
+        {
+          "path": "animations.md",
+          "bytes": 12711,
+          "source": "folder"
+        },
+        {
+          "path": "icons.md",
+          "bytes": 2277,
+          "source": "folder"
+        },
+        {
+          "path": "performance.md",
+          "bytes": 3046,
+          "source": "folder"
+        },
+        {
+          "path": "surfaces.md",
+          "bytes": 7239,
+          "source": "folder"
+        },
+        {
+          "path": "typography.md",
+          "bytes": 4690,
+          "source": "folder"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "bytes": 130,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1069,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "polish",
+      "description": "Design engineering principles for making interfaces feel polished.",
+      "descriptionExcerpt": true,
+      "links": [
+        "https://github.com/jakubkrehel/make-interfaces-feel-better",
+        "https://jakub.kr/writing/details-that-make-interfaces-feel-better"
+      ],
+      "authorPage": "https://jakub.kr/writing/details-that-make-interfaces-feel-better",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add jakubkrehel/make-interfaces-feel-better --skill make-interfaces-feel-better"
+    },
+    {
+      "name": "baseline-ui",
+      "repository": "ibelick/ui-skills",
+      "folder": "skills/baseline-ui",
+      "commit": "8185e64",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 3419,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1072,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "polish",
+      "description": "Quickly deslop UI code by fixing spacing, hierarchy, typography, and small layout issues. Use when the interface needs a fast cleanup or polish pass.",
+      "links": [
+        "https://github.com/ibelick/ui-skills",
+        "https://github.com/ibelick/ui-skills/tree/main/skills/baseline-ui",
+        "https://www.ui-skills.com/"
+      ],
+      "authorPage": "https://www.ui-skills.com/",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add ibelick/ui-skills --skill baseline-ui"
+    },
+    {
+      "name": "fixing-accessibility",
+      "repository": "ibelick/ui-skills",
+      "folder": "skills/fixing-accessibility",
+      "commit": "8185e64",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 4718,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1072,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "a11y",
+      "description": "Audit and fix HTML accessibility issues including ARIA labels, keyboard navigation, focus management, color contrast, and form errors. Use when adding interactive controls, forms, dialogs, or reviewing WCAG compliance.",
+      "links": [
+        "https://github.com/ibelick/ui-skills",
+        "https://github.com/ibelick/ui-skills/tree/main/skills/fixing-accessibility",
+        "https://www.ui-skills.com/"
+      ],
+      "authorPage": "https://www.ui-skills.com/",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add ibelick/ui-skills --skill fixing-accessibility"
+    },
+    {
+      "name": "improve-ui",
+      "repository": "ibelick/ui-skills",
+      "folder": "skills/improve-ui",
+      "commit": "8185e64",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 7830,
+          "source": "folder"
+        },
+        {
+          "path": "references/plan-template.md",
+          "bytes": 1590,
+          "source": "folder"
+        },
+        {
+          "path": "agents/openai.yaml",
+          "bytes": 386,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1072,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "review",
+      "description": "Audit an existing product surface against its own design evidence, identify verified UI problems, and write self-contained implementation plans for another agent. Strictly read-only on product source. Use when asked to review, refine, improve, or clean up an interface without replacing its identity; investigate design-system drift; or prepare a design handoff.",
+      "links": [
+        "https://github.com/ibelick/ui-skills",
+        "https://github.com/ibelick/ui-skills/tree/main/skills/improve-ui",
+        "https://www.ui-skills.com/"
+      ],
+      "authorPage": "https://www.ui-skills.com/",
+      "recommended": false,
+      "installable": false,
+      "refusals": [
+        {
+          "code": "agent_metadata",
+          "file": "agents/openai.yaml"
+        }
+      ],
+      "installCommand": "npx skills add ibelick/ui-skills --skill improve-ui"
+    },
+    {
+      "name": "emil-design-eng",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/emil-design-eng",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 28257,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "polish",
+      "description": "Emil Kowalski's design-engineering philosophy for UI polish, component design, animation decisions, and the invisible details that make software feel great. Use when building or reviewing a UI component's interactions and polish (press and hover states, popover origin, tooltip timing, transitions vs keyframes, clip-path techniques, drag details) and no narrower skill fits.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/emil-design-eng",
+        "https://aiforui.dev/skills",
+        "https://skills.sh/emilkowalski/skills/emil-design-eng"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": true,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill emil-design-eng"
+    },
+    {
+      "name": "animate",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/animate",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "RECIPES.md",
+          "bytes": 8060,
+          "source": "folder"
+        },
+        {
+          "path": "SKILL.md",
+          "bytes": 12122,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "anim",
+      "description": "Build an animation from scratch, making the decisions in the order that determines whether it feels right — should it animate at all, what purpose, which tool, which properties, which curve and duration, how it interrupts, how it exits.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/animate",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill animate"
+    },
+    {
+      "name": "choreograph",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/choreograph",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "RECIPES.md",
+          "bytes": 10079,
+          "source": "folder"
+        },
+        {
+          "path": "SKILL.md",
+          "bytes": 15666,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "anim",
+      "description": "Coordinate several elements that animate together — decide what moves, in what order, how much they overlap, and what stays still — so a group reads as one intentional motion instead of a pile of separate animations.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/choreograph",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill choreograph"
+    },
+    {
+      "name": "apple-design",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/apple-design",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 22852,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "anim",
+      "description": "Apple's approach to interface design and fluid, physical motion, translated for the web.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/apple-design",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill apple-design"
+    },
+    {
+      "name": "animation-performance",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/animation-performance",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 14002,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "anim",
+      "description": "Keep web animations inside the frame budget — animate composite-only properties, keep motion off the main thread when the page is busy, and find the cause when an animation drops frames.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/animation-performance",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill animation-performance"
+    },
+    {
+      "name": "animation-vocabulary",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/animation-vocabulary",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 13363,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "anim",
+      "description": "Reverse-lookup glossary that turns a vague description of a web animation or motion effect into its exact term (\"the bouncy thing when a popover opens\" → Pop in; \"the iOS rubber-band scroll\" → Rubber-banding).",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/animation-vocabulary",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill animation-vocabulary"
+    },
+    {
+      "name": "find-animation-opportunities",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/find-animation-opportunities",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 9884,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "anim",
+      "description": "Search a codebase or UI for places that don't animate but should, and reject everything that shouldn't.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/find-animation-opportunities",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill find-animation-opportunities"
+    },
+    {
+      "name": "improve-animations",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/improve-animations",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "AUDIT.md",
+          "bytes": 8062,
+          "source": "folder"
+        },
+        {
+          "path": "PLAN-TEMPLATE.md",
+          "bytes": 2915,
+          "source": "folder"
+        },
+        {
+          "path": "SKILL.md",
+          "bytes": 8666,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "anim",
+      "description": "Survey a codebase's animation and motion code as a senior motion advisor, then produce a prioritized audit and self-contained implementation plans for other agents (or cheaper models) to execute.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/improve-animations",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill improve-animations"
+    },
+    {
+      "name": "remove-animations",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/remove-animations",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 11555,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "anim",
+      "description": "Find the animations an interface doesn't need and remove them — motion on keyboard actions, high-frequency surfaces, functional data, and decoration with no purpose — then clean up what they leave behind.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/remove-animations",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill remove-animations"
+    },
+    {
+      "name": "gestures",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/gestures",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 9469,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "anim",
+      "description": "Build drag, swipe, and sheet interactions that track the finger 1:1 and stay interruptible.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/gestures",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill gestures"
+    },
+    {
+      "name": "break-ui",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/break-ui",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "CATALOG.md",
+          "bytes": 8215,
+          "source": "folder"
+        },
+        {
+          "path": "SKILL.md",
+          "bytes": 14660,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "review",
+      "description": "Try to break a piece of UI by feeding it worst-case data — long names, unbreakable emails, one-letter names, missing fields, huge counts, zero items, long labels, non-Latin text, emoji, extreme numbers — then render it behind a \"Demo data / Worst case\" toggle and report everything that broke, with the fix for each.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/break-ui",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill break-ui"
+    },
+    {
+      "name": "review-animations",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/review-animations",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 8309,
+          "source": "folder"
+        },
+        {
+          "path": "STANDARDS.md",
+          "bytes": 10347,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "anim",
+      "description": "Reviews animation and motion code against a high craft bar derived from Emil Kowalski's design engineering philosophy.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/review-animations",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill review-animations"
+    },
+    {
+      "name": "mobile-native",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/mobile-native",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 16904,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "polish",
+      "description": "Make a web app feel native on a phone — the small CSS and meta-tag fixes that separate \"a website in a browser\" from something that feels installed.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/mobile-native",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill mobile-native"
+    },
+    {
+      "name": "prototype",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/prototype",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "PICKER.md",
+          "bytes": 7705,
+          "source": "folder"
+        },
+        {
+          "path": "SKILL.md",
+          "bytes": 8095,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "dir",
+      "description": "Build multiple genuinely different versions of a UI piece you describe, rendered behind a visual picker so you can flip through them live and promote the one that feels right.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/prototype",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill prototype"
+    },
+    {
+      "name": "pick-ui-library",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/pick-ui-library",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 4726,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "dev",
+      "description": "Pick the library for a frontend task from a curated list — primitives, toasts, drawers, command menus, OTP, numbers, charts, virtualization, drag and drop, state, styling.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/pick-ui-library",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill pick-ui-library"
+    },
+    {
+      "name": "ask-emil",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/ask-emil",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 4948,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "polish",
+      "description": "Ask which skill or flow fits your situation.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/ask-emil",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill ask-emil"
+    },
+    {
+      "name": "learn-taste",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/learn-taste",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 9251,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "dir",
+      "description": "Turn a session's design corrections into rules, with their why, in DESIGN.md, a project skill, or a lint check.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/learn-taste",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill learn-taste"
+    },
+    {
+      "name": "ask-sonner",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/ask-sonner",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "API.md",
+          "bytes": 4663,
+          "source": "folder"
+        },
+        {
+          "path": "SKILL.md",
+          "bytes": 7326,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "dev",
+      "description": "Guide to Sonner, the React toast library — install and wire up the Toaster, pick the right toast() call, promise and loading toasts, updating, dismissing and persisting toasts, styling, theming and icons, positioning and multiple toasters.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/ask-sonner",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill ask-sonner"
+    },
+    {
+      "name": "animate-expo",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/animate-expo",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "RECIPES.md",
+          "bytes": 16954,
+          "source": "folder"
+        },
+        {
+          "path": "SKILL.md",
+          "bytes": 18046,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "anim",
+      "description": "Build animations in React Native and Expo, making the decisions in the order that determines whether they feel right — should it animate, which thread it runs on, which properties, spring or timing, how the gesture hands off, how it degrades.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/animate-expo",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill animate-expo"
+    },
+    {
+      "name": "write-swift",
+      "repository": "emilkowalski/skills",
+      "folder": "skills/write-swift",
+      "commit": "cdc447a",
+      "pin": "unverified",
+      "files": [
+        {
+          "path": "SKILL.md",
+          "bytes": 42776,
+          "source": "folder"
+        },
+        {
+          "path": "LICENSE",
+          "bytes": 1070,
+          "source": "root"
+        }
+      ],
+      "licence": {
+        "spdx": "MIT",
+        "location": "root",
+        "file": "LICENSE"
+      },
+      "kind": "dev",
+      "description": "How to write modern Swift well — modeling with value types, Swift 6 data-race safety and approachable concurrency (@concurrent, main-actor-by-default, actors, task groups), protocols and generics (some vs any), API design, performance and ARC, Swift Testing, macros, and the modern language features agents don't know about yet.",
+      "links": [
+        "https://github.com/emilkowalski/skills",
+        "https://github.com/emilkowalski/skills/tree/main/skills/write-swift",
+        "https://aiforui.dev/skills"
+      ],
+      "authorPage": "https://aiforui.dev/skills",
+      "recommended": false,
+      "installable": true,
+      "refusals": [],
+      "installCommand": "npx skills add emilkowalski/skills --skill write-swift"
+    }
+  ],
+  "scripted": [
+    {
+      "repository": "Leonxlnx/taste-skill",
+      "link": "https://github.com/Leonxlnx/taste-skill",
+      "authorPage": "https://tasteskill.dev",
+      "installCommand": "npx skills add https://github.com/Leonxlnx/taste-skill --skill \"design-taste-frontend\"",
+      "requires": [
+        "Node 22+, Chrome, a hook that runs at the end",
+        "Node 22 이상, Chrome, 끝날 때 도는 훅"
+      ]
+    },
+    {
+      "repository": "nextlevelbuilder/ui-ux-pro-max-skill",
+      "link": "https://github.com/nextlevelbuilder/ui-ux-pro-max-skill",
+      "authorPage": "https://uupm.cc",
+      "installCommand": "npm install -g ui-ux-pro-max-cli\nuipro init --ai claude",
+      "requires": [
+        "Python 3, scripts that read its data",
+        "Python 3, 자료를 읽는 스크립트"
+      ]
+    },
+    {
+      "repository": "pbakaus/impeccable",
+      "link": "https://github.com/pbakaus/impeccable",
+      "authorPage": "https://impeccable.style",
+      "installCommand": "npx impeccable install",
+      "requires": [
+        "an installer, commands that open pages",
+        "설치 프로그램, 화면을 열어 보는 명령"
+      ]
+    }
+  ]
+}
