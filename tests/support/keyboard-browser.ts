@@ -2,11 +2,11 @@ import {build} from 'esbuild';
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {chromium} from 'playwright-core';
+import {chromium,type LaunchOptions} from 'playwright-core';
 
 /** Boot the working editor in a real browser. Everything is served from memory, including the few
  * test-only doors for arranging a sheet, a toast or an agent lease between native key events. */
-export async function keyboardBrowser(){
+export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDefaultArgs'>={}){
   const main=await readFile('src/main.ts','utf8');
   const fixture=`
     Object.assign(window,{scene:{
@@ -36,10 +36,10 @@ export async function keyboardBrowser(){
       dispatchBoard:(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();return {blockId:selected,pageId:project.activePageId};},
       onePage:()=>{project.pages=[currentPage(project)];render();},
-      item:(kind)=>{
+      item:(kind,html='<p>Page</p>')=>{
         const p=currentPage(project);
         p.kind=kind;p.blocks=[];
-        if(kind==='html')p.html='<p>Page</p>';
+        if(kind==='html')p.html=html;
         else p.media={src:'media:'+'a'.repeat(64),width:32,height:24,mime:'image/png'};
         Object.assign(project.space.frames[p.id],{x:0,y:0,height:456});render();
       },
@@ -69,8 +69,9 @@ export async function keyboardBrowser(){
     }}]});
   const executablePath=process.env.CHROME_BIN;
   const bundled=existsSync(chromium.executablePath());
+  const args=bundled||executablePath?.includes('headless-shell')?['--single-process','--no-zygote','--disable-gpu']:[];
   const browser=await chromium.launch({executablePath,channel:executablePath||bundled?undefined:'chrome',
-    args:bundled||executablePath?.includes('headless-shell')?['--single-process','--no-zygote','--disable-gpu']:[]});
+    ignoreDefaultArgs:launch.ignoreDefaultArgs,args:[...args,...(launch.args??[])]});
   try{
     const context=await browser.newContext();
     const page=await context.newPage();

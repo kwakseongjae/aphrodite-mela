@@ -142,7 +142,7 @@ let pageWallKnown:boolean|undefined;
 function pageWall(d?:Dispatch){return frameHost.pageWall().catch(()=>false).then(on=>{const was=pageWallKnown;pageWallKnown=on;if(on!==(was??true)&&screen==='editor')render(d);return on;});}
 type FramePlace=(frame:HTMLIFrameElement)=>void;
 /** The one place a free page's frame is made, with its scripts, and only once the page wall says yes. */
-async function freePageFrame(page:Page,className:string,place:FramePlace,d?:Dispatch):Promise<HTMLIFrameElement|undefined>{if(!await pageWall(d))return undefined;const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('allow',FRAME_ALLOW);frame.className=className;frame.dataset.framePage=page.id;frame.title=page.name;place(frame);return frame;}
+async function freePageFrame(page:Page,className:string,place?:FramePlace,d?:Dispatch):Promise<HTMLIFrameElement|undefined>{if(!await pageWall(d))return undefined;const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('allow',FRAME_ALLOW);frame.className=className;frame.dataset.framePage=page.id;frame.title=page.name;place?.(frame);return frame;}
 /** What stands where a free page would be when the page wall does not hold: its name, and why it is not drawn. */
 /** The small tag after a page's name in the list: what kind of file it is, or how long a video runs. */
 function pageKindTag(p:Page){const m=p.media;if(m){if(m.mime.startsWith('video/')&&m.duration)return `${Math.floor(m.duration/60)}:${String(Math.round(m.duration%60)).padStart(2,'0')}`;const sub=m.mime.split('/')[1]??'';return esc(sub==='jpeg'?'JPG':sub.toUpperCase());}return p.kind==='html'?'HTML':word('frame.sections',uiLanguage);}
@@ -234,7 +234,15 @@ function openPageView(id:string,hop=false,d?:Dispatch){
   pageViewRoot.innerHTML=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage)}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="Esc">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from" data-page-lock>${esc(project.name)}</span>${viewOnlyNow()?pageLockHtml():''}<span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span class="ui-pagebar-push"></span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
   hydrateIconsIn(pageViewRoot);syncStateAttributes();
   const body=pageViewRoot.querySelector<HTMLElement>('[data-page-view-body]')!;
-  if(isFreePage(page))void freePageFrame(page,'page-view-frame',made=>{body.append(made);},d).then(frame=>{if(!frame){if(body.isConnected)body.innerHTML=unframedHtml(page);return;}if(!frame.isConnected)return;return loadFreePage(frame,page,frameKey(page.id,page.html),frameHost);}).catch(error=>toast(word('frame.drawFailed',uiLanguage,{error:String(error)})));
+  if(isFreePage(page)){
+    void freePageFrame(page,'page-view-frame',undefined,d).then(async frame=>{
+      if(!body.isConnected)return;
+      if(!frame){body.innerHTML=unframedHtml(page);return;}
+      // Set the page as the frame's first navigation, before it can take a press.
+      await loadFreePage(frame,page,frameKey(page.id,page.html),frameHost);
+      if(body.isConnected)body.append(frame);
+    }).catch(error=>toast(word('frame.drawFailed',uiLanguage,{error:String(error)})));
+  }
   else if(page.media){const video=page.media.mime.startsWith('video/'),el=document.createElement(video?'video':'img');el.className='page-view-media';if(el instanceof HTMLVideoElement){el.controls=true;el.playsInline=true;}else el.alt=page.name;body.append(el);void frameHost.mediaUrl(page.media.src.slice('media:'.length)).then(url=>{if(url)el.src=url;else if(body.isConnected)body.innerHTML=`<p class="board-missing">${word('frame.missingFile',uiLanguage)}</p>`;});}
   else mountPagePreview(body.querySelector<HTMLIFrameElement>('iframe')!,project,page);
 }
