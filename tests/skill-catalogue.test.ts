@@ -20,10 +20,6 @@ test('the checked catalogue can be reproduced from the November evidence alone',
     assert.ok(kinds.some((k:{id:string})=>k.id===skill.kind));
     assert.ok(skill.files.some((f:{path:string})=>f.path==='SKILL.md'));
     assert.ok(skill.links.every((l:string)=>new URL(l).protocol==='https:'));
-    if(skill.installable){
-      assert.ok(!skill.declarations.headerKeys.some((k:string)=>['allowed-tools','hooks','tools','mcpServers','context'].includes(k)));
-      assert.ok(!skill.declarations.agentYaml||skill.declarations.agentYaml==='interface (display_name, short_description) only');
-    }
     for(const f of skill.files){
       assert.ok(Number.isSafeInteger(f.bytes)&&f.bytes>=0);
       if(skill.installable){
@@ -49,4 +45,28 @@ test('each repository names the actual pinned source of its licence',()=>{
     'ibelick/ui-skills':['MIT','LICENSE'],
   };
   for(const {repository,licence} of skills)assert.deepEqual([licence.spdx,licence.evidence],sources[repository]);
+});
+
+// Independently read from all 31 SKILL.md headers and both agents/openai.yaml
+// files at the six catalogue commits. Also checks entries with no extra keys.
+test('the catalogue records the declarations found in the pinned author files',()=>{
+  const {skills}=JSON.parse(readFileSync('src/skills/catalogue.json','utf8'));
+  const extraKeys:Record<string,string>={
+    'frontend-design':'license','web-design-guidelines':'metadata',
+    'design-critique':'argument-hint','accessibility-review':'argument-hint','ux-copy':'argument-hint',
+    'design-system':'argument-hint','design-handoff':'argument-hint',
+    'review-animations':'disable-model-invocation',prototype:'disable-model-invocation',
+    'pick-ui-library':'disable-model-invocation','ask-emil':'disable-model-invocation','learn-taste':'disable-model-invocation',
+  };
+  const agentFiles:Record<string,string>={
+    'make-interfaces-feel-better':'interface (display_name, short_description) only',
+    'improve-ui':'interface (display_name, short_description, default_prompt) and policy (products, allow_implicit_invocation: true); no dependencies',
+  };
+  for(const {name,declarations,installable} of skills){
+    const keys=['name','description'];
+    if(extraKeys[name])keys.push(extraKeys[name]);
+    assert.deepEqual([...declarations.headerKeys].sort(),keys.sort(),name);
+    assert.equal(declarations.agentYaml,agentFiles[name]??null,name);
+    assert.equal(installable,name!=='improve-ui',name);
+  }
 });

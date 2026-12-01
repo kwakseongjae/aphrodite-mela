@@ -1,9 +1,14 @@
 use super::*;
-use std::io::{BufRead, BufReader, ErrorKind, Write};
-use std::net::TcpListener;
+use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
+use std::net::{TcpListener, TcpStream};
 use std::thread;
 
 fn loopback(response: String, limit: usize) -> Result<Reply> {
+    exchange(limit, Duration::from_secs(3), |mut stream| {
+        stream.write_all(response.as_bytes()).unwrap()
+    })
+}
+fn exchange(limit: usize, budget: Duration, serve: impl FnOnce(TcpStream)) -> Result<Reply> {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     let addr = listener.local_addr().unwrap();
     // A named origin exercises proxy selection even on hosts that bypass localhost.
@@ -14,10 +19,9 @@ fn loopback(response: String, limit: usize) -> Result<Reply> {
         .build()
         .unwrap();
     thread::scope(|scope| {
-        let request = scope
-            .spawn(|| Github(client).request(&url, limit, Instant::now() + Duration::from_secs(3)));
+        let request = scope.spawn(|| Github(client).request(&url, limit, Instant::now() + budget));
         listener.set_nonblocking(true).unwrap();
-        let (mut stream, _) = loop {
+        let (stream, _) = loop {
             match listener.accept() {
                 Ok(conn) => break conn,
                 Err(e) if e.kind() == ErrorKind::WouldBlock && !request.is_finished() => {
@@ -27,7 +31,9 @@ fn loopback(response: String, limit: usize) -> Result<Reply> {
             }
         };
         stream.set_nonblocking(false).unwrap();
-        stream.set_read_timeout(Some(Duration::from_secs(3))).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
         let mut headers = BufReader::new(&stream);
         let mut line = String::new();
         loop {
@@ -37,8 +43,7 @@ fn loopback(response: String, limit: usize) -> Result<Reply> {
                 break;
             }
         }
-        stream.write_all(response.as_bytes()).unwrap();
-        drop(stream);
+        serve(stream);
         request.join().unwrap()
     })
 }
@@ -110,4 +115,19 @@ fn github_checks_status_declared_size_and_streamed_bytes() {
     }
     let bytes = loopback("HTTP/1.1 200 OK\r\nContent-Length: 3\r\n\r\nabc".into(), 3).unwrap();
     assert!(matches!(bytes, Reply::Bytes(b) if b == b"abc"));
+}
+
+#[test]
+fn the_install_deadline_interrupts_an_inflight_response_body() {
+    let result = exchange(8, Duration::from_millis(350), |mut stream| {
+        stream
+            .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 8\r\n\r\na")
+            .unwrap();
+        // Leave seven bytes outstanding. The client's deadline must close the socket.
+        stream
+            .set_read_timeout(Some(Duration::from_secs(3)))
+            .unwrap();
+        assert_eq!(stream.read(&mut [0]).unwrap(), 0);
+    });
+    assert_eq!(result.unwrap_err()[0].code, "deadline");
 }

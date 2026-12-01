@@ -96,7 +96,7 @@ test('deleting a board removes its choices and leaves the others on',async()=>{
 
 test('an unreadable personal case twin occupies the catalogue row',async()=>{
   const {book,rows}=fixture();
-  rows[0]={...rows[0],name:'Frontend-Design',reasons:[{code:'name',file:'Frontend-Design'}]};
+  rows[0]={...rows[0],name:'Frontend-Design',copyId:null,reasons:[{code:'name',file:'Frontend-Design'}]};
   const {skills}=await book.status('board');
   assert.deepEqual(skills.filter(s=>s.name.toLowerCase()==='frontend-design').map(s=>[s.name,s.state]),[['Frontend-Design','personal']]);
   assert.equal((await book.list('board')).skills.find(s=>s.name==='Frontend-Design')!.readable,false);

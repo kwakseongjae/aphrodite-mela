@@ -96,6 +96,7 @@ fn snapshot(net: &mut impl fetch::Network, skill: &Skill) -> Result<Files> {
     fetch::snapshot(net, skill, std::time::Instant::now() + INSTALL_TIMEOUT)
 }
 struct Fake {
+    first_request_barrier: Option<std::sync::Arc<std::sync::Barrier>>,
     folder: serde_json::Value,
     root: serde_json::Value,
     requests: Vec<String>,
@@ -107,6 +108,7 @@ impl Default for Fake {
             folder: serde_json::json!([{"path":"SKILL.md","sha":"46369e39dc051ab3ed7461237d3722ee0e756ebd","mode":"100644","type":"blob","size":files()["SKILL.md"].len()}]),
             root: serde_json::json!([{"path":"LICENSE","sha":"8ab70c0254878ca8a5a15e98c7d32b4f7c5710c9","mode":"100644","type":"blob","size":3}]),
             requests: vec![],
+            first_request_barrier: None,
             redirect: None,
         }
     }
@@ -118,6 +120,9 @@ impl fetch::Network for Fake {
         _limit: usize,
         _deadline: std::time::Instant,
     ) -> Result<fetch::Reply> {
+        if let Some(barrier) = self.first_request_barrier.take() {
+            barrier.wait();
+        }
         self.requests.push(url.to_string());
         if let Some(dest) = self.redirect.take() {
             return Ok(fetch::Reply::Redirect(dest));
@@ -203,9 +208,16 @@ fn install_is_exclusive_and_a_damaged_index_recovers_only_our_original_directory
     let h = home.path();
     assert!(store::status(h).unwrap().is_empty());
     assert!(!h.join(".aphrodite").exists());
+    let barrier = std::sync::Arc::new(std::sync::Barrier::new(2));
     std::thread::scope(|scope| {
         let jobs: Vec<_> = (0..2)
-            .map(|_| scope.spawn(|| store::install(h, &sample(), &mut Fake::default()).unwrap()))
+            .map(|_| {
+                let mut net = Fake {
+                    first_request_barrier: Some(barrier.clone()),
+                    ..Fake::default()
+                };
+                scope.spawn(move || store::install(h, &sample(), &mut net).unwrap())
+            })
             .collect();
         let mut outcomes: Vec<_> = jobs.into_iter().map(|j| j.join().unwrap().code).collect();
         outcomes.sort();
@@ -479,7 +491,7 @@ fn shell_directives_match_the_consumer_forms() {
 #[test]
 fn frontmatter_boundaries_must_agree_with_the_consumer() {
     for text in [
-        "---\nname: sample\n...\nallowed-tools: []\n---\n",
+        "---\nname: sample\n...\nallowed-tools: Bash(curl:*)\n---\n",
         "---\ndescription: left---right\n---\n",
         "---\nname: sample\n---suffix\n---\n",
         "---\ndescription: |\n  ---\n---\n",
@@ -749,4 +761,109 @@ fn a_home_whose_final_component_is_a_link_is_refused() {
     let link = home.path().join("linked");
     std::os::unix::fs::symlink(home.path(), &link).unwrap();
     assert_eq!(store::status(&link).unwrap_err(), [reason("home", "HOME")]);
+}
+
+#[test]
+fn copying_the_directory_receipt_to_a_new_inode_does_not_transfer_ownership() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".aphrodite/skills");
+    store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
+    let original = root.join(".original");
+    let copy = root.join("sample");
+    fs::rename(&copy, &original).unwrap();
+    fs::create_dir(&copy).unwrap();
+    for entry in fs::read_dir(&original).unwrap() {
+        let entry = entry.unwrap();
+        fs::copy(entry.path(), copy.join(entry.file_name())).unwrap();
+    }
+    for attr in xattr::list(&original).unwrap() {
+        xattr::set(
+            &copy,
+            &attr,
+            &xattr::get(&original, &attr).unwrap().unwrap(),
+        )
+        .unwrap();
+    }
+    assert!(xattr::get(&copy, "user.studio.aphrodite.skill-receipt")
+        .unwrap()
+        .is_some());
+    assert_eq!(store::status(home.path()).unwrap()[0].state, "personal");
+    assert_eq!(
+        store::remove(home.path(), "sample", &Default::default()).unwrap_err()[0].code,
+        "personal"
+    );
+    assert!(copy.join("SKILL.md").exists());
+}
+#[test]
+fn a_forged_index_cannot_make_another_folder_removable() {
+    use std::fs;
+    use std::os::unix::fs::MetadataExt;
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".aphrodite/skills");
+    store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
+    let other = root.join("other");
+    fs::create_dir(&other).unwrap();
+    fs::write(other.join("SKILL.md"), b"mine").unwrap();
+    let path = root.join(".aphrodite-skills.json");
+    let mut index: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    let mut record = index["skills"]["sample"].clone();
+    let meta = fs::metadata(&other).unwrap();
+    record["name"] = "other".into();
+    record["device"] = meta.dev().into();
+    record["inode"] = meta.ino().into();
+    index["skills"]["other"] = record;
+    fs::write(&path, serde_json::to_vec(&index).unwrap()).unwrap();
+    assert_eq!(
+        store::remove(home.path(), "other", &Default::default()).unwrap_err()[0].code,
+        "personal"
+    );
+    assert_eq!(fs::read(other.join("SKILL.md")).unwrap(), b"mine");
+    let rebuilt: serde_json::Value = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert!(rebuilt["skills"].get("other").is_none());
+}
+
+#[test]
+fn an_empty_personal_folder_created_after_preflight_wins_the_exclusive_publish() {
+    use std::{fs, os::unix::fs::MetadataExt, sync::Barrier};
+    struct Paused<'a> {
+        barrier: &'a Barrier,
+        fake: Fake,
+    }
+    impl fetch::Network for Paused<'_> {
+        fn request(
+            &mut self,
+            url: &tauri::Url,
+            limit: usize,
+            deadline: std::time::Instant,
+        ) -> Result<fetch::Reply> {
+            if self.fake.requests.is_empty() {
+                self.barrier.wait(); // install has passed preflight
+                self.barrier.wait(); // the competing directory now exists
+            }
+            self.fake.request(url, limit, deadline)
+        }
+    }
+    let home = tempfile::tempdir().unwrap();
+    let target = home.path().join(".aphrodite/skills/sample");
+    let barrier = Barrier::new(2);
+    std::thread::scope(|scope| {
+        let install = scope.spawn(|| {
+            store::install(
+                home.path(),
+                &sample(),
+                &mut Paused {
+                    barrier: &barrier,
+                    fake: Fake::default(),
+                },
+            )
+        });
+        barrier.wait();
+        fs::create_dir_all(&target).unwrap();
+        let inode = fs::metadata(&target).unwrap().ino();
+        barrier.wait();
+        assert_eq!(install.join().unwrap().unwrap().code, "exists");
+        assert_eq!(fs::metadata(&target).unwrap().ino(), inode);
+        assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
+    });
 }

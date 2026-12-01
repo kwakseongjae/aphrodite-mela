@@ -519,7 +519,10 @@ pub(super) fn install_until(
     }
     let files = fetch::snapshot(net, s, deadline)?;
     let root = install_lock(home, true, deadline)?;
-    if occupied(&root, &s.name)? {
+    // The exclusive rename arbitrates the original spelling, including a race
+    // after preflight. A case variant needs an explicit check on case-sensitive volumes.
+    if let Some(twin) = case_twin(&root, &s.name)? {
+        d::kind(&root, &twin)?;
         return Ok(Outcome {
             code: "exists",
             index_saved: true,
