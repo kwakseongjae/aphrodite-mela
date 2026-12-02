@@ -65,17 +65,20 @@ test('the automatic tour fit bubbles a canvas scroll and closes the open inspect
   await openSampleDuringDelay(t);
   await page.locator('.space-frame.active [data-block-id][data-kind=hero]').first().click();
   const menu=page.locator('.inspector details.menu-select').first();
-  // 0.3-N4: the card takes no pointer while it comes in (a double press may be under way), so the list is opened from the keyboard.
+  // While the card is sliding, focusing a fixed-position list can scroll the inspector and
+  // close the list. Finish the CSS transition while the first-tour timer is still paused.
+  await page.locator('.inspector').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished));});
   await menu.locator('summary').press('Enter');
   assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),true);
-  await page.evaluate(()=>{
-    document.addEventListener('scroll',e=>{
-      if(e.target===document.getElementById('canvas-scroll')&&e.bubbles)document.body.dataset.tourScroll='yes';
-    });
+  await menu.evaluate(list=>{
+    window.addEventListener('scroll',e=>{
+      if(e.target===document.getElementById('canvas-scroll')&&e.bubbles)
+        document.body.dataset.tourScroll=list.hasAttribute('open')?'open at dispatch':'closed before dispatch';
+    },true);
   });
   await page.clock.fastForward(400);
   await assertFirstTourVisible();
-  assert.equal(await page.locator('body').getAttribute('data-tour-scroll'),'yes');
+  assert.equal(await page.locator('body').getAttribute('data-tour-scroll'),'open at dispatch');
   assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),false);
 });
 
