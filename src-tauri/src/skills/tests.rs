@@ -610,6 +610,13 @@ fn status_sweeps_staging_without_following_links() {
     use std::{fs, os::unix::fs::symlink};
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join(".aphrodite/skills");
+    store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
+    fs::rename(root.join("sample"), root.join(".install-crash")).unwrap();
+    fs::rename(
+        root.join(".aphrodite-skills.json"),
+        root.join(".index-crash"),
+    )
+    .unwrap();
     fs::create_dir_all(root.join(".install-crash/partial")).unwrap();
     fs::write(root.join(".install-crash/partial/file.tmp"), b"incomplete").unwrap();
     fs::write(root.join(".index-crash"), b"partial index").unwrap();
@@ -990,4 +997,75 @@ fn a_selected_read_checks_the_open_directory_again_after_status() {
         store::read(h, "sample", "SKILL.md", Some(&replacement)).unwrap_err(),
         row.reasons
     );
+}
+#[test]
+fn unproved_staging_is_left_in_place_and_reported() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".aphrodite/skills");
+    store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
+    fs::create_dir(root.join(".install-personal")).unwrap();
+    fs::write(root.join(".install-personal/notes"), b"mine").unwrap();
+    fs::write(root.join(".index-personal"), b"mine").unwrap();
+    let rows = store::status(home.path()).unwrap();
+    let recovered: Vec<_> = rows.iter().filter(|r| r.state == "recovery").collect();
+    assert_eq!(recovered.len(), 2);
+    for row in recovered {
+        assert_eq!(row.reasons, [reason("stage_unverified", &row.name)]);
+    }
+    assert_eq!(
+        fs::read(root.join(".install-personal/notes")).unwrap(),
+        b"mine"
+    );
+    assert_eq!(fs::read(root.join(".index-personal")).unwrap(), b"mine");
+}
+
+#[test]
+fn a_staging_error_preserves_its_contents_and_other_status_rows() {
+    use std::fs;
+    for case in ["count", "depth", "index-directory", "prompt-directory"] {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join(".aphrodite/skills");
+        store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
+        let folder = if case == "index-directory" {
+            ".index-crash"
+        } else {
+            ".install-crash"
+        };
+        let stage = root.join(folder);
+        fs::rename(root.join("sample"), &stage).unwrap(); // real, inode-bound receipt
+        fs::create_dir(root.join("personal")).unwrap();
+        fs::write(root.join("personal/SKILL.md"), b"notes").unwrap();
+        fs::write(stage.join("a-first"), b"keep").unwrap();
+        if case == "count" {
+            let crowded = stage.join("z");
+            fs::create_dir(&crowded).unwrap();
+            for i in 0..=COUNT_LIMIT * DEPTH {
+                fs::write(crowded.join(i.to_string()), b"").unwrap();
+            }
+        } else if case == "depth" {
+            fs::create_dir_all(stage.join("z/1/2/3/4/5/6/7/8/9")).unwrap();
+        }
+        if case == "prompt-directory" {
+            fs::remove_file(stage.join("SKILL.md")).unwrap();
+            fs::create_dir(stage.join("SKILL.md")).unwrap();
+        }
+        let rows = store::status(home.path()).unwrap();
+        assert!(rows
+            .iter()
+            .any(|r| r.name == "personal" && r.reasons.is_empty()));
+        let recovery = rows
+            .iter()
+            .find(|r| r.name == folder && r.state == "recovery")
+            .unwrap();
+        assert_eq!(
+            recovery.reasons[0].code,
+            if case.ends_with("directory") {
+                "file_type"
+            } else {
+                "skill_limit"
+            }
+        );
+        assert_eq!(fs::read(stage.join("a-first")).unwrap(), b"keep");
+    }
 }

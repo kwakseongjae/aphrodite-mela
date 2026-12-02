@@ -11,6 +11,7 @@ use std::{
 };
 use xattr::FileExt as Xattr;
 
+const INDEX_MARKER: &str = "user.studio.aphrodite.skill-index";
 const INDEX: &str = ".aphrodite-skills.json";
 // Moves with the published directory. Copying it to a different inode does not transfer ownership.
 const RECEIPT: &str = "user.studio.aphrodite.skill-receipt";
@@ -45,6 +46,8 @@ struct Index {
 }
 #[derive(Debug, Serialize)]
 struct Recovery {
+    #[serde(skip)]
+    reasons: Vec<Reason>,
     folder: String,
     original: Option<String>,
     restored: bool,
@@ -207,13 +210,17 @@ fn temp(prefix: &str) -> String {
 fn save(root: &File, index: &Index) -> Result<()> {
     let bytes = serde_json::to_vec(index).map_err(|_| vec![reason("io", INDEX)])?;
     let tmp = temp("index");
+    let file = d::write(root, &tmp, &bytes)?;
+    let id = d::copy_id(&file, &tmp)?;
     let result = (|| {
-        d::write(root, &tmp, &bytes)?;
+        file.set_xattr(INDEX_MARKER, id.as_bytes())
+            .map_err(d::io(&tmp))?;
+        d::sync(&file)?;
         d::rename(root, &tmp, INDEX, false)?;
         d::sync(root)
     })();
     if result.is_err() {
-        let _ = d::unlink(root, &tmp, false);
+        let _ = unlink_same(root, &tmp, false, &id);
     }
     result
 }
@@ -394,31 +401,95 @@ fn describe(root: &File, name: String, record: Option<&Record>, selected: bool) 
         _ => Some(row),
     }
 }
-// Staging is private, and staging and publication both hold the root lock.
-fn discard_stage(parent: &File, name: &str, depth: usize) -> Result<()> {
-    match d::kind(parent, name) {
-        Ok(FileType::Directory) => {
-            if depth > DEPTH {
-                return fail("skill_limit", name);
+// Inspect the whole tree before the first unlink. A depth, type, ownership or
+// entry-limit failure must leave the person's recovery folder intact.
+#[derive(Default)]
+struct StagePaths {
+    files: BTreeSet<String>,
+    dirs: BTreeSet<String>,
+}
+impl StagePaths {
+    fn inspect(
+        &mut self,
+        dir: &File,
+        prefix: &str,
+        depth: usize,
+        expected: &Digests,
+    ) -> Result<()> {
+        let limit = COUNT_LIMIT * DEPTH;
+        for name in d::names(dir, limit)? {
+            let path = format!("{prefix}{name}");
+            if self.files.len() + self.dirs.len() >= limit {
+                return fail("skill_limit", &path);
             }
-            let dir = d::open(parent, name, true)?;
-            for entry in d::names(&dir, COUNT_LIMIT * DEPTH)? {
-                discard_stage(&dir, &entry, depth + 1)?;
+            match d::kind(dir, &name) {
+                Ok(FileType::Directory) => {
+                    if depth >= DEPTH {
+                        return fail("skill_limit", &path);
+                    }
+                    if expected.contains_key(&path) {
+                        return fail("file_type", &path);
+                    }
+                    self.dirs.insert(path.clone());
+                    self.inspect(
+                        &d::open(dir, &name, true)?,
+                        &format!("{path}/"),
+                        depth + 1,
+                        expected,
+                    )?;
+                }
+                Ok(FileType::RegularFile) => {
+                    self.files.insert(path);
+                }
+                Err(e) if is_code(&e, "symlink") => {
+                    self.files.insert(path);
+                }
+                Ok(_) => return fail("file_type", &path),
+                Err(e) => return Err(e),
             }
-            d::unlink(parent, name, true)
         }
-        Ok(_) => d::unlink(parent, name, false),
-        Err(e) if is_code(&e, "symlink") => d::unlink(parent, name, false),
-        Err(e) => Err(e),
+        Ok(())
     }
+}
+fn unlink_same(root: &File, name: &str, directory: bool, expected: &str) -> Result<()> {
+    let current = d::open(root, name, directory)?;
+    if d::copy_id(&current, name)? != expected {
+        return fail("stage_unverified", name);
+    }
+    d::unlink(root, name, directory)
+}
+fn discard_stage(root: &File, folder: &str, install: bool) -> Result<()> {
+    let file = d::open(root, folder, install)?;
+    let id = d::copy_id(&file, folder)?;
+    if install {
+        let receipt = bound_receipt(root, &file, folder)?
+            .ok_or_else(|| vec![reason("stage_unverified", folder)])?;
+        let mut paths = StagePaths::default();
+        paths.inspect(&file, "", 0, &receipt.files)?;
+        clear_tree(&file, &paths.files, &paths.dirs)?;
+    } else if file
+        .get_xattr(INDEX_MARKER)
+        .map_err(d::io(folder))?
+        .as_deref()
+        != Some(id.as_bytes())
+    {
+        return fail("stage_unverified", folder);
+    }
+    unlink_same(root, folder, install, &id)
 }
 fn sweep(root: &File) -> Result<Vec<Recovery>> {
     let mut reports = Vec::new();
     for folder in d::names(root, usize::MAX)? {
-        if folder.starts_with(".install-") {
-            discard_stage(root, &folder, 0)?;
-        } else if folder.starts_with(".index-") {
-            d::unlink(root, &folder, false)?;
+        let install = folder.starts_with(".install-");
+        if install || folder.starts_with(".index-") {
+            if let Err(reasons) = discard_stage(root, &folder, install) {
+                reports.push(Recovery {
+                    folder,
+                    original: None,
+                    restored: false,
+                    reasons,
+                });
+            }
         } else if folder.starts_with(".remove-") {
             // The receipt travels with the renamed directory. A forged index or copied
             // receipt must never designate a destination for an automatic restore.
@@ -431,10 +502,13 @@ fn sweep(root: &File) -> Result<Vec<Recovery>> {
                 matches!(occupied(root, name), Ok(false))
                     && d::rename(root, &folder, name, true).is_ok()
             });
-            if restored {
-                d::sync(root)?;
-            }
+            let reasons = if restored {
+                d::sync(root).err().unwrap_or_default()
+            } else {
+                vec![reason("remove_pending", &folder)]
+            };
             reports.push(Recovery {
+                reasons,
                 folder,
                 original,
                 restored,
@@ -475,19 +549,20 @@ pub(super) fn board_status(home: &Path, selected: &[String]) -> Result<Vec<Statu
             rows.push(row);
         }
     }
-    for report in reports {
+    for mut report in reports {
         if report.restored {
             if let Some(row) = rows
                 .iter_mut()
                 .find(|r| Some(&r.name) == report.original.as_ref())
             {
+                row.reasons.append(&mut report.reasons);
                 row.recovery = Some(report);
                 continue;
             }
         }
         let mut row = status_row(&report.folder, None);
         row.state = "recovery";
-        row.reasons.push(reason("remove_pending", &report.folder));
+        row.reasons = std::mem::take(&mut report.reasons);
         row.recovery = Some(report);
         rows.push(row);
     }
@@ -592,11 +667,6 @@ pub(super) fn install_until(
     d::mkdir(&root, &stage, false)?;
     let dir = d::open(&root, &stage, true)?;
     let result: Result<Outcome> = (|| {
-        for (p, b) in &files {
-            let parent = d::parent(&dir, p, true)?;
-            d::write(&parent, p.rsplit('/').next().unwrap(), b)?;
-            d::sync(&parent)?;
-        }
         let inode = dir.metadata().map_err(d::io(&stage))?.ino();
         let record = Record {
             name: s.name.clone(),
@@ -617,6 +687,11 @@ pub(super) fn install_until(
             extra: Default::default(),
         };
         write_receipt(&dir, &record)?;
+        for (p, b) in &files {
+            let parent = d::parent(&dir, p, true)?;
+            d::write(&parent, p.rsplit('/').next().unwrap(), b)?;
+            d::sync(&parent)?;
+        }
         remaining(deadline)?;
         d::rename(&root, &stage, &s.name, true)?;
         idx.skills.insert(s.name.clone(), record);

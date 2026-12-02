@@ -16,4 +16,6 @@ A folder you create with a `SKILL.md` under `~/.aphrodite/skills/` appears as a 
 
 To remove a skill by hand, open `~/.aphrodite/skills/` in Finder with **Go → Go to Folder**, then move that skill's folder to the Trash. The next status read reconciles the index. The index is `.aphrodite-skills.json`. Its recovery copy for each installation is an extended attribute bound to that directory's identity. When Time Machine restores the folder as a new directory, Aphrodite treats it as a personal skill (“mine”). You can remove that copy in Finder.
 
+Status clears a temporary install folder only when its directory receipt matches. Temporary index files carry their own identity marker. An unmarked item, a copied marker, or an item that fails cleanup appears as a recovery row for inspection in Finder. Other skills remain available.
+
 Aphrodite needs to open the home directory itself. If the last component of `HOME` is a symbolic link, opening the skill book returns the `home` refusal.

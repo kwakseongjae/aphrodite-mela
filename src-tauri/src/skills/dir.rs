@@ -105,11 +105,11 @@ pub(super) fn mkdir(dir: &File, name: &str, existing: bool) -> Result<()> {
 pub(super) fn kind(dir: &File, name: &str) -> Result<FileType> {
     let stat = fs::statat(dir, name, AtFlags::SYMLINK_NOFOLLOW).map_err(|e| os(e, name))?;
     let kind = FileType::from_raw_mode(stat.st_mode);
-    if kind == FileType::Symlink {
-        return fail("symlink", name);
-    }
     if stat.st_uid != uid() {
         return fail("owner", name);
+    }
+    if kind == FileType::Symlink {
+        return fail("symlink", name);
     }
     Ok(kind)
 }
@@ -138,13 +138,14 @@ pub(super) fn open(dir: &File, name: &str, directory: bool) -> Result<File> {
     }
     Ok(fd)
 }
-pub(super) fn write(dir: &File, name: &str, bytes: &[u8]) -> Result<()> {
+pub(super) fn write(dir: &File, name: &str, bytes: &[u8]) -> Result<File> {
     let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let mut fd: File = fs::openat(dir, name, flags, Mode::from_raw_mode(0o600))
         .map_err(|e| os(e, name))?
         .into();
     fd.write_all(bytes).map_err(io(name))?;
-    sync(&fd)
+    sync(&fd)?;
+    Ok(fd)
 }
 pub(super) fn read(dir: &File, name: &str, limit: usize) -> Result<Vec<u8>> {
     let fd = open(dir, name, false)?;
