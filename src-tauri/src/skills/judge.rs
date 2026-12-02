@@ -102,13 +102,16 @@ fn parse_header(name: &str, yaml: &str) -> Result<Header> {
     });
     let refusal = |kind| {
         let mut reasons = Vec::new();
-        for key in map
-            .keys()
-            .filter_map(Value::as_str)
-            .filter(|k| !ACCEPTED.contains(k))
-        {
+        for key in map.keys() {
+            if key.as_str().is_some_and(|k| ACCEPTED.contains(&k)) {
+                continue;
+            }
             let mut r = reason(kind, "SKILL.md");
-            r.key = Some(key.to_owned());
+            r.key = key.as_str().map(str::to_owned).or_else(|| {
+                serde_yaml::to_string(key)
+                    .ok()
+                    .map(|text| text.trim().to_owned())
+            });
             reasons.push(r);
         }
         if reasons.is_empty() {

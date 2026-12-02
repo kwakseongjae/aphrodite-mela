@@ -58,7 +58,6 @@ struct Licence {
     spdx: String,
     location: String,
     file: Option<String>,
-    expected_copy_id: Option<String>,
 }
 #[derive(Clone, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]

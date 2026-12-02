@@ -935,7 +935,7 @@ fn only_the_documented_header_keys_are_accepted_and_refusals_name_the_key() {
         &Files::from([("SKILL.md".into(), prompt(accepted, ""))])
     )
     .is_ok());
-    for key in ["future-option", "model", "hooks"] {
+    for key in ["future-option", "model", "hooks", "123"] {
         let f = Files::from([("SKILL.md".into(), prompt(&format!("{key}: value\n"), ""))]);
         let err = serde_json::to_value(judge("sample", &f).unwrap_err()).unwrap();
         assert_eq!(err[0]["file"], "SKILL.md");
