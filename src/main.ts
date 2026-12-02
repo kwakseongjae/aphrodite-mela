@@ -2643,7 +2643,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   }
   if(c.kind==='skills'||c.kind==='skill'){
     if(screen!=='editor')return {ok:true,screen:'home',visible:false,hint:HOME_CANVAS_HINT};
-    try{return c.kind==='skills'?await skillBook.list(project.id):await skillBook.read(c.name,c.file,c);}
+    try{return c.kind==='skills'?await skillBook.list(project.id):await skillBook.read(project.id,c.name,c.file,c);}
     catch(e){return explainSkillError(e);}
   }
   if(c.kind==='components')return {ok:true,...componentVocabulary()};

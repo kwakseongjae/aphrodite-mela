@@ -1,5 +1,5 @@
 import catalogue from './catalogue.json';
-import {boardChoices,skillName,type ChoiceStore} from './board';
+import {boardChoices,skillName,type Choice,type ChoiceStore} from './board';
 import {refusal,type Dispatch} from '../agent/dispatch';
 import {words,type WordKey} from '../ui/words';
 import {htmlWindow} from '../free-page';
@@ -16,10 +16,10 @@ export type DiskSkill={
 };
 type FileReceipt={code:'installed'|'exists'|'removed';indexSaved:boolean};
 export interface SkillDisk {
-  status():Promise<DiskSkill[]>;
+  status(selected?:string[]):Promise<DiskSkill[]>;
   install(name:string):Promise<FileReceipt>;
   remove(name:string,knownEdits:Edits):Promise<FileReceipt>;
-  read(name:string,file:string):Promise<{text:string;licence:DiskSkill['licence']}>;
+  read(name:string,file:string,expectedCopyId?:string):Promise<{text:string;licence:DiskSkill['licence']}>;
 }
 export function skillWords(code:Code){return words[`skill.${code}`];}
 function reject(code:Code,file=''):never {throw [{code,file}] satisfies Reason[];}
@@ -37,35 +37,55 @@ export function explainSkillError(err:unknown){
 }
 export function createSkillBook(store:ChoiceStore,disk:SkillDisk){
   const choices=boardChoices(store);
-  const copies=(rows:DiskSkill[])=>new Map(rows.filter(r=>!r.reasons.length).map(r=>[r.name,r.copyId??undefined]));
+  function projectChoice(name:string,skill:DiskSkill|undefined,choice?:Choice){
+    let issue:'missing'|'replaced'|'unreadable'|null=null;
+    if(choice){
+      if(!skill)issue='missing';
+      else if(skill.copyId && choice.copyId!==skill.copyId)issue='replaced';
+      else if(skill.reasons.length || !skill.copyId)issue='unreadable';
+    }
+    let reasons=skill?.reasons??[];
+    if(issue==='missing'||issue==='replaced')reasons=[{code:issue,file:name}];
+    else if(issue==='unreadable'&&!reasons.length)reasons=[{code:'io',file:name}];
+    const row=skill??{name,state:'missing' as const,description:null,kind:null,licence:null,bytes:0};
+    return {...row,chosen:!!choice,on:!!choice&&!issue,choiceIssue:issue,readable:!!skill&&!reasons.length,reasons};
+  }
+  async function boardRows(board:string,canSave:boolean,current=choices.load(board)){
+    const diskRows=await disk.status(current.choices.map(c=>c.name));
+    const selected=choices.migrate(board,current,diskRows,canSave);
+    const chosen=selected.choices.map(c=>projectChoice(c.name,diskRows.find(r=>r.name===c.name),c));
+    const rows=[
+      ...chosen.filter(r=>r.on),...chosen.filter(r=>!r.on),
+      ...diskRows.filter(r=>!selected.choices.some(c=>c.name===r.name)).map(r=>projectChoice(r.name,r)),
+    ];
+    return {rows,choicesSaved:selected.saved};
+  }
   async function list(board:string){
-    const rows=(await disk.status()).filter(r=>r.state!=='recovery');
-    const order=choices.names(board,copies(rows));
-    const sorted=[...order.map(n=>rows.find(r=>r.name===n)!),...rows.filter(r=>!order.includes(r.name))];
-    return {ok:true,skills:sorted.map(({name,description,kind,licence,bytes,state,reasons})=>({name,description,kind,licence,bytes,state,on:order.includes(name),readable:!reasons.length,reasons})),
-      ...(!order.length?{note:skillWords('none').en}:{})};
+    const {rows,choicesSaved}=await choices.locked(canSave=>boardRows(board,canSave));
+    const skills=rows.filter(r=>r.state!=='recovery').map(({name,description,kind,licence,bytes,state,on,chosen,choiceIssue,readable,reasons})=>
+      ({name,description,kind,licence,bytes,state,on,chosen,choiceIssue,readable,reasons}));
+    return {ok:true,skills,choicesSaved,...(!skills.some(s=>s.chosen)?{note:skillWords('none').en}:{})};
   }
   return {
     async status(board:string){
-      const diskSkills=await disk.status();
-      const on=choices.names(board,copies(diskSkills));
-      const present=diskSkills.map(s=>({...s,on:on.includes(s.name)&&!s.reasons.length}));
-      const occupied=new Set(present.map(p=>p.name.normalize('NFD').toUpperCase().toLowerCase()));
-      const missing=catalogue.skills.filter(s=>!occupied.has(s.name)).map(s=>({name:s.name,state:'missing' as const,on:false}));
-      return {catalogue,skills:[...present,...missing]};
+      const {rows,choicesSaved}=await choices.locked(canSave=>boardRows(board,canSave));
+      const occupied=new Set(rows.map(p=>p.name.normalize('NFD').toUpperCase().toLowerCase()));
+      const missing=catalogue.skills.filter(s=>!occupied.has(s.name)).map(s=>projectChoice(s.name,undefined));
+      return {catalogue,skills:[...rows,...missing],choicesSaved};
     },
     async switch(board:string,name:string,on:boolean,d:Dispatch|undefined){
       person(d,on?'on':'off');
       if(!skillName.test(name))reject('name',name);
       return choices.locked(async canSave=>{
-        let usable:ReturnType<typeof copies>|undefined;
+        let copyId:string|undefined;
         if(on){
           const rows=await disk.status(),skill=rows.find(s=>s.name===name);
           if(!skill)reject('missing',name);
           if(skill.reasons.length)throw skill.reasons;
-          usable=copies(rows);
+          if(!skill.copyId)reject('io',name);
+          copyId=skill.copyId;
         }
-        const result=choices.change(board,name,on,usable,canSave);
+        const result=choices.change(board,name,on,copyId,canSave);
         return {...result,message:skillWords(result.code)};
       });
     },
@@ -89,8 +109,20 @@ export function createSkillBook(store:ChoiceStore,disk:SkillDisk){
     },
     forgetBoard:choices.forgetBoard,
     list,
-    async read(name:string,file='SKILL.md',range:{start?:number;end?:number}={}){
-      const {text,licence}=await disk.read(name,file);
+    async read(board:string,name:string,file='SKILL.md',range:{start?:number;end?:number}={}){
+      const {text,licence}=await choices.locked(async canSave=>{
+        const current=choices.load(board);
+        const choice=current.choices.find(c=>c.name===name);
+        if(!choice){
+          if(!current.read)reject('io',name);
+          return disk.read(name,file,undefined);
+        }
+        const {rows}=await boardRows(board,canSave,current);
+        const row=rows.find(r=>r.name===name)!;
+        if(!row.readable)throw row.reasons;
+        if(!('copyId' in row) || !row.copyId)reject('io',name);
+        return disk.read(name,file,row.copyId);
+      });
       const {html,...page}=htmlWindow(text,range);
       return {ok:true,note:skillWords('note').en,name,file,licence,...page,text:html};
     },

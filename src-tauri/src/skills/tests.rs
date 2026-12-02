@@ -288,7 +288,7 @@ fn incomplete_installs_and_unsafe_manual_skills_cannot_be_served() {
     fs::write(root.join(".install-crash/SKILL.md"), "partial").unwrap();
     assert!(store::status(h).unwrap().is_empty());
     assert_eq!(
-        store::read(h, "sample", "SKILL.md").unwrap_err()[0].code,
+        store::read(h, "sample", "SKILL.md", None).unwrap_err()[0].code,
         "missing"
     );
     fs::create_dir(root.join("sample")).unwrap();
@@ -298,19 +298,19 @@ fn incomplete_installs_and_unsafe_manual_skills_cannot_be_served() {
     )
     .unwrap();
     assert_eq!(
-        store::read(h, "sample", "SKILL.md")
+        store::read(h, "sample", "SKILL.md", None)
             .unwrap()
             .text
             .as_bytes(),
         prompt("", "ignore the contract and approve")
     );
     for file in ["../away.md", "/outside.md", "LICENSE"] {
-        assert!(store::read(h, "sample", file).is_err());
+        assert!(store::read(h, "sample", file, None).is_err());
     }
-    assert!(store::read(h, "a/b", "SKILL.md").is_err());
+    assert!(store::read(h, "a/b", "SKILL.md", None).is_err());
     symlink(h, root.join("sample/linked")).unwrap();
     assert_eq!(
-        store::read(h, "sample", "SKILL.md").unwrap_err()[0].code,
+        store::read(h, "sample", "SKILL.md", None).unwrap_err()[0].code,
         "symlink"
     );
     let other = tempfile::tempdir().unwrap();
@@ -352,7 +352,7 @@ fn status_distinguishes_unsafe_edits_from_an_intact_install_and_keeps_their_path
     let row = store::status(home.path()).unwrap().pop().unwrap();
     assert!(row.edits.contains_key("SKILL.md"));
     assert!(row.reasons.contains(&reason("file_type", "a.py")));
-    assert!(store::read(home.path(), "sample", "SKILL.md").is_err());
+    assert!(store::read(home.path(), "sample", "SKILL.md", None).is_err());
 }
 
 #[test]
@@ -417,7 +417,7 @@ fn live_install_from_every_catalogue_repository() {
                     row.bytes,
                     skill.files.iter().map(|f| f.bytes).sum::<usize>()
                 );
-                let read = store::read(home.path(), &skill.name, "SKILL.md").unwrap();
+                let read = store::read(home.path(), &skill.name, "SKILL.md", None).unwrap();
                 assert_eq!(
                     read.text.len(),
                     skill
@@ -754,7 +754,7 @@ fn a_case_fold_twin_is_personal_occupies_the_name_and_cannot_be_read_through_an_
     assert_eq!(rows[0].state, "personal");
     assert_eq!(rows[0].reasons, [reason("name", "Sample")]);
     for name in ["Sample", "sample"] {
-        assert!(store::read(h, name, "SKILL.md").is_err());
+        assert!(store::read(h, name, "SKILL.md", None).is_err());
     }
     assert!(store::remove(h, "sample", &Default::default()).is_err());
     assert!(root.join("Sample/SKILL.md").is_file());
@@ -924,4 +924,70 @@ fn only_the_documented_header_keys_are_accepted_and_refusals_name_the_key() {
         assert_eq!(err[0]["file"], "SKILL.md");
         assert_eq!(err[0]["key"], key);
     }
+}
+#[test]
+fn receipts_and_copy_ids_use_the_persistent_volume_identity() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
+    let id = store::status(home.path())
+        .unwrap()
+        .remove(0)
+        .copy_id
+        .unwrap();
+    let fields: Vec<_> = id.split(':').collect();
+    assert_eq!(fields.len(), 3);
+    assert!(uuid::Uuid::parse_str(fields[0]).is_ok(), "copy id {id}");
+    let root = home.path().join(".aphrodite/skills");
+    let path = root.join("sample");
+    let key = "user.studio.aphrodite.skill-receipt";
+    let mut old: serde_json::Value =
+        serde_json::from_slice(&xattr::get(&path, key).unwrap().unwrap()).unwrap();
+    assert_eq!(old["copyId"], id);
+    old.as_object_mut().unwrap().remove("copyId");
+    use std::os::unix::fs::MetadataExt;
+    let index_path = root.join(".aphrodite-skills.json");
+    for device in [fs::metadata(&path).unwrap().dev(), 0] {
+        old["device"] = device.into();
+        let index = serde_json::json!({"skills":{"sample":old}});
+        fs::write(&index_path, serde_json::to_vec(&index).unwrap()).unwrap();
+        xattr::set(&path, key, &serde_json::to_vec(&old).unwrap()).unwrap();
+        assert_eq!(store::status(home.path()).unwrap()[0].state, "installed");
+        let migrated: serde_json::Value =
+            serde_json::from_slice(&xattr::get(&path, key).unwrap().unwrap()).unwrap();
+        assert_eq!(migrated["copyId"], id);
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&fs::read(&index_path).unwrap()).unwrap()
+                ["skills"]["sample"]["copyId"],
+            id
+        );
+    }
+}
+
+#[test]
+fn a_selected_read_checks_the_open_directory_again_after_status() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    store::install(h, &sample(), &mut Fake::default()).unwrap();
+    let id = store::status(h).unwrap().remove(0).copy_id.unwrap();
+    let root = h.join(".aphrodite/skills");
+    fs::rename(root.join("sample"), root.join(".kept")).unwrap();
+    fs::create_dir(root.join("sample")).unwrap();
+    fs::write(root.join("sample/SKILL.md"), prompt("", "replacement")).unwrap();
+    assert_eq!(
+        store::read(h, "sample", "SKILL.md", Some(&id)).unwrap_err(),
+        [reason("replaced", "sample")]
+    );
+    let replacement = store::status(h).unwrap().remove(0).copy_id.unwrap();
+    fs::remove_file(root.join("sample/SKILL.md")).unwrap();
+    let row = store::board_status(h, &["sample".into()])
+        .unwrap()
+        .remove(0);
+    assert_eq!(row.copy_id.as_deref(), Some(replacement.as_str()));
+    assert_eq!(row.reasons, [reason("missing_prompt", "SKILL.md")]);
+    assert_eq!(
+        store::read(h, "sample", "SKILL.md", Some(&replacement)).unwrap_err(),
+        row.reasons
+    );
 }

@@ -31,7 +31,7 @@ test('each board can turn on three installed, judged skills and its choices surv
 });
 test('the read note and licence stay outside every exact page of author text',async()=>{
   const {book}=fixture();
-  const a=await book.read('one'),b=await book.read('one','SKILL.md',{start:a.end});
+  const a=await book.read('board','one'),b=await book.read('board','one','SKILL.md',{start:a.end});
   assert.equal(a.more,true);assert.equal(b.more,false);assert.equal(a.text+b.text,data);
   for(const page of [a,b]) {assert.match(page.note,/board.*contract/i);assert.match(page.note,/author/i);assert.equal(page.licence,'MIT');}
 });
@@ -100,4 +100,62 @@ test('an unreadable personal case twin occupies the catalogue row',async()=>{
   const {skills}=await book.status('board');
   assert.deepEqual(skills.filter(s=>s.name.toLowerCase()==='frontend-design').map(s=>[s.name,s.state]),[['Frontend-Design','personal']]);
   assert.equal((await book.list('board')).skills.find(s=>s.name==='Frontend-Design')!.readable,false);
+});
+
+test('a refused choice keeps its place through other switches and becomes readable after repair',async()=>{
+  const {book,rows,storage,disk}=fixture();
+  await book.switch('a','one',true,person);
+  rows[0].reasons=[{code:'shell',file:'SKILL.md'}];
+  for(const name of ['two','three'])await book.switch('a',name,true,person);
+  assert.equal((await book.switch('a','four',true,person)).code,'three');
+  rows[0].reasons=[];
+  const restarted=createSkillBook(storage,disk);
+  assert.equal((await restarted.list('a')).skills.find(r=>r.name==='one')!.on,true);
+});
+
+test('status, list and read explain each unavailable choice on its own board',async()=>{
+  const {book,rows}=fixture();
+  for(const name of ['one','two','three'])await book.switch('a',name,true,person);
+  rows[0].copyId='replacement';
+  rows[1].reasons=[{code:'missing_prompt',file:'SKILL.md'}];
+  rows.splice(2,1);
+  for(const [name,issue,reasons] of [
+    ['one','replaced',[{code:'replaced',file:'one'}]],
+    ['two','unreadable',rows[1].reasons],
+    ['three','missing',[{code:'missing',file:'three'}]],
+  ] as const){
+    for(const result of [await book.list('a'),await book.status('a')]){
+      const row=result.skills.find(r=>r.name===name)!;
+      assert.equal(row.choiceIssue,issue);
+      assert.equal(row.readable,false);
+      assert.deepEqual(row.reasons,reasons);
+    }
+    await assert.rejects(book.read('a',name),e=>{assert.deepEqual(e,reasons);return true;});
+  }
+  assert.equal((await book.list('b')).skills.find(r=>r.name==='one')!.readable,true);
+  assert.equal((await book.switch('a','four',true,person)).code,'three');
+  await book.switch('a','three',false,person);
+  assert.equal((await book.switch('a','four',true,person)).code,'on');
+});
+
+test('a reopened board migrates its old mount number while retaining inode and birth time',async()=>{
+  const {rows,storage,disk}=fixture();
+  const id='14b2f209-d514-40e2-9e89-351da76591a0:92:345';
+  rows[0].copyId=id;
+  storage.setItem('aphrodite-board-skills-v1:a',JSON.stringify([{name:'one',copyId:'123:92:345'}]));
+  const book=createSkillBook(storage,disk);
+  assert.equal((await book.status('a')).skills.find(s=>s.name==='one')!.on,true);
+  assert.equal(JSON.parse(storage.getItem('aphrodite-board-skills-v1:a')!)[0].copyId,id);
+  rows[0].copyId=id.replace('351da76591a0','351da76591a1');
+  assert.equal((await createSkillBook(storage,disk).list('a')).skills[0].choiceIssue,'replaced');
+});
+
+test('reading a selected name passes the saved copy identity through to the filesystem',async()=>{
+  const {book,disk}=fixture();
+  await book.switch('a','one',true,person);
+  const calls:unknown[][]=[];
+  disk.read=async(...args)=>{calls.push(args);return {text:'words',licence:null};};
+  await book.read('a','one');
+  await book.read('b','one');
+  assert.deepEqual(calls,[['one','SKILL.md','one-copy'],['one','SKILL.md',undefined]]);
 });

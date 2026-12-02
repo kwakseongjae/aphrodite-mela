@@ -25,7 +25,10 @@ struct Record {
     folder: String,
     commit: String,
     installed_at: u64,
-    device: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    device: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    copy_id: Option<String>,
     inode: u64,
     files: Digests,
     licence: Licence,
@@ -79,20 +82,62 @@ pub struct Read {
 fn is_code(err: &[Reason], code: &str) -> bool {
     err.first().is_some_and(|r| r.code == code)
 }
-fn identity(dir: &File) -> Result<(u64, u64)> {
-    let m = dir.metadata().map_err(d::io("directory"))?;
-    Ok((m.dev() as u64, m.ino()))
+fn write_receipt(dir: &File, record: &Record) -> Result<()> {
+    let bytes = serde_json::to_vec(record).map_err(|_| vec![reason("io", RECEIPT)])?;
+    dir.set_xattr(RECEIPT, &bytes).map_err(d::io(RECEIPT))?;
+    d::sync(dir)
 }
-fn bound_receipt(dir: &File, name: &str) -> Result<Option<Record>> {
+
+fn bound_receipt(root: &File, dir: &File, name: &str) -> Result<Option<Record>> {
     let Some(bytes) = dir.get_xattr(RECEIPT).map_err(d::io(name))? else {
         return Ok(None);
     };
-    let id = identity(dir)?;
-    let mut record = serde_json::from_slice::<Record>(&bytes)
+    let Some(mut r) = serde_json::from_slice::<Record>(&bytes)
         .ok()
-        .filter(|r| valid_name(&r.name) && (r.device, r.inode) == id);
+        .filter(|r| valid_name(&r.name))
+    else {
+        return Ok(None);
+    };
+    let id = d::copy_id(dir, name)?;
+    if let Some(saved) = &r.copy_id {
+        if saved != &id {
+            return Ok(None);
+        }
+    } else {
+        let meta = dir.metadata().map_err(d::io(name))?;
+        if r.inode != meta.ino() || r.device.is_none() {
+            return Ok(None);
+        }
+        if r.device != Some(meta.dev() as u64) {
+            // An old receipt lacks both UUID and birth time. Corroborate it
+            // against the old index and the time window of the original install.
+            let previous = d::read(root, INDEX, 8 * 1024 * 1024)
+                .ok()
+                .and_then(|bytes| serde_json::from_slice::<Index>(&bytes).ok())
+                .and_then(|mut index| index.skills.remove(&r.name));
+            let created = meta
+                .created()
+                .map_err(d::io(name))?
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .map_err(|_| vec![reason("io", name)])?
+                .as_secs();
+            if !previous.is_some_and(|mut old| {
+                old.extra.clone_from(&r.extra);
+                old == r
+            }) || !r
+                .installed_at
+                .checked_sub(created)
+                .is_some_and(|s| s <= INSTALL_TIMEOUT.as_secs())
+            {
+                return Ok(None);
+            }
+        }
+        r.copy_id = Some(id);
+        r.device = None;
+        write_receipt(dir, &r)?;
+    }
     // Receipts from the first catalogue predate source paths and README statements.
-    if let Some(r) = record.as_mut().filter(|r| r.licence.evidence.is_none()) {
+    if r.licence.evidence.is_none() {
         if let Some(skill) = CATALOGUE.skills.iter().find(|s| {
             s.name == r.name
                 && s.repository == r.repository
@@ -105,10 +150,10 @@ fn bound_receipt(dir: &File, name: &str) -> Result<Option<Record>> {
             r.licence = skill.licence.clone();
         }
     }
-    Ok(record)
+    Ok(Some(r))
 }
-fn receipt(dir: &File, name: &str) -> Result<Option<Record>> {
-    Ok(bound_receipt(dir, name)?.filter(|r| r.name == name))
+fn receipt(root: &File, dir: &File, name: &str) -> Result<Option<Record>> {
+    Ok(bound_receipt(root, dir, name)?.filter(|r| r.name == name))
 }
 fn locked(home: &Path, create: bool) -> Result<File> {
     let root = d::root(home, create)?;
@@ -185,9 +230,13 @@ fn index(root: &File) -> Result<Index> {
         .filter(|n| valid_name(n))
     {
         if let Ok(dir) = d::open(root, &name, true) {
-            if let Some(mut r) = receipt(&dir, &name)? {
+            if let Some(mut r) = receipt(root, &dir, &name)? {
                 if let Some(old) = previous.as_ref().and_then(|i| i.skills.get(&name)) {
-                    if (old.device, old.inode) == (r.device, r.inode) {
+                    if old.copy_id == r.copy_id
+                        || (old.copy_id.is_none()
+                            && old.inode == r.inode
+                            && old.installed_at == r.installed_at)
+                    {
                         r.extra = old.extra.clone();
                     }
                 }
@@ -306,25 +355,14 @@ fn status_row(name: &str, record: Option<&Record>) -> Status {
         installed_at: record.map(|r| r.installed_at),
     }
 }
-fn describe(root: &File, name: String, record: Option<&Record>) -> Option<Status> {
+fn describe(root: &File, name: String, record: Option<&Record>, selected: bool) -> Option<Status> {
     let mut row = status_row(&name, record);
     let mut scan = || -> Result<bool> {
         let dir = d::open(root, &name, true)?;
-        if record.is_none() && !exists(&dir, "SKILL.md")? {
+        if !selected && record.is_none() && !exists(&dir, "SKILL.md")? {
             return Ok(false);
         }
-        let meta = dir.metadata().map_err(d::io(&name))?;
-        let created = meta
-            .created()
-            .map_err(d::io(&name))?
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .map_err(|_| vec![reason("io", &name)])?;
-        row.copy_id = Some(format!(
-            "{}:{}:{}",
-            meta.dev(),
-            meta.ino(),
-            created.as_nanos()
-        ));
+        row.copy_id = Some(d::copy_id(&dir, &name)?);
         let snapshot = Snapshot::inspect(&dir)?;
         row.bytes = snapshot.bytes;
         if let Some(r) = record {
@@ -385,7 +423,7 @@ fn sweep(root: &File) -> Result<Vec<Recovery>> {
             // The receipt travels with the renamed directory. A forged index or copied
             // receipt must never designate a destination for an automatic restore.
             let original = d::open(root, &folder, true)
-                .and_then(|dir| bound_receipt(&dir, &folder))
+                .and_then(|dir| bound_receipt(root, &dir, &folder))
                 .ok()
                 .flatten()
                 .map(|r| r.name);
@@ -405,7 +443,11 @@ fn sweep(root: &File) -> Result<Vec<Recovery>> {
     }
     Ok(reports)
 }
+#[cfg(test)]
 pub(super) fn status(home: &Path) -> Result<Vec<Status>> {
+    board_status(home, &[])
+}
+pub(super) fn board_status(home: &Path, selected: &[String]) -> Result<Vec<Status>> {
     let root = match locked(home, false) {
         Ok(r) => r,
         Err(e) if is_code(&e, "missing") => return Ok(vec![]),
@@ -418,7 +460,8 @@ pub(super) fn status(home: &Path) -> Result<Vec<Status>> {
         .into_iter()
         .filter(|n| valid_name(&folded(n)))
     {
-        if matches!(d::kind(&root, &name), Ok(FileType::RegularFile)) {
+        let chosen = selected.contains(&name);
+        if !chosen && matches!(d::kind(&root, &name), Ok(FileType::RegularFile)) {
             continue;
         }
         if !valid_name(&name) {
@@ -428,7 +471,7 @@ pub(super) fn status(home: &Path) -> Result<Vec<Status>> {
             continue;
         }
         let r = idx.skills.get(&name);
-        if let Some(row) = describe(&root, name, r) {
+        if let Some(row) = describe(&root, name, r, chosen) {
             rows.push(row);
         }
     }
@@ -450,13 +493,24 @@ pub(super) fn status(home: &Path) -> Result<Vec<Status>> {
     }
     Ok(rows)
 }
-pub(super) fn read(home: &Path, name: &str, file: &str) -> Result<Read> {
+pub(super) fn read(
+    home: &Path,
+    name: &str,
+    file: &str,
+    expected_copy_id: Option<&str>,
+) -> Result<Read> {
     check_name(name)?;
     checked_path(file, false)?;
     if !file.ends_with(".md") {
         return fail("file_type", file);
     }
-    let root = locked(home, false)?;
+    let root = locked(home, false).map_err(|e| {
+        if is_code(&e, "missing") {
+            vec![reason("missing", name)]
+        } else {
+            e
+        }
+    })?;
     // On case-insensitive volumes openat accepts an alias. Only serve the listed spelling.
     if !d::names(&root, usize::MAX)?
         .iter()
@@ -465,9 +519,14 @@ pub(super) fn read(home: &Path, name: &str, file: &str) -> Result<Read> {
         return fail("missing", name);
     }
     let dir = d::open(&root, name, true)?;
+    if let Some(expected) = expected_copy_id {
+        if d::copy_id(&dir, name)? != expected {
+            return fail("replaced", name);
+        }
+    }
     let mut snap = Snapshot::scan(&dir)?;
     let header = judge(name, &snap.files)?;
-    let licence = receipt(&dir, name)?
+    let licence = receipt(&root, &dir, name)?
         .map(|r| serde_json::json!(r.licence))
         .or_else(|| header.licence.map(Into::into));
     let bytes = snap
@@ -538,7 +597,7 @@ pub(super) fn install_until(
             d::write(&parent, p.rsplit('/').next().unwrap(), b)?;
             d::sync(&parent)?;
         }
-        let (device, inode) = identity(&dir)?;
+        let inode = dir.metadata().map_err(d::io(&stage))?.ino();
         let record = Record {
             name: s.name.clone(),
             repository: s.repository.clone(),
@@ -548,7 +607,8 @@ pub(super) fn install_until(
                 .duration_since(SystemTime::UNIX_EPOCH)
                 .unwrap_or_default()
                 .as_secs(),
-            device,
+            device: None,
+            copy_id: Some(d::copy_id(&dir, &stage)?),
             inode,
             files: digests(&files),
             licence: s.licence.clone(),
@@ -556,12 +616,7 @@ pub(super) fn install_until(
             description: s.description.clone(),
             extra: Default::default(),
         };
-        dir.set_xattr(
-            RECEIPT,
-            &serde_json::to_vec(&record).map_err(|_| vec![reason("io", RECEIPT)])?,
-        )
-        .map_err(d::io(RECEIPT))?;
-        d::sync(&dir)?;
+        write_receipt(&dir, &record)?;
         remaining(deadline)?;
         d::rename(&root, &stage, &s.name, true)?;
         idx.skills.insert(s.name.clone(), record);
@@ -584,11 +639,11 @@ pub(super) fn install_until(
     }
     result
 }
-fn removable(dir: &File, record: &Record, known: &Edits) -> Result<Snapshot> {
-    if receipt(dir, &record.name)?
+fn removable(root: &File, dir: &File, record: &Record, known: &Edits) -> Result<Snapshot> {
+    if receipt(root, dir, &record.name)?
         .as_ref()
-        .map(|r| (r.device, r.inode))
-        != Some((record.device, record.inode))
+        .and_then(|r| r.copy_id.as_ref())
+        != record.copy_id.as_ref()
     {
         return fail("personal", &record.name);
     }
@@ -613,12 +668,12 @@ pub(super) fn remove(home: &Path, name: &str, known: &Edits) -> Result<Outcome> 
         .skills
         .get(name)
         .ok_or_else(|| vec![reason("personal", name)])?;
-    removable(&dir, record, known)?;
+    removable(&root, &dir, record, known)?;
     let trash = temp("remove");
     d::rename(&root, name, &trash, true)?;
     let result = (|| {
         let moved = d::open(&root, &trash, true)?;
-        let s = removable(&moved, record, known)?;
+        let s = removable(&root, &moved, record, known)?;
         clear_tree(&moved, &s.files.into_keys().collect(), &s.dirs)?;
         d::unlink(&root, &trash, true)
     })();

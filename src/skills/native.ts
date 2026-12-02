@@ -7,8 +7,8 @@ function shell(){
   try{return credential();}catch{throw [{code:'desktop',file:''}];}
 }
 const disk:SkillDisk={
-  status:()=>invoke<DiskSkill[]>('skills_status',{shell:shell()}),
-  read:(name,file)=>invoke('skills_read',{shell:shell(),name,file}),
+  status:selected=>invoke<DiskSkill[]>('skills_status',{shell:shell(),selected}),
+  read:(name,file,expectedCopyId)=>invoke('skills_read',{shell:shell(),name,file,expectedCopyId}),
   install:name=>invoke('skills_install',{shell:shell(),name}),
   remove:(name,knownEdits)=>invoke('skills_remove',{shell:shell(),name,knownEdits}),
 };

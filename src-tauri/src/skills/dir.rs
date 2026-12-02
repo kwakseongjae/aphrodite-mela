@@ -26,6 +26,55 @@ fn os(e: rustix::io::Errno, p: &str) -> Vec<Reason> {
 fn uid() -> u32 {
     unsafe { libc::geteuid() }
 }
+/// The UUID is a volume attribute. Ask on the open object so a concurrent
+/// rename or mount-point change cannot supply the UUID of a different object.
+pub(super) fn copy_id(file: &File, name: &str) -> Result<String> {
+    use std::{os::fd::AsRawFd, time::SystemTime};
+    let mut attrs = libc::attrlist {
+        bitmapcount: libc::ATTR_BIT_MAP_COUNT,
+        reserved: 0,
+        commonattr: 0,
+        volattr: libc::ATTR_VOL_INFO | libc::ATTR_VOL_UUID,
+        dirattr: 0,
+        fileattr: 0,
+        forkattr: 0,
+    };
+    #[repr(C)]
+    struct Volume {
+        length: u32,
+        uuid: [u8; 16],
+    }
+    let mut volume = Volume {
+        length: 0,
+        uuid: [0; 16],
+    };
+    // The returned attribute buffer starts with its byte count and one uuid_t.
+    let size = std::mem::size_of::<Volume>();
+    let rc = unsafe {
+        libc::fgetattrlist(
+            file.as_raw_fd(),
+            (&raw mut attrs).cast(),
+            (&raw mut volume).cast(),
+            size,
+            0,
+        )
+    };
+    if rc != 0 || volume.length as usize != size || volume.uuid == [0; 16] {
+        return fail("io", name);
+    }
+    let meta = file.metadata().map_err(io(name))?;
+    let created = meta
+        .created()
+        .map_err(io(name))?
+        .duration_since(SystemTime::UNIX_EPOCH)
+        .map_err(|_| vec![reason("io", name)])?;
+    Ok(format!(
+        "{}:{}:{}",
+        uuid::Uuid::from_bytes(volume.uuid),
+        meta.ino(),
+        created.as_nanos()
+    ))
+}
 pub(super) fn root(home: &Path, create: bool) -> Result<File> {
     if !home.is_absolute() || home.parent().is_none() {
         return fail("home", "HOME");

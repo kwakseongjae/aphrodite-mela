@@ -58,6 +58,7 @@ struct Licence {
     spdx: String,
     location: String,
     file: Option<String>,
+    expected_copy_id: Option<String>,
 }
 #[derive(Clone, Deserialize, Debug)]
 #[serde(rename_all = "camelCase")]
@@ -121,9 +122,10 @@ pub async fn skills_status(
     window: WebviewWindow,
     state: State<'_, ImportState>,
     shell: String,
+    selected: Option<Vec<String>>,
 ) -> Result<Vec<store::Status>> {
     let home = shell_home(&window, &state, &shell)?;
-    background(move || store::status(&home)).await
+    background(move || store::board_status(&home, &selected.unwrap_or_default())).await
 }
 #[tauri::command]
 pub async fn skills_install(
@@ -161,7 +163,16 @@ pub async fn skills_read(
     shell: String,
     name: String,
     file: Option<String>,
+    expected_copy_id: Option<String>,
 ) -> Result<store::Read> {
     let home = shell_home(&window, &state, &shell)?;
-    background(move || store::read(&home, &name, file.as_deref().unwrap_or("SKILL.md"))).await
+    background(move || {
+        store::read(
+            &home,
+            &name,
+            file.as_deref().unwrap_or("SKILL.md"),
+            expected_copy_id.as_deref(),
+        )
+    })
+    .await
 }
