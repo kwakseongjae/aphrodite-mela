@@ -57,6 +57,10 @@ Tauri Runtime Wry 2.11.4 routes this window's drop to a window event. Tauri 2.11
 
 Enabling native drops requires a delivery path that bypasses this allowance before notification. Its scope must match the panel before delivery, through handling and after expiry for both files and folders. The shipped window keeps `dragDropEnabled` set to `false`.
 
+### Release checklist
+
+- On every Tauri upgrade, run `node scripts/measure-import-drop.mjs` and check the file and directory measurements through grant expiry.
+
 ## The page’s own drop in WKWebView
 
 The test build used macOS 27.0 (26A428), system WebKit 22625.1.29.11.27, Tauri 2.11.5, tauri-runtime-wry 2.11.4 and Wry 0.55.1. With the shipped window’s `dragDropEnabled: false`, the locked runtime skips installing its native drag listener. Wry’s default callback returns false, so its `performDragOperation:` calls the WKWebView superclass. This establishes the routing from the locked sources. The contents of a Finder drop still need a live observation.

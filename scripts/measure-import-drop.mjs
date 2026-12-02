@@ -1,7 +1,7 @@
 // MockRuntime has no OS event injector. Give a temporary copy of the locked Tauri crate one
 // test entry point to its actual window-event handler. The fixture uses the application's grants.
 import {execFileSync} from 'node:child_process';
-import {appendFileSync,cpSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {appendFileSync,cpSync,mkdtempSync,readFileSync,rmSync,symlinkSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {basename,dirname,join,resolve} from 'node:path';
 import assert from 'node:assert/strict';
@@ -29,12 +29,7 @@ impl<R: Runtime> Window<R> {
   const project = join(scratch,'src-tauri/Cargo.toml');
   appendFileSync(project,'\n[patch.crates-io]\ntauri = { path = "../tauri" }\n');
   const fixture = join(scratch,'src-tauri/src/import/drop_scope.rs');
-  const source = readFileSync(fixture,'utf8');
-  const call = `let web = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
-        web.as_ref().window().measure_native_drop(path.clone()).unwrap();`;
-  const measured = source.replace(/let scopes = app.state::<tauri::scope::Scopes>\(\);[\s\S]*?\/\/ END TAURI DROP/,call);
-  assert.notEqual(measured,source);
-  writeFileSync(fixture,measured);
+  appendFileSync(fixture,readFileSync('scripts/html-drop-probe/native.rs'));
   execFileSync('cargo',['test','--offline','--manifest-path',project,'--target-dir',resolve('src-tauri/target'),'measure_native_drop_scope','--','--nocapture'],{stdio:'inherit'});
 } finally {
   rmSync(scratch,{recursive:true,force:true});
