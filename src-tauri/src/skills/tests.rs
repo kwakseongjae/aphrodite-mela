@@ -286,7 +286,14 @@ fn incomplete_installs_and_unsafe_manual_skills_cannot_be_served() {
     let root = h.join(".aphrodite/skills");
     fs::create_dir_all(root.join(".install-crash")).unwrap();
     fs::write(root.join(".install-crash/SKILL.md"), "partial").unwrap();
-    assert!(store::status(h).unwrap().is_empty());
+    let rows = store::status(h).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].state, "recovery");
+    assert_eq!(
+        rows[0].reasons,
+        [reason("stage_unverified", ".install-crash")]
+    );
+    assert!(store::read(h, ".install-crash", "SKILL.md", None).is_err());
     assert_eq!(
         store::read(h, "sample", "SKILL.md", None).unwrap_err()[0].code,
         "missing"
@@ -904,16 +911,19 @@ fn header_readings_must_agree_on_keys_and_multiline_values() {
             );
         }
     }
-    let folded = "---\ndescription: >-\n  Design engineering principles for making interfaces feel polished.\n---\n";
+    let skill = CATALOGUE
+        .skills
+        .iter()
+        .find(|s| s.name == "make-interfaces-feel-better")
+        .unwrap();
+    let folded = format!(
+        "---\nname: {}\ndescription: >-\n  {}\n---\n",
+        skill.name, skill.description
+    );
+    let files = Files::from([("SKILL.md".into(), folded.into_bytes())]);
     assert_eq!(
-        judge(
-            "sample",
-            &Files::from([("SKILL.md".into(), folded.as_bytes().to_vec())])
-        )
-        .unwrap()
-        .description
-        .as_deref(),
-        Some("Design engineering principles for making interfaces feel polished.")
+        judge(&skill.name, &files).unwrap().description.as_ref(),
+        Some(&skill.description)
     );
 }
 

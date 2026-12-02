@@ -132,8 +132,12 @@ fn parse_header(name: &str, yaml: &str) -> Result<Header> {
         if line.starts_with(' ') {
             if pending_block {
                 // A flow value starting on the following line is ambiguous too.
-                block = trimmed.starts_with(['|', '>', '-'])
-                    || trimmed.split_once(':').is_some_and(|(k, _)| field_name(k));
+                let separator = |rest: &str| rest.is_empty() || rest.starts_with([' ', '\t']);
+                block = trimmed.starts_with(['|', '>'])
+                    || trimmed.strip_prefix('-').is_some_and(separator)
+                    || trimmed
+                        .split_once(':')
+                        .is_some_and(|(k, rest)| field_name(k) && separator(rest));
                 pending_block = false;
             }
             if !block {
