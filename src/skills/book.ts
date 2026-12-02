@@ -7,7 +7,7 @@ import {htmlWindow} from '../free-page';
 export {catalogue};
 type SkillKey=Extract<WordKey,`skill.${string}`>;
 export type Code=SkillKey extends `skill.${infer C}`?C:never;
-export type Reason={code:Code;file:string};
+export type Reason={code:Code;file:string;key?:string};
 export type Edits=Record<string,string|null>;
 export type DiskSkill={
   name:string;copyId?:string|null;state:'installed'|'personal'|'recovery';recovery?:{folder:string;original:string|null;restored:boolean};description:string|null;kind:string|null;
@@ -24,10 +24,15 @@ export interface SkillDisk {
 export function skillWords(code:Code){return words[`skill.${code}`];}
 function reject(code:Code,file=''):never {throw [{code,file}] satisfies Reason[];}
 function person(d:Dispatch|undefined,verb:string){if(refusal(d,'human.skill-'+verb))reject('person_only');}
+export function skillReasonText(reason:Reason){
+  const message=skillWords(reason.code);
+  const context=[reason.file,reason.key].filter(Boolean).join(', ');
+  return context?{en:`${message.en} (${context})`,ko:`${message.ko} (${context})`}:message;
+}
 export function explainSkillError(err:unknown){
   const reasons:Reason[]=Array.isArray(err)&&err.length&&err.every(r=>r&&Object.hasOwn(words,'skill.'+r.code)&&typeof r.file==='string')?err:[{code:'io',file:''}];
   const {code}=reasons[0];
-  const error=reasons.map(r=>r.file?`${skillWords(r.code).en} (${r.file})`:skillWords(r.code).en).join(' ');
+  const error=reasons.map(r=>skillReasonText(r).en).join(' ');
   return {error,code,reasons,status:code==='person_only'?403:409};
 }
 export function createSkillBook(store:ChoiceStore,disk:SkillDisk){

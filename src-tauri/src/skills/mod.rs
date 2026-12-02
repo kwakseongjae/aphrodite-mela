@@ -29,11 +29,14 @@ type Result<T> = std::result::Result<T, Vec<Reason>>;
 pub struct Reason {
     code: String,
     file: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    key: Option<String>,
 }
 fn reason(code: &str, file: &str) -> Reason {
     Reason {
         code: code.into(),
         file: file.into(),
+        key: None,
     }
 }
 fn fail<T>(code: &str, file: &str) -> Result<T> {

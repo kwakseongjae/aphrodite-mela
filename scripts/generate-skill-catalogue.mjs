@@ -1,5 +1,5 @@
 // November 30 GitHub evidence from facts.json and K1f's checked file inventories. No build-time lookup.
-import {writeFileSync} from 'node:fs';
+import {readFileSync, writeFileSync} from 'node:fs';
 // Author commands were checked at the recorded revisions in each README and ibelick's per-skill command builder.
 // The folded Jakub description was completed from the 11,818-byte SKILL.md at the same revision.
 const repositories = [
@@ -63,14 +63,15 @@ const evidence = [
   {"name":"write-swift","repository":"emilkowalski/skills","folder":"skills/write-swift","kind":"dev","description":"How to write modern Swift well — modeling with value types, Swift 6 data-race safety and approachable concurrency (@concurrent, main-actor-by-default, actors, task groups), protocols and generics (some vs any), API design, performance and ARC, Swift Testing, macros, and the modern language features agents don't know about yet.","files":[["SKILL.md",42776],["LICENSE",1070,"root"]],"links":["https://github.com/emilkowalski/skills/tree/main/skills/write-swift","https://aiforui.dev/skills"],"headerKeys":["name","description"]}
 ];
 
+const acceptedHeaderKeys = JSON.parse(readFileSync(new URL('../src/skills/header-keys.json', import.meta.url), 'utf8'));
 const sources = Object.fromEntries(repositories);
 const skills = evidence.map(({name, repository, folder, kind, description, files, links, headerKeys, agentYaml}) => {
   const {commit, authorPage, licence} = sources[repository];
   const licenceFile = files.find(([path]) => path.startsWith('LICENSE'));
   const location = licenceFile ? licenceFile[2] || 'folder' : 'readme';
   const refusals = [];
-  if (headerKeys.some(k => ['hooks','allowed-tools','tools','context','mcpServers'].includes(k))) {
-    refusals.push({code:'grant', file:'SKILL.md'});
+  for (const key of headerKeys.filter(k => !acceptedHeaderKeys.includes(k))) {
+    refusals.push({code:'header_key', file:'SKILL.md', key});
   }
   if (agentYaml && agentYaml !== 'interface (display_name, short_description) only') {
     refusals.push({code:'agent_metadata', file:'agents/openai.yaml'});

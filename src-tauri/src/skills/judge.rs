@@ -86,22 +86,85 @@ fn header(name: &str, text: &str) -> Result<Header> {
 fn js_space(c: char) -> bool {
     (c.is_whitespace() && c != '\u{85}') || c == '\u{feff}'
 }
+fn field_name(key: &str) -> bool {
+    !key.is_empty()
+        && key
+            .bytes()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, b'_' | b'-'))
+}
 fn parse_header(name: &str, yaml: &str) -> Result<Header> {
     let code = |c| vec![reason(c, "SKILL.md")];
     let value: Value = serde_yaml::from_str(yaml).map_err(|_| code("frontmatter"))?;
     let map = value.as_mapping().ok_or_else(|| code("frontmatter"))?;
+    static ACCEPTED: LazyLock<Vec<&str>> = LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../../src/skills/header-keys.json"))
+            .expect("header keys")
+    });
+    let refusal = |kind| {
+        let mut reasons = Vec::new();
+        for key in map
+            .keys()
+            .filter_map(Value::as_str)
+            .filter(|k| !ACCEPTED.contains(k))
+        {
+            let mut r = reason(kind, "SKILL.md");
+            r.key = Some(key.to_owned());
+            reasons.push(r);
+        }
+        if reasons.is_empty() {
+            reasons.push(reason(kind, "SKILL.md"));
+        }
+        reasons
+    };
+    let mut keys = std::collections::BTreeSet::new();
+    let mut block = false;
+    let mut pending_block = false;
+    // The consumer's recovery pass sees physical column-zero fields. Only block
+    // scalars and indented block collections may continue beyond a field line.
+    for line in yaml.lines() {
+        if line.contains(['\r', '\u{85}', '\u{2028}', '\u{2029}']) {
+            return Err(refusal("frontmatter"));
+        }
+        let trimmed = line.trim_start();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if line.starts_with(' ') {
+            if pending_block {
+                // A flow value starting on the following line is ambiguous too.
+                block = trimmed.starts_with(['|', '>', '-'])
+                    || trimmed.split_once(':').is_some_and(|(k, _)| field_name(k));
+                pending_block = false;
+            }
+            if !block {
+                return Err(refusal("frontmatter"));
+            }
+            continue;
+        }
+        let Some((key, rest)) = line.split_once(':').filter(|(k, _)| field_name(k)) else {
+            return Err(refusal("frontmatter"));
+        };
+        keys.insert(key);
+        let rest = rest.trim_start();
+        // A continuation inside quotes can itself look like a YAML comment.
+        // Require inline flow nodes to close on this physical line.
+        if rest.starts_with(['[', '{', '\'', '"', '&', '!'])
+            && serde_yaml::from_str::<Value>(line).is_err()
+        {
+            return Err(refusal("frontmatter"));
+        }
+        pending_block = rest.is_empty() || rest.starts_with('#');
+        block = rest.starts_with(['|', '>']);
+    }
+    if keys.len() != map.len() || !keys.iter().all(|k| map.contains_key(*k)) {
+        return Err(refusal("frontmatter"));
+    }
+    if keys.iter().any(|key| !ACCEPTED.contains(key)) {
+        return Err(refusal("header_key"));
+    }
     for (k, v) in map {
         let k = k.as_str().ok_or_else(|| code("frontmatter"))?;
-        if matches!(
-            k,
-            "allowed-tools" | "tools" | "hooks" | "mcpServers" | "mcp-servers"
-        ) || (k == "context"
-            && v.as_str()
-                .is_none_or(|c| c.trim().eq_ignore_ascii_case("fork")))
-        {
-            return Err(code("grant"));
-        }
-        if k == "<<" || matches!(v, Value::Tagged(_)) {
+        if matches!(v, Value::Tagged(_)) {
             return Err(code("frontmatter"));
         }
         if k == "name" && v.as_str() != Some(name) {

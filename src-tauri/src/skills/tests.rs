@@ -33,19 +33,23 @@ fn author_words_are_data_and_the_metadata_exception_only_accepts_display_strings
 }
 #[test]
 fn judge_names_each_file_and_rejects_capabilities_before_use() {
-    for (key, body, code) in [
-        ("'allowed-tools': [Read]\n", "", "grant"),
-        ("hooks: {}\n", "", "grant"),
-        ("context: 'fork'\n", "", "grant"),
-        ("", "! git status", "shell"),
-        ("", "Read !`some-command` first", "shell"),
-        ("name: wrong\n", "", "frontmatter"),
+    for (key, body, code, field) in [
+        (
+            "'allowed-tools': [Read]\n",
+            "",
+            "frontmatter",
+            Some("allowed-tools"),
+        ),
+        ("hooks: {}\n", "", "header_key", Some("hooks")),
+        ("context: 'fork'\n", "", "header_key", Some("context")),
+        ("", "! git status", "shell", None),
+        ("", "Read !`some-command` first", "shell", None),
+        ("name: wrong\n", "", "frontmatter", None),
     ] {
         let f = BTreeMap::from([("SKILL.md".into(), prompt(key, body))]);
-        assert_eq!(
-            judge("sample", &f).unwrap_err()[0],
-            reason(code, "SKILL.md")
-        );
+        let mut expected = reason(code, "SKILL.md");
+        expected.key = field.map(str::to_owned);
+        assert_eq!(judge("sample", &f).unwrap_err()[0], expected);
     }
     assert_eq!(
         judge("different", &files()).unwrap_err()[0].code,
@@ -866,4 +870,58 @@ fn an_empty_personal_folder_created_after_preflight_wins_the_exclusive_publish()
         assert_eq!(fs::metadata(&target).unwrap().ino(), inode);
         assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
     });
+}
+
+#[test]
+fn header_readings_must_agree_on_keys_and_multiline_values() {
+    // Ordinary descriptive keys exercise the two parser shapes without requesting a capability.
+    for yaml in [
+        "description: [one,\nlicense: MIT,\nmetadata: ]",
+        "description: {a: 1,\nlicense: MIT,\nmetadata: }",
+        "metadata: [one,\n  two]",
+        "metadata:\n  {a: one,\n   b: two}",
+        "metadata: &m [one,\n  two]",
+        "description: \"first\nsecond\"",
+        "description: 'first\n  second'",
+        "description: 'first\n  # still quoted'",
+        "'description': plain",
+        "  description: indented",
+    ] {
+        for newline in ["\n", "\r\n"] {
+            let text = format!("---\n{yaml}\n---\nbody").replace('\n', newline);
+            let f = Files::from([("SKILL.md".into(), text.into_bytes())]);
+            assert_eq!(
+                judge("sample", &f).unwrap_err()[0].code,
+                "frontmatter",
+                "{yaml:?}"
+            );
+        }
+    }
+    let folded = "---\ndescription: >-\n  Design engineering principles for making interfaces feel polished.\n---\n";
+    assert_eq!(
+        judge(
+            "sample",
+            &Files::from([("SKILL.md".into(), folded.as_bytes().to_vec())])
+        )
+        .unwrap()
+        .description
+        .as_deref(),
+        Some("Design engineering principles for making interfaces feel polished.")
+    );
+}
+
+#[test]
+fn only_the_documented_header_keys_are_accepted_and_refusals_name_the_key() {
+    let accepted = "license: MIT\ncompatibility: macOS\nmetadata:\n  subject: typography\nargument-hint: subject\ndisable-model-invocation: true\n";
+    assert!(judge(
+        "sample",
+        &Files::from([("SKILL.md".into(), prompt(accepted, ""))])
+    )
+    .is_ok());
+    for key in ["future-option", "model", "hooks"] {
+        let f = Files::from([("SKILL.md".into(), prompt(&format!("{key}: value\n"), ""))]);
+        let err = serde_json::to_value(judge("sample", &f).unwrap_err()).unwrap();
+        assert_eq!(err[0]["file"], "SKILL.md");
+        assert_eq!(err[0]["key"], key);
+    }
 }

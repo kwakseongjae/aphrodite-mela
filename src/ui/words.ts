@@ -18,6 +18,7 @@ export const words={
   'skill.agent_metadata':pair("Agent metadata may contain only a display name and short description.","에이전트 설정에는 표시 이름과 짧은 설명만 담을 수 있어요."),
   'skill.grant':pair("The skill requests tools, hooks or a separate execution context.","스킬이 도구 권한이나 훅, 별도 실행 환경을 요청해요."),
   'skill.shell':pair("SKILL.md contains a shell command directive.","SKILL.md에 셸 명령 실행 지시가 있어요."),
+  'skill.header_key':pair("The skill book does not accept this header key.","스킬북에서 허용하지 않는 머리말 키예요."),
   'skill.frontmatter':pair("The skill header could not be read safely.","스킬 머리말을 안전하게 읽을 수 없어요."),
   'skill.name_mismatch':pair("The name in SKILL.md differs from the folder name.","SKILL.md의 이름이 폴더 이름과 달라요."),
   'skill.collision':pair("Two paths in the skill resolve to the same name.","이름이 같은 경로가 두 개 있어요."),
