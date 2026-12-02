@@ -22,7 +22,7 @@ fn measure_native_drop_scope() {
         let probes = [temp.path(), &root, &page, &sibling, &deep];
         let measure = || probes.map(|p| scope.is_allowed(p));
         let before = measure();
-        let mut grants = Grants::default();
+        let grants = Grants::default();
         let now = Instant::now();
         let chosen = grants.give(path, now, false).unwrap();
         assert_eq!(measure(), before);

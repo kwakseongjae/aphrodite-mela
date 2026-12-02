@@ -2,7 +2,7 @@ use super::*;
 use std::os::unix::fs::symlink;
 
 #[test]
-fn one_tree_grant_pins_immediate_projects_and_reports_what_it_did_not_take() {
+fn a_tree_reports_omissions_and_refuses_to_read_a_replaced_project() {
     let temp = tempfile::Builder::new().prefix("h3-").tempdir().unwrap();
     let root = temp.path().join("set");
     let child = root.join("Alpha");
@@ -18,7 +18,7 @@ fn one_tree_grant_pins_immediate_projects_and_reports_what_it_did_not_take() {
     }
     symlink(temp.path(), root.join("elsewhere")).unwrap();
     let now = Instant::now();
-    let mut grants = Grants::default();
+    let grants = Grants::default();
     let original = grants.give(&root, now, true).unwrap();
     let catalog = grants.describe(&original.grant, true, now).unwrap();
     assert_eq!(catalog.folders.len(), 2);
@@ -41,7 +41,7 @@ fn one_tree_grant_pins_immediate_projects_and_reports_what_it_did_not_take() {
     fs::rename(&child, root.join("held")).unwrap();
     symlink(temp.path(), &child).unwrap();
     let held = grants.get(&group.grant, now).unwrap();
-    assert!(held.reader("a.htm", Kind::Document, 10).is_ok());
+    assert!(matches!(held.reader("a.htm", Kind::Document, 10), Err("symlink")));
     assert!(held.reader("../home.html", Kind::Document, 10).is_err());
     assert!(matches!(
         grants.get(&group.grant, now + LIFETIME),
@@ -55,7 +55,7 @@ fn preview_keeps_verified_bytes_in_the_grant_until_a_whole_board_is_ready() {
     let dst = tempfile::Builder::new().prefix("h3-").tempdir().unwrap();
     fs::write(temp.path().join("a.html"), "<p>").unwrap();
     fs::write(temp.path().join("p.png"), b"\x89PNG\r\n\x1a\n").unwrap();
-    let mut grants = Grants::default();
+    let grants = Grants::default();
     let now = Instant::now();
     let selection = grants
         .choose(
@@ -88,7 +88,7 @@ fn many_selected_files_share_one_lease_and_sources_and_missing_files_are_reporte
     let jsx = temp.path().join("page.jsx");
     fs::write(&jsx, "<Page/>").unwrap();
     paths.push(jsx);
-    let mut grants = Grants::default();
+    let grants = Grants::default();
     let selection = grants.choose(&paths, None, Instant::now()).unwrap();
     assert_eq!(selection.folders.len(), 1);
     assert_eq!(selection.folders[0].names.len(), 35);
@@ -96,7 +96,7 @@ fn many_selected_files_share_one_lease_and_sources_and_missing_files_are_reporte
         .issues
         .iter()
         .any(|i| i.name == "page.jsx" && i.code == "not_html"));
-    assert_eq!(grants.0.len(), 1);
+    assert_eq!(grants.0.lock().unwrap().len(), 1);
 }
 
 #[test]
@@ -136,7 +136,7 @@ fn neither_a_project_pick_nor_an_os_folder_handover_changes_the_asset_scope() {
     let scope = app.asset_protocol_scope();
     let probe = || [temp.path(), &selected, &file].map(|p| scope.is_allowed(p));
     let now = Instant::now();
-    let mut grants = Grants::default();
+    let grants = Grants::default();
     for os in [false, true] {
         assert_eq!(probe(), [false; 3]);
         let choice = if os {
@@ -195,7 +195,7 @@ fn replanning_an_album_reuses_60_mib_and_only_successful_publication_uses_copy_b
     let picture_path = src.path().join("one.png");
     let size = 60 << 20;
     picture(&picture_path, size, 1);
-    let mut grants = Grants::default();
+    let grants = Grants::default();
     let now = Instant::now();
     let pick = grants.choose(&[src.path().into()], Some(false), now).unwrap();
     let album = grants.get(&pick.folders[0].grant, now).unwrap();
@@ -223,7 +223,7 @@ fn four_subprojects_publish_30_mib_each_from_one_selection() {
         fs::write(child.join("index.html"), "<img src='photo.png'>").unwrap();
         picture(&child.join("photo.png"), 30 << 20, i);
     }
-    let mut grants = Grants::default();
+    let grants = Grants::default();
     let now = Instant::now();
     let pick = grants.choose(&[src.path().into()], Some(true), now).unwrap();
     let mut boards = 0;
@@ -235,4 +235,47 @@ fn four_subprojects_publish_30_mib_each_from_one_selection() {
         boards += 1;
     }
     assert_eq!(boards, 4);
+}
+
+#[test]
+fn a_thousand_subfolders_report_project_limit_under_a_small_descriptor_limit() {
+    // The soft limit belongs to the process. Other cargo tests keep their normal limit.
+    const CHILD: &str = "H3_NOFILE_FIXTURE";
+    if std::env::var_os(CHILD).is_none() {
+        let status = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "import::projects::tests::a_thousand_subfolders_report_project_limit_under_a_small_descriptor_limit", "--nocapture"])
+            .env(CHILD, "1").status().unwrap();
+        assert!(status.success());
+        return;
+    }
+    let mut limit = libc::rlimit {rlim_cur: 0, rlim_max: 0};
+    unsafe {
+        assert_eq!(libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit), 0);
+        limit.rlim_cur = limit.rlim_cur.min(32);
+        assert_eq!(libc::setrlimit(libc::RLIMIT_NOFILE, &limit), 0);
+    }
+    let src = tempfile::Builder::new().prefix("many-").tempdir().unwrap();
+    fs::write(src.path().join("index.html"), "<p>root").unwrap();
+    for i in 0..1000 {
+        let folder = src.path().join(i.to_string());
+        fs::create_dir(&folder).unwrap();
+        fs::write(folder.join("index.html"), "<p>").unwrap();
+    }
+    let now = Instant::now();
+    let grants = Grants::default();
+    let pick = grants.choose(&[src.path().into()], Some(true), now).unwrap();
+    assert!(pick.issues.iter().any(|i| i.code == "project_limit"));
+    assert!(pick.folders.is_empty());
+    let os = grants.give(src.path(), now, true).unwrap();
+    let described = grants.describe(&os.grant, true, now).unwrap();
+    assert!(described.issues.iter().any(|i| i.code == "project_limit"));
+    assert!(described.folders.is_empty());
+    for i in 200..1000 { fs::remove_dir_all(src.path().join(i.to_string())).unwrap(); }
+    let pick = grants.choose(&[src.path().into()], Some(true), now).unwrap();
+    assert_eq!(pick.folders.len(), 201);
+    assert!(pick.issues.is_empty());
+    for child in &pick.folders[1..] {
+        let grant = grants.get(&child.grant, now).unwrap();
+        assert_eq!(grant.preview_text("index.html", Kind::Document, 10).unwrap(), b"<p>");
+    }
 }

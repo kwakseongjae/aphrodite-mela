@@ -4,6 +4,7 @@ use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
 const MAX_SCAN: usize = 4096;
+const MAX_PROJECTS: usize = 200;
 const MAX_NAMES: usize = 128;
 
 #[derive(Clone, Serialize)]
@@ -51,7 +52,8 @@ pub(super) struct Previews {
 impl Grant {
     pub(super) fn new(dir: Dir, handed_path: PathBuf, budget: Arc<Mutex<Budget>>) -> Arc<Self> {
         Arc::new(Self {
-            dir,
+            dir: Arc::new(dir),
+            child_id: None,
             handed_path,
             budget,
             previews: Mutex::default(),
@@ -65,23 +67,49 @@ impl Grant {
             .into_owned()
     }
 
+    // Reopen the immediate child beneath the selected root only while reading it.
+    // The identity recorded during discovery keeps a replacement from supplying a page.
+    pub(super) fn project_dir(&self) -> Result<Arc<Dir>, Code> {
+        let Some(expected) = self.child_id else {
+            return Ok(self.dir.clone());
+        };
+        let name = self.handed_path.file_name().ok_or("invalid_name")?;
+        let (dir, directory) = selected_in(self.dir.try_clone().map_err(io_code)?, name)?;
+        use cap_std::fs::MetadataExt;
+        let meta = dir.dir_metadata().map_err(io_code)?;
+        if !directory || (meta.dev(), meta.ino()) != expected {
+            return Err("changed");
+        }
+        Ok(Arc::new(dir))
+    }
+
     pub(super) fn preview_text(&self, name: &str, kind: Kind, limit: u64) -> Result<Vec<u8>, Code> {
         let (file, size) = self.open_kind(name, kind, MAX_TEXT_BYTES)?;
-        if size > limit { return Err("read_limit"); }
+        if size > limit {
+            return Err("read_limit");
+        }
         let mut previews = self.previews.lock().unwrap();
         let key = (name.to_owned(), size);
-        if let Some(bytes) = previews.text.get(&key) { return Ok(bytes.clone()); }
+        if let Some(bytes) = previews.text.get(&key) {
+            return Ok(bytes.clone());
+        }
         self.budget.lock().unwrap().charge_read(size)?;
         let bytes = read_text(file.take(size))?;
-        if bytes.len() as u64 != size { return Err("changed"); }
+        if bytes.len() as u64 != size {
+            return Err("changed");
+        }
         previews.text.insert(key, bytes.clone());
         Ok(bytes)
     }
 
     fn inspect(&self, name: &str, limit: u64) -> Result<crate::board::Stored, Code> {
         let (file, size) = self.open_kind(name, Kind::Media, crate::board::MAX_MEDIA_BYTES)?;
-        if size > limit { return Err("copy_limit"); }
-        if size == 0 { return Err("empty"); }
+        if size > limit {
+            return Err("copy_limit");
+        }
+        if size == 0 {
+            return Err("empty");
+        }
         let mut previews = self.previews.lock().unwrap();
         let key = (name.to_owned(), size);
         let sha = if let Some(result) = previews.inspected.get(&key) {
@@ -90,7 +118,9 @@ impl Grant {
             self.budget.lock().unwrap().charge_read(size)?;
             let mut bytes = Vec::with_capacity(size as usize);
             file.take(size).read_to_end(&mut bytes).map_err(io_code)?;
-            if bytes.len() as u64 != size { return Err("changed"); }
+            if bytes.len() as u64 != size {
+                return Err("changed");
+            }
             if crate::board::page_asset(&bytes).is_none() {
                 previews.inspected.insert(key, Err("unsupported"));
                 return Err("unsupported");
@@ -101,18 +131,27 @@ impl Grant {
             sha
         };
         let mime = crate::board::page_asset(&previews.media[&sha]).ok_or("unsupported")?;
-        Ok(crate::board::Stored {sha, bytes: size, mime: mime.into()})
+        Ok(crate::board::Stored {
+            sha,
+            bytes: size,
+            mime: mime.into(),
+        })
     }
 
     fn publish(&self, base: &Path, hashes: &[String]) -> Result<(), Code> {
         let mut previews = self.previews.lock().unwrap();
-        let hashes: BTreeSet<_> = hashes.iter().filter(|sha| !previews.published.contains(*sha)).collect();
+        let hashes: BTreeSet<_> = hashes
+            .iter()
+            .filter(|sha| !previews.published.contains(*sha))
+            .collect();
         let mut total = 0;
         for sha in &hashes {
             total += previews.media.get(*sha).ok_or("invalid_grant")?.len() as u64;
         }
         let mut budget = self.budget.lock().unwrap();
-        if total > budget.copy { return Err("copy_limit"); }
+        if total > budget.copy {
+            return Err("copy_limit");
+        }
         for sha in hashes {
             let data = &previews.media[sha];
             let size = data.len() as u64;
@@ -146,6 +185,7 @@ fn folder(grant: String, root: &Grant, mut names: Vec<String>, issues: Vec<Issue
 // Count each directory independently. Bound the names sent for discovery issues across the tree.
 fn scan(
     root: &Grant,
+    dir: &Dir,
     grant: String,
     children: bool,
     diagnostics: &mut usize,
@@ -153,7 +193,7 @@ fn scan(
     let mut names = vec![];
     let mut dirs = vec![];
     let mut issues = vec![];
-    for (index, entry) in root.dir.entries().map_err(io_code)?.enumerate() {
+    for (index, entry) in dir.entries().map_err(io_code)?.enumerate() {
         if index == MAX_SCAN {
             return Err("folder_limit");
         }
@@ -204,79 +244,119 @@ fn scan(
     Ok((group, dirs))
 }
 
-impl Entry {
-    fn catalog(&mut self, tree: bool) -> Result<ProjectSelection, Code> {
-        if let Some(cached) = self.catalogs.get(&tree) {
-            return Ok(cached.clone());
-        }
-        let mut result = ProjectSelection::default();
-        if self.directory {
-            let mut diagnostics = MAX_NAMES;
-            let (top, children) = scan(
-                &self.root,
-                self.chosen.grant.clone(),
-                tree,
-                &mut diagnostics,
-            )?;
-            result.folders.push(top);
-            for name in children {
-                let picked =
-                    selected_in(self.root.dir.try_clone().map_err(io_code)?, name.as_ref());
-                let dir = match picked {
-                    Ok((dir, true)) => dir,
-                    Ok(_) => {
-                        result.issues.push(issue(name, "changed"));
-                        continue;
-                    }
-                    Err(code) => {
-                        result.issues.push(issue(name, code));
-                        continue;
-                    }
-                };
-                let group = Grant::new(
-                    dir,
-                    self.root.handed_path.join(&name),
-                    Arc::new(Mutex::new(Budget {read: self.root.budget.lock().unwrap().read.clone(), copy: COPY_BYTES})),
-                );
-                let id = token()?;
-                match scan(&group, id.clone(), false, &mut diagnostics) {
-                    Ok((mut child, _)) => {
-                        child.directory = Some(name);
-                        if !child.names.is_empty() {
-                            self.groups.insert(id, group);
-                        }
-                        result.folders.push(child);
-                    }
-                    Err(code) => result.issues.push(issue(name, code)),
+type ProjectGrants = HashMap<String, Arc<Grant>>;
+
+fn discover(
+    root: &Arc<Grant>,
+    chosen: &Chosen,
+    directory: bool,
+    tree: bool,
+) -> Result<(ProjectSelection, ProjectGrants), Code> {
+    let mut groups = HashMap::new();
+    let mut result = ProjectSelection::default();
+    if directory {
+        let mut diagnostics = MAX_NAMES;
+        let (top, children) = scan(
+            root,
+            &root.dir,
+            chosen.grant.clone(),
+            tree,
+            &mut diagnostics,
+        )?;
+        result.folders.push(top);
+        for name in children {
+            let picked = selected_in(root.dir.try_clone().map_err(io_code)?, name.as_ref());
+            let dir = match picked {
+                Ok((dir, true)) => dir,
+                Ok(_) => {
+                    result.issues.push(issue(name, "changed"));
+                    continue;
                 }
+                Err(code) => {
+                    result.issues.push(issue(name, code));
+                    continue;
+                }
+            };
+            use cap_std::fs::MetadataExt;
+            let meta = dir.dir_metadata().map_err(io_code)?;
+            let group = Arc::new(Grant {
+                dir: root.dir.clone(),
+                child_id: Some((meta.dev(), meta.ino())),
+                handed_path: root.handed_path.join(&name),
+                budget: Arc::new(Mutex::new(Budget {
+                    read: root.budget.lock().unwrap().read.clone(),
+                    copy: COPY_BYTES,
+                })),
+                previews: Mutex::default(),
+            });
+            let id = token()?;
+            match scan(&group, &dir, id.clone(), false, &mut diagnostics) {
+                Ok((mut child, _)) => {
+                    child.directory = Some(name);
+                    if !child.names.is_empty() {
+                        if groups.len() == MAX_PROJECTS {
+                            return Err("project_limit");
+                        }
+                        groups.insert(id, group);
+                    }
+                    result.folders.push(child);
+                }
+                Err(code) => result.issues.push(issue(name, code)),
             }
-        } else {
-            result.folders.push(folder(
-                self.chosen.grant.clone(),
-                &self.root,
-                self.chosen.names.clone(),
-                vec![],
-            ));
         }
-        self.catalogs.insert(tree, result.clone());
-        Ok(result)
+    } else {
+        result.folders.push(folder(
+            chosen.grant.clone(),
+            root,
+            chosen.names.clone(),
+            vec![],
+        ));
+    }
+    Ok((result, groups))
+}
+
+fn refused(label: String, code: Code) -> ProjectSelection {
+    ProjectSelection {
+        folders: vec![],
+        issues: vec![issue(label, code)],
     }
 }
 
 impl Grants {
-    fn describe(&mut self, id: &str, tree: bool, now: Instant) -> Result<ProjectSelection, Code> {
-        let entry = self
-            .0
+    fn describe(&self, id: &str, tree: bool, now: Instant) -> Result<ProjectSelection, Code> {
+        let (root, chosen, directory) = {
+            let entries = self.0.lock().unwrap();
+            let entry = entries
+                .iter()
+                .find(|e| e.chosen.grant == id)
+                .ok_or("invalid_grant")?;
+            if now >= entry.until {
+                return Err("expired_grant");
+            }
+            if let Some(selection) = entry.catalogs.get(&tree) {
+                return Ok(selection.clone());
+            }
+            (entry.root.clone(), entry.chosen.clone(), entry.directory)
+        };
+        let (selection, groups) = discover(&root, &chosen, directory, tree)
+            .unwrap_or_else(|code| (refused(root.label(), code), HashMap::new()));
+        let mut entries = self.0.lock().unwrap();
+        let entry = entries
             .iter_mut()
             .find(|e| e.chosen.grant == id)
             .ok_or("invalid_grant")?;
-        if now >= entry.until {
+        if Instant::now().max(now) >= entry.until {
             return Err("expired_grant");
         }
-        entry.catalog(tree)
+        if let Some(cached) = entry.catalogs.get(&tree) {
+            return Ok(cached.clone());
+        }
+        entry.groups.extend(groups);
+        entry.catalogs.insert(tree, selection.clone());
+        Ok(selection)
     }
     fn choose(
-        &mut self,
+        &self,
         paths: &[PathBuf],
         folder_mode: Option<bool>,
         now: Instant,
@@ -319,8 +399,13 @@ impl Grants {
                     catalogs: HashMap::new(),
                 };
                 // A folder pick yields exactly one native path. Catalog it before installing the grant.
-                match entry.catalog(tree) {
-                    Ok(catalog) => {
+                match discover(&entry.root, &entry.chosen, true, tree) {
+                    Ok((catalog, groups)) => {
+                        if Instant::now() >= entry.until {
+                            return Err("expired_grant");
+                        }
+                        entry.groups = groups;
+                        entry.catalogs.insert(tree, catalog.clone());
                         self.insert(entry, now);
                         return Ok(catalog);
                     }
@@ -329,6 +414,9 @@ impl Grants {
                         return Ok(result);
                     }
                 }
+            }
+            if parents.len() == MAX_PROJECTS && !parents.contains_key(&root) {
+                return Ok(refused(String::new(), "project_limit"));
             }
             let parent = parents
                 .entry(root.clone())
@@ -395,8 +483,6 @@ pub async fn html_project_pick(
             .collect::<Result<_, _>>()?;
         app.state::<ImportState>()
             .grants
-            .lock()
-            .unwrap()
             .choose(&paths, folder.then_some(tree), Instant::now())
             .map(Some)
     })
@@ -417,8 +503,6 @@ pub async fn html_project_describe(
     tauri::async_runtime::spawn_blocking(move || {
         app.state::<ImportState>()
             .grants
-            .lock()
-            .unwrap()
             .describe(&grant, tree, Instant::now())
     })
     .await
@@ -433,12 +517,7 @@ pub fn html_project_check(
     grant: String,
 ) -> Result<(), Code> {
     state.shell(&window, &shell)?;
-    state
-        .grants
-        .lock()
-        .unwrap()
-        .get(&grant, Instant::now())
-        .map(|_| ())
+    state.grants.get(&grant, Instant::now()).map(|_| ())
 }
 
 #[tauri::command]
@@ -451,7 +530,7 @@ pub async fn html_project_inspect(
     limit: u64,
 ) -> Result<crate::board::Stored, Code> {
     state.shell(&window, &shell)?;
-    let held = state.grants.lock().unwrap().get(&grant, Instant::now())?;
+    let held = state.grants.get(&grant, Instant::now())?;
     tauri::async_runtime::spawn_blocking(move || held.inspect(&name, limit))
         .await
         .map_err(|_| "io")?
@@ -466,7 +545,7 @@ pub async fn html_project_publish(
     hashes: Vec<String>,
 ) -> Result<(), String> {
     state.shell(&window, &shell)?;
-    let held = state.grants.lock().unwrap().get(&grant, Instant::now())?;
+    let held = state.grants.get(&grant, Instant::now())?;
     let base = window.path().app_data_dir().map_err(|_| "io")?;
     crate::disk::write(move || held.publish(&base, &hashes).map_err(String::from)).await
 }

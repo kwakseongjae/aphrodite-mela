@@ -369,3 +369,12 @@ test('four 30 MiB sub-projects each plan and publish their picture', async () =>
   assert.deepEqual((await applyHtmlPlan(plan, person, target)).boards.map(b => b.code), Array(4).fill('made'));
   assert.deepEqual(published, ['A', 'B', 'C', 'D']);
 });
+
+test('a project_limit selection previews and applies zero boards', async () => {
+  const {target, boards} = setup();
+  const plan = await planHtmlImport({folders: [], issues: [{name: 'Collection', code: 'project_limit'}]}, 'new', target);
+  assert.deepEqual(plan.limits, ['project_limit']);
+  assert.deepEqual(plan.boards, []);
+  assert.deepEqual((await applyHtmlPlan(plan, person, target)).boards, []);
+  assert.equal(boards().length, 1);
+});

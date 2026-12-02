@@ -38,7 +38,8 @@ impl Budget {
 }
 
 struct Grant {
-    dir: Dir,
+    dir: Arc<Dir>,
+    child_id: Option<(u64, u64)>,
     handed_path: PathBuf,
     budget: Arc<Mutex<Budget>>,
     previews: Mutex<projects::Previews>,
@@ -108,7 +109,7 @@ impl Grant {
 
     /// Inspect each link from the held directory. Even a broken link leading out is refused before
     /// looking up its target. cap-std repeats confinement on the final open in case names changed.
-    fn resolve(&self, path: &Path) -> Result<PathBuf, Code> {
+    fn resolve(&self, dir: &Dir, path: &Path) -> Result<PathBuf, Code> {
         let mut remaining: VecDeque<_> = path.iter().map(|s| s.to_owned()).collect();
         let mut relative = PathBuf::new();
         let mut links = 0;
@@ -120,11 +121,11 @@ impl Grant {
             }
             if part.as_encoded_bytes().starts_with(b".") { return Err("hidden"); }
             relative.push(part);
-            let meta = self.dir.symlink_metadata(&relative).map_err(io_code)?;
+            let meta = dir.symlink_metadata(&relative).map_err(io_code)?;
             if meta.is_symlink() {
                 links += 1;
                 if links > 40 { return Err("invalid_name"); }
-                let link = self.dir.read_link_contents(&relative).map_err(io_code)?;
+                let link = dir.read_link_contents(&relative).map_err(io_code)?;
                 relative.pop();
                 let target = if link.is_absolute() {
                     relative.clear();
@@ -144,14 +145,15 @@ impl Grant {
         }
         if name.split('/').any(|part| part.starts_with('.')) { return Err("hidden"); }
         if !kind.accepts(path) { return Err("unsupported"); }
-        let relative = self.resolve(path)?;
+        let local = self.project_dir()?;
+        let relative = self.resolve(&local, path)?;
         if !kind.accepts(&relative) { return Err("unsupported"); }
         let check = |regular: bool, len: u64| {
             if !regular { Err("not_file") } else if len > limit { Err("too_large") } else { Ok(()) }
         };
         // Walk the resolved names again with no-follow descriptors. A replacement link cannot
         // redirect the final open to another kind of file or a hidden member of this same grant.
-        let mut dir = self.dir.try_clone().map_err(io_code)?.into_std_file();
+        let mut dir = local.try_clone().map_err(io_code)?.into_std_file();
         let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
         let mut parts = relative.iter().peekable();
         let file = loop {
@@ -172,7 +174,7 @@ struct Entry {
     groups: HashMap<String, Arc<Grant>>, catalogs: HashMap<bool, ProjectSelection>,
 }
 #[derive(Default)]
-struct Grants(VecDeque<Entry>);
+struct Grants(Mutex<VecDeque<Entry>>);
 fn selected_root(path: &Path, refuse_hidden: bool) -> Result<(Dir, bool, PathBuf), Code> {
     if !path.is_absolute() { return Err("outside"); }
     let parent = path.parent().unwrap_or(path);
@@ -190,7 +192,7 @@ fn selected_root(path: &Path, refuse_hidden: bool) -> Result<(Dir, bool, PathBuf
 }
 
 impl Grants {
-    fn give(&mut self, path: &Path, now: Instant, waiting: bool) -> Result<Chosen, Code> {
+    fn give(&self, path: &Path, now: Instant, waiting: bool) -> Result<Chosen, Code> {
         let (dir, directory, handed_path) = selected_root(path, waiting)?;
         const MAX_DOCUMENTS: usize = 128;
         let mut overflow = 0;
@@ -216,13 +218,14 @@ impl Grants {
         Ok(chosen)
     }
 
-    fn insert(&mut self, entry: Entry, now: Instant) {
-        self.0.retain(|e| e.until > now);
-        if self.0.len() >= 20 { self.0.pop_front(); }
-        self.0.push_back(entry);
+    fn insert(&self, entry: Entry, now: Instant) {
+        let mut entries = self.0.lock().unwrap();
+        entries.retain(|e| e.until > now);
+        if entries.len() >= 20 { entries.pop_front(); }
+        entries.push_back(entry);
     }
     fn get(&self, id: &str, now: Instant) -> Result<Arc<Grant>, Code> {
-        for entry in &self.0 {
+        for entry in self.0.lock().unwrap().iter() {
             let grant = if entry.chosen.grant == id { Some(&entry.root) } else { entry.groups.get(id) };
             if let Some(grant) = grant {
                 return if now < entry.until { Ok(grant.clone()) } else { Err("expired_grant") };
@@ -232,7 +235,7 @@ impl Grants {
     }
 }
 
-pub struct ImportState { grants: Arc<Mutex<Grants>>, shell: String }
+pub struct ImportState { grants: Arc<Grants>, shell: String }
 impl ImportState {
     fn shell<R: tauri::Runtime>(&self, window: &WebviewWindow<R>, shell: &str) -> Result<(), Code> {
         if window.label() == "main" && shell == self.shell { Ok(()) } else { Err("person_only") }
@@ -246,7 +249,7 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         // receives neither the shell credential nor any grant through the frame message protocol.
         .js_init_script(format!("if(window===top)Object.defineProperty(window,'__APHRODITE_IMPORT__',{{value:'{key}'}});"))
         .setup(move |app, _| {
-            let grants = Arc::new(Mutex::new(Grants::default()));
+            let grants = Arc::new(Grants::default());
             let idle = Arc::downgrade(&grants);
             app.manage(ImportState { grants, shell: key });
             // Release pinned directories and in-memory preview bytes even if the panel is never used again.
@@ -254,7 +257,7 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
                 loop {
                     tokio::time::sleep(Duration::from_secs(30)).await;
                     let Some(grants) = idle.upgrade() else { break; };
-                    grants.lock().unwrap().0.retain(|entry| entry.until > Instant::now());
+                    grants.0.lock().unwrap().retain(|entry| entry.until > Instant::now());
                 }
             });
             if let Ok(base) = app.path().app_data_dir() {
@@ -268,7 +271,7 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 /// Called only by native event handlers. A hand-over waiting before the shell starts listening is kept.
 pub fn hand_over(app: &AppHandle, path: &Path) -> bool {
     let state = app.state::<ImportState>();
-    if state.grants.lock().unwrap().give(path, Instant::now(), true).is_ok() {
+    if state.grants.give(path, Instant::now(), true).is_ok() {
         let _ = app.emit_to("main", "aphrodite-html-opened", ());
         return true;
     }
@@ -286,15 +289,15 @@ pub async fn html_import_pick(window: WebviewWindow, state: tauri::State<'_, Imp
     let path = tauri::async_runtime::spawn_blocking(move || {
         if folder { dialog.blocking_pick_folder() } else { dialog.blocking_pick_file() }
     }).await.map_err(|_| "io")?;
-    path.map(|p| state.grants.lock().unwrap().give(&p.into_path().map_err(|_| "outside")?, Instant::now(), false)).transpose()
+    path.map(|p| state.grants.give(&p.into_path().map_err(|_| "outside")?, Instant::now(), false)).transpose()
 }
 
 #[tauri::command]
 pub fn html_import_take(window: WebviewWindow, state: tauri::State<'_, ImportState>, shell: String) -> Result<Vec<Chosen>, Code> {
     state.shell(&window, &shell)?;
-    let mut grants = state.grants.lock().unwrap();
-    grants.0.retain(|e| e.until > Instant::now());
-    Ok(grants.0.iter_mut().filter_map(|e| std::mem::take(&mut e.waiting).then(|| e.chosen.clone())).collect())
+    let mut grants = state.grants.0.lock().unwrap();
+    grants.retain(|e| e.until > Instant::now());
+    Ok(grants.iter_mut().filter_map(|e| std::mem::take(&mut e.waiting).then(|| e.chosen.clone())).collect())
 }
 
 fn read_text(file: impl Read) -> Result<Vec<u8>, Code> {
@@ -306,7 +309,7 @@ fn read_text(file: impl Read) -> Result<Vec<u8>, Code> {
 #[tauri::command]
 pub async fn html_import_read(window: WebviewWindow, state: tauri::State<'_, ImportState>, shell: String, grant: String, name: String, kind: Kind, limit: u64) -> Result<tauri::ipc::Response, Code> {
     state.shell(&window, &shell)?;
-    let dir = state.grants.lock().unwrap().get(&grant, Instant::now())?;
+    let dir = state.grants.get(&grant, Instant::now())?;
     if matches!(kind, Kind::Media) { return Err("unsupported"); }
     let bytes = tauri::async_runtime::spawn_blocking(move || dir.preview_text(&name, kind, limit))
         .await.map_err(|_| "io")??;
@@ -316,7 +319,7 @@ pub async fn html_import_read(window: WebviewWindow, state: tauri::State<'_, Imp
 #[tauri::command]
 pub async fn html_import_media<R: tauri::Runtime>(window: WebviewWindow<R>, state: tauri::State<'_, ImportState>, shell: String, grant: String, name: String, limit: u64) -> Result<crate::board::ImportAsset, String> {
     state.shell(&window, &shell)?;
-    let dir = state.grants.lock().unwrap().get(&grant, Instant::now())?;
+    let dir = state.grants.get(&grant, Instant::now())?;
     let base = window.path().app_data_dir().map_err(|_| "io")?;
     crate::disk::write(move || {
         let (file, size) = dir.reader(&name, Kind::Media, limit)?;
@@ -348,12 +351,12 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let app_data = tempfile::tempdir().unwrap();
         fs::write(root.path().join("photo.png"), b"\x89PNG\r\n\x1a\n").unwrap();
-        let mut grants = Grants::default();
+        let grants = Grants::default();
         let chosen = grants.give(root.path(), Instant::now(), false).unwrap();
         let grant = grants.get(&chosen.grant, Instant::now()).unwrap();
         let mut context = mock_context(noop_assets());
         context.config_mut().identifier = app_data.path().to_str().unwrap().into();
-        let app = mock_builder().manage(ImportState {grants: Arc::new(Mutex::new(grants)), shell: "test".into()}).build(context).unwrap();
+        let app = mock_builder().manage(ImportState {grants: Arc::new(grants), shell: "test".into()}).build(context).unwrap();
         let web = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
         tauri::async_runtime::block_on(async {
             let lock = grant.budget.lock().unwrap();
@@ -374,9 +377,9 @@ mod tests {
         fs::write(root.path().join("one.html"), "").unwrap();
         let alias = root.path().join("alias");
         symlink(root.path(), &alias).unwrap();
-        let mut grants = Grants::default();
+        let grants = Grants::default();
         assert_eq!(grants.give(&alias.join("one.html"), Instant::now(), true).err(), Some("symlink"));
-        assert!(grants.0.is_empty());
+        assert!(grants.0.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -386,11 +389,11 @@ mod tests {
         fs::create_dir(&hidden).unwrap();
         let file = hidden.join("one.html");
         fs::write(&file, "").unwrap();
-        let mut grants = Grants::default();
+        let grants = Grants::default();
         for path in [&hidden, &file] {
             assert_eq!(grants.give(path, Instant::now(), true).err(), Some("hidden"));
         }
-        assert!(grants.0.is_empty());
+        assert!(grants.0.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -408,7 +411,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         fs::write(root.path().join("a.html"), "12345").unwrap();
         fs::write(root.path().join("p.png"), "1234").unwrap();
-        let mut grants = Grants::default();
+        let grants = Grants::default();
         let chosen = grants.give(root.path(), Instant::now(), false).unwrap();
         let grant = grants.get(&chosen.grant, Instant::now()).unwrap();
         let (checked, size) = grant.open_kind("a.html", Kind::Document, 5).unwrap();
@@ -446,13 +449,13 @@ mod tests {
         fs::create_dir(&dir).unwrap();
         let link = temp.path().join("alias");
         symlink(&dir, &link).unwrap();
-        let mut grants = Grants::default();
+        let grants = Grants::default();
         assert!(grants.give(&link, Instant::now(), true).is_err());
         let identity = fs::symlink_metadata(&dir).unwrap();
         fs::rename(&dir, temp.path().join("previous")).unwrap();
         fs::create_dir(&dir).unwrap();
         assert!(open_root(&dir, &identity).is_err());
-        assert!(grants.0.is_empty());
+        assert!(grants.0.lock().unwrap().is_empty());
     }
 
     #[test]
@@ -463,7 +466,7 @@ mod tests {
         }
         symlink("notes.txt", temp.path().join("notes.js")).unwrap();
         symlink(".inside.js", temp.path().join("visible.js")).unwrap();
-        let mut grants = Grants::default();
+        let grants = Grants::default();
         let chosen = grants.give(temp.path(), Instant::now(), false).unwrap();
         let root = grants.get(&chosen.grant, Instant::now()).unwrap();
         for (name, kind) in [(".env", Kind::Script), ("notes.txt", Kind::Script), ("data.csv", Kind::Style),
@@ -477,7 +480,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let file = root.path().join("one.html");
         fs::write(&file, "<p>one</p>").unwrap();
-        let mut grants = Grants::default();
+        let grants = Grants::default();
         let calls = Cell::new(0);
         for path in [file.as_path(), root.path()] {
             let url = tauri::Url::parse(&format!("aphrodite://{}", path.display())).unwrap();
@@ -487,7 +490,7 @@ mod tests {
             }));
         }
         assert_eq!(calls.get(), 0);
-        assert_eq!(grants.0.len(), 0);
+        assert_eq!(grants.0.lock().unwrap().len(), 0);
     }
 
     #[test]
@@ -502,7 +505,7 @@ mod tests {
         symlink(temp.path(), root.join("away")).unwrap();
         symlink(root.join("index.html"), root.join("inside.html")).unwrap();
         fs::File::create(root.join("big.js")).unwrap().set_len(MAX_TEXT_BYTES + 1).unwrap();
-        let mut grants = Grants::default();
+        let grants = Grants::default();
         let now = Instant::now();
         let chosen = grants.give(&root, now, false).unwrap();
         assert_eq!(chosen.names, ["index.html", "inside.html"]);
