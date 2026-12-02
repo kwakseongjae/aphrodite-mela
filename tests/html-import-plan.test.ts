@@ -338,3 +338,34 @@ test('a project drop requires a fresh pick as one selection and never asks for b
   assert.equal(reads, 0);
   assert.equal(boards().length, 1);
 });
+
+test('current, new and retried plans keep the same 60 MiB of pictures', async () => {
+  const {target} = setup();
+  const folder = fixture('Album', {'index.html': '<img src="photo.png">'});
+  folder.inspect = async () => ({sha: 'a'.repeat(64), bytes: 60 * 2 ** 20, mime: 'image/png'});
+  const selection = {folders: [folder], issues: []};
+  const current = await planHtmlImport(selection, 'current', target);
+  const fresh = await planHtmlImport(selection, 'new', target);
+  folder.publish = async () => { throw 'io'; };
+  assert.equal((await applyHtmlPlan(fresh, person, target)).boards[0].code, 'io');
+  const retry = await planHtmlImport(selection, 'new', target);
+  for (const plan of [current, fresh, retry]) {
+    assert.deepEqual(plan.boards[0].files, {names: ['photo.png'], count: 1, bytes: 60 * 2 ** 20});
+    assert.deepEqual(plan.issues, []);
+  }
+});
+
+test('four 30 MiB sub-projects each plan and publish their picture', async () => {
+  const {target} = setup();
+  const published: string[] = [];
+  const folders = ['A', 'B', 'C', 'D'].map(name => ({
+    ...fixture(name, {'index.html': '<img src="photo.png">'}), directory: name,
+    inspect: async () => ({sha: name.toLowerCase().repeat(64), bytes: 30 * 2 ** 20, mime: 'image/png'}),
+    publish: async () => {published.push(name);}
+  }));
+  const plan = await planHtmlImport({folders, issues: []}, 'new', target);
+  assert.deepEqual(plan.boards.map(b => b.files.bytes), Array(4).fill(30 * 2 ** 20));
+  assert.deepEqual(plan.issues, []);
+  assert.deepEqual((await applyHtmlPlan(plan, person, target)).boards.map(b => b.code), Array(4).fill('made'));
+  assert.deepEqual(published, ['A', 'B', 'C', 'D']);
+});

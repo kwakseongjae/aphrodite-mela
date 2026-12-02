@@ -14,7 +14,7 @@ import {MAX_TEXT_BYTES} from './document';
 import {COPY_BYTES, ImportFiles, MAX_DIAGNOSTICS, MAX_DOCUMENTS, READ_BYTES, readCode, References, type NetworkReference} from './references';
 
 export type ProjectFolder = Pick<GrantedFiles, 'names' | 'read'> & {
-  name: string; issues: Issue[]; overflow: number; loose?: boolean; unlisted?: Record<string, number>;
+  name: string; directory?: string; issues: Issue[]; overflow: number; loose?: boolean; unlisted?: Record<string, number>;
   inspect(name: string, limit: number): Promise<StoredMedia>;
   publish(hashes: string[]): Promise<void>;
   check(): Promise<void>;
@@ -191,7 +191,7 @@ export async function planHtmlImport(input: ProjectSelection | File | readonly F
   const budget = {read: READ_BYTES, copy: COPY_BYTES};
   const sources = selection.folders.map(folder => {
     const input = {names: folder.names, read: folder.read.bind(folder), media: folder.inspect.bind(folder)};
-    const files = new ImportFiles(input, budget, !folder.loose);
+    const files = new ImportFiles(input, budget, !folder.loose, folder.directory ? {copy: COPY_BYTES} : budget);
     const names = [...folder.names].sort();
     const overflow = folder.overflow + Math.max(0, names.length - MAX_DOCUMENTS);
     if (overflow) {

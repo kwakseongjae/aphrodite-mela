@@ -41,12 +41,12 @@ export async function takeGrantedHtml(): Promise<GrantedFiles[]> {
   return chosen.map(item => files(item, shell));
 }
 
-type NativeSelection = {folders:(Chosen & {name:string; issues:Issue[]; unlisted?:Record<string,number>})[]; issues:Issue[]};
+type NativeSelection = {folders:(Chosen & {name:string; directory?:string; issues:Issue[]; unlisted?:Record<string,number>})[]; issues:Issue[]};
 function selection(native: NativeSelection, shell: string): ProjectSelection {
   return {issues:native.issues, folders:native.folders.map(folder=>{
     const {grant} = folder;
     const {names,read} = files(folder,shell);
-    return {name:folder.name, names, read, overflow:folder.overflow, issues:folder.issues, unlisted:folder.unlisted,
+    return {name:folder.name, directory:folder.directory, names, read, overflow:folder.overflow, issues:folder.issues, unlisted:folder.unlisted,
       inspect:(name,limit)=>invoke<StoredMedia>('html_project_inspect',{shell,grant,name,limit}),
       check:()=>invoke<void>('html_project_check',{shell,grant}),
       publish:hashes=>invoke<void>('html_project_publish',{shell,grant,hashes}),

@@ -26,13 +26,22 @@ fn token() -> Result<String, Code> {
 #[derive(Clone, Serialize)]
 pub struct Chosen { grant: String, names: Vec<String>, overflow: usize }
 
-struct Budget { read: u64, copy: u64 }
+const COPY_BYTES: u64 = 100 << 20;
+struct Budget { read: Arc<Mutex<u64>>, copy: u64 }
+
+impl Budget {
+    fn charge_read(&self, size: u64) -> Result<(), Code> {
+        let mut read = self.read.lock().unwrap();
+        *read = read.checked_sub(size).ok_or("read_limit")?;
+        Ok(())
+    }
+}
 
 struct Grant {
     dir: Dir,
     handed_path: PathBuf,
     budget: Arc<Mutex<Budget>>,
-    previews: Mutex<HashMap<String, Arc<Vec<u8>>>>,
+    previews: Mutex<projects::Previews>,
 }
 
 fn io_code(error: std::io::Error) -> Code {
@@ -90,10 +99,9 @@ impl Grant {
         let media = matches!(kind, Kind::Media);
         let (file, size) = self.open_kind(name, kind, if media { crate::board::MAX_MEDIA_BYTES } else { MAX_TEXT_BYTES })?;
         let mut budget = self.budget.lock().unwrap();
-        if size > budget.read { return Err("read_limit"); }
         if media && (size > budget.copy || size > limit) { return Err("copy_limit"); }
         if size > limit { return Err("read_limit"); }
-        budget.read -= size;
+        budget.charge_read(size)?;
         if media { budget.copy -= size; }
         Ok((file.take(size), size))
     }
@@ -300,12 +308,8 @@ pub async fn html_import_read(window: WebviewWindow, state: tauri::State<'_, Imp
     state.shell(&window, &shell)?;
     let dir = state.grants.lock().unwrap().get(&grant, Instant::now())?;
     if matches!(kind, Kind::Media) { return Err("unsupported"); }
-    let bytes = tauri::async_runtime::spawn_blocking(move || {
-        let (file, size) = dir.reader(&name, kind, limit)?;
-        let bytes = read_text(file)?;
-        if bytes.len() as u64 != size { return Err("changed"); }
-        Ok(bytes)
-    }).await.map_err(|_| "io")??;
+    let bytes = tauri::async_runtime::spawn_blocking(move || dir.preview_text(&name, kind, limit))
+        .await.map_err(|_| "io")??;
     Ok(tauri::ipc::Response::new(bytes))
 }
 
@@ -411,7 +415,7 @@ mod tests {
         fs::write(root.path().join("a.html"), "123456").unwrap();
         assert_eq!(std::io::copy(&mut checked.take(size), &mut std::io::sink()).unwrap(), 5);
         fs::write(root.path().join("a.html"), "12345").unwrap();
-        *grant.budget.lock().unwrap() = Budget { read: 8, copy: 3 };
+        *grant.budget.lock().unwrap() = Budget { read: Arc::new(Mutex::new(8)), copy: 3 };
         assert!(matches!(grant.reader("p.png", Kind::Media, 9), Err("copy_limit")));
         assert!(matches!(grant.reader("a.html", Kind::Document, 4), Err("read_limit")));
         let (mut first, _) = grant.reader("a.html", Kind::Document, 5).unwrap();

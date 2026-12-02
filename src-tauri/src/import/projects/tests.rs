@@ -179,3 +179,60 @@ fn a_substituted_directory_in_a_files_pick_never_becomes_a_folder_grant() {
         .iter()
         .any(|i| i.name == "was.html" && i.code == "changed"));
 }
+
+fn picture(path: &Path, size: u64, variant: u8) {
+    use std::io::Write;
+    let mut file = fs::File::create(path).unwrap();
+    file.write_all(b"\x89PNG\r\n\x1a\n").unwrap();
+    file.write_all(&[variant]).unwrap();
+    file.set_len(size).unwrap();
+}
+
+#[test]
+fn replanning_an_album_reuses_60_mib_and_only_successful_publication_uses_copy_budget() {
+    let src = tempfile::Builder::new().prefix("album-").tempdir().unwrap();
+    let dst = tempfile::tempdir().unwrap();
+    let picture_path = src.path().join("one.png");
+    let size = 60 << 20;
+    picture(&picture_path, size, 1);
+    let mut grants = Grants::default();
+    let now = Instant::now();
+    let pick = grants.choose(&[src.path().into()], Some(false), now).unwrap();
+    let album = grants.get(&pick.folders[0].grant, now).unwrap();
+    let first = album.inspect("one.png", size).unwrap();
+    picture(&picture_path, size, 2);
+    assert_eq!(album.inspect("one.png", size).unwrap(), first);
+    let hashes = [first.sha];
+    assert_eq!(album.publish(&picture_path, &hashes), Err("io"));
+    assert_eq!(album.inspect("one.png", size).unwrap().sha, hashes[0]);
+    album.publish(dst.path(), &hashes).unwrap();
+    album.publish(dst.path(), &hashes).unwrap();
+    picture(&src.path().join("two.png"), 41 << 20, 3);
+    let second = album.inspect("two.png", 41 << 20).unwrap();
+    assert_eq!(album.publish(dst.path(), &[second.sha.clone()]), Err("copy_limit"));
+    assert!(crate::board::media_file(dst.path(), &second.sha).is_none());
+}
+
+#[test]
+fn four_subprojects_publish_30_mib_each_from_one_selection() {
+    let src = tempfile::Builder::new().prefix("tree-").tempdir().unwrap();
+    let dst = tempfile::tempdir().unwrap();
+    for i in 0..4 {
+        let child = src.path().join(i.to_string());
+        fs::create_dir(&child).unwrap();
+        fs::write(child.join("index.html"), "<img src='photo.png'>").unwrap();
+        picture(&child.join("photo.png"), 30 << 20, i);
+    }
+    let mut grants = Grants::default();
+    let now = Instant::now();
+    let pick = grants.choose(&[src.path().into()], Some(true), now).unwrap();
+    let mut boards = 0;
+    for folder in pick.folders.iter().filter(|folder| !folder.names.is_empty()) {
+        let project = grants.get(&folder.grant, now).unwrap();
+        let media = project.inspect("photo.png", 30 << 20).unwrap();
+        project.publish(dst.path(), &[media.sha.clone()]).unwrap();
+        assert!(crate::board::media_file(dst.path(), &media.sha).is_some());
+        boards += 1;
+    }
+    assert_eq!(boards, 4);
+}

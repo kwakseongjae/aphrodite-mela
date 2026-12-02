@@ -36,7 +36,8 @@ export type NetworkReference = {url: string; kind: 'script' | 'stylesheet' | 'fo
 export class ImportFiles {
   readonly media = new Map<string, StoredMedia>();
   private readonly sheets = new Map<string, Promise<Uint8Array>>();
-  constructor(readonly disk?: GrantedFiles, private readonly budget = {read: READ_BYTES, copy: COPY_BYTES}, readonly siblings = !!disk) {}
+  constructor(readonly disk?: GrantedFiles, private readonly budget = {read: READ_BYTES, copy: COPY_BYTES}, readonly siblings = !!disk,
+    private readonly copyBudget: {copy: number} = budget) {}
 
   async read(name: string, kind: 'document' | 'style' | 'script'): Promise<Uint8Array> {
     const cached = kind === 'style' && this.sheets.get(name);
@@ -55,12 +56,12 @@ export class ImportFiles {
     const cached = this.media.get(name);
     if (cached) return cached;
     if (!this.budget.read) throw 'read_limit';
-    if (!this.budget.copy) throw 'copy_limit';
-    const file = await this.disk!.media(name, Math.min(this.budget.copy, this.budget.read));
+    if (!this.copyBudget.copy) throw 'copy_limit';
+    const file = await this.disk!.media(name, Math.min(this.copyBudget.copy, this.budget.read));
+    if (file.bytes > this.copyBudget.copy || file.bytes > this.budget.read) throw 'copy_limit';
     this.media.set(name, file);
-    if (file.bytes > this.budget.copy || file.bytes > this.budget.read) throw 'copy_limit';
     this.budget.read -= file.bytes;
-    this.budget.copy -= file.bytes;
+    this.copyBudget.copy -= file.bytes;
     return file;
   }
 }
