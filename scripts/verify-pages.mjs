@@ -25,6 +25,7 @@ import {join, extname} from 'node:path';
 import {unzipSync, zipSync} from 'fflate';
 import {build} from 'esbuild';
 import {vectors, QUIET, ORDINARY, ORDINARY_DOCUMENTS, LOSSES, KEPT_ATTRIBUTES, LOST_ATTRIBUTES} from '../tests/support/clean-vectors.mjs';
+import {pointerReached, reportPointer} from '../tests/support/pointer-reached.mjs';
 /** What a board file is called (src-tauri/board-file.json): nothing here spells it out. */
 const BOARD_FILE = JSON.parse(readFileSync(new URL('../src-tauri/board-file.json', import.meta.url), 'utf8'));
 
@@ -265,6 +266,8 @@ const inPage = (id, x, y) => evaluate(`(() => { const r = document.querySelector
 /** How many times the page seen on its own has started in the page view's own frame (its frame on the board says the same word). */
 const viewBoots = () => evaluate(`window.__frameMessages.filter((m, i) => m && m.boot === 'alone' && window.__frameFrom[i] === 'view').length`);
 const messages = (key) => evaluate(`window.__frameMessages.filter(m => m && m[${JSON.stringify(key)}] !== undefined).map(m => m[${JSON.stringify(key)}])`);
+/** The pointer over a page that was just opened or entered has reached it, as a person's has before they press (tests/support/pointer-reached.mjs). */
+const reached = p => pointerReached((x, y) => mouse('mouseMoved', {x, y}, {button: 'none'}), () => evaluate(`window.__frameMessages.filter(m => m && m.pointerIn).length`), p);
 const pressed = async () => (await messages('pressed')).at(-1) ?? 0;
 const emptySpot = () => evaluate(`(() => { const s = document.querySelector('#canvas-scroll').getBoundingClientRect(); const frames = [...document.querySelectorAll('.space-frame')].map(f => f.getBoundingClientRect());
   for (let y = s.top + 20; y < s.bottom - 20; y += 10) for (let x = s.left + 20; x < s.right - 20; x += 10) { if (frames.some(r => x >= r.left - 8 && x <= r.right + 8 && y >= r.top - 40 && y <= r.bottom + 8)) continue;
@@ -279,7 +282,7 @@ check('one press on a free page selects it, and presses nothing inside it', asyn
 <a id="hash" href="#far" style="position:fixed;left:20px;top:200px;display:block;width:240px;height:40px">far down</a>
 <a id="pg" href="page:${sampleId}" style="position:fixed;left:20px;top:260px;display:block;width:240px;height:40px">the sample</a>
 <p id="far" style="position:absolute;top:2500px">far</p>
-<script>parent.postMessage({boot: 'enter'}, '*'); let n = 0; document.getElementById('b').onclick = () => { n++; document.getElementById('n').textContent = n; parent.postMessage({pressed: n}, '*'); }; addEventListener('scroll', () => parent.postMessage({scrolled: scrollY}, '*'));</script></body></html>`;
+<script>${reportPointer}parent.postMessage({boot: 'enter'}, '*'); let n = 0; document.getElementById('b').onclick = () => { n++; document.getElementById('n').textContent = n; parent.postMessage({pressed: n}, '*'); }; addEventListener('scroll', () => parent.postMessage({scrolled: scrollY}, '*'));</script></body></html>`;
   enterId = await makePage('Press test', html, {width: 800, height: 600});
   await waitFor(async () => (await messages('boot')).includes('enter'), 'the page to start');
   await personClicks('zoom-fit');
@@ -300,6 +303,7 @@ check('two presses go in, and a press inside reaches the page', async () => {
   const before = await seq();
   await click(await inPage(enterId, 140, 60), 2);
   assert.equal(await entered(enterId), true, 'in');
+  await reached(await inPage(enterId, 140, 60));
   await click(await inPage(enterId, 140, 60));
   assert.equal(await pressed(), 1, 'the button inside was pressed once');
   assert.equal(await seq(), before, 'going in is not an edit');
@@ -349,6 +353,7 @@ check('outside the page the wheel moves the board; inside it, the page', async (
   assert.equal(await entered(enterId), true);
   was = await camera();
   const inside = await inPage(enterId, 400, 400);
+  await reached(inside);
   await send('Input.dispatchMouseEvent', {type: 'mouseWheel', x: inside.x, y: inside.y, deltaX: 0, deltaY: 300});
   await sleep(400);
   assert.equal(await camera(), was, 'the board stayed');
@@ -367,6 +372,7 @@ check('Esc typed inside the page comes back out', async () => {
 check('a link to #somewhere scrolls inside the page instead of loading the app into it', async () => {
   await click(await inPage(enterId, 140, 60), 2);
   const scrolled = (await messages('scrolled')).length;
+  await reached(await inPage(enterId, 140, 220));
   await click(await inPage(enterId, 140, 220));
   await sleep(300);
   assert.ok((await messages('scrolled')).slice(scrolled).some(y => y > 1500), 'scrolled to the far paragraph');
@@ -387,6 +393,7 @@ check('a link out of the app is only shown to the person, with the address, unti
   await click(await inPage(enterId, 140, 60), 2);
   const targets = async () => (await send('Target.getTargets', {})).result.targetInfos.filter(t => t.type === 'page').length;
   const pages = await targets();
+  await reached(await inPage(enterId, 140, 160));
   await click(await inPage(enterId, 140, 160));
   await sleep(400);
   assert.equal(await evaluate(`document.querySelector('#modal-root .link-host')?.textContent`), 'example.com', 'the host is shown on its own');
@@ -406,6 +413,7 @@ check('Preview shows a free page running, in the same kind of frame', async () =
   await sleep(800); // the dialog's opening motion
   const at = await evaluate(`(() => { const r = document.querySelector('#modal-root iframe').getBoundingClientRect(); return {x: r.left + 140, y: r.top + 60}; })()`);
   const was = (await messages('pressed')).length;
+  await reached(at);
   await click(at);
   assert.deepEqual((await messages('pressed')).slice(was), [1], 'the button in Preview was pressed, in a page of its own');
   // The key goes up once Preview has closed: a key sent to a frame that is taken away under it is never answered (CDP waits for ever).
@@ -766,7 +774,7 @@ const pageView = () => evaluate('document.querySelector("#app").dataset.pageView
 let viewId;
 
 check('a page opens on its own, framed the way every free page is; inside it the page runs, and leaving it edits nothing', async () => {
-  viewId = await makePage('Seen alone', `<!doctype html><body style="margin:0;font:16px sans-serif"><button id="b" style="position:fixed;left:20px;top:20px;width:240px;height:80px">Pressed</button><a id="pg" href="page:${sampleId}" style="position:fixed;left:20px;top:140px;display:block;width:240px;height:40px">the sample</a><script>parent.postMessage({boot: 'alone'}, '*'); let n = 0; document.getElementById('b').onclick = () => parent.postMessage({alonePressed: ++n}, '*');</script></body>`);
+  viewId = await makePage('Seen alone', `<!doctype html><body style="margin:0;font:16px sans-serif"><button id="b" style="position:fixed;left:20px;top:20px;width:240px;height:80px">Pressed</button><a id="pg" href="page:${sampleId}" style="position:fixed;left:20px;top:140px;display:block;width:240px;height:40px">the sample</a><script>${reportPointer}parent.postMessage({boot: 'alone'}, '*'); let n = 0; document.getElementById('b').onclick = () => parent.postMessage({alonePressed: ++n}, '*');</script></body>`);
   await personPresses('page', {id: viewId}); await sleep(400);
   const before = await seq(), boots = await viewBoots();
   await personPresses('page-view', {id: viewId});
@@ -775,6 +783,7 @@ check('a page opens on its own, framed the way every free page is; inside it the
   const frame = await evaluate(`(() => { const f = document.querySelector('#page-view-root iframe'); return f && {sandbox: f.getAttribute('sandbox'), allow: f.getAttribute('allow'), page: f.dataset.framePage, inert: f.inert}; })()`);
   assert.deepEqual(frame, {sandbox: 'allow-scripts', allow: FRAME_ALLOW, page: viewId, inert: false});
   const at = await evaluate(`(() => { const r = document.querySelector('#page-view-root iframe').getBoundingClientRect(); return {x: r.left + 140, y: r.top + 60}; })()`);
+  await reached(at);
   await click(at);
   assert.deepEqual(await messages('alonePressed'), [1], 'a press reaches the page at once');
   await click({x: at.x, y: at.y + 100});
@@ -785,6 +794,7 @@ check('a page opens on its own, framed the way every free page is; inside it the
   const again = await viewBoots();
   await personPresses('page-view', {id: viewId});
   await waitFor(async () => (await viewBoots()) > again, 'the page to start again');
+  await reached(at);
   await click(at);
   await send('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
   await sleep(300);
@@ -908,7 +918,7 @@ check('a link to a board in another workspace opens it in its own workspace, so 
 check('a page seen on its own cannot show other pages by itself, and two pages calling each other stop after the one the person pressed', async () => {
   // Each calls the other as soon as it loads and again and again after; A also calls B a moment after a press in it
   // (after the press is over: a frame taken away under a press it is still answering stalls the test browser's input).
-  const calls = (to, onPress) => `<!doctype html><body style="margin:0;height:100vh"><script>const go = () => parent.postMessage({aphrodite: 'frame', kind: 'page', id: ${JSON.stringify(to)}}, '*'); go(); ${onPress ? "document.addEventListener('click', () => setTimeout(go, 400));" : 'setInterval(go, 150);'}</script></body>`;
+  const calls = (to, onPress) => `<!doctype html><body style="margin:0;height:100vh"><script>${reportPointer}const go = () => parent.postMessage({aphrodite: 'frame', kind: 'page', id: ${JSON.stringify(to)}}, '*'); go(); ${onPress ? "document.addEventListener('click', () => setTimeout(go, 400));" : 'setInterval(go, 150);'}</script></body>`;
   // In a board of its own, so the one the other checks use keeps its pages.
   const home = (await agent('contract', {})).project.project_id;
   await personPresses('new-project'); await sleep(400);
@@ -924,6 +934,7 @@ check('a page seen on its own cannot show other pages by itself, and two pages c
   await sleep(1_500);
   assert.equal(await pageView(), a, 'its own calls show nothing else');
   const at = await evaluate(`(() => { const r = document.querySelector('#page-view-root iframe').getBoundingClientRect(); return {x: r.left + 100, y: r.top + 100}; })()`);
+  await reached(at);
   await click(at);
   await waitFor(async () => (await pageView()) === b, 'the press inside to show the page it calls');
   await sleep(1_500);

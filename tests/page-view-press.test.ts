@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import type {Page} from 'playwright-core';
 import {keyboardBrowser} from './support/keyboard-browser';
+import {pointerReached,reportPointer} from './support/pointer-reached.mjs';
 
 const openings=40;
 const board='.space-frame.active .board-frame';
@@ -17,6 +18,7 @@ const html=`<!doctype html><body style="margin:0">
   for(const type of ['pointerdown','pointerup','click']) addEventListener(type,e=>{
     if(e.isTrusted) events.push(type+' '+e.target.nodeName+' ('+e.clientX+','+e.clientY+')');
   },true);
+  ${reportPointer}
   parent.postMessage('button ready','*');
 </script>`;
 
@@ -38,7 +40,9 @@ test('the first press reaches the page on entry, in its own frame and back on th
       const f=e.target;
       if(f instanceof HTMLIFrameElement && f.matches('.page-view iframe') && !f.hasAttribute('srcdoc') && !f.hasAttribute('src'))loads.empty++;
     },true);
+    window.pointerIns=0;
     addEventListener('message',e=>{
+      if(e.data?.pointerIn){pointerIns++;return;}
       if(e.data!=='button ready')return;
       const frame=document.querySelector('.page-view iframe');
       if(frame && e.source===frame.contentWindow){
@@ -56,6 +60,8 @@ test('the first press reaches the page on entry, in its own frame and back on th
   const boardButton=boardFrame.contentFrame().locator('#press');
 
   async function checkPress(label:keyof typeof lost,point:Point,before:number){
+    // The person's pointer is over the page before they press it (tests/support/pointer-reached.mjs).
+    await pointerReached((x:number,y:number)=>page.mouse.move(x,y),()=>page.evaluate<number>('pointerIns'),point);
     await press(page,point);
     // Read the button in the child after mouse-up. No message polling or second input.
     const button=label==='view'?page.locator(view).contentFrame().locator('#press'):boardButton;
