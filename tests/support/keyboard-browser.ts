@@ -9,6 +9,10 @@ import {chromium,type LaunchOptions} from 'playwright-core';
 export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDefaultArgs'>={}){
   const main=await readFile('src/main.ts','utf8');
   const fixture=`
+    // A card selection can still move the camera after the arrival timer, in a layout frame.
+    async function waitForCardNudge(){
+      while(nudgeTimer||pendingNudgeFrames)await new Promise(requestAnimationFrame);
+    }
     Object.assign(window,{scene:{
       board:(name)=>{markWelcomed();endTour();closeModal();openProject(name?newBoard(name):project);},
       welcome:()=>welcomeModal(),
@@ -33,8 +37,10 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       home:()=>{screen='home';render();},
       saveHome:()=>saveLibrary(library),
       redraw:()=>render(),
-      dispatchBoard:(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
-        if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();return {blockId:selected,pageId:project.activePageId};},
+      waitForCardNudge,
+      dispatchBoard:async(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
+        if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();
+        await waitForCardNudge();return {blockId:selected,pageId:project.activePageId};},
       onePage:()=>{project.pages=[currentPage(project)];render();},
       item:(kind,html='<p>Page</p>')=>{
         const p=currentPage(project);
