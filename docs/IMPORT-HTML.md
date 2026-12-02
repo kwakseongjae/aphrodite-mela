@@ -90,7 +90,11 @@ node scripts/measure-html-drop.mjs
 3. Read the JSON for each drop in the terminal. It records the loose files and both entry APIs captured inside the trusted event, each directory reader’s batch lengths, counts, file byte lengths, prefixes and DOM errors. The two root documents and `Child/index.htm` have different contents. The `many` directory has 257 visible files. `RawLimit` has 4,097 entries, including 4,096 dotfiles. `large.bin` contains 100 MiB plus one byte. The link to the generated neighbour points at the `<p>OUTSIDE` sentinel. `Bundle.app` contains `Contents/Info.plist`.
 4. Close the probe. Rust checks every generated fixture path before showing the window, at drop entry, while reading bytes, after traversal and on exit. It also listens continuously for every change to the asset scope. A scope change or closing without a completed drop produces a failing exit status. Preserve the terminal transcript with the OS and WebKit versions for this run.
 
-The harness compiles a temporary copy of the native app with an isolated identifier, the same window settings, an embedded local measurement page and a fixture-only scope observer. The page passes observations to Rust. Rust selects the fixture probes itself. The normal command removes its temporary build and fixtures on exit. Use `node scripts/measure-html-drop.mjs --prepare` to keep a standalone diagnostic app and the generated fixture together for a hand run. Close that app and remove the generated directory printed by the command when finished.
+The harness compiles a temporary copy of the native app with an isolated identifier, the same window settings, an embedded local measurement page and a fixture-only scope observer. The page passes observations to Rust. Rust selects the fixture probes itself. The normal command removes its temporary build and fixtures on exit. Use `node scripts/measure-html-drop.mjs --prepare` to keep a standalone diagnostic app and the generated fixture together for a hand run. After a measurement, close the probe and remove its data if present. Use the `identifier` from `src-tauri/tauri.conf.json` for `<id>` (currently `studio.aphrodite.mela`).
+
+- Delete `~/Library/Application Support/<id>.drop-probe` and the probe’s WebKit data in `~/Library/WebKit/<id>.drop-probe`.
+- Remove any probe WebKit cache under `~/Library/Caches/<id>.drop-probe`.
+- For `--prepare`, also remove the generated directory printed by the command. It contains the diagnostic app and fixtures.
 
 ## What comes along
 
