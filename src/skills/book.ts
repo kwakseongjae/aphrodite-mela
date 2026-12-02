@@ -1,5 +1,5 @@
 import catalogue from './catalogue.json';
-import {boardChoices,skillName,type Choice,type ChoiceStore} from './board';
+import {boardChoices,needsCopyMigration,skillName,type Choice,type ChoiceStore} from './board';
 import {refusal,type Dispatch} from '../agent/dispatch';
 import {words,type WordKey} from '../ui/words';
 import {htmlWindow} from '../free-page';
@@ -117,6 +117,7 @@ export function createSkillBook(store:ChoiceStore,disk:SkillDisk){
           if(!current.read)reject('io',name);
           return disk.read(name,file,undefined);
         }
+        if(!needsCopyMigration(choice))return disk.read(name,file,choice.copyId);
         const {rows}=await boardRows(board,canSave,current);
         const row=rows.find(r=>r.name===name)!;
         if(!row.readable)throw row.reasons;

@@ -5,8 +5,10 @@ const prefix='aphrodite-board-skills-v1:';
 export type Choice={name:string;copyId?:string};
 // v1 stored a decimal mount number. Only this old format can match by inode
 // and nanosecond birth time during the one-time upgrade on the same board.
+const mountId=/^\d+(:\d+:\d+)$/;
+export function needsCopyMigration(choice:Choice){return !choice.copyId||mountId.test(choice.copyId);}
 function legacyMatch(saved:string|undefined,current:string|undefined|null){
-  const old=saved?.match(/^\d+(:\d+:\d+)$/);
+  const old=saved?.match(mountId);
   const stable=current?.match(/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}(:\d+:\d+)$/i);
   return !!old && old[1]===stable?.[1];
 }
