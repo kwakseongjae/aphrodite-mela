@@ -11,7 +11,7 @@ import {clip, wholeText} from '../text';
 import {libraryRefusal, upsertProject, type Library} from '../workspace/library';
 import {IMPORT_HTML, prepare, type GrantedFiles, type ImportTarget, type Issue, type PreparedDocument} from './html';
 import {MAX_TEXT_BYTES} from './document';
-import {COPY_BYTES, ImportFiles, MAX_DIAGNOSTICS, MAX_DOCUMENTS, READ_BYTES, readCode, References, type NetworkReference} from './references';
+import {copyBudget, ImportFiles, MAX_DIAGNOSTICS, MAX_DOCUMENTS, ReadBudget, treePath, readCode, References, type NetworkReference} from './references';
 
 export type ProjectFolder = Pick<GrantedFiles, 'names' | 'read'> & {
   name: string; directory?: string; issues: Issue[]; overflow: number; loose?: boolean; unlisted?: Record<string, number>;
@@ -188,10 +188,12 @@ export async function planHtmlImport(input: ProjectSelection | File | readonly F
     plan.boards.push(view);
   }
 
-  const budget = {read: READ_BYTES, copy: COPY_BYTES};
+  const read = new ReadBudget(), copy = copyBudget();
+  const tree = selection.folders.some(folder => folder.directory);
   const sources = selection.folders.map(folder => {
     const input = {names: folder.names, read: folder.read.bind(folder), media: folder.inspect.bind(folder)};
-    const files = new ImportFiles(input, budget, !folder.loose, folder.directory ? {copy: COPY_BYTES} : budget);
+    const files = new ImportFiles(input, {read, copy: folder.directory ? copyBudget() : copy,
+      directory: tree ? folder.directory ?? '' : undefined, siblings: !folder.loose});
     const names = [...folder.names].sort();
     const overflow = folder.overflow + Math.max(0, names.length - MAX_DOCUMENTS);
     if (overflow) {
@@ -220,7 +222,7 @@ export async function planHtmlImport(input: ProjectSelection | File | readonly F
       const folder = source.folder;
       const networkReferences: NetworkReference[] = [];
       const refs = new References(source.files, issue => report({...issue, folder: folder.name, document: file}, 'references'),
-        reference => networkReferences.push(reference));
+        reference => networkReferences.push(reference), folder.directory);
       try {
         const doc = await prepare(file, source.input, refs);
         batch.push({doc, source: folder, store: source.files, refs, networkReferences});
@@ -248,6 +250,17 @@ export async function planHtmlImport(input: ProjectSelection | File | readonly F
         remaining: Math.max(0, accepted - first) + overflow
       });
       limits.add('board_limit');
+    }
+  }
+  // Discovery lists an asset in its containing folder even when another project used it.
+  if (tree) {
+    const directories = new Map(sources.map(s => [s.folder.directory ?? '', s]));
+    for (const {folder, brought} of sources) {
+      for (const name of brought) {
+        const path = treePath(folder.directory ?? '', name);
+        const slash = path.lastIndexOf('/');
+        directories.get(slash < 0 ? '' : path.slice(0, slash))?.brought.add(path.slice(slash + 1));
+      }
     }
   }
   for (const {folder, brought, accepted} of sources) {

@@ -2,7 +2,7 @@ import {esc} from '../html';
 import {MAX_PAGE_HTML} from '../free-page';
 import {attr, elements, encodingLabel, inDocument, type Element} from './document';
 import {rewriteCss} from './css';
-import {address, parent, portable, type References} from './references';
+import {parent, portable, type References} from './references';
 
 async function srcset(value: string, dir: string | null, refs: References) {
   // Candidate URLs may contain commas (especially data URLs). Descriptors end at the next comma
@@ -41,7 +41,7 @@ async function srcset(value: string, dir: string | null, refs: References) {
 function baseDirectory(nodes: Element[], refs: References): string | null {
   const base = nodes.find(e => e.tagName === 'base' && attr(e, 'href') !== undefined && inDocument(e));
   if (!base) return '';
-  const url = attr(base, 'href')!, to = address(url, '');
+  const url = attr(base, 'href')!, to = refs.address(url, '');
   if (to.kind === 'local') {
     const path = url.split(/[?#]/, 1)[0];
     return path.endsWith('/') || /(?:^|\/)\.{1,2}$/.test(path) ? to.name : parent(to.name);
@@ -142,7 +142,7 @@ export async function resolvePage(source: string, nodes: Element[], refs: Refere
       else if (['src', 'href', 'xlink:href', 'data', 'action', 'formaction', 'background'].includes(key)) {
         // Ordinary navigation never opens a sibling. The base and external sheets/scripts were counted above.
         if (tag !== 'base' && !(external !== undefined && key === (stylesheet ? 'href' : 'src'))) {
-          const to = address(value, dir ?? '');
+          const to = refs.address(value, dir);
           const as = tag === 'link' && attr(e, 'as')?.toLowerCase();
           const modulePreload = tag === 'link' && (attr(e, 'rel') ?? '').toLowerCase().split(/\s+/).includes('modulepreload');
           const kind = as === 'style' ? 'stylesheet' : as === 'font' ? 'font' : as === 'script' || modulePreload ? 'script' : 'other';

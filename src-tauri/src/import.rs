@@ -42,7 +42,8 @@ struct Grant {
     child_id: Option<(u64, u64)>,
     handed_path: PathBuf,
     budget: Arc<Mutex<Budget>>,
-    previews: Mutex<projects::Previews>,
+    previews: Arc<Mutex<projects::Previews>>,
+    media: Mutex<HashMap<String, projects::ProjectAsset>>,
 }
 
 fn io_code(error: std::io::Error) -> Code {
@@ -107,11 +108,25 @@ impl Grant {
         Ok((file.take(size), size))
     }
 
+    fn child_name(&self) -> Option<&Path> {
+        self.child_id.and_then(|_| self.handed_path.file_name()).map(Path::new)
+    }
+
+    // A child-local lookup uses the descriptor whose identity was checked. Its siblings
+    // use the original root descriptor, even if the selected folder has since moved.
+    fn anchor<'a, 'p>(&'a self, local: &'a Dir, path: &'p Path) -> (&'a Dir, &'p Path) {
+        match self.child_name().and_then(|child| path.strip_prefix(child).ok()) {
+            Some(suffix) => (local, suffix),
+            None => (&self.dir, path),
+        }
+    }
+
     /// Inspect each link from the held directory. Even a broken link leading out is refused before
     /// looking up its target. cap-std repeats confinement on the final open in case names changed.
     fn resolve(&self, dir: &Dir, path: &Path) -> Result<PathBuf, Code> {
         let mut remaining: VecDeque<_> = path.iter().map(|s| s.to_owned()).collect();
-        let mut relative = PathBuf::new();
+        let mut relative = self.child_name().unwrap_or(Path::new("")).to_owned();
+        let picked = if self.child_id.is_some() { self.handed_path.parent().ok_or("invalid_name")? } else { &self.handed_path };
         let mut links = 0;
         while let Some(part) = remaining.pop_front() {
             if part == "." { continue; }
@@ -121,15 +136,17 @@ impl Grant {
             }
             if part.as_encoded_bytes().starts_with(b".") { return Err("hidden"); }
             relative.push(part);
-            let meta = dir.symlink_metadata(&relative).map_err(io_code)?;
+            let (anchor, suffix) = self.anchor(dir, &relative);
+            if suffix.as_os_str().is_empty() { continue; }
+            let meta = anchor.symlink_metadata(suffix).map_err(io_code)?;
             if meta.is_symlink() {
                 links += 1;
                 if links > 40 { return Err("invalid_name"); }
-                let link = dir.read_link_contents(&relative).map_err(io_code)?;
+                let link = anchor.read_link_contents(suffix).map_err(io_code)?;
                 relative.pop();
                 let target = if link.is_absolute() {
                     relative.clear();
-                    link.strip_prefix(&self.handed_path).map_err(|_| "outside")?
+                    link.strip_prefix(picked).map_err(|_| "outside")?
                 } else { &link };
                 for component in target.iter().rev() { remaining.push_front(component.to_owned()); }
             }
@@ -140,10 +157,10 @@ impl Grant {
     fn open_kind(&self, name: &str, kind: Kind, limit: u64) -> Result<(fs::File, u64), Code> {
         let path = Path::new(name);
         if name.is_empty() || name.contains(['\\', '\0']) || name.split('/').next().unwrap_or("").contains(':')
-            || path.components().any(|part| !matches!(part, Component::Normal(_) | Component::CurDir)) {
+            || path.components().any(|part| !matches!(part, Component::Normal(_) | Component::CurDir) && !(self.child_id.is_some() && part == Component::ParentDir)) {
             return Err("outside");
         }
-        if name.split('/').any(|part| part.starts_with('.')) { return Err("hidden"); }
+        if name.split('/').any(|part| part.starts_with('.') && part != "..") { return Err("hidden"); }
         if !kind.accepts(path) { return Err("unsupported"); }
         let local = self.project_dir()?;
         let relative = self.resolve(&local, path)?;
@@ -153,7 +170,8 @@ impl Grant {
         };
         // Walk the resolved names again with no-follow descriptors. A replacement link cannot
         // redirect the final open to another kind of file or a hidden member of this same grant.
-        let mut dir = local.try_clone().map_err(io_code)?.into_std_file();
+        let (anchor, relative) = self.anchor(&local, &relative);
+        let mut dir = anchor.try_clone().map_err(io_code)?.into_std_file();
         let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
         let mut parts = relative.iter().peekable();
         let file = loop {

@@ -5,7 +5,7 @@ import {decode} from './document';
 import type {GrantedFiles, Issue} from './html';
 
 type Address = {kind: 'local'; name: string; fragment: string} | {kind: 'remote' | 'keep' | 'outside' | 'hidden'};
-export function address(raw: string, directory: string): Address {
+export function address(raw: string, directory: string, project?: string): Address {
   const url = raw.trim();
   if (/^(?:asset:|https?:\/\/asset\.localhost(?:[/:?#]|$))/i.test(url)) return {kind: 'outside'};
   if (/^(?:https?:|\/\/)/i.test(url)) return {kind: 'remote'};
@@ -13,11 +13,16 @@ export function address(raw: string, directory: string): Address {
   let path: string;
   try { path = decodeURIComponent(url.split(/[?#]/, 1)[0]); } catch { return {kind: 'outside'}; }
   if (/^(?:\/|[a-z][\w+.-]*:)|[\\\x00-\x1f\x7f]/i.test(path)) return {kind: 'outside'};
-  const parts = directory.split('/').filter(Boolean);
-  for (const part of path.split('/')) {
+  const parts = project ? [project] : [];
+  for (const part of [...directory.split('/'), ...path.split('/')]) {
     if (part.startsWith('.') && part !== '.' && part !== '..') return {kind: 'hidden'};
     if (part === '..') { if (!parts.length) return {kind: 'outside'}; parts.pop(); }
     else if (part && part !== '.') parts.push(part);
+  }
+  // Keep display and grant names relative to the document's project.
+  if (project) {
+    if (parts[0] === project) parts.shift();
+    else parts.unshift('..');
   }
   return {kind: 'local', name: parts.join('/'), fragment: url.match(/#.*$/)?.[0] ?? ''};
 }
@@ -33,19 +38,57 @@ export const READ_BYTES = 128 * 1024 * 1024;
 export const COPY_BYTES = 100 * 1024 * 1024;
 export type NetworkReference = {url: string; kind: 'script' | 'stylesheet' | 'font' | 'other'};
 
+/** Names passed between the planner and a child grant are relative to that project. */
+export function treePath(directory: string, name: string) {
+  return name.startsWith('../') ? name.slice(3) : directory ? directory + '/' + name : name;
+}
+
+export class ReadBudget {
+  private remaining = READ_BYTES;
+  private readonly held = new Map<string, Set<number>>();
+
+  allowance(key?: string) {
+    return Math.max(this.remaining, ...(key === undefined ? [] : this.held.get(key) ?? []));
+  }
+
+  charge(size: number, key?: string) {
+    const sizes = key === undefined ? undefined : this.held.get(key);
+    if (sizes?.has(size)) return;
+    if (size > this.remaining) throw 'read_limit';
+    this.remaining -= size;
+    if (key !== undefined) {
+      if (sizes) sizes.add(size);
+      else this.held.set(key, new Set([size]));
+    }
+  }
+}
+
+export const copyBudget = () => ({remaining: COPY_BYTES, hashes: new Set<string>()});
+type Forecast = {read: ReadBudget; copy: ReturnType<typeof copyBudget>; directory?: string; siblings: boolean};
+
 export class ImportFiles {
   readonly media = new Map<string, StoredMedia>();
   private readonly sheets = new Map<string, Promise<Uint8Array>>();
-  constructor(readonly disk?: GrantedFiles, private readonly budget = {read: READ_BYTES, copy: COPY_BYTES}, readonly siblings = !!disk,
-    private readonly copyBudget: {copy: number} = budget) {}
+  private readonly reads: ReadBudget;
+  private readonly copies: ReturnType<typeof copyBudget>;
+  readonly siblings: boolean;
+  constructor(readonly disk?: GrantedFiles, private readonly forecast?: Forecast) {
+    this.reads = forecast?.read ?? new ReadBudget();
+    this.copies = forecast?.copy ?? copyBudget();
+    this.siblings = forecast?.siblings ?? !!disk;
+  }
+
+  private key(name: string) {
+    if (this.forecast?.directory !== undefined) return treePath(this.forecast.directory, name);
+  }
 
   async read(name: string, kind: 'document' | 'style' | 'script'): Promise<Uint8Array> {
     const cached = kind === 'style' && this.sheets.get(name);
     if (cached) return cached;
-    if (!this.budget.read) throw 'read_limit';
-    const read = this.disk!.read(name, kind, this.budget.read).then(bytes => {
-      if (bytes.length > this.budget.read) throw 'read_limit';
-      this.budget.read -= bytes.length;
+    const key = this.key(name), limit = this.reads.allowance(key);
+    if (!limit) throw 'read_limit';
+    const read = this.disk!.read(name, kind, limit).then(bytes => {
+      this.reads.charge(bytes.length, key);
       return bytes;
     });
     if (kind === 'style') this.sheets.set(name, read);
@@ -55,13 +98,17 @@ export class ImportFiles {
   async binary(name: string) {
     const cached = this.media.get(name);
     if (cached) return cached;
-    if (!this.budget.read) throw 'read_limit';
-    if (!this.copyBudget.copy) throw 'copy_limit';
-    const file = await this.disk!.media(name, Math.min(this.copyBudget.copy, this.budget.read));
-    if (file.bytes > this.copyBudget.copy || file.bytes > this.budget.read) throw 'copy_limit';
+    const key = this.key(name), read = this.reads.allowance(key);
+    if (!read) throw 'read_limit';
+    if (!this.forecast && !this.copies.remaining) throw 'copy_limit';
+    const file = await this.disk!.media(name, this.forecast ? read : Math.min(this.copies.remaining, read));
+    this.reads.charge(file.bytes, key);
+    if (!this.forecast || !this.copies.hashes.has(file.sha)) {
+      if (file.bytes > this.copies.remaining) throw 'copy_limit';
+      this.copies.remaining -= file.bytes;
+      if (this.forecast) this.copies.hashes.add(file.sha);
+    }
     this.media.set(name, file);
-    this.budget.read -= file.bytes;
-    this.copyBudget.copy -= file.bytes;
     return file;
   }
 }
@@ -74,7 +121,7 @@ export class References {
   remote = 0;
   readonly network = {script: 0, style: 0, font: 0, other: 0};
   remoteBase = false;
-  noteNetwork(url: string, directory: string | null, kind: NetworkReference['kind'] = 'other', resolved = address(url, directory ?? '')) {
+  noteNetwork(url: string, directory: string | null, kind: NetworkReference['kind'] = 'other', resolved = this.address(url, directory)) {
     const relativeToRemote = this.remoteBase && directory === null && url.trim() &&
       !/^(?:[a-z][\w+.-]*:|[?#]|\/\/)/i.test(url.trim());
     if (!relativeToRemote && resolved.kind !== 'remote') return;
@@ -84,7 +131,11 @@ export class References {
   }
   private expanded = 0;
   constructor(readonly source: ImportFiles, private readonly report: (issue: Issue) => void,
-    private readonly onNetwork?: (reference: NetworkReference) => void) {}
+    private readonly onNetwork?: (reference: NetworkReference) => void, private readonly projectDirectory?: string) {}
+
+  address(url: string, directory: string | null) {
+    return address(url, directory ?? '', this.projectDirectory);
+  }
 
   checkpoint() {
     const names = new Set(this.names), files = new Map(this.files), expanded = this.expanded;
@@ -96,12 +147,11 @@ export class References {
   }
   skip(name: string, code: string) { this.skippedCount++; this.report({name, code}); }
   locate(url: string, directory: string | null, kind: NetworkReference['kind'] = 'other') {
-    const to = address(url, directory ?? '');
+    const to = this.address(url, directory);
     this.noteNetwork(url, directory, kind, to);
     if (to.kind === 'outside' || to.kind === 'hidden') this.skip(url, to.kind);
     else if (to.kind === 'local') {
       if (directory === null) this.skip(url, 'outside_base');
-      else if (to.name.split('/').some(part => part.startsWith('.'))) this.skip(url, 'hidden');
       else if (!this.source.siblings) this.skip(url, 'no_folder');
       else if (this.followed >= MAX_REFERENCES) this.skip(url, 'reference_limit');
       else { this.followed++; return to; }

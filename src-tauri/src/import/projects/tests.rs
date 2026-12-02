@@ -41,7 +41,10 @@ fn a_tree_reports_omissions_and_refuses_to_read_a_replaced_project() {
     fs::rename(&child, root.join("held")).unwrap();
     symlink(temp.path(), &child).unwrap();
     let held = grants.get(&group.grant, now).unwrap();
-    assert!(matches!(held.reader("a.htm", Kind::Document, 10), Err("symlink")));
+    assert!(matches!(
+        held.reader("a.htm", Kind::Document, 10),
+        Err("symlink")
+    ));
     assert!(held.reader("../home.html", Kind::Document, 10).is_err());
     assert!(matches!(
         grants.get(&group.grant, now + LIFETIME),
@@ -197,7 +200,9 @@ fn replanning_an_album_reuses_60_mib_and_only_successful_publication_uses_copy_b
     picture(&picture_path, size, 1);
     let grants = Grants::default();
     let now = Instant::now();
-    let pick = grants.choose(&[src.path().into()], Some(false), now).unwrap();
+    let pick = grants
+        .choose(&[src.path().into()], Some(false), now)
+        .unwrap();
     let album = grants.get(&pick.folders[0].grant, now).unwrap();
     let first = album.inspect("one.png", size).unwrap();
     picture(&picture_path, size, 2);
@@ -209,7 +214,10 @@ fn replanning_an_album_reuses_60_mib_and_only_successful_publication_uses_copy_b
     album.publish(dst.path(), &hashes).unwrap();
     picture(&src.path().join("two.png"), 41 << 20, 3);
     let second = album.inspect("two.png", 41 << 20).unwrap();
-    assert_eq!(album.publish(dst.path(), &[second.sha.clone()]), Err("copy_limit"));
+    assert_eq!(
+        album.publish(dst.path(), &[second.sha.clone()]),
+        Err("copy_limit")
+    );
     assert!(crate::board::media_file(dst.path(), &second.sha).is_none());
 }
 
@@ -225,9 +233,15 @@ fn four_subprojects_publish_30_mib_each_from_one_selection() {
     }
     let grants = Grants::default();
     let now = Instant::now();
-    let pick = grants.choose(&[src.path().into()], Some(true), now).unwrap();
+    let pick = grants
+        .choose(&[src.path().into()], Some(true), now)
+        .unwrap();
     let mut boards = 0;
-    for folder in pick.folders.iter().filter(|folder| !folder.names.is_empty()) {
+    for folder in pick
+        .folders
+        .iter()
+        .filter(|folder| !folder.names.is_empty())
+    {
         let project = grants.get(&folder.grant, now).unwrap();
         let media = project.inspect("photo.png", 30 << 20).unwrap();
         project.publish(dst.path(), &[media.sha.clone()]).unwrap();
@@ -248,7 +262,10 @@ fn a_thousand_subfolders_report_project_limit_under_a_small_descriptor_limit() {
         assert!(status.success());
         return;
     }
-    let mut limit = libc::rlimit {rlim_cur: 0, rlim_max: 0};
+    let mut limit = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
     unsafe {
         assert_eq!(libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit), 0);
         limit.rlim_cur = limit.rlim_cur.min(32);
@@ -263,19 +280,170 @@ fn a_thousand_subfolders_report_project_limit_under_a_small_descriptor_limit() {
     }
     let now = Instant::now();
     let grants = Grants::default();
-    let pick = grants.choose(&[src.path().into()], Some(true), now).unwrap();
+    let pick = grants
+        .choose(&[src.path().into()], Some(true), now)
+        .unwrap();
     assert!(pick.issues.iter().any(|i| i.code == "project_limit"));
     assert!(pick.folders.is_empty());
     let os = grants.give(src.path(), now, true).unwrap();
     let described = grants.describe(&os.grant, true, now).unwrap();
     assert!(described.issues.iter().any(|i| i.code == "project_limit"));
     assert!(described.folders.is_empty());
-    for i in 200..1000 { fs::remove_dir_all(src.path().join(i.to_string())).unwrap(); }
-    let pick = grants.choose(&[src.path().into()], Some(true), now).unwrap();
+    for i in 200..1000 {
+        fs::remove_dir_all(src.path().join(i.to_string())).unwrap();
+    }
+    let pick = grants
+        .choose(&[src.path().into()], Some(true), now)
+        .unwrap();
     assert_eq!(pick.folders.len(), 201);
     assert!(pick.issues.is_empty());
     for child in &pick.folders[1..] {
         let grant = grants.get(&child.grant, now).unwrap();
-        assert_eq!(grant.preview_text("index.html", Kind::Document, 10).unwrap(), b"<p>");
+        assert_eq!(
+            grant
+                .preview_text("index.html", Kind::Document, 10)
+                .unwrap(),
+            b"<p>"
+        );
+    }
+}
+
+#[test]
+fn two_projects_bring_shared_files_under_the_picked_root_and_charge_their_own_copies() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("set");
+    let shared = root.join("shared");
+    fs::create_dir_all(&shared).unwrap();
+    fs::write(shared.join("site.css"), "body{}").unwrap();
+    picture(&shared.join("photo.png"), 16, 1);
+    picture(&temp.path().join("else.png"), 16, 2);
+    fs::write(shared.join(".private.css"), "p{}").unwrap();
+    symlink("../../else.png", shared.join("link.png")).unwrap();
+    for name in ["Alpha", "Beta"] {
+        fs::create_dir(root.join(name)).unwrap();
+        fs::write(root.join(name).join("index.html"), "<p>").unwrap();
+        symlink("../shared/photo.png", root.join(name).join("local.png")).unwrap();
+    }
+    let grants = Grants::default();
+    let now = Instant::now();
+    let pick = grants.choose(&[root.clone()], Some(true), now).unwrap();
+    fs::rename(&root, temp.path().join("held")).unwrap();
+    fs::create_dir(&root).unwrap();
+    let dst = tempfile::tempdir().unwrap();
+    let mut seen = 0;
+    let mut shared_hash = None;
+    for folder in pick.folders.iter().filter(|f| !f.names.is_empty()) {
+        let project = grants.get(&folder.grant, now).unwrap();
+        if let Some(sha) = &shared_hash {
+            assert_eq!(
+                project.publish(dst.path(), std::slice::from_ref(sha)),
+                Err("invalid_grant")
+            );
+        }
+        let read_budget = project.budget.lock().unwrap().read.clone();
+        let before = *read_budget.lock().unwrap();
+        assert_eq!(
+            project
+                .preview_text("../shared/site.css", Kind::Style, 10)
+                .unwrap(),
+            b"body{}"
+        );
+        let pic = project.inspect("../shared/photo.png", 16).unwrap();
+        let spent = before - *read_budget.lock().unwrap();
+        assert_eq!(spent, if seen == 0 { 22 } else { 0 });
+        assert_eq!(project.inspect("local.png", 16).unwrap(), pic);
+        assert_eq!(
+            project.inspect("../../else.png", 16).unwrap_err(),
+            "outside"
+        );
+        assert_eq!(
+            project.inspect("../shared/link.png", 16).unwrap_err(),
+            "outside"
+        );
+        assert_eq!(
+            project.inspect("../shared/photo.png", 15).unwrap_err(),
+            "read_limit"
+        );
+        assert_eq!(
+            project.preview_text("../shared/.private.css", Kind::Style, 10),
+            Err("hidden")
+        );
+        shared_hash = Some(pic.sha.clone());
+        project.publish(dst.path(), &[pic.sha]).unwrap();
+        assert_eq!(project.budget.lock().unwrap().copy, COPY_BYTES - 16);
+        seen += 1;
+    }
+    assert_eq!(seen, 2);
+}
+
+#[test]
+#[ignore = "requires the frontend npm dependencies; run with --ignored"]
+fn typescript_plans_and_retries_with_real_native_grants() {
+    use serde_json::{json, Value};
+    use std::io::{BufRead, BufReader, Write};
+    use std::process::{Command, Stdio};
+
+    let src = tempfile::Builder::new().prefix("tree-").tempdir().unwrap();
+    let dst = tempfile::tempdir().unwrap();
+    picture(&src.path().join("photo.png"), 60 << 20, 1);
+    for name in ["Alpha", "Beta"] {
+        fs::create_dir(src.path().join(name)).unwrap();
+        fs::write(
+            src.path().join(name).join("index.html"),
+            "<img src='../photo.png'>",
+        )
+        .unwrap();
+    }
+    let grants = Grants::default();
+    let pick = grants
+        .choose(&[src.path().into()], Some(true), Instant::now())
+        .unwrap();
+    let repo = Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap();
+    let mut node = Command::new(repo.join("node_modules/.bin/tsx"))
+        .current_dir(repo)
+        .args([
+            "--import",
+            "./tests/support/raw.mjs",
+            "tests/support/native-project-plan.ts",
+        ])
+        .arg(serde_json::to_string(&pick).unwrap())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut reply = node.stdin.take().unwrap();
+    for line in BufReader::new(node.stdout.take().unwrap()).lines() {
+        let call: Value = serde_json::from_str(&line.unwrap()).unwrap();
+        let answer = (|| -> Result<Value, Code> {
+            let project = grants.get(call["grant"].as_str().unwrap(), Instant::now())?;
+            let name = call["name"].as_str().unwrap_or_default();
+            let limit = call["limit"].as_u64().unwrap_or_default();
+            match call["cmd"].as_str().unwrap() {
+                "html_import_read" => Ok(json!(project.preview_text(
+                    name,
+                    serde_json::from_value(call["kind"].clone()).unwrap(),
+                    limit
+                )?)),
+                "html_project_inspect" => Ok(json!(project.inspect(name, limit)?)),
+                "html_project_publish" => {
+                    let hashes: Vec<String> =
+                        serde_json::from_value(call["hashes"].clone()).unwrap();
+                    project.publish(dst.path(), &hashes)?;
+                    Ok(Value::Null)
+                }
+                "html_project_check" => Ok(Value::Null),
+                _ => panic!("unexpected project command: {}", call["cmd"]),
+            }
+        })();
+        let response = match answer {
+            Ok(value) => json!({"value": value}),
+            Err(code) => json!({"error": code}),
+        };
+        writeln!(reply, "{response}").unwrap();
+    }
+    assert!(node.wait().unwrap().success());
+    for folder in pick.folders.iter().filter(|f| !f.names.is_empty()) {
+        let grant = grants.get(&folder.grant, Instant::now()).unwrap();
+        assert_eq!(grant.budget.lock().unwrap().copy, 40 << 20);
     }
 }

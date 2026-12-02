@@ -22,6 +22,7 @@ fn issue(name: impl Into<String>, code: Code) -> Issue {
 #[derive(Clone, Serialize)]
 struct Folder {
     grant: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     directory: Option<String>,
     name: String,
     names: Vec<String>,
@@ -43,10 +44,14 @@ pub(super) fn project_budget() -> Arc<Mutex<Budget>> {
 }
 #[derive(Default)]
 pub(super) struct Previews {
-    text: HashMap<(String, u64), Vec<u8>>,
-    inspected: HashMap<(String, u64), Result<String, Code>>,
-    media: HashMap<String, Vec<u8>>,
-    published: BTreeSet<String>,
+    text: HashMap<(PathBuf, u64), Vec<u8>>,
+    inspected: HashMap<(PathBuf, u64), Result<String, Code>>,
+    media: HashMap<String, Arc<Vec<u8>>>,
+}
+
+pub(super) struct ProjectAsset {
+    bytes: Arc<Vec<u8>>,
+    published: bool,
 }
 
 impl Grant {
@@ -56,7 +61,8 @@ impl Grant {
             child_id: None,
             handed_path,
             budget,
-            previews: Mutex::default(),
+            previews: Arc::default(),
+            media: Mutex::default(),
         })
     }
     fn label(&self) -> String {
@@ -83,13 +89,22 @@ impl Grant {
         Ok(Arc::new(dir))
     }
 
+    fn preview_key(&self, name: &str, size: u64) -> (PathBuf, u64) {
+        let path = match (self.child_name(), name.strip_prefix("../")) {
+            (Some(_), Some(shared)) => PathBuf::from(shared),
+            (Some(child), None) => child.join(name),
+            (None, _) => PathBuf::from(name),
+        };
+        (path, size)
+    }
+
     pub(super) fn preview_text(&self, name: &str, kind: Kind, limit: u64) -> Result<Vec<u8>, Code> {
         let (file, size) = self.open_kind(name, kind, MAX_TEXT_BYTES)?;
         if size > limit {
             return Err("read_limit");
         }
         let mut previews = self.previews.lock().unwrap();
-        let key = (name.to_owned(), size);
+        let key = self.preview_key(name, size);
         if let Some(bytes) = previews.text.get(&key) {
             return Ok(bytes.clone());
         }
@@ -105,13 +120,13 @@ impl Grant {
     fn inspect(&self, name: &str, limit: u64) -> Result<crate::board::Stored, Code> {
         let (file, size) = self.open_kind(name, Kind::Media, crate::board::MAX_MEDIA_BYTES)?;
         if size > limit {
-            return Err("copy_limit");
+            return Err("read_limit");
         }
         if size == 0 {
             return Err("empty");
         }
         let mut previews = self.previews.lock().unwrap();
-        let key = (name.to_owned(), size);
+        let key = self.preview_key(name, size);
         let sha = if let Some(result) = previews.inspected.get(&key) {
             result.clone()?
         } else {
@@ -126,11 +141,23 @@ impl Grant {
                 return Err("unsupported");
             }
             let sha = format!("{:x}", Sha256::digest(&bytes));
-            previews.media.entry(sha.clone()).or_insert(bytes);
+            previews
+                .media
+                .entry(sha.clone())
+                .or_insert_with(|| Arc::new(bytes));
             previews.inspected.insert(key, Ok(sha.clone()));
             sha
         };
-        let mime = crate::board::page_asset(&previews.media[&sha]).ok_or("unsupported")?;
+        let bytes = previews.media[&sha].clone();
+        let mime = crate::board::page_asset(&bytes).ok_or("unsupported")?;
+        self.media
+            .lock()
+            .unwrap()
+            .entry(sha.clone())
+            .or_insert(ProjectAsset {
+                bytes,
+                published: false,
+            });
         Ok(crate::board::Stored {
             sha,
             bytes: size,
@@ -139,28 +166,30 @@ impl Grant {
     }
 
     fn publish(&self, base: &Path, hashes: &[String]) -> Result<(), Code> {
-        let mut previews = self.previews.lock().unwrap();
-        let hashes: BTreeSet<_> = hashes
-            .iter()
-            .filter(|sha| !previews.published.contains(*sha))
-            .collect();
+        let mut media = self.media.lock().unwrap();
+        let unique: BTreeSet<_> = hashes.iter().collect();
+        let mut fresh = vec![];
         let mut total = 0;
-        for sha in &hashes {
-            total += previews.media.get(*sha).ok_or("invalid_grant")?.len() as u64;
+        for sha in unique {
+            let asset = media.get(sha).ok_or("invalid_grant")?;
+            if !asset.published {
+                total += asset.bytes.len() as u64;
+                fresh.push(sha);
+            }
         }
         let mut budget = self.budget.lock().unwrap();
         if total > budget.copy {
             return Err("copy_limit");
         }
-        for sha in hashes {
-            let data = &previews.media[sha];
-            let size = data.len() as u64;
-            let asset = crate::board::stage_page_asset(base, data.as_slice(), size)?;
-            if let Some(ticket) = asset.receipt {
+        for sha in fresh {
+            let asset = media.get_mut(sha).unwrap();
+            let size = asset.bytes.len() as u64;
+            let staged = crate::board::stage_page_asset(base, asset.bytes.as_slice(), size)?;
+            if let Some(ticket) = staged.receipt {
                 crate::board::finish_import(base, &ticket, true).map_err(|_| "io")?;
             }
             budget.copy -= size;
-            previews.published.insert(sha.clone());
+            asset.published = true;
         }
         Ok(())
     }
@@ -287,7 +316,8 @@ fn discover(
                     read: root.budget.lock().unwrap().read.clone(),
                     copy: COPY_BYTES,
                 })),
-                previews: Mutex::default(),
+                previews: root.previews.clone(),
+                media: Mutex::default(),
             });
             let id = token()?;
             match scan(&group, &dir, id.clone(), false, &mut diagnostics) {

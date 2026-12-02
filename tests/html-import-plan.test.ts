@@ -378,3 +378,35 @@ test('a project_limit selection previews and applies zero boards', async () => {
   assert.deepEqual((await applyHtmlPlan(plan, person, target)).boards, []);
   assert.equal(boards().length, 1);
 });
+
+test('each tree board brings the stylesheet and picture it uses from the shared directory', async () => {
+  const {target, boards} = setup();
+  const pictureBytes = 70 * 2 ** 20;
+  const css = 'body{background-image:url(photo.png)}';
+  const html = '<link rel="stylesheet" href="../shared/site.css"><img src="../../else.png">';
+  const published: string[] = [];
+  const folders = ['Alpha', 'Beta'].map(name => ({
+    ...fixture(name, {'index.html': html}), directory: name,
+    read: async (file: string) => {
+      if (file === 'index.html') return new TextEncoder().encode(html);
+      assert.equal(file, '../shared/site.css');
+      return new TextEncoder().encode(css);
+    },
+    inspect: async (file: string) => {
+      assert.equal(file, '../shared/photo.png');
+      return {sha: 'a'.repeat(64), bytes: pictureBytes, mime: 'image/png'};
+    },
+    publish: async (hashes: string[]) => {assert.deepEqual(hashes, ['a'.repeat(64)]); published.push(name);}
+  }));
+  const shared = {...fixture('shared', {}), directory: 'shared',
+    issues: ['site.css', 'photo.png'].map(name => ({name, code: 'unreferenced'}))};
+  const plan = await planHtmlImport({folders: [...folders, shared], issues: []}, 'new', target);
+  assert.deepEqual(plan.boards.map(b => b.files), Array(2).fill({
+    count: 2, bytes: pictureBytes + css.length, names: ['../shared/photo.png', '../shared/site.css']
+  }));
+  assert.deepEqual(plan.issues.filter(i => i.code === 'outside').map(i => i.name), ['../../else.png', '../../else.png']);
+  assert.ok(!plan.issues.some(i => i.code === 'unreferenced'));
+  assert.deepEqual((await applyHtmlPlan(plan, person, target)).boards.map(b => b.code), ['made', 'made']);
+  assert.deepEqual(published, ['Alpha', 'Beta']);
+  for (const board of boards().filter(b => published.includes(b.name))) assert.match(board.pages[0].html!, /media:a{64}/);
+});
