@@ -1,6 +1,7 @@
 # This body is appended to a fixture-specific shebang, tool and scenario.
 # Only the isolated CLI staging home may receive registration changes.
 set -eu
+echo "$TOOL" >> "$FIXTURE/launches"
 case "$SCENARIO" in
   slow) exec /bin/sleep 3 ;;
   oversized) /bin/dd if=/dev/zero bs=65537 count=1 2>/dev/null; exit 0 ;;
@@ -14,7 +15,10 @@ if [ "$1" = '--version' ]; then
 fi
 case "$TOOL" in
   claude)
-    [ "$*" = '-p /usage --output-format stream-json --verbose --no-session-persistence' ]
+    if [ "$SCENARIO" = isolated_usage ]; then
+      [ "$#" = 12 ] && [ "$*" = '-p /usage --output-format stream-json --verbose --no-session-persistence --safe-mode --strict-mcp-config --mcp-config {"mcpServers":{}} --setting-sources user' ] || exit 80
+    fi
+    if [ "$SCENARIO" = endless ]; then exec /usr/bin/yes '{"type":"system"}'; fi
     /bin/cat "$HOME/claude-usage.jsonl"
     ;;
   codex)
@@ -57,3 +61,12 @@ case "$TOOL" in
   *) exit 2 ;;
 esac
 if [ "$SCENARIO" = 'after_write_slow' ]; then exec /bin/sleep 3; fi
+
+case "$SCENARIO" in
+  daemon) ( /bin/sleep 0.4; touch "$FIXTURE/daemon-survived" ) </dev/null >/dev/null 2>&1 & ;;
+  cleanup*) echo "$HOME" > "$FIXTURE/staged-home"
+    mkdir "$HOME/locked"
+    touch "$HOME/locked/member"
+    chmod 000 "$HOME/locked"
+    if [ "$SCENARIO" = cleanup_error ]; then exit 2; fi ;;
+esac

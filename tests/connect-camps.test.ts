@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {agentDispatch, personAt, PERSON, type Dispatch} from '../src/agent/dispatch';
-import {connectSelected, reconnectTool, disconnectTool, otherToolPrompt} from '../src/connect/index';
+import {connectSelected, reconnectTool, disconnectTool, inspectTool, readLimits, toolVersion, otherToolPrompt} from '../src/connect/index';
 
 test('all registration presses require the authenticated person dispatch before reaching IPC', async () => {
   const calls: Array<{name:string, args:Record<string,unknown>}> = [];
@@ -14,7 +14,8 @@ test('all registration presses require the authenticated person dispatch before 
   try {
     for (const dispatch of [undefined, {author: PERSON, surface:'ui'} as Dispatch,
       ...(['loopback','mcp','inApp'] as const).map(surface => agentDispatch('tool',surface))]) {
-      for (const call of [() => connectSelected(dispatch, [{tool:'codex'}]), () => reconnectTool(dispatch, {tool:'codex'}), () => disconnectTool(dispatch, 'codex')]) {
+      for (const call of [() => connectSelected(dispatch, [{tool:'codex'}]), () => reconnectTool(dispatch, {tool:'codex'}), () => disconnectTool(dispatch, 'codex'),
+        () => inspectTool(dispatch,'claude_code'), () => readLimits(dispatch,'claude_code',true), () => toolVersion(dispatch,'codex',true)]) {
         await assert.rejects(call(), e => e === 'person_only');
       }
     }
@@ -23,15 +24,25 @@ test('all registration presses require the authenticated person dispatch before 
     await connectSelected(person,[{tool:'grok_build'}]);
     await reconnectTool(person,{tool:'codex'});
     await disconnectTool(person,'claude_code');
-    assert.deepEqual(calls.map(c=>c.name),['connect_selected','connect_reconnect','connect_disconnect']);
+    await inspectTool(person,'claude_code');
+    await readLimits(person,'claude_code',true);
+    await toolVersion(person,'codex',true);
+    assert.deepEqual(calls.map(c=>c.name),['connect_selected','connect_reconnect','connect_disconnect','connect_inspect','connect_limits','connect_version']);
     assert.ok(calls.every(c=>c.args.shellKey==='main-credential'));
+    calls.length = 0;
+    await readLimits(undefined,'claude_code');
+    await toolVersion(undefined,'grok_build');
+    assert.deepEqual(calls, [
+      {name:'connect_limits',args:{tool:'claude_code',refresh:false}},
+      {name:'connect_version',args:{tool:'grok_build',allowCli:false}},
+    ]);
   } finally {
     if (previous) Object.defineProperty(globalThis,'window',previous);
     else Reflect.deleteProperty(globalThis,'window');
   }
   const manifest = readFileSync('src-tauri/bin/mcp-manifest.json','utf8');
   const bridge = readFileSync('src-tauri/src/agent.rs','utf8');
-  for (const name of ['connect_selected','connect_reconnect','connect_disconnect']) {
+  for (const name of ['connect_selected','connect_reconnect','connect_disconnect','connect_inspect','connect_limits','connect_version']) {
     assert.ok(!manifest.includes(name) && !bridge.includes(name));
   }
 });

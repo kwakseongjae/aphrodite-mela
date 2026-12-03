@@ -277,7 +277,7 @@ impl Cache {
         snapshot
     }
 }
-pub(super) fn request(app: tauri::AppHandle, camp: Camp, refresh: bool, cache: &Cache) -> Reading {
+pub(super) fn request<R: tauri::Runtime>(app: tauri::AppHandle<R>, camp: Camp, refresh: bool, cache: &Cache) -> Reading {
     cache.request(camp, refresh, move |tool| {
         read(&super::commands::runtime(app, false)?, tool)
     })

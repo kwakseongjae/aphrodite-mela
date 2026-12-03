@@ -13,7 +13,11 @@ fn sidecar(app_exe: &Path) -> Result<PathBuf> {
     Ok(exe)
 }
 
-pub(super) fn runtime(app: tauri::AppHandle, inspect_images: bool) -> Result<Engine> {
+pub(super) fn runtime<R: tauri::Runtime>(app: tauri::AppHandle<R>, inspect_images: bool) -> Result<Engine> {
+    #[cfg(test)]
+    if let Some(fixture) = app.try_state::<Engine>() {
+        return Ok(fixture.inner().clone());
+    }
     let home = app
         .path()
         .home_dir()
@@ -51,8 +55,8 @@ pub(super) fn runtime(app: tauri::AppHandle, inspect_images: bool) -> Result<Eng
     Ok(e)
 }
 
-async fn run<T: Send + 'static>(
-    app: tauri::AppHandle,
+async fn run<R: tauri::Runtime, T: Send + 'static>(
+    app: tauri::AppHandle<R>,
     inspect_images: bool,
     work: impl FnOnce(Engine) -> Result<T> + Send + 'static,
 ) -> Result<T> {
@@ -293,7 +297,7 @@ pub async fn connect_cells(app: tauri::AppHandle) -> Result<Vec<Cell>> {
     .await
 }
 
-fn shell(window: &tauri::WebviewWindow, credential: &str) -> Result<()> {
+fn shell<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, credential: &str) -> Result<()> {
     window
         .state::<crate::import::ImportState>()
         .shell(window, credential)
@@ -301,8 +305,8 @@ fn shell(window: &tauri::WebviewWindow, credential: &str) -> Result<()> {
 }
 
 #[tauri::command]
-pub async fn connect_inspect(
-    window: tauri::WebviewWindow,
+pub async fn connect_inspect<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     shell_key: String,
     tool: Camp,
 ) -> Result<Cell> {
@@ -313,12 +317,12 @@ pub async fn connect_inspect(
     .await
 }
 #[tauri::command]
-pub async fn connect_version(app: tauri::AppHandle, tool: Camp) -> Result<String> {
+pub async fn connect_version<R: tauri::Runtime>(app: tauri::AppHandle<R>, tool: Camp) -> Result<String> {
     run(app, false, move |e| e.version(tool)).await
 }
 
-async fn press(
-    window: tauri::WebviewWindow,
+async fn press<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     key: String,
     choices: Vec<Selection>,
     action: Action,
@@ -352,16 +356,16 @@ async fn press(
     })
 }
 #[tauri::command]
-pub async fn connect_selected(
-    window: tauri::WebviewWindow,
+pub async fn connect_selected<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     shell_key: String,
     choices: Vec<Selection>,
 ) -> Result<Vec<Outcome>> {
     press(window, shell_key, choices, Action::Connect).await
 }
 #[tauri::command]
-pub async fn connect_reconnect(
-    window: tauri::WebviewWindow,
+pub async fn connect_reconnect<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     shell_key: String,
     choice: Selection,
 ) -> Result<Outcome> {
@@ -371,8 +375,8 @@ pub async fn connect_reconnect(
         .ok_or(Code::WorkerFailed)
 }
 #[tauri::command]
-pub async fn connect_disconnect(
-    window: tauri::WebviewWindow,
+pub async fn connect_disconnect<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
     shell_key: String,
     tool: Camp,
 ) -> Result<Outcome> {
@@ -387,8 +391,8 @@ pub async fn connect_disconnect(
     .ok_or(Code::WorkerFailed)
 }
 #[tauri::command]
-pub fn connect_limits(
-    app: tauri::AppHandle,
+pub fn connect_limits<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
     tool: Camp,
     refresh: bool,
     cache: tauri::State<'_, LimitsCache>,

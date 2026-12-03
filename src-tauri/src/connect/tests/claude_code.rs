@@ -2386,3 +2386,50 @@ fn camp_switch_keeps_the_other_installation_backup_and_rollback_claim() {
         json!({"command":STABLE_SIDECAR,"type":"stdio","args":[]})
     );
 }
+
+#[test]
+fn fix1_claude_journal_is_provisional_until_the_next_lookup() {
+    use super::super::camps::{Camp, Selection};
+    let f = Fixture::new();
+    let choice = Selection::new(Camp::ClaudeCode);
+    assert_eq!(
+        json!(f.e().change_camp(&choice, Action::Connect))["code"],
+        "registered"
+    );
+    fs::remove_file(f.e().home.join("entry")).unwrap();
+    let before = f.calls().len();
+    let cell = json!(f.e().cell(choice.tool).unwrap());
+    assert_eq!(f.calls().len(), before);
+    assert_eq!(cell["connected"], Value::Null);
+    assert_eq!(cell["recorded"], true);
+    assert_eq!(
+        json!(f.e().inspect_cell(choice.tool, true).unwrap())["connected"],
+        false
+    );
+    assert_eq!(json!(f.e().cell(choice.tool).unwrap())["recorded"], false);
+}
+
+#[test]
+fn fix1_claude_disconnect_preserves_foreign_and_sibling_definition_bytes() {
+    use super::super::camps::{Camp, Selection};
+    for sibling in [false, true] {
+        let f = Fixture::new();
+        let choice = Selection::new(Camp::ClaudeCode);
+        if sibling {
+            let preview = f.installation(&format!("{STABLE_ID}.preview"), PREVIEW_SIDECAR);
+            assert_eq!(
+                json!(preview.change_camp(&choice, Action::Connect))["code"],
+                "registered"
+            );
+        } else {
+            f.state("/foreign/command", "--their-arguments");
+        }
+        let path = f.e().home.join("entry");
+        let bytes = fs::read(&path).unwrap();
+        let calls = f.calls().len();
+        let outcome = json!(f.e().change_camp(&choice, Action::Remove));
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert_eq!(outcome["code"], "foreign_entry");
+        assert!(f.calls()[calls..].iter().all(|c| c["args"][1] == "get"));
+    }
+}

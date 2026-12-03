@@ -209,6 +209,7 @@ fn claude_textual_dir(dir: &Path) -> PathBuf {
     joined
 }
 
+#[cfg_attr(test, derive(Clone))]
 struct Engine {
     app_data: PathBuf,
     receipt_key: String,

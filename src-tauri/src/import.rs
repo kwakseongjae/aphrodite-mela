@@ -208,6 +208,7 @@ impl Grants {
 
 pub struct ImportState { grants: Mutex<Grants>, shell: String }
 impl ImportState {
+    pub(crate) fn new(shell: String) -> Self { Self { grants: Mutex::default(), shell } }
     pub(crate) fn shell<R: tauri::Runtime>(&self, window: &WebviewWindow<R>, shell: &str) -> Result<(), Code> {
         if window.label() == "main" && shell == self.shell { Ok(()) } else { Err("person_only") }
     }
@@ -220,7 +221,7 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         // receives neither the shell credential nor any grant through the frame message protocol.
         .js_init_script(format!("if(window===top)Object.defineProperty(window,'__APHRODITE_IMPORT__',{{value:'{key}'}});"))
         .setup(move |app, _| {
-            app.manage(ImportState { grants: Mutex::default(), shell: key });
+            app.manage(ImportState::new(key));
             if let Ok(base) = app.path().app_data_dir() {
                 tauri::async_runtime::spawn_blocking(move || crate::board::sweep_imports(&base));
             }
