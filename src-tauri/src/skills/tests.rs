@@ -1135,6 +1135,24 @@ fn status_recovers_on_both_sides_of_the_publication_rename() {
 }
 
 #[test]
+fn returning_a_published_copy_to_its_interrupted_stage_cannot_rearm_deletion() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    let folder = ".install-interrupted";
+    let root = home.path().join(".aphrodite/skills");
+    let stage = prepare_sample_stage(home.path(), folder);
+    stage.publish(&dir::root(home.path(), false).unwrap()).unwrap();
+    drop(stage); // The process stopped before removing the empty parent.
+    fs::remove_file(root.join("sample/LICENSE")).unwrap();
+    let returned = root.join(folder).join("copy");
+    fs::rename(root.join("sample"), &returned).unwrap();
+    let rows = store::status(home.path()).unwrap();
+    assert!(returned.is_dir(), "a published copy became disposable again");
+    assert_eq!(fs::read(returned.join("SKILL.md")).unwrap(), files()["SKILL.md"]);
+    assert!(rows.iter().any(|r| r.name == folder && r.state == "recovery"));
+}
+
+#[test]
 fn marked_staging_preserves_an_edited_file_or_any_untracked_entry() {
     use std::fs;
     for (path, code) in [
