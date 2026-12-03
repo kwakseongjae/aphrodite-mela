@@ -26,8 +26,6 @@
 .ui-rail-btn:hover { background: var(--ui-bg-hover); }
 .ui-rail-btn[aria-expanded="true"] { background: var(--ui-bg-active); box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-line-strong); }
 .ui-rail-btn:focus-visible { outline: var(--ui-ring) solid transparent; box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised); }
-.ui-rail-opt { position: absolute; right: calc(var(--ui-space-1) - var(--ui-hairline)); bottom: calc(var(--ui-space-1) - var(--ui-hairline)); display: grid; color: var(--ui-text-2); }
-.ui-rail-opt > .ui-icon { width: var(--ui-space-2); height: var(--ui-space-2); }
 .ui-rail-sep { width: var(--ui-space-5); height: var(--ui-hairline); margin: var(--ui-space-1) 0; background: var(--ui-line); }
 .ui-rail-btn.ui-rail-more { width: var(--ui-space-7); height: var(--ui-space-7); background: var(--ui-bg-raised); box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-line), var(--ui-shadow-panel); }
 .ui-rail-btn.ui-rail-more:hover { background: var(--ui-bg-hover); }

@@ -44,8 +44,8 @@ export function clusterRightHtml(s:FrameState){
 }
 /** The vertical rail: a pill of the tools that add (each opens its menu), 빠른 실행, and a separate "…". */
 export function railHtml(s:FrameState){
-  const l=s.language,opt=`<span class="ui-rail-opt" aria-hidden="true">${icon('arrow-down-right','ui-icon')}</span>`;
-  const pop=(id:string,ic:string,name:W,keys='')=>`<button type="button" class="ui-rail-btn" data-pop="${id}" data-pop-side="right" aria-haspopup="menu" aria-expanded="false" aria-label="${t(name,l)}" data-tip="${t(name,l)}"${keys?` data-keys="${keys}"`:''}>${icon(ic,'ui-icon')}${opt}</button>`;
+  const l=s.language;
+  const pop=(id:string,ic:string,name:W,keys='')=>`<button type="button" class="ui-rail-btn" data-pop="${id}" data-pop-side="right" aria-haspopup="menu" aria-expanded="false" aria-label="${t(name,l)}" data-tip="${t(name,l)}"${keys?` data-keys="${keys}"`:''}>${icon(ic,'ui-icon')}</button>`;
   return `<nav class="ui-rail" role="toolbar" aria-orientation="vertical" aria-label="${t('rail.label',l)}" data-tip-side="right"><div class="ui-rail-pill">${pop('rail-new','frame','rail.newPage','F')}${pop('rail-file','file-plus','rail.file')}${s.sections?pop('rail-block','blocks','rail.blocks','A'):''}<span class="ui-rail-sep" aria-hidden="true"></span><button type="button" class="ui-rail-btn" data-action="commands" aria-label="${t('quick.name',l)}" data-tip="${t('quick.name',l)}" data-keys="⌘ K">${icon('search','ui-icon')}</button></div><button type="button" class="ui-rail-btn ui-rail-more" data-pop="rail-more" data-pop-side="right" aria-haspopup="menu" aria-expanded="false" aria-label="${t('rail.more',l)}" data-tip="${t('rail.more',l)}">${icon('ellipsis','ui-icon')}</button></nav>`;
 }
 /** The left panel's head: its views, always the same in number and order, with one highlight that slides; and its pin. */
