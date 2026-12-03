@@ -406,10 +406,9 @@ input[type=color]:not(:where(.design-page *))::-webkit-color-swatch{border:1px s
 .menu-select summary:hover{background:var(--ui-bg-hover)}
 .menu-select summary[aria-disabled="true"]{opacity:.5;pointer-events:none}
 .menu-select-list{position:fixed;z-index:80;display:grid;gap:1px;padding:6px;background:var(--ui-bg-raised);border:1px solid var(--ui-line);border-radius:10px;box-shadow:var(--ui-shadow-panel);overflow:auto;scrollbar-width:thin}
-.menu-select-list button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:7px 10px;border-radius:6px;font-size:12.5px;text-align:left;color:var(--ui-text-1);white-space:nowrap}
+.menu-select-list button{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding-block:7px;padding-left:10px;border-radius:6px;font-size:12.5px;text-align:left;color:var(--ui-text-1);white-space:nowrap}
 .menu-select-list button:hover,.menu-select-list button:focus-visible{background:var(--ui-bg-hover)}
 .menu-select-list button[aria-checked="true"]{font-weight:600}
-.menu-select-list button svg{width:14px;height:14px;color:var(--ui-select);flex:none}
 .menu-select-list button[disabled]{opacity:.45}
 .frame-meta .menu-select summary{min-height:22px;padding:0 6px 0 8px;font:11px var(--ui-font-sans);border-radius:6px}
 .frame-meta .menu-select summary svg{width:12px;height:12px}

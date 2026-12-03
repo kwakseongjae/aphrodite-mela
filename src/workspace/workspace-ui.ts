@@ -1,5 +1,5 @@
 import {esc} from '../html';
-import {icon} from '../design/icon';
+import {icon,checkMark} from '../design/icon';
 import {avatarContent,avatarStyle,MAX_WORKSPACES,WORKSPACE_COLORS,type Workspace,type WorkspaceBook} from './workspaces';
 import type {Language} from '../i18n';
 
@@ -17,7 +17,7 @@ export function avatarChipHtml(ws:Workspace,extraClass=''):string{
 export function workspaceSwitcherHtml(book:WorkspaceBook,counts:Record<string,number>,language:Language):string{
   const ko=language==='ko';
   const active=book.workspaces.find(w=>w.id===book.activeId)??book.workspaces[0];
-  const item=(w:Workspace)=>`<button type="button" class="ui-menu-item" role="menuitemradio" aria-checked="${w.id===book.activeId}" data-action="ws-switch" data-id="${esc(w.id)}">${avatarChipHtml(w,'ui-avatar')}<span class="ws-menu-name">${esc(w.name)}</span><span class="ui-menu-key">${counts[w.id]??0}</span>${w.id===book.activeId?icon('check','ui-icon ui-icon-sm'):''}</button>`;
+  const item=(w:Workspace)=>`<button type="button" class="ui-menu-item ui-checkable" role="menuitemradio" aria-checked="${w.id===book.activeId}" data-action="ws-switch" data-id="${esc(w.id)}">${avatarChipHtml(w,'ui-avatar')}<span class="ws-menu-name">${esc(w.name)}</span><span class="ui-menu-key">${counts[w.id]??0}</span>${w.id===book.activeId?checkMark():''}</button>`;
   const full=book.workspaces.length>=MAX_WORKSPACES;
   return `<details class="folio-ws"><summary class="ui-ws" aria-label="${ko?'작업 공간 전환':'Switch workspace'}">${avatarChipHtml(active,'ui-avatar')}<span class="ui-ws-name ws-current">${esc(active.name)}</span>${icon('chevrons-up-down','ui-icon ui-icon-sm')}</summary><div class="folio-menu ws-menu ui-menu" role="menu"><p class="ui-menu-label">${ko?'작업 공간':'Workspaces'}</p>${book.workspaces.map(item).join('')}<div class="ui-menu-sep"></div><button type="button" class="ui-menu-item" role="menuitem" data-action="ws-new"${full?' disabled':''}>${icon('plus','ui-icon ui-icon-sm')}<span>${ko?'새 작업 공간':'New workspace'}</span></button><button type="button" class="ui-menu-item" role="menuitem" data-action="ws-settings">${icon('settings','ui-icon ui-icon-sm')}<span>${ko?'작업 공간 설정':'Workspace settings'}</span></button></div></details>`;
 }

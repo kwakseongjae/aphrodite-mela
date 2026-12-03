@@ -1,7 +1,7 @@
 import {esc} from '../html';
 import type {Language} from '../i18n';
 import {word} from '../ui/words';
-import {icon} from '../design/icon';
+import {icon,checkMark} from '../design/icon';
 import {keyCaps} from '../ui/keys';
 
 /**
@@ -73,8 +73,8 @@ export function popRowsHtml(rows:readonly PopRow[],language:Language){
     if('note' in r)return `<p class="ui-menu-note">${t(r.note,language)}</p>`;
     const data=Object.entries(r.data??{}).map(([k,v])=>` data-${k}="${esc(v)}"`).join('');
     const role=r.check!==undefined?`menuitemcheckbox" aria-checked="${r.check}`:'menuitem';
-    const lead=r.check!==undefined?(r.check?icon('check','ui-icon ui-icon-sm'):'<i class="ui-menu-check"></i>'):r.icon?icon(r.icon,'ui-icon ui-icon-sm'):'';
-    return `<button type="button" class="ui-menu-item${r.danger?' is-danger':''}" role="${role}"${r.action?` data-action="${esc(r.action)}"`:''}${r.sub?` data-sub="${esc(r.sub)}" aria-haspopup="menu"`:''}${data}${r.off?` aria-disabled="true" data-why="${t(r.off,language)}"`:''}>${lead}<span>${t(r.name,language)}</span>${r.keys?keyCaps(r.keys):''}${r.sub?icon('chevron-right','ui-icon ui-icon-sm'):''}</button>${r.why?`<p class="ui-menu-note">${t(r.why,language)}</p>`:''}`;
+    const lead=r.icon?icon(r.icon,'ui-icon ui-icon-sm'):'',checkable=r.check!==undefined;
+    return `<button type="button" class="ui-menu-item${checkable?' ui-checkable':''}${r.danger?' is-danger':''}" role="${role}"${r.action?` data-action="${esc(r.action)}"`:''}${r.sub?` data-sub="${esc(r.sub)}" aria-haspopup="menu"`:''}${data}${r.off?` aria-disabled="true" data-why="${t(r.off,language)}"`:''}>${lead}<span>${t(r.name,language)}</span>${r.keys?keyCaps(r.keys):''}${r.sub?icon('chevron-right','ui-icon ui-icon-sm'):''}${r.check?checkMark():''}</button>${r.why?`<p class="ui-menu-note">${t(r.why,language)}</p>`:''}`;
   }).join('');
 }
 
@@ -88,7 +88,7 @@ export function frameMenus(s:MenuState,themeRowsHtml:string):Record<string,strin
     'rail-block':rows([{icon:'blocks',name:'pop.chooseBlock',action:'component-explorer',keys:'A'},{icon:'image-plus',name:'qa.reference',action:'reference',keys:'R'},{icon:'sparkles',name:'qa.autofill',action:'autofill',keys:'G'}]),
     'rail-more':rows([{icon:'columns-3',name:'qa.tidy-frames',action:'tidy-frames'},{icon:'play',name:'frame.preview',action:'preview',keys:'P'},'sep',{icon:'panel-left',name:s.panelOpen?'frame.panelClose':'frame.panelOpen',action:'panels-all',keys:'⌘ \\'},{icon:'maximize',name:'pop.boardOnly',action:'board-only',keys:'⇧ ⌘ \\'},{icon:'sun',name:'pop.theme',sub:'theme'},'sep',{icon:'compass',name:'qa.tour',action:'tour-start'}]),
     theme:`<div data-theme-menu data-pop-stay>${themeRowsHtml}</div>`,
-    board:rows([{icon:'pencil',name:'pop.rename',action:'project'},{check:s.viewOnly,name:'lock.name',action:'view-only',why:'lock.says'},'sep',{icon:'download',name:'qa.save',action:'save-project'},{icon:'house',name:'qa.home',action:'home'}]),
+    board:rows([{icon:'pencil',name:'pop.rename',action:'project'},{check:s.viewOnly,icon:'lock-keyhole',name:'lock.name',action:'view-only',why:'lock.says'},'sep',{icon:'download',name:'qa.save',action:'save-project'},{icon:'house',name:'qa.home',action:'home'}]),
     zoom:rows([{icon:'zoom-in',name:'qa.zoom-in',action:'zoom-in',keys:'⌘ +'},{icon:'zoom-out',name:'qa.zoom-out',action:'zoom-out',keys:'⌘ −'},{icon:'scan',name:'qa.zoom-fit',action:'zoom-fit',keys:'⇧ 1'},{icon:'frame',name:'qa.zoom-frame',action:'zoom-frame',keys:'⇧ 2'},{icon:'search',name:'qa.zoom-100',action:'zoom-100',keys:'⌘ 0'}]),
     'card-more':rows([{icon:'pencil',name:'pop.pageMenu',action:'page-menu'},{icon:'copy',name:'pop.duplicate',action:'duplicate-page'},{icon:'play',name:'frame.preview',action:'preview',keys:'P'},...(s.media?[]:[{icon:'file-code-2',name:'pop.pageHtml',action:'download-page-html',off:s.section?'why.sectionHtml':undefined} as PopRow]),'sep',{icon:'trash-2',name:'pop.deletePage',action:'delete-page',danger:true,off:s.onlyPage?'why.onlyPage':undefined}]),
   };

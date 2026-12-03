@@ -306,6 +306,7 @@
 | `--ui-icon-16` | `16px` |
 | `--ui-icon-20` | `20px` |
 | `--ui-icon-stroke` | `1.75` |
+| `--ui-icon-stroke-strong` | `2.6` |
 | `--ui-switch-w` | `32px` |
 | `--ui-switch-h` | `18px` |
 | `--ui-switch-knob` | `14px` |

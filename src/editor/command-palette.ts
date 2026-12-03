@@ -1,5 +1,5 @@
 import {catalog,type BlockKind} from '../model';
-import {icon} from '../design/icon';
+import {icon,checkMark} from '../design/icon';
 import {esc} from '../html';
 import type {Language} from '../i18n';
 import {themeChoices,type ThemeChoice} from '../theme';
@@ -136,7 +136,7 @@ export function commandPaletteHtml(commands:Command[],query:string,language:Lang
   const button=(c:Command)=>{
     const k=n++;if(active<0&&!c.off)active=k;
     const name=esc(language==='ko'?c.ko:c.en),off=c.off?esc(c.off[language]):'',sub=!c.off&&c.sub?esc(c.sub[language]):'';
-    return `<li role="presentation"><button type="button" class="ui-quick-row${k===active?' is-active':''}" role="option" id="quick-row-${k}" tabindex="-1" aria-selected="${k===active}"${c.off?' aria-disabled="true"':''} data-palette data-action="${esc(c.action)}"${Object.entries(c.data??{}).map(([key,v])=>` data-${key}="${esc(v)}"`).join('')}>${icon(c.icon,'ui-icon ui-icon-sm')}<span class="ui-quick-text"><span class="ui-quick-name">${name}</span>${off?`<span class="ui-quick-why">${off}</span>`:sub?`<span class="ui-quick-sub">${sub}</span>`:''}</span>${c.check?icon('check','ui-icon ui-icon-sm ui-quick-check'):''}${c.keys?keyCaps(c.keys):''}</button></li>`;
+    return `<li role="presentation"><button type="button" class="ui-quick-row${c.check!==undefined?' ui-checkable':''}${k===active?' is-active':''}" role="option" id="quick-row-${k}" tabindex="-1" aria-selected="${k===active}"${c.off?' aria-disabled="true"':''} data-palette data-action="${esc(c.action)}"${Object.entries(c.data??{}).map(([key,v])=>` data-${key}="${esc(v)}"`).join('')}>${icon(c.icon,'ui-icon ui-icon-sm')}<span class="ui-quick-text"><span class="ui-quick-name">${name}</span>${off?`<span class="ui-quick-why">${off}</span>`:sub?`<span class="ui-quick-sub">${sub}</span>`:''}</span>${c.check?checkMark('ui-quick-check'):''}${c.keys?keyCaps(c.keys):''}</button></li>`;
   };
   const section=(label:string,rows:Command[])=>rows.length?`<li class="ui-quick-group" role="presentation"><p class="ui-quick-label" aria-hidden="true">${esc(label)}</p><ul role="group" aria-label="${esc(label)}">${rows.map(button).join('')}</ul></li>`:'';
   let items='';
