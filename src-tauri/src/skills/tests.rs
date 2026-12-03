@@ -1031,6 +1031,51 @@ fn unproved_staging_is_left_in_place_and_reported() {
 }
 
 #[test]
+fn status_preserves_a_published_copy_renamed_to_install_kept() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".aphrodite/skills");
+    store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
+    fs::write(root.join("sample/SKILL.md"), "my edits").unwrap();
+    fs::write(root.join("sample/mine.md"), "my file").unwrap();
+    let kept = root.join(".install-kept");
+    fs::rename(root.join("sample"), &kept).unwrap();
+    for _ in 0..2 {
+        let rows = store::status(home.path()).unwrap();
+        assert!(kept.is_dir(), "status deleted the renamed published copy");
+        assert_eq!(fs::read(kept.join("SKILL.md")).unwrap(), b"my edits");
+        assert_eq!(fs::read(kept.join("mine.md")).unwrap(), b"my file");
+        assert!(rows.iter().any(|r| r.name == ".install-kept" && r.state == "recovery"));
+    }
+}
+
+#[test]
+fn status_preserves_intact_unmarked_copies_from_fix_one_and_fix_two() {
+    use std::{fs, os::unix::fs::MetadataExt};
+    let receipt = "user.studio.aphrodite.skill-receipt";
+    for build in ["fix1", "fix2"] {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join(".aphrodite/skills");
+        store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
+        let original = root.join("sample");
+        let mut record: serde_json::Value =
+            serde_json::from_slice(&xattr::get(&original, receipt).unwrap().unwrap()).unwrap();
+        if build == "fix1" {
+            record.as_object_mut().unwrap().remove("copyId");
+            record["device"] = fs::metadata(&original).unwrap().dev().into();
+        }
+        let bytes = serde_json::to_vec(&record).unwrap();
+        xattr::set(&original, receipt, &bytes).unwrap();
+        let kept = root.join(".install-old");
+        fs::rename(&original, &kept).unwrap();
+        let rows = store::status(home.path()).unwrap();
+        assert!(rows.iter().any(|r| r.state == "recovery" && r.name == ".install-old"), "{build}");
+        assert_eq!(fs::read(kept.join("SKILL.md")).unwrap(), files()["SKILL.md"]);
+        assert_eq!(xattr::get(&kept, receipt).unwrap().unwrap(), bytes);
+    }
+}
+
+#[test]
 fn a_staging_error_preserves_its_contents_and_other_status_rows() {
     use std::fs;
     for case in ["count", "depth", "index-directory", "prompt-directory"] {

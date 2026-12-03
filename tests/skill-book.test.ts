@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createSkillBook,type SkillDisk,type DiskSkill} from '../src/skills/book';
+import {createSkillBook,skillReasonText,type SkillDisk,type DiskSkill} from '../src/skills/book';
 import {agentDispatch,personAt} from '../src/agent/dispatch';
 
 const person=personAt({isTrusted:true})!;
@@ -154,6 +154,30 @@ test('a reopened board migrates its old mount number while retaining inode and b
   assert.equal(JSON.parse(storage.getItem('aphrodite-board-skills-v1:a')!)[0].copyId,id);
   rows[0].copyId=id.replace('351da76591a0','351da76591a1');
   assert.equal((await createSkillBook(storage,disk).list('a')).skills[0].choiceIssue,'replaced');
+});
+
+test('a name-only choice keeps its place until the person turns it on again or turns it off',async()=>{
+  const {book,storage,disk}=fixture();
+  storage.setItem('aphrodite-board-skills-v1:a','["one","two","three"]');
+  for(const result of [await book.status('a'),await book.list('a')]){
+    const row=result.skills.find(s=>s.name==='one')!;
+    assert.equal(row.choiceIssue,'needs_choice');
+    assert.equal(row.chosen,true);
+    assert.equal(row.on,false);
+    assert.equal(row.readable,false);
+    assert.deepEqual(row.reasons,[{code:'needs_choice',file:'one'}]);
+    const message=skillReasonText(row.reasons[0]);
+    assert.match(message.en,/turn .*on again/i);
+    assert.match(message.ko,/다시 켜/);
+  }
+  await assert.rejects(book.read('a','one'),e=>{assert.deepEqual(e,[{code:'needs_choice',file:'one'}]);return true;});
+  assert.equal((await book.switch('a','four',true,person)).code,'three');
+  assert.equal((await book.switch('a','one',true,person)).code,'on');
+  const reopened=createSkillBook(storage,disk);
+  assert.equal((await reopened.list('a')).skills[0].on,true);
+  assert.equal((await reopened.read('a','one')).ok,true);
+  assert.equal((await reopened.switch('a','two',false,person)).code,'off');
+  assert.equal((await reopened.switch('a','four',true,person)).code,'on');
 });
 
 test('reading a selected name passes the saved copy identity through to the filesystem',async()=>{
