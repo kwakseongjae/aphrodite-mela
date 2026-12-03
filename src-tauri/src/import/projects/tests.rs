@@ -501,7 +501,7 @@ fn two_projects_bring_shared_files_under_the_picked_root_and_charge_their_own_co
 }
 
 #[test]
-#[ignore = "requires the frontend npm dependencies; run with --ignored"]
+#[cfg_attr(not(feature = "frontend-tests"), ignore = "requires frontend dependencies; npm run test:desktop")]
 fn typescript_plans_and_retries_with_real_native_grants() {
     use serde_json::{json, Value};
     use std::io::{BufRead, BufReader, Write};

@@ -8,6 +8,7 @@
     "build": "node scripts/build-library-runtime.mjs && tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test": "tsx --import ./tests/support/raw.mjs --test --test-timeout=600000 tests/*.test.ts",
+    "test:desktop": "cargo test --locked --manifest-path src-tauri/Cargo.toml --features frontend-tests",
     "tauri": "tauri",
     "desktop": "tauri dev",
     "desktop:build": "tauri build --bundles app",
