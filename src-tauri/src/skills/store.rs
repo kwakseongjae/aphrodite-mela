@@ -12,6 +12,8 @@ use std::{
 use xattr::FileExt as Xattr;
 
 const INDEX_MARKER: &str = "user.studio.aphrodite.skill-index";
+const STAGE_MARKER: &str = "user.studio.aphrodite.skill-stage";
+const STAGED_COPY: &str = "copy";
 const INDEX: &str = ".aphrodite-skills.json";
 // Moves with the published directory. Copying it to a different inode does not transfer ownership.
 const RECEIPT: &str = "user.studio.aphrodite.skill-receipt";
@@ -441,15 +443,42 @@ impl StagePaths {
                 Ok(FileType::RegularFile) => {
                     self.files.insert(path);
                 }
-                Err(e) if is_code(&e, "symlink") => {
-                    self.files.insert(path);
-                }
                 Ok(_) => return fail("file_type", &path),
                 Err(e) => return Err(e),
             }
         }
         Ok(())
     }
+    fn discard(&self, dir: &File, expected: &Digests) -> Result<()> {
+        if let Some(path) = self.dirs.difference(&directories(expected.keys())).next() {
+            return fail("untracked", path);
+        }
+        for path in &self.files {
+            verified_stage_file(dir, path, expected)?;
+        }
+        // Check again at each unlink in case a file changed during preflight.
+        for path in &self.files {
+            let (parent, id) = verified_stage_file(dir, path, expected)?;
+            unlink_same(&parent, path.rsplit('/').next().unwrap(), false, &id)?;
+        }
+        for path in self.dirs.iter().rev() {
+            let parent = d::parent(dir, path, false)?;
+            d::unlink(&parent, path.rsplit('/').next().unwrap(), true)?;
+        }
+        Ok(())
+    }
+}
+fn verified_stage_file(dir: &File, path: &str, expected: &Digests) -> Result<(File, String)> {
+    let hash = expected
+        .get(path)
+        .ok_or_else(|| vec![reason("untracked", path)])?;
+    let parent = d::parent(dir, path, false)?;
+    let file = d::open(&parent, path.rsplit('/').next().unwrap(), false)?;
+    let bytes = d::read_file(&file, path, FILE_LIMIT)?;
+    if format!("{:x}", Sha256::digest(bytes)) != *hash {
+        return fail("edited", path);
+    }
+    Ok((parent, d::copy_id(&file, path)?))
 }
 fn unlink_same(root: &File, name: &str, directory: bool, expected: &str) -> Result<()> {
     let current = d::open(root, name, directory)?;
@@ -462,11 +491,28 @@ fn discard_stage(root: &File, folder: &str, install: bool) -> Result<()> {
     let file = d::open(root, folder, install)?;
     let id = d::copy_id(&file, folder)?;
     if install {
-        let receipt = bound_receipt(root, &file, folder)?
+        let mark = file
+            .get_xattr(STAGE_MARKER)
+            .map_err(d::io(folder))?
+            .and_then(|bytes| serde_json::from_slice::<StageMark>(&bytes).ok())
+            .filter(|mark| mark.container == id)
             .ok_or_else(|| vec![reason("stage_unverified", folder)])?;
-        let mut paths = StagePaths::default();
-        paths.inspect(&file, "", 0, &receipt.files)?;
-        clear_tree(&file, &paths.files, &paths.dirs)?;
+        let names = d::names(&file, COUNT_LIMIT * DEPTH)?;
+        if let Some(extra) = names.iter().find(|name| name.as_str() != STAGED_COPY) {
+            return fail("untracked", extra);
+        }
+        if !names.is_empty() {
+            let copy = d::open(&file, STAGED_COPY, true)?;
+            if d::copy_id(&copy, STAGED_COPY)? != mark.copy {
+                return fail("stage_unverified", folder);
+            }
+            let receipt = bound_receipt(root, &copy, folder)?
+                .ok_or_else(|| vec![reason("stage_unverified", folder)])?;
+            let mut paths = StagePaths::default();
+            paths.inspect(&copy, "", 0, &receipt.files)?;
+            paths.discard(&copy, &receipt.files)?;
+            unlink_same(&file, STAGED_COPY, true, &mark.copy)?;
+        }
     } else if file
         .get_xattr(INDEX_MARKER)
         .map_err(d::io(folder))?
@@ -630,6 +676,72 @@ fn clear_tree(dir: &File, paths: &BTreeSet<String>, dirs: &BTreeSet<String>) -> 
     }
     Ok(())
 }
+// The mark lives on the temporary parent and binds both open directories. Moving
+// its child to the public name detaches the mark in the publication rename itself.
+#[derive(Serialize, Deserialize)]
+struct StageMark {
+    container: String,
+    copy: String,
+}
+pub(super) struct InstallStage {
+    container: File,
+    mark: StageMark,
+    record: Record,
+}
+impl InstallStage {
+    pub(super) fn prepare(root: &File, folder: &str, skill: &Skill, files: &Files) -> Result<Self> {
+        d::mkdir(root, folder, false)?;
+        let container = d::open(root, folder, true)?;
+        d::mkdir(&container, STAGED_COPY, false)?;
+        let copy = d::open(&container, STAGED_COPY, true)?;
+        let mark = StageMark {
+            container: d::copy_id(&container, folder)?,
+            copy: d::copy_id(&copy, STAGED_COPY)?,
+        };
+        let record = Record {
+            name: skill.name.clone(),
+            repository: skill.repository.clone(),
+            folder: skill.folder.clone(),
+            commit: skill.commit.clone(),
+            installed_at: SystemTime::now()
+                .duration_since(SystemTime::UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_secs(),
+            device: None,
+            copy_id: Some(mark.copy.clone()),
+            inode: copy.metadata().map_err(d::io(folder))?.ino(),
+            files: digests(files),
+            licence: skill.licence.clone(),
+            kind: skill.kind.clone(),
+            description: skill.description.clone(),
+            extra: Default::default(),
+        };
+        write_receipt(&copy, &record)?;
+        let proof = serde_json::to_vec(&mark).map_err(|_| vec![reason("io", folder)])?;
+        container
+            .set_xattr(STAGE_MARKER, &proof)
+            .map_err(d::io(folder))?;
+        d::sync(&container)?;
+        for (path, bytes) in files {
+            let parent = d::parent(&copy, path, true)?;
+            d::write(&parent, path.rsplit('/').next().unwrap(), bytes)?;
+            d::sync(&parent)?;
+        }
+        Ok(Self {
+            container,
+            mark,
+            record,
+        })
+    }
+
+    pub(super) fn publish(&self, root: &File) -> Result<()> {
+        let copy = d::open(&self.container, STAGED_COPY, true)?;
+        if d::copy_id(&copy, STAGED_COPY)? != self.mark.copy {
+            return fail("stage_unverified", STAGED_COPY);
+        }
+        d::rename_exclusive(&self.container, STAGED_COPY, root, &self.record.name)
+    }
+}
 pub(super) fn install(home: &Path, s: &Skill, net: &mut impl fetch::Network) -> Result<Outcome> {
     install_until(home, s, net, Instant::now() + INSTALL_TIMEOUT)
 }
@@ -664,47 +776,20 @@ pub(super) fn install_until(
     }
     let mut idx = index(&root)?;
     let stage = temp("install");
-    d::mkdir(&root, &stage, false)?;
-    let dir = d::open(&root, &stage, true)?;
     let result: Result<Outcome> = (|| {
-        let inode = dir.metadata().map_err(d::io(&stage))?.ino();
-        let record = Record {
-            name: s.name.clone(),
-            repository: s.repository.clone(),
-            folder: s.folder.clone(),
-            commit: s.commit.clone(),
-            installed_at: SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .unwrap_or_default()
-                .as_secs(),
-            device: None,
-            copy_id: Some(d::copy_id(&dir, &stage)?),
-            inode,
-            files: digests(&files),
-            licence: s.licence.clone(),
-            kind: s.kind.clone(),
-            description: s.description.clone(),
-            extra: Default::default(),
-        };
-        write_receipt(&dir, &record)?;
-        for (p, b) in &files {
-            let parent = d::parent(&dir, p, true)?;
-            d::write(&parent, p.rsplit('/').next().unwrap(), b)?;
-            d::sync(&parent)?;
-        }
+        let staged = InstallStage::prepare(&root, &stage, s, &files)?;
         remaining(deadline)?;
-        d::rename(&root, &stage, &s.name, true)?;
-        idx.skills.insert(s.name.clone(), record);
+        staged.publish(&root)?;
+        // A crash here leaves an empty marked parent. Status can finish this rmdir.
+        let _ = unlink_same(&root, &stage, true, &staged.mark.container);
+        idx.skills.insert(s.name.clone(), staged.record);
         Ok(Outcome {
             code: "installed",
             index_saved: save(&root, &idx).is_ok(),
         })
     })();
     if result.is_err() {
-        if let Ok(snap) = Snapshot::scan(&dir) {
-            let _ = clear_tree(&dir, &snap.files.into_keys().collect(), &snap.dirs);
-        }
-        let _ = d::unlink(&root, &stage, true);
+        let _ = discard_stage(&root, &stage, true);
         if result.as_ref().is_err_and(|e| is_code(e, "exists")) && exists(&root, &s.name)? {
             return Ok(Outcome {
                 code: "exists",

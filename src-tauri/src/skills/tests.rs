@@ -618,19 +618,23 @@ fn status_sweeps_staging_without_following_links() {
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join(".aphrodite/skills");
     store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
-    fs::rename(root.join("sample"), root.join(".install-crash")).unwrap();
+    let stage = ".install-crash";
+    prepare_sample_stage(home.path(), stage);
     fs::rename(
         root.join(".aphrodite-skills.json"),
         root.join(".index-crash"),
     )
     .unwrap();
-    fs::create_dir_all(root.join(".install-crash/partial")).unwrap();
-    fs::write(root.join(".install-crash/partial/file.tmp"), b"incomplete").unwrap();
     fs::write(root.join(".index-crash"), b"partial index").unwrap();
     fs::write(home.path().join("mine"), b"keep").unwrap();
-    symlink(home.path(), root.join(".install-crash/link")).unwrap();
-    assert!(store::status(home.path()).unwrap().is_empty());
-    assert!(!root.join(".install-crash").exists());
+    let link = root.join(stage).join("copy/link");
+    symlink(home.path(), &link).unwrap();
+    let rows = store::status(home.path()).unwrap();
+    assert!(rows
+        .iter()
+        .any(|r| r.name == stage && r.reasons == [reason("symlink", "link")]));
+    assert!(link.is_symlink());
+    assert!(root.join(stage).join("copy/SKILL.md").is_file());
     assert!(!root.join(".index-crash").exists());
     assert_eq!(fs::read(home.path().join("mine")).unwrap(), b"keep");
 }
@@ -1045,7 +1049,9 @@ fn status_preserves_a_published_copy_renamed_to_install_kept() {
         assert!(kept.is_dir(), "status deleted the renamed published copy");
         assert_eq!(fs::read(kept.join("SKILL.md")).unwrap(), b"my edits");
         assert_eq!(fs::read(kept.join("mine.md")).unwrap(), b"my file");
-        assert!(rows.iter().any(|r| r.name == ".install-kept" && r.state == "recovery"));
+        assert!(rows
+            .iter()
+            .any(|r| r.name == ".install-kept" && r.state == "recovery"));
     }
 }
 
@@ -1069,9 +1075,125 @@ fn status_preserves_intact_unmarked_copies_from_fix_one_and_fix_two() {
         let kept = root.join(".install-old");
         fs::rename(&original, &kept).unwrap();
         let rows = store::status(home.path()).unwrap();
-        assert!(rows.iter().any(|r| r.state == "recovery" && r.name == ".install-old"), "{build}");
-        assert_eq!(fs::read(kept.join("SKILL.md")).unwrap(), files()["SKILL.md"]);
+        assert!(
+            rows.iter()
+                .any(|r| r.state == "recovery" && r.name == ".install-old"),
+            "{build}"
+        );
+        assert_eq!(
+            fs::read(kept.join("SKILL.md")).unwrap(),
+            files()["SKILL.md"]
+        );
         assert_eq!(xattr::get(&kept, receipt).unwrap().unwrap(), bytes);
+    }
+}
+
+fn prepare_sample_stage(home: &std::path::Path, name: &str) -> store::InstallStage {
+    let root = dir::root(home, true).unwrap();
+    let skill = sample();
+    let files = snapshot(&mut Fake::default(), &skill).unwrap();
+    store::InstallStage::prepare(&root, name, &skill, &files).unwrap()
+}
+
+#[test]
+fn status_recovers_on_both_sides_of_the_publication_rename() {
+    use std::fs;
+    for phase in ["partial", "before rename", "after rename"] {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join(".aphrodite/skills");
+        let folder = ".install-interrupted";
+        let stage = prepare_sample_stage(home.path(), folder);
+        if phase == "partial" {
+            fs::remove_file(root.join(folder).join("copy/SKILL.md")).unwrap();
+        } else if phase == "after rename" {
+            stage
+                .publish(&dir::root(home.path(), false).unwrap())
+                .unwrap();
+        }
+        drop(stage); // Reopen from disk before private cleanup or the index save.
+        for _ in 0..2 {
+            let rows = store::status(home.path()).unwrap();
+            assert!(!root.join(folder).exists(), "{phase}");
+            if phase == "after rename" {
+                assert_eq!(rows.len(), 1);
+                assert_eq!(rows[0].name, "sample");
+                assert_eq!(rows[0].integrity, Some("intact"));
+                assert_eq!(
+                    fs::read(root.join("sample/SKILL.md")).unwrap(),
+                    files()["SKILL.md"]
+                );
+                assert!(
+                    xattr::get(root.join("sample"), "user.studio.aphrodite.skill-stage")
+                        .unwrap()
+                        .is_none()
+                );
+            } else {
+                assert!(rows.is_empty(), "{phase}");
+            }
+        }
+    }
+}
+
+#[test]
+fn marked_staging_preserves_an_edited_file_or_any_untracked_entry() {
+    use std::fs;
+    for (path, code) in [
+        ("copy/SKILL.md", "edited"),
+        ("copy/mine.md", "untracked"),
+        ("copy/empty", "untracked"),
+        ("sibling.md", "untracked"),
+    ] {
+        let home = tempfile::tempdir().unwrap();
+        let folder = ".install-crash";
+        prepare_sample_stage(home.path(), folder);
+        let stage = home.path().join(".aphrodite/skills").join(folder);
+        let changed = stage.join(path);
+        if path == "copy/empty" {
+            fs::create_dir(&changed).unwrap();
+        } else {
+            fs::write(&changed, b"keep").unwrap();
+        }
+        let rows = store::status(home.path()).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].state, "recovery");
+        assert_eq!(rows[0].reasons[0].code, code, "{path}");
+        assert_eq!(fs::read(stage.join("copy/LICENSE")).unwrap(), b"MIT");
+        if path == "copy/empty" {
+            assert!(changed.is_dir());
+        } else {
+            assert_eq!(fs::read(changed).unwrap(), b"keep");
+        }
+    }
+}
+
+#[test]
+fn a_stage_mark_belongs_to_one_container_and_one_copy() {
+    use std::fs;
+    let marker = "user.studio.aphrodite.skill-stage";
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".aphrodite/skills");
+    prepare_sample_stage(home.path(), ".install-real");
+    let real = root.join(".install-real");
+    let impostor = root.join(".install-other");
+    fs::create_dir(&impostor).unwrap();
+    xattr::set(
+        &impostor,
+        marker,
+        &xattr::get(&real, marker).unwrap().unwrap(),
+    )
+    .unwrap();
+    fs::rename(real.join("copy"), impostor.join("copy")).unwrap();
+    store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
+    fs::rename(root.join("sample"), real.join("copy")).unwrap();
+    let rows = store::status(home.path()).unwrap();
+    assert_eq!(rows.len(), 2);
+    for row in rows {
+        assert_eq!(row.state, "recovery");
+        assert_eq!(row.reasons[0].code, "stage_unverified");
+        assert_eq!(
+            fs::read(root.join(row.name).join("copy/SKILL.md")).unwrap(),
+            files()["SKILL.md"]
+        );
     }
 }
 
@@ -1087,8 +1209,13 @@ fn a_staging_error_preserves_its_contents_and_other_status_rows() {
         } else {
             ".install-crash"
         };
-        let stage = root.join(folder);
-        fs::rename(root.join("sample"), &stage).unwrap(); // real, inode-bound receipt
+        let stage = if case == "index-directory" {
+            fs::create_dir(root.join(folder)).unwrap();
+            root.join(folder)
+        } else {
+            prepare_sample_stage(home.path(), folder);
+            root.join(folder).join("copy")
+        };
         fs::create_dir(root.join("personal")).unwrap();
         fs::write(root.join("personal/SKILL.md"), b"notes").unwrap();
         fs::write(stage.join("a-first"), b"keep").unwrap();

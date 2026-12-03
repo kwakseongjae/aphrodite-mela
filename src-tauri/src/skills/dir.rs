@@ -149,6 +149,9 @@ pub(super) fn write(dir: &File, name: &str, bytes: &[u8]) -> Result<File> {
 }
 pub(super) fn read(dir: &File, name: &str, limit: usize) -> Result<Vec<u8>> {
     let fd = open(dir, name, false)?;
+    read_file(&fd, name, limit)
+}
+pub(super) fn read_file(fd: &File, name: &str, limit: usize) -> Result<Vec<u8>> {
     if fd.metadata().map_err(io(name))?.len() > limit as u64 {
         return fail("file_limit", name);
     }
@@ -185,11 +188,13 @@ pub(super) fn names(fd: &File, limit: usize) -> Result<Vec<String>> {
 }
 pub(super) fn rename(dir: &File, from: &str, to: &str, exclusive: bool) -> Result<()> {
     if exclusive {
-        fs::renameat_with(dir, from, dir, to, RenameFlags::NOREPLACE)
+        rename_exclusive(dir, from, dir, to)
     } else {
-        fs::renameat(dir, from, dir, to)
+        fs::renameat(dir, from, dir, to).map_err(|e| os(e, to))
     }
-    .map_err(|e| os(e, to))
+}
+pub(super) fn rename_exclusive(src: &File, from: &str, dest: &File, to: &str) -> Result<()> {
+    fs::renameat_with(src, from, dest, to, RenameFlags::NOREPLACE).map_err(|e| os(e, to))
 }
 pub(super) fn unlink(dir: &File, name: &str, directory: bool) -> Result<()> {
     fs::unlinkat(
