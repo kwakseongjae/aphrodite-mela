@@ -41,6 +41,7 @@ export const words={
   'skill.io':pair("Aphrodite could not finish the file operation.","파일 작업을 마치지 못했어요."),
   'skill.unknown':pair("This skill is outside the install catalogue.","받을 수 있는 카탈로그에 없는 스킬이에요."),
   'skill.replaced':pair("A different folder now has the name of the skill you chose.","선택한 스킬과 이름이 같은 다른 폴더가 있어요."),
+  'skill.needs_choice':pair("Your earlier choice saved only the name. Turn this skill on again to choose this copy.","예전 선택에는 이름만 저장되어 있어요. 이 사본을 선택하려면 스킬을 다시 켜 주세요."),
   'skill.missing':pair("The requested skill or file is missing.","스킬 또는 요청한 파일이 없어요."),
   'skill.personal':pair("This folder is yours. You can remove it in Finder.","직접 만든 스킬이에요. Finder에서 지울 수 있어요."),
   'skill.edited':pair("Files changed since installation. Review the edits before removing the folder.","받은 뒤 달라진 파일이 있어요. 변경 내용을 확인한 뒤 지워 주세요."),

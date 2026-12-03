@@ -38,14 +38,15 @@ export function explainSkillError(err:unknown){
 export function createSkillBook(store:ChoiceStore,disk:SkillDisk){
   const choices=boardChoices(store);
   function projectChoice(name:string,skill:DiskSkill|undefined,choice?:Choice){
-    let issue:'missing'|'replaced'|'unreadable'|null=null;
+    let issue:'missing'|'replaced'|'unreadable'|'needs_choice'|null=null;
     if(choice){
       if(!skill)issue='missing';
-      else if(skill.copyId && choice.copyId!==skill.copyId)issue='replaced';
+      else if(choice.copyId && skill.copyId && choice.copyId!==skill.copyId)issue='replaced';
       else if(skill.reasons.length || !skill.copyId)issue='unreadable';
+      else if(!choice.copyId)issue='needs_choice';
     }
     let reasons=skill?.reasons??[];
-    if(issue==='missing'||issue==='replaced')reasons=[{code:issue,file:name}];
+    if(issue && issue!=='unreadable')reasons=[{code:issue,file:name}];
     else if(issue==='unreadable'&&!reasons.length)reasons=[{code:'io',file:name}];
     const row=skill??{name,state:'missing' as const,description:null,kind:null,licence:null,bytes:0};
     return {...row,chosen:!!choice,on:!!choice&&!issue,choiceIssue:issue,readable:!!skill&&!reasons.length,reasons};
