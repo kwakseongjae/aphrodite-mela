@@ -32,6 +32,7 @@ test('a selected block shows its outline, four corners and its size under it, an
   assert.match(await move.getAttribute('aria-label')??'',/^Move /,'its name stays for a screen reader');
   const outline=await box('.editor-selection'),mv=await box('.editor-selection .editor-move');
   assert.ok(mv.y>=outline.y-0.5,'nothing sits above the block');
+  assert.equal(await page.locator('.space-frame.active .block-wrap.selected .block-selection-label').evaluate(el=>getComputedStyle(el).display),'none','no tag on the block either');
   const size=page.locator('.ui-sel-size');
   assert.equal(await size.isVisible(),true,'the size is under the block');
   assert.match(await size.textContent()??'',/^\d+ × \d+$/);
