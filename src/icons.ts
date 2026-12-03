@@ -103,7 +103,6 @@ import {
   Layers,
   Pin,
   Maximize,
-  ArrowDownRight,
 } from 'lucide';
 
 export const icons = {
@@ -211,5 +210,4 @@ export const icons = {
   Layers,
   Pin,
   Maximize,
-  ArrowDownRight,
 };

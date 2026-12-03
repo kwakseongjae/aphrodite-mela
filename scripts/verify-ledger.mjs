@@ -600,7 +600,8 @@ check('a component the person drags to another place on the canvas is theirs', a
   const target = await select(0);
   await select(1);
   await frameInView();
-  const from = await at('.editor-selection [data-handle="move"]');
+  // 0.3-N5: the whole selected block is the move handle; the person grabs it where it shows, inside the block.
+  const from = await at('.space-frame.active .block-wrap.selected');
   const to = await at(`.space-frame.active .block-wrap[data-block-id="${target}"]`);
   matches('pointer move', await oneChange('pointer move', () => drag(from, to, 12)), {row: 'edit.layout', author: PERSON, source: 'pointer:move'});
 });

@@ -58,7 +58,7 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
   canvas.addEventListener('pointerdown',e=>{
     const t=e.target as HTMLElement,selectedItem=item();
     if(e.button!==0||!block||!selectedItem||!selectedItem.contains(t)||active||locked()||canvas.clientWidth<=650)return;
-    if(t.closest('[data-action],a[href],button,input,textarea,select,label,summary,iframe'))return;
+    if(t.closest('[data-action],input,textarea,select,iframe'))return;
     if(scroll.dataset.tool==='hand'||scroll.classList.contains('pan-ready'))return;
     const from={x:e.clientX,y:e.clientY},id=e.pointerId,wait=new AbortController();
     window.addEventListener('pointermove',ev=>{if(ev.pointerId===id&&Math.hypot(ev.clientX-from.x,ev.clientY-from.y)>=8){wait.abort();document.getSelection()?.removeAllRanges();begin('move',from,{pointerId:id,altKey:ev.altKey});}},{signal:wait.signal});
