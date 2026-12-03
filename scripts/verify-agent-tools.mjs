@@ -217,8 +217,9 @@ check('a revision read before the person resized a frame is refused (409, nothin
     for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', {type, x: p.x, y: p.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1});
     await sleep(300);
   };
-  await mouse('.space-frame.active details.menu-select summary');
-  await mouse('.space-frame.active .menu-select-list [data-value="mobile"]');
+  // 0.3-N5: the page's size beside its name opens the page width menu.
+  await mouse('.space-frame.active .ui-frame-size[data-pop="frame-width"]');
+  await mouse('.ui-pop[data-pop-menu="frame-width"] [data-preset="mobile"]');
   await send('Emulation.clearDeviceMetricsOverride');
   const after = await agent('contract');
   assert.equal(after.pages[0].frame.preset, 'mobile', 'the person resized the frame');

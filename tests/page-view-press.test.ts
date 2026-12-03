@@ -97,7 +97,10 @@ test('the first press reaches the page on entry, in its own frame and back on th
   for(let i=0;i<openings;i++){
     await enterBoard('entered');
     await leaveBoard();
-    const opener=await page.locator('.space-frame.active [data-action="page-view"]').evaluate(el=>{
+    // 0.3-N5: 이 페이지만 보기 is in the card of the page selected by its name.
+    await page.locator('.space-frame.active .frame-name').click();
+    await page.waitForFunction('document.querySelector(".studio")?.dataset.cardArriving==="false"&&!!document.querySelector(".ui-card-page [data-action=page-view]")');
+    const opener=await page.locator('.ui-card-page [data-action="page-view"]').evaluate(el=>{
       const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
       if(!el.contains(document.elementFromPoint(x,y)))throw Error('Page view control is covered');
       return {x,y};

@@ -92,14 +92,12 @@ test('no row offers a mode, and the card tabs are one row told apart by their ta
 const kebab=(s:string)=>s.replace(/[A-Z]/g,c=>`-${c.toLowerCase()}`);
 const changeBody=between(main,"document.addEventListener('change'","document.addEventListener('submit'");
 const inputBody=between(main,"document.addEventListener('input'","document.addEventListener('change'");
-const spaceBody=between(main,"space.addEventListener('change'","document.addEventListener('keydown'");
 const fields=new Set<string>();
 for(const body of [changeBody,inputBody]){
   for(const m of body.matchAll(/\bid\s*===\s*'([a-z][a-z0-9-]*)'/g))fields.add(m[1]);
   for(const m of body.matchAll(/\[((?:'[a-z0-9-]+',?\s*)+)\]\.includes\(target\.id\)/g))for(const id of m[1].matchAll(/'([a-z0-9-]+)'/g))fields.add(id[1]);
   for(const m of body.matchAll(/target\.dataset\.([a-zA-Z]+)/g))fields.add(`data-${kebab(m[1])}`);
 }
-for(const m of spaceBody.matchAll(/select\[(data-[a-z-]+)\]/g))fields.add(m[1]);
 
 test('every inspector field the handlers read is some row’s control, and every row’s field is read',()=>{
   assert.ok(fields.size>=20,`found ${fields.size} fields`);
@@ -134,7 +132,7 @@ const gestureMarkers:Record<string,string>={
 
 test('every edit committed outside a dispatcher is a gesture some row names',()=>{
   const covered=[
-    actionBody,changeBody,submitBody,spaceBody,
+    actionBody,changeBody,submitBody,
     between(main,'function applyBatch(','(window as unknown as {aphroditeAgent'),
   ];
   const lines=main.split('\n');

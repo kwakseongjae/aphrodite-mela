@@ -1163,7 +1163,7 @@ const commandsForScheme = scheme => [
     ledger: sources('editor:change', 'frame:move'),
     author: 'transport',
     surfaces: UI,
-    controls: [field('data-frame-preset'), gesture('frame-move'), action('tidy-frames')],
+    controls: [action('frame-preset'), gesture('frame-move'), action('tidy-frames')],
   },
   {
     // The engine has no screen control until the file, folder and paste interactions are wired.

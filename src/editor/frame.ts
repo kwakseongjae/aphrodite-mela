@@ -79,7 +79,7 @@ export function popRowsHtml(rows:readonly PopRow[],language:Language){
 }
 
 /** Every menu of the frame, by the id its trigger names (data-pop); each row runs what a button with its data-action runs. */
-export type MenuState={language:Language;panelOpen:boolean;viewOnly:boolean;media:boolean;onlyPage?:boolean;section?:boolean;theme:string};
+export type MenuState={language:Language;panelOpen:boolean;viewOnly:boolean;media:boolean;onlyPage?:boolean;section?:boolean;theme:string;pageId?:string};
 export function frameMenus(s:MenuState,themeRowsHtml:string):Record<string,string>{
   const rows=(list:PopRow[])=>popRowsHtml(list,s.language);
   return {
@@ -90,6 +90,6 @@ export function frameMenus(s:MenuState,themeRowsHtml:string):Record<string,strin
     theme:`<div data-theme-menu data-pop-stay>${themeRowsHtml}</div>`,
     board:rows([{icon:'pencil',name:'pop.rename',action:'project'},{check:s.viewOnly,icon:'lock-keyhole',name:'lock.name',action:'view-only',why:'lock.says'},'sep',{icon:'download',name:'qa.save',action:'save-project'},{icon:'house',name:'qa.home',action:'home'}]),
     zoom:rows([{icon:'zoom-in',name:'qa.zoom-in',action:'zoom-in',keys:'⌘ +'},{icon:'zoom-out',name:'qa.zoom-out',action:'zoom-out',keys:'⌘ −'},{icon:'scan',name:'qa.zoom-fit',action:'zoom-fit',keys:'⇧ 1'},{icon:'frame',name:'qa.zoom-frame',action:'zoom-frame',keys:'⇧ 2'},{icon:'search',name:'qa.zoom-100',action:'zoom-100',keys:'⌘ 0'}]),
-    'card-more':rows([{icon:'pencil',name:'pop.pageMenu',action:'page-menu'},{icon:'copy',name:'pop.duplicate',action:'duplicate-page'},{icon:'play',name:'frame.preview',action:'preview',keys:'P'},...(s.media?[]:[{icon:'file-code-2',name:'pop.pageHtml',action:'download-page-html',off:s.section?'why.sectionHtml':undefined} as PopRow]),'sep',{icon:'trash-2',name:'pop.deletePage',action:'delete-page',danger:true,off:s.onlyPage?'why.onlyPage':undefined}]),
+    'card-more':rows([...(s.pageId?[{icon:'eye',name:'frame.seeThisPageOnItsOwn',action:'page-view',data:{id:s.pageId}} as PopRow,'sep' as const]:[]),{icon:'pencil',name:'pop.pageMenu',action:'page-menu'},{icon:'copy',name:'pop.duplicate',action:'duplicate-page'},{icon:'play',name:'frame.preview',action:'preview',keys:'P'},...(s.media?[]:[{icon:'file-code-2',name:'pop.pageHtml',action:'download-page-html',off:s.section?'why.sectionHtml':undefined} as PopRow]),'sep',{icon:'trash-2',name:'pop.deletePage',action:'delete-page',danger:true,off:s.onlyPage?'why.onlyPage':undefined}]),
   };
 }

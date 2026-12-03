@@ -189,6 +189,7 @@ export const pairs:{fg:string,bg:string,min:4.5|3,meta?:true,use:string,short?:P
   {fg:'text-2',bg:'bg-canvas',min:4.5,use:'보드 위 틀 머리줄, 그 아이콘과 눈 단추'},
   {fg:'text-3',bg:'bg-canvas',min:4.5,use:'보드 위 틀 크기(되풀이하는 메타)'},
   {fg:'select-text',bg:'bg-canvas',min:4.5,use:'선택된 틀의 이름'},
+  {fg:'select-text',bg:'bg-panel',min:4.5,use:'이름으로 고른 보드 페이지의 이름'},
   {fg:'select',bg:'bg-page',min:3,use:'선택 테두리와 손잡이, 페이지 위 (그래픽, 시트가 읽지 못해 손으로 적음)'},
   {fg:'agent',bg:'bg-canvas',min:3,use:'에이전트가 고친 틀의 금색 테두리 (그래픽, outline이라 손으로 적음)'},  {fg:'ok-text',bg:'bg-panel',min:4.5,use:'성공 점, 성공 글자'},
   {fg:'ok-text',bg:'ok-soft',min:4.5,use:'성공 알약'},

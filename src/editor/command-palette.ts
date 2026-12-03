@@ -57,6 +57,7 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('pointer-lab','qa.pointer-lab','board',{icon:'mouse-pointer-2',action:'pointer-lab',sub:why('sub.pointer-lab')}),
     row('zoom-fit','qa.zoom-fit','view',{icon:'scan',action:'zoom-fit',keys:'⇧ 1'}),
     row('zoom-frame','qa.zoom-frame','view',{icon:'frame',action:'zoom-frame',keys:'⇧ 2',...(page?{}:{off:why('why.page')})}),
+    ...(ctx.pages??[]).filter(p=>p.active).map(p=>row('page-view','qa.page-view','view',{icon:'eye',action:'page-view',data:{id:p.id}})),
     row('zoom-100','qa.zoom-100','view',{icon:'search',action:'zoom-100',keys:'⌘ 0'}),
     row('zoom-in','qa.zoom-in','view',{icon:'zoom-in',action:'zoom-in',keys:'⌘ +'}),
     row('zoom-out','qa.zoom-out','view',{icon:'zoom-out',action:'zoom-out',keys:'⌘ −'}),
