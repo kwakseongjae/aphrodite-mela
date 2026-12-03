@@ -13,7 +13,10 @@ fn sidecar(app_exe: &Path) -> Result<PathBuf> {
     Ok(exe)
 }
 
-pub(super) fn runtime<R: tauri::Runtime>(app: tauri::AppHandle<R>, inspect_images: bool) -> Result<Engine> {
+pub(super) fn runtime<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    inspect_images: bool,
+) -> Result<Engine> {
     #[cfg(test)]
     if let Some(fixture) = app.try_state::<Engine>() {
         return Ok(fixture.inner().clone());
@@ -317,8 +320,20 @@ pub async fn connect_inspect<R: tauri::Runtime>(
     .await
 }
 #[tauri::command]
-pub async fn connect_version<R: tauri::Runtime>(app: tauri::AppHandle<R>, tool: Camp) -> Result<String> {
-    run(app, false, move |e| e.version(tool)).await
+pub async fn connect_version<R: tauri::Runtime>(
+    window: tauri::WebviewWindow<R>,
+    shell_key: Option<String>,
+    tool: Camp,
+    allow_cli: Option<bool>,
+) -> Result<Option<String>> {
+    let allow_cli = allow_cli.unwrap_or(false);
+    if allow_cli {
+        shell(&window, shell_key.as_deref().unwrap_or_default())?;
+    }
+    run(window.app_handle().clone(), false, move |e| {
+        e.version(tool, allow_cli)
+    })
+    .await
 }
 
 async fn press<R: tauri::Runtime>(
@@ -392,12 +407,21 @@ pub async fn connect_disconnect<R: tauri::Runtime>(
 }
 #[tauri::command]
 pub fn connect_limits<R: tauri::Runtime>(
-    app: tauri::AppHandle<R>,
+    window: tauri::WebviewWindow<R>,
+    shell_key: Option<String>,
     tool: Camp,
     refresh: bool,
     cache: tauri::State<'_, LimitsCache>,
-) -> limits::Reading {
-    limits::request(app, tool, refresh, &cache)
+) -> Result<limits::Reading> {
+    if refresh {
+        shell(&window, shell_key.as_deref().unwrap_or_default())?;
+    }
+    Ok(limits::request(
+        window.app_handle().clone(),
+        tool,
+        refresh,
+        &cache,
+    ))
 }
 #[tauri::command]
 pub async fn connect_prompt_path() -> Result<String> {

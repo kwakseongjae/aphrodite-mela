@@ -10,13 +10,13 @@ fn file_cells_are_atomic_independent_and_require_a_matching_confirmation() {
     let h = Home::new();
     let e = &h.engine;
     let apps = &e.home.join("apps");
-    fs::create_dir_all(apps.join("Antigravity.app")).unwrap();
+    fs::create_dir_all(apps.join("Claude.app")).unwrap();
     let mut e = Engine::new(e.home.clone(), e.exe.clone(), STABLE_ID);
     e.app_dirs.push(apps.clone());
     let original = r#"{"mcpServers":{"aphrodite":{"command":"private"},"other":{}}}"#;
-    let path = h.file(Tool::Antigravity, original);
+    let path = h.file(Tool::ClaudeDesktop, original);
     let choose = |camp| Selection::new(camp);
-    let mut picked = choose(Camp::Antigravity);
+    let mut picked = choose(Camp::ClaudeDesktop);
     let results = json!(e.selected(&[choose(Camp::GeminiCli), picked.clone()]));
     assert_eq!(results[0]["state"], "failed");
     assert_eq!(results[1]["state"], "needs_confirmation");
@@ -102,7 +102,7 @@ fn playback(h: &mut Home, name: &str, scenario: &str) {
     fs::create_dir_all(&bin).unwrap();
     let script = format!(
         "#!/bin/sh\nTOOL={name}\nSCENARIO={scenario}\nFIXTURE='{}'\n{}",
-        h.engine.home.display(),
+        h.engine.home.to_str().unwrap().replace('\'', r"'\''"),
         include_str!("../../../../tests/fixtures/connect-camps/playback.sh")
     );
     let path = bin.join(name);
@@ -168,7 +168,7 @@ fn versions_and_limits_use_verified_bounded_programs() {
         ("gemini", Camp::GeminiCli),
     ] {
         let mut h = Home::new();
-        assert_eq!(h.engine.version(camp), Err(Code::CliNotFound));
+        assert_eq!(h.engine.version(camp, true), Err(Code::CliNotFound));
         for (scenario, expected) in [
             ("found", Ok("1.2.3".to_owned())),
             ("exists", Err(Code::CliGetFailed)),
@@ -179,11 +179,11 @@ fn versions_and_limits_use_verified_bounded_programs() {
         ] {
             playback(&mut h, name, scenario);
             h.engine.cli_timeout = std::time::Duration::from_millis(300);
-            assert_eq!(h.engine.version(camp), expected);
+            assert_eq!(h.engine.version(camp, true), expected.map(Some));
         }
         let path = h.engine.cli_dirs[0].join(name);
         fs::set_permissions(path, fs::Permissions::from_mode(0o777)).unwrap();
-        assert_eq!(h.engine.version(camp), Err(Code::CliUntrusted));
+        assert_eq!(h.engine.version(camp, true), Err(Code::CliUntrusted));
     }
 }
 #[test]

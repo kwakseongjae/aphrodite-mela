@@ -295,7 +295,13 @@ impl Program {
     }
 
     pub fn run(&self, engine: &Engine, args: &[&str]) -> Result<Output, CommandResult> {
-        self.run_in(engine, args, &engine.home, engine.cli_timeout, false)
+        self.run_in(
+            engine,
+            args,
+            &engine.home,
+            engine.cli_timeout,
+            Capture::Command,
+        )
     }
 
     pub(super) fn run_in(
@@ -304,7 +310,7 @@ impl Program {
         args: &[&str],
         home: &Path,
         timeout: Duration,
-        rpc: bool,
+        mode: Capture,
     ) -> Result<Output, CommandResult> {
         if !self.trusted {
             return Err(Code::CliUntrusted.into());
@@ -407,7 +413,7 @@ impl Program {
                 Ok(())
             },
         )?;
-        capture(&child, out, err, timeout, rpc.then_some(input))
+        capture(&child, out, err, timeout, mode, input)
             .map_err(|code| CommandResult::new(code, child.terminate()))
     }
 }
@@ -473,22 +479,24 @@ pub(super) struct Output {
     pub stderr: Vec<u8>,
 }
 
+#[derive(Clone, Copy, PartialEq)]
+pub(super) enum Capture {
+    Command,
+    ClaudeUsage,
+    CodexLimits,
+}
+
 const LIMIT: usize = 64 * 1024;
 struct Pipe<R> {
     reader: R,
-    data: Vec<u8>,
     eof: bool,
 }
 impl<R: AsFd + Read> Pipe<R> {
     fn new(reader: R) -> Result<Self, Code> {
         fcntl_setfl(&reader, OFlags::NONBLOCK).map_err(|_| Code::Io)?;
-        Ok(Self {
-            reader,
-            data: vec![],
-            eof: false,
-        })
+        Ok(Self { reader, eof: false })
     }
-    fn read(&mut self) -> Result<bool, Code> {
+    fn read(&mut self, append: impl FnOnce(&[u8]) -> Result<(), Code>) -> Result<bool, Code> {
         if self.eof {
             return Ok(false);
         }
@@ -496,10 +504,7 @@ impl<R: AsFd + Read> Pipe<R> {
         match self.reader.read(&mut buf) {
             Ok(0) => self.eof = true,
             Ok(n) => {
-                if self.data.len() + n > LIMIT {
-                    return Err(Code::CliOutputLimit);
-                }
-                self.data.extend_from_slice(&buf[..n]);
+                append(&buf[..n])?;
                 return Ok(true);
             }
             Err(e)
@@ -516,16 +521,29 @@ impl<R: AsFd + Read> Pipe<R> {
     }
 }
 
+fn append_bounded(data: &mut Vec<u8>, chunk: &[u8]) -> Result<(), Code> {
+    if data.len() + chunk.len() > LIMIT {
+        return Err(Code::CliOutputLimit);
+    }
+    data.extend_from_slice(chunk);
+    Ok(())
+}
+
 fn capture(
     child: &Child,
     stdout: io::PipeReader,
     stderr: io::PipeReader,
     timeout: Duration,
-    mut rpc: Option<io::PipeWriter>,
+    mode: Capture,
+    input: io::PipeWriter,
 ) -> Result<Output, Code> {
     let deadline = Instant::now() + timeout;
     let mut stdout = Pipe::new(stdout)?;
     let mut stderr = Pipe::new(stderr)?;
+    let mut rpc = (mode == Capture::CodexLimits).then_some(input);
+    let mut usage = (mode == Capture::ClaudeUsage).then(super::limits::UsageEvents::default);
+    let (mut out_data, mut err_data) = (Vec::new(), Vec::new());
+    let mut group_ended = false;
     let mut consumed = 0;
     let mut initialized = false;
     if let Some(input) = &mut rpc {
@@ -535,11 +553,14 @@ fn capture(
         if Instant::now() >= deadline {
             return Err(Code::CliTimeout);
         }
-        let out = stdout.read()?;
-        let err = stderr.read()?;
+        let out = stdout.read(|chunk| match &mut usage {
+            Some(events) => events.push(chunk),
+            None => append_bounded(&mut out_data, chunk),
+        })?;
+        let err = stderr.read(|chunk| append_bounded(&mut err_data, chunk))?;
         if let Some(input) = &mut rpc {
-            while let Some(end) = stdout.data[consumed..].iter().position(|b| *b == b'\n') {
-                let frame = &stdout.data[consumed..consumed + end];
+            while let Some(end) = out_data[consumed..].iter().position(|b| *b == b'\n') {
+                let frame = &out_data[consumed..consumed + end];
                 consumed += end + 1;
                 #[derive(serde::Deserialize)]
                 struct Reply {
@@ -571,14 +592,22 @@ fn capture(
         if rpc.is_some() && stdout.eof {
             return Err(Code::CliGetFailed);
         }
-        if stdout.eof && stderr.eof {
-            if let Some(status) = child.wait(libc::WNOHANG)? {
-                return Ok(Output {
-                    status: status.code(),
-                    stdout: stdout.data,
-                    stderr: stderr.data,
-                });
-            }
+        if !group_ended && !out && !err && child.exited()? {
+            child.kill_group();
+            group_ended = true;
+        }
+        if group_ended && stdout.eof && stderr.eof {
+            // Finish parsing before reaping so an error can still terminate the owned group.
+            let stdout = match usage {
+                Some(events) => events.finish()?,
+                None => out_data,
+            };
+            let status = child.wait(0)?.and_then(|s| s.code());
+            return Ok(Output {
+                status,
+                stdout,
+                stderr: err_data,
+            });
         }
         if !out && !err {
             thread::sleep(Duration::from_millis(5));

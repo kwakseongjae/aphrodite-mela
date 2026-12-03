@@ -1,5 +1,10 @@
 //! The settings screen operates on products. A file receipt still names a physical client.
-use super::{claude, claude_record::Store, cli_process::Program, *};
+use super::{
+    claude,
+    claude_record::Store,
+    cli_process::{Capture, Program},
+    *,
+};
 use std::{
     fs,
     time::{SystemTime, UNIX_EPOCH},
@@ -23,6 +28,23 @@ pub(super) const CAMPS: [Camp; 6] = [
     Camp::GeminiCli,
     Camp::ClaudeDesktop,
 ];
+
+#[derive(Clone, Copy, Eq, PartialEq)]
+enum FormatEvidence {
+    Verified,
+    Staged,
+    Unverified,
+}
+
+// Registration format evidence by physical source. A hand check can promote one entry here.
+fn format_evidence(tool: Tool) -> FormatEvidence {
+    match tool {
+        Tool::ClaudeCode => FormatEvidence::Verified, // 2026-11-27: installed CLI lookup and its recorded output.
+        Tool::Codex | Tool::Cursor | Tool::ClaudeDesktop => FormatEvidence::Verified, // 2026-11-26: user file formats checked.
+        Tool::GrokTerminal | Tool::GeminiCli => FormatEvidence::Staged, // 2026-12-03: installed CLI must produce the expected entry per connect.
+        Tool::Antigravity => FormatEvidence::Unverified, // 2026-12-03: published shape only, awaiting an installed client check.
+    }
+}
 
 struct Product {
     name: &'static str,
@@ -102,6 +124,7 @@ pub struct Cell {
     entry_exists: Option<bool>,
     terminal_via_compatibility: bool,
     connected: Option<bool>,
+    recorded: bool,
     points_here: Option<bool>,
     owned: Option<bool>,
     not_ours: Option<bool>,
@@ -133,6 +156,8 @@ pub struct Outcome {
     state: &'static str,
     code: Code,
     needs_restart: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    diagnostics: Vec<Code>,
     #[serde(skip_serializing_if = "Option::is_none")]
     fingerprint: Option<String>,
 }
@@ -143,6 +168,7 @@ impl Outcome {
             state: "needs_confirmation",
             code: Code::ConfirmationRequired,
             needs_restart: false,
+            diagnostics: vec![],
             fingerprint: Some(fingerprint),
         }
     }
@@ -156,6 +182,7 @@ impl Outcome {
             },
             code,
             needs_restart,
+            diagnostics: vec![],
             fingerprint: None,
         }
     }
@@ -165,6 +192,7 @@ impl Outcome {
             state: "failed",
             code,
             needs_restart: false,
+            diagnostics: vec![],
             fingerprint: None,
         }
     }
@@ -192,6 +220,10 @@ impl Installation {
             },
             app,
         }
+    }
+    fn bundle_version(&self, engine: &Engine) -> Option<String> {
+        let version = cli_process::bundle_version(engine, self.app.as_ref()?)?;
+        version_token(&version)
     }
     fn has_desktop(&self) -> bool {
         self.app.is_some() || self.cursor_launcher.is_some()
@@ -257,10 +289,12 @@ impl Engine {
         let found = install.found();
         let target = self.target(camp, &install)?;
         let status = self.tool_status(target, ask)?;
-        let (mut owned, mut points_here, mut basis) = (status.owned, status.points_here, "file");
+        let (owned, points_here) = (status.owned, status.points_here);
+        let mut basis = "file";
+        let mut recorded = false;
         let mut error = status.error;
         let mut other_installation = status.other_installation;
-        let mut not_ours = status
+        let not_ours = status
             .entry_exists
             .zip(owned)
             .map(|(exists, own)| exists && !own);
@@ -271,28 +305,16 @@ impl Engine {
                     Store::last_registered(self),
                     Store::sibling_registered(self),
                 ) {
-                    (Ok(Some(p)), Ok(None)) => {
-                        owned = Some(true);
-                        points_here = Some(p == self.executable());
-                    }
-                    (Ok(None), Ok(Some(p))) => {
-                        owned = Some(false);
-                        points_here = Some(p == self.executable());
-                        other_installation = Some(true);
-                        not_ours = Some(true);
-                    }
-                    // Two outstanding receipts cannot establish which definition is live.
+                    // Only an uncontested record for this sidecar can stand in for a live connection on screen.
+                    (Ok(Some(path)), Ok(None)) => recorded = path == self.executable(),
+                    (Ok(None), Ok(Some(_))) => other_installation = Some(true),
                     (Ok(_), Ok(_)) => (),
                     (Err(code), _) | (_, Err(code)) => error = Some(code),
                 }
             }
         }
-        let plist_version = install
-            .app
-            .as_ref()
-            .and_then(|a| super::cli_process::bundle_version(self, a))
-            .and_then(|s| version_token(&s));
-        let via_cursor = target == Tool::Cursor && self.grok_imports_cursor()?;
+        let via_cursor =
+            target == Tool::Cursor && install.cli.is_some() && self.grok_imports_cursor()?;
         let both = if camp == Camp::GrokBuild && owned == Some(true) && points_here == Some(true) {
             let other = self.status(if target == Tool::Cursor {
                 Tool::GrokTerminal
@@ -304,9 +326,11 @@ impl Engine {
             false
         };
         let reach = match target {
+            Tool::Cursor if install.cli.is_none() => &["desktop"][..],
+            Tool::GrokTerminal if install.cli.is_none() => &[][..],
             _ if both => product.reach,
             Tool::Cursor if !via_cursor => &["desktop"][..],
-            Tool::GrokTerminal if found || status.entry_exists == Some(true) => &["terminal"][..],
+            Tool::GrokTerminal => &["terminal"][..],
             _ => product.reach,
         };
         Ok(Cell {
@@ -322,9 +346,10 @@ impl Engine {
                 || install.cursor_launcher.is_some(),
             reach,
             download_url: (!found).then_some(product.download),
-            version: plist_version,
+            version: install.bundle_version(self),
             entry_exists: status.entry_exists,
             terminal_via_compatibility: via_cursor,
+            recorded,
             connected: owned.zip(points_here).map(|(o, p)| o && p),
             owned,
             points_here,
@@ -374,28 +399,31 @@ impl Engine {
         };
         Ok(read().unwrap_or(false))
     }
-    pub(super) fn version(&self, camp: Camp) -> Result<String> {
+    pub(super) fn version(&self, camp: Camp, allow_cli: bool) -> Result<Option<String>> {
         let install = Installation::find(self, &camp.product());
-        if let Some(v) = install
-            .app
-            .as_ref()
-            .and_then(|a| super::cli_process::bundle_version(self, a))
-            .and_then(|s| version_token(&s))
-        {
-            return Ok(v);
+        let bundle = install.bundle_version(self);
+        if bundle.is_some() || !allow_cli {
+            return Ok(bundle);
         }
         let cli = install
             .cli
             .or(install.cursor_launcher)
             .ok_or(Code::CliNotFound)?;
         let temp = cli_process::staging_home()?;
-        let out = cli
-            .run_in(self, &["--version"], temp.path(), self.cli_timeout, false)
-            .map_err(|r| r.code)?;
+        let out = cli.run_in(
+            self,
+            &["--version"],
+            temp.path(),
+            self.cli_timeout,
+            Capture::Command,
+        );
+        temp.close().map_err(|_| Code::StagingCleanupFailed)?;
+        let out = out.map_err(|r| r.code)?;
         if out.status != Some(0) {
             return Err(Code::CliGetFailed);
         }
         version_token(std::str::from_utf8(&out.stdout).map_err(|_| Code::CliUnrecognized)?)
+            .map(Some)
             .ok_or(Code::CliUnrecognized)
     }
     pub(super) fn selected(&self, choices: &[Selection]) -> Vec<Outcome> {
@@ -413,14 +441,17 @@ impl Engine {
     fn try_change(&self, selection: &Selection, action: Action) -> Result<Outcome> {
         self.validate_location()?;
         let camp = selection.tool;
+        let install = Installation::find(self, &camp.product());
+        let tool = self.target(camp, &install)?;
+        if action == Action::Connect && format_evidence(tool) == FormatEvidence::Unverified {
+            return Err(Code::Unverified);
+        }
         if camp == Camp::ClaudeCode {
             return claude::camp_change(self, action, selection);
         }
-        let install = Installation::find(self, &camp.product());
         if !install.found() && action == Action::Connect {
             return Err(Code::ToolMissing);
         }
-        let tool = self.target(camp, &install)?;
         // An earlier desktop-only engine can have registered a second physical source.
         // Each removal rechecks its own receipt under lock. Never follow a merged name.
         let mut restart = false;
@@ -431,9 +462,11 @@ impl Engine {
                 Tool::Cursor
             };
             if self.status(other)?.owned == Some(true) {
-                restart = self
-                    .change_file(selection, action, other, &install)?
-                    .needs_restart;
+                let outcome = self.change_file(selection, action, other, &install)?;
+                if outcome.state == "failed" {
+                    return Ok(outcome);
+                }
+                restart = outcome.needs_restart;
             }
         }
         let mut outcome = self.change_file(selection, action, tool, &install)?;
@@ -473,8 +506,8 @@ impl Engine {
             }
             result => result?,
         };
-        let fingerprint = match (tool, install.cli.as_ref()) {
-            (Tool::GrokTerminal | Tool::GeminiCli, Some(cli)) => {
+        let fingerprint = match (format_evidence(tool), install.cli.as_ref()) {
+            (FormatEvidence::Staged, Some(cli)) => {
                 format!("{}.{}", preview.fingerprint, cli.binding()?)
             }
             _ => preview.fingerprint.clone(),
@@ -492,13 +525,23 @@ impl Engine {
             }
         }
         let changed = !preview.changes.is_empty();
-        if changed && matches!(tool, Tool::GrokTerminal | Tool::GeminiCli) {
+        if changed && format_evidence(tool) == FormatEvidence::Staged {
             if let Some(cli) = install
                 .cli
                 .as_ref()
                 .filter(|p| p.trusted || action == Action::Connect)
             {
-                self.stage_cli(cli, tool, action)?;
+                let home = cli_process::staging_home()?;
+                let verified = self.stage_cli(cli, tool, action, home.path());
+                if home.close().is_err() {
+                    let mut outcome = Outcome::failure(
+                        camp,
+                        verified.err().unwrap_or(Code::StagingCleanupFailed),
+                    );
+                    outcome.diagnostics.push(Code::StagingCleanupFailed);
+                    return Ok(outcome);
+                }
+                verified?;
             } else if action == Action::Connect {
                 return Err(Code::CliNotFound);
             }
@@ -526,10 +569,9 @@ impl Engine {
     // Let the CLI perform its documented operation in an empty user profile. Verify the
     // result before the normal receipt-bearing atomic edit of the person's live file.
     // A process that times out after changing its file can only damage its staging home.
-    fn stage_cli(&self, cli: &Program, tool: Tool, action: Action) -> Result<()> {
-        let home = cli_process::staging_home()?;
+    fn stage_cli(&self, cli: &Program, tool: Tool, action: Action, home: &Path) -> Result<()> {
         let staged = Engine::new(
-            home.path().canonicalize().map_err(|_| Code::Io)?,
+            home.canonicalize().map_err(|_| Code::Io)?,
             self.exe.clone(),
             "stage",
         );
@@ -550,7 +592,7 @@ impl Engine {
             _ => return Err(Code::InvalidPath),
         };
         let out = cli
-            .run_in(self, args, &staged.home, self.cli_timeout, false)
+            .run_in(self, args, &staged.home, self.cli_timeout, Capture::Command)
             .map_err(|r| r.code)?;
         let status = staged.status(tool)?;
         if let Some(code) = status.error {

@@ -2354,7 +2354,7 @@ fn camp_switch_keeps_the_other_installation_backup_and_rollback_claim() {
         json!(stable.cell(choice.tool).unwrap())["connectionBasis"],
         "journal"
     );
-    assert_eq!(json!(stable.cell(choice.tool).unwrap())["connected"], true);
+    assert_eq!(json!(stable.cell(choice.tool).unwrap())["recorded"], true);
     assert_eq!(
         json!(preview.inspect_cell(choice.tool, true).unwrap())["otherInstallation"],
         true

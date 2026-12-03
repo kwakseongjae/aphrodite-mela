@@ -1,5 +1,9 @@
 //! Limit reads have their own process budget and never participate in discovery or the write gate.
-use super::{camps::Camp, cli_process::Program, Code, Engine, Result, Tool};
+use super::{
+    camps::Camp,
+    cli_process::{Capture, Program},
+    Code, Engine, Result, Tool,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -51,8 +55,61 @@ struct Event {
     usage_report: Option<Report>,
 }
 
+// A verbose init event can enumerate hundreds of KiB of skills and tools. Bound
+// one JSON line at 1 MiB and the entire stdout at 8 MiB, including its delimiters.
+const MAX_EVENT: usize = 1024 * 1024;
+const MAX_STREAM: usize = 8 * MAX_EVENT;
+
+#[derive(Default)]
+pub(super) struct UsageEvents {
+    line: Vec<u8>,
+    report: Option<Vec<u8>>,
+    total: usize,
+}
+impl UsageEvents {
+    pub fn push(&mut self, chunk: &[u8]) -> Result<()> {
+        self.total += chunk.len();
+        if self.total > MAX_STREAM {
+            return Err(Code::CliOutputLimit);
+        }
+        for part in chunk.split_inclusive(|&b| b == b'\n') {
+            let line = part.strip_suffix(b"\n");
+            let bytes = line.unwrap_or(part);
+            if self.line.len() + bytes.len() > MAX_EVENT {
+                return Err(Code::CliOutputLimit);
+            }
+            self.line.extend_from_slice(bytes);
+            if line.is_some() {
+                self.end_event()?;
+            }
+        }
+        Ok(())
+    }
+    fn end_event(&mut self) -> Result<()> {
+        #[derive(Deserialize)]
+        struct Header {
+            #[serde(rename = "type")]
+            kind: String,
+            usage_report: Option<serde::de::IgnoredAny>,
+        }
+        if !self.line.is_empty() && self.report.is_none() {
+            let event: Header =
+                serde_json::from_slice(&self.line).map_err(|_| Code::CliUnrecognized)?;
+            if event.kind == "assistant" && event.usage_report.is_some() {
+                self.report = Some(std::mem::take(&mut self.line));
+            }
+        }
+        self.line.clear();
+        Ok(())
+    }
+    pub fn finish(mut self) -> Result<Vec<u8>> {
+        self.end_event()?;
+        Ok(self.report.unwrap_or_default())
+    }
+}
+
 fn display_text(s: &str) -> bool {
-    !s.is_empty() && s.len() <= 128 && !s.contains(char::is_control) && !s.contains('@')
+    !s.is_empty() && s.chars().count() <= 128 && !s.contains(char::is_control) && !s.contains('@')
 }
 pub(super) fn claude_rows(bytes: &[u8]) -> Result<Vec<Row>> {
     for line in bytes.split(|&b| b == b'\n').filter(|l| !l.is_empty()) {
@@ -154,7 +211,7 @@ pub(super) fn codex_rows(bytes: &[u8]) -> Result<Vec<Row>> {
 
 pub(super) fn read(e: &Engine, tool: Tool) -> Result<Vec<Row>> {
     let cli = Program::for_tool(e, tool).ok_or(Code::CliNotFound)?;
-    let (args, rpc): (&[&str], _) = match tool {
+    let (args, mode): (&[&str], _) = match tool {
         Tool::ClaudeCode => (
             &[
                 "-p",
@@ -163,13 +220,19 @@ pub(super) fn read(e: &Engine, tool: Tool) -> Result<Vec<Row>> {
                 "stream-json",
                 "--verbose",
                 "--no-session-persistence",
+                "--safe-mode",
+                "--strict-mcp-config",
+                "--mcp-config",
+                r#"{"mcpServers":{}}"#,
+                "--setting-sources",
+                "user",
             ],
-            false,
+            Capture::ClaudeUsage,
         ),
-        Tool::Codex => (&["app-server"], true),
+        Tool::Codex => (&["app-server"], Capture::CodexLimits),
         _ => return Err(Code::CliUnrecognized),
     };
-    if rpc
+    if mode == Capture::CodexLimits
         && !e
             .codex_home
             .canonicalize()
@@ -178,12 +241,12 @@ pub(super) fn read(e: &Engine, tool: Tool) -> Result<Vec<Row>> {
         return Err(Code::InvalidPath);
     }
     let output = cli
-        .run_in(e, args, &e.home, DEADLINE, rpc)
+        .run_in(e, args, &e.home, DEADLINE, mode)
         .map_err(|err| err.code)?;
     if output.status != Some(0) {
         return Err(Code::CliGetFailed);
     }
-    if rpc {
+    if mode == Capture::CodexLimits {
         codex_rows(&output.stdout)
     } else {
         claude_rows(&output.stdout)
@@ -277,7 +340,12 @@ impl Cache {
         snapshot
     }
 }
-pub(super) fn request<R: tauri::Runtime>(app: tauri::AppHandle<R>, camp: Camp, refresh: bool, cache: &Cache) -> Reading {
+pub(super) fn request<R: tauri::Runtime>(
+    app: tauri::AppHandle<R>,
+    camp: Camp,
+    refresh: bool,
+    cache: &Cache,
+) -> Reading {
     cache.request(camp, refresh, move |tool| {
         read(&super::commands::runtime(app, false)?, tool)
     })
@@ -348,6 +416,32 @@ mod tests {
                 Phase::None
             ));
         }
+    }
+
+    #[test]
+    fn stream_discards_completed_inventory_and_counts_bytes_after_the_report() {
+        let mut events = UsageEvents::default();
+        let header = br#"{"type":"system"}"#;
+        let mut inventory = header.to_vec();
+        inventory.resize(MAX_EVENT, b' ');
+        inventory.push(b'\n');
+        events.push(&inventory).unwrap();
+        assert!(events.line.is_empty());
+        assert!(events.report.is_none());
+
+        let report = br#"{"type":"assistant","usage_report":{"rate_limits":{"limits":[]}}}"#;
+        for byte in report {
+            events.push(std::slice::from_ref(byte)).unwrap();
+        }
+        events.push(b"\n").unwrap();
+        assert_eq!(events.report.as_deref(), Some(report.as_slice()));
+        while events.total + inventory.len() <= MAX_STREAM {
+            events.push(&inventory).unwrap();
+        }
+        let remaining = MAX_STREAM - events.total;
+        events.push(&inventory[..remaining]).unwrap();
+        assert_eq!(events.total, 8 * 1024 * 1024);
+        assert_eq!(events.push(b"\n"), Err(Code::CliOutputLimit));
     }
 
     #[test]

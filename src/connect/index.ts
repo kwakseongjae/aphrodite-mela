@@ -10,18 +10,18 @@ export type ConnectCode = 'invalid_config'|'unsupported_layout'|'directory_missi
   |'cli_not_found'|'cli_untrusted'|'cli_start_failed'|'cli_timeout'|'cli_output_limit'|'cli_get_failed'|'cli_unrecognized'
   |'cli_scope_unknown'|'registered'|'already_connected'|'removed'|'cli_add_failed'|'cli_remove_failed'|'repoint_restored'
   |'repoint_restore_failed'|'foreign_removed_add_failed'|'record_failed'|'registered_record_missing'|'cli_busy'
-  |'backup_unavailable'|'tool_missing'|'person_only';
+  |'backup_unavailable'|'tool_missing'|'person_only'|'config_too_large'|'unverified'|'staging_cleanup_failed';
 
 export interface ConnectionCell {
   tool: ConnectTool; name: string; listed: boolean; extra: boolean; found: boolean; renamedFromCursor: boolean;
   reach: ('terminal'|'desktop'|'ide')[]; downloadUrl: string|null; version: string|null;
   entryExists: boolean|null; terminalViaCompatibility: boolean; connected: boolean|null; owned: boolean|null; pointsHere: boolean|null; notOurs: boolean|null; otherInstallation: boolean|null;
-  connectionBasis: 'file'|'journal'|'lookup'; error: ConnectCode|null;
+  recorded: boolean; connectionBasis: 'file'|'journal'|'lookup'; error: ConnectCode|null;
 }
 export interface Selection {tool: ConnectTool; confirmReplacement?: boolean; fingerprint?: string}
 export interface ConnectionOutcome {
   tool: ConnectTool; state: 'connected'|'disconnected'|'failed'|'needs_confirmation';
-  code: ConnectCode; needsRestart: boolean; fingerprint?: string;
+  code: ConnectCode; diagnostics?: ConnectCode[]; needsRestart: boolean; fingerprint?: string;
 }
 export interface LimitRow {
   kind: string; scope: string|null; surface: string|null; percent: number; resetsAt: string|null; windowDurationMins: number|null;
@@ -38,8 +38,12 @@ function credential(dispatch: Dispatch|undefined, row: string): string {
 }
 
 export const connectionCells = () => invoke<ConnectionCell[]>('connect_cells');
-export const toolVersion = (tool: ConnectTool) => invoke<string>('connect_version', {tool});
-export const readLimits = (tool: ConnectTool, refresh = true) => invoke<LimitReading>('connect_limits', {tool,refresh});
+export async function toolVersion(d: Dispatch|undefined, tool: ConnectTool, allowCli = false) {
+  return invoke<string|null>('connect_version', {tool, allowCli, ...(allowCli && {shellKey:credential(d, 'human.tool-ask')})});
+}
+export async function readLimits(d: Dispatch|undefined, tool: ConnectTool, refresh = false) {
+  return invoke<LimitReading>('connect_limits', {tool, refresh, ...(refresh && {shellKey:credential(d, 'human.tool-ask')})});
+}
 export async function inspectTool(d: Dispatch|undefined, tool: ConnectTool) {
   return invoke<ConnectionCell>('connect_inspect', {tool, shellKey:credential(d, 'human.tool-ask')});
 }

@@ -29,6 +29,9 @@ type Result<T> = std::result::Result<T, Code>;
 #[serde(rename_all = "snake_case")]
 pub enum Code {
     InvalidConfig,
+    ConfigTooLarge,
+    Unverified,
+    StagingCleanupFailed,
     UnsupportedLayout,
     DirectoryMissing,
     NoExtendedAttributes,
@@ -569,6 +572,9 @@ impl Engine {
         };
         if !deletes_file && !preview.changes.is_empty() {
             let candidate = preview.edited(source)?;
+            if candidate.len() as u64 > files::MAX_CONFIG_BYTES {
+                return Err(Code::ConfigTooLarge);
+            }
             let after = edit::layout(tool, Some(&candidate), self.executable())?;
             if (action == Action::Connect && after.command.as_deref() != Some(self.executable()))
                 || (action == Action::Remove && !after.entry.is_empty())
