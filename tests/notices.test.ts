@@ -144,7 +144,7 @@ test('a mark stays where it can be seen when the panel it sits in is folded',asy
   assert.equal((folded.match(/data-action="notice-open"/g)??[]).length,1,'drawn once');
   assert.match(outsideSide(folded),/notice-open/,'with the side list folded it is drawn outside it');
   const main=readFileSync('src/main.ts','utf8');
-  assert.match(main.slice(main.indexOf('function toggleHomeSidebar(){'),main.indexOf('function toggleHomeSidebar(){')+1500),/classList\.(add|toggle)\('ui-home-marks-float'/,'folding the side list in place takes the marks with it');
+  assert.match(main.slice(main.indexOf('function toggleHomeSidebar('),main.indexOf('function toggleHomeSidebar(')+1500),/classList\.(add|toggle)\('ui-home-marks-float'/,'folding the side list in place takes the marks with it');
   assert.match(main,/panels\.right==='collapsed'\?`<div class="board-actions board-marks"><span class="ui-notice-marks" data-notice-marks>/,'with the inspector folded the marks sit over the board, where Preview sits on a board of pages');
 });
 
@@ -268,10 +268,10 @@ test('no notice is drawn outside its four places',()=>{
     for(const m of src.matchAll(/class="((?:[^"]*\s)?ui-strip(?:\s[^"]*)?)"/g))strips.push(file+': '+m[1]);
     if(/role="alert"/.test(src)&&!file.endsWith('src/ui/notices.ts'))alerts.push(file);
   }
-  assert.deepEqual(strips,['src/main.ts: agent-banner ui-strip ui-strip-agent'],'agent mode keeps its strip until it goes; nothing else draws one');
+  assert.deepEqual(strips,[]);
   assert.deepEqual(alerts,[],'an alert is a dialog or the sheet, drawn by src/ui/notices.ts');
   const main=readFileSync('src/main.ts','utf8');
-  assert.match(main,/function bannersHtml\(\)\{return agentBannerHtml\(\);\}/,'the slot over the screen holds agent mode and nothing else');
+  assert.doesNotMatch(main,/agentBannerHtml|agent-shield/);
   assert.doesNotMatch(main,/className='fatal-error'/,'the red box is gone');
 });
 
@@ -345,7 +345,7 @@ test('the sheet saves and copies before the app\'s state is read, with actions a
   const {personAt,agentDispatch,refusal}=await import('../src/agent/dispatch');
   const {humanOnlyBlocked,isDoorAction}=await import('../src/agent/authority');
   const saved:[string,string][]=[];const copied:string[]=[];const pre={textContent:'TypeError: x'};
-  const screen:Record<string,unknown>={humanOnlyBlocked,isDoorAction,refusal,editorMode:'agent',delegation:{scope:{}},isBlockedWhileDelegated:()=>true,NOBODY:{author:{kind:'unknown',name:''},surface:'ui'},JSON,
+  const screen:Record<string,unknown>={humanOnlyBlocked,isDoorAction,refusal,NOBODY:{author:{kind:'unknown',name:''},surface:'ui'},JSON,
     currentPage:()=>{throw new Error('the open page cannot be read');},project:{id:'p',name:'Live'},fileName:(_p:unknown,n:string)=>n,liveLibrary:()=>({version:1,entries:['live']}),
     saveFile:async(n:string,text:string)=>{saved.push([n,text]);return true;},navigator:{clipboard:{writeText:async(t:string)=>{copied.push(t);}}},
     document:{querySelector:(q:string)=>q==='[data-fatal-detail]'?pre:null},toast:()=>{},ui:(en:string)=>en};
@@ -357,7 +357,7 @@ test('the sheet saves and copies before the app\'s state is read, with actions a
   for(const a of ['fatal-backup','fatal-backup-all','fatal-copy'])await action(press(a),personAt({isTrusted:true}),true);
   assert.deepEqual(saved.map(x=>x[0]),['aphrodite.json','aphrodite-workspace.json']);
   assert.deepEqual(JSON.parse(saved[1][1]).entries,['live'],'every board as it is now');
-  assert.deepEqual(copied,['TypeError: x'],'and all of it while an agent holds the screen: the sheet is the person\'s');
+  assert.deepEqual(copied,['TypeError: x'],'the sheet is the person\'s');
 });
 
 /* Astra recheck 9 and 11: while the render-failed sheet is up it owns the keyboard and the pointer, in both phases, and a
@@ -443,7 +443,7 @@ test('a placed mark popover keeps its whole content on its surface, on Home as i
 test('every connected mark shows the logo of the agent whose change it counted, however it was drawn',async()=>{
   const {editorCalls,noop}=await import('./support/editor-calls');
   const painted:string[]=[];
-  const screen:Record<string,unknown>={agentMode:()=>'connected',agentEndpoint:undefined,nativeDesktop:false,ui:(en:string)=>en,HUMAN:'human',lease:null,connectWrites:0,connectWriter:'',
+  const screen:Record<string,unknown>={connectionMode:()=>'connected',agentEndpoint:undefined,nativeDesktop:false,ui:(en:string)=>en,HUMAN:'human',lease:null,connectWrites:0,connectWriter:'',
     callerMarkHtml:(who:string)=>'<logo '+who+'>',allowedText:()=>'any agent',uiLanguage:'en',connectMarkHtml:(s:{holderMark:string})=>'mark['+s.holderMark+']',
     document:{querySelectorAll:(q:string)=>q==='[data-connect-writes]'?[{}]:q==='[data-connect-mark]'?[{set innerHTML(v:string){painted.push(v);}}]:[]},hydrateIconsIn:noop,render:noop,String};
   editorCalls(['function bumpConnect(','function connectMarkNow('],screen);

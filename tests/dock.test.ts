@@ -12,8 +12,8 @@ test('the dock lists every tool with its data-action and a mode segment with the
   assert.match(html,/data-action="editor-mode" data-mode="dev" aria-pressed="true"/);
   assert.match(html,/data-action="editor-mode" data-mode="design" aria-pressed="false"/);
   assert.match(html,/data-tool="select" aria-pressed="true"/);
-  assert.match(html,/개발/);assert.match(html,/에이전트/);
-  assert.match(dockHtml({mode:'agent',language:'en',delegated:true}),/data-lucide="bot"/);
+  assert.match(html,/개발/);assert.doesNotMatch(html,/에이전트/);
+  assert.equal((html.match(/data-action="editor-mode"/g)??[]).length,2);
 });
 
 test('every group renders one slot; the active tool of a group is the one shown; a group with one item has no caret',()=>{
@@ -72,9 +72,9 @@ test('single-letter shortcuts map to tools and digits to modes; unknown keys map
   assert.equal(dockShortcut('A')?.tool?.id,'add');assert.equal(dockShortcut('f')?.tool?.id,'frame');
   assert.equal(dockShortcut('r')?.tool?.id,'reference');assert.equal(dockShortcut('g')?.tool?.id,'vibe');
   assert.equal(dockShortcut('p')?.tool?.id,'preview');
-  assert.equal(dockShortcut('1')?.mode,'design');assert.equal(dockShortcut('2')?.mode,'dev');assert.equal(dockShortcut('3')?.mode,'agent');
+  assert.equal(dockShortcut('1')?.mode,'design');assert.equal(dockShortcut('2')?.mode,'dev');assert.equal(dockShortcut('3'),null);
   assert.equal(dockShortcut('z'),null);
-  assert.deepEqual([...editorModes],['design','dev','agent']);assert.ok(isEditorMode('agent'));assert.ok(!isEditorMode('edit'));
+  assert.deepEqual([...editorModes],['design','dev']);assert.ok(!isEditorMode('agent'));assert.ok(!isEditorMode('edit'));
   assert.deepEqual(dockTools.map(t=>t.id),dockGroups.flatMap(g=>g.items.map(i=>i.id)));
   assert.deepEqual(dockTools.map(t=>t.id),['select','hand','add','frame','reference','vibe','preview']);
 });

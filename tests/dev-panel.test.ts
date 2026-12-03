@@ -5,7 +5,6 @@ import {resolve} from 'node:path';
 import {build} from 'esbuild';
 import {catalog,currentPage,initialProject,isApproved,makeBlock} from '../src/model';
 
-import {agentPanelHtml,startDelegation} from '../src/agent/delegation';
 import {newBoard,shownPage,visiblePages,isStarterPage} from '../src/editor/starter';
 import {resolveTokens,semanticTokens} from '../src/design/tokens';
 import {fontStack} from '../src/design/fonts';
@@ -185,7 +184,7 @@ test('the property and Dev panels inspect the shown page and clear page details 
   const board=editorBoard(newBoard('Board')),project=board.project;
   const label=(en:string)=>en;
   const screen={...board,editorMode:'dev',selected:'',uiLanguage:'en',ui:label,control:label,esc,boardWords,icon:label,iconButton:label,button:label,
-    currentPage,shownPage,visiblePages,isStarterPage,devPanelHtml,agentPanelHtml,assemblyRun:null,agentChannelText:()=>'',delegation:startDelegation(project,{operator:'Agent',intent:'Edit',scope:{frameId:project.starter}}),catalog,isApproved,shownState:()=>'',resolveTokens,semanticTokens,semanticLabel:label,fontStack,tokensOpen:false};
+    currentPage,shownPage,visiblePages,isStarterPage,devPanelHtml,catalog,isApproved,shownState:()=>'',resolveTokens,semanticTokens,semanticLabel:label,fontStack,tokensOpen:false};
   editorCalls(['function commit(','function inspectorPanelHtml(','function inspectorHtml('],screen);
   const {commit,inspectorPanelHtml}=screen as typeof screen & {commit:Function;inspectorPanelHtml:()=>string};
   commit(()=>project.pages.push({id:'brief',name:'Launch brief',blocks:[]}),personAt({isTrusted:true}),'edit.page-add');
@@ -219,8 +218,6 @@ test('the property and Dev panels inspect the shown page and clear page details 
   const source='<h1>Shown HTML</h1>';
   commit(()=>screen.project.pages.push({id:'free',name:'Free',blocks:[],kind:'html',html:source}),personAt({isTrusted:true}),'edit.page-add');
   assert.equal(devPanelCopyPayload(rootFrom(inspectorPanelHtml()),'page-html'),source);
-  screen.editorMode='agent';
-  assert.match(inspectorPanelHtml(),/<li data-scope-frame>Frame<span>—<\/span>/);
-  assert.equal(screen.delegation.scope.frameId,project.starter);
+  assert.doesNotMatch(inspectorPanelHtml(),/data-scope-frame/);
   assert.equal(screen.project.activePageId,screen.project.starter);
 });

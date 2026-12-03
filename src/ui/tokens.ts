@@ -176,7 +176,7 @@ export const pairs:{fg:string,bg:string,min:4.5|3,meta?:true,use:string,short?:P
   {fg:'text-3',bg:'bg-app',min:4.5,use:'위 줄(띠)의 점'},
   {fg:'agent-text',bg:'bg-app',min:4.5,use:'위 줄(띠)의 "변경 N개"'},
   {fg:'agent',bg:'bg-app',min:3,use:'위 줄(띠)의 에이전트 점 (그래픽, 점의 색은 변형 클래스라 손으로 적음)'},
-  {fg:'agent',bg:'agent-soft',min:3,use:'에이전트 모드 띠 · 에이전트 알약 안의 에이전트 점 (그래픽, 손으로 적음)'},
+  {fg:'agent',bg:'agent-soft',min:3,use:'에이전트 알약 안의 에이전트 점 (그래픽, 손으로 적음)'},
   {fg:'agent-text',bg:'warn-soft',min:4.5,use:'주의 띠 안의 "변경 N개"'},
   {fg:'agent-text',bg:'danger-soft',min:4.5,use:'폴더 없음 띠 안의 "변경 N개"'},
   {fg:'danger-text',bg:'bg-raised',min:4.5,use:'메뉴의 위험 항목'},

@@ -116,7 +116,6 @@ export function createUpdates(host: UpdateHost) {
             paintUpdate();break;
           }
           case 'update-open': if(updateFile)try{await invoke('update_open',{path:updateFile});}catch(error){host.toast(String(error));}break;
-          case 'update-reveal': if(updateFile)try{await invoke('update_reveal',{path:updateFile});}catch(error){host.toast(String(error));}break;
           case 'update-notes': if(updateInfo?.notes)try{await invoke('update_notes',{url:updateInfo.notes});}catch(error){host.toast(String(error));}break;
           case 'update-dismiss': {const skipped=updateInfo?.latest;try{if(skipped && !updateInfo?.stableDownload)localStorage.setItem(SKIP_KEY,skipped);}catch{/* not remembered */}closeUpdate();if(skipped)host.toast(host.korean()?`${skipped}${koParticle(skipped,'은는')} 건너뜁니다. 다음 버전이 나오면 다시 알려드립니다.`:`Skipping ${skipped}. You will hear about the next one.`);break;}
           case 'update-never': try{localStorage.setItem(OFF_KEY,'1');}catch{/* not remembered */}closeUpdate();host.toast(host.ui('Aphrodite will stop checking for updates.','업데이트 확인을 끕니다.'));break;

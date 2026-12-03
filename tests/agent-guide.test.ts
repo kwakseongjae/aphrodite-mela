@@ -61,7 +61,7 @@ test('an agent may ask once, and a refusal holds',()=>{
 
 test('asking when the door is already open says so instead of prompting the person',()=>{
   assert.equal(considerAsk('claude-code','connected',null,NOW).status,'already-open');
-  assert.match(considerAsk('claude-code','delegated',null,NOW).message,/Agent mode is on/);
+  assert.match(considerAsk('claude-code','connected',null,NOW).message,/Connected mode is already on/);
   assert.equal(considerAsk('claude-code','connected',{by:'x',at:NOW,answered:'declined'},NOW).status,'already-open','a stale refusal never blocks an open door');
 });
 

@@ -31,3 +31,10 @@ test('a receipt names the html pages a change made or rewrote, without their htm
   assert.deepEqual(changeReceipt(after,later).changedPages,[{pageId:'free-1',html:'changed'}]);
   assert.equal(changeReceipt(before,before).changedPages,undefined,'a receipt with no html page says nothing about them');
 });
+
+test('the assembly brief directs agents to named edits and leaves the run and approval with the person',()=>{
+ const brief=assemblyBrief(initialProject(),'');
+ assert.match(brief,/aphrodite_apply_edits/);
+ assert.match(brief,/base_revision/);
+ assert.doesNotMatch(brief,/via visible UI|resize handles|click Approve|inspector text fields/i);
+});

@@ -271,7 +271,7 @@ test('the wall holds when every setting reads back off and the probe frame has n
 /* The board and Preview make a free page's frame in one place, and only after a yes. */
 test('main.ts makes a free page\'s frame in one function, after the wall says yes, and nowhere else', () => {
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  const one = /async function freePageFrame\([^)]*\)[^{]*\{if\(!await pageWall\(\)\)return undefined;/.exec(main);
+  const one = /async function freePageFrame\([^)]*\)[^{]*\{if\(!await pageWall\(d\)\)return undefined;/.exec(main);
   assert.ok(one, 'freePageFrame asks the wall before anything else');
   const body = main.slice(one.index, main.indexOf('\n', one.index));
   assert.equal([...main.matchAll(/framePage=/g)].length, [...body.matchAll(/framePage=/g)].length, 'a frame is named for a free page only there');

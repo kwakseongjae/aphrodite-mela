@@ -28,6 +28,27 @@ async function assertFirstTourVisible(){
   assert.ok(await page.locator('.tour-card').isVisible());
 }
 
+test('the agent tour step follows the visible connection control on a sample board',async()=>{
+  const {page}=rig;
+  await page.locator('[data-action="welcome-sample"]').click();
+  const card=page.locator('.tour-card');
+  await card.waitFor();
+  const next=card.locator('[data-action="tour-next"]');
+  while(await next.count())await next.click();
+  assert.equal(await page.locator('#app').getAttribute('data-tour'),'agent');
+  const anchor=page.locator('.tour-target');
+  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > summary')),true,'Help opens the connection menu');
+  await anchor.click();
+  const entry=page.locator('.help-fab [data-action="agent-connect"].tour-target');
+  await entry.click();
+  await page.locator('#modal-root [data-action="agent-connect-toggle"]').click();
+  await page.keyboard.press('Escape');
+  const mark=page.locator('.connect-mark > summary.tour-target');
+  await mark.click();
+  await page.locator('.connect-mark [data-action="agent-disconnect"]').click();
+  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > summary')),true);
+});
+
 test('Escape during the first tour delay leaves it pending and one Escape on the visible card ends it',async t=>{
   const {page}=rig;
   await openSampleDuringDelay(t);
@@ -37,6 +58,24 @@ test('Escape during the first tour delay leaves it pending and one Escape on the
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.tour-card').isVisible(),false);
   assert.equal(await page.locator('#app').getAttribute('data-onboarding'),'done');
+});
+
+test('the automatic tour fit bubbles a canvas scroll and closes the open inspector list',async t=>{
+  const {page}=rig;
+  await openSampleDuringDelay(t);
+  await page.locator('.space-frame.active [data-block-id][data-kind=hero]').first().click();
+  const menu=page.locator('.inspector details.menu-select').first();
+  await menu.locator('summary').click();
+  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),true);
+  await page.evaluate(()=>{
+    document.addEventListener('scroll',e=>{
+      if(e.target===document.getElementById('canvas-scroll')&&e.bubbles)document.body.dataset.tourScroll='yes';
+    });
+  });
+  await page.clock.fastForward(400);
+  await assertFirstTourVisible();
+  assert.equal(await page.locator('body').getAttribute('data-tour-scroll'),'yes');
+  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),false);
 });
 
 test('a second Escape 100 ms after closing the Board dialog still lets the first tour appear',async t=>{
@@ -59,7 +98,7 @@ test('a connected agent pressing Escape during the delay still lets the first to
   // Dispatch while paused, then run both the agent reply timer and the tour timer.
   const reply=await page.evaluateHandle<{result:Promise<{error?:string}>}>("({result: window.aphroditeAgent.run('key',{key:'Escape'})})");
   await page.clock.runFor(400);
-  assert.equal((await reply.evaluate(r=>r.result)).error,undefined);
+  assert.match((await reply.evaluate(r=>r.result)).error??'',/no longer exists/);
   await assertFirstTourVisible();
 });
 
@@ -121,7 +160,7 @@ for(const focus of ['component search','tour Skip']){
     await control.focus();
     assert.ok(await control.evaluate(el=>el===document.activeElement));
     const reply=await page.evaluate<{error?:string}>("window.aphroditeAgent.run('key',{key:'Escape'})");
-    assert.equal(reply.error,undefined);
+    assert.match(reply.error??'',/no longer exists/);
     await assertFirstTourVisible();
     await page.keyboard.press('Escape');
     assert.equal(await card.count(),0);

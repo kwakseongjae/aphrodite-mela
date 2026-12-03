@@ -148,22 +148,23 @@ check('an agent cannot put the approval back with redo, nor take it away with un
   await sleep(250);
   assert.equal(await approval(), 'draft', 'and took it back with ⌘Z');
   await sleep(5_200);
-  for (const [kind, payload] of [['act', {action: 'redo'}], ['command', {query: 'Redo'}], ['key', {key: 'z', meta: true, shift: true}]]) {
+  for (const [kind, payload] of [['act', {action: 'redo', reason: WHY}], ['command', {query: 'Redo', reason: WHY}], ['ui', {action: 'act', name: 'redo', reason: WHY}]]) {
     const refused = await agent(kind, payload);
     assert.equal(refused.status, 403, `${kind}: ${JSON.stringify(refused)}`);
     assert.match(refused.error, /person's decision/);
     assert.equal(await approval(), 'draft', `${kind} left it a draft`);
   }
-  await agent('key', {key: 'k', meta: true});
+  await agent('act', {action: 'commands'});
   await sleep(150);
-  const clicked = await agent('click', {selector: '#command-list [data-action=redo]'});
-  assert.equal(clicked.status, 403, `click on the palette's Redo: ${JSON.stringify(clicked)}`);
+  const clicked = await agent('ui', {action: 'command', query: 'Redo', reason: WHY});
+  assert.equal(clicked.status, 403, `the palette's named Redo: ${JSON.stringify(clicked)}`);
   assert.equal(await approval(), 'draft');
+  await agent('act', {action: 'close-modal'});
   await presses('z', 4 | 8);
   await sleep(250);
   assert.equal(await approval(), 'approved', "the person's own ⌘⇧Z puts it back");
   await sleep(5_200);
-  const undone = await agent('act', {action: 'undo'});
+  const undone = await agent('act', {action: 'undo', reason: WHY});
   assert.equal(undone.status, 403, JSON.stringify(undone));
   assert.equal(await approval(), 'approved');
 });

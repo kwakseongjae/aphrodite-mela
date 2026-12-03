@@ -5,7 +5,6 @@ import {toastHtml} from '../../src/design/toasts';
 import {updateNoticeHtml,type UpdateInfo} from '../../src/update-notice';
 import {welcomeHtml,tourCardHtml,tourSteps} from '../../src/workspace/onboarding';
 import {vaultHtml} from '../../src/workspace/vault';
-import {agentPanelHtml,startDelegation} from '../../src/agent/delegation';
 import {troubleDialog} from '../../src/ui/notices';
 import {languageSettingsHtml} from '../../src/i18n';
 import {initialProject} from '../../src/model';
@@ -22,7 +21,7 @@ export function reachable(html:string){
     const get=(k:string)=>attrs.find(a=>a[0]===k)?.[1];
     const act=get('data-action');
     if(act!==undefined){const extra=attrs.filter(a=>a[0].startsWith('data-')&&a[0]!=='data-action').map(a=>a[0].slice(5)+(a[1]?'='+a[1]:'')).sort();out.add(act+(extra.length?'['+extra.join(',')+']':''));}
-    else for(const [k] of attrs)if(k==='data-palette'||k==='data-toast'||k==='data-scope-frame'||k==='data-delegation-receipts')out.add('mark:'+k);
+    else for(const [k] of attrs)if(k==='data-palette'||k==='data-toast')out.add('mark:'+k);
     const id=get('id');if(id&&['form','input','ul','select','textarea'].includes(m[1]))out.add(m[1]+'#'+id);
     if(m[1]==='a'){const h=get('href');if(h&&!h.startsWith('#'))out.add('link:'+h);}
     if(['input','textarea','select'].includes(m[1])){const nm=get('name');if(nm)out.add('field:'+nm);}
@@ -32,7 +31,6 @@ export function reachable(html:string){
 }
 
 const project=initialProject();
-const delegation=startDelegation(project,{operator:'Astra',intent:'Tidy the hero',scope:{deletePages:true}},'2026-11-24T00:00:00.000Z');
 const info:UpdateInfo={current:'0.2.9',latest:'0.3.0',newer:true,name:'Aphrodite_0.3.0.dmg',url:'https://example.test/a.dmg',size:9_000_000,notes:'https://example.test/notes',summary:['One','Two']};
 const ctx={hasSelection:true,canUndo:true,canRedo:true,approved:false,viewport:'desktop' as const,pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'Mobile',active:false}]};
 
@@ -40,7 +38,7 @@ export const states:Record<string,()=>string>={
   dock:()=>dockHtml({mode:'design',language:'en',activeTool:'select',zoom:100}),
   dockPointer:()=>dockHtml({mode:'design',language:'en',activeTool:'hand',zoom:100,openGroup:'pointer'}),
   dockInsert:()=>dockHtml({mode:'dev',language:'ko',zoom:50,openGroup:'insert'}),
-  dockMedia:()=>dockHtml({mode:'agent',language:'en',delegated:true,zoom:100,openGroup:'media'}),
+  dockMedia:()=>dockHtml({mode:'dev',language:'en',zoom:100,openGroup:'media'}),
   dockZoom:()=>dockHtml({mode:'design',language:'ko',zoom:100,openGroup:'zoom'}),
   helpEn:()=>helpMenuHtml('en'),
   helpKo:()=>helpMenuHtml('ko'),
@@ -59,8 +57,6 @@ export const states:Record<string,()=>string>={
   tourFirst:()=>tourCardHtml(tourSteps('en')[0],0,tourSteps('en').length,'en'),
   tourLast:()=>{const s=tourSteps('ko');return tourCardHtml(s[s.length-1],s.length-1,s.length,'ko');},
   vault:()=>vaultHtml({path:'/Users/someone/Aphrodite/project-vault-v1/p1',snapshot:'DESIGN.md',files:[{name:'DESIGN.md',kind:'snapshot',bytes:2048},{name:'notes.md',kind:'document',bytes:900,source:'import'},{name:'hero.png',kind:'image',bytes:40000}],externalReferences:[1]},'ko'),
-  agentPanel:()=>agentPanelHtml(delegation,[{seq:1,kind:'edit.copy',at:'2026-11-24T00:01:00.000Z'}],'en',{frameName:'Home',channel:'http://127.0.0.1:1234'}),
-  agentPanelEmpty:()=>agentPanelHtml(delegation,[],'ko'),
   vanished:()=>troubleDialog({kind:'vanished',path:'/Users/someone/Aphrodite',boards:2},'home',false).body,
   languageEditor:()=>languageSettingsHtml('en','ko'),
   languageHome:()=>languageSettingsHtml('ko'),

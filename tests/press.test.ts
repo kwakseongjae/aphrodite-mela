@@ -2,6 +2,7 @@ import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {Dialog} from 'playwright-core';
 import {keyboardBrowser} from './support/keyboard-browser';
+import {commands} from '../src/agent/commands.mjs';
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
@@ -62,6 +63,23 @@ test('palette navigation leaves a focused toast alone',async()=>{
   await page.keyboard.press('ArrowDown');assert.ok(await toast.evaluate(el=>el===document.activeElement));
   await page.keyboard.press('Enter');assert.equal(await page.locator('#command-list').count(),1);
 });
+test('Help, the editor button, the command palette and the console title share one name',async()=>{
+  const {page}=rig;
+  for(const [lang,name] of [['en','Assembly console'],['ko','조립 콘솔']]){
+    await scene('welcome');
+    await page.locator(`#modal-root [data-action="set-language"][data-lang="${lang}"]`).click();
+    await page.keyboard.press('Escape');
+    const help=await page.locator('.help-fab [data-action="agent"]').textContent();
+    const button=await page.locator('.library-bottom [data-action="agent"]').getAttribute('aria-label');
+    await page.keyboard.press('Control+k');
+    const entry=page.locator('[data-palette][data-action="agent"]');
+    const palette=await entry.textContent();
+    await entry.click();
+    const title=await page.locator('#modal-title').textContent();
+    assert.deepEqual({help,button,palette,title},{help:name,button:name,palette:name,title:name},lang);
+    await page.keyboard.press('Escape');
+  }
+});
 test('an edit request waits behind the sheet and Tab skips Copy inside its collapsed details',async()=>{
   const {page}=rig;await scene('sheet');await scene('request');await page.waitForTimeout(20);
   assert.equal(await page.locator('.ask-modal').count(),0);assert.equal(await focused(),'fatal-redraw');
@@ -87,10 +105,10 @@ test('a late font dialog keeps the edit request focused until the person answers
   assert.equal(await page.locator('.ask-dialog').count(),0);
   assert.ok(await search.evaluate(el=>el===document.activeElement));
 });
-test('Escape released under delegation leaves the next request a fresh Escape',async()=>{
-  const {page}=rig;await scene('lock');await scene('sheet');await page.keyboard.down('Escape');
+test('Escape released on a sheet leaves the next request a fresh Escape',async()=>{
+  const {page}=rig;await scene('sheet');await page.keyboard.down('Escape');
   assert.equal(await page.locator('.fatal-scrim').count(),0);
-  await page.keyboard.up('Escape');await scene('unlock');await scene('request');await page.waitForTimeout(10);
+  await page.keyboard.up('Escape');await scene('request');await page.waitForTimeout(10);
   assert.equal(await focused(),'ask-allow');await page.keyboard.press('Escape');assert.equal(await page.locator('.ask-modal').count(),0);
 });
 test('Escape closes the open connection popover and returns to its summary',async()=>{
@@ -101,7 +119,7 @@ test('Escape closes the open connection popover and returns to its summary',asyn
 });
 
 for(const focusInside of [false,true]){
-  test('a connected agent pressing Escape '+(focusInside?'closes the focused mark':'leaves the unfocused mark open for the person'),async()=>{
+  test('only the person can dismiss the connection mark with '+(focusInside?'focus inside':'focus outside'),async()=>{
     const {page}=rig;
     await scene('mark');
     await page.locator('.connect-mark > summary').click();
@@ -111,12 +129,10 @@ for(const focusInside of [false,true]){
     assert.ok(await focus.evaluate(el=>el===document.activeElement));
     assert.ok(await open.isVisible());
     const reply=await page.evaluate<{error?:string}>("window.aphroditeAgent.run('key',{key:'Escape'})");
-    assert.equal(reply.error,undefined);
-    if(!focusInside){
-      assert.ok(await open.isVisible());
-      assert.ok(await focus.evaluate(el=>el===document.activeElement));
-      await page.keyboard.press('Escape');
-    }
+    assert.match(reply.error??'',/no longer exists/);
+    assert.ok(await open.isVisible());
+    assert.ok(await focus.evaluate(el=>el===document.activeElement));
+    await page.keyboard.press('Escape');
     assert.equal(await open.count(),0);
   });
 }
@@ -402,19 +418,19 @@ test('the sheet permits native copy of its selected details and blocks a plain k
   assert.equal(passed,false);
 });
 
-test('the delegated input gate still receives composing keys before the keyboard router',async()=>{
+test('a connected writer leaves composing keys with the person',async()=>{
   const {page}=rig;
   await page.addInitScript(()=>{
     window.addEventListener('keydown',e=>{
       if(e.keyCode===229)Object.assign(window,{composingDown:e});
     },true);
   });
-  await page.reload();await scene('board');await scene('lock');
+  await page.reload();await scene('board');await scene('mark');
   const session=await page.context().newCDPSession(page);
   try{
     await session.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Process',code:'Enter',windowsVirtualKeyCode:229});
     await session.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-    assert.equal(await page.evaluate('window.composingDown.defaultPrevented'),true);
+    assert.equal(await page.evaluate('window.composingDown.defaultPrevented'),false);
   }finally{await session.detach();}
 });
 
@@ -464,8 +480,8 @@ test('batches, system changes and undo count once per recorded change',async()=>
   await run('apply',batch,1);
   await run('system',{id:'mono',reason:'Use the mono system'},2);
   await run('system',{id:'mono',reason:'Keep the mono system'},2);
-  await run('act',{action:'undo'},3);
-  await run('act',{action:'redo'},4);
+  await run('act',{action:'undo',reason:'Take back the system change'},3);
+  await run('act',{action:'redo',reason:'Restore the system change'},4);
 });
 
 async function reconnect(){
@@ -501,7 +517,7 @@ test('a command waiting for a picture credits only the connection it started und
     await route.fulfill({path:'public/assets/demo-reference.jpg',contentType:'image/jpeg'});
   },{times:1});
   const requested=page.waitForRequest(sample,{timeout:10_000});
-  const edit=page.evaluate<{ok:boolean;seq:number}>(`window.aphroditeAgent.run('act',{action:'demo-reference'},'claude-code')`);
+  const edit=page.evaluate<{ok:boolean;seq:number}>(`window.aphroditeAgent.run('act',{action:'demo-reference',reason:'Use the sample reference'},'claude-code')`);
   try{await requested;await reconnect();}finally{release();}
   const reply=await edit;
   assert.equal(reply.ok,true);
@@ -522,4 +538,254 @@ test('the connection keeps its count and writer across board changes and disk re
   await scene('reloadDisk');
   assert.equal(await page.locator('#app').getAttribute('data-screen'),'home');
   assert.deepEqual(await connectedMark(),mark);
+});
+
+type NamedReply = {
+  ok?: boolean; status?: number; error?: string; revision: string; seq: number;
+  changes: {author: {name: string; kind: string}; reason?: string; source: string; ops: unknown[]}[];
+  pages: {page_id: string; active: boolean; blocks: {kind: string; block_id: string}[]}[];
+  selection: {block_id: string};
+};
+function agentCall(kind:string,payload:object={},surface='loopback'){
+  return rig.page.evaluate<NamedReply>(`window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify(payload)},'claude-code',${JSON.stringify(surface)})`);
+}
+
+test('retired commands leave the board and ledger alone through each agent door',async()=>{
+  await scene('mark');
+  const before=await agentCall('contract');
+  for(const verb of ['click','type','key','end']){
+    for(const [kind,payload,surface] of [[verb,{selector:'#app',key:'1',text:'x'},'loopback'],['ui',{action:verb},'mcp'],[verb,{},'inApp']] as const){
+      const reply=await agentCall(kind,payload,surface);
+      assert.match(reply.error??'',/no longer exists.*command or act/i);
+      assert.deepEqual(await agentCall('contract'),before);
+    }
+  }
+  for(const payload of [{action:'act',name:'delegation-return'},{action:'act',name:'editor-mode',data:{mode:'agent'}},{action:'command',query:'mode-agent'}]){
+    const reply=await agentCall('ui',payload,'mcp');
+    assert.equal(reply.status,410);
+    assert.deepEqual(await agentCall('contract'),before);
+  }
+});
+
+test('named edits require reasons, check revisions and leave chrome free of edit preconditions',async()=>{
+  await scene('mark');
+  for(const [kind,edit,chrome] of [
+    ['act',{action:'add',data:{kind:'cta'}},{action:'zoom-fit'}],
+    ['command',{query:'Add CTA'},{query:'zoom-fit'}],
+    ['ui',{action:'act',name:'add',data:{kind:'cta'}},{action:'act',name:'zoom-fit'}],
+    ['ui',{action:'command',query:'Add CTA'},{action:'command',query:'zoom-fit'}],
+  ] as const){
+    const before=await agentCall('state'), reason='Give the page a next step';
+    assert.match((await agentCall(kind,edit)).error??'',/reason/);
+    const stale=await agentCall(kind,{...edit,reason,base_revision:'old'});
+    assert.equal(stale.status,409);
+    assert.equal(stale.revision,before.revision);
+    assert.equal((await agentCall(kind,{...chrome,base_revision:'old'})).ok,true);
+    assert.equal((await agentCall('state')).seq,before.seq);
+    assert.equal((await agentCall(kind,{...edit,reason,base_revision:before.revision})).ok,true);
+    const [change]=(await agentCall('changes',{since:before.seq})).changes;
+    assert.deepEqual([change.author.name,change.reason],['claude-code',reason]);
+  }
+});
+
+test('the demo performs its five documented actions and records its three edits',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const demo=readFileSync(new URL('../docs/DEMO-ASTRA-5MIN.md',import.meta.url),'utf8');
+  await scene('mark');
+  const before=await agentCall('contract');
+  const hero=before.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
+  const lines=[...demo.matchAll(/^curl -s -X POST "\$BASE\/agent\/(\w+)".* -d '(.*)'$/gm)];
+  assert.equal(lines.length,5);
+  for(const [,kind,raw] of lines){
+    const payload=JSON.parse(raw.replace(`'"$HERO"'`,hero));
+    const reply=await agentCall(kind,payload);
+    assert.equal(reply.ok,true,reply.error);
+    if(payload.action==='select')assert.equal((await agentCall('contract')).selection.block_id,hero);
+  }
+  const edits=(await agentCall('changes',{since:before.seq})).changes;
+  assert.deepEqual(edits.map(c=>c.source),['catalog:add','catalog:add','agent:apply']);
+  for(const edit of edits){assert.equal(edit.author.name,'claude-code');assert.ok(edit.reason);}
+});
+
+test('a named edit preserves the person’s pending words and refuses the resulting stale revision',async()=>{
+  await scene('mark');
+  const contract=await agentCall('contract');
+  const hero=contract.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
+  await agentCall('act',{action:'select',data:{id:hero}});
+  const before=await agentCall('state');
+  await rig.page.locator('.inspector [data-field="title"]').fill('Still writing this');
+  await rig.page.waitForTimeout(5200);
+  const add={action:'add',data:{kind:'cta'},reason:'Give the visitor a next step',base_revision:before.revision};
+  const stale=await agentCall('act',add);
+  assert.equal(stale.status,409);
+  const {changes}=await agentCall('changes',{since:before.seq});
+  assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['person','editor:change']]);
+  assert.match(JSON.stringify(changes[0].ops),/Still writing this/);
+  assert.equal((await agentCall('act',{...add,base_revision:stale.revision})).ok,true);
+});
+
+test('named project patches leave open forms untouched and record a single agent edit',async()=>{
+  await scene('mark');
+  for(const [action,field] of [['project','name'],['language-settings','contentLanguage']]){
+    assert.equal((await agentCall('act',{action})).ok,true);
+    const input=rig.page.locator('#modal-root [name="'+field+'"]');
+    const old=await input.inputValue(), next=field==='name'?'A renamed board':old==='en'?'ko':'en';
+    const before=await agentCall('state');
+    const reason='Use the agreed '+field;
+    const reply=await agentCall('apply',{reason,patch:[{op:'set',on:'project',field,value:next}]});
+    assert.equal(reply.ok,true,reply.error);
+    assert.equal(await input.inputValue(),old);
+    const changes=(await agentCall('changes',{since:before.seq})).changes;
+    assert.deepEqual(changes.map(c=>[c.author.name,c.source,c.reason]),[['claude-code','agent:apply',reason]]);
+    await agentCall('act',{action:'close-modal'});
+  }
+});
+
+test('panning the board closes the open inspector list',async()=>{
+  const {page}=rig;
+  await page.locator('[data-block-id][data-kind=hero]').first().click();
+  const menu=page.locator('.inspector details.menu-select').first();
+  await menu.locator('summary').click();
+  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),true);
+  const camera=await page.locator('#app').getAttribute('data-camera');
+  await page.locator('#canvas-scroll').hover();
+  await page.mouse.wheel(0,80);
+  await page.waitForFunction(was=>document.querySelector<HTMLElement>('#app')!.dataset.camera!==was,camera);
+  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),false);
+});
+
+test('an agent reaching a file picker gets 403 naming its command row',async()=>{
+  await scene('mark');
+  for(const row of commands)for(const control of row.controls){
+    if(control.kind!=='action'||control.author!=='person-only')continue;
+    const name=control.name;
+    const result=await agentCall('ui',{action:'act',name,reason:'Choose a file'},'mcp');
+    assert.equal(result.status,403,name);
+    assert.ok(result.error?.includes(row.id)&&result.error.includes(name),name+' · '+result.error);
+  }
+  assert.equal(await rig.page.locator('input[data-upload]').count(),0);
+});
+
+test('a personal file import clicks its file input',async()=>{
+  const {page}=rig;
+  await scene('mark');
+  await agentCall('act',{action:'project'});
+  await page.evaluate(()=>{
+    document.addEventListener('click',e=>{
+      if(e.target instanceof HTMLInputElement&&e.target.type==='file')e.target.dataset.clicked='yes';
+    },true);
+  });
+  await Promise.all([page.waitForEvent('filechooser'),page.locator('#modal-root [data-action="import-project"]').press('Enter')]);
+  assert.equal(await page.locator('input[data-upload]').getAttribute('data-clicked'),'yes');
+});
+
+test('retrying Get Vibe validates and submits the redrawn form with replacement checked',async()=>{
+  const {page}=rig;
+  await scene('mark');
+  assert.equal((await agentCall('act',{action:'autofill',reason:'Review sample copy'})).ok,true);
+  await page.locator('#vibe-form input[name="images"]').uncheck();
+  await page.locator('#vibe-form [type="submit"]').click();
+  const retry=page.locator('[data-action="vibe-retry-replace"]');
+  if(!await retry.count()){
+    await page.locator('[data-action="apply-vibe"]').click();
+    await page.locator('[data-action="autofill"]').first().click();
+    await page.locator('#vibe-form input[name="images"]').uncheck();
+    await page.locator('#vibe-form [type="submit"]').click();
+  }
+  await page.evaluate(()=>{
+    const validate=HTMLFormElement.prototype.reportValidity;
+    HTMLFormElement.prototype.reportValidity=function(){this.dataset.validated='yes';return validate.call(this);};
+    document.addEventListener('submit',e=>{
+      const form=e.target as HTMLFormElement;
+      document.body.dataset.retry=[form.id,form.dataset.validated,new FormData(form).get('replace')].join('/');
+    },true);
+  });
+  await retry.click();
+  assert.equal(await page.locator('body').getAttribute('data-retry'),'vibe-form/yes/on');
+});
+
+test('a named browser save downloads the board with its filename and bytes',async()=>{
+  const {readFile}=await import('node:fs/promises');
+  const {page}=rig;
+  await page.evaluate("scene.board('Shared board');scene.mark()");
+  const expected=await scene('boardJson') as string;
+  const [file,reply]=await Promise.all([
+    page.waitForEvent('download',{timeout:5000}),agentCall('act',{action:'save-project'}),
+  ]);
+  try{
+    assert.equal(reply.ok,true,reply.error);
+    assert.equal(file.suggestedFilename(),'shared-board.aphrodite.json');
+    assert.deepEqual(await readFile((await file.path())!),Buffer.from(expected));
+  }finally{await file.delete();}
+});
+
+test('disconnecting refuses a stale named edit before comparing revisions',async()=>{
+  const {page}=rig, viewport=page.viewportSize()!;
+  try{
+    await page.setViewportSize({width:780,height:493});
+    assert.equal((await agentCall('connect')).status,'asked');
+    await page.locator('.ask-dialog [data-action="ask-allow"]').press('Enter');
+    const before=await agentCall('state');
+    const edit={action:'add',data:{kind:'cta'},reason:'Give the visitor a next step',base_revision:before.revision};
+    assert.equal((await agentCall('act',edit)).ok,true);
+    const after=await agentCall('state');
+    assert.notEqual(after.revision,before.revision);
+    await page.locator('.connect-mark > summary').press('Enter');
+    await page.locator('.connect-mark[open] [data-action="agent-disconnect"]').press('Enter');
+    const denied=await agentCall('act',edit);
+    assert.equal(denied.status,423,denied.error);
+    assert.match(denied.error!,/writing is off/);
+    assert.equal(Object.hasOwn(denied,'revision'),false);
+    assert.equal((await agentCall('state')).seq,after.seq);
+  }finally{await page.setViewportSize(viewport);}
+});
+
+test('the person edits beside an allowed agent and disconnects it from the same board',async()=>{
+  const {page}=rig;
+  assert.equal((await agentCall('connect')).status,'asked');
+  await page.locator('.ask-dialog [data-action="ask-allow"]').click();
+  const mark=page.locator('.connect-mark');
+  assert.match(await mark.innerText(),/Claude Code/i);
+  const before=await agentCall('state');
+  const add={action:'add',data:{kind:'cta'},reason:'Offer a next step'};
+  assert.equal((await agentCall('act',add)).ok,true);
+  await page.keyboard.press('Control+z');
+  const changes=(await agentCall('changes',{since:before.seq})).changes;
+  assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['agent','catalog:add'],['person','undo']]);
+  assert.equal((await agentCall('act',add)).status,409);
+  await mark.locator('summary').click();
+  await mark.locator('[data-action="agent-disconnect"]').click();
+  assert.equal((await agentCall('act',add)).status,423);
+  assert.equal(await mark.count(),0);
+});
+
+test('picking another page by name preserves the target of a concurrent batch',async()=>{
+  await scene('mark');
+  const made=await agentCall('apply',{ops:[{op:'page',name:'Second page'}],reason:'Give the board a second frame'});
+  assert.equal(made.ok,true,made.error);
+  const pages=(await agentCall('contract')).pages;
+  const here=pages.find(p=>p.active)!, other=pages.find(p=>!p.active)!;
+  assert.ok(other);
+  const [batch,picked]=await Promise.all([
+    agentCall('apply',{ops:[{op:'add',component_kind:'cta'}],reason:'Add to the open page'}),
+    agentCall('act',{action:'page',data:{id:other.page_id},reason:'Inspect the other page'}),
+  ]);
+  assert.equal(batch.ok,true,batch.error);assert.equal(picked.ok,true,picked.error);
+  const after=(await agentCall('contract')).pages;
+  assert.equal(after.find(p=>p.page_id===here.page_id)!.blocks.length,here.blocks.length+1);
+  assert.equal(after.find(p=>p.active)!.page_id,other.page_id);
+});
+
+test('a named redo cannot restore approval and the person can still redo their approval',async()=>{
+  const {page}=rig;await scene('mark');
+  await page.locator('[data-action="approve"]').focus();await page.keyboard.press('Enter');
+  assert.equal(await scene('approved'),true);
+  await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);
+  for(const [kind,payload] of [
+    ['act',{action:'redo'}],['command',{query:'Redo'}],['ui',{action:'act',name:'redo'}],['ui',{action:'command',query:'Redo'}],
+  ] as const){
+    assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step'})).status,403);
+    assert.equal(await scene('approved'),false);
+  }
+  await page.keyboard.press('Control+Shift+z');assert.equal(await scene('approved'),true);
 });

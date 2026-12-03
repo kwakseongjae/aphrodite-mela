@@ -1,13 +1,4 @@
-/**
- * Agent channel. While Agent mode is on, humans are locked out of the UI (see the input gate in main.ts)
- * and the agent drives the app through commands: over the loopback HTTP bridge in the desktop app
- * (forwarded here as `agent:command` events) or through `window.aphroditeAgent` in a browser build.
- * Commands are executed as programmatic DOM events, which the gate lets through (they are not `isTrusted`).
- *
- * Where the command table says a command takes a reason (src/agent/commands.mjs), it is read here: the
- * edits `edit` and `system` need one and may send the `base_revision` they read, and the screen verbs
- * `act` and `command` may carry one for whatever change they make.
- */
+/** Parse agent calls from all transports before judging or executing them. */
 import {missingField} from './errors';
 import {MAX_REASON} from '../ledger/types';
 
@@ -20,15 +11,11 @@ export type AgentCommand=
   |{kind:'render';pageId?:string;width?:number;height?:number}
   |{kind:'guide'}
   |{kind:'connect'}
-  |{kind:'ui';action:'command'|'click'|'type'|'key';payload:Record<string,unknown>}
   |{kind:'components'}
   |{kind:'apply';ops?:unknown[];patch?:unknown[];pageId?:unknown;reason?:unknown;baseRevision?:unknown}
   |{kind:'changes';since?:number|string;includeView?:boolean;limit?:number}
-  |{kind:'act';action:string;data:Record<string,string>;reason?:string}
-  |{kind:'click';selector:string}
-  |{kind:'type';selector:string;text:string;submit?:boolean}
-  |{kind:'key';key:string;code?:string;meta?:boolean;shift?:boolean;ctrl?:boolean;alt?:boolean}
-  |{kind:'command';query:string;reason?:string}
+  |{kind:'act';action:string;data:Record<string,string>;reason?:string;baseRevision?:string}
+  |{kind:'command';query:string;reason?:string;baseRevision?:string}
   |{kind:'edit';field:EditableField;text:string;blockId?:string;reason:string;baseRevision?:string}
   |{kind:'library';action:LibraryAction;id?:string;name?:string;base64?:string;scope?:'project'|'global'}
   |{kind:'references'}
@@ -37,7 +24,7 @@ export type AgentCommand=
   |{kind:'unkeep';id:string}
   |{kind:'system';id?:string;markdown?:string;name?:string;tokens?:Record<string,unknown>;reason:string;baseRevision?:string}
   |{kind:'export';format?:'contract'|'files'}
-  |{kind:'end'};
+;
 
 export const libraryActions=['list','delete','import'] as const;
 export type LibraryAction=typeof libraryActions[number];
@@ -46,7 +33,7 @@ export const editableFields=['title','text','label','eyebrow','description'] as 
 export type EditableField=typeof editableFields[number];
 
 /** The reason the person is shown beside a change: one sentence, required where the table says so. */
-function reasonOf(raw:unknown,required:boolean):{reason?:string}|{error:string}{
+export function reasonOf(raw:unknown,required:boolean):{reason?:string;baseRevision?:string}|{error:string}{
   if(raw!==undefined&&raw!==null&&typeof raw!=='string')return {error:'reason must be text: one sentence for the person on why.'};
   const reason=typeof raw==='string'?raw.trim():'';
   if(!reason)return required?{error:missingField('reason','"reason": "The first line now says what the shop sells, as the brief asks."')+' The reason is shown to the person beside the change, so write it for them: one sentence on why.'}:{};
@@ -61,16 +48,16 @@ function revisionOf(p:Record<string,unknown>):{baseRevision?:string}|{error:stri
   return {baseRevision:raw};
 }
 
-const SAFE_SELECTOR=/^[\w\s.#\[\]="'\-:>(),*+~^$|]+$/;
+export const REMOVED_COMMAND = 'This command no longer exists, so use command or act instead.';
 const SAFE_ACTION=/^[a-z][a-z0-9-]{0,60}$/;
 
 /** Validates a raw command (from HTTP or JS). Returns the typed command or a human-readable error. */
 export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCommand}|{error:string}{
   const p=(payload&&typeof payload==='object'?payload:{}) as Record<string,unknown>;
   const str=(v:unknown,max=4000)=>typeof v==='string'&&v.length<=max?v:undefined;
+  if(typeof kind==='string'&&['click','type','key','end'].includes(kind))return {error:REMOVED_COMMAND};
   switch(kind){
     case 'state':return {command:{kind:'state'}};
-    case 'end':return {command:{kind:'end'}};
     case 'tokens':return {command:{kind:'tokens'}};
     case 'render':{
       const pageId=str(p.pageId,200);
@@ -84,13 +71,10 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
     case 'guide':return {command:{kind:'guide'}};
     case 'connect':return {command:{kind:'connect'}};
     case 'ui':{
-      // One door onto the interface for things the semantic tools do not cover. The individual verbs
-      // are validated by their own parsers below, so nothing loosens by going through here.
-      const action=str(p.action,10);
-      if(action!=='command'&&action!=='click'&&action!=='type'&&action!=='key')return {error:'ui action must be one of command|click|type|key'};
-      const inner=parseAgentCommand(action,p);
-      if('error' in inner)return inner;
-      return {command:{kind:'ui',action,payload:p}};
+      if(p.action==='act')return parseAgentCommand('act',{...p,action:p.name});
+      if(p.action==='command')return parseAgentCommand('command',p);
+      if(typeof p.action==='string'&&['click','type','key','end'].includes(p.action))return {error:REMOVED_COMMAND};
+      return {error:'ui action must be command or act'};
     }
     case 'components':return {command:{kind:'components'}};
     case 'contract':{
@@ -142,30 +126,18 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       if(!action||!SAFE_ACTION.test(action))return {error:'act needs "action" (kebab-case data-action name)'};
       const data:Record<string,string>={};
       if(p.data&&typeof p.data==='object')for(const [k,v] of Object.entries(p.data as Record<string,unknown>)){if(!/^[a-zA-Z][\w-]{0,40}$/.test(k))return {error:`bad data key "${k}"`};if(k.toLowerCase()==='action')return {error:'data may not name an action: the gate judges "action", so data cannot swap in another'};const s=str(v,2000);if(s===undefined)return {error:`data.${k} must be a string`};data[k]=s;}
+      if(action==='delegation-return'||(action==='editor-mode'&&data.mode==='agent'))return {error:REMOVED_COMMAND};
       const why=reasonOf(p.reason,false);if('error' in why)return why;
-      return {command:{kind:'act',action,data,...why}};
-    }
-    case 'click':{
-      const selector=str(p.selector,500);
-      if(!selector||!SAFE_SELECTOR.test(selector))return {error:'click needs a CSS "selector"'};
-      return {command:{kind:'click',selector}};
-    }
-    case 'type':{
-      const selector=str(p.selector,500),text=str(p.text,20000);
-      if(!selector||!SAFE_SELECTOR.test(selector))return {error:'type needs a CSS "selector"'};
-      if(text===undefined)return {error:'type needs "text"'};
-      return {command:{kind:'type',selector,text,submit:p.submit===true}};
-    }
-    case 'key':{
-      const key=str(p.key,40);
-      if(!key)return {error:'key needs "key" (e.g. "Escape", "k", "1")'};
-      return {command:{kind:'key',key,code:str(p.code,40),meta:p.meta===true,shift:p.shift===true,ctrl:p.ctrl===true,alt:p.alt===true}};
+      const read=revisionOf(p);if('error' in read)return read;
+      return {command:{kind:'act',action,data,...why,...read}};
     }
     case 'command':{
       const query=str(p.query,200);
+      if(query&&['mode-agent','agent mode','에이전트 모드'].includes(query.trim().toLowerCase()))return {error:REMOVED_COMMAND};
       if(!query||!query.trim())return {error:'command needs "query" (palette search text)'};
       const why=reasonOf(p.reason,false);if('error' in why)return why;
-      return {command:{kind:'command',query:query.trim(),...why}};
+      const read=revisionOf(p);if('error' in read)return read;
+      return {command:{kind:'command',query:query.trim(),...why,...read}};
     }
     case 'references': return {command:{kind:'references'}};
     case 'taste': return {command:{kind:'taste'}};
@@ -259,36 +231,13 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
   }
 }
 
-/**
- * What a click on `el` would run. The document click handler acts on the nearest [data-action]
- * ancestor-or-self, so a selector that lands on the label inside Approve direction still approves.
- */
-export function actionUnder(el:{closest(selector:string):unknown}|null|undefined):string|undefined{
-  const hit=el?.closest('[data-action]') as {dataset?:{action?:string}}|null|undefined;
-  return hit?.dataset?.action||undefined;
+export type NamedControl={action:string;data?:Record<string,string>};
+export function reachedControl(c:AgentCommand,palette:(query:string)=>NamedControl|undefined):NamedControl|undefined{
+  if(c.kind==='act')return {action:c.action,data:c.data};
+  if(c.kind==='command')return palette(c.query);
+  return undefined;
 }
 
-/**
- * The data-action a command would end up running, so the gate judges the effect rather than the verb it
- * arrived as. `look` answers from the live screen: what a selector lands on, which palette entry a query
- * picks. `ui` is the MCP interface tool's door and is judged by the command inside it.
- */
-export function reachedAction(c:AgentCommand,look:{click(selector:string):string|undefined;palette(query:string):string|undefined}):string|undefined{
-  switch(c.kind){
-    case 'act':return c.action;
-    case 'click':return look.click(c.selector);
-    case 'command':return look.palette(c.query);
-    case 'ui':{const inner=parseAgentCommand(c.action,c.payload);return 'error' in inner?undefined:reachedAction(inner.command,look);}
-    default:return undefined;
-  }
-}
-
-/** Keys the human may still press while locked: the hatch that ends Agent mode. */
-export function isHumanHatch(e:{key:string;code?:string;metaKey:boolean;shiftKey:boolean}):boolean{
-  return e.metaKey&&e.shiftKey&&(e.code==='KeyA'||e.key.toLowerCase()==='a');
-}
-
-/** Curl examples shown in the console so a shell-capable agent can start immediately. */
 /**
  * Copy-paste lines for the channel, written so the screen never holds the secret. The token rotates
  * every launch and is loopback-only, but it was rendered in full in the agent console — where a
@@ -303,14 +252,11 @@ export function bridgeExamples(base:string,endpointFile:string):string{
     `T=$(python3 -c "import json;print(json.load(open('$E'))['token'])")`,
     '',
     `curl -s $B/agent/state ${auth}`,
-    `curl -s -X POST $B/agent/command ${auth} -d '{"query":"hero 추가"}'`,
-    `curl -s -X POST $B/agent/act ${auth} -d '{"action":"add","data":{"kind":"cta"}}'`,
-    `curl -s -X POST $B/agent/click ${auth} -d '{"selector":".space-frame.active [data-kind=hero]"}'`,
-    `curl -s -X POST $B/agent/edit ${auth} -d '{"field":"title","text":"빛으로 완성하는 공간"}'`,
+    `curl -s -X POST $B/agent/command ${auth} -d '{"query":"zoom-fit"}'`,
+    `curl -s -X POST $B/agent/act ${auth} -d '{"action":"add","data":{"kind":"cta"},"reason":"Give the page a next step."}'`,
+    `curl -s -X POST $B/agent/edit ${auth} -d '{"field":"title","text":"빛으로 완성하는 공간","reason":"Use the heading from the brief."}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"list"}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"import","scope":"project","name":"hero","base64":"<png bytes>"}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"delete","id":"0123456789abcdef"}'`,
-    `curl -s -X POST $B/agent/key ${auth} -d '{"key":"1","shift":true}'`,
-    `curl -s -X POST $B/agent/end ${auth}`,
   ].join('\n');
 }

@@ -40,7 +40,7 @@ test('a close that saved late and was cancelled leaves nothing turned away; and 
   await asked;
   assert.equal(closer.busy(), false, 'free once the person answered, though the save landed after its time');
   assert.equal(destroyed, 0, 'and the window stays');
-  assert.match(main, /if\(closer\.busy\(\)&&isWrite\(gateFor\(c,reachedAction\(c,agentLook\)\)\)\)return \{error:'Aphrodite is saving to close or restart/);
+  assert.match(main, /if\(closer\.busy\(\)&&isWrite\(gate\)\)return \{error:'Aphrodite is saving to close or restart/);
   assert.doesNotMatch(main, /shuttingDown|goingNow/, 'one word on it, the closer\'s');
 });
 

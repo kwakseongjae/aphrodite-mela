@@ -14,18 +14,14 @@ import {judge,isRead,isWrite,type Authority,type Mode} from '../src/agent/author
 const commands: [string, unknown][] = [
   ['state', null],
   ['act', {action: 'add', data: {kind: 'cta'}}],
-  ['click', {selector: '[data-action="page"]'}],
-  ['type', {selector: 'input', text: 'hi'}],
-  ['key', {key: '1', shift: true}],
   ['command', {query: 'hero 추가'}],
   ['edit', {field: 'title', text: 'Hello', reason: 'Parity.'}],
   ['library', {action: 'list'}],
   ['changes', {since: 3}],
   ['apply', {reason: 'Parity.', ops: [{op: 'delete', block_id: 'selection'}]}],
-  ['end', null],
 ];
 
-const modes: Mode[] = ['design', 'connected', 'delegated'];
+const modes: Mode[] = ['design', 'connected'];
 const holders = [null, {label: 'astra', since: 1_700_000_000_000}, {label: 'human', since: 1_700_000_000_000}];
 const NOW = 1_700_000_000_000;
 
@@ -37,14 +33,14 @@ const overJs = (kind: string, caller?: string) => ({kind, caller: caller ?? ''})
 test('every command kind the bridge accepts is classified by the permission rule',() => {
   for (const [kind, payload] of commands) {
     assert.ok(!('error' in parseAgentCommand(kind, payload)), `${kind} should parse`);
-    const known = isRead(kind) || isWrite(kind) || kind === 'end';
+    const known = isRead(kind) || isWrite(kind);
     assert.ok(known, `command kind "${kind}" is not classified in authority.ts, so it would be refused as unknown`);
   }
 });
 
 test('a kind that does not exist is refused by both the parser and the rule',() => {
   assert.ok('error' in parseAgentCommand('approve', {}));
-  const verdict = judge('approve', 'claude-code', {mode: 'delegated', holder: null, now: NOW});
+  const verdict = judge('approve', 'claude-code', {mode: 'connected', holder: null, now: NOW});
   assert.equal(verdict.allow, false);
 });
 

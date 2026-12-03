@@ -9,7 +9,7 @@ test('the palette lists every addable kind plus navigation/design/review/file co
   assert.ok(cmds.some(c=>c.action==='add'&&c.data?.kind==='hero'));
   assert.ok(cmds.some(c=>c.action==='add'&&c.data?.kind==='button'));
   assert.ok(!cmds.some(c=>c.action==='add'&&c.data?.kind?.startsWith('moa')));
-  for(const a of ['autofill','systems','theme-review','component-explorer','export','preview','agent','undo','redo','duplicate','delete'])assert.ok(cmds.some(c=>c.action===a),a);
+  for(const a of ['autofill','systems','theme-review','component-explorer','export','preview','agent','undo','redo','move-up','move-down'])assert.ok(cmds.some(c=>c.action===a),a);
   assert.ok(!cmds.some(c=>c.action==='approve'));
   const noSel=commandTable({...ctx,hasSelection:false});
   assert.ok(!noSel.some(c=>c.action==='delete'));

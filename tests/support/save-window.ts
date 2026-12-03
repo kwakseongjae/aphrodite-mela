@@ -32,7 +32,7 @@ export function windowWithDisk(state:'ordinary'|'missing'|'browser-full'='ordina
     toast:(m:string)=>said.push(m),notice:(m:string)=>said.push(m),ui:(en:string)=>en,uiLanguage:'en',boardWords:(s:string)=>s,troubleKind,
     modalRoot:{querySelector:()=>null},closeModal:noop,showModal:(m:string,_subtitle:string,html:string)=>{questions.push(m);s.confirmGeneration=html.match(/data-discard-generation="(\d+)"/)?.[1];},backupFormat,reloadConfirm,turn:(go:Function)=>go(),bounded:(p:Promise<unknown>)=>p,
     SAVE_LIMIT:1000,within:async(p:Promise<unknown>)=>{await p.catch(noop);return true;},nativeClose:()=>({ready:Promise.resolve(true),release:noop}),readImage:(v:unknown)=>v,
-    selected:currentPage(board).blocks.find(b=>b.kind==='hero')!.id,undoable:noop,pickFile:(_accept:string,fn:Function)=>{s.finishImage=fn;},openProject:noop,newHistory:noop,
+    selected:currentPage(board).blocks.find(b=>b.kind==='hero')!.id,undoable:noop,pickFile:(_d:unknown,_accept:string,fn:Function)=>{s.finishImage=fn;},openProject:noop,newHistory:noop,
     confirm:(m:string)=>{questions.push(m);return true;},saveFile:async(_name:string,text:string)=>{files.push(text);return true;},fileName:()=>'board.json'};
   editorCalls(['function persist(','function saveLibrary(','function queueLibrary(','async function flushDisk(','function saveChanged(','function refreshBackupFormat(','function attachDiskQueue(','function backupLibrary(','function everyBoardLabel(','function liveLibrary(',
     'function troubleNow(','function askReload(','async function reloadFromDisk(','async function reloadFromDiskNow(','function closeWindow(','async function action(','function commit('],s);

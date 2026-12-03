@@ -51,9 +51,15 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 | `aphrodite_get_render` | read | A picture of the page as it will actually be seen, drawn off screen at the width you ask for |
 | `aphrodite_get_changes` | read | Every change since a point — the person's own edits included — with who made it and why |
 | `aphrodite_apply_edits` | write | Make an html page, replace it, or change one passage of it (and, on a section page made before html, add, update, move, delete components) — a whole change in one call, with a `reason` the person sees, against the `base_revision` you last read |
-| `aphrodite_use_interface` | write | Reach the app's own interface when the tools above cannot say it — a dialog, Preview, Export, a setting, a shortcut |
+| `aphrodite_use_interface` | write | Run a palette entry with `action: "command"` and `query`, or a named control with `action: "act"`, `name` and optional `data`. Edit rows require `reason` and check an optional `base_revision`. |
 | `aphrodite_add_image` | write | Put a picture in the library |
 | `aphrodite_delete_image` | write, destructive | Remove one |
+| `aphrodite_list_references` | read | Read the reference archive |
+| `aphrodite_get_taste` | read | Read the taste profile when shared |
+| `aphrodite_keep_reference` | write | Add a reference to the archive |
+| `aphrodite_forget_reference` | write | Remove an archived reference |
+| `aphrodite_set_design_system` | write | Change the design system with a reason |
+| `aphrodite_export_contract` | write | Read the handoff documents or save a bundle |
 
 ## What it will not do
 

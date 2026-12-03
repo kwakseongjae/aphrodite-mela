@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readOnboarding,writeOnboarding,welcomeHtml,sampleProject,tourSteps,tourCardHtml} from '../src/workspace/onboarding';
 import {personAt} from '../src/agent/dispatch';
+import {dockHtml} from '../src/editor/dock';
 import {newBoard,hasSectionPage} from '../src/editor/starter';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
 import {parseProject} from '../src/model';
@@ -36,6 +37,17 @@ test('the sample project parses, has a desktop and a mobile frame, and keeps the
   assert.notEqual(sampleProject('en').id,sampleProject('en').id,'fresh id each time');
 });
 
+test('the dock tour names exactly the mode cells and shortcuts the dock draws',()=>{
+  for(const language of ['en','ko'] as const)for(const sections of [true,false]){
+    const dock=dockHtml({language,sections,mode:'design'});
+    const cells=Array.from(dock.matchAll(/data-action="editor-mode"[^>]* · (\d+)"><span>([^<]+)<\/span>/g),([,key,name])=>[name,key]);
+    assert.ok(cells.length);
+    const step=tourSteps(language,sections).find(s=>s.id==='dock')!;
+    const named=Array.from(step.body.matchAll(/([\p{L}]+) ?\((\d+)\)/gu),([,name,key])=>[name,key]);
+    assert.deepEqual(named,cells,language);
+  }
+});
+
 test('the tour has five anchored steps and the last card says start',()=>{
   const steps=tourSteps('en');
   assert.equal(steps.length,5);
@@ -49,7 +61,8 @@ test('the first-run tour counts visible targets and names the shortcuts a new bo
   for(const uiLanguage of ['en','ko'] as const){
     const project=newBoard('First board'),app={dataset:{tour:''}},tourRoot={hidden:true,innerHTML:'',querySelector:()=>({style:{},offsetWidth:320,offsetHeight:140})};
     let searchVisible=true;
-    const targets=new Set(['.dock','.panel-search','.dock-modes']);
+    const connect='.board-empty [data-action="agent-connect"]';
+    const targets=new Set(['.dock','.panel-search',connect]);
     const document={querySelectorAll:()=>[],querySelector:(selector:string)=>{
       const visible=targets.has(selector),width=visible?100:0;
       return {classList:{add:noop},checkVisibility:()=>true,closest:()=>selector==='.panel-search'&&!searchVisible?{getBoundingClientRect:()=>({left:0,right:0,top:0,bottom:800})}:null,
@@ -73,5 +86,7 @@ test('the first-run tour counts visible targets and names the shortcuts a new bo
     searchVisible=true;startTour();assert.match(tourRoot.innerHTML,/1 \/ 3/);
     searchVisible=false;await next();assert.equal(app.dataset.tour,'search','its step stays, its target folded away');assert.match(tourRoot.innerHTML,/2 \/ 3/);
     await next();assert.equal(app.dataset.tour,'agent');assert.match(tourRoot.innerHTML,/3 \/ 3/);
+    targets.delete(connect);searchVisible=true;startTour();assert.match(tourRoot.innerHTML,/1 \/ 2/);
+    await next();assert.equal(app.dataset.tour,'search');assert.doesNotMatch(tourRoot.innerHTML,/data-action="tour-next"/);
   }
 });

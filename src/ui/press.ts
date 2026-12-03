@@ -97,7 +97,7 @@ type Actions={
   releaseSpace:()=>void;
 };
 
-/** Install before the delegated-input gate. Observe releases on window, then route at document capture only if the gate admits the key. */
+/** Observe releases on window before routing a fresh press at document capture. */
 export function installPress(actions:Actions){
   const held=new Map<string,Origin|null>();
   const releases=new WeakMap<KeyboardEvent,Origin|null>();
@@ -137,7 +137,7 @@ export function installPress(actions:Actions){
   },true);
 
   function route(e:KeyboardEvent){
-    // The delegated-input gate has already run. Leave the IME its native default and skip app shortcuts.
+    // Leave the IME its native default and skip app shortcuts.
     if(composingKey(e)){e.stopImmediatePropagation();return;}
     const key=keyName(e),down=e.type==='keydown',surface=topSurface(key==='Escape'&&fresh.has(e));
     const inside=surface.root.contains(document.activeElement);
@@ -162,9 +162,7 @@ export function installPress(actions:Actions){
       // The editor also uses Escape to cancel an active pointer gesture.
       if(surface.kind==='editor')return;
       stop(e);
-      const agentMayDismiss=surface.kind!=='ask'&&surface.kind!=='sheet'&&!surface.root.matches('.tour-card')&&
-        dispatchOf(e)?.author.kind==='agent';
-      if(down&&(fresh.has(e)||agentMayDismiss)&&(surface.kind!=='ask'||inside))actions.escape(surface,e);
+      if(down&&fresh.has(e)&&(surface.kind!=='ask'||inside))actions.escape(surface,e);
       return;
     }
     if(key==='Tab'){

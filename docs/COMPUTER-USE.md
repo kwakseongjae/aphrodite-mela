@@ -1,6 +1,6 @@
-# Aphrodite computer-use contract
+# Aphrodite editor controls
 
-This is documentation for controlling the actual UI, not a claim that an agent is already connected. The same controls work in the Tauri webview and the browser preview. Prefer visible labels and accessibility names; data-action attributes are stable test hooks, not a private agent backdoor.
+The controls and shortcuts below are for the person using the desktop app or browser preview. Agents read the contract and use named commands through the [agent channel](AGENT-CHANNEL.md).
 
 ## Complete scenario
 
@@ -11,7 +11,7 @@ This is documentation for controlling the actual UI, not a claim that an agent i
 5. In the inspector, use **Component heading**, **Component content**, **Component action label**, and **Replace image**. Edits apply on change/blur. For collection/feature content, each line is a card and `title|description` splits its fields. Use **Move component up/down**, **Duplicate component**, **Delete component**.
 6. **Get Vibe** (auto fill) opens a reviewable dialog. Enable copy and/or imagery. Existing copy/images are preserved unless **Replace existing content** is checked. Submit **Fill this page**.
 7. Choose **Mobile viewport**, then **Desktop viewport**. Use **Preview** for the standalone page. Preview has no scripts and uses the same HTML/CSS as export.
-8. Ask the user to review the visible direction before the agent marks it approved. Once that decision is given, **Approve direction**. A changed document returns to Draft; a viewport change does not.
+8. Review the visible direction and press **Approve direction**. A change to the design returns it to Draft.
 9. **Export** → **Download handoff .zip**. Native uses a Save dialog; browser uses a download. Only user-selected files are written. **Copy prompt** is also available.
 10. Use the exported HTML, DESIGN.md, and JSON together when implementing. Distinguish visual composition from actual application behavior.
 
@@ -56,28 +56,12 @@ These are Aphrodite-owned components, not official SEED/TDS or a certified OmD g
 ## Dock and modes (added 2026-09-10)
 
 - The canvas has a floating **dock** at the bottom centre (`.dock`, `role=toolbar`): Select (V, `data-action="dock-select"`), Add component (A, opens the catalog), Layout frame (F, `data-action="add" data-kind="frame"`), Reference (R), Get Vibe (G), Preview (P). Single letters work outside text inputs when no dialog is open.
-- Mode segment on the dock (`data-action="editor-mode" data-mode="design|dev|agent"`, keys 1/2/3). `#app[data-mode]` mirrors it.
+- Mode segment on the dock (`data-action="editor-mode" data-mode="design|dev"`, keys 1/2). `#app[data-mode]` mirrors it.
   - **design**: the inspector edits copy, tokens and layout.
   - **dev**: the inspector becomes a read-only Inspect panel. With a block selected: identity (component id/version/provider/variant/options), tokens as CSS custom properties, the block's rendered markup, the content-contract row format, a Node row set (parent, children, layout) and DESIGN.md; copy keys `identity|tokens|markup|node|design`. With nothing selected the panel is page-level: page HTML (first 6,000 characters shown; the copy holds the full export document), a SCENE node table, a prompt for a coding agent and tokens.json; copy keys `page-html|scene|prompt|tokens-json|design`. All copies go through `data-action="dev-copy" data-copy-target="<key>"`. The page still selects on click.
-  - **agent**: opens a short form (operator, intent, and three scope checkboxes: change design system, export/save, delete pages; approve is never delegable); submitting starts a receipted assembly run and a delegation record, shows a banner with the live receipt count and **Take control back** (`data-action="delegation-return"`). The inspector becomes an **agent console** (`.agent-panel`): operator, intent, elapsed, scope with allowed/locked per row, a newest-first receipt timeline and the same Take control back button. While delegated, Approve direction and page deletion are refused with a toast (see "Agent mode (delegation)" below). Take control back ends the run and returns to Design.
 - The big workbench heading, the three-step workflow strip and the bottom "Start from a brief" bar are gone from the canvas; Moa app / Pointer lab live in the command palette.
 - Zoom lives on the dock's right end (`data-action="zoom"`, shows the current percentage, cycles 70·85·100·125). The top toolbar no longer has a zoom control.
 - Nothing floats above the dock at rest. The pointer-editor HUD (`.editor-hud`) appears only during a gesture: the drop target while moving a block, `W × H px` while resizing, and a 1.6-second note when a move is cancelled or rejected. Do not wait for it as a ready signal; use the status line and `#app[data-*]` instead.
-
-## Agent mode (delegation)
-
-When `#app[data-mode="agent"]` is set, a human has handed this screen to an agent. Since v0.1.5 that is literal: a golden shield covers the window, every OS-originated pointer/keyboard event is dropped (people and physical-mouse agents alike), and the agent drives through the **agent channel** — the loopback HTTP endpoint described in `docs/AGENT-CHANNEL.md` (`state / command / act / click / edit / type / key / end`, bearer token in `agent-endpoint.json`) or `window.aphroditeAgent.run()` in a browser build. The banner's End Agent mode button and ⌘⇧A remain the human's. Delegation is still a contract plus a record: scope and the approval lock apply to channel commands too.
-
-The banner is the live signal. It names the operator and elapsed time, shows the intent, keeps a live receipt count on `<span data-delegation-receipts>`, and notes that Approve is locked. The human can take control back at any time with **제어 회수** (`data-action="delegation-return"`). That click ends the assembly run and returns the app to Design mode. Stop driving the UI when it happens.
-
-While the delegation is active, these decisions stay human even if the control is still visible:
-
-- **Approve direction** (`approve`) is always locked. Request human review; do not click Approve.
-- **Delete page** (`page-delete`, `delete-page`) is locked unless the recorded scope has `deletePages: true` (default false).
-- **Choose design system** and **Import DESIGN.md** (`choose-system`, `systems`, `import-md`) are locked unless the scope has `changeSystem: true` (default true).
-- **Export**, **Download handoff**, and **Save a backup file** (`export`, `download-bundle`, `save-project`) are locked unless the scope has `export: true` (default true).
-
-The record of the session is the assembly run receipts together with the delegation object (operator, intent, start/end fingerprints, receipt count, outcome: `returned` / `ended-by-agent` / `timeout`). A screenshot of this document is not proof of work.
 
 ## The Space (added 2026-09-10, chunk 7)
 
@@ -97,10 +81,6 @@ Alternatives are not modals any more: **Reference → 3 directions → "Spread a
 - Left library and right inspector collapse (`data-action="panel-collapse" data-side="left|right"`); when collapsed a floating tab sits at the top corner: hover peeks the panel as an overlay, click pins it (`panel-pin`). ⌘\ hides or shows both. `#app[data-panel-left|right]` mirrors the state.
 - The top bar has a centred search field (`.topbar-search`, `data-action="commands"`) that opens the same palette as ⌘K; `/` opens it too. The palette now searches commands, "Add <component>" entries and frames.
 - Language is a dropdown (`details.top-lang`, `set-language`), the same control as on Home. Content language for samples stays in `language-settings`.
-
-### Agent scope: this frame only
-
-The hand-over form has a `frame` select: whole space or the current frame. With `scope.frameId` set, switching to other frames (`page` with a different id), moving other frames, deleting pages, and creating frames (`add-page`, `new-frame`) are refused with a toast; the agent console shows the frame name in its scope list.
 
 ## First run and the tour (added 2026-09-10, chunk 9)
 
@@ -125,7 +105,7 @@ The top bar and the bottom status bar are **gone**. Nothing is lost, it moved:
 - **Left panel head**: back to Home (`home`), the project menu (`project`), a save dot, then a row with the command search (`commands`, ⌘K) and Undo/Redo. The assembly-shelf block no longer renders in this panel; the shelf still lives in the catalog explorer.
 - **Dock** (bottom centre): tools are grouped into slots like Figma's. Each slot shows its active tool plus a caret (`data-action="dock-group" data-group="pointer|insert|media|run|zoom"`) that opens a `.dock-menu` of `role="menuitemradio"` items with shortcuts. Groups: pointer (Select V · Hand H), insert (Add component A · New frame F), media (Reference R · Get Vibe G), run (Preview P). The mode segment and the zoom control follow, and the zoom caret opens the zoom commands.
 - **Floating top-right of the canvas**: Preview and Export (`.canvas-corner-top`).
-- **Floating bottom-right**: the `?` help menu (`details.help-fab > summary`, menu `.help-menu[role=menu]`). Eight entries, in order: **Keyboard shortcuts & commands** (`commands`, ⌘K), **Editor tour** (`tour-start`), **Computer-use guide** (`agent`), **Agent connection** (`agent-connect`, added this month), **Aphrodite Brand Kit** (`brand-kit`), **Release notes** and **Report an issue** (`href` to GitHub, new tab), **Language** (`language-settings`). Esc or a click outside closes it. Home renders the same list without the first four and without Language — see the home section below.
+- **Floating bottom-right**: the `?` help menu (`details.help-fab > summary`, menu `.help-menu[role=menu]`). Eight entries, in order: **Keyboard shortcuts & commands** (`commands`, ⌘K), **Editor tour** (`tour-start`), **Assembly console** (`agent`), **Agent connection** (`agent-connect`, added this month), **Aphrodite Brand Kit** (`brand-kit`), **Release notes** and **Report an issue** (`href` to GitHub, new tab), **Language** (`language-settings`). Esc or a click outside closes it. Home renders the same list without the first four and without Language — see the home section below.
 - **Status**: `#editor-state` still exists with the same `stateLine` text, now visually hidden. Read `#app[data-*]` as before — that contract is unchanged.
 - **Inspector**: no collapse control. Drag its left border (`.inspector-grip`) to resize between 220 and 520px; the width persists. The left panel still collapses (`panel-collapse` / `panel-pin`), and a collapsed panel keeps its grid cell so the canvas simply widens.
 - Dragging a component from the library now carries a preview of that component under the cursor, and the canvas outlines while a drop is possible.

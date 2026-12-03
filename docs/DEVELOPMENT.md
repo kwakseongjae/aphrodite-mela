@@ -32,7 +32,7 @@ npm install
 ```
 src/main.ts            render loop, action dispatcher (data-action → case), Space wiring, modes, agent gate
 src/editor/            dock.ts · command-palette.ts · space.ts (camera/frames math) · pointer-editor.ts · dev-panel.ts
-src/agent/             delegation.ts · proposals.ts · bridge.ts (channel parser) · run.ts (receipts)
+src/agent/             authority.ts · proposals.ts · bridge.ts (channel parser) · run.ts (receipts)
 src/design/            studio.ts (brand kit) · catalog-view.ts · menu-select.ts · icon.ts
 src/workspace/         home.ts · library.ts · vault.ts · onboarding.ts
 src/vendor/            coverage.ts (single source of truth for adapters) · runtime.tsx · mui/ astryx/ seed/ shadcn/
@@ -48,7 +48,7 @@ Conventions that the tests enforce: every lucide icon referenced by `icon('name'
 
 ## Verifying changes
 
-**Unit tests** cover the model, export, palette, Space math, delegation, proposals, onboarding, the agent-channel parser and the custom menus:
+**Unit tests** cover the model, export, palette, Space math, agent permissions, proposals, onboarding, the agent-channel parser and the custom menus:
 
 ```sh
 npx tsc --noEmit && npm test
@@ -116,6 +116,6 @@ The preview version comes from the flag or the tag. Tauri uses the full version 
 
 ## Working with agents on this repo
 
-In `tauri dev` a saved JS module reloads the webview (nothing calls `import.meta.hot`, so Vite falls back to a full reload), and everything the agent channel keeps in memory goes with it: Agent mode's delegation and lock, the write lease, the connected banner's change count and any standing connect request. Connected mode itself survives — it is remembered on disk in `localStorage` (`aphrodite-connect-until`, 12 hours) and read back as the module loads. A release build has no HMR, so this is dev-only friction.
+In `tauri dev` a saved JS module reloads the webview (nothing calls `import.meta.hot`, so Vite falls back to a full reload), and everything the agent channel keeps in memory goes with it: the write lease, the connected banner's change count and any standing connect request. Connected mode itself survives — it is remembered on disk in `localStorage` (`aphrodite-connect-until`, 12 hours) and read back as the module loads. A release build has no HMR, so this is dev-only friction.
 
 Workers run in git worktrees under `lab/wt-*` (git-ignored `lab/`), each with a `WORKER_BRIEF.md`, on `grok/*` branches; their diffs are reviewed rule by rule before merging. The orchestrator owns `src/main.ts` and `src/style.css`; workers get module-scoped briefs with tests. Anything a computer-use agent can rely on in the UI is written down in [COMPUTER-USE.md](COMPUTER-USE.md) and changes there are part of the feature, not an afterthought.

@@ -27,7 +27,7 @@ check('reading works with nobody at the door', async () => {
 check('writing is refused with 423 and told how to proceed', async () => {
   const refused = await agent('edit', {reason: WHY, field: 'title', text: 'x'});
   assert.equal(refused.status, 423, JSON.stringify(refused));
-  assert.match(refused.error, /Connected mode|Agent mode/);
+  assert.match(refused.error, /Connected mode/);
 });
 
 check('an agent cannot open the door for itself', async () => {
@@ -189,7 +189,7 @@ check('while a request is open, nothing but the person answers or closes it', as
     assert.equal(r.status, 409, `${action} waits for the person's answer: ${JSON.stringify(r)}`);
   }
   assert.equal((await agent('command', {query: 'commands'}, 'claude-code')).status, 409);
-  assert.equal((await agent('key', {key: 'k', meta: true}, 'claude-code')).status, 409);
+  assert.equal((await agent('ui', {action: 'act', name: 'commands'}, 'claude-code')).status, 409);
   // Its edits are not dialogs, so they go on — and leave the request where it is.
   const edit = await agent('apply', {reason: 'still working', ops: []}, 'claude-code');
   assert.notEqual(edit.status, 409, JSON.stringify(edit));
@@ -314,8 +314,8 @@ check('no agent can answer for the person or change the list — not even an all
       const refused = await agent('act', {action, data: {name: 'claude-code'}}, caller);
       assert.equal(refused.status, 403, `${caller} ${action}: ${JSON.stringify(refused)}`);
     }
-    const clicked = await agent('click', {selector: '[data-action="ask-allow"]'}, caller);
-    assert.equal(clicked.status, 403, `${caller} clicking Allow: ${JSON.stringify(clicked)}`);
+    const clicked = await agent('ui', {action: 'act', name: 'ask-allow'}, caller);
+    assert.equal(clicked.status, 403, `${caller} requesting Allow by name: ${JSON.stringify(clicked)}`);
   }
   // The gate judges `action`; `data` must not be able to swap in another one underneath it.
   for (const data of [{action: 'ask-allow'}, {Action: 'ask-allow'}, {action: 'agent-connect-toggle'}, {action: 'agent-disconnect'}]) {
@@ -327,12 +327,11 @@ check('no agent can answer for the person or change the list — not even an all
   await personClicks('agent-disconnect');
   await personClicks('ask-allow');
   await sleep(150);
-  // A key is a write an allowed agent may send, but the dialog only answers to the person's own keyboard.
-  for (const k of ['Enter', 'Escape']) await agent('key', {key: k}, 'claude-code');
-  // Nor can it close the dialog, which would answer Not now for the person.
-  for (const selector of ['#modal-root .modal-backdrop', '#modal-root [data-action="close-modal"]']) {
-    const r = await agent('click', {selector}, 'claude-code');
-    assert.equal(r.status, 409, `a click waits while the request is open: ${JSON.stringify(r)}`);
+  for (const name of ['ask-allow', 'ask-decline'])
+    assert.equal((await agent('ui', {action: 'act', name}, 'claude-code')).status, 403);
+  for (const payload of [{action: 'act', name: 'close-modal'}, {action: 'command', query: 'systems'}]) {
+    const r = await agent('ui', payload, 'claude-code');
+    assert.equal(r.status, 409, `the request stays open: ${JSON.stringify(r)}`);
   }
   await sleep(200);
   assert.match(await dialog(), /astra/, 'the request is still waiting for the person');
@@ -344,7 +343,7 @@ check('no agent can answer for the person or change the list — not even an all
 });
 
 /* 0.3-P3-fix1: files out and in, links, and Edit in the app are the person's alone. An allowed agent reaching
-   them through the screen (act, click) is refused before anything runs: no download, no picker, no page change. */
+   them through the screen (act, use_interface) is refused before anything runs: no download, no picker, no page change. */
 check('an allowed agent cannot send a page or the board as a file, open the file picker, or press Edit in the app', async () => {
   assert.equal(await writes('claude-code'), 'on', 'claude-code may write');
   if (await evaluate('document.querySelector("#app").dataset.screen') !== 'editor') { await personClicks('welcome-sample'); await waitFor(() => evaluate('document.querySelector("#app").dataset.screen === "editor"'), 'a board open'); }
@@ -363,8 +362,8 @@ check('an allowed agent cannot send a page or the board as a file, open the file
   }
   await personPresses('page-view', {id: page});
   await sleep(5_200);
-  const clicked = await agent('click', {selector: '[data-action="page-view-edit"]'}, 'claude-code');
-  assert.equal(clicked.status, 403, `clicking Edit in the app: ${JSON.stringify(clicked)}`);
+  const clicked = await agent('ui', {action: 'act', name: 'page-view-edit'}, 'claude-code');
+  assert.equal(clicked.status, 403, `requesting Edit in the app by name: ${JSON.stringify(clicked)}`);
   await sleep(300);
   assert.equal(await evaluate('document.querySelector("#app").dataset.pageView'), page, 'the page is still seen on its own');
   await personPresses('page-view-close');
@@ -426,14 +425,14 @@ check('Codex route 2: the person\'s own ⌘Z brings the approval back; an agent\
   assert.equal(await brief(), originalBrief);
   assert.equal(await approval(), 'approved', 'their own undo is theirs to bring an approval back with');
   await setBrief('Changed by the agent again');
-  const undone = await agent('act', {action: 'undo'}, 'claude-code');
+  const undone = await agent('act', {action: 'undo', reason: WHY}, 'claude-code');
   assert.ok(!undone.error, `an agent may take back an edit on an approved board: ${JSON.stringify(undone).slice(0, 200)}`);
   assert.equal(await brief(), originalBrief, 'the content came back');
   assert.equal(await approval(), 'draft', 'the approval did not');
-  await agent('key', {key: 'z', meta: true, shift: true}, 'claude-code');
+  await agent('command', {query: 'Redo', reason: WHY}, 'claude-code');
   await sleep(200);
   assert.equal(await brief(), 'Changed by the agent again', 'its redo');
-  await agent('key', {key: 'z', meta: true}, 'claude-code');
+  await agent('command', {query: 'Undo', reason: WHY}, 'claude-code');
   await sleep(200);
   assert.equal(await brief(), originalBrief);
   assert.equal(await approval(), 'draft', 'and its undo after the redo, content only');
