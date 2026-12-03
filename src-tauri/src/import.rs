@@ -168,7 +168,7 @@ impl Grant {
     fn resolve(&self, dir: &Dir, path: &Path) -> Result<PathBuf, Code> {
         let mut remaining: VecDeque<_> = path.iter().map(|s| s.to_owned()).collect();
         let mut relative = self.child_name().unwrap_or(Path::new("")).to_owned();
-        let picked = if self.child_name().is_some() { self.handed_path.parent().ok_or("invalid_name")? } else { &self.handed_path };
+        let picked_root = if self.child_name().is_some() { self.handed_path.parent().ok_or("invalid_name")? } else { &self.handed_path };
         let mut links = 0;
         while let Some(part) = remaining.pop_front() {
             if part == "." { continue; }
@@ -193,7 +193,7 @@ impl Grant {
                 relative.pop();
                 let target = if link.is_absolute() {
                     relative.clear();
-                    link.strip_prefix(picked).map_err(|_| "outside")?
+                    link.strip_prefix(picked_root).map_err(|_| "outside")?
                 } else { &link };
                 for component in target.iter().rev() { remaining.push_front(component.to_owned()); }
             }

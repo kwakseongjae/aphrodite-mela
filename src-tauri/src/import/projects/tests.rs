@@ -359,8 +359,11 @@ fn a_files_pick_refuses_replaced_or_resized_documents_and_a_replaced_parent() {
         .choose(&[first.clone(), second.clone()], None, now)
         .unwrap();
     let grant = grants.get(&selection.folders[0].grant, now).unwrap();
+    symlink(&first, parent.join("alias.html")).unwrap();
+    assert_eq!(grant.preview_text("alias.html", Kind::Document, 64).unwrap(), b"one");
     fs::rename(&first, parent.join("original.html")).unwrap();
     fs::write(&first, "new").unwrap();
+    assert_eq!(grant.preview_text("alias.html", Kind::Document, 64), Err("changed"));
     assert_eq!(
         grant.preview_text("one.html", Kind::Document, 64),
         Err("changed")
@@ -372,7 +375,7 @@ fn a_files_pick_refuses_replaced_or_resized_documents_and_a_replaced_parent() {
     );
     symlink("original.html", &first).unwrap();
     assert_eq!(
-        grant.preview_text("./one.html", Kind::Document, 64),
+        grant.preview_text("one.html", Kind::Document, 64),
         Err("changed")
     );
     fs::write(&second, "longer").unwrap();
