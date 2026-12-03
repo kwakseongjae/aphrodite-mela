@@ -251,14 +251,19 @@ fn four_subprojects_publish_30_mib_each_from_one_selection() {
     assert_eq!(boards, 4);
 }
 
-#[test]
-fn a_thousand_subfolders_report_project_limit_under_a_small_descriptor_limit() {
-    // The soft limit belongs to the process. Other cargo tests keep their normal limit.
+// Run just this test in a fresh process so other cargo tests keep their descriptor limit.
+fn under_descriptor_limit(max: libc::rlim_t, check: impl FnOnce()) {
     const CHILD: &str = "H3_NOFILE_FIXTURE";
     if std::env::var_os(CHILD).is_none() {
         let status = std::process::Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "import::projects::tests::a_thousand_subfolders_report_project_limit_under_a_small_descriptor_limit", "--nocapture"])
-            .env(CHILD, "1").status().unwrap();
+            .args([
+                "--exact",
+                std::thread::current().name().unwrap(),
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .status()
+            .unwrap();
         assert!(status.success());
         return;
     }
@@ -268,9 +273,128 @@ fn a_thousand_subfolders_report_project_limit_under_a_small_descriptor_limit() {
     };
     unsafe {
         assert_eq!(libc::getrlimit(libc::RLIMIT_NOFILE, &mut limit), 0);
-        limit.rlim_cur = limit.rlim_cur.min(32);
+        limit.rlim_cur = max;
         assert_eq!(libc::setrlimit(libc::RLIMIT_NOFILE, &limit), 0);
     }
+    check();
+}
+
+#[test]
+fn three_file_picks_preview_and_publish_without_retaining_descriptors() {
+    under_descriptor_limit(64, || {
+        let open_fds = || {
+            (0..64)
+                .filter(|&fd| unsafe { libc::fcntl(fd, libc::F_GETFD) } >= 0)
+                .count()
+        };
+        let src = tempfile::Builder::new().prefix("picks-").tempdir().unwrap();
+        let dst = tempfile::tempdir().unwrap();
+        let baseline = open_fds();
+        let grants = Grants::default();
+        let now = Instant::now();
+        let mut picks = vec![];
+        for pick in 0..3 {
+            let mut paths = vec![];
+            for i in 0..60 {
+                let index = pick * 60 + i;
+                let parent = src.path().join(index.to_string());
+                fs::create_dir(&parent).unwrap();
+                let page = parent.join("index.html");
+                fs::write(&page, format!("{index}<img src='photo.png'>")).unwrap();
+                picture(&parent.join("photo.png"), 9, index);
+                paths.push(page);
+            }
+            let selection = grants.choose(&paths, None, now).unwrap();
+            assert!(selection.issues.is_empty());
+            assert_eq!(selection.folders.len(), 60);
+            picks.push(selection);
+        }
+        assert_eq!(open_fds(), baseline);
+        for selection in picks {
+            for folder in selection.folders {
+                let grant = grants.get(&folder.grant, now).unwrap();
+                assert_eq!(folder.names, ["index.html"]);
+                assert_eq!(
+                    grant
+                        .preview_text("index.html", Kind::Document, 64)
+                        .unwrap(),
+                    format!("{}<img src='photo.png'>", folder.name).as_bytes()
+                );
+                let media = grant.inspect("photo.png", 9).unwrap();
+                grant
+                    .publish(dst.path(), std::slice::from_ref(&media.sha))
+                    .unwrap();
+                let published = crate::board::media_file(dst.path(), &media.sha).unwrap();
+                assert_eq!(
+                    fs::read(published).unwrap()[8],
+                    folder.name.parse::<u8>().unwrap()
+                );
+            }
+        }
+        assert_eq!(open_fds(), baseline);
+        let tree = grants
+            .choose(&[src.path().into()], Some(true), now)
+            .unwrap();
+        assert_eq!(tree.folders.len(), 181);
+        assert_eq!(
+            open_fds(),
+            baseline + 1,
+            "one descriptor for the whole tree"
+        );
+    });
+}
+
+#[test]
+fn a_files_pick_refuses_replaced_or_resized_documents_and_a_replaced_parent() {
+    let src = tempfile::tempdir().unwrap();
+    let parent = src.path().join("pages");
+    fs::create_dir(&parent).unwrap();
+    let first = parent.join("one.html");
+    let second = parent.join("two.html");
+    fs::write(&first, "one").unwrap();
+    fs::write(&second, "two").unwrap();
+    let grants = Grants::default();
+    let now = Instant::now();
+    let selection = grants
+        .choose(&[first.clone(), second.clone()], None, now)
+        .unwrap();
+    let grant = grants.get(&selection.folders[0].grant, now).unwrap();
+    fs::rename(&first, parent.join("original.html")).unwrap();
+    fs::write(&first, "new").unwrap();
+    assert_eq!(
+        grant.preview_text("one.html", Kind::Document, 64),
+        Err("changed")
+    );
+    fs::remove_file(&first).unwrap();
+    assert_eq!(
+        grant.preview_text("one.html", Kind::Document, 64),
+        Err("changed")
+    );
+    symlink("original.html", &first).unwrap();
+    assert_eq!(
+        grant.preview_text("./one.html", Kind::Document, 64),
+        Err("changed")
+    );
+    fs::write(&second, "longer").unwrap();
+    assert_eq!(
+        grant.preview_text("two.html", Kind::Document, 64),
+        Err("changed")
+    );
+    fs::rename(&parent, src.path().join("original")).unwrap();
+    fs::create_dir(&parent).unwrap();
+    fs::write(parent.join("site.css"), "body{}").unwrap();
+    assert_eq!(
+        grant.preview_text("site.css", Kind::Style, 64),
+        Err("changed")
+    );
+}
+
+#[test]
+fn a_thousand_subfolders_report_project_limit_under_a_small_descriptor_limit() {
+    under_descriptor_limit(32, check_tree_project_limit);
+}
+
+fn check_tree_project_limit() {
     let src = tempfile::Builder::new().prefix("many-").tempdir().unwrap();
     fs::write(src.path().join("index.html"), "<p>root").unwrap();
     for i in 0..1000 {

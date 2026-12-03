@@ -1,5 +1,5 @@
 //! A path enters only from a native picker or an OS hand-over. IPC carries an expiring capability
-//! and names relative to it. The directory handle, not a second lookup of its name, bounds each open.
+//! and relative names. Each read starts from a held or identity-checked directory descriptor.
 use cap_std::fs::Dir;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use rustix::fs::{openat, Mode, OFlags};
@@ -37,9 +37,27 @@ impl Budget {
     }
 }
 
+struct FileIdentity { device: u64, inode: u64, size: u64 }
+
+impl FileIdentity {
+    fn matches(&self, device: u64, inode: u64, size: u64) -> bool {
+        (self.device, self.inode, self.size) == (device, inode, size)
+    }
+}
+
+struct PickedFiles {
+    parent_id: (u64, u64),
+    documents: std::collections::BTreeMap<PathBuf, FileIdentity>,
+}
+
+enum GrantSource {
+    Directory(Arc<Dir>),
+    Child { root: Arc<Dir>, id: (u64, u64) },
+    Files(PickedFiles),
+}
+
 struct Grant {
-    dir: Arc<Dir>,
-    child_id: Option<(u64, u64)>,
+    source: GrantSource,
     handed_path: PathBuf,
     budget: Arc<Mutex<Budget>>,
     previews: Arc<Mutex<projects::Previews>>,
@@ -52,6 +70,14 @@ fn io_code(error: std::io::Error) -> Code {
         std::io::ErrorKind::NotFound => "missing",
         std::io::ErrorKind::PermissionDenied => "denied",
         _ => "io",
+    }
+}
+
+// A name that existed at selection is now absent, a link, or below a non-directory.
+fn reopen_code(error: std::io::Error) -> Code {
+    match error.raw_os_error() {
+        Some(libc::ENOENT | libc::ELOOP | libc::ENOTDIR) => "changed",
+        _ => io_code(error),
     }
 }
 
@@ -71,16 +97,20 @@ impl Kind {
     }
 }
 
-fn open_root(path: &Path, expected: &fs::Metadata) -> Result<Dir, Code> {
-    if expected.is_symlink() { return Err("symlink"); }
+fn open_root(path: &Path, expected: (u64, u64)) -> Result<Dir, Code> {
     let file = fs::OpenOptions::new().read(true).custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW)
-        .open(path).map_err(io_code)?;
+        .open(path).map_err(reopen_code)?;
     let actual = file.metadata().map_err(io_code)?;
-    if (actual.dev(), actual.ino()) != (expected.dev(), expected.ino()) { return Err("changed"); }
+    if (actual.dev(), actual.ino()) != expected { return Err("changed"); }
     Ok(Dir::from_std_file(file))
 }
 
-fn selected_in(parent: Dir, name: &std::ffi::OsStr) -> Result<(Dir, bool), Code> {
+enum Selected {
+    Directory(Dir),
+    Document { parent: Dir, id: FileIdentity },
+}
+
+fn selected_in(parent: Dir, name: &std::ffi::OsStr) -> Result<Selected, Code> {
     use cap_std::fs::MetadataExt as CapMetadataExt;
     let selected = parent.symlink_metadata(name).map_err(io_code)?;
     if selected.is_symlink() { return Err("symlink"); }
@@ -89,11 +119,13 @@ fn selected_in(parent: Dir, name: &std::ffi::OsStr) -> Result<(Dir, bool), Code>
         let child: fs::File = openat(&parent, name, flags, Mode::empty()).map_err(|e| io_code(e.into()))?.into();
         let actual = child.metadata().map_err(io_code)?;
         if (selected.dev(), selected.ino()) != (actual.dev(), actual.ino()) { return Err("changed"); }
-        return Ok((Dir::from_std_file(child), true));
+        return Ok(Selected::Directory(Dir::from_std_file(child)));
     }
     if name.as_encoded_bytes().starts_with(b".") { return Err("hidden"); }
     if !selected.is_file() || !html_name(Path::new(name)) { return Err("not_html"); }
-    Ok((parent, false))
+    Ok(Selected::Document { parent, id: FileIdentity {
+        device: selected.dev(), inode: selected.ino(), size: selected.len(),
+    } })
 }
 
 impl Grant {
@@ -109,16 +141,26 @@ impl Grant {
     }
 
     fn child_name(&self) -> Option<&Path> {
-        self.child_id.and_then(|_| self.handed_path.file_name()).map(Path::new)
+        if matches!(self.source, GrantSource::Child { .. }) { self.handed_path.file_name().map(Path::new) } else { None }
+    }
+
+    fn picked_file(&self, relative: &Path) -> Option<&FileIdentity> {
+        match &self.source {
+            GrantSource::Files(files) => files.documents.get(relative),
+            _ => None,
+        }
     }
 
     // A child-local lookup uses the descriptor whose identity was checked. Its siblings
     // use the original root descriptor, even if the selected folder has since moved.
     fn anchor<'a, 'p>(&'a self, local: &'a Dir, path: &'p Path) -> (&'a Dir, &'p Path) {
-        match self.child_name().and_then(|child| path.strip_prefix(child).ok()) {
-            Some(suffix) => (local, suffix),
-            None => (&self.dir, path),
+        if let GrantSource::Child { root, .. } = &self.source {
+            if let Ok(suffix) = path.strip_prefix(self.handed_path.file_name().unwrap()) {
+                return (local, suffix);
+            }
+            return (root, path);
         }
+        (local, path)
     }
 
     /// Inspect each link from the held directory. Even a broken link leading out is refused before
@@ -126,7 +168,7 @@ impl Grant {
     fn resolve(&self, dir: &Dir, path: &Path) -> Result<PathBuf, Code> {
         let mut remaining: VecDeque<_> = path.iter().map(|s| s.to_owned()).collect();
         let mut relative = self.child_name().unwrap_or(Path::new("")).to_owned();
-        let picked = if self.child_id.is_some() { self.handed_path.parent().ok_or("invalid_name")? } else { &self.handed_path };
+        let picked = if self.child_name().is_some() { self.handed_path.parent().ok_or("invalid_name")? } else { &self.handed_path };
         let mut links = 0;
         while let Some(part) = remaining.pop_front() {
             if part == "." { continue; }
@@ -138,7 +180,12 @@ impl Grant {
             relative.push(part);
             let (anchor, suffix) = self.anchor(dir, &relative);
             if suffix.as_os_str().is_empty() { continue; }
-            let meta = anchor.symlink_metadata(suffix).map_err(io_code)?;
+            let picked = self.picked_file(&relative);
+            let meta = anchor.symlink_metadata(suffix).map_err(if picked.is_some() { reopen_code } else { io_code })?;
+            if let Some(id) = picked {
+                use cap_std::fs::MetadataExt;
+                if !meta.is_file() || !id.matches(meta.dev(), meta.ino(), meta.len()) { return Err("changed"); }
+            }
             if meta.is_symlink() {
                 links += 1;
                 if links > 40 { return Err("invalid_name"); }
@@ -157,7 +204,7 @@ impl Grant {
     fn open_kind(&self, name: &str, kind: Kind, limit: u64) -> Result<(fs::File, u64), Code> {
         let path = Path::new(name);
         if name.is_empty() || name.contains(['\\', '\0']) || name.split('/').next().unwrap_or("").contains(':')
-            || path.components().any(|part| !matches!(part, Component::Normal(_) | Component::CurDir) && !(self.child_id.is_some() && part == Component::ParentDir)) {
+            || path.components().any(|part| !matches!(part, Component::Normal(_) | Component::CurDir) && !(self.child_name().is_some() && part == Component::ParentDir)) {
             return Err("outside");
         }
         if name.split('/').any(|part| part.starts_with('.') && part != "..") { return Err("hidden"); }
@@ -170,6 +217,7 @@ impl Grant {
         };
         // Walk the resolved names again with no-follow descriptors. A replacement link cannot
         // redirect the final open to another kind of file or a hidden member of this same grant.
+        let expected = self.picked_file(&relative);
         let (anchor, relative) = self.anchor(&local, &relative);
         let mut dir = anchor.try_clone().map_err(io_code)?.into_std_file();
         let flags = OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC | OFlags::NONBLOCK;
@@ -177,11 +225,16 @@ impl Grant {
         let file = loop {
             let part = parts.next().ok_or("invalid_name")?;
             let mode = if parts.peek().is_some() { flags | OFlags::DIRECTORY } else { flags };
-            let opened: fs::File = openat(&dir, part, mode, Mode::empty()).map_err(|e| io_code(e.into()))?.into();
+            let opened: fs::File = openat(&dir, part, mode, Mode::empty()).map_err(|e| {
+                if expected.is_some() { reopen_code(e.into()) } else { io_code(e.into()) }
+            })?.into();
             if parts.peek().is_none() { break opened; }
             dir = opened;
         };
         let meta = file.metadata().map_err(io_code)?;
+        if expected.is_some_and(|id| !meta.is_file() || !id.matches(meta.dev(), meta.ino(), meta.len())) {
+            return Err("changed");
+        }
         check(meta.is_file(), meta.len())?;
         Ok((file, meta.len()))
     }
@@ -193,25 +246,31 @@ struct Entry {
 }
 #[derive(Default)]
 struct Grants(Mutex<VecDeque<Entry>>);
-fn selected_root(path: &Path, refuse_hidden: bool) -> Result<(Dir, bool, PathBuf), Code> {
+fn selected_root(path: &Path, refuse_hidden: bool) -> Result<(Selected, PathBuf), Code> {
     if !path.is_absolute() { return Err("outside"); }
     let parent = path.parent().unwrap_or(path);
-    let held = open_root(parent, &fs::symlink_metadata(parent).map_err(io_code)?)?;
-    let (dir, directory) = match path.file_name() {
+    let meta = fs::symlink_metadata(parent).map_err(io_code)?;
+    if meta.is_symlink() { return Err("symlink"); }
+    let held = open_root(parent, (meta.dev(), meta.ino()))?;
+    let selected = match path.file_name() {
         Some(name) => selected_in(held, name)?,
-        None if path == Path::new("/") => (held, true),
+        None if path == Path::new("/") => Selected::Directory(held),
         None => return Err("invalid_name"),
     };
-    let handed_path = if directory { path } else { parent }.to_owned();
+    let handed_path = if matches!(selected, Selected::Directory(_)) { path } else { parent }.to_owned();
     if refuse_hidden && handed_path.file_name().is_some_and(|n| n.as_encoded_bytes().starts_with(b".")) {
         return Err("hidden");
     }
-    Ok((dir, directory, handed_path))
+    Ok((selected, handed_path))
 }
 
 impl Grants {
     fn give(&self, path: &Path, now: Instant, waiting: bool) -> Result<Chosen, Code> {
-        let (dir, directory, handed_path) = selected_root(path, waiting)?;
+        let (selected, handed_path) = selected_root(path, waiting)?;
+        let (dir, directory) = match selected {
+            Selected::Directory(dir) => (dir, true),
+            Selected::Document { parent, .. } => (parent, false),
+        };
         const MAX_DOCUMENTS: usize = 128;
         let mut overflow = 0;
         let names = if directory {
@@ -230,7 +289,7 @@ impl Grants {
             vec![path.file_name().and_then(|s| s.to_str()).ok_or("invalid_name")?.to_owned()]
         };
         let chosen = Chosen { grant: token()?, names, overflow };
-        let root = Grant::new(dir, handed_path, project_budget());
+        let root = Grant::new(GrantSource::Directory(Arc::new(dir)), handed_path, project_budget());
         self.insert(Entry {chosen: chosen.clone(), root, until: now+LIFETIME, waiting, directory,
             groups: HashMap::new(), catalogs: HashMap::new()}, now);
         Ok(chosen)
@@ -451,12 +510,12 @@ mod tests {
         let parent = temp.path().join("chosen");
         fs::create_dir(&parent).unwrap();
         fs::write(parent.join("one.html"), "first").unwrap();
-        let held = open_root(&parent, &fs::metadata(&parent).unwrap()).unwrap();
+        let meta = fs::metadata(&parent).unwrap();
+        let held = open_root(&parent, (meta.dev(), meta.ino())).unwrap();
         fs::rename(&parent, temp.path().join("original")).unwrap();
         fs::create_dir(&parent).unwrap();
         fs::create_dir(parent.join("one.html")).unwrap();
-        let (root, is_folder) = selected_in(held, std::ffi::OsStr::new("one.html")).unwrap();
-        assert!(!is_folder);
+        let Selected::Document { parent: root, .. } = selected_in(held, std::ffi::OsStr::new("one.html")).unwrap() else { panic!("expected a document"); };
         assert_eq!(root.read("one.html").unwrap(), b"first");
     }
 
@@ -472,7 +531,7 @@ mod tests {
         let identity = fs::symlink_metadata(&dir).unwrap();
         fs::rename(&dir, temp.path().join("previous")).unwrap();
         fs::create_dir(&dir).unwrap();
-        assert!(open_root(&dir, &identity).is_err());
+        assert!(open_root(&dir, (identity.dev(), identity.ino())).is_err());
         assert!(grants.0.lock().unwrap().is_empty());
     }
 

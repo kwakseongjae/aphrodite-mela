@@ -55,10 +55,13 @@ pub(super) struct ProjectAsset {
 }
 
 impl Grant {
-    pub(super) fn new(dir: Dir, handed_path: PathBuf, budget: Arc<Mutex<Budget>>) -> Arc<Self> {
+    pub(super) fn new(
+        source: GrantSource,
+        handed_path: PathBuf,
+        budget: Arc<Mutex<Budget>>,
+    ) -> Arc<Self> {
         Arc::new(Self {
-            dir: Arc::new(dir),
-            child_id: None,
+            source,
             handed_path,
             budget,
             previews: Arc::default(),
@@ -73,17 +76,23 @@ impl Grant {
             .into_owned()
     }
 
-    // Reopen the immediate child beneath the selected root only while reading it.
-    // The identity recorded during discovery keeps a replacement from supplying a page.
+    // Files picks reopen their parent for this read. Tree children reopen beneath the held root.
     pub(super) fn project_dir(&self) -> Result<Arc<Dir>, Code> {
-        let Some(expected) = self.child_id else {
-            return Ok(self.dir.clone());
+        let (root, expected) = match &self.source {
+            GrantSource::Directory(dir) => return Ok(dir.clone()),
+            GrantSource::Files(files) => {
+                return open_root(&self.handed_path, files.parent_id).map(Arc::new)
+            }
+            GrantSource::Child { root, id } => (root, *id),
         };
         let name = self.handed_path.file_name().ok_or("invalid_name")?;
-        let (dir, directory) = selected_in(self.dir.try_clone().map_err(io_code)?, name)?;
+        let Selected::Directory(dir) = selected_in(root.try_clone().map_err(io_code)?, name)?
+        else {
+            return Err("changed");
+        };
         use cap_std::fs::MetadataExt;
         let meta = dir.dir_metadata().map_err(io_code)?;
-        if !directory || (meta.dev(), meta.ino()) != expected {
+        if (meta.dev(), meta.ino()) != expected {
             return Err("changed");
         }
         Ok(Arc::new(dir))
@@ -285,18 +294,19 @@ fn discover(
     let mut result = ProjectSelection::default();
     if directory {
         let mut diagnostics = MAX_NAMES;
+        let root_dir = root.project_dir()?;
         let (top, children) = scan(
             root,
-            &root.dir,
+            &root_dir,
             chosen.grant.clone(),
             tree,
             &mut diagnostics,
         )?;
         result.folders.push(top);
         for name in children {
-            let picked = selected_in(root.dir.try_clone().map_err(io_code)?, name.as_ref());
+            let picked = selected_in(root_dir.try_clone().map_err(io_code)?, name.as_ref());
             let dir = match picked {
-                Ok((dir, true)) => dir,
+                Ok(Selected::Directory(dir)) => dir,
                 Ok(_) => {
                     result.issues.push(issue(name, "changed"));
                     continue;
@@ -309,8 +319,10 @@ fn discover(
             use cap_std::fs::MetadataExt;
             let meta = dir.dir_metadata().map_err(io_code)?;
             let group = Arc::new(Grant {
-                dir: root.dir.clone(),
-                child_id: Some((meta.dev(), meta.ino())),
+                source: GrantSource::Child {
+                    root: root_dir.clone(),
+                    id: (meta.dev(), meta.ino()),
+                },
                 handed_path: root.handed_path.join(&name),
                 budget: Arc::new(Mutex::new(Budget {
                     read: root.budget.lock().unwrap().read.clone(),
@@ -396,7 +408,7 @@ impl Grants {
         let mut parents = BTreeMap::new();
         let mut groups = HashMap::new();
         for path in paths {
-            let (dir, directory, root) = match selected_root(path, true) {
+            let (selected, root) = match selected_root(path, true) {
                 Ok(held) => held,
                 Err(code) => {
                     result.issues.push(issue(
@@ -406,59 +418,73 @@ impl Grants {
                     continue;
                 }
             };
-            if directory != folder_mode.is_some() {
-                result.issues.push(issue(
-                    path.file_name().unwrap_or_default().to_string_lossy(),
-                    "changed",
-                ));
-                continue;
-            }
-            if let Some(tree) = folder_mode {
-                let held = Grant::new(dir, root, budget.clone());
-                let mut entry = Entry {
-                    chosen: Chosen {
-                        grant: token()?,
-                        names: vec![],
-                        overflow: 0,
-                    },
-                    directory: true,
-                    root: held,
-                    until: now + LIFETIME,
-                    waiting: false,
-                    groups: HashMap::new(),
-                    catalogs: HashMap::new(),
-                };
-                // A folder pick yields exactly one native path. Catalog it before installing the grant.
-                match discover(&entry.root, &entry.chosen, true, tree) {
-                    Ok((catalog, groups)) => {
-                        if Instant::now() >= entry.until {
-                            return Err("expired_grant");
+            let (parent, id) = match (folder_mode, selected) {
+                (Some(tree), Selected::Directory(dir)) => {
+                    let held =
+                        Grant::new(GrantSource::Directory(Arc::new(dir)), root, budget.clone());
+                    let mut entry = Entry {
+                        chosen: Chosen {
+                            grant: token()?,
+                            names: vec![],
+                            overflow: 0,
+                        },
+                        directory: true,
+                        root: held,
+                        until: now + LIFETIME,
+                        waiting: false,
+                        groups: HashMap::new(),
+                        catalogs: HashMap::new(),
+                    };
+                    // A folder pick yields exactly one native path. Catalog it before installing the grant.
+                    match discover(&entry.root, &entry.chosen, true, tree) {
+                        Ok((catalog, groups)) => {
+                            if Instant::now() >= entry.until {
+                                return Err("expired_grant");
+                            }
+                            entry.groups = groups;
+                            entry.catalogs.insert(tree, catalog.clone());
+                            self.insert(entry, now);
+                            return Ok(catalog);
                         }
-                        entry.groups = groups;
-                        entry.catalogs.insert(tree, catalog.clone());
-                        self.insert(entry, now);
-                        return Ok(catalog);
-                    }
-                    Err(code) => {
-                        result.issues.push(issue(entry.root.label(), code));
-                        return Ok(result);
+                        Err(code) => {
+                            result.issues.push(issue(entry.root.label(), code));
+                            return Ok(result);
+                        }
                     }
                 }
-            }
+                (None, Selected::Document { parent, id }) => (parent, id),
+                _ => {
+                    result.issues.push(issue(
+                        path.file_name().unwrap_or_default().to_string_lossy(),
+                        "changed",
+                    ));
+                    continue;
+                }
+            };
             if parents.len() == MAX_PROJECTS && !parents.contains_key(&root) {
                 return Ok(refused(String::new(), "project_limit"));
             }
-            let parent = parents
-                .entry(root.clone())
-                .or_insert_with(|| (Grant::new(dir, root, budget.clone()), vec![]));
-            parent.1.push(
-                path.file_name()
-                    .and_then(|n| n.to_str())
-                    .ok_or("invalid_name")?
-                    .to_owned(),
-            );
+            use cap_std::fs::MetadataExt;
+            let meta = parent.dir_metadata().map_err(io_code)?;
+            let parent_id = (meta.dev(), meta.ino());
+            let name = path.file_name().ok_or("invalid_name")?;
+            let files = parents.entry(root).or_insert_with(|| PickedFiles {
+                parent_id,
+                documents: BTreeMap::new(),
+            });
+            if files.parent_id != parent_id {
+                result.issues.push(issue(name.to_string_lossy(), "changed"));
+                continue;
+            }
+            files.documents.entry(name.into()).or_insert(id);
         }
-        for (_, (held, names)) in parents {
+        for (path, files) in parents {
+            let names = files
+                .documents
+                .keys()
+                .map(|name| name.to_str().map(str::to_owned).ok_or("invalid_name"))
+                .collect::<Result<_, _>>()?;
+            let held = Grant::new(GrantSource::Files(files), path, budget.clone());
             let id = token()?;
             result
                 .folders
