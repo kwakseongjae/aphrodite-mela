@@ -326,6 +326,11 @@ pub(super) fn exclude_settings(identity: (u64, u64), settings: &[PathBuf]) -> Re
     Ok(())
 }
 impl FileState {
+    pub(super) fn receipt_for(&self, key: &str) -> Result<Option<Receipt>> {
+        self.file
+            .as_ref()
+            .map_or(Ok(None), |f| read_receipt(f.get_xattr(key)).map(|r| r.0))
+    }
     pub fn read(root: &Dir, relative: &Path, receipt_key: &str, settings: &[PathBuf]) -> Result<Self> {
         Self::read_checked(root, relative, receipt_key, |id| exclude_settings(id, settings))
     }

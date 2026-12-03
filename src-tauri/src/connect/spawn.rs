@@ -3,7 +3,7 @@ use super::{Code, Result};
 use std::{
     ffi::{CStr, CString},
     fs::File,
-    io::{self, PipeReader},
+    io::{self, PipeReader, PipeWriter},
     os::{fd::AsRawFd, unix::process::ExitStatusExt},
     process::ExitStatus,
     ptr,
@@ -55,8 +55,8 @@ impl Child {
         cwd: &CStr,
         script: Option<&File>,
         verify: impl FnOnce() -> Result<()>,
-    ) -> Result<(Self, PipeReader, PipeReader)> {
-        let stdin = File::open("/dev/null").map_err(|_| Code::Io)?;
+    ) -> Result<(Self, PipeReader, PipeReader, PipeWriter)> {
+        let (stdin, input) = io::pipe().map_err(|_| Code::Io)?;
         let (stdout, out) = io::pipe().map_err(|_| Code::Io)?;
         let (stderr, err) = io::pipe().map_err(|_| Code::Io)?;
         let pointers = |v: &[CString]| {
@@ -117,7 +117,7 @@ impl Child {
                 vars.as_ptr(),
             ))?;
         }
-        Ok((Self(pid), stdout, stderr))
+        Ok((Self(pid), stdout, stderr, input))
     }
     pub fn wait(&self, flags: i32) -> Result<Option<ExitStatus>> {
         loop {

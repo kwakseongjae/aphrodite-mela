@@ -2317,3 +2317,72 @@ fn fix4_guide_explains_the_shared_journal_and_displaced_lock_names() {
         assert!(guide.contains(detail), "missing guide detail: {detail}");
     }
 }
+
+#[test]
+fn camp_confirmation_preserves_an_opaque_claude_definition_and_cannot_remove_it() {
+    use super::super::camps::{Camp, Selection};
+    let f = Fixture::new();
+    f.state("/foreign/tool", "--secret value");
+    let mut choose = Selection::new(Camp::ClaudeCode);
+    let result = json!(f.e().change_camp(&choose, Action::Connect));
+    assert_eq!(result["state"], "needs_confirmation");
+    choose.confirm_replacement = true;
+    choose.fingerprint = result["fingerprint"].as_str().map(String::from);
+    assert_eq!(
+        json!(f.e().change_camp(&choose, Action::Connect))["code"],
+        "backup_unavailable"
+    );
+    assert_eq!(
+        json!(f.e().change_camp(&choose, Action::Remove))["code"],
+        "foreign_entry"
+    );
+    assert!(f.calls().iter().all(|c| c["args"][1] == "get"));
+}
+
+#[test]
+fn camp_switch_keeps_the_other_installation_backup_and_rollback_claim() {
+    use super::super::camps::{Camp, Selection};
+    let f = Fixture::new();
+    let stable = f.installation(STABLE_ID, STABLE_SIDECAR);
+    let preview = f.installation(&format!("{STABLE_ID}.preview"), PREVIEW_SIDECAR);
+    let mut choice = Selection::new(Camp::ClaudeCode);
+    assert_eq!(
+        json!(stable.change_camp(&choice, Action::Connect))["state"],
+        "connected"
+    );
+    assert_eq!(
+        json!(stable.cell(choice.tool).unwrap())["connectionBasis"],
+        "journal"
+    );
+    assert_eq!(json!(stable.cell(choice.tool).unwrap())["connected"], true);
+    assert_eq!(
+        json!(preview.inspect_cell(choice.tool, true).unwrap())["otherInstallation"],
+        true
+    );
+    let request = json!(preview.change_camp(&choice, Action::Connect));
+    choice.fingerprint = request["fingerprint"].as_str().map(String::from);
+    choice.confirm_replacement = true;
+    f.override_reply("add", json!({"exit":17,"once":true}));
+    assert_eq!(
+        json!(preview.change_camp(&choice, Action::Connect))["code"],
+        "repoint_restored"
+    );
+    assert_eq!(
+        json!(preview.inspect_cell(choice.tool, true).unwrap())["owned"],
+        false
+    );
+    assert_eq!(
+        json!(stable.inspect_cell(choice.tool, true).unwrap())["connected"],
+        true
+    );
+    let backup = fs::read_dir(preview.app_data.join("connect"))
+        .unwrap()
+        .flatten()
+        .find(|f| f.path().extension().is_some_and(|ext| ext == "bak"))
+        .unwrap();
+    let data: Value = serde_json::from_slice(&fs::read(backup.path()).unwrap()).unwrap();
+    assert_eq!(
+        data,
+        json!({"command":STABLE_SIDECAR,"type":"stdio","args":[]})
+    );
+}

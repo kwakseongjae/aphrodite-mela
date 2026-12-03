@@ -1,9 +1,10 @@
-//! The only program selected by this runner is claude. Neither its path, environment,
+//! Only fixed tool names selected by the engine can run. Neither path, environment,
 //! working directory nor any argument is accepted from IPC.
+use super::Tool;
 use super::{claude::CommandResult, spawn::Child, Code, Engine};
 use rustix::fs::{access, fcntl_setfl, Access, OFlags};
 use serde::Serialize;
-use std::io::BufRead;
+use std::io::{BufRead, Write};
 use std::{
     ffi::CString,
     fs,
@@ -21,6 +22,8 @@ use std::{
 #[serde(rename_all = "camelCase")]
 pub(super) struct Program {
     pub path: PathBuf,
+    #[serde(skip)]
+    tool: Tool,
     identity: Identity,
     pub trusted: bool,
     #[serde(skip)]
@@ -150,7 +153,7 @@ impl Identity {
 }
 
 impl Program {
-    fn at(e: &Engine, selected: PathBuf) -> Option<Self> {
+    fn at(e: &Engine, tool: Tool, selected: PathBuf) -> Option<Self> {
         let path = selected.canonicalize().ok()?;
         let m = fs::metadata(&path).ok()?;
         if !m.is_file()
@@ -177,6 +180,7 @@ impl Program {
             .filter(|dir| dir.to_str().is_some())
             .collect::<Vec<_>>();
         let mut program = Self {
+            tool,
             identity: (&m).into(),
             trusted: trusted_resolution(&selected).as_ref() == Some(&path)
                 && safe_to_inspect(e, &path, &m),
@@ -252,12 +256,31 @@ impl Program {
     }
 
     pub fn find(engine: &Engine) -> Option<Self> {
+        Self::for_tool(engine, Tool::ClaudeCode)
+    }
+
+    pub fn for_tool(engine: &Engine, tool: Tool) -> Option<Self> {
+        let name = match tool {
+            Tool::ClaudeCode => "claude",
+            Tool::Codex => "codex",
+            Tool::GrokTerminal => "grok",
+            Tool::Cursor => "cursor",
+            Tool::Antigravity => "agy",
+            Tool::GeminiCli => "gemini",
+            _ => return None,
+        };
         engine
             .cli_dirs
             .iter()
             .chain(&engine.claude_dirs)
+            .chain(
+                engine
+                    .grok_bin
+                    .iter()
+                    .filter(|_| tool == Tool::GrokTerminal),
+            )
             .filter(|dir| dir.is_absolute())
-            .find_map(|dir| Self::at(engine, dir.join("claude")))
+            .find_map(|dir| Self::at(engine, tool, dir.join(name)))
     }
 
     pub fn binding(&self) -> Result<String, Code> {
@@ -272,6 +295,17 @@ impl Program {
     }
 
     pub fn run(&self, engine: &Engine, args: &[&str]) -> Result<Output, CommandResult> {
+        self.run_in(engine, args, &engine.home, engine.cli_timeout, false)
+    }
+
+    pub(super) fn run_in(
+        &self,
+        engine: &Engine,
+        args: &[&str],
+        home: &Path,
+        timeout: Duration,
+        rpc: bool,
+    ) -> Result<Output, CommandResult> {
         if !self.trusted {
             return Err(Code::CliUntrusted.into());
         }
@@ -296,23 +330,55 @@ impl Program {
         let script_path = script_object.as_deref().unwrap_or(Path::new("/dev/fd/3"));
         let launch_path = CString::new(launch_path.as_os_str().as_encoded_bytes())
             .map_err(|_| Code::InvalidPath)?;
-        let argv = std::iter::once(image_path.as_os_str().as_encoded_bytes())
-            .chain(self.interpreter_args.iter().map(|s| s.as_bytes()))
-            .chain(interpreter.map(|_| script_path.as_os_str().as_encoded_bytes()))
-            .chain(args.iter().map(|a| a.as_bytes()))
+        let npm_entry = interpreter.is_some()
+            && image_path.file_name().is_some_and(|name| name == "node")
+            && self.interpreter_args.is_empty()
+            && matches!(self.tool, Tool::Codex | Tool::GeminiCli)
+            && self
+                .path
+                .extension()
+                .is_some_and(|ext| ext == "js" || ext == "mjs");
+        let mut words = vec![image_path.as_os_str().as_encoded_bytes()];
+        words.extend(self.interpreter_args.iter().map(|s| s.as_bytes()));
+        if npm_entry {
+            words.extend(
+                [
+                    "--input-type=module",
+                    "--eval",
+                    include_str!("node_entry.mjs"),
+                    "--",
+                ]
+                .map(str::as_bytes),
+            );
+            words.push(self.path.as_os_str().as_encoded_bytes());
+        } else if interpreter.is_some() {
+            words.push(script_path.as_os_str().as_encoded_bytes());
+        }
+        words.extend(args.iter().map(|a| a.as_bytes()));
+        let argv = words
+            .into_iter()
             .map(CString::new)
             .collect::<Result<Vec<_>, _>>()
             .map_err(|_| Code::InvalidPath)?;
         let mut env = vec![];
         for (key, value) in [
-            ("HOME", Some(engine.home.as_os_str())),
+            ("HOME", Some(home.as_os_str())),
+            (
+                "CODEX_HOME",
+                (self.tool == Tool::Codex && home == engine.home)
+                    .then_some(engine.codex_home.as_os_str()),
+            ),
             ("PATH", Some(path.as_os_str())),
             ("LC_ALL", Some("C".as_ref())),
             ("NO_COLOR", Some("1".as_ref())),
             ("COLUMNS", Some("32767".as_ref())),
             (
                 "CLAUDE_CONFIG_DIR",
-                engine.profile()?.map(std::ffi::OsStr::new),
+                if self.tool == Tool::ClaudeCode && home == engine.home {
+                    engine.profile()?.map(std::ffi::OsStr::new)
+                } else {
+                    None
+                },
             ),
         ] {
             if let Some(value) = value {
@@ -322,16 +388,16 @@ impl Program {
         }
         let cwd_path = CString::new(cwd.path().as_os_str().as_encoded_bytes())
             .map_err(|_| Code::InvalidPath)?;
-        let (child, out, err) = Child::start(
+        let (child, out, err, input) = Child::start(
             &launch_path,
             &argv,
             &env,
             &cwd_path,
             interpreter
-                .filter(|_| script_object.is_none())
+                .filter(|_| npm_entry || script_object.is_none())
                 .map(|_| &script),
             || {
-                if Self::find(engine).as_ref() != Some(self) {
+                if Self::for_tool(engine, self.tool).as_ref() != Some(self) {
                     return Err(Code::Changed);
                 }
                 let image = native.as_ref().unwrap_or(&script);
@@ -341,7 +407,7 @@ impl Program {
                 Ok(())
             },
         )?;
-        capture(&child, out, err, engine.cli_timeout)
+        capture(&child, out, err, timeout, rpc.then_some(input))
             .map_err(|code| CommandResult::new(code, child.terminate()))
     }
 }
@@ -364,6 +430,12 @@ fn user_temp() -> Result<PathBuf, Code> {
 }
 
 pub(super) fn private_cwd(parent: &Path) -> Result<tempfile::TempDir, Code> {
+    private_temp(parent, "aphrodite-mcp-")
+}
+pub(super) fn staging_home() -> Result<tempfile::TempDir, Code> {
+    private_temp(&user_temp()?, "aphrodite-registration-")
+}
+fn private_temp(parent: &Path, prefix: &str) -> Result<tempfile::TempDir, Code> {
     let parent = parent.canonicalize().map_err(|_| Code::InvalidPath)?;
     if !controlled(&parent) {
         return Err(Code::InvalidPath);
@@ -373,6 +445,12 @@ pub(super) fn private_cwd(parent: &Path) -> Result<tempfile::TempDir, Code> {
             ".mcp.json",
             ".git",
             ".claude",
+            ".grok",
+            ".gemini",
+            ".codex",
+            ".cursor",
+            ".agents",
+            "AGENTS.md",
             "CLAUDE.md",
             "CLAUDE.local.md",
         ] {
@@ -383,7 +461,7 @@ pub(super) fn private_cwd(parent: &Path) -> Result<tempfile::TempDir, Code> {
         }
     }
     tempfile::Builder::new()
-        .prefix("aphrodite-mcp-")
+        .prefix(prefix)
         .permissions(fs::Permissions::from_mode(0o700))
         .tempdir_in(parent)
         .map_err(|_| Code::Io)
@@ -443,17 +521,56 @@ fn capture(
     stdout: io::PipeReader,
     stderr: io::PipeReader,
     timeout: Duration,
+    mut rpc: Option<io::PipeWriter>,
 ) -> Result<Output, Code> {
     let deadline = Instant::now() + timeout;
     let mut stdout = Pipe::new(stdout)?;
     let mut stderr = Pipe::new(stderr)?;
+    let mut consumed = 0;
+    let mut initialized = false;
+    if let Some(input) = &mut rpc {
+        input.write_all(b"{\"id\":1,\"method\":\"initialize\",\"params\":{\"clientInfo\":{\"name\":\"aphrodite\",\"version\":\"1\"}}}\n").map_err(|_| Code::CliGetFailed)?;
+    }
     loop {
         if Instant::now() >= deadline {
             return Err(Code::CliTimeout);
         }
         let out = stdout.read()?;
         let err = stderr.read()?;
+        if let Some(input) = &mut rpc {
+            while let Some(end) = stdout.data[consumed..].iter().position(|b| *b == b'\n') {
+                let frame = &stdout.data[consumed..consumed + end];
+                consumed += end + 1;
+                #[derive(serde::Deserialize)]
+                struct Reply {
+                    id: Option<u64>,
+                    result: Option<serde::de::IgnoredAny>,
+                }
+                let reply: Reply =
+                    serde_json::from_slice(frame).map_err(|_| Code::CliUnrecognized)?;
+                match (initialized, reply.id) {
+                    (false, Some(1)) if reply.result.is_some() => {
+                        input.write_all(b"{\"method\":\"initialized\"}\n{\"id\":2,\"method\":\"account/rateLimits/read\",\"params\":{}}\n").map_err(|_| Code::CliGetFailed)?;
+                        initialized = true;
+                    }
+                    (true, Some(2)) if reply.result.is_some() => {
+                        let response = frame.to_vec();
+                        child.terminate();
+                        return Ok(Output {
+                            status: Some(0),
+                            stdout: response,
+                            stderr: vec![],
+                        });
+                    }
+                    (_, Some(_)) => return Err(Code::CliGetFailed),
+                    _ => (),
+                }
+            }
+        }
         // Keep the child waitable until both pipes close, including on timeout.
+        if rpc.is_some() && stdout.eof {
+            return Err(Code::CliGetFailed);
+        }
         if stdout.eof && stderr.eof {
             if let Some(status) = child.wait(libc::WNOHANG)? {
                 return Ok(Output {
@@ -467,4 +584,35 @@ fn capture(
             thread::sleep(Duration::from_millis(5));
         }
     }
+}
+
+// A bundle's version is read passively. Use the verified regular file, cap both size
+// and read, and never follow a replacement link or open a tool credential store.
+pub(super) fn bundle_version(e: &Engine, app: &Path) -> Option<String> {
+    let path = trusted_resolution(&app.join("Contents/Info.plist"))?;
+    if !path.starts_with(trusted_resolution(app)?) {
+        return None;
+    }
+    let meta = fs::metadata(&path).ok()?;
+    if !meta.is_file() || meta.len() > 512 * 1024 || !safe_to_inspect(e, &path, &meta) {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    Identity::from(&meta)
+        .open(e, &path)
+        .ok()?
+        .take(512 * 1024 + 1)
+        .read_to_end(&mut bytes)
+        .ok()?;
+    if bytes.len() > 512 * 1024 {
+        return None;
+    }
+    let plist = plist::Value::from_reader(io::Cursor::new(bytes)).ok()?;
+    Some(
+        plist
+            .as_dictionary()?
+            .get("CFBundleShortVersionString")?
+            .as_string()?
+            .to_owned(),
+    )
 }

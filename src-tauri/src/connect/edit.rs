@@ -65,7 +65,7 @@ fn missing(c: Change) -> Layout {
 
 pub fn json_entry(tool: Tool, exe: &str) -> String {
     let command = serde_json::to_string(exe).unwrap();
-    if tool == Tool::ClaudeDesktop {
+    if tool != Tool::Cursor {
         format!(r#"{{"command":{command}}}"#)
     } else {
         format!(r#"{{"type":"stdio","command":{command}}}"#)
@@ -347,7 +347,7 @@ pub fn layout(tool: Tool, source: Option<&str>, exe: &str) -> Result<Layout> {
         return Err(Code::UnsupportedLayout);
     }
     let body = source.map(|s| s.strip_prefix('\u{feff}').unwrap_or(s));
-    let mut layout = if tool == Tool::Codex {
+    let mut layout = if matches!(tool, Tool::Codex | Tool::GrokTerminal) {
         let text = body.unwrap_or("");
         toml::from_str::<toml::Table>(text).map_err(|_| Code::InvalidConfig)?;
         toml(text, exe).map_err(|code| {

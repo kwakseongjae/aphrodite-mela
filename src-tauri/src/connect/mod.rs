@@ -1,10 +1,12 @@
 //! Person-facing commands only. The loopback bridge and the MCP command table have no route here.
+mod camps;
 mod claude;
 mod claude_record;
 mod cli_process;
 mod commands;
 mod edit;
 mod files;
+mod limits;
 mod spawn;
 mod volume;
 pub use commands::*;
@@ -65,6 +67,9 @@ pub enum Code {
     RecordFailed,
     RegisteredRecordMissing,
     CliBusy,
+    BackupUnavailable,
+    ToolMissing,
+    PersonOnly,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -72,13 +77,16 @@ pub enum Tool {
     ClaudeCode,
     Codex,
     Cursor,
+    GrokTerminal,
+    Antigravity,
+    GeminiCli,
     ClaudeDesktop,
 }
 impl Tool {
     fn file_snippet(self, exe: &str) -> String {
         match self {
             Tool::ClaudeCode => unreachable!("Claude Code uses its invocation builder"),
-            Tool::Codex => edit::toml_entry(exe, "\n"),
+            Tool::Codex | Tool::GrokTerminal => edit::toml_entry(exe, "\n"),
             _ => format!(
                 r#"{{"mcpServers":{{"aphrodite":{}}}}}"#,
                 edit::json_entry(self, exe)
@@ -136,6 +144,7 @@ pub struct Status {
     entry_exists: Option<bool>,
     points_here: Option<bool>,
     owned: Option<bool>,
+    other_installation: Option<bool>,
     error: Option<Code>,
 }
 #[derive(Serialize)]
@@ -211,6 +220,7 @@ struct Engine {
     cli_timeout: std::time::Duration,
     cli_dirs: Vec<PathBuf>,
     claude_dirs: Vec<PathBuf>,
+    grok_bin: Option<PathBuf>,
     app_dirs: Vec<PathBuf>,
 }
 impl Engine {
@@ -226,6 +236,7 @@ impl Engine {
             location: Location::Installed,
             cli_dirs: vec![],
             claude_dirs: vec![],
+            grok_bin: None,
             app_dirs: vec![],
         }
     }
@@ -237,6 +248,9 @@ impl Engine {
                 .unwrap_or(&self.home)
                 .join(".claude.json"),
             Tool::Codex => self.codex_home.join("config.toml"),
+            Tool::GrokTerminal => self.home.join(".grok/config.toml"),
+            Tool::Antigravity => self.home.join(".gemini/config/mcp_config.json"),
+            Tool::GeminiCli => self.home.join(".gemini/settings.json"),
             Tool::Cursor => self.home.join(".cursor/mcp.json"),
             Tool::ClaudeDesktop => self
                 .home
@@ -263,9 +277,46 @@ impl Engine {
                 paths.push(dir.join(name));
             }
         }
+        paths.extend([
+            self.codex_home.join("auth.json"),
+            self.home.join(".claude/.credentials.json"),
+            self.home.join(".gemini/oauth_creds.json"),
+            self.home.join(".gemini/google_accounts.json"),
+            self.home.join(".gemini/.env"),
+            self.home.join(".grok/auth.json"),
+        ]);
         paths.push(self.home.join(".claude/.config.json"));
         paths.extend(profiles.iter().map(|dir| dir.join(".config.json")));
         paths
+    }
+    fn excluded_configs(&self, tool: Tool) -> Vec<PathBuf> {
+        let mut paths = self.claude_settings();
+        paths.extend(
+            [
+                Tool::Codex,
+                Tool::Cursor,
+                Tool::ClaudeDesktop,
+                Tool::Antigravity,
+                Tool::GeminiCli,
+                Tool::GrokTerminal,
+            ]
+            .into_iter()
+            .filter(|t| *t != tool)
+            .map(|t| self.path(t)),
+        );
+        paths
+    }
+    fn relative_config(&self, root: &Dir, tool: Tool) -> Result<PathBuf> {
+        let path = self.path(tool);
+        let resolved = files::resolve(root, &self.home, &path)?;
+        if matches!(
+            tool,
+            Tool::GrokTerminal | Tool::GeminiCli | Tool::Antigravity
+        ) && self.home.join(&resolved) != path
+        {
+            return Err(Code::InvalidPath);
+        }
+        Ok(resolved)
     }
     fn profile(&self) -> Result<Option<&str>> {
         self.claude_config_dir
@@ -284,6 +335,9 @@ impl Engine {
         let (cli, app) = match tool {
             Tool::ClaudeCode => (Some("claude"), None),
             Tool::Codex => (Some("codex"), Some("Codex.app")),
+            Tool::GrokTerminal => (Some("grok"), None),
+            Tool::Antigravity => (Some("agy"), Some("Antigravity.app")),
+            Tool::GeminiCli => (Some("gemini"), None),
             Tool::Cursor => (Some("cursor"), Some("Cursor.app")),
             Tool::ClaudeDesktop => (None, Some("Claude.app")),
         };
@@ -312,6 +366,27 @@ impl Engine {
             && Some(&receipt.entry) == entry_hash(layout, source).as_ref())
         .then_some(receipt)
     }
+    fn other_file_owner(
+        &self,
+        tool: Tool,
+        path: &Path,
+        file: &FileState,
+        layout: &Layout,
+    ) -> Result<bool> {
+        let Some(id) = self.app_data.file_name().and_then(|s| s.to_str()) else {
+            return Ok(false);
+        };
+        let other = id
+            .strip_suffix(".preview")
+            .map_or_else(|| format!("{id}.preview"), str::to_owned);
+        let receipt = file.receipt_for(&files::receipt_key(&other))?;
+        Ok(receipt.is_some_and(|r| {
+            r.tool == tool
+                && r.path == path
+                && Some(r.entry) == file.text.as_ref().and_then(|text| entry_hash(layout, text))
+                && layout.command.as_ref() == Some(&r.exe)
+        }))
+    }
     fn status(&self, tool: Tool) -> Result<Status> {
         self.tool_status(tool, false)
     }
@@ -338,31 +413,39 @@ impl Engine {
             entry_exists: None,
             points_here: None,
             owned: None,
+            other_installation: None,
             error: None,
         };
         if tool == Tool::ClaudeCode {
             claude::status(self, &mut out, ask)?;
             return Ok(out);
         }
-        let inspect = || -> Result<(bool, bool, bool, bool)> {
+        let inspect = || -> Result<(bool, bool, bool, bool, bool)> {
             let root = files::root(&self.home)?;
-            let relative = files::resolve(&root, &self.home, &path)?;
+            let relative = self.relative_config(&root, tool)?;
             files::parent(&root, &relative)?;
-            let f = FileState::read(&root, &relative, &self.receipt_key, &self.claude_settings())?;
+            let f = FileState::read(
+                &root,
+                &relative,
+                &self.receipt_key,
+                &self.excluded_configs(tool),
+            )?;
             let layout = edit::layout(tool, f.text.as_deref(), self.executable())?;
             Ok((
                 f.text.is_some(),
                 !layout.entry.is_empty(),
                 layout.command.as_deref() == Some(self.executable()),
                 self.owner(tool, &relative, &f, &layout).is_some(),
+                self.other_file_owner(tool, &relative, &f, &layout)?,
             ))
         };
         match inspect() {
-            Ok((seen, exists, points, owned)) => {
+            Ok((seen, exists, points, owned, other)) => {
                 out.config_exists = Some(seen);
                 out.entry_exists = Some(exists);
                 out.points_here = Some(points);
                 out.owned = Some(owned);
+                out.other_installation = Some(other);
             }
             Err(Code::DirectoryMissing) => {
                 out.error = Some(Code::DirectoryMissing);
@@ -524,7 +607,7 @@ impl Engine {
         if let Some(container) = &layout.remove_container {
             candidates.push((container.clone(), true));
         }
-        if tool == Tool::Codex {
+        if matches!(tool, Tool::Codex | Tool::GrokTerminal) {
             let entry = &layout.entry[0];
             for (prefix, suffix) in [
                 ("\r\n", ""),
@@ -586,14 +669,14 @@ impl Engine {
     fn preview(&self, tool: Tool, action: Action, stamp: u128) -> Result<Preview> {
         self.validate(tool)?;
         let root = files::root(&self.home)?;
-        let rel = files::resolve(&root, &self.home, &self.path(tool))?;
+        let rel = self.relative_config(&root, tool)?;
         self.plan(
             &root,
             &rel,
             tool,
             action,
             stamp,
-            &FileState::read(&root, &rel, &self.receipt_key, &self.claude_settings())?,
+            &FileState::read(&root, &rel, &self.receipt_key, &self.excluded_configs(tool))?,
         )
     }
     fn commit(
@@ -612,10 +695,13 @@ impl Engine {
         // All Aphrodite processes lock the same inode, including for a not-yet-created config.
         // No lockfile or configuration directory is created by a stale preview.
         let lock = root.try_clone().map_err(|_| Code::Io)?.into_std_file();
-        lock.lock_exclusive().map_err(|_| Code::Io)?;
-        let path = self.path(tool);
-        let rel = files::resolve(&root, &self.home, &path)?;
-        let settings = self.claude_settings();
+        claude_record::wait_for_lock(
+            &lock,
+            std::time::Instant::now() + std::time::Duration::from_millis(750),
+            FileExt::try_lock_exclusive,
+        )?;
+        let rel = self.relative_config(&root, tool)?;
+        let settings = self.excluded_configs(tool);
         let file = FileState::read(&root, &rel, &self.receipt_key, &settings)?;
         let preview = self.plan(&root, &rel, tool, action, stamp, &file)?;
         if preview.fingerprint != fingerprint {
@@ -661,7 +747,7 @@ impl Engine {
         let dir = files::parent(&root, &rel)?;
         let name = rel.file_name().ok_or(Code::InvalidPath)?;
         let reachable = || {
-            if rel != files::resolve(&root, &self.home, &path)? {
+            if rel != self.relative_config(&root, tool)? {
                 return Err(Code::Changed);
             }
             files::check_parent(&root, &rel, &dir)
