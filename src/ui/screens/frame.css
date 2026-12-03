@@ -84,3 +84,16 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-cluster, .ui-rail, .ui-rail-btn, .ui-views-hl, .ui-frame-bottom { transition: none; }
 }
+
+/* 0.3-N5 (owner 12/02): a selection is a plain focus, as in Figma and pen. The outline (pointer-editor.css), four drawn corners, the
+   edges kept as places to grab, the size centred under the bottom edge at one size whatever the zoom, and nothing above the block.
+   The whole box moves it; its handle keeps only its name. In 보기 전용 nothing can be moved or resized, so nothing says it can. */
+.ui-sel-move { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; pointer-events: none; }
+.ui-sel-handle::after { content: ''; display: block; box-sizing: border-box; width: var(--ui-space-2); height: var(--ui-space-2); margin: auto; background: var(--ui-white); border: calc(var(--ui-hairline) * 1.5) solid var(--ui-select); border-radius: var(--ui-hairline); }
+.ui-sel-handle:focus-visible { outline: none; }
+.ui-sel-handle:focus-visible::after { visibility: visible; box-shadow: 0 0 0 var(--ui-ring) var(--ui-focus); }
+.ui-sel-edge::after { visibility: hidden; }
+.ui-sel.is-locked .ui-sel-handle { display: none; }
+.ui-sel-size { position: fixed; z-index: 36; height: calc(var(--ui-lh-11) + var(--ui-space-1) / 2); margin-top: var(--ui-space-1); padding: 0 calc(var(--ui-space-1) + var(--ui-space-1) / 2); border-radius: var(--ui-radius-1); background: var(--ui-select); color: var(--ui-on-select); font-family: var(--ui-font-sans); font-size: var(--ui-text-11); line-height: calc(var(--ui-lh-11) + var(--ui-space-1) / 2); font-weight: var(--ui-w-medium); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
+.ui-sel-size[hidden], .ui-sel-hover[hidden] { display: none; }
+.ui-sel-hover { position: fixed; z-index: 34; box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-select); pointer-events: none; }

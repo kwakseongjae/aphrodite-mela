@@ -2243,7 +2243,7 @@ function paintEditedBlock(b:Block,layoutOnly=false){
     hydrateIconsIn(wrap);hydrateNativeLibraries(wrap);hydrateLocalImages(wrap,resolveLocal);
   }
   pointerPosition?.();
-  const move=document.querySelector<HTMLElement>('.editor-move');if(move){move.textContent=`↔ ${b.title.slice(0,30)}`;move.setAttribute('aria-label',`Move ${b.title}`);}
+  const move=document.querySelector<HTMLElement>('.editor-move');if(move)move.setAttribute('aria-label',`Move ${b.title}`);
   document.querySelectorAll<HTMLElement>('.editor-handle').forEach(h=>h.setAttribute('aria-label',`Resize ${b.title} ${h.dataset.handle}`));
   const filled=app.querySelector('.selected-component-label>span');if(filled)filled.textContent=control(b.filled?'Filled':'Draft');
   if(!isApproved(project)){
