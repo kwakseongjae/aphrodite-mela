@@ -1227,6 +1227,16 @@ const commandsForScheme = scheme => [
     controls: [field('data-frame-preset'), gesture('frame-move'), action('tidy-frames')],
   },
   {
+    // The shell owns the person's selection. No transport supplies a path or a grant.
+    id: 'read.import-plan',
+    label: {en: 'Read the HTML import plan', ko: 'HTML 가져오기 계획 읽기'},
+    grade: 'read',
+    input: NOTHING,
+    ...plain,
+    surfaces: UI,
+    controls: [],
+  },
+  {
     // The engine has no screen control until the file, folder and paste interactions are wired.
     id: 'edit.import-html',
     label: {en: 'Import HTML', ko: 'HTML 가져오기'},
