@@ -1098,13 +1098,15 @@ fn prepare_sample_stage(home: &std::path::Path, name: &str) -> store::InstallSta
 #[test]
 fn status_recovers_on_both_sides_of_the_publication_rename() {
     use std::fs;
-    for phase in ["partial", "before rename", "after rename"] {
+    for phase in ["partial", "before release", "after release", "after rename"] {
         let home = tempfile::tempdir().unwrap();
         let root = home.path().join(".aphrodite/skills");
         let folder = ".install-interrupted";
         let stage = prepare_sample_stage(home.path(), folder);
         if phase == "partial" {
             fs::remove_file(root.join(folder).join("copy/SKILL.md")).unwrap();
+        } else if phase == "after release" {
+            stage.release_for_publication().unwrap();
         } else if phase == "after rename" {
             stage
                 .publish(&dir::root(home.path(), false).unwrap())
@@ -1114,7 +1116,7 @@ fn status_recovers_on_both_sides_of_the_publication_rename() {
         for _ in 0..2 {
             let rows = store::status(home.path()).unwrap();
             assert!(!root.join(folder).exists(), "{phase}");
-            if phase == "after rename" {
+            if phase == "after release" || phase == "after rename" {
                 assert_eq!(rows.len(), 1);
                 assert_eq!(rows[0].name, "sample");
                 assert_eq!(rows[0].integrity, Some("intact"));
@@ -1135,21 +1137,59 @@ fn status_recovers_on_both_sides_of_the_publication_rename() {
 }
 
 #[test]
+fn an_interrupted_publication_waits_for_its_name_and_preserves_both_copies() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    let folder = ".install-interrupted";
+    let root = home.path().join(".aphrodite/skills");
+    let stage = prepare_sample_stage(home.path(), folder);
+    stage.release_for_publication().unwrap();
+    fs::create_dir(root.join("sample")).unwrap();
+    fs::write(root.join("sample/SKILL.md"), b"mine").unwrap();
+    let rows = store::status(home.path()).unwrap();
+    assert!(rows
+        .iter()
+        .any(|r| r.name == folder && r.reasons == [reason("exists", "sample")]));
+    assert_eq!(fs::read(root.join("sample/SKILL.md")).unwrap(), b"mine");
+    assert_eq!(
+        fs::read(root.join(folder).join("copy/SKILL.md")).unwrap(),
+        files()["SKILL.md"]
+    );
+    fs::rename(root.join("sample"), root.join("kept")).unwrap();
+    let rows = store::status(home.path()).unwrap();
+    assert!(rows
+        .iter()
+        .any(|r| r.name == "sample" && r.integrity == Some("intact")));
+    assert_eq!(fs::read(root.join("kept/SKILL.md")).unwrap(), b"mine");
+    assert!(!root.join(folder).exists());
+}
+
+#[test]
 fn returning_a_published_copy_to_its_interrupted_stage_cannot_rearm_deletion() {
     use std::fs;
     let home = tempfile::tempdir().unwrap();
     let folder = ".install-interrupted";
     let root = home.path().join(".aphrodite/skills");
     let stage = prepare_sample_stage(home.path(), folder);
-    stage.publish(&dir::root(home.path(), false).unwrap()).unwrap();
+    stage
+        .publish(&dir::root(home.path(), false).unwrap())
+        .unwrap();
     drop(stage); // The process stopped before removing the empty parent.
     fs::remove_file(root.join("sample/LICENSE")).unwrap();
     let returned = root.join(folder).join("copy");
     fs::rename(root.join("sample"), &returned).unwrap();
     let rows = store::status(home.path()).unwrap();
-    assert!(returned.is_dir(), "a published copy became disposable again");
-    assert_eq!(fs::read(returned.join("SKILL.md")).unwrap(), files()["SKILL.md"]);
-    assert!(rows.iter().any(|r| r.name == folder && r.state == "recovery"));
+    assert!(
+        returned.is_dir(),
+        "a published copy became disposable again"
+    );
+    assert_eq!(
+        fs::read(returned.join("SKILL.md")).unwrap(),
+        files()["SKILL.md"]
+    );
+    assert!(rows
+        .iter()
+        .any(|r| r.name == folder && r.state == "recovery"));
 }
 
 #[test]
@@ -1187,7 +1227,7 @@ fn marked_staging_preserves_an_edited_file_or_any_untracked_entry() {
 #[test]
 fn a_stage_mark_belongs_to_one_container_and_one_copy() {
     use std::fs;
-    let marker = "user.studio.aphrodite.skill-stage";
+    let marker = "user.studio.aphrodite.skill-stage-parent";
     let home = tempfile::tempdir().unwrap();
     let root = home.path().join(".aphrodite/skills");
     prepare_sample_stage(home.path(), ".install-real");
@@ -1203,8 +1243,16 @@ fn a_stage_mark_belongs_to_one_container_and_one_copy() {
     fs::rename(real.join("copy"), impostor.join("copy")).unwrap();
     store::install(home.path(), &sample(), &mut Fake::default()).unwrap();
     fs::rename(root.join("sample"), real.join("copy")).unwrap();
+    let wrong = ".install-wrong-copy-mark";
+    prepare_sample_stage(home.path(), wrong);
+    xattr::set(
+        root.join(wrong).join("copy"),
+        "user.studio.aphrodite.skill-stage",
+        b"other copy",
+    )
+    .unwrap();
     let rows = store::status(home.path()).unwrap();
-    assert_eq!(rows.len(), 2);
+    assert_eq!(rows.len(), 3);
     for row in rows {
         assert_eq!(row.state, "recovery");
         assert_eq!(row.reasons[0].code, "stage_unverified");
