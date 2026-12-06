@@ -524,13 +524,11 @@ test('D2 & D3: fail-closed extractor matches every handled key against the table
 });
 
 test('D3: editor Escape in the sheet explains both putting the card away and leaving a page', () => {
-  assert.match(words['keys.cardHide'].en, /card/i, 'EN mentions the card');
-  assert.match(words['keys.cardHide'].en, /leave.*page/i, 'EN mentions leaving a page');
-  assert.match(words['keys.cardHide'].ko, /카드/, 'KO mentions the card');
-  assert.match(words['keys.cardHide'].ko, /페이지/, 'KO mentions leaving a page');
+  assert.equal(words['keys.cardHide'].en, 'Put the card away or leave a page');
+  assert.equal(words['keys.cardHide'].ko, '카드를 치우거나 페이지에서 나오기');
 });
 
-test('D4: no catalogue sentence spells a keyboard shortcut itself, and filled sentences read cleanly', () => {
+test('D4: no catalogue or main.ts UI sentence spells a keyboard shortcut itself, and filled sentences read cleanly', () => {
   const geometryLabels = new Set(['item.width', 'item.height', 'item.x', 'item.y']);
   const offenders: string[] = [];
   for (const [key, entry] of Object.entries(words)) {
@@ -544,7 +542,20 @@ test('D4: no catalogue sentence spells a keyboard shortcut itself, and filled se
       }
     }
   }
-  assert.deepEqual(offenders, [], 'catalogue sentences must use placeholders filled from shortcuts.ts');
+  // Sentences outside the catalogue (src/main.ts UI strings) must not spell keys by hand either.
+  const mainSrc = readSrc('main.ts');
+  const mainSf = ts.createSourceFile('src/main.ts', mainSrc, ts.ScriptTarget.Latest, true);
+  const scanUiStrings = (n: ts.Node) => {
+    if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) {
+      const text = n.text;
+      if (/[⌘⇧⌥]/.test(text) || /\bPress [A-Z]\b/.test(text) || /(?:^|[\s.])A를 눌러/.test(text)) {
+        offenders.push(`src/main.ts:${lineOf(mainSf, n)}: hardcoded shortcut in UI string (${text.slice(0, 60)})`);
+      }
+    }
+    ts.forEachChild(n, scanUiStrings);
+  };
+  scanUiStrings(mainSf);
+  assert.deepEqual(offenders, [], 'UI sentences in words.ts and main.ts must fill shortcuts from shortcuts.ts');
 
   // Rendered outputs still carry the real keys from shortcuts.ts.
   for (const lang of ['en', 'ko'] as const) {
@@ -559,6 +570,10 @@ test('D4: no catalogue sentence spells a keyboard shortcut itself, and filled se
     const conn = connectionMenuHtml({writes: 0, allowed: 'Claude Code', channel: '127.0.0.1:4410'}, lang === 'ko');
     assert.ok(conn.includes('⌘Z'), `${lang} connection menu includes ⌘Z`);
   }
+
+  // frame-form toast mentions pressing A only when hasSectionPage(project) holds.
+  assert.match(mainSrc, /if\(form\.id==='frame-form'\)[\s\S]{0,600}hasSectionPage\(project\)/, 'frame-form gates the Press A hint on hasSectionPage(project)');
+  assert.doesNotMatch(mainSrc, /Help \(\?\) → Agent connection|도움말\(\?\) → 에이전트 연결/, 'askModal does not point at removed Help (?) → Agent connection');
 });
 
 test('D5: shortcutsModal refuses off-editor screens and the leaving guard swallows ⌘/ without swallowing European ⌘−', () => {
@@ -684,21 +699,54 @@ test('E1, E2 & E3: sheet rows share Quick Actions word keys, follow sentence rul
   }
   assert.ok(matched >= 16, `at least 16 shared commands matched between sheet and Quick Actions (got ${matched})`);
 
-  // E2: the five sheet sentence rulings.
+  // Quick actions names are short names alone; descriptions live in the quiet second line (`sub`).
+  const hand = palette.find(c => c.id === 'tool-hand')!;
+  assert.equal(hand.en, 'Hand tool');
+  assert.equal(hand.ko, '손 도구');
+  assert.ok(hand.sub?.en && hand.sub?.ko, 'tool-hand puts its description in the quiet second line');
+  const autofill = palette.find(c => c.id === 'autofill')!;
+  assert.equal(autofill.en, 'Get Vibe');
+  assert.equal(autofill.ko, 'Get Vibe');
+  assert.ok(autofill.sub?.en && autofill.sub?.ko, 'autofill puts its description in the quiet second line');
+  for (const [key, w] of Object.entries(words)) {
+    if (!key.startsWith('qa.') || key === 'qa.go' || key === 'qa.theme') continue;
+    assert.doesNotMatch(w.en, /\s·\s/, `${key}.en carries no glued description`);
+    assert.doesNotMatch(w.ko, /\s·\s/, `${key}.ko carries no glued description`);
+  }
+
+  // E2: sheet sentence rulings, tested on the rendered sheet text in both languages.
   assert.equal(words['keys.dragUnsnap'].ko, '끌고 있을 때 맞춤 끄기');
   assert.equal(words['keys.dragCancel'].ko, '끌고 있을 때 취소');
   assert.equal(words['keys.layerMove'].en, 'Move a layer up or down (layers list)');
   assert.equal(words['keys.zoom'].en, 'Zoom in or out');
-  for (const [key, w] of Object.entries(words)) {
-    if (key.startsWith('keys.')) assert.doesNotMatch(w.en, /·/, `${key}.en has no middle dot`);
-  }
+  assert.equal(words['keys.menuRun'].ko, '메뉴와 목록에서');
+  assert.equal(words['keys.menuRun'].en, 'In menus and lists');
 
-  // E2: menuRun row does not say "또는" / "or" between ↑ ↓ and ↵.
+  const stripTags = (s: string) => s.replace(/<[^>]+>/g, '');
   for (const lang of ['ko', 'en'] as const) {
     const html = shortcutsBodyHtml(lang);
-    const menuRow = html.match(/<div class="ui-keys-row"><dt>[^<]*(?:메뉴|Move and run)[^<]*<\/dt><dd[^>]*>([\s\S]*?)<\/dd><\/div>/);
+    const dts = [...html.matchAll(/<dt>([\s\S]*?)<\/dt>/g)].map(m => stripTags(m[1]));
+    const headings = [...html.matchAll(/<h3[^>]*>([\s\S]*?)<\/h3>/g)].map(m => stripTags(m[1]));
+    const notes = [...html.matchAll(/<p class="ui-keys-note">([\s\S]*?)<\/p>/g)].map(m => stripTags(m[1]));
+    if (lang === 'en') {
+      for (const text of [...dts, ...headings, ...notes]) {
+        assert.doesNotMatch(text, /·/, `EN rendered sheet text has no middle dot: "${text}"`);
+      }
+    } else {
+      const koDotted = dts.filter(text => text.includes('·'));
+      assert.deepEqual(koDotted, ['확대 · 축소', '레이어 목록에서 순서 올리기 · 내리기'], 'KO sheet <dt> uses · only for the two paired-alternative rows');
+    }
+
+    // menuRun row draws two parts with a word after each: ↑ ↓ 고르기 · ↵ 실행 / ↑ ↓ move · ↵ run.
+    const menuRow = html.match(/<div class="ui-keys-row"><dt>([^<]+)<\/dt><dd class="ui-keys-seq">([\s\S]*?)<\/dd><\/div>/);
     assert.ok(menuRow, `found menuRun row in ${lang}`);
-    assert.doesNotMatch(menuRow![1], /ui-keys-or|또는|\bor\b/, `${lang} menuRun row has no "or"/"또는" between move and run`);
+    assert.equal(menuRow![1], lang === 'ko' ? '메뉴와 목록에서' : 'In menus and lists');
+    assert.doesNotMatch(menuRow![2], /ui-keys-or|또는|\bor\b/, `${lang} menuRun row has no "or"/"또는"`);
+    if (lang === 'ko') {
+      assert.match(menuRow![2], /<kbd class="ui-kbd">↑<\/kbd><kbd class="ui-kbd">↓<\/kbd><\/span><span class="ui-keys-word">고르기<\/span><\/span><span class="ui-keys-sep"[^>]*>·<\/span><span class="ui-keys-alt"><span class="ui-keys"><kbd class="ui-kbd">↵<\/kbd><\/span><span class="ui-keys-word">실행<\/span>/);
+    } else {
+      assert.match(menuRow![2], /<kbd class="ui-kbd">↑<\/kbd><kbd class="ui-kbd">↓<\/kbd><\/span><span class="ui-keys-word">move<\/span><\/span><span class="ui-keys-sep"[^>]*>·<\/span><span class="ui-keys-alt"><span class="ui-keys"><kbd class="ui-kbd">↵<\/kbd><\/span><span class="ui-keys-word">run<\/span>/);
+    }
 
     // E2: Home footnote renders / as a key cap, and KO has no space before 를.
     if (lang === 'ko') {
@@ -707,6 +755,14 @@ test('E1, E2 & E3: sheet rows share Quick Actions word keys, follow sentence rul
       assert.match(html, /On Home, <span class="ui-keys"><kbd class="ui-kbd">\/<\/kbd><\/span> goes to the board search\./, 'EN Home footnote draws / as a key cap');
     }
   }
+
+  // Docs and READMEs match the rulings.
+  const agentDoc = readFileSync(new URL('../docs/AGENT-CHANNEL.md', import.meta.url), 'utf8');
+  assert.doesNotMatch(agentDoc, /영수증마다 `by`|영수증에 `agent:keep`|도움말\(`\?`\) → \*\*에이전트 연결\*\*/, 'docs/AGENT-CHANNEL.md reflects the ledger and archive reality');
+  const readmeEn = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const readmeKo = readFileSync(new URL('../docs/i18n/README.ko.md', import.meta.url), 'utf8');
+  assert.doesNotMatch(readmeEn, /currently paused until board memory replaces it/, 'README.md stays at main for the shipped build');
+  assert.doesNotMatch(readmeKo, /보드 메모리가 대체할 때까지 현재 일시 중지됨/, 'README.ko.md stays at main for the shipped build');
 });
 
 test('the built bundle contains no assembly console, run form, assembly bar, or removed taste sheet strings', async () => {
