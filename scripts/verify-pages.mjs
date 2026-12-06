@@ -1474,7 +1474,10 @@ check('while a board is being left nothing can be typed into it, and what was ty
   const far = (await agent('contract', {})).project.project_id;
   await back();
   const tryToType = async word => {
-    const focused = await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); if (!t) return false; t.focus(); return document.activeElement === t; })()`);
+    // Keys first, with the focus where the leaving found it: the title may still hold the focus it had until the page takes it away.
+    await send('Input.insertText', {text: word});
+    // Then whether the title takes focus: the focus it holds is let go first, so only focus() can give it back (a title that still holds the old focus is not one that took it).
+    const focused = await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); if (!t) return false; document.activeElement?.blur?.(); t.focus(); return document.activeElement === t; })()`);
     await send('Input.insertText', {text: word});
     return focused;
   };
