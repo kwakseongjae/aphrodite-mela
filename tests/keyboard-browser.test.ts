@@ -12,7 +12,7 @@ async function waitForProcessExit(pid:number,ms=2000){
   const deadline=Date.now()+ms;
   while(processAlive(pid)){
     if(Date.now()>=deadline)return false;
-    await new Promise<void>(resolve=>{const timer=setTimeout(resolve,20);timer.unref?.();});
+    await new Promise<void>(resolve=>setTimeout(resolve,20));
   }
   return true;
 }
@@ -44,7 +44,7 @@ async function within(task:Promise<unknown>,ms:number){
   try{
     return await Promise.race([
       task.then(()=>'done'),
-      new Promise<string>(resolve=>{timer=setTimeout(()=>resolve('hung'),ms);timer.unref?.();}),
+      new Promise<string>(resolve=>{timer=setTimeout(()=>resolve('hung'),ms);}),
     ]);
   }finally{clearTimeout(timer);}
 }

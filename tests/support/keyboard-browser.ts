@@ -10,7 +10,7 @@ async function bounded<T>(task:Promise<T>,ms:number):Promise<BoundedResult<T>>{
   try{
     return await Promise.race([
       task.then(value=>({state:'done' as const,value}),error=>({state:'rejected' as const,error})),
-      new Promise<BoundedResult<T>>(resolve=>{timer=setTimeout(()=>resolve({state:'timeout'}),ms);timer.unref?.();}),
+      new Promise<BoundedResult<T>>(resolve=>{timer=setTimeout(()=>resolve({state:'timeout'}),ms);}),
     ]);
   }finally{clearTimeout(timer);}
 }
