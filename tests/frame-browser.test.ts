@@ -1,0 +1,240 @@
+import {before,after,beforeEach,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {keyboardBrowser} from './support/keyboard-browser';
+
+/* 0.3-N4: the frame in a real browser: the narrow window (0.3-N3d 다11), the card moving the board aside, reduced motion, and the notice slot. */
+let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
+before(async()=>{rig=await keyboardBrowser();});
+after(async()=>{await rig?.browser.close();});
+beforeEach(async()=>{if(rig.page.url()!=='about:blank')await rig.page.evaluate(()=>localStorage.clear());await rig.page.emulateMedia({reducedMotion:'no-preference'});await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');await rig.page.evaluate('scene.board()');});
+const width=(sel:string)=>rig.page.locator(sel).evaluate(el=>el.getBoundingClientRect().width);
+const zoom=()=>rig.page.locator('.ui-cluster-zoom').innerText();
+const panelOpen=async()=>{if(await rig.page.locator('.studio').getAttribute('data-panel')!=='open')await rig.page.locator('[data-action="panels-all"]').click();};
+
+test('in a narrow window the top actions keep only their icons, the panel and the card narrow, and the zoom stays',async()=>{
+  const {page}=rig;
+  await panelOpen();
+  const wide={panel:await width('.ui-frame-panel'),zoom:await zoom()};
+  assert.equal(await page.locator('.ui-cluster-right .ui-cluster-label').first().evaluate(el=>getComputedStyle(el).display!=='none'),true);
+  await page.setViewportSize({width:1100,height:800});
+  assert.equal(await page.locator('.ui-cluster-right .ui-cluster-label').first().evaluate(el=>getComputedStyle(el).display),'none','Preview and Export keep their icons');
+  assert.ok(await width('.ui-frame-panel')<wide.panel,'the panel narrows');
+  assert.equal(await zoom(),wide.zoom,'the board keeps its zoom');
+  for(const sel of ['[data-action="preview"]','[data-action="export"]'])assert.match(await page.locator('.ui-cluster-right '+sel).getAttribute('aria-label')??await page.locator('.ui-cluster-right '+sel).innerText(),/\S/,'and still have a name');
+});
+
+test('a fit fills the window, and a pick the card would cover is moved out from under it, at the same zoom',async()=>{
+  {const {page}=rig;await page.setViewportSize({width:1440,height:900});await page.evaluate('scene.board()');await page.evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());await page.keyboard.press('Shift+Digit1');await page.waitForTimeout(300);
+    // Lead 12/01: no room is kept for a card that is not there; the pages reach toward the window's right edge.
+    const right=await page.evaluate(()=>Math.max(...[...document.querySelectorAll('.space-frame')].map(f=>f.getBoundingClientRect().right))),card=await page.locator('.ui-frame-card').evaluate(el=>el.getBoundingClientRect().left);
+    assert.ok(right>card,`after a fit the pages (${right}) use the room where a card would come (${card})`);}
+  const {page}=rig;
+  await page.setViewportSize({width:1100,height:800});
+  await page.evaluate('scene.board()');
+  await page.mouse.move(700,500);await page.mouse.wheel(-650,0);await page.waitForTimeout(300);
+  const before={zoom:await zoom(),x:await page.locator('.space-frame.active').evaluate(el=>el.getBoundingClientRect().x)};
+  await page.evaluate('scene.pick()');
+  await page.waitForTimeout(900); // the board holds still while a double press could be under way
+  const card=await page.locator('.ui-frame-card').evaluate(el=>el.getBoundingClientRect());
+  assert.ok(card.width>0,'the card came with the pick');
+  const after=await page.locator('.space-frame.active').evaluate(el=>el.getBoundingClientRect().x);
+  assert.ok(after<before.x,'the board moved aside');
+  const picked=await page.locator('.space-frame.active [data-block-id]').first().evaluate(el=>el.getBoundingClientRect());
+  assert.ok(picked.left+picked.width/2<card.left,'what was picked is no longer under the card');
+  assert.equal(await zoom(),before.zoom,'at the same zoom');
+});
+test('with reduced motion nothing slides or fades, and folding ends the same',async()=>{
+  const {page}=rig;
+  const moving=()=>page.evaluate(()=>['.studio>.library','.studio>.inspector','.ui-views-hl','.ui-slide-thumb'].map(s=>{const el=document.querySelector(s);return el?getComputedStyle(el).transitionDuration.split(',').some(d=>parseFloat(d)>0):null;}));
+  await panelOpen();await page.evaluate('scene.pick()');
+  assert.deepEqual(await moving(),[true,true,true,true],'with motion on, each part moves, so the check below means something');
+  await page.mouse.move(900,700);
+  await page.waitForFunction(()=>!document.querySelector('.studio')!.classList.contains('is-peek'));
+  await page.emulateMedia({reducedMotion:'reduce'});
+  assert.deepEqual(await moving(),[false,false,false,false]);
+  await page.keyboard.press('Meta+Backslash');
+  assert.equal(await page.locator('.studio').getAttribute('data-panel'),'folded');
+  assert.equal(await page.locator('.studio>.library').evaluate(el=>getComputedStyle(el).visibility),'hidden','folded as with motion');
+  await page.locator('[data-action="panels-all"]').click();
+  assert.equal(await page.locator('.studio>.library').evaluate(el=>getComputedStyle(el).visibility),'visible');
+  assert.equal(await page.locator('#app').getAttribute('data-panel-visible'),'true');
+});
+
+test('the new-version card sits above the request bar on a board',async()=>{
+  const {page}=rig;
+  const [card,bar]=await page.evaluate(()=>{const layer=document.querySelector<HTMLElement>('.ui-update-layer')!;layer.hidden=false;layer.innerHTML='<div class="ui-card" style="width:320px;height:120px"></div>';
+    return [layer.getBoundingClientRect().bottom,document.querySelector('.ui-frame-bottom')!.getBoundingClientRect().top];});
+  assert.ok(card<=bar,`the card (${card}) ends above the request bar (${bar})`);
+});
+
+test('a double press where the card comes goes to the board: the card takes no pointer as it arrives, and nothing on it is pressed',async()=>{
+  const {page}=rig;
+  await page.setViewportSize({width:1100,height:800});
+  await page.evaluate('scene.board()');
+  await page.evaluate('scene.mark()');
+  const added=await page.evaluate(()=>(window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'Article',html:'<p>Hello</p>'}],reason:'Add a page to open'},'astra'));
+  assert.ok(added.ok,JSON.stringify(added));
+  const shield=page.locator('[data-board-shield]').last();
+  const id=await shield.getAttribute('data-id');assert.ok(id);
+  assert.notEqual(await page.locator('#app').getAttribute('data-frame'),id);
+  const target=await page.evaluate(id=>(window as any).scene.placeUnderCard(id),id);
+  assert.equal(await page.evaluate(p=>(document.elementFromPoint(p.x,p.y) as HTMLElement).dataset.boardShield,target),id);
+  await page.evaluate(()=>{(window as unknown as {presses:boolean[]}).presses=[];document.addEventListener('pointerdown',e=>(window as unknown as {presses:boolean[]}).presses.push(!!(e.target as HTMLElement).closest?.('.ui-frame-card')),true);});
+  // A person's double press: the second press comes a moment after the first has brought the card in.
+  await page.mouse.click(target.x,target.y);
+  assert.equal(await page.locator('#app').getAttribute('data-frame'),id,'the first press switched pages and rendered');
+  assert.equal(await page.locator('.studio').getAttribute('data-card-arriving'),'true');
+  const before=await page.evaluate('scene.boardJson()');
+  await page.waitForTimeout(120);await page.mouse.click(target!.x,target!.y,{clickCount:2});
+  await page.waitForTimeout(600);
+  const presses=await page.evaluate(()=>(window as unknown as {presses:boolean[]}).presses);
+  assert.ok(presses.length>=2&&presses.every(p=>!p),'every press went to the board, none to the card: '+JSON.stringify(presses));
+  assert.equal(await page.evaluate('scene.approved()'),false,'the approval was not pressed');
+  assert.equal(await page.locator('#modal-root .modal').count(),0,'nothing on the card opened a dialog');
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','the card came with the pick');
+  assert.equal(await page.locator('.studio').getAttribute('data-card-arriving'),'false','and takes the pointer once it is in');
+  assert.equal(await page.evaluate('scene.boardJson()'),before,'the second press changes no board content, layout, history or approval');
+});
+
+test('folded, the panel peeks while the pointer is on its icon and goes when it leaves',async()=>{
+  const {page}=rig;
+  await panelOpen();await page.keyboard.press('Meta+Backslash');
+  assert.equal(await page.locator('.studio').getAttribute('data-panel'),'folded');
+  await page.locator('.ui-cluster-fold').hover();
+  assert.equal(await page.locator('.studio').evaluate(el=>el.classList.contains('is-peek')),true,'it peeks');
+  const state=await page.evaluate(()=>(window as any).aphroditeAgent.run('state',{}));
+  assert.equal(state.state.panelVisible,'true');assert.ok(state.state.panelView);
+  assert.equal(state.state.panelLeft,'open');
+  assert.equal(await page.locator('.studio>.library').evaluate(el=>getComputedStyle(el).visibility),'visible');
+  await page.mouse.move(900,700);await page.waitForTimeout(450);
+  assert.equal(await page.locator('.studio').evaluate(el=>el.classList.contains('is-peek')),false,'and goes');
+  assert.equal(await page.locator('#app').getAttribute('data-panel-visible'),'false');
+});
+
+test('the card lingers a moment after the pick goes, Esc puts it away, and its pin and the panel\'s pin are kept',async()=>{
+  const {page}=rig;
+  await page.evaluate('scene.pick()');await page.waitForTimeout(500);
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown');
+  await page.evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());await page.keyboard.press('Escape');
+  assert.notEqual(await page.locator('.studio').getAttribute('data-card'),'shown','Esc on the board puts it away');
+  await page.waitForFunction(()=>document.querySelector('.studio')?.getAttribute('data-card')==='hidden',undefined,{timeout:3000});
+  await page.evaluate('scene.pick()');await page.waitForTimeout(500);
+  const empty=await page.evaluate(()=>{const s=document.querySelector('#canvas-scroll')!.getBoundingClientRect();for(let y=s.top+80;y<s.bottom-160;y+=10)for(let x=s.left+420;x<s.right-340;x+=10){const h=document.elementFromPoint(x,y);if(h&&(h.id==='canvas-scroll'||h.id==='space-world'))return {x,y};}return null;});
+  assert.ok(empty,'an empty spot on the board');
+  await page.mouse.click(empty!.x,empty!.y);
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'leaving','a press on empty board lets it linger: '+JSON.stringify(empty)+' '+await page.evaluate(p=>document.elementFromPoint(p.x,p.y)?.id,empty!));
+  await page.waitForTimeout(900);
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'leaving','still lingering just before its second is up');
+  await page.waitForFunction(()=>document.querySelector('.studio')?.getAttribute('data-card')==='hidden',undefined,{timeout:3000});
+  await page.evaluate('scene.pick()');await page.waitForTimeout(500);
+  await page.locator('[data-action="card-pin"]').click();await panelOpen();await page.locator('[data-action="panel-pin"]').click();
+  await page.reload();await page.evaluate('scene.board()');
+  assert.equal(await page.locator('.studio').getAttribute('data-card-pin'),'true','the card\'s pin is kept');
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','and a pinned card stays with nothing picked');
+  assert.equal(await page.locator('.studio').getAttribute('data-panel-pin'),'true','the panel\'s pin is kept');
+});
+
+test('with the panel open the request bar docks under it in its column; folded, it floats clear of the card, at any width',async()=>{
+  const {page}=rig;
+  await panelOpen();await page.evaluate('scene.pick()');await page.waitForTimeout(500);
+  const rects=()=>page.evaluate(()=>['.ui-frame-bottom','.ui-frame-panel','.ui-frame-card','.ui-rail'].map(s=>{const r=document.querySelector(s)!.getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom};}));
+  for(const width of [1440,1280,1100]){
+    await page.setViewportSize({width,height:800});await page.waitForTimeout(250);
+    const [bar,panel]=await rects();
+    assert.ok(Math.abs(bar.l-panel.l)<=1&&Math.abs(bar.r-panel.r)<=1,`at ${width} the bar (${bar.l}–${bar.r}) is the panel's width (${panel.l}–${panel.r})`);
+    assert.ok(bar.t>=panel.b,`at ${width} the bar (${bar.t}) is under the panel (${panel.b})`);
+    assert.ok(bar.b<=800,'and inside the window');
+  }
+  await page.keyboard.press('Meta+Backslash');await page.waitForTimeout(250);
+  for(const width of [1440,1280,1100]){
+    await page.setViewportSize({width,height:800});await page.waitForTimeout(250);
+    const [bar,,card,rail]=await rects();
+    assert.ok(bar.l>=rail.r&&bar.r<=card.l,`folded at ${width}, the bar (${bar.l}–${bar.r}) floats between the rail (${rail.r}) and the card (${card.l})`);
+  }
+});
+
+test('빠른 실행 takes the person to the approval card and approves nothing, for the person or an agent',async()=>{
+  const {page}=rig;
+  assert.equal(await page.evaluate('scene.approved()'),false);
+  assert.notEqual(await page.locator('.studio').getAttribute('data-card'),'shown','nothing picked: the card is away');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
+  await page.keyboard.type('Show the approval card');
+  await page.waitForFunction(()=>document.querySelector('#command-list .is-active')?.getAttribute('data-action')==='approval-show');
+  await page.keyboard.press('Enter');await page.waitForTimeout(600);
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','the card came in');
+  assert.equal(await page.locator('.card-tabs').getAttribute('data-at'),'0','on 속성');
+  const inView=await page.locator('.ui-frame-card .review-card [data-action="approve"]').evaluate(el=>{const r=el.getBoundingClientRect(),c=el.closest('.ui-frame-card')!.getBoundingClientRect();return r.top>=c.top&&r.bottom<=c.bottom;});
+  assert.ok(inView,'with Approve direction in view');
+  assert.equal(await page.evaluate('scene.approved()'),false,'and nothing was approved');
+  await page.evaluate('scene.mark()');
+  for(const [kind,payload] of [['command',{query:'Show the approval card'}],['ui',{action:'command',query:'Show the approval card'}],['act',{action:'approval-show'}]] as const)
+    await page.evaluate(`window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify({...payload,reason:'Reveal the approval'})},'claude-code')`);
+  assert.equal(await page.evaluate('scene.approved()'),false,'an agent reaching the row approves nothing');
+  await page.locator('.ui-frame-card .review-card [data-action="approve"]').press('Enter');
+  assert.equal(await page.evaluate('scene.approved()'),true,'the person\'s own press on Approve direction approves');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
+  assert.equal(await page.locator('#command-list [data-action="approval-show"]').count(),0,'an approved board has no direction waiting, so no row');
+  await page.keyboard.press('Escape');
+});
+
+test('a second page picked beside the open card is moved clear too',async()=>{
+  const {page}=rig;await page.evaluate('scene.mark()');
+  const ans=await page.evaluate(()=>(window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'Second',html:'<p>Second</p>'}],reason:'Show another page'},'astra'));
+  assert.ok(ans.ok,JSON.stringify(ans));await page.evaluate('scene.pick()');
+  await page.waitForTimeout(500);
+  const id=await page.locator('[data-board-shield]').last().getAttribute('data-id');
+  const point=await page.evaluate(id=>(window as any).scene.placeUnderCard(id,true),id);
+  const covered=()=>page.evaluate(id=>{
+    const r=document.querySelector('[data-board-shield="'+id+'"]')!.getBoundingClientRect();
+    return r.left+r.width/2>=document.querySelector('.ui-frame-card')!.getBoundingClientRect().left;
+  },id);
+  assert.ok(await covered());await page.mouse.click(point.x,point.y);
+  assert.equal(await page.locator('#app').getAttribute('data-frame'),id);
+  await page.waitForTimeout(650);assert.equal(await covered(),false);
+});
+
+test('Layers keeps its page rows at 650px and frame state follows each visible surface',async()=>{
+  const {page}=rig;
+  await page.evaluate('scene.board()');
+  await page.setViewportSize({width:650,height:800});
+  await page.locator('[data-view="layers"][data-action]').click();
+  assert.ok(await page.locator('.pages-list .page-row').first().isVisible(),'the count has a visible row');
+  await page.setViewportSize({width:1200,height:800});
+  await page.keyboard.press('Meta+Shift+Backslash');
+  const state=await page.evaluate(()=>(window as any).aphroditeAgent.run('state',{}));
+  assert.equal(state.state.panel,'bare');assert.equal(state.state.card,'hidden');
+});
+
+test('an agent page switch moves the covered pick without sending a delayed scroll event',async()=>{
+  const {page}=rig;await page.evaluate('scene.mark()');
+  const result=await page.evaluate(()=>(window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'A',html:'<p>A</p>'}],reason:'Add a page'},'astra'));
+  assert.ok(result.ok,JSON.stringify(result));
+  const id=result.created_pages[0].page_id;
+  await page.evaluate(id=>(window as any).scene.placeUnderCard(id),id);
+  const was=await page.locator('#app').getAttribute('data-camera');
+  await page.evaluate(()=>{document.addEventListener('scroll',e=>{if(!e.isTrusted)document.body.dataset.synthetic='yes';},true);});
+  const got=await page.evaluate(id=>(window as any).aphroditeAgent.run('act',{action:'page',data:{id},reason:'Show page A'},'astra'),id);
+  assert.ok(got.ok,JSON.stringify(got));
+  await page.waitForFunction(w=>document.querySelector('#app')?.getAttribute('data-camera')!==w,was);
+  assert.equal(await page.locator('body').getAttribute('data-synthetic'),null);
+});
+
+test('the connection and save trouble marks can both be pressed on each board surface and on Home',async()=>{
+  const {page}=rig;
+  await page.evaluate('scene.mark()');await page.evaluate('scene.disk()');await page.evaluate('scene.edit()');
+  await page.waitForFunction(()=>typeof (window as any).failWrite==='function');
+  await page.evaluate("failWrite(new Error('disk full'))");
+  await page.locator('#modal-root .modal').waitFor();await page.keyboard.press('Escape');
+  async function reachable(scope:string){
+    for(const target of ['[data-action="notice-open"]','[data-pop="connection"]']){
+      const control=page.locator(scope+' '+target);
+      assert.equal(await control.count(),1,scope+' '+target);
+      assert.ok(await control.evaluate(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),scope+' '+target);
+    }
+  }
+  await reachable('.studio');
+  await page.keyboard.press('Meta+Backslash');await reachable('.studio');
+  await page.evaluate('scene.page()');await reachable('.page-view');
+  await page.locator('.page-view [data-action="page-view-close"]').click();
+  await page.locator('.ui-cluster [data-action="home"]').click();await reachable('#app');
+});

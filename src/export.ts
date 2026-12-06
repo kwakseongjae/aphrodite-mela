@@ -155,6 +155,7 @@ export async function saveFile(name: string, content: string | Uint8Array, mime:
     await writeFile(path, bytes);
   } else {
     const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: mime }));
+    // This download anchor stays detached. Its click reaches no app listener and creates no Dispatch.
     const link = document.createElement('a'); link.href = url; link.download = name; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }

@@ -228,19 +228,6 @@ fn download_dmg_into(client: &ureq::Agent, dir: &Path, url: &str, name: &str) ->
     Ok(json!({"path": target.to_string_lossy(), "bytes": bytes.len(), "alreadyThere": false}))
 }
 
-/// Shows the downloaded disk image in Finder so the person can open it and drag the app across.
-#[tauri::command]
-pub fn update_reveal(path: String) -> Result<String, String> {
-    let target = downloaded_dmg(&path)?;
-    #[cfg(target_os = "macos")]
-    std::process::Command::new("open")
-        .arg("-R")
-        .arg(&target)
-        .spawn()
-        .map_err(|e| e.to_string())?;
-    Ok(path)
-}
-
 /// Opens the downloaded disk image, which mounts it and shows the drag-to-Applications window.
 /// Only a file this app put in Downloads is ever handed to the system.
 #[tauri::command]

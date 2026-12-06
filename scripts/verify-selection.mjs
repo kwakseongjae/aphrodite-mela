@@ -11,14 +11,17 @@
 import assert from 'node:assert/strict';
 import {openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
 
-const {evaluate, send, agent, personClicks, personPresses, close} = await openApp({port: 4201, cdp: 9361, profile: '/tmp/aphrodite-selection-profile'});
+const {pressVisible, chooseView, evaluate, send, agent, personClicks, personPresses, close} = await openApp({port: 4201, cdp: 9361, profile: '/tmp/aphrodite-selection-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 
 await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
-await personClicks('welcome-sample');
+await pressVisible('#modal-root [data-action="welcome-sample"]');
 await waitFor(() => evaluate('!!document.querySelector(".space-frame.active [data-block-id]")'), 'the sample canvas');
 await sleep(800);
+// 0.3-N4: the first tour's card sits beside the rail, over the board, where the presses below go; the person skips it first.
+await pressVisible('.tour-card [data-action="tour-skip"]');
+await sleep(300);
 
 const mouse = async (type, p, buttons = 0) => send('Input.dispatchMouseEvent', {type, x: p.x, y: p.y, button: 'left', buttons, clickCount: 1});
 const click = async p => { await mouse('mouseMoved', p); await mouse('mousePressed', p, 1); await mouse('mouseReleased', p); await sleep(400); };
@@ -28,8 +31,11 @@ const drag = async (from, to, steps = 6) => {
   await mouse('mouseReleased', to); await sleep(400);
 };
 const blocks = () => evaluate(`Array.from(document.querySelectorAll('.space-frame.active .block-wrap[data-block-id]')).filter(e => !e.parentElement.closest('.block-wrap')).map(e => e.dataset.blockId)`);
-/** A point inside the block, clear of the selection chrome that sits on its edges. */
-const inside = id => evaluate(`(() => { const r = document.querySelector('[data-block-id="${id}"]').getBoundingClientRect(); return {x: r.left + r.width * 0.3, y: r.top + Math.min(r.height / 2, 60)}; })()`);
+/** A point inside the block, clear of the selection chrome that sits on its edges and of the frame's floating parts (0.3-N4: the panel, the card and the request bar float over the board). */
+const inside = id => evaluate(`(() => { const r = document.querySelector('[data-block-id="${id}"]').getBoundingClientRect(); const first = {x: r.left + r.width * 0.3, y: r.top + Math.min(r.height / 2, 60)};
+  const own = p => document.elementFromPoint(p.x, p.y)?.closest('[data-block-id]')?.dataset.blockId === '${id}';
+  if (!own(first)) throw Error('The sampling point is covered for block '+${JSON.stringify(id)});
+  return first; })()`);
 /**
  * Marks the active frame and starts counting. `canvas` is every element that left #canvas-scroll,
  * descendants included; `app` is the 11/18 measurement (top-level removed nodes anywhere in #app),
@@ -197,7 +203,9 @@ check('the assembly bar follows the selection without a change being recorded', 
   const frame = await selectedId();
   assert.equal(await evaluate(`document.querySelector('[data-block-id="${frame}"]')?.dataset.kind`), 'frame', 'a layout frame was added and selected');
   await evaluate(`(() => { document.querySelector('.workbench').insertAdjacentHTML('afterbegin', '<section class="assembly-bar"></section>'); return true; })()`);
-  await personClicks('assembly-toggle');
+  await evaluate(`document.querySelector('[data-block-id="${frame}"]').focus(), true`);
+  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
   await sleep(200);
   const barText = () => evaluate(`document.querySelector('.assembly-bar').textContent`);
   const pin = () => evaluate(`(() => { const b = document.querySelector('.assembly-bar [data-action="pin-frame"]'); return b ? !b.disabled : null; })()`);
@@ -233,6 +241,8 @@ check('selecting on the board leaves a free page running where it is', async () 
   const made = await agent('apply', {reason: 'verify-selection: a free page beside the sections.', base_revision: base, ops: [{op: 'html_page', name: 'Running page', html: '<p>running</p><script>parent.postMessage({boot: 1}, "*")</script>'}]});
   assert.ok(made.ok, JSON.stringify(made));
   await waitFor(() => evaluate('window.__boots === 1'), 'the free page to start once');
+  // 0.3-N4: the pages are listed in the panel's 레이어 view.
+  await chooseView('layers');
   const row = id => evaluate(`(() => { const r = document.querySelector('.pages-list [data-id="${id}"]').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2}; })()`);
   const sample = await evaluate(`document.querySelector('.space-frame.active').dataset.pageId`);
   await click(await row(made.created_pages[0].page_id));

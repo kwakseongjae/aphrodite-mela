@@ -69,7 +69,7 @@ export function toastHtml(list: readonly Toast[], o: {undo?: string; ko?: boolea
   return list
     .map(t => {
       const undo = !!t.undo && t.undo === o.undo;
-      return `<div class="toast ui-toast${undo ? ' ui-toast-undo' : ''}" data-toast="${t.id}"><button type="button" class="ui-toast-text toast-dismiss" title="${o.ko ? '닫기' : 'Dismiss'}">${esc(t.message)}</button>${t.count > 1 ? `<span class="ui-toast-count">×${t.count}</span>` : ''}${undo ? `<button type="button" class="ui-btn ui-btn-quiet toast-undo" data-action="undo" data-undo-for="${esc(t.undo!)}">${o.ko ? '되돌리기' : 'Undo'}</button>` : ''}</div>`;
+      return `<div class="toast ui-toast${undo ? ' ui-toast-undo' : ''}" data-toast="${t.id}"><button type="button" class="ui-toast-text toast-dismiss" data-tip="${o.ko ? '닫기' : 'Dismiss'}">${esc(t.message)}</button>${t.count > 1 ? `<span class="ui-toast-count">×${t.count}</span>` : ''}${undo ? `<button type="button" class="ui-btn ui-btn-quiet toast-undo" data-action="undo" data-undo-for="${esc(t.undo!)}">${o.ko ? '되돌리기' : 'Undo'}</button>` : ''}</div>`;
     })
     .join('');
 }

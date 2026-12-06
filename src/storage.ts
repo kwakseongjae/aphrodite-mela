@@ -11,3 +11,5 @@ const refusing:Storage={
   get length(){return 0;},
   key:()=>null,getItem:()=>null,setItem:refused,removeItem:()=>{},clear:()=>{},
 };
+
+export const storageUnavailable=(storage:Pick<Storage,'getItem'>)=>storage===refusing;

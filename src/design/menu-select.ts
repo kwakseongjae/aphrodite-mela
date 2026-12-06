@@ -1,5 +1,5 @@
 import {esc} from '../html';
-import {icon} from '../design/icon';
+import {icon,checkMark} from './icon';
 import {dispatchOf,send} from '../agent/dispatch';
 
 /**
@@ -19,7 +19,7 @@ export function readOptions(select:HTMLSelectElement):MenuOption[]{
 
 export function menuSelectHtml(options:MenuOption[],state:{disabled:boolean;label:string}):string{
   const current=options.find(o=>o.selected)??options[0];
-  const items=options.map(o=>`<button type="button" role="menuitemradio" aria-checked="${o.selected}" data-value="${esc(o.value)}"${o.disabled?' disabled':''}>${esc(o.label)}${o.selected?icon('check'):''}</button>`).join('');
+  const items=options.map(o=>`<button type="button" class="ui-checkable" role="menuitemradio" aria-checked="${o.selected}" data-value="${esc(o.value)}"${o.disabled?' disabled':''}>${esc(o.label)}${o.selected?checkMark():''}</button>`).join('');
   return `<summary aria-label="${esc(state.label)}"${state.disabled?' aria-disabled="true"':''}><span>${esc(current?.label??'')}</span>${icon('chevron-down')}</summary><div class="menu-select-list" role="menu">${items}</div>`;
 }
 

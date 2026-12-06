@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import {openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
 
-const {agent, personClicks, personPresses, personSubmits, personTypes, evaluate, send, close} = await openApp({port: 4183, cdp: 9334, profile: '/tmp/aphrodite-authority-profile'});
+const {pressVisible, chooseQuick, chooseView, agent, personClicks, personPresses, personSubmits, personTypes, evaluate, send, close} = await openApp({port: 4183, cdp: 9334, profile: '/tmp/aphrodite-authority-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 /** `edit` needs a reason since 0.3-2b; what is checked here is the door, not the reason. */
@@ -27,7 +27,7 @@ check('reading works with nobody at the door', async () => {
 check('writing is refused with 423 and told how to proceed', async () => {
   const refused = await agent('edit', {reason: WHY, field: 'title', text: 'x'});
   assert.equal(refused.status, 423, JSON.stringify(refused));
-  assert.match(refused.error, /Connected mode|Agent mode/);
+  assert.match(refused.error, /Connected mode/);
 });
 
 check('an agent cannot open the door for itself', async () => {
@@ -98,9 +98,9 @@ check('the person allows it with one click, and the agent may write', async () =
   const allowed = await agent('edit', {reason: WHY, field: 'title', text: 'Asked and allowed'});
   assert.equal(allowed.status, undefined, JSON.stringify(allowed));
   // 0.3-G2b fix 1: the person opens the mark and presses its own Disconnect, as they would.
-  await pressOn('.connect-mark > summary');
-  assert.equal(await evaluate(`document.querySelector('.connect-mark')?.open ?? false`), true, 'the mark opens under the person\'s press');
-  await pressOn('.connect-mark [data-action="agent-disconnect"]');
+  await pressOn('.connect-mark > button');
+  assert.equal(await evaluate(`!!document.querySelector('.ui-pop[data-pop-menu="connection"]')`), true, 'the mark opens under the person\'s press');
+  await pressOn('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]');
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false, 'Disconnect on the mark closed the door');
   assert.equal((await agent('edit', {reason: WHY, field: 'title', text: 'After the door closed'})).status, 423, 'and the agent can no longer write');
   await sleep(200);
@@ -189,7 +189,7 @@ check('while a request is open, nothing but the person answers or closes it', as
     assert.equal(r.status, 409, `${action} waits for the person's answer: ${JSON.stringify(r)}`);
   }
   assert.equal((await agent('command', {query: 'commands'}, 'claude-code')).status, 409);
-  assert.equal((await agent('key', {key: 'k', meta: true}, 'claude-code')).status, 409);
+  assert.equal((await agent('ui', {action: 'act', name: 'commands'}, 'claude-code')).status, 409);
   // Its edits are not dialogs, so they go on — and leave the request where it is.
   const edit = await agent('apply', {reason: 'still working', ops: []}, 'claude-code');
   assert.notEqual(edit.status, 409, JSON.stringify(edit));
@@ -290,7 +290,7 @@ check('the person allows an agent by name, and a restart remembers it', async ()
   assert.equal(again.status, 'already-open', 'and it is not asked again');
   const write = await agent('edit', {reason: WHY, field: 'title', text: 'remembered'}, 'claude-code');
   assert.notEqual(write.status, 423, JSON.stringify(write));
-  assert.equal(await evaluate(`document.querySelector('.connect-mark > summary')?.textContent ?? ''`).then(t => t.includes('Claude Code')), true, 'the mark itself, not only what opens under it, names who is let in, as a person knows it');
+  assert.equal(await evaluate(`document.querySelector('.connect-mark > button')?.textContent ?? ''`).then(t => t.includes('Claude Code')), true, 'the mark itself, not only what opens under it, names who is let in, as a person knows it');
   await personClicks('agent-connect');
   await sleep(250);
   const listed = await evaluate(`document.querySelector('#modal-root .connect-allowed')?.textContent ?? ''`);
@@ -314,8 +314,8 @@ check('no agent can answer for the person or change the list — not even an all
       const refused = await agent('act', {action, data: {name: 'claude-code'}}, caller);
       assert.equal(refused.status, 403, `${caller} ${action}: ${JSON.stringify(refused)}`);
     }
-    const clicked = await agent('click', {selector: '[data-action="ask-allow"]'}, caller);
-    assert.equal(clicked.status, 403, `${caller} clicking Allow: ${JSON.stringify(clicked)}`);
+    const clicked = await agent('ui', {action: 'act', name: 'ask-allow'}, caller);
+    assert.equal(clicked.status, 403, `${caller} requesting Allow by name: ${JSON.stringify(clicked)}`);
   }
   // The gate judges `action`; `data` must not be able to swap in another one underneath it.
   for (const data of [{action: 'ask-allow'}, {Action: 'ask-allow'}, {action: 'agent-connect-toggle'}, {action: 'agent-disconnect'}]) {
@@ -327,12 +327,11 @@ check('no agent can answer for the person or change the list — not even an all
   await personClicks('agent-disconnect');
   await personClicks('ask-allow');
   await sleep(150);
-  // A key is a write an allowed agent may send, but the dialog only answers to the person's own keyboard.
-  for (const k of ['Enter', 'Escape']) await agent('key', {key: k}, 'claude-code');
-  // Nor can it close the dialog, which would answer Not now for the person.
-  for (const selector of ['#modal-root .modal-backdrop', '#modal-root [data-action="close-modal"]']) {
-    const r = await agent('click', {selector}, 'claude-code');
-    assert.equal(r.status, 409, `a click waits while the request is open: ${JSON.stringify(r)}`);
+  for (const name of ['ask-allow', 'ask-decline'])
+    assert.equal((await agent('ui', {action: 'act', name}, 'claude-code')).status, 403);
+  for (const payload of [{action: 'act', name: 'close-modal'}, {action: 'command', query: 'systems'}]) {
+    const r = await agent('ui', payload, 'claude-code');
+    assert.equal(r.status, 409, `the request stays open: ${JSON.stringify(r)}`);
   }
   await sleep(200);
   assert.match(await dialog(), /astra/, 'the request is still waiting for the person');
@@ -344,10 +343,10 @@ check('no agent can answer for the person or change the list — not even an all
 });
 
 /* 0.3-P3-fix1: files out and in, links, and Edit in the app are the person's alone. An allowed agent reaching
-   them through the screen (act, click) is refused before anything runs: no download, no picker, no page change. */
+   them through the screen (act, use_interface) is refused before anything runs: no download, no picker, no page change. */
 check('an allowed agent cannot send a page or the board as a file, open the file picker, or press Edit in the app', async () => {
   assert.equal(await writes('claude-code'), 'on', 'claude-code may write');
-  if (await evaluate('document.querySelector("#app").dataset.screen') !== 'editor') { await personClicks('welcome-sample'); await waitFor(() => evaluate('document.querySelector("#app").dataset.screen === "editor"'), 'a board open'); }
+  await openBoard();
   await sleep(5_200); // the person's last press holds the screen for a moment
   await evaluate(`(() => { if (window.__made) return true; window.__made = 0; const make = URL.createObjectURL; URL.createObjectURL = blob => { window.__made++; return make.call(URL, blob); }; return true; })()`);
   const rev = (await agent('changes', {limit: 1}, 'claude-code')).revision;
@@ -363,8 +362,8 @@ check('an allowed agent cannot send a page or the board as a file, open the file
   }
   await personPresses('page-view', {id: page});
   await sleep(5_200);
-  const clicked = await agent('click', {selector: '[data-action="page-view-edit"]'}, 'claude-code');
-  assert.equal(clicked.status, 403, `clicking Edit in the app: ${JSON.stringify(clicked)}`);
+  const clicked = await agent('ui', {action: 'act', name: 'page-view-edit'}, 'claude-code');
+  assert.equal(clicked.status, 403, `requesting Edit in the app by name: ${JSON.stringify(clicked)}`);
   await sleep(300);
   assert.equal(await evaluate('document.querySelector("#app").dataset.pageView'), page, 'the page is still seen on its own');
   await personPresses('page-view-close');
@@ -376,7 +375,30 @@ check('an allowed agent cannot send a page or the board as a file, open the file
 
 /* 0.3-R ①: an approval is the person's. Nothing but their own approve, and their own undo or redo, gives a board an
    approval it did not have: a fingerprint the content no longer matches goes with the change that made it stale. */
+async function openBoard(){
+  if(await evaluate("document.querySelector('#app').dataset.screen === 'editor'"))return;
+  const inEditor=()=>waitFor(()=>evaluate("document.querySelector('#app').dataset.screen === 'editor'"),'the chosen board');
+  const skipTour=async()=>{
+    if(await evaluate("document.querySelector('#app').dataset.onboarding === 'tour-pending'"))
+      await pressVisible('.tour-card [data-action="tour-skip"]');
+  };
+  if(!await evaluate("!!document.querySelector('#modal-root [data-action=welcome-sample]')")){
+    if(await evaluate("!!document.querySelector('[data-action=hub-open]')"))await pressVisible('[data-action="hub-open"]');
+    else {
+      await pressVisible('[data-action="new-project"]');
+      await pressVisible('#new-project-form [name=name]');
+      await send('Input.insertText',{text:'Authority check'});
+      await pressVisible('#new-project-form button[type=submit]');
+    }
+    await inEditor();await skipTour();
+    await chooseQuick('[data-action="welcome-show"]');
+  }
+  await pressVisible('#modal-root [data-action="welcome-sample"]');
+  await inEditor();await skipTour();
+}
 const approval = () => evaluate(`document.querySelector('#app').dataset.approval`);
+/** 0.3-N4: the approval is at the foot of the card's 속성, and the card comes with a pick or with 속성 chosen: the person chooses 속성. */
+const cardIn = () => chooseQuick('[data-action="approval-show"]');
 /** The person's own mouse on a button drawn on the screen (a trusted click), wherever it is. */
 const pressOn = async selector => {
   const p = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('nothing matches ${selector}'); el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const hit = document.elementFromPoint(x, y); if (!el.contains(hit)) throw new Error('${selector} is covered by ' + hit?.outerHTML.slice(0, 120)); return {x, y}; })()`);
@@ -400,11 +422,28 @@ const setBrief = async text => {
 };
 let originalBrief = '';
 
+check('only a person can switch View only through the board menu and Quick actions', async () => {
+  await openBoard();
+  await pressVisible('.ui-cluster-left [data-pop="board"]');
+  await pressVisible('.ui-pop [data-action="view-only"]');
+  const board=await agent('contract',{},'claude-code');
+  assert.ok(Array.isArray(board.pages)&&board.pages.length>0,'the open board reports its pages');
+  for(const [kind,payload] of [['act',{action:'view-only'}],['command',{query:'View only'}]]){
+    const reply=await agent(kind,payload,'claude-code');
+    assert.equal(reply.status,403,JSON.stringify(reply));
+    assert.equal(await evaluate("document.querySelector('#app').dataset.viewOnly"),'true');
+    assert.deepEqual((await agent('contract',{},'claude-code')).pages,board.pages);
+  }
+  await chooseQuick('[data-action="view-only"]');
+  assert.equal(await evaluate("document.querySelector('#app').dataset.viewOnly"),'false');
+});
+
 check('Codex route 1: an agent that puts the brief back after a change leaves the board a draft', async () => {
   assert.equal(await writes('claude-code'), 'on', 'claude-code may write');
-  if (await evaluate('document.querySelector("#app").dataset.screen') !== 'editor') { await personClicks('welcome-sample'); await waitFor(() => evaluate('document.querySelector("#app").dataset.screen === "editor"'), 'a board open'); }
+  await openBoard();
   originalBrief = await brief();
-  await pressOn('.review-card [data-action="approve"]');
+  await cardIn();
+  await pressVisible('.review-card [data-action="approve"]');
   assert.equal(await approval(), 'approved', 'the person approved with their own mouse');
   await setBrief('Changed by the agent');
   assert.equal(await approval(), 'draft');
@@ -419,21 +458,22 @@ check('Codex route 1: an agent that puts the brief back after a change leaves th
 });
 
 check('Codex route 2: the person\'s own ⌘Z brings the approval back; an agent\'s undo or redo brings back content only', async () => {
-  await pressOn('.review-card [data-action="approve"]');
+  await cardIn();
+  await pressVisible('.review-card [data-action="approve"]');
   assert.equal(await approval(), 'approved');
   await setBrief('Changed once more');
   await personUndo();
   assert.equal(await brief(), originalBrief);
   assert.equal(await approval(), 'approved', 'their own undo is theirs to bring an approval back with');
   await setBrief('Changed by the agent again');
-  const undone = await agent('act', {action: 'undo'}, 'claude-code');
+  const undone = await agent('act', {action: 'undo', reason: WHY}, 'claude-code');
   assert.ok(!undone.error, `an agent may take back an edit on an approved board: ${JSON.stringify(undone).slice(0, 200)}`);
   assert.equal(await brief(), originalBrief, 'the content came back');
   assert.equal(await approval(), 'draft', 'the approval did not');
-  await agent('key', {key: 'z', meta: true, shift: true}, 'claude-code');
+  await agent('command', {query: 'Redo', reason: WHY}, 'claude-code');
   await sleep(200);
   assert.equal(await brief(), 'Changed by the agent again', 'its redo');
-  await agent('key', {key: 'z', meta: true}, 'claude-code');
+  await agent('command', {query: 'Undo', reason: WHY}, 'claude-code');
   await sleep(200);
   assert.equal(await brief(), originalBrief);
   assert.equal(await approval(), 'draft', 'and its undo after the redo, content only');
@@ -461,13 +501,12 @@ check('right after the person edits a title, Approve direction approves with one
   for (let i = 0; i < 3 && await evaluate('document.querySelector("#modal-root").children.length'); i++) { await evaluate('document.querySelector("#modal-root [data-action=close-modal]")?.click(), true'); await sleep(300); }
   assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'no dialog is open');
   const id = await evaluate(`document.querySelector('.space-frame.active [data-block-id]').dataset.blockId`);
-  await personPresses('select', {id}); await sleep(400);
+  await chooseView('layers');
+  await pressVisible('[data-layer-id="'+id+'"]');
+  await pressVisible('.card-tabs [data-tab="props"]');
   assert.equal(await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return document.activeElement === t; })()`), true);
   await send('Input.insertText', {text: ' edited'});
-  await evaluate('document.activeElement.blur(), true');
-  await sleep(300);
-  assert.equal(await approval(), 'draft');
-  await pressOn('.review-card [data-action="approve"]');
+  await pressVisible('.review-card [data-action="approve"]',async()=>assert.equal(await approval(),'draft','the press committed the field before approving'));
   assert.equal(await approval(), 'approved', 'one press');
 });
 

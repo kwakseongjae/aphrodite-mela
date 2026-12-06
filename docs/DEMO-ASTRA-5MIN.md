@@ -1,22 +1,10 @@
-# Aphrodite 5분 시연 · Astra(computer use) 인수인계 프롬프트
+# Aphrodite 5분 시연 · Astra와 함께 편집하기
 
-아래 블록을 그대로 Astra에게 전달한다. 앱은 Aphrodite v0.1.3(한국어 UI, 창 1500×960)이며 macOS 화면을 computer use로 조작한다.
-
----
-
-당신은 지금 Mac에서 열려 있는 **Aphrodite** 데스크톱 앱을 computer use로 조작해 관객 앞에서 5분 시연을 한다. 목표는 "레퍼런스 → 3안 → 선택 → 분위기 입히기 → 에이전트 위임 → 개발 핸드오프 → 승인·내보내기"까지 전 과정을 끊김 없이 보여주는 것이다. 말은 짧게, 손은 빠르게. 각 단계마다 한 줄만 설명하고 바로 다음 동작으로 넘어간다.
-
-## 절대 규칙
-1. 매 클릭 전에 Aphrodite 창이 최전면인지 확인한다. 다른 앱이 앞에 있으면 Aphrodite를 먼저 클릭해 활성화한다. 다른 앱에는 아무것도 입력하지 않는다.
-2. 화면 맨 아래 상태줄(페이지 · 컴포넌트 수 · 선택 · 디자인 시스템 · 초안/승인 · 저장됨)이 진실이다. 동작 후 상태줄이 바뀌었는지로 성공을 판단한다.
-3. 모달이 떠서 막히면 Esc. 토스트(초록 말풍선)는 무시하고 진행한다.
-4. **에이전트 모드 중에는 "방향 승인"을 절대 누르지 않는다.** 승인은 제어를 회수한 뒤 사람 몫으로 남긴다.
-5. 파일 저장 대화상자가 열리면 데스크톱에 저장하거나 취소한다. 다른 폴더를 뒤지지 않는다.
-6. 무엇이 10초 이상 반응이 없으면 한 번만 기다리고, 그래도 없으면 해당 단계를 건너뛰고 다음으로 간다.
+발표자는 한국어 UI에서 레퍼런스를 고르고 방향을 승인한다. Astra는 로컬 채널로 같은 보드를 편집한다. 화면 아래 상태줄과 변경 기록에서 결과를 확인한다.
 
 ## 단축키 (텍스트 입력 중이 아닐 때, 모달이 없을 때)
 - V 선택 · H 손 · A 컴포넌트 추가 · F 새 프레임 · R 레퍼런스 · G Get Vibe · P 미리보기
-- 1 디자인 모드 · 2 개발 모드 · 3 에이전트 모드
+- 1 디자인 모드 · 2 개발 모드
 - ⌘K 또는 / 검색 팔레트 · ⇧1 전체 보기 · ⇧2 현재 프레임 맞춤 · ⌘0 100% · Space+드래그 이동 · Esc 닫기 · ⌘Z 실행 취소
 
 ## 시나리오 (총 5분)
@@ -27,7 +15,7 @@
 
 **0:10 새 프로젝트 (20초)**
 - "새 프로젝트" 버튼 → 이름 입력란에 `Demo · 빛공방` → "프로젝트 만들기"(진한 버튼).
-- 확인: 에디터가 열리고 공간 위에 빈 프레임 `Home` 하나, 하단 가운데에 독(도구 7개 + 디자인/개발/에이전트).
+- 확인: 에디터가 열리고 공간 위에 빈 프레임 `Home` 하나, 하단 가운데에 독(도구 7개 + 디자인/개발).
 - 말: "페이지는 열린 공간 위의 프레임입니다. 피그마처럼 움직이지만, 안에 든 건 실제 컴포넌트입니다."
 
 **0:30 레퍼런스 → 3안 (70초)**
@@ -51,26 +39,27 @@
 **2:40 한 줄 편집 (20초)**
 - 프레임 맨 위 히어로 블록을 클릭한다. 오른쪽 인스펙터의 제목 입력란을 클릭해 내용을 지우고 `빛으로 완성하는 공간`을 입력한다.
 - 확인: 캔버스의 히어로 제목이 즉시 바뀐다.
-- 말: "실제 DOM이라 바로 반영됩니다. 이 화면 그대로 에이전트도 조작할 수 있습니다."
+- 말: "실제 DOM이라 바로 반영됩니다. Astra와 변경 기록을 공유합니다."
 
-**3:00 에이전트 위임 (60초)**
-- 3 키 → "에이전트에게 화면 맡기기" 폼. 조작 주체 `Astra · computer use`, 목표 `히어로 아래에 특징 섹션을 추가하고 문구를 다듬어 주세요`, 범위 드롭다운에서 "이 프레임만", 체크박스는 그대로 → "에이전트 모드 시작".
-- 확인: 창 가장자리에 황금색 음영이 숨 쉬듯 번지고, 맨 위에 한 줄 배너("에이전트 모드 · Astra · 00:00 · 기록 · 전체 공간 · 127.0.0.1:포트")가 뜬다. 오른쪽 인스펙터는 에이전트 콘솔(범위, 승인 잠김, 타임라인, 에이전트 채널 curl 예시)로 바뀐다.
-- 이제부터 **마우스와 키보드는 막혀 있다.** 사람도 에이전트도 화면을 클릭해서는 아무것도 못 한다. 에이전트는 채널로만 조작한다. 터미널에서 아래를 실행한다(엔드포인트 파일에서 포트와 토큰을 읽는다).
-  ```sh
-  E=$(cat ~/Library/Application\ Support/studio.aphrodite.mela/agent-endpoint.json)
-  BASE=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["base"])'); TOKEN=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
-  H=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json')
-  curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"features 추가"}'
-  curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"call to action 추가"}'
-  curl -s -X POST "$BASE/agent/click"   "${H[@]}" -d '{"selector":".space-frame.active [data-kind=hero]"}'
-  curl -s -X POST "$BASE/agent/edit"    "${H[@]}" -d '{"field":"eyebrow","text":"A NEW PERSPECTIVE ON LIGHT","reason":"The eyebrow names the direction the person chose."}'
-  curl -s -X POST "$BASE/agent/key"     "${H[@]}" -d '{"key":"1","shift":true}'
-  ```
-- 확인: 명령마다 프레임이 바뀌고 콘솔 타임라인에 `agent:command`, `agent:edit` 영수증이 최신순으로 쌓인다. 배너의 기록 수가 올라간다.
-- 말: "사람은 잠겨 있습니다. 화면을 클릭해 보세요. 아무 일도 없습니다. 에이전트는 채널로 움직이고, 모든 명령이 영수증으로 남습니다. 승인만은 채널로도 안 됩니다."
-- 배너 오른쪽 "에이전트 모드 끄기"(또는 ⌘⇧A)를 누른다. 확인: 음영과 배너가 사라지고 디자인 모드로 돌아오며 실행 기록이 남았다는 토스트.
-- 말: "위임은 계약이자 기록입니다. 범위를 정하고, 모든 편집이 영수증으로 남고, 언제든 되찾습니다."
+**3:00 Astra와 함께 편집 (60초)**
+
+- Astra가 `aphrodite_request_connection`으로 편집을 요청한다. 발표자가 이름을 확인하고 허용한다. 연결 표시에 Astra가 보인다.
+- 발표자가 CTA를 하나 추가한다. Astra는 아래 명령을 실행한다. 히어로 ID는 현재 열린 페이지의 계약에서 읽는다.
+
+```sh
+E=$(cat ~/Library/Application\ Support/studio.aphrodite.mela/agent-endpoint.json)
+BASE=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["base"])')
+TOKEN=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
+H=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'X-Aphrodite-Agent: astra')
+HERO=$(curl -s "$BASE/agent/contract" "${H[@]}" | python3 -c 'import json,sys; p=next(p for p in json.load(sys.stdin)["pages"] if p["active"]);print(next(b["block_id"] for b in p["blocks"] if b["kind"]=="hero"))')
+curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"Add Features","reason":"Show what makes the collection distinct."}'
+curl -s -X POST "$BASE/agent/act" "${H[@]}" -d '{"action":"add","data":{"kind":"cta"},"reason":"Give the visitor a next step."}'
+curl -s -X POST "$BASE/agent/act" "${H[@]}" -d '{"action":"select","data":{"id":"'"$HERO"'"}}'
+curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"ops":[{"op":"update","block_id":"selection","fields":{"eyebrow":"A NEW PERSPECTIVE ON LIGHT"}}],"reason":"Name the direction the presenter chose."}'
+curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"zoom-fit"}'
+```
+
+- 변경 기록에서 각 편집의 작성자와 이유를 확인한다. 연결 표시에서 연결을 끊으면 Astra의 편집 권한이 끝난다.
 
 **4:00 개발 핸드오프 (30초)**
 - 2 키 → 개발 모드. 히어로 블록을 클릭한다.

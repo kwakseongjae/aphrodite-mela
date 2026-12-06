@@ -1,3 +1,4 @@
+import {word} from './words';
 /**
  * Where a notice goes (0.3-G2b). There are four places and no fifth:
  *
@@ -10,7 +11,6 @@
  *   says who may edit, how many changes they made, and holds the person's Disconnect.
  *
  * A screen that could not be drawn is the one sheet in the middle, for when nothing else can be trusted.
- * Agent mode keeps its strip over the screen until it goes with agent mode (src/main.ts agentBannerHtml).
  */
 import {icon} from '../design/icon';
 
@@ -170,8 +170,8 @@ export function noticeCardHtml(kind: string, state: string, inner: string): stri
 /** The mark that says saving stopped, and opens the dialog again. Nothing when nothing is wrong. */
 export function troubleMarkHtml(t: Trouble | undefined, ko: boolean): string {
   if (!t) return '';
-  const label = t.kind === 'vanished' ? (ko ? '폴더를 찾을 수 없음' : 'Folder not found') : (ko ? '저장 안 됨' : 'Not saved');
-  return '<button type="button" class="ui-btn ui-btn-secondary ui-btn-md ui-notice-mark notice-mark-trouble" data-action="notice-open" title="' + (ko ? '무슨 일인지 다시 보기' : 'See what happened') + '">'
+  const label = t.kind === 'vanished' ? (word('notice.folder',ko?'ko':'en')) : (word('notice.unsaved',ko?'ko':'en'));
+  return '<button type="button" class="ui-btn ui-btn-secondary ui-btn-md ui-notice-mark notice-mark-trouble" data-action="notice-open" data-tip="' + (word('notice.details',ko?'ko':'en')) + '">'
     + '<span class="ui-dot ui-dot-warn" aria-hidden="true"></span><span>' + label + '</span></button>';
 }
 
@@ -182,16 +182,16 @@ export type ConnectState = {holderMark?: string; writes: number; allowed: string
  * under it. The data-connect-* hooks are what a write updates in place (src/main.ts bumpConnect).
  */
 export function connectMarkHtml(s: ConnectState, ko: boolean): string {
-  const T = (en: string, k: string) => (ko ? k : en);
-  const name = s.allowed || T('An agent', '에이전트');
-  return '<details class="ui-notice-mark notice-mark-connect connect-mark"><summary class="ui-btn ui-btn-secondary ui-btn-md">'
+  const name = s.allowed || word('connection.anAgent',ko?'ko':'en');
+  return '<span class="ui-notice-mark notice-mark-connect connect-mark"><button type="button" data-pop="connection" data-pop-label="' + word('connection.label',ko?'ko':'en') + '" aria-expanded="false" aria-haspopup="menu" class="ui-btn ui-btn-secondary ui-btn-md">'
     + '<span class="ui-dot ui-dot-ok" aria-hidden="true"></span><span class="connect-mark-logo" data-connect-mark>' + (s.holderMark ?? '') + '</span>'
-    + '<b data-connect-who>' + esc(name) + '</b><span class="ui-row-meta">' + T('changes', '변경') + ' <b data-connect-writes>' + s.writes + '</b></span></summary>'
-    + '<div class="ui-popover notice-pop" role="group" aria-label="' + T('Connected agent', '연결된 에이전트') + '">'
-    + '<p class="ui-popover-title">' + T('An agent may edit alongside you.', '에이전트가 함께 고칠 수 있어요.') + '</p>'
-    + '<p class="ui-popover-text">' + T('You keep the screen. ⌘Z takes back an agent’s change like your own.', '화면은 그대로 쓰시면 돼요. 에이전트가 고친 것도 ⌘Z로 되돌려요.') + '</p>'
-    + '<dl class="ui-notice-facts"><dt>' + T('Allowed', '허용') + '</dt><dd>' + esc(s.allowed || T('none', '없음')) + '</dd><dt>' + T('Channel', '채널') + '</dt><dd><code class="ui-mono">' + esc(s.channel) + '</code></dd></dl>'
-    + '<div class="ui-popover-foot"><button type="button" class="ui-btn ui-btn-secondary" data-action="agent-disconnect">' + icon('unplug', 'ui-icon ui-icon-sm') + T('Disconnect', '연결 끊기') + '</button></div></div></details>';
+    + '<b data-connect-who>' + esc(name) + '</b><span class="ui-row-meta">' + word('connection.changes',ko?'ko':'en') + ' <b data-connect-writes>' + s.writes + '</b></span></button></span>';
+}
+export function connectionMenuHtml(s: ConnectState, ko: boolean): string {
+  return '<p class="ui-popover-title">' + word('connection.explanation',ko?'ko':'en') + '</p>'
+    + '<p class="ui-popover-text">' + word('connection.undoHelp',ko?'ko':'en') + '</p>'
+    + '<dl class="ui-notice-facts"><dt>' + word('connection.allowed',ko?'ko':'en') + '</dt><dd>' + esc(s.allowed || word('connection.none',ko?'ko':'en')) + '</dd><dt>' + word('connection.channel',ko?'ko':'en') + '</dt><dd><code class="ui-mono">' + esc(s.channel) + '</code></dd></dl>'
+    + '<div class="ui-popover-foot"><button type="button" role="menuitem" class="ui-btn ui-btn-secondary" data-action="agent-disconnect">' + icon('unplug', 'ui-icon ui-icon-sm') + word('connection.disconnect',ko?'ko':'en') + '</button></div>';
 }
 
 /**

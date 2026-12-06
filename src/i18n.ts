@@ -27,7 +27,7 @@ export function languageSettingsHtml(ui:Language,content?:Language){
 const controls:Record<string,string>={
  'Undo':'실행 취소','Redo':'다시 실행','Preview':'미리보기','Export':'내보내기',
  'Reference':'레퍼런스','Manage board':'보드 관리','Page options':'페이지 옵션',
- 'Desktop viewport':'데스크탑 보기','Mobile viewport':'모바일 보기','Computer use guide':'에이전트 사용 안내',
+ 'Desktop viewport':'데스크탑 보기','Mobile viewport':'모바일 보기',
  'Close':'닫기','Start from a brief':'브리프로 시작','All boards':'전체 보드',
  'Saved to disk':'디스크에 저장됨','Not saved to disk':'디스크에 저장되지 않음',
  'Saved locally':'로컬에 저장됨','Unsaved':'저장되지 않음','Saving to disk…':'디스크에 저장 중…',
@@ -40,7 +40,7 @@ const controls:Record<string,string>={
  'Try a sample reference':'샘플 레퍼런스 써보기','Remove reference':'레퍼런스 제거','Compare 3 directions':'3안 비교','Back to evidence':'단서로 돌아가기',
  'Copy prompt':'프롬프트 복사','Download handoff .zip':'핸드오프 ZIP 내려받기','Save DESIGN.md':'DESIGN.md 저장',
  'Save a backup file':'백업 파일로 저장','Open board':'보드 열기','New board':'새 보드','Board library':'보드 자료함',
- 'Duplicate page':'페이지 복제','Delete page':'페이지 삭제','See the computer-use workflow':'에이전트 사용 흐름 보기',
+ 'Duplicate page':'페이지 복제','Delete page':'페이지 삭제','Assembly console':'조립 콘솔',
  'Export current workspace':'현재 작업 공간 내보내기','Export disk recovery files':'디스크 복구 파일 내보내기',
  'Back to files':'파일 목록으로','Export file':'파일 내보내기','Download issue proposal':'이슈 제안 내려받기',
  'Move component up':'컴포넌트 위로','Move component down':'컴포넌트 아래로','Duplicate component':'컴포넌트 복제','Delete component':'컴포넌트 삭제',
