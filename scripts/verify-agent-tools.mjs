@@ -72,7 +72,12 @@ check('one call adds three components', async () => {
 });
 
 check('the receipt says what changed', async () => {
-  const result = await agent('apply', {reason: WHY, base_revision: await rev(), ops: [{op: 'update', block_id: 'selection', fields: {label: '지금 보기'}}]});
+  const contract = await agent('contract');
+  assert.ok(contract.active_page_id && contract.selection?.block_id, 'the contract names the open page and selected block');
+  const literal = await agent('apply', {reason: WHY, base_revision: await rev(), page_id: contract.active_page_id, ops: [{op: 'update', block_id: 'selection', fields: {label: '지금 보기'}}]});
+  assert.equal(literal.status, 400, JSON.stringify(literal));
+  assert.match(literal.error ?? '', /selection/);
+  const result = await agent('apply', {reason: WHY, base_revision: await rev(), page_id: contract.active_page_id, ops: [{op: 'update', block_id: contract.selection.block_id, fields: {label: '지금 보기'}}]});
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.ok(result.receipt, 'a receipt came back');
   assert.equal(result.receipt.changedNodes.length, 1, 'exactly one component changed');
@@ -276,7 +281,7 @@ check('an agent\'s text holding half of a surrogate pair is refused on its value
   for (const [kind, payload] of [
     ['apply', {reason: WHY, base_revision: r1, patch: [{op: 'set', on: 'project', field: 'brief', value: 'a \ud800 b'}]}],
     ['apply', {reason: 'Why \udc00', base_revision: r1, page_id: pid, ops: [{op: 'add', component_kind: 'hero'}]}],
-    ['edit', {reason: WHY, base_revision: r1, field: 'title', text: 'x\ud83d'}],
+    ['edit', {reason: WHY, base_revision: r1, blockId: 'block-1', field: 'title', text: 'x\ud83d'}],
     ['system', {reason: WHY, base_revision: r1, tokens: {accent: '#123456'}, name: 'Half \ud800'}],
   ]) {
     const r = await agent(kind, payload);

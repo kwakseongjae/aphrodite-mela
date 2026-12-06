@@ -26,7 +26,7 @@ check('reading works with nobody at the door', async () => {
 });
 
 check('writing is refused with 423 and told how to proceed', async () => {
-  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'x'});
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: 'block-1', field: 'title', text: 'x'});
   assert.equal(refused.status, 423, JSON.stringify(refused));
   assert.match(refused.error, /Connected mode/);
 });
@@ -78,7 +78,7 @@ check('the request reaches the person with its name on it, in the middle of the 
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('#modal-root .ask-name')).fontFamily.includes('monospace')`), true, 'the name is set in code type');
   assert.match(text, /⌘Z/);
   assert.match(text, /not be asked again|다음부터는 묻지 않습니다/);
-  assert.equal(await evaluate(`document.activeElement?.dataset.action`), 'ask-decline', 'Not now has the focus, so a stray Enter never allows');
+  assert.equal(await evaluate(`document.activeElement?.classList.contains('ask-modal')`), true, 'the dialog container has the focus, so a stray Enter or Space answers nothing');
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false, 'asking did not open anything');
   const again = await agent('connect', {}, 'claude-code');
   assert.equal(again.status, 'waiting', 'asking twice does not put up a second request');
@@ -96,30 +96,40 @@ check('the person allows it with one click, and the agent may write', async () =
   await press('ask-allow');
   assert.equal(await dialog(), '', 'the request is answered and gone');
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), true, 'connected mode is on');
-  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'Asked and allowed'});
+  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: 'block-1', field: 'title', text: 'Asked and allowed'});
   assert.equal(allowed.status, undefined, JSON.stringify(allowed));
   // 0.3-G2b fix 1: the person opens the mark and presses its own Disconnect, as they would.
   await pressOn('.connect-mark > button');
   assert.equal(await evaluate(`!!document.querySelector('.ui-pop[data-pop-menu="connection"]')`), true, 'the mark opens under the person\'s press');
   await pressOn('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]');
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false, 'Disconnect on the mark closed the door');
-  assert.equal((await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'After the door closed'})).status, 423, 'and the agent can no longer write');
+  assert.equal((await agent('edit', {reason: WHY, base_revision: await rev(), blockId: 'block-1', field: 'title', text: 'After the door closed'})).status, 423, 'and the agent can no longer write');
   await sleep(200);
 });
 
-check('a stray Enter declines, Tab then Enter allows, and Esc is Not now, from the person\'s keyboard', async () => {
+check('a stray Enter or Space answers nothing, Tab reaches Not now then Allow, and Esc declines, from the person\'s keyboard', async () => {
   await agent('connect', {}, 'claude-code');
   await sleep(200);
   await key('Enter', 'Enter', 13);
+  await key(' ', 'Space', 32);
+  assert.notEqual(await dialog(), '', 'stray Enter and Space keep the request open');
+  assert.equal((await agent('state', {}, 'claude-code')).state.writes, 'off', 'stray keys did not allow');
+  assert.equal((await agent('connect', {}, 'claude-code')).status, 'waiting', 'stray keys did not decline or start cooldown');
+  await key('Tab', 'Tab', 9);
+  assert.equal(await evaluate(`document.activeElement?.dataset.action`), 'ask-decline', 'first Tab reaches Not now');
+  await key('Enter', 'Enter', 13);
   assert.equal(await dialog(), '');
-  assert.equal((await agent('state', {}, 'claude-code')).state.writes, 'off', 'stray Enter declined it');
+  assert.equal((await agent('state', {}, 'claude-code')).state.writes, 'off', 'Tab then Enter declined it');
   assert.equal((await agent('connect', {}, 'claude-code')).status, 'declined');
   await agent('connect', {}, 'codex');
   await sleep(200);
   await key('Tab', 'Tab', 9);
+  assert.equal(await evaluate(`document.activeElement?.dataset.action`), 'ask-decline');
+  await key('Tab', 'Tab', 9);
+  assert.equal(await evaluate(`document.activeElement?.dataset.action`), 'ask-allow', 'second Tab reaches Allow');
   await key('Enter', 'Enter', 13);
   assert.equal(await dialog(), '');
-  assert.equal((await agent('state', {}, 'codex')).state.writes, 'on', 'Tab then Enter allowed it');
+  assert.equal((await agent('state', {}, 'codex')).state.writes, 'on', 'two Tabs then Enter allowed it');
   await personPresses('agent-disconnect');
   await sleep(200);
   await agent('connect', {}, 'aider');
@@ -171,7 +181,7 @@ check('a dialog that opens late, from anything but the person, goes under the re
   await sleep(900);
   assert.match(await dialog(), /cline/, 'the request is still on screen');
   assert.equal(await evaluate(`document.querySelectorAll('#modal-root .modal').length`), 2, 'with the late dialog under it');
-  assert.equal(await evaluate(`document.activeElement?.dataset.action`), 'ask-decline', 'and the focus still off Allow');
+  assert.equal(await evaluate(`document.activeElement?.classList.contains('ask-modal')`), true, 'and the focus stays on the dialog container, off Allow');
   assert.equal(await evaluate(`!!document.querySelector('#modal-root .modal-backdrop:last-child .ask-modal')`), true, 'the request is the one on top');
   await press('ask-allow');
   assert.equal((await agent('state', {}, 'cline')).state.writes, 'on', 'the person answered the request they saw');
@@ -224,7 +234,7 @@ check('the person declines, and the agent is told to stop asking', async () => {
   const refused = await agent('connect', {}, 'gemini');
   assert.equal(refused.status, 'declined');
   assert.match(refused.message, /Do not ask again/);
-  const write = await agent('edit', {reason: WHY, base_revision: await rev('gemini'), field: 'title', text: 'x'}, 'gemini');
+  const write = await agent('edit', {reason: WHY, base_revision: await rev('gemini'), blockId: 'block-1', field: 'title', text: 'x'}, 'gemini');
   assert.equal(write.status, 423, 'and the door is still shut');
 });
 
@@ -242,27 +252,27 @@ check('the person turns it on, and the banner says so', async () => {
 });
 
 check('now the agent may write, and the write is not refused by the rule', async () => {
-  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'Hello from the agent'});
+  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: 'block-1', field: 'title', text: 'Hello from the agent'});
   assert.equal(allowed.status, undefined, `the permission rule let it through: ${JSON.stringify(allowed)}`);
 });
 
 check('the person types, and takes the screen back', async () => {
   await personTypes('a');
   await sleep(60);
-  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'while you were typing'});
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: 'block-1', field: 'title', text: 'while you were typing'});
   assert.equal(refused.status, 409, JSON.stringify(refused));
   assert.match(refused.error, /the person is using the screen/);
 });
 
 check('a few quiet seconds and the agent may write again', async () => {
   await sleep(5_400);
-  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'back to work'});
+  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: 'block-1', field: 'title', text: 'back to work'});
   assert.equal(allowed.status, undefined, `expected the hold to have expired: ${JSON.stringify(allowed)}`);
 });
 
 check('a second agent is refused by name while the first holds it', async () => {
-  await agent('edit', {reason: WHY, base_revision: await rev('claude-code'), field: 'title', text: 'mine'}, 'claude-code');
-  const refused = await agent('edit', {reason: WHY, base_revision: await rev('astra'), field: 'title', text: 'mine too'}, 'astra');
+  await agent('edit', {reason: WHY, base_revision: await rev('claude-code'), blockId: 'block-1', field: 'title', text: 'mine'}, 'claude-code');
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev('astra'), blockId: 'block-1', field: 'title', text: 'mine too'}, 'astra');
   assert.equal(refused.status, 409, JSON.stringify(refused));
   assert.match(refused.error, /claude-code/);
 });
@@ -271,7 +281,7 @@ check('disconnecting closes the door again', async () => {
   await personPresses('agent-disconnect');
   await sleep(120);
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false);
-  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'x'});
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: 'block-1', field: 'title', text: 'x'});
   assert.equal(refused.status, 423);
 });
 
@@ -296,7 +306,7 @@ check('the person allows an agent by name, and a restart remembers it', async ()
   assert.equal(await writes('claude-code'), 'on', 'still let in after the restart');
   const again = await agent('connect', {}, 'claude-code');
   assert.equal(again.status, 'already-open', 'and it is not asked again');
-  const write = await agent('edit', {reason: WHY, base_revision: await rev('claude-code'), field: 'title', text: 'remembered'}, 'claude-code');
+  const write = await agent('edit', {reason: WHY, base_revision: await rev('claude-code'), blockId: 'block-1', field: 'title', text: 'remembered'}, 'claude-code');
   assert.notEqual(write.status, 423, JSON.stringify(write));
   assert.equal(await evaluate(`document.querySelector('.connect-mark > button')?.textContent ?? ''`).then(t => t.includes('Claude Code')), true, 'the mark itself, not only what opens under it, names who is let in, as a person knows it');
   await personPresses('agent-connect');
@@ -309,7 +319,7 @@ check('the person allows an agent by name, and a restart remembers it', async ()
 
 check('a different name is still asked, and cannot write meanwhile', async () => {
   assert.equal(await writes('astra'), 'off');
-  const refused = await agent('edit', {reason: WHY, base_revision: await rev('astra'), field: 'title', text: 'x'}, 'astra');
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev('astra'), blockId: 'block-1', field: 'title', text: 'x'}, 'astra');
   assert.equal(refused.status, 423, JSON.stringify(refused));
   assert.match(refused.error, /writing is off for astra/);
   const asked = await agent('connect', {}, 'astra');
