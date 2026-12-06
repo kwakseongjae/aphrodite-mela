@@ -47,6 +47,49 @@ test('the agent tour step follows the visible connection control on a sample boa
   assert.equal(await anchor.evaluate(el=>el.matches('.ui-bar [data-action="agent-connect"]')),true);
 });
 
+test('the last tour card clears the request bar panel with the standard gap in both languages, themes, and a 1024×640 window',async()=>{
+  const {page}=rig;
+  for(const [lang,theme,vp] of [
+    ['ko','light',{width:1440,height:900}],
+    ['ko','dark',{width:1440,height:900}],
+    ['en','light',{width:1440,height:900}],
+    ['en','dark',{width:1440,height:900}],
+    ['ko','light',{width:1024,height:640}],
+    ['en','dark',{width:1024,height:640}],
+  ] as const){
+    await page.setViewportSize(vp);
+    await page.evaluate(([l,t])=>{
+      localStorage.clear();
+      localStorage.setItem('aphrodite-ui-language',l);
+      localStorage.setItem('aphrodite-theme',t);
+    },[lang,theme]);
+    await page.goto('http://localhost/');
+    await page.locator('[data-action="welcome-sample"]').click();
+    const card=page.locator('.tour-card');
+    await card.waitFor();
+    const next=card.locator('[data-action="tour-next"]');
+    while(await next.count())await next.click();
+    assert.equal(await page.locator('#app').getAttribute('data-tour'),'agent');
+    const geom=await page.evaluate(([w,h])=>{
+      const c=document.querySelector<HTMLElement>('.tour-card')!.getBoundingClientRect();
+      const bar=document.querySelector<HTMLElement>('.ui-bar')!.getBoundingClientRect();
+      const target=document.querySelector<HTMLElement>('.tour-target')!;
+      const intersects=c.left<bar.right&&c.right>bar.left&&c.top<bar.bottom&&c.bottom>bar.top;
+      return {
+        marksButton:target.matches('.ui-bar [data-action="agent-connect"]'),
+        intersects,
+        gap:Math.round(bar.top-c.bottom),
+        inWindow:c.left>=0&&c.top>=0&&c.right<=w+0.5&&c.bottom<=h+0.5,
+      };
+    },[vp.width,vp.height]);
+    const label=`${lang}/${theme}/${vp.width}×${vp.height}`;
+    assert.equal(geom.marksButton,true,`${label}: pointer still marks the connect button`);
+    assert.equal(geom.intersects,false,`${label}: card must not intersect the request bar panel (gap=${geom.gap})`);
+    assert.ok(geom.gap>=13&&geom.gap<=15,`${label}: gap above request bar panel should be 14px (got ${geom.gap})`);
+    assert.equal(geom.inWindow,true,`${label}: card stays inside the window`);
+  }
+});
+
 test('Escape during the first tour delay leaves it pending and one Escape on the visible card ends it',async t=>{
   const {page}=rig;
   await openSampleDuringDelay(t);
