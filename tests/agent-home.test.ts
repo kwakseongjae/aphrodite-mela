@@ -544,7 +544,11 @@ test('renaming another board leaves the open board count alone, syncs Home proje
   assert.equal(oneSentence(restAgain.error), 1, restAgain.error);
 
   // Renaming board A from Home keeps in-memory project.name in sync for contract and guide (M2).
-  await page.evaluate('scene.home()');
+  // Clear earlier visible/queued notices first so the Home rename notice appears immediately rather than waiting behind them.
+  while (await page.locator('#toast .toast-dismiss').count() > 0) {
+    await page.locator('#toast .toast-dismiss').first().click();
+  }
+  await page.evaluate("scene.resetDoor(['claude-code'], true)");
   const renamedA = await runAgent('rename', {project_id: openId, name: 'Light Atelier Fresh', reason: 'Refresh title.', base_revision: openA.revision}, 'mcp');
   assert.equal(renamedA.ok, true, JSON.stringify(renamedA));
   const homeContract = await runAgent('contract');

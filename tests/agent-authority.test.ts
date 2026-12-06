@@ -42,7 +42,7 @@ test('a write with nobody at the door is refused with 423 and told how to procee
     const v=refused(kind,'claude-code',at('design'));
     assert.equal(v.status,423,kind);
     assert.match(v.error,/Connected mode/);
-    assert.match(v.error,/Reading works/,'the refusal says what still works');
+    assert.match(v.error,/Reading the open board works/,'the refusal says what still works');
   }
 });
 

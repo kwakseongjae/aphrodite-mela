@@ -27,7 +27,7 @@ function judgeBefore(kind:string,caller:string,a:Authority):Verdict{
     return {
       allow:false,
       status:423,
-      error:'writing is off. Ask the person to turn on Connected mode — the switch in the home top row, or Help → Agent connection with a project open. Reading works without it.',
+      error:'writing is off. Ask the person to turn on Connected mode — the switch in the home top row, or Help → Agent connection with a project open. Reading the open board works without it.',
     };
   }
   const who=normalizeCaller(caller);
@@ -35,7 +35,7 @@ function judgeBefore(kind:string,caller:string,a:Authority):Verdict{
     return {
       allow:false,
       status:423,
-      error:`writing is off for ${who}: the person has let other agents in, not this one. Call aphrodite_request_connection once and let them answer. Reading works without it.`,
+      error:`writing is off for ${who}: the person has let other agents in, not this one. Call aphrodite_request_connection once and let them answer. Reading the open board works without it.`,
     };
   }
   const held=leaseHeld(a);

@@ -171,7 +171,7 @@ test('the render-failed sheet\'s buttons are the person\'s alone, and each asks 
 test('a toast offers Undo only for the change it reports, and checks it again after typing is saved',async()=>{
   const {editorCalls}=await import('./support/editor-calls');
   const pushed:{undo?:string}[]=[];
-  const screen:Record<string,unknown>={askOpen:()=>false,toasts:[],expireToasts:(l:unknown[])=>l,pushToast:(l:unknown[],m:string,at:number,id:number,o:{undo?:string})=>{pushed.push(o);return l;},
+  const screen:Record<string,unknown>={askOpen:()=>false,toasts:[],noticeQueue:{system:[],agent:[],overflow:0},expireToasts:(l:unknown[])=>l,addPersonToast:(l:unknown[],q:unknown,_m:string,_at:number,_id:number,o:{undo?:string})=>{pushed.push(o);return {toasts:l,queue:q};},
     boardWords:(s:string)=>s,toastId:0,paintToasts:()=>{},screen:'editor',editSession:3,project:{id:'b'},edits:{undo:[{seq:7}]}};
   editorCalls(['function undoToken(','function undoable('],screen);
   const undoable=screen.undoable as (m:string,c:{seq:number;author:{kind:string}}|null)=>void,token=screen.undoToken as ()=>string,you={kind:'person'};
@@ -185,8 +185,8 @@ test('a toast offers Undo only for the change it reports, and checks it again af
   assert.match(main,/function commit\([^]*?\n  return recorded;\n\}/,'commit hands back what it recorded');
   assert.equal((main.match(/undoable\(/g)??[]).length-1,(main.match(/undoable\([^;]*,(done|moved)\)/g)??[]).length,'every Undo toast names the change it reports');
   assert.match(main,/function persist\(edit=true\) \{ if\(screen!=='editor'\)return;\n  if\(toasts\.some\(t=>t\.undo\)\)\{toasts=settleUndo\(toasts,undoToken\(\)\);paintToasts\(\);\}/,'another change or a step takes a stale Undo off its toast for good');
-  assert.match(main,/function history\([^)]*expect\?:string\) \{\n[^\n]*\n[^\n]*\n  if\(heldBack\([^\n]+return;\n  saveTyping\(\);\n  if\(expect!==undefined&&expect!==undoToken\(\)\)/,'typing is saved before the check, and the check is the step\'s own');
-  assert.match(main,/case 'undo': history\('undo',d,el\.dataset\.undoFor\);/,'the toast\'s change goes to the step');
+  assert.match(main,/function history\([^)]*expect\?:string,expectSeq\?:number\) \{\n[^\n]*\n[^\n]*\n  if\(heldBack\([^\n]+return;\n  saveTyping\(\);\n  if\(expect!==undefined&&expect!==undoToken\(\)\)/,'typing is saved before the check, and the check is the step\'s own');
+  assert.match(main,/case 'undo': history\('undo',d,el\.dataset\.undoFor,/,'the toast\'s change goes to the step');
 });
 
 /* Astra high 4 and 5: reloading counts as saved only when something was read, the folder that went missing and the last
@@ -225,9 +225,9 @@ test('a trouble put off for a dialog or for typing is shown once they are done, 
   screen.troubleSeen='';(screen.openTrouble as ()=>void)();
   assert.equal(screen.troubleSeen,'full:No space left on device (os error 28)','opened by hand is seen, so Later is not undone by the next failure');
   const main=readFileSync('src/main.ts','utf8');
-  assert.match(main,/function closeModal\(\)[^]*?offerAsk\(\);\n  offerTrouble\(\);\n\}/,'closing a dialog gives a waiting trouble its turn, after a waiting request');
+  assert.match(main,/function closeModal\(\)[^]*?offerAsk\(\);\n  offerTrouble\(\);\n  paintToasts\(\);\n\}/,'closing a dialog gives a waiting trouble its turn, after a waiting request');
   assert.match(main,/document\.addEventListener\('focusout',\(\)=>offerTrouble\(\)\);/,'and so does leaving a field');
-  assert.match(main,/case 'notice-open': if\(!modalRoot\.children\.length&&!fatalUp\(\)\)openTrouble\(\); break;/,'the mark opens nothing over a dialog someone is in, whoever presses it');
+  assert.match(main,/case 'notice-open': if\(modalRoot\.children\.length\|\|fatalUp\(\)\|\|!troubleNow\(\)\)\{fail\([^)]+\);break;\}openTrouble\(\); break;/,'the mark opens nothing over a dialog someone is in, whoever presses it');
 });
 
 /* Astra medium 8: the sheet answers its own buttons, from a real press, without the window's click handler (which may be

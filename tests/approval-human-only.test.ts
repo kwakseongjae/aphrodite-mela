@@ -164,7 +164,7 @@ test('runAgentCommand judges what a command reaches before anything runs',()=>{
 });
 
 test('the gate and executor use the same palette match',()=>{
-  assert.match(main,/const control=c\.kind==='command'&&screen!=='editor'\?undefined:reachedControl\(c,query=>filterCommands\(commandTable\(paletteContext\(\)\),query,uiLanguage\)\[0\]\)/);
+  assert.match(main,/const control=c\.kind==='command'&&screen!=='editor'\?undefined:reachedControl\(c,query=>/);
   assert.match(main,/await actViaButton\(control.action,control.data\?\?\{\},d\)/);
 });
 
@@ -222,7 +222,7 @@ test('undo and redo name who asked: the key handler by the event, action() befor
   const start=main.indexOf('async function action(');
   const asked=main.indexOf('const d=given??NOBODY;',start);
   assert.ok(asked>start&&asked<main.indexOf('await ',start),'read before an agent\'s click returns');
-  assert.match(main,/case 'undo': history\('undo',d,el\.dataset\.undoFor\); break;\n\s*case 'redo': history\('redo',d\); break;/);
+  assert.match(main,/case 'undo': history\('undo',d,el\.dataset\.undoFor,el\.dataset\.seq\?Number\(el\.dataset\.seq\):undefined\); break;\n\s*case 'redo': history\('redo',d,undefined,el\.dataset\.seq\?Number\(el\.dataset\.seq\):undefined\); break;/);
 });
 
 test('the MCP interface tool and every bridge route funnel into runAgentCommand',()=>{

@@ -63,11 +63,11 @@ test('an agent command receives the reason on the disabled row and changes nothi
   const {page}=rig;await page.evaluate('scene.board("Empty")');await page.evaluate('scene.mark()');
   const was=await board();
   await page.keyboard.press('Meta+k');
-  const row=page.locator('[data-palette][data-action="duplicate-page"]');
+  const row=page.locator('[data-palette][data-action="undo"]');
   assert.equal(await row.getAttribute('aria-disabled'),'true');
   const why=await row.locator('.ui-quick-why').innerText();
   await page.keyboard.press('Escape');
-  const got=await page.evaluate(()=>(window as any).aphroditeAgent.run('command',{query:'Duplicate page',reason:'Duplicate the page'},'astra'));
+  const got=await page.evaluate(()=>(window as any).aphroditeAgent.run('command',{query:'Undo',reason:'Undo nothing'},'astra'));
   assert.equal(got.error,why);assert.deepEqual(await board(),was);
 });
 

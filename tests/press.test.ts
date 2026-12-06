@@ -590,8 +590,8 @@ test('batches, system changes and undo count once per recorded change',async()=>
   await run('apply',batch,1);
   await run('system',{id:'mono',reason:'Use the mono system'},2);
   await run('system',{id:'mono',reason:'Keep the mono system'},2);
-  await run('act',{action:'undo',reason:'Take back the system change'},3);
-  await run('act',{action:'redo',reason:'Restore the system change'},4);
+  await run('act',{action:'undo',data:{seq:'2'},reason:'Take back the system change'},3);
+  await run('act',{action:'redo',data:{seq:'2'},reason:'Restore the system change'},4);
 });
 
 async function reconnect(){
@@ -683,10 +683,10 @@ test('named edits require reasons, check revisions and leave chrome free of edit
   await scene('mark');
   const pageId=(await agentCall('contract')).active_page_id;
   for(const [kind,edit,chrome] of [
-    ['act',{action:'add',data:{kind:'cta'},page_id:pageId},{action:'zoom-fit'}],
-    ['command',{query:'Add CTA',page_id:pageId},{query:'zoom-fit'}],
-    ['ui',{action:'act',name:'add',data:{kind:'cta'},page_id:pageId},{action:'act',name:'zoom-fit'}],
-    ['ui',{action:'command',query:'Add CTA',page_id:pageId},{action:'command',query:'zoom-fit'}],
+    ['act',{action:'moa-recipe'},{action:'zoom-fit'}],
+    ['command',{query:'Moa app recipe'},{query:'zoom-fit'}],
+    ['ui',{action:'act',name:'moa-recipe'},{action:'act',name:'zoom-fit'}],
+    ['ui',{action:'command',query:'Moa app recipe'},{action:'command',query:'zoom-fit'}],
   ] as const){
     const before=await agentCall('state'), reason='Give the page a next step';
     assert.match((await agentCall(kind,edit)).error??'',/reason/);
@@ -703,6 +703,7 @@ test('named edits require reasons, check revisions and leave chrome free of edit
     assert.deepEqual([change.author.name,change.reason],['claude-code',reason]);
   }
   // O1: literal "selection" and omitted edit blockId are refused on every surface; reading contract and editing by id succeeds even if the person picks another block meanwhile.
+  await agentCall('act',{action:'page',data:{id:pageId},reason:'Return to the initial page',base_revision:(await agentCall('state')).revision});
   const contract=await agentCall('contract');
   const activePage=contract.active_page_id;
   const hero=contract.pages.find(p=>p.page_id===activePage)!.blocks.find(b=>b.kind==='hero')!.block_id;
@@ -729,7 +730,7 @@ test('named edits require reasons, check revisions and leave chrome free of edit
   }
 });
 
-test('the demo performs its five documented actions and records its three edits',async()=>{
+test('the demo performs its four documented actions and records its two apply edits',async()=>{
   const {readFileSync}=await import('node:fs');
   const demo=readFileSync(new URL('../docs/DEMO-ASTRA-5MIN.md',import.meta.url),'utf8');
   await scene('mark');
@@ -737,7 +738,7 @@ test('the demo performs its five documented actions and records its three edits'
   const pageId=before.active_page_id;
   const hero=before.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
   const lines=[...demo.matchAll(/^curl -s -X POST "\$BASE\/agent\/(\w+)".* -d '(.*)'$/gm)];
-  assert.equal(lines.length,5);
+  assert.equal(lines.length,4);
   for(const [,kind,raw] of lines){
     const rev=(await agentCall('state')).revision;
     const payload=JSON.parse(raw.replace(`'"$PAGE"'`,pageId).replace(`'"$HERO"'`,hero).replace(`'"$REV"'`,rev));
@@ -746,7 +747,7 @@ test('the demo performs its five documented actions and records its three edits'
     if(payload.action==='select')assert.equal((await agentCall('contract')).selection.block_id,hero);
   }
   const edits=(await agentCall('changes',{since:before.seq})).changes;
-  assert.deepEqual(edits.map(c=>c.source),['catalog:add','catalog:add','agent:apply']);
+  assert.deepEqual(edits.map(c=>c.source),['agent:apply','agent:apply']);
   for(const edit of edits){assert.equal(edit.author.name,'claude-code');assert.ok(edit.reason);}
 });
 
@@ -758,7 +759,7 @@ test('a named edit preserves the person’s pending words and refuses the result
   const before=await agentCall('state');
   await rig.page.locator('.inspector [data-field="title"]').fill('Still writing this');
   await rig.page.waitForTimeout(5200);
-  const add={action:'add',data:{kind:'cta'},page_id:contract.active_page_id,reason:'Give the visitor a next step',base_revision:before.revision};
+  const add={action:'moa-recipe',reason:'Add a sample page',base_revision:before.revision};
   const stale=await agentCall('act',add);
   assert.equal(stale.status,409);
   const {changes}=await agentCall('changes',{since:before.seq});
@@ -825,9 +826,7 @@ test('a personal file import clicks its file input',async()=>{
 
 test('retrying Get Vibe validates and submits the redrawn form with replacement checked',async()=>{
   const {page}=rig;
-  await scene('mark');
-  const c=await agentCall('contract');
-  assert.equal((await agentCall('act',{action:'autofill',page_id:c.active_page_id,reason:'Review sample copy',base_revision:c.revision})).ok,true);
+  await page.keyboard.press('g');
   await page.locator('#vibe-form input[name="images"]').uncheck();
   await page.locator('#vibe-form [type="submit"]').click();
   const retry=page.locator('[data-action="vibe-retry-replace"]');
@@ -871,7 +870,7 @@ test('disconnecting refuses a stale named edit before comparing revisions',async
     assert.equal((await agentCall('connect')).status,'asked');
     await page.locator('.ask-dialog [data-action="ask-allow"]').press('Enter');
     const before=await agentCall('contract');
-    const edit={action:'add',data:{kind:'cta'},page_id:before.active_page_id,reason:'Give the visitor a next step',base_revision:before.revision};
+    const edit={action:'moa-recipe',reason:'Add a sample page',base_revision:before.revision};
     assert.equal((await agentCall('act',edit)).ok,true);
     const after=await agentCall('state');
     assert.notEqual(after.revision,before.revision);
@@ -892,15 +891,15 @@ test('the person edits beside an allowed agent and disconnects it from the same 
   const mark=page.locator('.connect-mark');
   assert.match(await mark.innerText(),/Claude Code/i);
   const before=await agentCall('contract');
-  const add={action:'add',data:{kind:'cta'},page_id:before.active_page_id,reason:'Offer a next step',base_revision:before.revision};
-  assert.equal((await agentCall('act',add)).ok,true);
+  const add={page_id:before.active_page_id,ops:[{op:'add',component_kind:'cta'}],reason:'Offer a next step',base_revision:before.revision};
+  assert.equal((await agentCall('apply',add)).ok,true);
   await page.keyboard.press('Control+z');
   const changes=(await agentCall('changes',{since:before.seq})).changes;
-  assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['agent','catalog:add'],['person','undo']]);
-  assert.equal((await agentCall('act',add)).status,409);
+  assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['agent','agent:apply'],['person','undo']]);
+  assert.equal((await agentCall('apply',add)).status,409);
   await mark.locator('[data-pop]').click();
   await page.locator('.ui-pop [data-action="agent-disconnect"]').click();
-  assert.equal((await agentCall('act',add)).status,423);
+  assert.equal((await agentCall('apply',add)).status,423);
   assert.equal(await mark.count(),0);
 });
 
@@ -930,12 +929,19 @@ test('a named redo cannot restore approval and the person can still redo their a
   const {page}=rig;await scene('mark');await scene('pick');
   await page.locator('[data-action="approve"]').focus();await page.keyboard.press('Enter');
   assert.equal(await scene('approved'),true);
+  const approveSeq=String((await agentCall('state')).seq);
   await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);
   const rev=(await agentCall('state')).revision;
   for(const [kind,payload] of [
-    ['act',{action:'redo'}],['command',{query:'Redo'}],['ui',{action:'act',name:'redo'}],['ui',{action:'command',query:'Redo'}],
+    ['act',{action:'redo',data:{seq:approveSeq}}],['ui',{action:'act',name:'redo',data:{seq:approveSeq}}],
   ] as const){
     assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step',base_revision:rev})).status,403);
+    assert.equal(await scene('approved'),false);
+  }
+  for(const [kind,payload] of [
+    ['command',{query:'Redo'}],['ui',{action:'command',query:'Redo'}],
+  ] as const){
+    assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step',base_revision:rev})).status,400);
     assert.equal(await scene('approved'),false);
   }
   await page.keyboard.press('Control+Shift+z');assert.equal(await scene('approved'),true);
