@@ -169,6 +169,8 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
           await waitForProcessExit(pid,Math.min(timeoutMs,1000));
         }
         if(browser.isConnected())throw new Error(`keyboardBrowser close left Chromium connected after ${step} (pid=${pid??'unknown'})`);
+      }else if(hung.length>0){
+        process.stderr.write(`[keyboard-browser] teardown hung at ${hung.join(', ')}; browser closed\n`);
       }
     })();
     return closing;
