@@ -322,7 +322,6 @@ export const words={
   'help.shortcuts':pair('Keyboard shortcuts','키보드 단축키',['단축키','shortcuts','keys']),
   'keys.or':pair('or','또는'),
   'keys.drag':pair('drag','끌기'),
-  'keys.pick':pair('move','고르기'),
   'keys.group.move':pair('Moving around the board','보드에서 움직이기'),
   'keys.group.view':pair('View','보기'),
   'keys.group.window':pair('Windows and menus','창과 메뉴'),

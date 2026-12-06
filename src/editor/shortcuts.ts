@@ -98,7 +98,7 @@ export const shortcutGroups:readonly SheetGroup[]=[
     {label:'help.quick',items:[['commands']]},
     {label:'qa.request',items:[['request-focus']]},
     {label:'help.shortcuts',items:[['shortcuts']]},
-    {label:'keys.menuRun',items:[['menu-up','menu-down'],['menu-run']],itemWords:['keys.pick','quick.run'],join:'seq'},
+    {label:'keys.menuRun',items:[['menu-up','menu-down'],['menu-run']],itemWords:['quick.move','quick.run'],join:'seq'},
     {label:'keys.close',items:[['close']]},
   ]},
   {id:'edit',title:'keys.group.edit',column:1,rows:[
