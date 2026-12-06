@@ -612,7 +612,8 @@ let focusAfterLeaving:HTMLElement|null|undefined;
 function turn<T>(go:()=>T|Promise<T>):Promise<T>{
   return leaves(async()=>{
     leaving++;app.inert=true;
-    try{return await go();}
+    // Whatever inside the editor holds the keys lets go of them in this same step, after what the turn first does (a leaving saves what is typed), as a page seen on its own does (leavePage): the browser's own fix-up comes a moment later.
+    try{const running=go();const held=document.activeElement;if(held instanceof HTMLElement&&app.contains(held))held.blur();return await running;}
     finally{leaving--;if(!leaving){app.inert=modalRoot.children.length>0;if(!app.inert&&focusAfterLeaving?.isConnected&&(document.activeElement===document.body||!document.activeElement))restoreFocus(focusAfterLeaving);focusAfterLeaving=undefined;}}
   });
 }
