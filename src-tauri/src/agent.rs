@@ -402,6 +402,8 @@ mod tests {
         assert_eq!(query_params("flag"), json!({"flag": ""}));
         assert_eq!(query_params(&format!("big={}", "x".repeat(400))), json!({}), "an overlong value is dropped, not truncated into something else");
         assert_eq!(query_params("a=1&a=2"), json!({"a": "2"}), "the last one wins, as query strings usually go");
+        assert_eq!(query_params("query=Tea%20House&include_archived=true"), json!({"query": "Tea House", "include_archived": "true"}));
+        assert_eq!(query_params("query=%EC%B0%BB%EA%B8%B0%20%EB%B3%B4%EB%93%9C"), json!({"query": "찾기 보드"}));
     }
 
     #[test]
