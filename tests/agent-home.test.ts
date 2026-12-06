@@ -666,3 +666,71 @@ test('notices for agent create, rename, archive and restore stay visible above t
   const afterClose = await toastTexts();
   assert.ok(afterClose.some(t => /restored.*During Renamed/i.test(t)), `notice raised during allow dialog must still be visible after it closes: ${JSON.stringify(afterClose)}`);
 });
+
+test('agents cannot press hub-archive or other toggle/shortcut controls around named rows, while the person still can (D)', async () => {
+  const {page} = rig;
+  const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length;
+  const commandsMod = await import('../src/agent/commands.mjs') as Record<string, unknown>;
+  const agentControlRefusal = commandsMod.agentControlRefusal as ((name: unknown) => string | undefined) | undefined;
+  assert.equal(typeof agentControlRefusal, 'function', 'commands.mjs exports agentControlRefusal');
+
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const side = await runAgent('board', {name: 'Archive Guard Board'}, 'mcp');
+  assert.equal(side.ok, true, JSON.stringify(side));
+  const id = side.project_id as string;
+  assert.equal((await runAgent('archive', {project_id: id}, 'mcp')).ok, true);
+
+  // Move to Home where hub-archive would otherwise run.
+  await page.evaluate('scene.home()');
+  for (const surface of ['loopback', 'mcp', 'inApp']) {
+    for (const [kind, payload] of [
+      ['act', {action: 'hub-archive', data: {id}}],
+      ['ui', {action: 'act', name: 'hub-archive', data: {id}}],
+    ] as const) {
+      const res = await runAgent(kind, payload, surface);
+      assert.equal(res.status, 403, `hub-archive via ${kind}/${surface} must be 403, got ${JSON.stringify(res)}`);
+      assert.equal(oneSentence(String(res.error ?? '')), 1, `one sentence: ${res.error}`);
+      assert.match(String(res.error ?? ''), /aphrodite_archive_board/, `names aphrodite_archive_board: ${res.error}`);
+      assert.match(String(res.error ?? ''), /aphrodite_restore_board/, `names aphrodite_restore_board: ${res.error}`);
+    }
+  }
+  // Archived board stayed archived (not silently restored by hub-archive).
+  assert.equal((await runAgent('find', {query: 'Archive Guard Board'})).matches.length, 0);
+  assert.equal((await runAgent('find', {query: 'Archive Guard Board', include_archived: true})).matches.length, 1);
+
+  // Other shortcut / toggle controls around named rows or Home workspace forms are refused 403 in one English sentence.
+  const shortcuts: Array<[string, RegExp]> = [
+    ['hub-rename', /aphrodite_rename_board/],
+    ['hub-duplicate', /aphrodite_create_board/],
+    ['ws-new', /workspace/i],
+    ['ws-settings', /workspace/i],
+    ['ws-pick-color', /workspace/i],
+    ['ws-pick-emoji', /workspace/i],
+    ['ws-clear-image', /workspace/i],
+    ['local-delete', /aphrodite_delete_image/],
+    ['local-delete-confirm', /aphrodite_delete_image/],
+    ['reference-delete', /aphrodite_forget_reference/],
+    ['taste-consent', /taste/i],
+    ['taste-forget', /taste/i],
+  ];
+  for (const [actName, pattern] of shortcuts) {
+    assert.ok(agentControlRefusal!(actName), `table defines agentControlRefusal for ${actName}`);
+    for (const [kind, payload] of [
+      ['act', {action: actName, data: {id}}],
+      ['ui', {action: 'act', name: actName, data: {id}}],
+    ] as const) {
+      const res = await runAgent(kind, payload, 'loopback');
+      assert.equal(res.status, 403, `${actName} via ${kind} must be 403, got ${JSON.stringify(res)}`);
+      assert.equal(oneSentence(String(res.error ?? '')), 1, `${actName} refusal must be one sentence: ${res.error}`);
+      assert.match(String(res.error ?? ''), pattern, `${actName}: ${res.error}`);
+    }
+  }
+
+  // The person's own click on hub-archive on Home still restores the archived board.
+  await page.locator('[data-action="hub-filter"][data-filter="archived"]').click();
+  const card = page.locator(`[data-project-id="${id}"]`);
+  await card.locator('.folio-more summary').click();
+  await card.locator('[data-action="hub-archive"]').click();
+  await page.waitForTimeout(300);
+  assert.equal((await runAgent('find', {query: 'Archive Guard Board'})).matches.length, 1, 'person click on hub-archive still restores');
+});
