@@ -1,0 +1,59 @@
+import {before,after,beforeEach,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {keyboardBrowser} from './support/keyboard-browser';
+
+/* 0.3-N4: 빠른 실행 as drawn: the lit row keeps one width whether the list scrolls or not, and nothing draws a line between the field and esc. */
+let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
+before(async()=>{rig=await keyboardBrowser();});
+after(async()=>{await rig?.browser.close();});
+beforeEach(async()=>{if(rig.page.url()!=='about:blank')await rig.page.evaluate(()=>localStorage.clear());await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');await rig.page.evaluate('scene.board()');});
+
+/* The test browser floats its scrollbar over the list, so the width cannot differ here; on a Mac set to always show
+   scrollbars the bar takes room, and the list keeps that room in both states so the lit row never changes width. */
+test('the list keeps the scrollbar\'s room whether it scrolls or not, so the lit row keeps one width',async()=>{
+  const {page}=rig;
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
+  const lit=()=>page.locator('#command-list .ui-quick-row.is-active').evaluate(el=>Math.round(el.getBoundingClientRect().width));
+  assert.equal(await page.locator('#command-list').evaluate(el=>getComputedStyle(el).scrollbarGutter),'stable');
+  const empty=await lit();
+  await page.keyboard.type('전체 보기');await page.waitForTimeout(200);
+  assert.equal(await lit(),empty);
+});
+
+test('between the field and esc there is nothing drawn: no border, no element, and the caret is the field\'s own',async()=>{
+  const {page}=rig;
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
+  const seen=await page.evaluate(()=>{
+    const field=document.querySelector<HTMLElement>('#command-search')!,keys=field.nextElementSibling as HTMLElement,fs=getComputedStyle(field),ks=getComputedStyle(keys);
+    return {next:keys.className,between:keys.getBoundingClientRect().left-field.getBoundingClientRect().right,
+      borders:[fs.borderRightWidth,ks.borderLeftWidth,fs.outlineStyle,ks.boxShadow],caret:fs.caretColor!=='transparent',focused:document.activeElement===field};
+  });
+  assert.equal(seen.next,'ui-keys');
+  assert.ok(seen.between>=0);
+  assert.deepEqual(seen.borders,['0px','0px','none','none']);
+  assert.ok(seen.caret&&seen.focused);
+});
+
+test('Enter resolves the edited query immediately and reopening cancels the previous search',async()=>{
+  const {page}=rig;await page.clock.install();
+  await page.keyboard.press('Meta+k');
+  await page.locator('#command-search').fill('View only');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('zzyyxwx');
+  await page.keyboard.press('Escape');await page.keyboard.press('Meta+k');await page.clock.runFor(150);
+  assert.equal(await page.locator('#command-search').inputValue(),'');
+  assert.ok(await page.locator('#command-list [data-action="new-frame"]').count()>0);
+});
+test('unmatched words go to the request bar, and its shortcut works inside Quick actions',async()=>{
+  const {page}=rig;
+  for(const key of ['Enter','Meta+l']){
+    await page.keyboard.press('Meta+k');
+    const text='zzyy <wave> '+key;
+    await page.locator('#command-search').fill(text);
+    await page.locator('.ui-quick-none').waitFor();await page.keyboard.press(key);
+    assert.equal(await page.locator('#command-search').count(),0);
+    const field=page.locator('#request-text');
+    assert.ok(await field.evaluate(el=>el===document.activeElement));assert.equal(await field.inputValue(),text);
+  }
+});

@@ -23,6 +23,7 @@
 - `tests/ui-components.test.ts`: `src/ui` 아래 모든 깊이의 `.css`(맨 위 `tokens.css` 제외)를 읽는다.
   - **원값 0개.** 단위가 붙은 수는 모두 원값이다. 예외는 `%` · `fr`(몫)과 `100vh` · `100vw` · `100dvh`(화면 전체)뿐. 이름 색(`red`, `gray` …), 크기 낱말(`small`, `thin` …), 색 함수(`rgb()` …), `color-mix()` · `light-dark()` 안의 날색, 대문자 단위(`2PX`)도 잡는다. 단위 없는 수(0, 굵기, `calc()`의 배수)와 `transparent` · `currentColor` · `inherit` · `none`은 된다.
   - **범위.** 선택자가 꾸미는 대상(마지막 덩어리)이 `.ui-` 클래스를 갖거나 `.ui-` 조상 안에 있어야 한다. `:has()` · `:not()` · `:is()` 안의 `.ui-`나 `~` · `+` 왼쪽의 `.ui-`는 세지 않는다(`body:has(.ui-modal)`, `.ui-modal ~ #app` 금지).
+  - **포커스는 안쪽에.** 고리는 부품의 테두리 상자 안쪽에 그린다(`inset`, 고리와 바탕 사이에 `--ui-bg-raised` 틈). 입력 칸은 제 테두리가 바뀐다. 그래서 잘라 내는 조상이 고리를 자르지 않는다. 빠른 실행 창의 입력 칸만 아무것도 그리지 않는다. `tests/focus-inside.test.ts`가 실제 브라우저에서 화면마다 모든 포커스 가능한 요소에 키보드 포커스를 주고 잰다.
   - **포커스 고리.** 포커스를 받는 부품마다 시트가 주는 모든 상태(켜짐 · 선택 · 눌림 · 호버, 하나씩과 한꺼번에)에서 이기는 `box-shadow`에 `--ui-focus`가 남고, 강제 색 모드를 위한 투명 `outline`이 있다.
   - 비활성 부품은 호버 · 눌림에 바뀌지 않는다. `<select disabled>`를 담은 `ui-select`는 비활성으로 보인다. 움직임 줄이기에서는 전환이 모두 멈춘다.
   - 한글 `keep-all`. 글꼴은 앱 안의 파일이고 이름이 `Pretendard Variable`, `Geist Mono Variable`(디자인이 쓰는 `Pretendard`, `Geist Mono`와 겹치지 않게). 고정폭 뒤에는 한글을 위해 Pretendard가 선다. 녹색 또는 녹색 기운의 값(OKLCH 색조 115–180)은 `ok-*` 말고는 없다(`tests/ui-tokens.test.ts`). 견본은 빌드 입력이 아니다.
@@ -82,7 +83,7 @@
 | 선택 테두리 | `ui-selection` > `ui-handle` × 4 | `ui-handle-nw` · `-ne` · `-sw` · `-se` |
 | 도움말 단추 | `ui-fab` | 둥근 32, 떠 있음 |
 | 메뉴 | `ui-menu` > `ui-menu-item`(+ `ui-menu-key`) + `ui-menu-sep` | `.is-danger`, 호버 · 눌림 · 포커스 · 비활성 |
-| 위 줄(띠) | `ui-strip` > `ui-dot` · `ui-strip-strong` · `ui-strip-changes` · `ui-strip-push` · `ui-btn` | `ui-strip-agent` 에이전트 모드, `-warn` 경고, `-danger` 폴더 없음 |
+| 위 줄(띠) | `ui-strip` > `ui-dot` · `ui-strip-strong` · `ui-strip-changes` · `ui-strip-push` · `ui-btn` | `-warn` 경고, `-danger` 폴더 없음 |
 | 알림 더하기 | `ui-toast` (+ `ui-icon`, 되돌리기는 안의 `ui-btn`) | `ui-toast-error` |
 | 모달 머리 | `ui-modal-head` > `ui-modal-heading`(`ui-modal-kicker` 작은 표지, `ui-modal-title` 20, `ui-modal-text`) + 닫기 `ui-icon-btn` | 크기 셋: 기본 420(확인), `ui-modal-md` 560(보통), `ui-modal-xl` 960(넓은 것, 두 단 본문). 발 `ui-modal-foot-plain` + `ui-modal-foot-note`(본문 안에 쓰면 본문의 끝), 본문 `ui-modal-stack`. 본문이 길면 본문만 스크롤 |
 | 확인 창(위험) | `ui-modal` + `ui-modal-foot`의 `ui-btn-danger` | |
@@ -293,6 +294,7 @@
 | `--ui-radius-1` | `4px` |
 | `--ui-radius-2` | `8px` |
 | `--ui-radius-3` | `12px` |
+| `--ui-radius-4` | `16px` |
 | `--ui-radius-pill` | `999px` |
 | `--ui-hairline` | `1px` |
 | `--ui-ring` | `2px` |
@@ -304,6 +306,7 @@
 | `--ui-icon-16` | `16px` |
 | `--ui-icon-20` | `20px` |
 | `--ui-icon-stroke` | `1.75` |
+| `--ui-icon-stroke-strong` | `2.6` |
 | `--ui-switch-w` | `32px` |
 | `--ui-switch-h` | `18px` |
 | `--ui-switch-knob` | `14px` |
@@ -332,4 +335,15 @@
 | `--ui-ease` | `cubic-bezier(.2, 0, 0, 1)` |
 | `--ui-dur-fast` | `120ms` |
 | `--ui-dur` | `200ms` |
+| `--ui-dur-tip` | `100ms` |
+| `--ui-dur-pop` | `140ms` |
+| `--ui-dur-thumb` | `180ms` |
+| `--ui-dur-move` | `220ms` |
+| `--ui-key` | `20px` |
+| `--ui-quick-w` | `640px` |
+| `--ui-quick-top` | `104px` |
+| `--ui-quick-list-h` | `528px` |
+| `--ui-pop-w` | `216px` |
+| `--ui-pop-max-w` | `320px` |
+| `--ui-tip-max-w` | `280px` |
 <!-- tokens:end -->

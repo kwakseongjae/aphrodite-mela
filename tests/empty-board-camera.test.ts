@@ -11,9 +11,9 @@ test('a saved camera on a reopened empty board fits the first shown frame exactl
   const space={clientWidth:800,clientHeight:600,addEventListener:noop},fits:string[]=[];
   const screen={...editorBoard(project),store:localStorage,openingCamera,readCamera,visiblePages,unionBox,fitCamera,AbortController,
     cameraProjectId:'',cameraFitPending:false,spaceAbort:undefined,spaceHeld:false,camera:saved,spaceEl:()=>space,
-    recordRun:(kind:string)=>fits.push(kind),applyCamera:noop,
+    recordRun:(kind:string)=>fits.push(kind),applyCamera:noop,viewInsets:()=>({left:0,top:0,right:0,bottom:0}),
     document:{querySelectorAll:()=>visiblePages(screen.project).map(p=>({dataset:{pageId:p.id},offsetWidth:1440,offsetHeight:600}))}};
-  editorCalls(['function commit(','function mountSpace(','function fitAll(','function frameBoxes('],screen);
+  editorCalls(['function commit(','function mountSpace(','function fitAll(','function fitInto(','function frameBoxes('],screen);
   const {commit,mountSpace}=screen as typeof screen & {commit:Function;mountSpace:()=>void};
   mountSpace();
   writeCamera(localStorage,project.id,saved);
@@ -22,7 +22,9 @@ test('a saved camera on a reopened empty board fits the first shown frame exactl
   assert.deepEqual(screen.camera,saved);
   const add=(id:string)=>commit(()=>{project.pages.push({id,name:id,blocks:[]});project.activePageId=id;},personAt({isTrusted:true}),'edit.page-add');
   add('first'); mountSpace();
-  assert.deepEqual(screen.camera,fitCamera({x:0,y:0,width:1440,height:600},{width:800,height:600},60));
+  const fit=fitCamera({x:0,y:0,width:1440,height:600},{width:800,height:600},60);
+  // 0.3-N4: the fit leaves room for the chrome around the board (none here), in an object made inside main.ts's own scope.
+  assert.deepEqual({...screen.camera},fit);
   assert.equal(fits.filter(kind=>kind==='camera:fit').length,1);
   writeCamera(localStorage,project.id,saved);
   screen.project=other; mountSpace();

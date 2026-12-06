@@ -116,7 +116,7 @@ test('every handler that waits before it writes asks whether its board is still 
   assert.ok(omd.indexOf('if(!here())break;') > omd.indexOf('await verifyReference('), 'apply-omd, after its fetch');
   const md = main.slice(main.indexOf("case 'import-md':"), main.indexOf("case 'import-md':") + 400);
   assert.match(md, /const text = await file\.text\(\);\n\s*if \(!here\(\)\) return;/);
-  assert.match(main, /archive\.handle\(act,el,pickFile,src=>\{if\(!here\(\)\)return;/);
+  assert.match(main, /archive\.handle\(act,el,pickFile\.bind\(null,d\),src=>\{if\(!here\(\)\)return;/);
   assert.match(main, /vibePending\.board!==project\.id/);
 });
 

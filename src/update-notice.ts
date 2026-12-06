@@ -98,13 +98,13 @@ export function updateNoticeHtml(info:UpdateInfo,state:NoticeState,lang:'en'|'ko
         ? `<button class="ui-btn ui-btn-primary ui-btn-md" data-action="update-download">${icon('download')}<span>${t('Download the disk image','디스크 이미지로 받기')}</span></button>`
       : `<button class="ui-btn ui-btn-primary ui-btn-md" data-action="update-install">${icon('download')}<span>${state==='failed'?t('Try again','다시 시도'):t('Install','설치하기')}</span></button>`;
   const menu=working||askRestart?''
-    : `<details class="update-more"><summary class="ui-icon-btn" aria-label="${t('More','더 보기')}" title="${t('More','더 보기')}">${icon('ellipsis','ui-icon')}</summary><div class="update-menu ui-menu" role="menu">`
+    : `<details class="update-more"><summary class="ui-icon-btn" aria-label="${t('More','더 보기')}" data-tip="${t('More','더 보기')}">${icon('ellipsis','ui-icon')}</summary><div class="update-menu ui-menu" role="menu">`
       +(info.notes?`<button class="ui-menu-item" role="menuitem" data-action="update-notes">${t('Release notes','릴리즈 노트')}</button>`:'')
       +(info.stableDownload?'':`<button class="ui-menu-item" role="menuitem" data-action="update-download">${t('Download the disk image','디스크 이미지로 받기')}</button>`)
       +`<button class="ui-menu-item" role="menuitem" data-action="update-dismiss">${t('Skip this version','이 버전 건너뛰기')}</button>`
       +`<button class="ui-menu-item" role="menuitem" data-action="update-never">${t('Stop checking','업데이트 확인 끄기')}</button>`
       +`</div></details>`;
-  return noticeCardHtml('update-card ui-update',state,(working?'':`<button class="ui-icon-btn update-close" data-action="${askRestart?'update-later':'update-dismiss'}" aria-label="${askRestart?t('Later','나중에'):t('Not now','나중에')}" title="${askRestart?t('Later','나중에'):t('Not now','나중에')}">${icon('x','ui-icon')}</button>`)
+  return noticeCardHtml('update-card ui-update',state,(working?'':`<button class="ui-icon-btn update-close" data-action="${askRestart?'update-later':'update-dismiss'}" aria-label="${askRestart?t('Later','나중에'):t('Not now','나중에')}" data-tip="${askRestart?t('Later','나중에'):t('Not now','나중에')}">${icon('x','ui-icon')}</button>`)
     +`<span class="ui-caps ui-update-eyebrow">${eyebrow}</span>`
     +`<strong class="ui-update-version">${version}</strong>`
     +`<p class="ui-update-line">${line}</p>${bar}${summary}`

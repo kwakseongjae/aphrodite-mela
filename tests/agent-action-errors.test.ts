@@ -44,3 +44,12 @@ test('an agent pressing Apply after the board changed is told what main told it'
   const {action}=screen as typeof screen & {action:Function};
   await assert.rejects(action({dataset:{action:'apply-vibe'}},personAt({isTrusted:true}),false),{message:'미리보기 이후 프로젝트가 바뀌었습니다. 다시 Preview하세요.'});
 });
+test('the lookup handler checks the press before passing a saved URL to the archive',async()=>{
+  const handled:string[]=[];
+  const s={...editorActions(newBoard('References')),archive:{handle:(act:string)=>{handled.push(act);return true;}},toast:()=>{},uiLanguage:'en'};
+  editorCalls(['async function action('],s);
+  const action=(s as typeof s & {action:Function}).action,button={dataset:{action:'reference-lookup',id:'saved'}};
+  const person=personAt({isTrusted:true});
+  await action(button,person,false);assert.deepEqual(handled,[]);
+  await action(button,person,true);assert.deepEqual(handled,['reference-lookup']);
+});

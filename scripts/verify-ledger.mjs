@@ -24,9 +24,12 @@ import {join} from 'node:path';
 const filesDir = mkdtempSync(join(tmpdir(), 'aphrodite-ledger-'));
 const PICTURE = join(filesDir, 'dot.png');
 writeFileSync(PICTURE, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
-const removeFiles = () => { try { unlinkSync(PICTURE); rmdirSync(filesDir); } catch {} };
+/** A page to bring in from an HTML file (0.3-N4: + 파일 on the rail), written and removed the same way. */
+const HTML_FILE = join(filesDir, 'page.html');
+writeFileSync(HTML_FILE, '<!doctype html><html><head><title>Brought in</title></head><body><h1>Brought in by hand</h1><img src="missing.png"><img src="https://example.invalid/picture.png"></body></html>');
+const removeFiles = () => { try { unlinkSync(PICTURE); unlinkSync(HTML_FILE); rmdirSync(filesDir); } catch {} };
 
-const {evaluate, send, personClicks, personPresses, presses, close} = await openApp({port: 4207, cdp: 9367, profile: '/tmp/aphrodite-ledger-profile'});
+const {pressVisible, chooseView, evaluate, send, personClicks, personPresses, presses, close} = await openApp({port: 4207, cdp: 9367, profile: '/tmp/aphrodite-ledger-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 
@@ -269,25 +272,34 @@ check('the person\'s ⌘Z takes back an agent\'s whole replacement of an html pa
 
 /* ---- the screen verbs: what they reach is recorded as the agent's, never the person's ---- */
 
-check('act: the button it presses is recorded as the agent, with the reason given', async () => {
+check('act: the action it runs is recorded as the agent, with the reason given', async () => {
   const change = await oneChange('act add', () => read('act', {action: 'add', data: {kind: 'cta'}, reason: WHY}));
   matches('act add', change, {row: 'edit.add', author: AGENT, source: 'catalog:add', reason: WHY});
 });
 
-check('click: a button whose handler waits before it commits is still the agent’s (the "you" bug)', async () => {
-  const change = await oneChange('click add', () => read('click', {selector: '.component-list [data-action="add"]'}));
-  matches('click add', change, {row: 'edit.add', author: AGENT, source: 'catalog:add', reason: undefined});
+check('use_interface: an action whose handler waits before it commits is still the agent’s (the "you" bug)', async () => {
+  const change = await oneChange('ui act add', () => read('ui', {action: 'act', name: 'add', data: {kind: 'cta'}, reason: WHY}));
+  matches('ui act add', change, {row: 'edit.add', author: AGENT, source: 'catalog:add', reason: WHY});
 });
 
-check('type: a field an agent fills is recorded as the agent', async () => {
-  await select('hero');
-  const change = await oneChange('type title', () => read('type', {selector: '[data-field="title"]', text: 'Typed by an agent'}));
-  matches('type title', change, {row: 'edit.text', author: AGENT, source: 'editor:change', reason: undefined});
+async function selectByName(kind) {
+  const id = await blockOf(kind);
+  assert.ok(id, `a ${kind} is on the page`);
+  const select = () => read('act', {action:'select', data:{id}});
+  let reply = await select();
+  if (reply.status === 409) { await sleep(5_300); reply = await select(); }
+  assert.equal(reply.ok, true, JSON.stringify(reply));
+}
+
+check('edit: a field an agent changes is recorded as the agent', async () => {
+  await selectByName('hero');
+  const change = await oneChange('edit title', () => read('edit', {field: 'title', text: 'Typed by an agent', reason: WHY}));
+  matches('edit title', change, {row: 'edit.text', author: AGENT, source: 'agent:edit', reason: WHY});
 });
 
-check('key: an agent’s ⌘Z is recorded as the agent', async () => {
-  const change = await oneChange('key undo', () => read('key', {key: 'z', meta: true}));
-  matches('key undo', change, {row: 'edit.undo', author: AGENT, source: 'undo', reason: undefined});
+check('command: an agent’s Undo is recorded as the agent', async () => {
+  const change = await oneChange('command undo', () => read('command', {query: 'Undo', reason: WHY}));
+  matches('command undo', change, {row: 'edit.undo', author: AGENT, source: 'undo', reason: WHY});
 });
 
 check('command: the palette entry it runs is recorded as the agent, with the reason given', async () => {
@@ -303,10 +315,10 @@ for (const surface of AGENT_SURFACES.filter(s => commandById['screen.ui'].surfac
 }
 
 check('the screen verbs covered here are every one the table has', () => {
-  assert.deepEqual(commands.filter(r => r.resolves).map(r => r.id).sort(), ['screen.act', 'screen.click', 'screen.command', 'screen.key', 'screen.type', 'screen.ui']);
+  assert.deepEqual(commands.filter(r => r.resolves).map(r => r.id).sort(), ['screen.act', 'screen.command', 'screen.ui']);
 });
 
-/* ---- what the browser fires while an agent's command is sending events is the agent's ---- */
+/* ---- concurrent field and form edits keep their authors ---- */
 
 /** The person's own press holds the screen for five seconds; an agent's next command waits that out. */
 const personLetsGo = () => sleep(5_300);
@@ -319,72 +331,70 @@ async function typeAndStay(selector, text) {
 }
 const sectionOf = async kind => `.space-frame.active .block-wrap[data-block-id="${await blockOf(kind)}"]`;
 
-check('click on a form’s submit button: the submit the browser fires for it is the agent’s, not the person’s', async () => {
-  // The browser sends that submit itself, as trusted, while the agent's click is being dispatched.
-  await personPresses('project');
-  await personLetsGo();
-  await read('type', {selector: '#rename-form [name="name"]', text: 'Renamed by an agent'});
-  const change = await oneChange('click submit', () => read('click', {selector: '#rename-form [type="submit"]'}));
-  matches('click submit', change, {row: 'edit.project-rename', author: AGENT, source: 'editor:change', reason: undefined});
-});
+for (const [action, field, value] of [['project', 'name', 'Renamed by an agent'], ['language-settings', 'contentLanguage', 'en']]) {
+  check(`the agent changes ${field} by name and leaves the person's form alone`, async () => {
+    await read('act', {action});
+    const input = `#modal-root [name="${field}"]`;
+    const current = await evaluate(`document.querySelector(${JSON.stringify(input)}).value`);
+    const next = field === 'contentLanguage' ? await otherOption(input) : value;
+    const change = await oneChange(field, () => read('apply', {patch: [{op: 'set', on: 'project', field, value: next}], reason: WHY}));
+    matches(field, change, {row: 'edit.apply', author: AGENT, source: 'agent:apply', reason: WHY});
+    assert.ok(JSON.stringify(change.ops).includes(next));
+    assert.equal(await evaluate(`document.querySelector(${JSON.stringify(input)}).value`), current);
+    await read('act', {action: 'close-modal'});
+  });
+}
 
-check('click on the language settings’ save: the agent’s choice of content language is the agent’s', async () => {
-  await personPresses('language-settings');
-  await personLetsGo();
-  const menu = '#language-settings-form [name="contentLanguage"]';
-  await read('type', {selector: menu, text: await otherOption(menu)});
-  const change = await oneChange('click save', () => read('click', {selector: '#language-settings-form [type="submit"]'}));
-  matches('click save', change, {row: 'edit.content-language', author: AGENT, source: 'project:content-language', reason: undefined});
-});
-
-check('the person’s unsaved words are saved as theirs when an agent’s click moves the selection', async () => {
-  await select('hero');
+check('the person’s unsaved words are saved as theirs when an agent’s named action moves the selection', async () => {
+  await selectByName('hero');
   const words = 'The person typed this and never left the field';
   const before = await seq();
   await typeAndStay('[data-field="title"]', words);
   assert.equal(await seq(), before, 'typing alone saves nothing: the field saves as focus leaves it');
   await personLetsGo();
-  const change = await oneChange('agent click elsewhere', async () => read('click', {selector: await sectionOf('features')}));
-  matches('agent click elsewhere', change, {row: 'edit.text', author: PERSON, source: 'editor:change', reason: undefined});
+  const change = await oneChange('select another block', async () => read('act', {action: 'select', data: {id: await blockOf('features')}}));
+  matches('select another block', change, {row: 'edit.text', author: PERSON, source: 'editor:change', reason: undefined});
   assert.ok(JSON.stringify(change.ops).includes(words), `the change holds the person’s words: ${JSON.stringify(change.ops).slice(0, 300)}`);
 });
 
 check('the person’s unsaved words are theirs, and the field an agent types into is the agent’s', async () => {
-  await select('hero');
+  await selectByName('hero');
   const words = 'The person was still writing this';
   await typeAndStay('[data-field="title"]', words);
   await personLetsGo();
-  const [theirs, agents] = await changes('agent types elsewhere', 2, () => read('type', {selector: '[data-field="text"]', text: 'An agent wrote this'}));
+  const [theirs, agents] = await changes('agent types elsewhere', 2, () => read('edit', {field: 'text', text: 'An agent wrote this', reason: WHY}));
   matches('the field the person left', theirs, {row: 'edit.text', author: PERSON, source: 'editor:change', reason: undefined});
   assert.ok(JSON.stringify(theirs.ops).includes(words), 'the person’s change holds the person’s words');
-  matches('the field the agent filled', agents, {row: 'edit.text', author: AGENT, source: 'editor:change', reason: undefined});
+  matches('the field the agent filled', agents, {row: 'edit.text', author: AGENT, source: 'agent:edit', reason: WHY});
   assert.ok(JSON.stringify(agents.ops).includes('An agent wrote this'), 'the agent’s change holds the agent’s words');
 });
 
 check('an agent’s words typed over the person’s are the agent’s, and leaving the field saves nothing more', async () => {
-  await select('hero');
+  await selectByName('hero');
   await typeAndStay('[data-field="title"]', 'Half a thought from the person');
   await personLetsGo();
-  const [only] = await changes('agent types over, then clicks elsewhere', 1, async () => {
-    await read('type', {selector: '[data-field="title"]', text: 'The agent’s title'});
-    await read('click', {selector: await sectionOf('features')});
+  const [person, only] = await changes('agent edits the same field, then selects another block', 2, async () => {
+    await read('edit', {field: 'title', text: 'The agent’s title', reason: WHY});
+    await read('act', {action: 'select', data: {id: await blockOf('features')}});
   });
-  matches('typed over', only, {row: 'edit.text', author: AGENT, source: 'editor:change', reason: undefined});
+  matches('saved before the edit', person, {row: 'edit.text', author: PERSON, source: 'editor:change', reason: undefined});
+  assert.ok(JSON.stringify(person.ops).includes('Half a thought from the person'));
+  matches('typed over', only, {row: 'edit.text', author: AGENT, source: 'agent:edit', reason: WHY});
 });
 
-check('a value an agent typed sends no change of the browser’s own when the person moves focus on', async () => {
-  // So an agent's words cannot come back as the person's by way of the field saving as it loses focus.
-  await select('hero');
+check('a named field edit sends no change event when the person moves focus on', async () => {
+  // A later focus change must not save the same words again under the person.
+  await selectByName('hero');
   await evaluate(`(() => { window.__ledgerChanges = []; document.querySelector('[data-field="title"]').addEventListener('change', e => window.__ledgerChanges.push(e.isTrusted)); return true; })()`);
-  await oneChange('agent types', () => read('type', {selector: '[data-field="title"]', text: 'Left in the field by an agent'}));
-  assert.equal(await evaluate(`document.activeElement?.dataset?.field ?? null`), 'title', 'the field is still focused');
+  await oneChange('agent types', () => read('edit', {field: 'title', text: 'Left in the field by an agent', reason: WHY}));
+  assert.notEqual(await evaluate(`document.activeElement?.dataset?.field ?? null`), 'title', 'the named edit did not focus the field');
   await changes('the person clicks elsewhere', 0, async () => pressAt(await sectionOf('features')));
-  assert.deepEqual(await evaluate('window.__ledgerChanges'), [false], 'only the agent’s own change was sent');
+  assert.deepEqual(await evaluate('window.__ledgerChanges'), [], 'the named edit sent no change event');
 });
 
 check('the person’s unsaved words are saved as theirs before an agent’s edit redraws the editor', async () => {
   // The redraw replaces the field; a field removed while focused never sends its change.
-  await select('hero');
+  await selectByName('hero');
   const words = 'Still being written when the agent added a section';
   const before = await seq();
   await typeAndStay('[data-field="title"]', words);
@@ -397,7 +407,7 @@ check('the person’s unsaved words are saved as theirs before an agent’s edit
 });
 
 check('the person’s unsaved words are saved as theirs before an agent redraws the editor without an edit', async () => {
-  await select('hero');
+  await selectByName('hero');
   const words = 'Still being written when the agent switched a tab';
   await typeAndStay('[data-field="title"]', words);
   await personLetsGo();
@@ -406,15 +416,15 @@ check('the person’s unsaved words are saved as theirs before an agent redraws 
   assert.ok(JSON.stringify(change.ops).includes(words), 'the change holds the person’s words');
 });
 
-check('an agent’s ⌘Z while the person has unsaved words saves them first, as theirs, and then undoes the newest change', async () => {
-  await select('hero');
+check('an agent’s Undo while the person has unsaved words saves them first, as theirs, and then undoes the newest change', async () => {
+  await selectByName('hero');
   const words = 'Still being written when the agent pressed undo';
   await typeAndStay('[data-field="title"]', words);
   await personLetsGo();
-  const [theirs, undo] = await changes('agent ⌘Z', 2, () => read('key', {key: 'z', meta: true}));
+  const [theirs, undo] = await changes('agent ⌘Z', 2, () => read('command', {query: 'Undo', reason: WHY}));
   matches('the person’s words, first', theirs, {row: 'edit.text', author: PERSON, source: 'editor:change', reason: undefined});
   assert.ok(JSON.stringify(theirs.ops).includes(words), 'the change holds the person’s words');
-  matches('then the agent’s undo', undo, {row: 'edit.undo', author: AGENT, source: 'undo', reason: undefined});
+  matches('then the agent’s undo', undo, {row: 'edit.undo', author: AGENT, source: 'undo', reason: WHY});
   assert.equal(undo.undoes, theirs.seq, 'the undo takes back the newest change, which is the person’s words: a redo brings them back');
   await oneChange('the person’s redo', () => presses('z', 4 | 8));
 });
@@ -516,9 +526,25 @@ const person = {
     for (const type of ['dragEnter', 'dragOver', 'drop']) await send('Input.dispatchDragEvent', {type, x: to.x, y: to.y, data});
     await waitFor(() => evaluate(`!!document.querySelector('.board-media img[src]')`), 'the picture on the board', 20);
   }},
+  // 0.3-N4: an HTML file the person chooses from + 파일 comes in as one change, through the browser's own chooser.
+  'edit.import-html': {source: 'board:import-html', setup: async () => { await send('Page.enable'); await send('Page.setInterceptFileChooserDialog', {enabled: true}); }, run: async () => {
+    await bringInHtml('.ui-rail [data-pop="rail-file"]');
+  }, after: () => send('Page.setInterceptFileChooserDialog', {enabled: false})},
 };
-// The engine-only import has no control to press yet. Its unit test drives the real ledger and undo.
-// As soon as the screen supplies a control, this gate requires a recipe for it too.
+async function bringInHtml(trigger){
+    const reports="Array.from(document.querySelectorAll('#toast [data-toast]')).filter(el=>el.querySelector('.ui-toast-text').textContent.includes('missing.png'))";
+    const previous=await evaluate(reports+".map(el=>el.dataset.toast)");
+    for(const id of previous)await pressVisible('#toast [data-toast="'+id+'"] .toast-dismiss');
+    await pressVisible(trigger);
+    await pressVisible('.ui-pop [data-action="pick-html"]');
+    await waitFor(() => evaluate(`!!document.querySelector('input[type=file][data-upload]')`), 'the HTML picker', 10);
+    const {result: {root}} = await send('DOM.getDocument', {depth: 0});
+    const {result: {nodeId}} = await send('DOM.querySelector', {nodeId: root.nodeId, selector: 'input[type=file][data-upload]'});
+    await send('DOM.setFileInputFiles', {nodeId, files: [HTML_FILE]});
+    const message=await waitFor(()=>evaluate(reports+".at(-1)?.querySelector('.ui-toast-text').textContent"),'the new HTML import report');
+    assert.match(message,/1 page|페이지 1개/);
+    assert.match(message,/1 remote reference|원격 참조 1개/);
+}
 const onScreen = commands.filter(r => r.grade === 'edit' && r.surfaces.ui && r.controls.length > 0);
 
 check('every edit the person can make has a way to be driven here', () => {
@@ -535,6 +561,17 @@ for (const row of onScreen) {
     if (await evaluate(`document.querySelector('#modal-root').children.length`)) await closeDialogs();
   });
 }
+
+check('the Assets file menu brings in the chosen HTML with its report in one personal change',async()=>{
+  await chooseView('assets');
+  const recipe=person['edit.import-html'];
+  await recipe.setup();
+  try{
+    const change=await oneChange('Assets file menu',()=>bringInHtml('.ui-frame-assets-top [data-pop="rail-file"]'));
+    matches('Assets file menu',change,{row:'edit.import-html',author:PERSON,source:recipe.source,reason:undefined});
+  }finally{await recipe.after();}
+});
+
 
 /* ---- what the person does with their hands is still theirs ---- */
 
@@ -563,7 +600,8 @@ check('a component the person drags to another place on the canvas is theirs', a
   const target = await select(0);
   await select(1);
   await frameInView();
-  const from = await at('.editor-selection [data-handle="move"]');
+  // 0.3-N5: the whole selected block is the move handle; the person grabs it where it shows, inside the block.
+  const from = await at('.space-frame.active .block-wrap.selected');
   const to = await at(`.space-frame.active .block-wrap[data-block-id="${target}"]`);
   matches('pointer move', await oneChange('pointer move', () => drag(from, to, 12)), {row: 'edit.layout', author: PERSON, source: 'pointer:move'});
 });

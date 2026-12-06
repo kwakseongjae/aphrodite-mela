@@ -28,6 +28,27 @@ async function assertFirstTourVisible(){
   assert.ok(await page.locator('.tour-card').isVisible());
 }
 
+test('the agent tour step follows the visible connection control on a sample board',async()=>{
+  const {page}=rig;
+  await page.locator('[data-action="welcome-sample"]').click();
+  const card=page.locator('.tour-card');
+  await card.waitFor();
+  const next=card.locator('[data-action="tour-next"]');
+  while(await next.count())await next.click();
+  assert.equal(await page.locator('#app').getAttribute('data-tour'),'agent');
+  const anchor=page.locator('.tour-target');
+  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > [data-pop]')),true,'Help opens the connection menu');
+  await anchor.click();
+  const entry=page.locator('.ui-pop [data-action="agent-connect"].tour-target');
+  await entry.click();
+  await page.locator('#modal-root [data-action="agent-connect-toggle"]').click();
+  await page.keyboard.press('Escape');
+  const mark=page.locator('.connect-mark > button.tour-target');
+  await mark.click();
+  await page.locator('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]').click();
+  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > [data-pop]')),true);
+});
+
 test('Escape during the first tour delay leaves it pending and one Escape on the visible card ends it',async t=>{
   const {page}=rig;
   await openSampleDuringDelay(t);
@@ -39,10 +60,32 @@ test('Escape during the first tour delay leaves it pending and one Escape on the
   assert.equal(await page.locator('#app').getAttribute('data-onboarding'),'done');
 });
 
+test('the automatic tour fit bubbles a canvas scroll and closes the open inspector list',async t=>{
+  const {page}=rig;
+  await openSampleDuringDelay(t);
+  await page.locator('.space-frame.active [data-block-id][data-kind=hero]').first().click();
+  const menu=page.locator('.inspector details.menu-select').first();
+  // While the card is sliding, focusing a fixed-position list can scroll the inspector and
+  // close the list. Finish the CSS transition while the first-tour timer is still paused.
+  await page.locator('.inspector').evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished));});
+  await menu.locator('summary').press('Enter');
+  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),true);
+  await menu.evaluate(list=>{
+    window.addEventListener('scroll',e=>{
+      if(e.target===document.getElementById('canvas-scroll')&&e.bubbles)
+        document.body.dataset.tourScroll=list.hasAttribute('open')?'open at dispatch':'closed before dispatch';
+    },true);
+  });
+  await page.clock.fastForward(400);
+  await assertFirstTourVisible();
+  assert.equal(await page.locator('body').getAttribute('data-tour-scroll'),'open at dispatch');
+  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),false);
+});
+
 test('a second Escape 100 ms after closing the Board dialog still lets the first tour appear',async t=>{
   const {page}=rig;
   await openSampleDuringDelay(t);
-  await page.locator('[data-action="project"]').first().click();
+  await page.locator('.ui-cluster-name').click();await page.locator('.ui-pop [data-action="project"]').click();
   assert.ok(await page.locator('#rename-form').isVisible());
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#rename-form').count(),0);
@@ -59,14 +102,14 @@ test('a connected agent pressing Escape during the delay still lets the first to
   // Dispatch while paused, then run both the agent reply timer and the tour timer.
   const reply=await page.evaluateHandle<{result:Promise<{error?:string}>}>("({result: window.aphroditeAgent.run('key',{key:'Escape'})})");
   await page.clock.runFor(400);
-  assert.equal((await reply.evaluate(r=>r.result)).error,undefined);
+  assert.match((await reply.evaluate(r=>r.result)).error??'',/no longer exists/);
   await assertFirstTourVisible();
 });
 
 test('a dialog opened during the first tour delay gets Escape before the tour starts',async t=>{
   const {page}=rig;
   await openSampleDuringDelay(t);
-  await page.locator('[data-action="project"]').first().click();
+  await page.locator('.ui-cluster-name').click();await page.locator('.ui-pop [data-action="project"]').click();
   await page.clock.fastForward(1000);
   const card=page.locator('.tour-card');
   assert.equal(await card.count(),0);
@@ -76,6 +119,7 @@ test('a dialog opened during the first tour delay gets Escape before the tour st
   await page.keyboard.up('Escape');
   await page.clock.fastForward(400);
   assert.ok(await card.isVisible());
+  await page.evaluate('scene.search()');
   await page.locator('#component-search').focus();
   await page.keyboard.press('Escape');
   assert.equal(await card.isVisible(),false);
@@ -117,11 +161,12 @@ for(const focus of ['component search','tour Skip']){
     await page.evaluate('scene.mark()');
     const card=page.locator('.tour-card');
     await card.waitFor();
+    if(focus!=='tour Skip')await page.evaluate('scene.search()');
     const control=focus==='tour Skip'?card.locator('[data-action="tour-skip"]'):page.locator('#component-search');
     await control.focus();
     assert.ok(await control.evaluate(el=>el===document.activeElement));
     const reply=await page.evaluate<{error?:string}>("window.aphroditeAgent.run('key',{key:'Escape'})");
-    assert.equal(reply.error,undefined);
+    assert.match(reply.error??'',/no longer exists/);
     await assertFirstTourVisible();
     await page.keyboard.press('Escape');
     assert.equal(await card.count(),0);
@@ -142,19 +187,20 @@ test('Space on the focused tour Skip button finishes the tour',async()=>{
 test('Escape goes to the dialog, the exposed tour, and then the open help menu',async()=>{
   const {page}=rig;
   await page.locator('[data-action="welcome-sample"]').click();
-  const card=page.locator('.tour-card'),help=page.locator('.help-fab[open]');
+  const card=page.locator('.tour-card'),help=page.locator('.ui-pop[data-pop-menu="help"]');
   await card.waitFor();
-  await page.locator('.help-fab > summary').click();
+  await page.evaluate('scene.search()');
+  await page.locator('.help-fab > [data-pop]').click();
   await page.locator('#component-search').focus();
   await page.keyboard.press('Control+k');
   await page.locator('#command-search').waitFor();
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#command-search').count(),0);
   assert.ok(await card.isVisible());
-  assert.ok(await help.isVisible());
+  assert.equal(await help.count(),0,'opening the palette closed help');
   await page.keyboard.press('Escape');
   assert.equal(await card.count(),0);
-  assert.ok(await help.isVisible());
+  await page.locator('.help-fab > [data-pop]').click();assert.ok(await help.isVisible());
   await page.keyboard.press('Escape');
   assert.equal(await help.count(),0);
 });

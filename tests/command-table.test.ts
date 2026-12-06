@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {personOnlyRow,commands,grades,surfaceNames,commandById,gradeOfKind,kindsOfGrade,loopbackRoutes,mcpTools,type Row} from '../src/agent/commands.mjs';
+import {personOnlyRow,personRefusal,lookupNotice,commands,grades,surfaceNames,commandById,gradeOfKind,kindsOfGrade,loopbackRoutes,mcpTools,type Row} from '../src/agent/commands.mjs';
 import {tools,toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
-import {parseAgentCommand,reachedAction} from '../src/agent/bridge';
+import {parseAgentCommand,reachedControl} from '../src/agent/bridge';
 import {judge,gateFor,isRead,isWrite,isAsk,readKinds,askKinds,writeKinds,HUMAN_ONLY_KIND,DOOR_KIND,type Authority} from '../src/agent/authority';
 
 /**
@@ -57,7 +57,7 @@ test('every edit an agent makes by name needs a reason and checks the revision; 
     assert.equal(commandById[id].reason,'optional',id);
     assert.ok((commandById[id].input.properties as Record<string,unknown>).reason,`${id}'s schema takes a reason`);
   }
-  for(const id of ['screen.click','screen.type','screen.key'])assert.equal(commandById[id].reason,'none',id);
+  for(const id of ['screen.click','screen.type','screen.key'])assert.equal(commandById[id],undefined,id);
   for(const row of commands)for(const s of row.ledger?.sources??[])
     if(s.startsWith('agent:'))assert.ok(row.route&&!row.resolves,`${row.id}: only a row an agent reaches by name writes ${s}`);
 });
@@ -85,21 +85,21 @@ test('what only the person may do is reachable only from the screen, by the pers
   for(const name of ['ask-allow','ask-decline','agent-connect-toggle','agent-disconnect','agent-forget'])assert.ok(commandById['human.door'].controls.some(c=>c.kind==='action'&&c.name===name),name);
 });
 
-test('Recheck Opus 8 and Astra 8 protect ask and active preview through direct action, click and palette',()=>{
+test('Recheck Opus 8 and Astra 8 protect ask and active preview through direct action, MCP action and palette',()=>{
   for(const verb of ['ask','preview','connect','repoint','remove']){
     const row=commandById['human.tool-'+verb];
     // Stand in for the settings control until the screen binds its own action.
     const name='fixture-tool-'+verb;
     row.controls.push({kind:'action',name});
     try{
-      const look={click:()=>name,palette:()=>name};
+      const look=()=>({action:name});
       const requests:[string,Record<string,string>][]=[
-        ['act',{action:name}],['ui',{action:'click',selector:'button'}],['ui',{action:'command',query:name}],
+        ['act',{action:name}],['ui',{action:'act',name}],['ui',{action:'command',query:name}],
       ];
       for(const [kind,payload] of requests){
         const parsed=parseAgentCommand(kind,payload);
         assert.ok('command' in parsed);
-        assert.equal(personOnlyRow(reachedAction(parsed.command,look)),row.id);
+        assert.equal(personOnlyRow(reachedControl(parsed.command,look)?.action),row.id);
       }
     }finally{row.controls.pop();}
   }
@@ -119,6 +119,20 @@ test('a screen action only the person does is found by its name, and the chrome 
   for(const [action,row] of [['page-view-edit','edit.page-view-edit'],['download-page-html','outside.export-page'],['download-board-file','outside.export-page'],['import-project','outside.import'],[' Import-Project ','outside.import'],['fatal-copy','outside.copy-diagnostics'],['fatal-redraw','human.render-failed'],['fatal-close','human.render-failed']])assert.equal(personOnlyRow(action),row,action);
   for(const action of ['zoom-fit','page-view','export','download-bundle','page',undefined,42])assert.equal(personOnlyRow(action),undefined,String(action));
   for(const row of ['edit.import-html','edit.page-view-edit','outside.export-page','outside.import'])assert.deepEqual(commandById[row].surfaces,{ui:true,mcp:false,loopback:false,inApp:false},row);
+});
+
+test('choosing a file is personal even on a row with agent commands',()=>{
+  const pickers={
+    'block-image':'edit.image','collection-image':'edit.image','upload-reference':'edit.reference',
+    'vibe-image':'edit.vibe','import-md':'edit.system','local-import':'outside.image-import',
+    'vault-import':'outside.vault','ws-pick-image':'outside.workspace','reference-add-image':'outside.keep',
+    // 0.3-N4: looking a kept link up makes the app fetch an address, so it waits for the person's own press too.
+    'reference-lookup':'outside.keep',
+  };
+  for(const [name,row] of Object.entries(pickers))assert.equal(personOnlyRow(name),row,name);
+  for(const name of ['collection-image-demo','demo-reference','vibe-back','choose-system','vault-note','ws-clear-image','reference-add-link'])
+    assert.equal(personOnlyRow(name),undefined,name);
+  for(const tool of ['aphrodite_add_image','aphrodite_set_design_system','aphrodite_keep_reference'])assert.ok(toolByName[tool],tool);
 });
 
 test('a route, a tool and a surface flag say the same thing',()=>{
@@ -156,7 +170,7 @@ test('every route parses, and the gate judges what it parses to as the row says'
     const routeKind=row.route!.path.split('/').pop()!;
     const parsed=parseAgentCommand(routeKind,row.example);
     assert.ok('command' in parsed,`${row.id}: its example does not parse as ${routeKind}: ${'error' in parsed?parsed.error:''}`);
-    if('command' in parsed)assert.equal(gateFor(parsed.command),row.kind,`${row.id} is judged as "${row.kind}"`);
+    if('command' in parsed)assert.equal(gateFor(parsed.command),row.kind==='ui'?row.example?.action:row.kind,`${row.id} is judged as "${row.kind}"`);
   }
 });
 
@@ -234,4 +248,34 @@ test('the media drop and paste comment belongs to the media edit row',()=>{
   const table=readFileSync(new URL('../src/agent/commands.mjs',import.meta.url),'utf8');
   const row=table.match(/a picture or a video the person drops from the Finder[^]*?\bid: '([^']+)'/);
   assert.equal(row?.[1],'edit.media');
+});
+
+test('the channel reference lists and counts every route, MCP tool and apply operation',async()=>{
+  const {opKinds}=await import('../src/agent/ops');
+  const channel=readFileSync(new URL('../docs/AGENT-CHANNEL.md',import.meta.url),'utf8');
+  const readme=readFileSync(new URL('../mcp/aphrodite-mcp/README.md',import.meta.url),'utf8');
+  const entries=(doc:string,pattern:RegExp)=>[...doc.matchAll(pattern)].map(m=>m[1]).sort();
+  for(const [label,documented,actual] of [
+    ['routes',entries(channel,/^\| `((?:GET|POST) \/agent\/\w+)`/gm),loopbackRoutes()],
+    ['MCP tools',entries(readme,/^\| `(aphrodite_\w+)`/gm),mcpTools().map(t=>t.name)],
+    ['apply ops',entries(channel,/^\| `([a-z_]+)`/gm),opKinds],
+  ] as const){
+    assert.deepEqual(documented,[...actual].sort(),label);
+    assert.ok(channel.includes('**'+actual.length+' '+label+'**'),label);
+  }
+});
+
+test('looking a kept link up answers only to the person, with its own sentence, while keeping a reference stays an agent tool',()=>{
+  assert.equal(personOnlyRow('reference-lookup'),'outside.keep');
+  assert.equal(personOnlyRow('view-only'),'chrome.view-only');
+  assert.deepEqual(personRefusal('reference-lookup'),lookupNotice);
+  assert.match(lookupNotice.en,/^Only the person at the screen can look a kept link up\.$/);
+  assert.match(lookupNotice.ko,/[가-힣]/);
+  for(const name of ['reference-add-link','reference-add-image','zoom-fit'])assert.equal(personRefusal(name),undefined,name);
+  assert.ok(commandById['outside.keep'].surfaces.mcp,'aphrodite_keep_reference still records');
+  for(const [kind,payload] of [['act',{action:'reference-lookup'}],['ui',{action:'act',name:'reference-lookup'}]] as const){
+    const parsed=parseAgentCommand(kind,payload as Record<string,string>);
+    assert.ok('command' in parsed);
+    assert.equal(personOnlyRow(reachedControl(parsed.command,()=>undefined)?.action),'outside.keep',kind);
+  }
 });

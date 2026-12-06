@@ -13,7 +13,7 @@ import {
  */
 const readKindsBefore=['state','contract','tokens','components','images','render','references','taste','changes'];
 const askKindsBefore=['guide','connect'];
-const writeKindsBefore=['apply','system','export','edit','act','click','type','key','command','library','ui','keep','unkeep'];
+const writeKindsBefore=['apply','system','export','edit','act','command','library','ui','keep','unkeep'];
 const isReadBefore=(kind:string)=>readKindsBefore.includes(kind);
 const isAskBefore=(kind:string)=>askKindsBefore.includes(kind);
 const isWriteBefore=(kind:string)=>writeKindsBefore.includes(kind);
@@ -22,18 +22,12 @@ function judgeBefore(kind:string,caller:string,a:Authority):Verdict{
   if(kind===HUMAN_ONLY_KIND)return {allow:false,status:403,error:HUMAN_ONLY_ERROR};
   if(kind===DOOR_KIND)return {allow:false,status:403,error:DOOR_ERROR};
   if(isReadBefore(kind)||isAskBefore(kind))return {allow:true,hold:a.holder};
-  if(kind==='end'){
-    return a.mode==='design'
-      ?{allow:false,status:409,error:'nothing to end: Agent mode is not running.'}
-      :{allow:true,hold:null};
-  }
   if(!isWriteBefore(kind))return {allow:false,status:403,error:`unknown command kind "${kind}".`};
-  if(a.mode==='delegated')return {allow:true,hold:a.holder};
   if(a.mode==='design'){
     return {
       allow:false,
       status:423,
-      error:'writing is off. Ask the person to turn on Connected mode — the switch in the home top row, or Help → Agent connection with a project open — or to start Agent mode to hand the screen over. Reading works without either.',
+      error:'writing is off. Ask the person to turn on Connected mode — the switch in the home top row, or Help → Agent connection with a project open. Reading works without it.',
     };
   }
   const who=normalizeCaller(caller);
@@ -49,7 +43,7 @@ function judgeBefore(kind:string,caller:string,a:Authority):Verdict{
   if(held.label===HUMAN){
     return {allow:false,status:409,error:'the person is using the screen right now. Wait a few seconds and try again.'};
   }
-  return {allow:false,status:409,error:`the screen is held by ${held.label}. Wait for it to finish, or ask the person to hand it over.`};
+  return {allow:false,status:409,error:`the write lease is held by ${held.label}. Wait for it to become available.`};
 }
 
 const NOW=1_700_000_000_000;
@@ -60,7 +54,7 @@ const kinds=[
   'images',HUMAN_ONLY_KIND,DOOR_KIND,
   'approve-export','approve-human-only','agent-connect-toggle','Apply','screenshot','choose-system','','unknown',
 ];
-const modes:Mode[]=['design','connected','delegated'];
+const modes:Mode[]=['design','connected'];
 const holders=[
   null,
   {label:'claude-code',since:NOW},

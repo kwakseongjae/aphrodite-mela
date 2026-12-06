@@ -27,7 +27,7 @@ test('helpMenuHtml renders separators, action buttons, blank-target links, and �
     assert.ok(html.includes(esc(item.en)));
   }
   assert.equal((html.match(/⌘K/g)??[]).length,1);
-  assert.match(html,/<span class="ui-menu-key">⌘K<\/span>/);
+  assert.match(html,/<span class="ui-menu-key">⌘K \/<\/span>/);
 });
 
 test('Korean labels differ from English',()=>{

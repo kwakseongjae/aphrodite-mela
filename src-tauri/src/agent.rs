@@ -1,6 +1,6 @@
-//! Agent bridge: a loopback HTTP endpoint that lets an agent drive the app while Agent mode is on.
+//! Agent bridge: a loopback HTTP endpoint for reading the app and sending named commands.
 //! Requests are forwarded to the webview as `agent:command` events; the frontend executes them
-//! (as untrusted DOM events, which the input gate lets through) and answers via `agent_bridge_reply`.
+//! by name and answers via `agent_bridge_reply`.
 use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::io::Read;
@@ -84,9 +84,6 @@ pub const ROUTES: &[&str] = &[
     "GET /agent/components",
     "POST /agent/apply",
     "POST /agent/act",
-    "POST /agent/click",
-    "POST /agent/type",
-    "POST /agent/key",
     "POST /agent/command",
     "POST /agent/edit",
     "POST /agent/library",
@@ -96,7 +93,6 @@ pub const ROUTES: &[&str] = &[
     "POST /agent/unkeep",
     "POST /agent/system",
     "POST /agent/export",
-    "POST /agent/end",
 ];
 
 /// The command kind a request names, read off ROUTES: `/agent/<kind>`, with the method ROUTES gives
@@ -114,6 +110,14 @@ fn route_kind(method: &Method, path: &str) -> Option<&'static str> {
         }
         want_path.strip_prefix("/agent/")
     })
+}
+
+fn unknown_route(path: &str) -> (u16, Value) {
+    match path {
+        "/agent/click" | "/agent/type" | "/agent/key" | "/agent/end" =>
+            (410, json!({"error":"This command no longer exists, so use command or act instead."})),
+        _ => (404, json!({"error":"unknown route", "routes":ROUTES})),
+    }
 }
 
 /// A GET route's query string as a payload object, so `?format=detailed` reaches the app the same
@@ -174,7 +178,7 @@ fn write_endpoint_file(app: &AppHandle, port: u16, token: &str) -> Result<String
     Ok(path.to_string_lossy().to_string())
 }
 
-/// Starts (or returns) the loopback endpoint. Called when Agent mode begins.
+/// Starts (or returns) the loopback endpoint. Called at launch.
 #[tauri::command]
 pub fn agent_bridge_start(app: AppHandle, bridge: State<'_, AgentBridge>) -> Result<Value, String> {
     if let Some(existing) = bridge.inner.lock().map_err(|e| e.to_string())?.clone() {
@@ -232,11 +236,8 @@ pub fn agent_bridge_start(app: AppHandle, bridge: State<'_, AgentBridge>) -> Res
             let kind = match route_kind(request.method(), path) {
                 Some(kind) => kind,
                 None => {
-                    respond(
-                        request,
-                        404,
-                        json!({"error": "unknown route", "routes": ROUTES}),
-                    );
+                    let (status, reply) = unknown_route(path);
+                    respond(request, status, reply);
                     continue;
                 }
             };
@@ -278,7 +279,7 @@ pub fn agent_bridge_start(app: AppHandle, bridge: State<'_, AgentBridge>) -> Res
                         let asked = result.get("status").and_then(|v| v.as_u64()).unwrap_or(0);
                         let status = match (asked, result.get("error").is_some()) {
                             // 400: what was sent is not well formed (0.3-R fix 2 #6), and it is the sender's to fix.
-                            (400 | 403 | 409 | 423, _) => asked as u16,
+                            (400 | 403 | 409 | 410 | 423, _) => asked as u16,
                             (_, true) => 409,
                             (_, false) => 200,
                         };
@@ -360,6 +361,17 @@ mod tests {
     /// breaks. ROUTES itself is held to the command table (src/agent/commands.mjs) by
     /// tests/command-table.test.ts.
     #[test]
+    fn retired_routes_reply_without_forwarding_to_the_editor() {
+        for path in ["/agent/click", "/agent/type", "/agent/key", "/agent/end"] {
+            assert_eq!(route_kind(&Method::Post, path), None);
+            let (status, reply) = super::unknown_route(path);
+            assert_eq!(status, 410);
+            assert_eq!(reply["error"], "This command no longer exists, so use command or act instead.");
+        }
+        assert_eq!(super::unknown_route("/agent/unlisted").0, 404);
+    }
+
+    #[test]
     fn every_advertised_route_is_matched_to_the_kind_it_names() {
         for route in ROUTES {
             let (method, path) = route.split_once(' ').expect("METHOD /path");
@@ -367,7 +379,7 @@ mod tests {
             let kind = path.strip_prefix("/agent/").expect("an /agent/ path");
             assert_eq!(route_kind(&method, path), Some(kind), "{route}");
         }
-        assert_eq!(ROUTES.len(), 26, "every route 0.3-1b served, the two page reads 0.3-P1 added, and no more");
+        assert_eq!(ROUTES.len(), 22);
     }
 
     #[test]

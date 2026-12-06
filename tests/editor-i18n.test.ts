@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {words} from '../src/ui/words';
 import {controlText} from '../src/i18n';
 
 const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
@@ -9,9 +10,9 @@ const i18n=readFileSync(new URL('../src/i18n.ts',import.meta.url),'utf8');
 const chrome=[
   'Look & feel','Component properties','Layout & nesting','Preview','Export',
   'Approve direction','Assembly console','Pin selected frame','Insert at page root',
-  'Design mode','Get Vibe','Choose design system',
+  'Get Vibe','Choose design system',
   'Selected component','Color palette','Ready to export','Import your DESIGN.md',
-  'Agent assembly console','Add a section','Click to edit · Drag to move the frame',
+  'Add a section','Click to edit · Drag to move the frame',
   'Direction, decided.','Like where this is going?','Reference','Manage board',
   'Page options','Component variation','Parent frame','Page root',
 ];
@@ -19,6 +20,7 @@ const chrome=[
 function escapeRe(value:string){return value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
 function wrapped(phrase:string){
   const q=escapeRe(phrase);
+  if(Object.entries(words).some(([key,w])=>w.en===phrase&&main.includes("word(\x27"+key+"\x27,")))return true;
   return new RegExp(`(?:ui|control)\\(\\s*['"\`]${q}['"\`]`).test(main)
     || new RegExp(`['"\`]${q}['"\`]\\s*:`).test(i18n);
 }
