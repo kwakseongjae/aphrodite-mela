@@ -1,8 +1,9 @@
 import {after, before, beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
-import {commandById, personOnlyRow} from '../src/agent/commands.mjs';
+import {commandById, isPersonOnlyRow, personOnlyRow} from '../src/agent/commands.mjs';
 import {parseAgentCommand} from '../src/agent/bridge';
 import {gateFor, judge} from '../src/agent/authority';
+import {actionScreen} from '../src/editor/screens';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 const NOW = 1_700_000_000_000;
@@ -27,7 +28,23 @@ test('Home rows exist by name with the right grades, surfaces, and person-only d
   assert.equal(create.route?.method, 'POST');
   assert.equal(create.route?.path, '/agent/board');
   assert.equal(create.mcp?.name, 'aphrodite_create_board');
+  assert.deepEqual(create.surfaces, {ui: false, mcp: true, loopback: true, inApp: true}, 'O6: creating without switching has no board-switching UI controls');
+  assert.deepEqual(create.controls, [], 'O6: outside.project-new holds no board-switching screen controls');
   assert.equal(judge(create.kind!, 'claude-code', CLOSED).allow, false);
+
+  const openBoard = commandById['outside.project-open'];
+  assert.ok(openBoard, 'O6: outside.project-open holds the controls that take the person to another board');
+  assert.equal(openBoard.grade, 'outside');
+  assert.equal(openBoard.author, 'transport', 'O6: keeps the same grade and callers as before');
+  assert.equal(isPersonOnlyRow(openBoard), false);
+  assert.deepEqual(openBoard.surfaces, {ui: true, mcp: false, loopback: false, inApp: false});
+  assert.equal(openBoard.route, undefined);
+  assert.equal(openBoard.mcp, undefined);
+  for (const act of ['new-project', 'hub-duplicate', 'welcome-sample', 'welcome-blank', 'hub-open']) {
+    assert.ok(openBoard.controls.some(c => c.kind === 'action' && c.name === act), `O6: outside.project-open holds ${act}`);
+  }
+  assert.ok(openBoard.controls.some(c => c.kind === 'form' && c.id === 'new-project-form'), 'O6: outside.project-open holds new-project-form');
+  assert.equal(actionScreen('welcome-sample'), 'home', 'O6: welcome-sample is Home-only for agents');
 
   const rename = commandById['edit.project-rename'];
   assert.equal(rename.grade, 'edit');
@@ -513,4 +530,39 @@ test('renaming another board leaves the open board count alone, syncs Home proje
   const koCreated = await runAgent('board', {name: '가을 시안'});
   assert.equal(koCreated.ok, true);
   assert.match(await latestToast(), /Claude Code.*가을 시안.*[가-힣]/, 'Korean notice names agent and board');
+});
+
+test('an agent cannot open the sample over an open board in the editor, but can from Home and the person still can from Welcome (O6)', async () => {
+  const {page} = rig;
+  await page.evaluate('scene.mark()');
+  const before = await runAgent('contract');
+  const openId = before.project.project_id as string;
+
+  // In the editor, welcome-sample from an agent is refused with 409 across surfaces and leaves the open board alone.
+  for (const surface of ['loopback', 'mcp', 'inApp']) {
+    for (const [kind, payload] of [
+      ['act', {action: 'welcome-sample'}],
+      ['ui', {action: 'act', name: 'welcome-sample'}],
+    ] as const) {
+      const res = await runAgent(kind, payload, surface);
+      assert.equal(res.status, 409, `${surface}/${kind} welcome-sample in editor must be 409, got ${JSON.stringify(res)}`);
+      assert.match(res.error ?? '', /Home/i);
+    }
+  }
+  assert.equal((await runAgent('contract')).project.project_id, openId, 'open board was not replaced');
+
+  // From Home, an allowed agent can still reach welcome-sample.
+  await page.evaluate('scene.home()');
+  const fromHome = await runAgent('act', {action: 'welcome-sample'}, 'loopback');
+  assert.equal(fromHome.ok, true, `welcome-sample from Home should succeed: ${JSON.stringify(fromHome)}`);
+  const openedSample = await runAgent('contract');
+  assert.equal(openedSample.screen, 'editor');
+  assert.notEqual(openedSample.project.project_id, openId, 'sample board opened from Home');
+
+  // The person's own trusted click on welcome-sample from the Welcome sheet while in the editor still works.
+  const currentId = openedSample.project.project_id as string;
+  await page.evaluate('scene.welcome()');
+  await page.locator('#modal-root [data-action="welcome-sample"]').click();
+  await page.locator('.space-frame.active').waitFor();
+  assert.notEqual((await runAgent('contract')).project.project_id, currentId, 'person click on welcome-sample still opens a fresh sample');
 });
