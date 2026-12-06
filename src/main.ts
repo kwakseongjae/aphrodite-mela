@@ -110,7 +110,7 @@ import {readOnboarding,writeOnboarding,welcomeHtml,sampleProject,tourSteps,tourC
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
 import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
 import {devPanelHtml,devPanelCopyPayload} from './editor/dev-panel';
-import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly,quickKey} from './editor/command-palette';
+import {commandTable,commandPaletteHtml,stateLine,filterCommands,scoreCommand,sectionOnly,quickKey} from './editor/command-palette';
 import {word} from './ui/words';
 import {installTips} from './ui/tooltip';
 import {installPops,registerPop,escapePop,closePops,dismissMenus,openPops} from './ui/popover';
@@ -2702,7 +2702,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   const c:AgentCommand=parsed.command;
   // Approving is judged here, before the lease or anything else moves: every agent door (the loopback
   // bridge, MCP, window.aphroditeAgent) arrives through this one function. On Home nothing resolves against a board off screen (M1).
-  const control=c.kind==='command'&&screen!=='editor'?undefined:reachedControl(c,query=>{const live=filterCommands(commandTable(paletteContext()),query,uiLanguage)[0];const full=filterCommands(commandTable({...paletteContext(),hasSelection:true,sections:true}),query,uiLanguage)[0];return full&&agentControlRefusal(full.action)&&(!live||live.action!==full.action)?full:live;});
+  const control=c.kind==='command'&&screen!=='editor'?undefined:reachedControl(c,query=>{const live=filterCommands(commandTable(paletteContext()),query,uiLanguage)[0];const full=filterCommands(commandTable({...paletteContext(),hasSelection:true,sections:true}),query,uiLanguage)[0];return full&&agentControlRefusal(full.action)&&(!live||scoreCommand(full,query,uiLanguage)>scoreCommand(live,query,uiLanguage))?full:live;});
   const gate=gateFor(c,control?.action);
   // A screen action only the person does (src/agent/commands.mjs personOnlyRow) is refused with 403 in every mode;
   // approval and door controls keep their dedicated 403 sentences from judge().
