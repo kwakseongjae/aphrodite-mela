@@ -181,14 +181,27 @@ test('a second window follows both changes while a page is open on its own',asyn
 });
 
 // Dismiss earlier receipts so each press has to produce exactly its own sentence.
-const clearReceipts=async(page:Page)=>{
+const clearReceipts=async(page:Page,pressTimeout=10_000)=>{
   const toasts=page.locator('#toast [data-toast]');
   while(await toasts.count()){
     const id=await toasts.first().getAttribute('data-toast',{timeout:2000}).catch(()=>null);
     if(!id)continue;
     const toast=page.locator(`#toast [data-toast="${id}"]`);
-    try{await toast.locator('.toast-dismiss').click({timeout:2000});}catch(error){
-      if(await toast.count())throw error;
+    const deadline=Date.now()+pressTimeout;
+    while(await toast.count()){
+      const left=deadline-Date.now();
+      const handle=await toast.locator('.toast-dismiss').elementHandle({timeout:Math.max(100,Math.min(left,2000))}).catch(()=>null);
+      if(!handle){if(await toast.count())throw new Error(`toast ${id} has no dismiss button`);break;}
+      try{
+        await handle.click({timeout:Math.max(1,deadline-Date.now())});
+        await toast.waitFor({state:'detached',timeout:Math.max(100,Math.min(deadline-Date.now(),2000))}).catch(()=>{});
+        if(!await toast.count())break;
+        if(Date.now()>=deadline)throw new Error(`toast ${id} stayed mounted after click`);
+      }catch(error){
+        if(!await toast.count())break;
+        if(Date.now()<deadline&&/not attached|detached/i.test(String(error)))continue;
+        throw error;
+      }finally{await handle.dispose().catch(()=>{});}
     }
   }
 };
@@ -411,5 +424,5 @@ test('clearReceipts tolerates a disappearing toast and a slow press past 2 s, fa
     const button=document.querySelector<HTMLButtonElement>('#toast .toast-dismiss')!;
     button.disabled=true;
   });
-  await assert.rejects(()=>(clearReceipts as (p:Page,t?:number)=>Promise<void>)(page,600));
+  await assert.rejects(()=>clearReceipts(page,600));
 });
