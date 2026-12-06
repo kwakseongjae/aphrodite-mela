@@ -6,10 +6,10 @@
  * the same request made with `curl` meets the same answer. Reading is always allowed; writing needs
  * the person to have opened the door (Connected mode).
  */
-import {gradeOfKind, isPersonOnlyRow, kindsOfGrade, readNeedsAllowed, rowTarget, type Row} from './commands.mjs';
+import {gradeOfKind, isPersonOnlyRow, kindsOfGrade, readNeedsAllowed} from './commands.mjs';
 import {word} from '../ui/words';
 
-export {isPersonOnlyRow, rowTarget};
+export {isPersonOnlyRow};
 
 export type Mode = 'design' | 'connected';
 export type Holder = {label: string; since: number};
@@ -204,26 +204,4 @@ export function judge(kind: string, caller: string, a: Authority): Verdict {
     return {allow: false, status: 409, error: 'the person is using the screen right now. Wait a few seconds and try again.'};
   }
   return {allow: false, status: 409, error: `the write lease is held by ${held.label}. Wait for it to become available.`};
-}
-
-/**
- * Checks the named target required by a screen edit row (read from row.target in commands.mjs).
- * Missing target -> 400; target no longer matches the selected block or page on screen -> 409.
- */
-export function checkTarget(
-  row: Row | undefined,
-  given: {blockId?: string; pageId?: string},
-  current: {blockId: string; pageId: string},
-): {ok: true} | {ok: false; status: 400 | 409; error: string} {
-  const need = rowTarget(row);
-  if (!need) return {ok: true};
-  if (need === 'block') {
-    if (!given.blockId) return {ok: false, status: 400, error: word('agent.targetBlockRequired', 'en')};
-    if (given.blockId === 'selection') return {ok: false, status: 400, error: word('agent.selectionRefused', 'en')};
-    if (!current.blockId || given.blockId !== current.blockId) return {ok: false, status: 409, error: word('agent.targetBlockChanged', 'en')};
-    return {ok: true};
-  }
-  if (!given.pageId) return {ok: false, status: 400, error: word('agent.targetPageRequired', 'en')};
-  if (given.pageId !== current.pageId) return {ok: false, status: 409, error: word('agent.targetPageChanged', 'en')};
-  return {ok: true};
 }

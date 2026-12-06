@@ -325,10 +325,6 @@ export const words={
   // agent channel refusals and library notices
   'agent.selectionRefused':pair('"selection" is not a valid edit target; read the selected block_id and active_page_id from aphrodite_get_contract first.','"selection"은 편집 대상으로 쓸 수 없어요; 먼저 aphrodite_get_contract에서 선택한 block_id와 active_page_id를 읽어 주세요.'),
   'agent.editBlockIdRequired':pair('edit requires "blockId": read the selected block_id from aphrodite_get_contract first.','edit에는 "blockId"가 필요해요; 먼저 aphrodite_get_contract에서 선택한 block_id를 읽어 주세요.'),
-  'agent.targetBlockRequired':pair('This edit requires "block_id": read selection.block_id from aphrodite_get_contract first.','이 편집에는 "block_id"가 필요해요; 먼저 aphrodite_get_contract에서 selection.block_id를 읽어 주세요.'),
-  'agent.targetPageRequired':pair('This edit requires "page_id": read active_page_id from aphrodite_get_contract first.','이 편집에는 "page_id"가 필요해요; 먼저 aphrodite_get_contract에서 active_page_id를 읽어 주세요.'),
-  'agent.targetBlockChanged':pair('The selected block changed since you read it; call aphrodite_get_contract and resend with the current block_id.','읽은 뒤 선택한 블록이 바뀌었어요; aphrodite_get_contract를 다시 읽고 현재 block_id로 보내 주세요.'),
-  'agent.targetPageChanged':pair('The page on screen changed since you read it; call aphrodite_get_contract and resend with the current page_id.','읽은 뒤 화면의 페이지가 바뀌었어요; aphrodite_get_contract를 다시 읽고 현재 page_id로 보내 주세요.'),
   'agent.readNeedsConnection':pair('This agent is not connected yet; call aphrodite_request_connection once and let the person allow it in the app.','이 에이전트는 아직 연결되지 않았어요. aphrodite_request_connection을 한 번 불러 앱에서 사람의 허용을 받아 주세요.'),
   'agent.archiveOpenRefused':pair('Cannot archive the board currently open in the editor; the person can archive it from Home.','에디터에 열려 있는 보드는 보관할 수 없으며, 홈에서 직접 보관할 수 있어요.'),
   'agent.alreadyArchived':pair('Board “{board}” is already archived.','“{board}” 보드는 이미 보관되어 있어요.'),

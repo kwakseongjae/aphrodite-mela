@@ -274,15 +274,13 @@ check('the person\'s ⌘Z takes back an agent\'s whole replacement of an html pa
 /* ---- the screen verbs: what they reach is recorded as the agent's, never the person's ---- */
 
 check('act: the action it runs is recorded as the agent, with the reason given', async () => {
-  const page_id = (await read('contract', {})).active_page_id;
-  const change = await oneChange('act add', async () => read('act', {action: 'add', data: {kind: 'cta'}, page_id, reason: WHY, base_revision: await revision()}));
-  matches('act add', change, {row: 'edit.add', author: AGENT, source: 'catalog:add', reason: WHY});
+  const change = await oneChange('act new-frame-preset', async () => read('act', {action: 'new-frame-preset', data: {preset: 'tablet'}, reason: WHY, base_revision: await revision()}));
+  matches('act new-frame-preset', change, {row: 'edit.page-add', author: AGENT, source: 'editor:change', reason: WHY});
 });
 
 check('use_interface: an action whose handler waits before it commits is still the agent’s (the "you" bug)', async () => {
-  const page_id = (await read('contract', {})).active_page_id;
-  const change = await oneChange('ui act add', async () => read('ui', {action: 'act', name: 'add', data: {kind: 'cta'}, page_id, reason: WHY, base_revision: await revision()}));
-  matches('ui act add', change, {row: 'edit.add', author: AGENT, source: 'catalog:add', reason: WHY});
+  const change = await oneChange('ui act new-frame-preset', async () => read('ui', {action: 'act', name: 'new-frame-preset', data: {preset: 'mobile'}, reason: WHY, base_revision: await revision()}));
+  matches('ui act new-frame-preset', change, {row: 'edit.page-add', author: AGENT, source: 'editor:change', reason: WHY});
 });
 
 async function selectByName(kind) {
@@ -307,16 +305,14 @@ check('command: an agent’s Undo is recorded as the agent', async () => {
 });
 
 check('command: the palette entry it runs is recorded as the agent, with the reason given', async () => {
-  const page_id = (await read('contract', {})).active_page_id;
-  const change = await oneChange('command add', async () => read('command', {query: 'Add CTA', page_id, reason: WHY, base_revision: await revision()}));
-  matches('command add', change, {row: 'edit.add', author: AGENT, source: 'catalog:add', reason: WHY});
+  const change = await oneChange('command pointer-lab', async () => read('command', {query: 'Pointer lab page', reason: WHY, base_revision: await revision()}));
+  matches('command pointer-lab', change, {row: 'edit.page-sample', author: AGENT, source: 'editor:change', reason: WHY});
 });
 
 for (const surface of AGENT_SURFACES.filter(s => commandById['screen.ui'].surfaces[s])) {
   check(`use_interface on ${surface}: its command is recorded as the agent, with the reason given`, async () => {
-    const page_id = (await read('contract', {})).active_page_id;
-    const change = await oneChange(`ui command on ${surface}`, async () => agentOn(surface, 'ui', {action: 'command', query: 'Add CTA', page_id, reason: WHY, base_revision: await revision()}));
-    matches(`ui command on ${surface}`, change, {row: 'edit.add', author: AGENT, source: 'catalog:add', reason: WHY});
+    const change = await oneChange(`ui command on ${surface}`, async () => agentOn(surface, 'ui', {action: 'command', query: 'Moa app recipe', reason: WHY, base_revision: await revision()}));
+    matches(`ui command on ${surface}`, change, {row: 'edit.page-sample', author: AGENT, source: 'editor:change', reason: WHY});
   });
 }
 

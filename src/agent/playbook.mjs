@@ -26,7 +26,7 @@ export const playbook = [
   '',
   'Give every edit a `reason` (one sentence, for the person, on why) and the `revision` you last read as `base_revision` (required on every edit row); if the person has changed the project since, nothing is applied and the reply lists what changed.',
   '',
-  '`aphrodite_set_design_system` and `aphrodite_use_interface` edits (`command`/`act`) need `reason`, `base_revision`, and `block_id` or `page_id` for selection/page targets. Every change is recorded under your name, never the person\'s.',
+  '`aphrodite_set_design_system` and `aphrodite_use_interface` edits (`command`/`act`) need `reason` and `base_revision`. For component and page edits, use `aphrodite_apply_edits` by id instead of pressing screen controls. Every change is recorded under your name, never the person\'s.',
   '',
   filePickerNotice,
   '',

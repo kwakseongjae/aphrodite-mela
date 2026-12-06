@@ -46,8 +46,6 @@ const REASON = {type: 'string', maxLength: 500, description: 'Required. One sent
 const BASE_REVISION = {type: 'string', description: 'Required. The revision you last read (aphrodite_get_changes or aphrodite_get_contract). It names this board, its design and its frames: if any has changed since, nothing is changed and the reply lists what changed.'};
 const INTERFACE_REASON = {type: 'string', maxLength: 500, description: 'Required for edit actions. One sentence for the person on why.'};
 const INTERFACE_REVISION = {type: 'string', description: 'Required for edit actions. The revision you last read from aphrodite_get_contract or aphrodite_get_changes; a stale revision returns 409 and the changes since.'};
-const INTERFACE_BLOCK_ID = {type: 'string', description: 'Required for edit actions that act on the selected block. Read selection.block_id from aphrodite_get_contract; a stale block_id returns 409.'};
-const INTERFACE_PAGE_ID = {type: 'string', description: 'Required for edit actions that act on the page on screen. Read active_page_id from aphrodite_get_contract; a stale page_id returns 409.'};
 const UI = {ui: true, mcp: false, loopback: false, inApp: false};
 const LOOPBACK = {ui: false, mcp: false, loopback: true, inApp: false};
 const MCP = {ui: false, mcp: true, loopback: true, inApp: false};
@@ -69,6 +67,17 @@ const workspaceControlRefusal = 'Agents cannot manage workspaces through screen 
 const localDeleteRefusal = 'Agents cannot press local-delete controls; call aphrodite_delete_image instead.';
 const referenceDeleteRefusal = 'Agents cannot press reference-delete; call aphrodite_forget_reference instead.';
 const tasteControlRefusal = 'Only the person can change taste recording consent or forget taste observations.';
+const addControlRefusal = 'Agents cannot press component-add controls; call aphrodite_apply_edits with {"op":"add","component_kind":…} and page_id instead.';
+const moveControlRefusal = 'Agents cannot press move-up or move-down; call aphrodite_apply_edits with {"op":"move","block_id":…,"direction":…} and page_id instead.';
+const duplicateBlockRefusal = 'Agents cannot press duplicate-block; duplicating a component is not available to agents yet.';
+const deleteBlockRefusal = 'Agents cannot press delete-block; call aphrodite_apply_edits with {"op":"delete","block_id":…} and page_id instead.';
+const applyImageRefusal = 'Agents cannot press apply-sample or apply-local; call aphrodite_apply_edits with {"op":"update","block_id":…,"image":…} (ids from aphrodite_list_images) and page_id for a component, as setting the board reference picture is not available to agents yet.';
+const collectionImageRefusal = 'A picture for one item of a list cannot be set by an agent yet.';
+const duplicatePageRefusal = 'Agents cannot press duplicate-page; duplicating a page is not available to agents yet.';
+const deletePageRefusal = 'Agents cannot press delete-page; deleting a page is not available to agents yet.';
+const pageRenameRefusal = 'Agents cannot press page-menu; call aphrodite_apply_edits with {"op":"page","page_id":…,"name":…} instead.';
+const vibeControlRefusal = 'Get Vibe is the person\'s control; write words and pictures directly with aphrodite_apply_edits update ops.';
+const directionControlRefusal = 'Reference analysis and direction comparison are the person\'s controls.';
 const personControl = (name, refusal) => ({kind: 'action', name, author: 'person-only', refusal});
 const screenShortcut = (name, agentRefusal) => ({kind: 'action', name, agentRefusal});
 const action = (name, data) => (data ? {kind: 'action', name, data} : {kind: 'action', name});
@@ -374,8 +383,6 @@ const commandsForScheme = scheme => [
         query: {type: 'string', description: 'command: palette search text.'},
         name: {type: 'string', description: 'act: the control name.'},
         data: {type: 'object', additionalProperties: {type: 'string'}, description: 'act: the named control’s data.'},
-        block_id: INTERFACE_BLOCK_ID,
-        page_id: INTERFACE_PAGE_ID,
         reason: INTERFACE_REASON,
         base_revision: INTERFACE_REVISION,
       },
@@ -388,20 +395,20 @@ const commandsForScheme = scheme => [
     surfaces: MCP,
     controls: [],
     route: {method: 'POST', path: '/agent/ui'},
-    example: {action: 'command', query: 'Preview'},
+    example: {action: 'command', query: 'Zoom to fit'},
     mcp: {
       order: 17,
       name: 'aphrodite_use_interface',
       title: 'Run a named interface action',
       description: [
         'Run a named interface action with act and name, or the best palette match with command and query.',
-        'Edits require a reason, base_revision, and block_id or page_id when targeting the selected block or page on screen. A stale revision or changed selection returns 409. Interface navigation needs none of these.',
+        'Edits require a reason and base_revision; a stale revision returns 409. For component and page edits, use aphrodite_apply_edits by id instead of pressing screen controls. Interface navigation needs no reason or revision.',
         'Use an open connection. The person keeps editing alongside you and approves directions themselves.',
         filePickerNotice,
         'Example: {"action":"act","name":"zoom-fit"}',
       ].join('\n'),
       annotations: {title: 'Run a named interface action', ...WRITE},
-      body: project({action: 'action', query: 'query', name: 'name', data: 'data', block_id: 'block_id', page_id: 'page_id', reason: 'reason', base_revision: 'base_revision'}),
+      body: project({action: 'action', query: 'query', name: 'name', data: 'data', reason: 'reason', base_revision: 'base_revision'}),
     },
   },
   {
@@ -527,8 +534,6 @@ const commandsForScheme = scheme => [
       properties: {
         action: {type: 'string', description: 'A kebab-case data-action name.'},
         data: {type: 'object', description: 'The data-* values the button would carry. May not name an action.'},
-        block_id: INTERFACE_BLOCK_ID,
-        page_id: INTERFACE_PAGE_ID,
         reason: INTERFACE_REASON,
         base_revision: INTERFACE_REVISION,
       },
@@ -541,7 +546,7 @@ const commandsForScheme = scheme => [
     surfaces: LOOPBACK,
     controls: [],
     route: {method: 'POST', path: '/agent/act'},
-    example: {action: 'add', data: {kind: 'cta'}, page_id: 'page-1', reason: 'Give the page a next step.', base_revision: 'r2:1:2:3'},
+    example: {action: 'zoom-fit', data: {}},
   },
   {
     id: 'screen.command',
@@ -549,14 +554,14 @@ const commandsForScheme = scheme => [
     grade: 'edit',
     kind: 'command',
     resolves: true,
-    input: {type: 'object', properties: {query: {type: 'string', description: 'Palette search text, in English or Korean.'}, block_id: INTERFACE_BLOCK_ID, page_id: INTERFACE_PAGE_ID, reason: INTERFACE_REASON, base_revision: INTERFACE_REVISION}, required: ['query'], additionalProperties: false},
+    input: {type: 'object', properties: {query: {type: 'string', description: 'Palette search text, in English or Korean.'}, reason: INTERFACE_REASON, base_revision: INTERFACE_REVISION}, required: ['query'], additionalProperties: false},
     ...plain,
     reason: 'optional',
     revision: 'checked',
     surfaces: LOOPBACK,
     controls: [],
     route: {method: 'POST', path: '/agent/command'},
-    example: {query: 'hero 추가', page_id: 'page-1', reason: 'Add a hero section.', base_revision: 'r2:1:2:3'},
+    example: {query: 'Zoom to fit'},
   },
   {
     /* One field on one component: the inspector's text fields, and the loopback `edit` route. */
@@ -1205,53 +1210,49 @@ const commandsForScheme = scheme => [
     id: 'edit.add',
     label: {en: 'Add a component', ko: '컴포넌트 추가'},
     grade: 'edit',
-    target: 'page',
     input: {type: 'object', properties: {kind: {type: 'string'}, provider: {type: 'string'}, variant: {type: 'string'}}, required: ['kind'], additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('catalog:add', 'catalog:drop'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('add'), action('explorer-add'), action('shelf-add'), action('inspection-add'), gesture('catalog-drop')],
+    controls: [screenShortcut('add', addControlRefusal), screenShortcut('explorer-add', addControlRefusal), screenShortcut('shelf-add', addControlRefusal), screenShortcut('inspection-add', addControlRefusal), gesture('catalog-drop')],
   },
   {
     id: 'edit.move',
     label: {en: 'Move a component', ko: '컴포넌트 옮기기'},
     grade: 'edit',
-    target: 'block',
     input: {type: 'object', properties: {direction: {type: 'string', enum: ['up', 'down']}}, additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change', 'layer:move'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('move-up'), action('move-down'), gesture('layer-reorder'), gesture('block-move-drop')],
+    controls: [screenShortcut('move-up', moveControlRefusal), screenShortcut('move-down', moveControlRefusal), gesture('layer-reorder'), gesture('block-move-drop')],
   },
   {
     id: 'edit.duplicate',
     label: {en: 'Duplicate a component', ko: '컴포넌트 복제'},
     grade: 'edit',
-    target: 'block',
     input: NOTHING,
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('duplicate-block')],
+    controls: [screenShortcut('duplicate-block', duplicateBlockRefusal)],
   },
   {
     id: 'edit.delete',
     label: {en: 'Delete a component', ko: '컴포넌트 삭제'},
     grade: 'edit',
-    target: 'block',
     input: NOTHING,
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('delete-block')],
+    controls: [screenShortcut('delete-block', deleteBlockRefusal)],
   },
   {
     id: 'edit.variant',
@@ -1295,14 +1296,13 @@ const commandsForScheme = scheme => [
     id: 'edit.image',
     label: {en: 'Put a picture on a component', ko: '컴포넌트에 사진 넣기'},
     grade: 'edit',
-    target: 'block',
     input: {type: 'object', properties: {image: {type: 'string'}, index: {type: 'integer'}}, additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change', 'collection:image'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('apply-sample'), action('apply-local'), filePicker('block-image'), filePicker('collection-image'), action('collection-image-clear'), action('collection-image-demo')],
+    controls: [screenShortcut('apply-sample', applyImageRefusal), screenShortcut('apply-local', applyImageRefusal), filePicker('block-image'), filePicker('collection-image'), screenShortcut('collection-image-clear', collectionImageRefusal), screenShortcut('collection-image-demo', collectionImageRefusal)],
   },
   {
     id: 'edit.reference',
@@ -1314,7 +1314,7 @@ const commandsForScheme = scheme => [
     ledger: sources('editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('reference'), filePicker('upload-reference'), action('demo-reference'), action('remove-reference'), action('reference-promote'), action('apply-sample'), action('apply-local')],
+    controls: [action('reference'), filePicker('upload-reference'), action('demo-reference'), action('remove-reference'), action('reference-promote'), screenShortcut('apply-sample', applyImageRefusal), screenShortcut('apply-local', applyImageRefusal)],
   },
   {
     id: 'edit.tokens',
@@ -1383,40 +1383,37 @@ const commandsForScheme = scheme => [
     id: 'edit.page-duplicate',
     label: {en: 'Duplicate the page', ko: '페이지 복제'},
     grade: 'edit',
-    target: 'page',
     input: NOTHING,
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('duplicate-page')],
+    controls: [screenShortcut('duplicate-page', duplicatePageRefusal)],
   },
   {
     id: 'edit.page-delete',
     label: {en: 'Delete the page', ko: '페이지 삭제'},
     grade: 'edit',
-    target: 'page',
     input: NOTHING,
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('delete-page')],
+    controls: [screenShortcut('delete-page', deletePageRefusal)],
   },
   {
     id: 'edit.page-rename',
     label: {en: 'Rename the page', ko: '페이지 이름 바꾸기'},
     grade: 'edit',
-    target: 'page',
     input: {type: 'object', properties: {name: {type: 'string'}}, required: ['name'], additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('page-menu'), form('page-rename-form')],
+    controls: [screenShortcut('page-menu', pageRenameRefusal), form('page-rename-form')],
   },
   {
     id: 'edit.frame',
@@ -1494,27 +1491,25 @@ const commandsForScheme = scheme => [
     id: 'edit.vibe',
     label: {en: 'Fill the page with sample copy and pictures', ko: '샘플 문구·사진으로 채우기'},
     grade: 'edit',
-    target: 'page',
     input: {type: 'object', properties: {pack: {type: 'string'}, copy: {type: 'boolean'}, images: {type: 'boolean'}, replace: {type: 'boolean'}, language: {type: 'string'}}, additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('vibe:apply', 'editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('autofill'), filePicker('vibe-image'), action('vibe-back'), action('vibe-retry-replace'), form('vibe-form'), action('apply-vibe')],
+    controls: [screenShortcut('autofill', vibeControlRefusal), filePicker('vibe-image'), screenShortcut('vibe-back', vibeControlRefusal), screenShortcut('vibe-retry-replace', vibeControlRefusal), form('vibe-form'), screenShortcut('apply-vibe', vibeControlRefusal)],
   },
   {
     id: 'edit.direction',
     label: {en: 'Compare directions from a reference and place one', ko: '레퍼런스로 방향 비교하고 놓기'},
     grade: 'edit',
-    target: 'page',
     input: {type: 'object', properties: {index: {type: 'integer'}}, additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('analyze-reference'), action('review-reference'), action('compare-directions'), action('choose-direction'), action('propose-directions')],
+    controls: [screenShortcut('analyze-reference', directionControlRefusal), screenShortcut('review-reference', directionControlRefusal), screenShortcut('compare-directions', directionControlRefusal), screenShortcut('choose-direction', directionControlRefusal), screenShortcut('propose-directions', directionControlRefusal)],
   },
   {
     id: 'edit.proposal',
@@ -1868,11 +1863,6 @@ export function gradeOfKind(kind) {
 /** Whether a read gate kind requires the calling agent to be allowed by the person first (O3). */
 export function readNeedsAllowed(kind) {
   return commands.some(row => row.kind === kind && row.grade === 'read' && row.needsAllowed === true);
-}
-
-/** Which live target an agent's act/command/ui call must name for this row ('block' | 'page'), or undefined. */
-export function rowTarget(row) {
-  return row?.target;
 }
 
 /** Every gate kind with the given grades, in table order, each once. */

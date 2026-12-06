@@ -98,7 +98,7 @@ BASE=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["base"
 TOKEN=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
 H=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json')
 curl -s "$BASE/agent/state" "${H[@]}"
-curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"Add Features","page_id":"page-1","reason":"Show the collection features.","base_revision":"r2:1:2:3"}'
+curl -s -X POST "$BASE/agent/apply"   "${H[@]}" -d '{"page_id":"page-1","ops":[{"op":"add","component_kind":"features"}],"reason":"Show the collection features.","base_revision":"r2:1:2:3"}'
 curl -s -X POST "$BASE/agent/edit"    "${H[@]}" -d '{"blockId":"block-1","field":"title","text":"빛으로 완성하는 공간","reason":"브리프의 첫 문장을 제목으로 옮긴다.","base_revision":"r2:1:2:3"}'
 ```
 
@@ -111,7 +111,7 @@ curl -s -X POST "$BASE/agent/edit"    "${H[@]}" -d '{"blockId":"block-1","field"
 Without Tauri the same executor is exposed as `window.aphroditeAgent.run(kind, payload)` returning a promise — for CDP-driven harnesses and tests:
 
 ```js
-await window.aphroditeAgent.run('command', {query: 'Add Hero', page_id: 'page-1', reason: 'Introduce the collection.', base_revision: 'r2:1:2:3'});
+await window.aphroditeAgent.run('apply', {page_id: 'page-1', ops: [{op: 'add', component_kind: 'hero'}], reason: 'Introduce the collection.', base_revision: 'r2:1:2:3'});
 await window.aphroditeAgent.run('edit', {blockId: 'block-1', field: 'title', text: 'Light, made meaningful', reason: 'Use the chosen headline.', base_revision: 'r2:1:2:3'});
 await window.aphroditeAgent.run('state');
 ```

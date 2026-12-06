@@ -58,7 +58,7 @@ import {workspaceFormHtml} from './workspace/workspace-ui';
 import {semanticTokens,resolveTokens,type SemanticToken} from './design/tokens';
 import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
-import {checkTarget,isWrite,judge,gateFor,normalizeCaller,HUMAN,HUMAN_ONLY_KIND,DOOR_KIND,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,isHumanOnlyAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
+import {isWrite,judge,gateFor,normalizeCaller,HUMAN,HUMAN_ONLY_KIND,DOOR_KIND,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,isHumanOnlyAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
 import {findInLibrary} from './agent/find';
 import {sendBridgeReply,takeWindowScreenshot} from './agent/screenshot';
@@ -2683,7 +2683,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   const c:AgentCommand=parsed.command;
   // Approving is judged here, before the lease or anything else moves: every agent door (the loopback
   // bridge, MCP, window.aphroditeAgent) arrives through this one function. On Home nothing resolves against a board off screen (M1).
-  const control=c.kind==='command'&&screen!=='editor'?undefined:reachedControl(c,query=>filterCommands(commandTable(paletteContext()),query,uiLanguage)[0]);
+  const control=c.kind==='command'&&screen!=='editor'?undefined:reachedControl(c,query=>{const live=filterCommands(commandTable(paletteContext()),query,uiLanguage)[0];const full=filterCommands(commandTable({...paletteContext(),hasSelection:true,sections:true}),query,uiLanguage)[0];return full&&agentControlRefusal(full.action)&&(!live||live.action!==full.action)?full:live;});
   const gate=gateFor(c,control?.action);
   // A screen action only the person does (src/agent/commands.mjs personOnlyRow) is refused with 403 in every mode;
   // approval and door controls keep their dedicated 403 sentences from judge().
@@ -2775,10 +2775,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
           d.namedEdit=true;
           const why=reasonOf(c.reason,true);if('error' in why)return {...why,status:400};
           if(!d.baseRevision)return {error:MISSING_BASE_REVISION,status:400};
-          const target=checkTarget(row,{blockId:c.blockId,pageId:c.pageId},{blockId:selectedOnScreen(),pageId:pageOnScreen().id});
-          if(!target.ok&&target.status===400)return {error:target.error,status:400};
           const stale=staleSince(d.baseRevision,'edit');if(stale)return stale;
-          if(!target.ok)return {error:target.error,status:409};
         }else delete d.baseRevision;
         await actViaButton(control.action,control.data??{},d);
         if(d.outcome)return d.outcome;

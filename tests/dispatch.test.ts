@@ -6,7 +6,7 @@ import ts from 'typescript';
 import {keyboardBrowser} from './support/keyboard-browser';
 import {actionScreen} from '../src/editor/screens';
 import {NOBODY,PERSON,agentDispatch,dispatchOf,personAt,refusal,send,sendAs,sourceFor,watchTyping,type Dispatch} from '../src/agent/dispatch';
-import {commands,personOnlyRow,rowTarget} from '../src/agent/commands.mjs';
+import {commands,personOnlyRow} from '../src/agent/commands.mjs';
 
 /**
  * 0.3-2b: who made a change is an argument, carried from the input that started it to `commit()`.
@@ -276,32 +276,30 @@ test('agent routes and named controls dispatch no DOM events and click no contro
   try{
     await page.goto('http://localhost/');
     await observeDispatch(page);
-    async function run(label:string,kind:string,payload:object,home=false,target?:'block'|'page'){
+    async function run(label:string,kind:string,payload:object,home=false){
       const ids=await page.evaluate<{blockId:string;pageId:string;revision:string}>('scene.dispatchBoard('+home+')');
       if(kind==='act'&&'action' in payload){
         const data='data' in payload?payload.data as Record<string,string>:{};
         payload={...payload,data:{id:payload.action==='page'?ids.pageId:ids.blockId,nav:'fit',...data}};
       }
-      if(target==='block')payload={...payload,block_id:ids.blockId};
-      if(target==='page')payload={...payload,page_id:ids.pageId};
       if(kind==='edit')payload={...payload,blockId:ids.blockId};
       if(kind==='html'||kind==='text')payload={...payload,page_id:ids.pageId};
       if('base_revision' in payload)payload={...payload,base_revision:ids.revision};
       const {result,calls}=await page.evaluate<{result:{error?:string;ok?:boolean};calls:string[]}>(`window.observeCommand(${JSON.stringify(kind)},${JSON.stringify(payload)})`);
       assert.deepEqual(calls,[],label);
       assert.doesNotMatch(result.error??'',/cannot send a DOM event|writing is off|person is using the screen/,label);
-      if(['edit.add / add','chrome.select / select','chrome.zoom / zoom-fit','outside.save-file / save-project'].includes(label))
+      if(['edit.page-sample / moa-recipe','chrome.select / select','chrome.zoom / zoom-fit','outside.save-file / save-project'].includes(label))
         assert.equal(result.ok,true,label+' '+(result.error??''));
     }
     // Both transport adapters and the window API enter runAgentCommand (approval-human-only).
     // Exercise each route sample, then the names reachable via act, including chrome and Home.
     // Form-, field- and gesture-only controls have no action name an agent can send.
     for(const row of commands){
-      if(row.route)await run(row.id,row.route.path.slice('/agent/'.length),{...row.example,reason:'Exercise the named route',...(row.grade==='edit'?{base_revision:'live'}:{})},false,row.id==='screen.act'||row.id==='screen.command'?'page':undefined);
+      if(row.route)await run(row.id,row.route.path.slice('/agent/'.length),{...row.example,reason:'Exercise the named route',...(row.grade==='edit'?{base_revision:'live'}:{})},false);
       for(const c of row.controls){
         if(c.kind!=='action'||personOnlyRow(c.name))continue;
         const data={kind:'cta',tab:'layers',side:'right',...c.data};
-        await run(row.id+' / '+c.name,'act',{action:c.name,data,reason:'Exercise the named control',...(row.grade==='edit'?{base_revision:'live'}:{})},actionScreen(c.name)==='home',rowTarget(row));
+        await run(row.id+' / '+c.name,'act',{action:c.name,data,reason:'Exercise the named control',...(row.grade==='edit'?{base_revision:'live'}:{})},actionScreen(c.name)==='home');
       }
     }
     await page.evaluate('scene.dispatchBoard(false)');

@@ -33,8 +33,6 @@ export type Row = {
   kind?: string;
   /** On a read row, requires the calling agent to be allowed by the person (423 otherwise, O3). */
   needsAllowed?: true;
-  /** On a screen edit row, which live selection/page target an agent's act/command/ui call must name. */
-  target?: 'block' | 'page';
   /** The one schema: MCP inputSchema and loopback payload docs. */
   input: Record<string, unknown>;
   reason: 'required' | 'optional' | 'none';
@@ -68,7 +66,6 @@ export declare const commands: readonly Row[];
 export declare const commandById: Record<string, Row>;
 export declare function gradeOfKind(kind: string): Grade | undefined;
 export declare function readNeedsAllowed(kind: string): boolean;
-export declare function rowTarget(row: Row | undefined): 'block' | 'page' | undefined;
 export declare function kindsOfGrade(...grades: Grade[]): string[];
 export declare function loopbackRoutes(): string[];
 export declare function toTool(row: Row): Tool;
