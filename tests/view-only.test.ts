@@ -180,17 +180,21 @@ test('a second window follows both changes while a page is open on its own',asyn
   }finally{await second.close();}
 });
 
-// Dismiss earlier receipts so each press has to produce exactly its own sentence.
+// Dismiss earlier receipts through the DOM so each press has to produce its own sentence without waiting for ui-toast-in to stop moving.
 const clearReceipts=async(page:Page)=>{
-  const toasts=page.locator('#toast [data-toast]');
-  while(await toasts.count()){
-    const id=await toasts.first().getAttribute('data-toast',{timeout:2000}).catch(()=>null);
-    if(!id)continue;
-    const toast=page.locator(`#toast [data-toast="${id}"]`);
-    try{await toast.locator('.toast-dismiss').click({timeout:2000});}catch(error){
-      if(await toast.count())throw error;
+  const left=await page.evaluate(()=>{
+    const seen=new Set<string>();
+    for(let limit=0;limit<20;limit++){
+      const chip=document.querySelector<HTMLElement>('#toast [data-toast]');
+      if(!chip)break;
+      const id=chip.dataset.toast??'';
+      if(seen.has(id))break;
+      seen.add(id);
+      chip.querySelector<HTMLButtonElement>('.toast-dismiss')?.click();
     }
-  }
+    return [...document.querySelectorAll('#toast > *')].map(el=>el.textContent?.trim()??'');
+  });
+  assert.equal(left.length,0,`clearReceipts left ${left.length} toast(s): ${JSON.stringify(left)}`);
 };
 const receipts=(page:Page)=>page.locator('#toast .ui-toast-text').allTextContents();
 const onlyReceipt=async(page:Page,expected:RegExp)=>{
