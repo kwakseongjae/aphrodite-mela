@@ -340,15 +340,12 @@ export const words={
 } as const satisfies Record<string,Word>;
 export type WordKey=keyof typeof words;
 
-const strictFill=():boolean=>{
-  if(typeof __APP_VERSION__!=='undefined'&&__APP_VERSION__==='test')return true;
-  return typeof process!=='undefined'&&process.env?.NODE_ENV!=='production';
-};
-/** One word in the given language, with each {name} filled. Throws in tests and dev builds if a placeholder is left unfilled. */
+/** One word in the given language, with each {name} filled. Throws in tests and development builds if a placeholder is left unfilled; folded out of production builds. */
 export function word(key:WordKey,language:Language,fill:Record<string,string>={}):string{
   return words[key][language].replace(/\{(\w+)\}/g,(m,name:string)=>{
     if(name in fill)return fill[name];
-    if(strictFill())throw new Error(`word('${key}', '${language}') is missing fill for {${name}}`);
+    if(!import.meta.env?.PROD&&(import.meta.env?.DEV||(typeof __APP_VERSION__!=='undefined'&&__APP_VERSION__==='test')||(typeof process!=='undefined'&&process.env?.NODE_ENV!=='production')))
+      throw new Error(`word('${key}', '${language}') is missing fill for {${name}}`);
     return m;
   });
 }
