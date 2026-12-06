@@ -15,10 +15,10 @@ const commands: [string, unknown][] = [
   ['state', null],
   ['act', {action: 'add', data: {kind: 'cta'}}],
   ['command', {query: 'hero 추가'}],
-  ['edit', {field: 'title', text: 'Hello', reason: 'Parity.', base_revision: 'r2:1:2:3'}],
+  ['edit', {blockId: 'b1', field: 'title', text: 'Hello', reason: 'Parity.', base_revision: 'r2:1:2:3'}],
   ['library', {action: 'list'}],
   ['changes', {since: 3}],
-  ['apply', {reason: 'Parity.', base_revision: 'r2:1:2:3', ops: [{op: 'delete', block_id: 'selection'}]}],
+  ['apply', {reason: 'Parity.', base_revision: 'r2:1:2:3', page_id: 'p1', ops: [{op: 'delete', block_id: 'b1'}]}],
 ];
 
 const modes: Mode[] = ['design', 'connected'];

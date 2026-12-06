@@ -201,10 +201,11 @@ test('text cut to a length never ends on half a pair', () => {
 import {parseAgentCommand} from '../src/agent/bridge.ts';
 import {mcpTools} from '../src/agent/commands.mjs';
 const REV = 'r2:1:2:3';
-test('a batch requires base_revision, names its page for non-selection ops, and keeps selection with base_revision', () => {
+test('every named edit requires base_revision and explicit page_id/block_id, refusing selection', () => {
   for (const [ops, what] of [
     [[{op: 'add', component_kind: 'hero'}], /page_id/],
     [[{op: 'frame', preset: 'mobile'}], /page_id/],
+    [[{op: 'update', block_id: 'selection', fields: {title: 'x'}}], /aphrodite_get_contract/],
   ] as const) {
     const got = parseBatch({reason: REASON, base_revision: REV, ops});
     assert.ok('error' in got, JSON.stringify(ops));
@@ -212,11 +213,12 @@ test('a batch requires base_revision, names its page for non-selection ops, and 
   }
   assert.ok('batch' in parseBatch({reason: REASON, base_revision: REV, page_id: 'p1', ops: [{op: 'add', component_kind: 'hero'}]}), 'with the page named it goes');
   assert.ok('batch' in parseBatch({reason: REASON, base_revision: REV, ops: [{op: 'page', name: 'New'}, {op: 'add', component_kind: 'hero'}]}), 'a page it makes is named by the making');
-  assert.ok('batch' in parseBatch({reason: REASON, base_revision: REV, ops: [{op: 'update', block_id: 'selection', fields: {title: 'x'}}]}), 'selection stays and carries base_revision');
-  assert.ok('error' in parseBatch({reason: REASON, ops: [{op: 'add', component_kind: 'hero'}]}), 'without base_revision it is refused');
-  assert.ok('error' in parseBatch({reason: REASON, ops: [{op: 'update', block_id: 'selection', fields: {title: 'x'}}]}), 'selection without base_revision is refused');
-  assert.ok('command' in parseAgentCommand('edit', {reason: REASON, base_revision: REV, field: 'title', text: 'x'}), 'edit targeting selection stays with base_revision');
-  assert.ok('error' in parseAgentCommand('edit', {reason: REASON, field: 'title', text: 'x'}), 'edit without base_revision is refused');
+  assert.ok('error' in parseBatch({reason: REASON, base_revision: REV, page_id: 'p1', ops: [{op: 'update', block_id: 'selection', fields: {title: 'x'}}]}), 'literal selection is refused even with page_id and base_revision');
+  assert.ok('error' in parseBatch({reason: REASON, page_id: 'p1', ops: [{op: 'add', component_kind: 'hero'}]}), 'without base_revision it is refused');
+  assert.ok('command' in parseAgentCommand('edit', {blockId: 'b1', reason: REASON, base_revision: REV, field: 'title', text: 'x'}), 'edit with explicit blockId and base_revision goes');
+  assert.ok('error' in parseAgentCommand('edit', {reason: REASON, base_revision: REV, field: 'title', text: 'x'}), 'edit without blockId is refused');
+  assert.ok('error' in parseAgentCommand('edit', {blockId: 'selection', reason: REASON, base_revision: REV, field: 'title', text: 'x'}), 'edit with literal selection is refused');
+  assert.ok('error' in parseAgentCommand('edit', {blockId: 'b1', reason: REASON, field: 'title', text: 'x'}), 'edit without base_revision is refused');
 });
 test('the edit tools declare base_revision as required', () => {
   for (const name of ['aphrodite_apply_edits', 'aphrodite_set_design_system']) {

@@ -133,6 +133,7 @@ export function designContract(project: Project, selectedId: string, options: Co
       heading_family: project.system.headingFamily ?? null,
       body_family: project.system.bodyFamily ?? null,
     },
+    active_page_id: project.activePageId,
     selection: selected ? {block_id: selected.id, kind: selected.kind, page_id: project.pages.find(p => p.blocks.includes(selected))?.id ?? null} : null,
     pages: pages.map(p => pageJson(p, project, format, maxBlocks)),
   };

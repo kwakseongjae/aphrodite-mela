@@ -18,7 +18,7 @@ import {placeFrame} from '../editor/starter';
 import {applyPatch, PatchError, type PatchOp} from '../ledger/patch';
 import {designOf, LEDGER_RESERVE} from '../ledger/ledger';
 import {unknownValue} from './errors';
-import {SELECTION, type Op} from './ops';
+import {type Op} from './ops';
 import {htmlProblem, isFreePage, mediaFrame, noSections, MAX_PAGE_HTML, type PageMedia, type FrameHost} from '../free-page';
 import {commandById, type Surface} from './commands.mjs';
 
@@ -97,7 +97,7 @@ function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>,
   const sectionless = ['add', 'update', 'move', 'delete'].includes(op.op) ? noSections(page) : undefined;
   if (sectionless) return sectionless;
   const blocks = page.blocks;
-  const find = (id: string) => blocks.find(b => b.id === (id === SELECTION ? focus.selected : id));
+  const find = (id: string) => blocks.find(b => b.id === id);
   if (op.op === 'add') {
     if (blocks.length >= 100) return 'this page already has 100 components, which is the limit.';
     const kind = op.component_kind as BlockKind;
@@ -116,7 +116,7 @@ function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>,
   }
   if (op.op === 'update') {
     const block = find(op.block_id);
-    if (!block) return op.block_id === SELECTION ? 'nothing is selected. Pass a block_id from the contract, or ask the person to select something.' : `no component ${op.block_id} on this page.`;
+    if (!block) return `no component ${op.block_id} on this page.`;
     if (op.fields.description !== undefined && block.kind !== 'products') return 'description belongs to a collection component; this one is a ' + block.kind + '.';
     if (op.image !== undefined) {
       if (!['hero', 'products'].includes(block.kind)) return `a picture belongs to a hero or a collection; this one is a ${block.kind}.`;

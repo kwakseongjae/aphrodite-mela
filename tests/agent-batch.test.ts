@@ -23,13 +23,13 @@ const batch = (payload: Record<string, unknown>): Batch => {
 };
 
 test('a batch without a reason is refused, and the refusal says what to write', () => {
-  const missing = parseBatch({base_revision: REV, ops: [{op: 'delete', block_id: 'selection'}]});
+  const missing = parseBatch({base_revision: REV, page_id: 'p1', ops: [{op: 'delete', block_id: 'b1'}]});
   assert.ok('error' in missing);
   assert.match(missing.error, /reason/);
   assert.match(missing.error, /shown to the person/);
-  assert.ok('error' in parseBatch({reason: '   ', base_revision: REV, ops: [{op: 'delete', block_id: 'selection'}]}));
-  assert.ok('error' in parseBatch({reason: 'x'.repeat(501), base_revision: REV, ops: [{op: 'delete', block_id: 'selection'}]}));
-  assert.equal(batch({reason: REASON, ops: [{op: 'delete', block_id: 'selection'}]}).reason, REASON);
+  assert.ok('error' in parseBatch({reason: '   ', base_revision: REV, page_id: 'p1', ops: [{op: 'delete', block_id: 'b1'}]}));
+  assert.ok('error' in parseBatch({reason: 'x'.repeat(501), base_revision: REV, page_id: 'p1', ops: [{op: 'delete', block_id: 'b1'}]}));
+  assert.equal(batch({reason: REASON, page_id: 'p1', ops: [{op: 'delete', block_id: 'b1'}]}).reason, REASON);
 });
 
 test('ops, a patch, or both — but not neither', () => {

@@ -2,6 +2,7 @@
 import {missingField, MISSING_BASE_REVISION} from './errors';
 import {MAX_REASON} from '../ledger/types';
 import {clip} from '../text';
+import {words} from '../ui/words';
 
 export type AgentCommand=
   |{kind:'state'}
@@ -17,7 +18,7 @@ export type AgentCommand=
   |{kind:'changes';since?:number|string;includeView?:boolean;limit?:number}
   |{kind:'act';action:string;data:Record<string,string>;reason?:string;baseRevision?:string}
   |{kind:'command';query:string;reason?:string;baseRevision?:string}
-  |{kind:'edit';field:EditableField;text:string;blockId?:string;reason:string;baseRevision:string}
+  |{kind:'edit';field:EditableField;text:string;blockId:string;reason:string;baseRevision:string}
   |{kind:'library';action:LibraryAction;id?:string;name?:string;base64?:string;scope?:'project'|'global'}
   |{kind:'references'}
   |{kind:'taste'}
@@ -282,10 +283,12 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       if(!field||!editableFields.includes(field))return {error:`edit needs "field" (${editableFields.join('|')})`};
       if(text===undefined)return {error:'edit needs "text"'};
       const blockId=str(p.blockId,200);
-      if(blockId!==undefined&&!/^[a-zA-Z0-9_-]{1,200}$/.test(blockId))return {error:'bad blockId'};
+      if(!blockId)return {error:words['agent.editBlockIdRequired'].en};
+      if(blockId==='selection')return {error:words['agent.selectionRefused'].en};
+      if(!/^[a-zA-Z0-9_-]{1,200}$/.test(blockId))return {error:'edit blockId must be a block_id from aphrodite_get_contract.'};
       const why=reasonOf(p.reason,true);if('error' in why)return why;
       const read=revisionOf(p,true);if('error' in read)return read;
-      return {command:{kind:'edit',field,text,...(blockId?{blockId}:{}),reason:why.reason!,baseRevision:read.baseRevision!}};
+      return {command:{kind:'edit',field,text,blockId,reason:why.reason!,baseRevision:read.baseRevision!}};
     }
     default:return {error:`unknown command kind "${String(kind)}"`};
   }
@@ -314,7 +317,7 @@ export function bridgeExamples(base:string,endpointFile:string):string{
     `curl -s $B/agent/state ${auth}`,
     `curl -s -X POST $B/agent/command ${auth} -d '{"query":"zoom-fit"}'`,
     `curl -s -X POST $B/agent/act ${auth} -d '{"action":"add","data":{"kind":"cta"},"reason":"Give the page a next step.","base_revision":"<revision>"}'`,
-    `curl -s -X POST $B/agent/edit ${auth} -d '{"field":"title","text":"빛으로 완성하는 공간","reason":"Use the heading from the brief.","base_revision":"<revision>"}'`,
+    `curl -s -X POST $B/agent/edit ${auth} -d '{"blockId":"<block_id>","field":"title","text":"빛으로 완성하는 공간","reason":"Use the heading from the brief.","base_revision":"<revision>"}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"list"}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"import","scope":"project","name":"hero","base64":"<png bytes>"}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"delete","id":"0123456789abcdef"}'`,

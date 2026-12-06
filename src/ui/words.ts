@@ -322,6 +322,9 @@ export const words={
   'qa.view-only':pair('View only','보기 전용',['lock','read only','잠금','읽기 전용']),
   // the help menu's first row
   'help.quick':pair('Keyboard shortcuts and Quick actions','키보드 단축키와 빠른 실행'),
+  // agent channel refusals and library notices
+  'agent.selectionRefused':pair('"selection" is not a valid edit target; read the selected block_id and active_page_id from aphrodite_get_contract first.','"selection"은 편집 대상으로 쓸 수 없어요; 먼저 aphrodite_get_contract에서 선택한 block_id와 active_page_id를 읽어 주세요.'),
+  'agent.editBlockIdRequired':pair('edit requires "blockId": read the selected block_id from aphrodite_get_contract first.','edit에는 "blockId"가 필요해요; 먼저 aphrodite_get_contract에서 선택한 block_id를 읽어 주세요.'),
 } as const satisfies Record<string,Word>;
 export type WordKey=keyof typeof words;
 

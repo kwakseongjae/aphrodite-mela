@@ -52,9 +52,10 @@ test('system needs a reason, and carries the revision it was written against',()
   assert.match((parseAgentCommand('system',{id:'toss',reason:'Why.',base_revision:7}) as {error:string}).error,/base_revision must be/);
 });
 
-test('edit needs a reason too, and act and command may carry one',()=>{
-  assert.match((parseAgentCommand('edit',{field:'title',text:'Hi'}) as {error:string}).error,/reason is required/);
-  assert.match((parseAgentCommand('edit',{field:'title',text:'Hi',reason:'Why.',base_revision:''}) as {error:string}).error,/base_revision must be/);
+test('edit needs blockId, reason and base_revision, and act and command may carry reason',()=>{
+  assert.match((parseAgentCommand('edit',{field:'title',text:'Hi'}) as {error:string}).error,/aphrodite_get_contract/);
+  assert.match((parseAgentCommand('edit',{blockId:'b1',field:'title',text:'Hi'}) as {error:string}).error,/reason is required/);
+  assert.match((parseAgentCommand('edit',{blockId:'b1',field:'title',text:'Hi',reason:'Why.',base_revision:''}) as {error:string}).error,/base_revision must be/);
   assert.deepEqual(parseAgentCommand('act',{action:'add',data:{kind:'cta'},reason:'Why.'}),{command:{kind:'act',action:'add',data:{kind:'cta'},reason:'Why.'}});
   assert.deepEqual(parseAgentCommand('act',{action:'add'}),{command:{kind:'act',action:'add',data:{}}},'optional: none is fine');
   assert.deepEqual(parseAgentCommand('command',{query:'Add CTA',reason:'Why.'}),{command:{kind:'command',query:'Add CTA',reason:'Why.'}});

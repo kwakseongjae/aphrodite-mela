@@ -71,15 +71,15 @@ test('queued opens and late handlers keep to the screen and the opening they beg
 /* 6: the whole batch is looked at, a batch that is not well formed is a 400 all the way out, and the examples follow the rule. */
 import {parseBatch} from '../src/agent/ops.ts';
 import {mcpTools} from '../src/agent/commands.mjs';
-test('after a page the batch makes, its ops need no page_id, selection carries base_revision, and a refusal is a 400', () => {
+test('after a page the batch makes, its ops need no page_id, selection is refused, and a refusal is a 400', () => {
   const made = parseBatch({reason: 'r', base_revision: 'r2:1:2:3', ops: [{op: 'page', name: 'New'}, {op: 'add', component_kind: 'hero'}]});
   assert.ok('batch' in made);
   const later = parseBatch({reason: 'r', base_revision: 'r2:1:2:3', ops: [{op: 'page', name: 'New'}, {op: 'update', block_id: 'selection', fields: {title: 'x'}}]});
-  assert.ok('batch' in later);
-  const missing = parseBatch({reason: 'r', ops: [{op: 'update', block_id: 'selection', fields: {title: 'x'}}]});
+  assert.ok('error' in later && /aphrodite_get_contract/.test(later.error));
+  const missing = parseBatch({reason: 'r', page_id: 'p1', ops: [{op: 'update', block_id: 'b1', fields: {title: 'x'}}]});
   assert.ok('error' in missing && /base_revision/.test(missing.error));
   assert.match(main, /if\('error' in parsed\)return \{error:parsed\.error,status:400\};[^]{0,160}?return await applyBatch\(/);
-  assert.match(readFileSync(new URL('../src-tauri/src/agent.rs', import.meta.url), 'utf8'), /\(400 \| 403 \| 409 \| 410 \| 423, _\) => asked as u16/);
+  assert.match(readFileSync(new URL('../src-tauri/src/agent.rs', import.meta.url), 'utf8'), /\(400 \| 403 \| 404 \| 409 \| 410 \| 423 \| 500, _\) => asked as u16/);
   const apply = JSON.stringify(mcpTools().find(t => t.name === 'aphrodite_apply_edits'));
   for (const example of apply.match(/\{\\"reason\\"[^']*?\]\}/g) ?? []) assert.match(example, /base_revision/, example.slice(0, 120));
 });

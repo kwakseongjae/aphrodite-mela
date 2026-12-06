@@ -32,7 +32,7 @@ Every request needs `Authorization: Bearer <token>` and JSON bodies, and should 
 | Route | Input | Does | 권한 |
 |---|---|---|---|
 | `GET /agent/state` | `{}` | Read the app state | 읽기 |
-| `GET /agent/contract` | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, and what the person currently has selected. | 읽기 |
+| `GET /agent/contract` | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected). | 읽기 |
 | `GET /agent/html` | `{page_id, start?, end?}` | Read a page's html — The html of one html page, exactly as it is stored: what to read before you change it, and where to copy the passage you send as `find` to html_replace. | 읽기 |
 | `GET /agent/text` | `{page_id}` | Read the words of a page — What an html page says, without how it is built: headings as #, list items as -, table rows as \| a \| b \|, a paragraph per block. | 읽기 |
 | `GET /agent/changes` | `{since?, include_view?, limit?}` | Read what changed — Every change to the project since a point, in order: who made it (a person, which agent, or unknown for an edit caught after the fact), where it came from, the reason when one was given, which pages and components it touched, and the ops themselves. | 읽기 |
@@ -45,7 +45,7 @@ Every request needs `Authorization: Bearer <token>` and JSON bodies, and should 
 | `POST /agent/apply` | `{ops?, page_id?, reason, base_revision, patch?}` | Change the design — Change the design with a list of operations that land together. | 쓰기 |
 | `POST /agent/act` | `{action, data?, reason?, base_revision?}` | Run an interface action by name | 쓰기 |
 | `POST /agent/command` | `{query, reason?, base_revision?}` | Run a palette command | 쓰기 |
-| `POST /agent/edit` | `{field: "title"\|"text"\|"label"\|"eyebrow"\|"description", text, blockId?, reason, base_revision}` | Edit a component’s words | 쓰기 |
+| `POST /agent/edit` | `{field: "title"\|"text"\|"label"\|"eyebrow"\|"description", text, blockId, reason, base_revision}` | Edit a component’s words | 쓰기 |
 | `POST /agent/library` | `{action?: "list"\|"delete"\|"import", scope?: "project"\|"global", name?, base64?, image_id?}` | List the local picture library — The pictures the project can use — the fifty the app ships with (scope `sample`) and whatever is in the local folder — with the id to reference each one, its size and whether it belongs to this project or is shared across all of them. · Add a picture to the library — Put an image into the local picture library so the design can use it. · Delete a picture from the library — Remove a picture from the local library by its id. | 읽기 / 쓰기 |
 | `GET /agent/references` | `{}` | List the reference archive — What this person has kept as reference — pictures, addresses, notes — with the tag, the source and who put each one there. | 읽기 |
 | `GET /agent/taste` | `{}` | Read what the app has observed about their taste — The taste file: what this person keeps choosing, each line with a count and the evidence behind it. | 읽기 |
@@ -86,7 +86,7 @@ Every request needs `Authorization: Bearer <token>` and JSON bodies, and should 
 
 `page`로 만든 페이지는 **그 배치의 나머지 op이 향하는 곳이 된다** — 사람이 새 프레임을 만들면 그 안에 들어가는 것과 같다. 디자인 시스템은 그대로 이어받는다.
 
-`content`와 `fields`의 키는 `title`·`text`·`label`·`eyebrow`·`description`. `block_id` 자리에는 리터럴 `"selection"`을 쓸 수 있다 — 사람이 지금 고른 것이 곧 공유 포인터다. 한 번에 op 100개까지, 문자열 하나는 4,000자까지. 페이지를 고르는 열쇠는 `apply`만 `page_id`(`pageId`도 받는다)이고, `contract`와 `render`는 `pageId`다.
+`content`와 `fields`의 키는 `title`·`text`·`label`·`eyebrow`·`description`. 모든 편집 대상은 id로 지정한다 — `aphrodite_get_contract`가 `active_page_id`와 `selection`을 함께 돌려주므로 그 id를 `page_id`·`block_id`(`edit`은 `blockId`)로 넘긴다(리터럴 `"selection"`이나 열린 페이지 암묵 지정은 400으로 거절된다). 한 번에 op 100개까지, 문자열 하나는 4,000자까지. 페이지를 고르는 열쇠는 `apply`만 `page_id`(`pageId`도 받는다)이고, `contract`와 `render`는 `pageId`다.
 
 Each edit records the agent’s name and reason. A named action returns the updated state. A stale edit returns 409 with the current revision.
 
@@ -124,7 +124,7 @@ await window.aphroditeAgent.run('state');
 | Row | Name / Route | Grade | Surfaces | Input | Description |
 |---|---|---|---|---|---|
 | `read.state` | `GET /agent/state` | read | loopback | `{}` | Read the app state |
-| `read.contract` | `aphrodite_get_contract` · `GET /agent/contract` | read | loopback, mcp, inApp | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, and what the person currently has selected. |
+| `read.contract` | `aphrodite_get_contract` · `GET /agent/contract` | read | loopback, mcp, inApp | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected). |
 | `read.html` | `aphrodite_get_page_html` · `GET /agent/html` | read | loopback, mcp, inApp | `{page_id, start?, end?}` | Read a page's html — The html of one html page, exactly as it is stored: what to read before you change it, and where to copy the passage you send as `find` to html_replace. |
 | `read.text` | `aphrodite_get_page_text` · `GET /agent/text` | read | loopback, mcp, inApp | `{page_id}` | Read the words of a page — What an html page says, without how it is built: headings as #, list items as -, table rows as \| a \| b \|, a paragraph per block. |
 | `read.changes` | `aphrodite_get_changes` · `GET /agent/changes` | read | loopback, mcp, inApp | `{since?, include_view?, limit?}` | Read what changed — Every change to the project since a point, in order: who made it (a person, which agent, or unknown for an edit caught after the fact), where it came from, the reason when one was given, which pages and components it touched, and the ops themselves. |
@@ -137,7 +137,7 @@ await window.aphroditeAgent.run('state');
 | `edit.apply` | `aphrodite_apply_edits` · `POST /agent/apply` | edit | loopback, mcp, inApp | `{ops?, page_id?, reason, base_revision, patch?}` | Change the design — Change the design with a list of operations that land together. |
 | `screen.act` | `POST /agent/act` | edit | loopback | `{action, data?, reason?, base_revision?}` | Run an interface action by name |
 | `screen.command` | `POST /agent/command` | edit | loopback | `{query, reason?, base_revision?}` | Run a palette command |
-| `edit.text` | `POST /agent/edit` | edit | ui, loopback | `{field: "title"\|"text"\|"label"\|"eyebrow"\|"description", text, blockId?, reason, base_revision}` | Edit a component’s words |
+| `edit.text` | `POST /agent/edit` | edit | ui, loopback | `{field: "title"\|"text"\|"label"\|"eyebrow"\|"description", text, blockId, reason, base_revision}` | Edit a component’s words |
 | `read.images` | `aphrodite_list_images` · `POST /agent/library` | read | loopback, mcp, inApp | `{scope?: "project"\|"global"}` | List the local picture library — The pictures the project can use — the fifty the app ships with (scope `sample`) and whatever is in the local folder — with the id to reference each one, its size and whether it belongs to this project or is shared across all of them. |
 | `outside.image-import` | `aphrodite_add_image` · `POST /agent/library` | outside | ui, loopback, mcp, inApp | `{name, base64, scope?: "project"\|"global"}` | Add a picture to the library — Put an image into the local picture library so the design can use it. |
 | `outside.image-delete` | `aphrodite_delete_image` · `POST /agent/library` | outside | ui, loopback, mcp | `{image_id, scope?: "project"\|"global"}` | Delete a picture from the library — Remove a picture from the local library by its id. |

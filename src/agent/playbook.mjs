@@ -30,7 +30,7 @@ export const playbook = [
   '',
   filePickerNotice,
   '',
-  'On a section page, target a component by its `block_id`, or by the literal `"selection"` (what the person selected) with `base_revision` like any other edit.',
+  'On a section page, name the page (`page_id`) and component (`block_id`) explicitly — read `active_page_id` and `selection` from `aphrodite_get_contract` first, because literal `"selection"` and implicit open-page targets are refused.',
   '',
   '## Never',
   '- **Approve a direction.** It is the person\'s decision: ask them to look and decide.',

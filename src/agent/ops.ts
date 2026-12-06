@@ -10,6 +10,7 @@
  */
 import {editableFields, type EditableField} from './bridge';
 import {unknownValue, missingField, MISSING_BASE_REVISION} from './errors';
+import {words} from '../ui/words';
 import {componentKinds} from './contract';
 import {patternVariants} from '../patterns';
 import {framePresets, type FramePreset} from '../editor/space';
@@ -35,8 +36,7 @@ export type Op =
 
 export const MAX_OPS = 100;
 export const MAX_TEXT = 4_000;
-/** The person's current selection, usable anywhere a block_id is. */
-export const SELECTION = 'selection';
+const LITERAL_SELECTION = 'selection';
 export const opKinds: readonly OpKind[] = ['add', 'update', 'move', 'delete', 'frame', 'page', 'html_page', 'html_set', 'html_replace', 'media_add'];
 
 /**
@@ -72,9 +72,9 @@ const ID = /^[a-zA-Z0-9_-]{1,200}$/;
 
 function blockId(raw: unknown, where: string): {id: string} | {error: string} {
   const value = str(raw, 200);
-  if (!value) return {error: missingField(`${where}.block_id`, `"block_id": "${SELECTION}" (or an id from aphrodite_get_contract)`)};
-  if (value === SELECTION) return {id: SELECTION};
-  if (!ID.test(value)) return {error: `${where}.block_id "${value}" is not an id. Use "${SELECTION}", or a block_id from aphrodite_get_contract.`};
+  if (!value) return {error: missingField(`${where}.block_id`, '"block_id": "block-1" (an id from aphrodite_get_contract)')};
+  if (value === LITERAL_SELECTION) return {error: words['agent.selectionRefused'].en};
+  if (!ID.test(value)) return {error: `${where}.block_id "${value}" is not an id; read a block_id from aphrodite_get_contract.`};
   return {id: value};
 }
 
@@ -163,7 +163,6 @@ function parseOne(raw: unknown, index: number): {op: Op} | {error: string} {
       if (o.before_block_id !== undefined) {
         const before = blockId(o.before_block_id, where);
         if ('error' in before) return before;
-        if (before.id === SELECTION) return {error: `${where}.before_block_id must be a real block_id, not "${SELECTION}".`};
         op.before_block_id = before.id;
       }
       if (o.content !== undefined) {
@@ -296,6 +295,7 @@ function parsePatchOne(raw: unknown, index: number): {op: PatchOp} | {error: str
   if (JSON.stringify(o).length > MAX_VALUE) return {error: `${where} is larger than ${MAX_VALUE} characters.`};
   const id = (key: string): string | {error: string} => {
     const value = str(o[key], 200);
+    if (key === 'block_id' && value === LITERAL_SELECTION) return {error: words['agent.selectionRefused'].en};
     return value && ID.test(value) ? value : {error: `${where}.${key} must be an id from aphrodite_get_contract or aphrodite_get_changes.`};
   };
   const position = (): number | {error: string} => Number.isInteger(o.index) && (o.index as number) >= 0 ? o.index as number : {error: `${where}.index must be a whole number, 0 or more.`};
@@ -383,16 +383,14 @@ export type Batch = {ops: Op[]; patch: PatchOp[]; pageId?: string; reason: strin
  * the patch, the reason, and the revision the agent last read.
  */
 /**
- * What a batch leaves to where the person is looking (0.3-R fix 1 #6), or undefined. The revision
- * does not move when the person opens another page, so an op that works on "the page open" (except
- * the explicit literal "selection" target, which carries base_revision like any other edit) names
- * its page (page_id). A page the batch makes names itself for the ops after it.
+ * What a batch leaves to where the person is looking (0.3-R fix 1 #6, O1), or undefined. The revision
+ * does not move when the person opens another page, so every op that works on a section page names
+ * its page (`page_id`). A page the batch makes names itself for the ops after it.
  */
 function leansOnView(ops: Op[], pageId: string | undefined): string | undefined {
   let made = false;
   for (const [i, op] of ops.entries()) {
     if (op.op === 'page' && op.page_id === undefined) { made = true; continue; }
-    if ('block_id' in op && op.block_id === SELECTION) continue;
     if (!pageId && !made && (['add', 'update', 'move', 'delete'].includes(op.op) || (op.op === 'frame' && op.page_id === undefined))) return `ops[${i}] works on the page open, which can change without the revision changing. Name the page: add "page_id" from aphrodite_get_contract.`;
   }
   return undefined;

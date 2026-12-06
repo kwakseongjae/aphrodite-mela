@@ -521,13 +521,14 @@ test('batches, system changes and undo count once per recorded change',async()=>
     assert.equal(await page.evaluate("window.aphroditeAgent.run('state').then(r=>r.seq)"),count);
     assert.equal((await connectedMark()).count,String(count));
   };
+  const pageId=await page.evaluate<string>("window.aphroditeAgent.run('contract').then(r=>r.active_page_id)");
+  const heroId=await page.evaluate<string>("window.aphroditeAgent.run('contract').then(r=>r.pages.find(p=>p.active).blocks.find(b=>b.kind==='hero').block_id)");
   const refused=await page.evaluate<{status:number;error:string}>(`window.aphroditeAgent.run('apply',{
-    reason:'Rename the selected block',ops:[{op:'update',block_id:'selection',fields:{title:'New title'}}]
+    reason:'Rename the hero block',page_id:${JSON.stringify(pageId)},ops:[{op:'update',block_id:${JSON.stringify(heroId)},fields:{title:'New title'}}]
   },'claude-code')`);
   assert.equal(refused.status,400);
   assert.match(refused.error,/base_revision/);
   assert.deepEqual(await connectedMark(),{allowed:'any agent',count:'0',logo:null});
-  const pageId=await page.evaluate<string>("window.aphroditeAgent.run('contract').then(r=>r.pages.find(p=>p.active).page_id)");
   const batch={page_id:pageId,ops:[{op:'add',component_kind:'cta'}],reason:'Add a call to action'};
   await run('apply',batch,1);
   await run('system',{id:'mono',reason:'Use the mono system'},2);
@@ -596,8 +597,9 @@ test('the connection keeps its count and writer across board changes and disk re
 type NamedReply = {
   ok?: boolean; status?: number; error?: string; revision: string; seq: number;
   changes: {author: {name: string; kind: string}; reason?: string; source: string; ops: unknown[]}[];
-  pages: {page_id: string; active: boolean; blocks: {kind: string; block_id: string}[]}[];
-  selection: {block_id: string};
+  pages: {page_id: string; active: boolean; blocks: {kind: string; block_id: string; eyebrow?: string; title?: string}[]}[];
+  active_page_id: string;
+  selection: {block_id: string; page_id: string};
 };
 function agentCall(kind:string,payload:object={},surface='loopback'){
   return rig.page.evaluate<NamedReply>(`window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify(payload)},'claude-code',${JSON.stringify(surface)})`);
@@ -642,18 +644,30 @@ test('named edits require reasons, check revisions and leave chrome free of edit
     const [change]=(await agentCall('changes',{since:before.seq})).changes;
     assert.deepEqual([change.author.name,change.reason],['claude-code',reason]);
   }
-  // Literal selection target works with base_revision and is refused without it, across surfaces.
+  // O1: literal "selection" and omitted edit blockId are refused on every surface; reading contract and editing by id succeeds even if the person picks another block meanwhile.
   const contract=await agentCall('contract');
-  const hero=contract.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
+  const activePage=contract.active_page_id;
+  const hero=contract.pages.find(p=>p.page_id===activePage)!.blocks.find(b=>b.kind==='hero')!.block_id;
+  const otherBlock=contract.pages.find(p=>p.page_id===activePage)!.blocks.find(b=>b.block_id!==hero)!.block_id;
   await agentCall('act',{action:'select',data:{id:hero}});
+  const readBack=await agentCall('contract');
+  assert.equal(readBack.active_page_id,activePage);
+  assert.equal(readBack.selection.block_id,hero);
   for(const surface of ['loopback','mcp','inApp']){
     const before=await agentCall('state',{},surface);
-    const refused=await agentCall('apply',{reason:'Change selected hero',ops:[{op:'update',block_id:'selection',fields:{eyebrow:'NO REV'}}]},surface);
-    assert.equal(refused.status,400,surface);
-    assert.match(refused.error??'',/base_revision.*(?:aphrodite_get_contract|aphrodite_get_changes)/,surface);
+    const refusedSel=await agentCall('apply',{reason:'Change selected hero',base_revision:before.revision,page_id:activePage,ops:[{op:'update',block_id:'selection',fields:{eyebrow:'NO SEL'}}]},surface);
+    assert.equal(refusedSel.status,400,surface);
+    assert.match(refusedSel.error??'',/aphrodite_get_contract/,surface);
+    const refusedEdit=await agentCall('edit',{reason:'Change without blockId',base_revision:before.revision,field:'title',text:'NO ID'},surface);
+    assert.equal(refusedEdit.status,400,surface);
+    assert.match(refusedEdit.error??'',/aphrodite_get_contract/,surface);
     assert.equal((await agentCall('state',{},surface)).seq,before.seq);
-    const applied=await agentCall('apply',{reason:'Change selected hero on '+surface,base_revision:before.revision,ops:[{op:'update',block_id:'selection',fields:{eyebrow:'SET '+surface}}]},surface);
+    // Person selects another block before the named edit arrives; the named edit still lands on hero.
+    await agentCall('act',{action:'select',data:{id:otherBlock}});
+    const applied=await agentCall('apply',{reason:'Change named hero on '+surface,base_revision:before.revision,page_id:activePage,ops:[{op:'update',block_id:hero,fields:{eyebrow:'SET '+surface}}]},surface);
     assert.equal(applied.ok,true,surface+': '+(applied.error??''));
+    const after=await agentCall('contract',{format:'detailed'});
+    assert.equal(after.pages.find(p=>p.page_id===activePage)!.blocks.find(b=>b.block_id===hero)!.eyebrow,'SET '+surface);
   }
 });
 
@@ -662,12 +676,13 @@ test('the demo performs its five documented actions and records its three edits'
   const demo=readFileSync(new URL('../docs/DEMO-ASTRA-5MIN.md',import.meta.url),'utf8');
   await scene('mark');
   const before=await agentCall('contract');
+  const pageId=before.active_page_id;
   const hero=before.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
   const lines=[...demo.matchAll(/^curl -s -X POST "\$BASE\/agent\/(\w+)".* -d '(.*)'$/gm)];
   assert.equal(lines.length,5);
   for(const [,kind,raw] of lines){
     const rev=(await agentCall('state')).revision;
-    const payload=JSON.parse(raw.replace(`'"$HERO"'`,hero).replace(`'"$REV"'`,rev));
+    const payload=JSON.parse(raw.replace(`'"$PAGE"'`,pageId).replace(`'"$HERO"'`,hero).replace(`'"$REV"'`,rev));
     const reply=await agentCall(kind,payload);
     assert.equal(reply.ok,true,reply.error);
     if(payload.action==='select')assert.equal((await agentCall('contract')).selection.block_id,hero);
@@ -831,7 +846,7 @@ test('the person edits beside an allowed agent and disconnects it from the same 
   assert.equal(await mark.count(),0);
 });
 
-test('picking another page by name preserves the target of a concurrent batch',async()=>{
+test('an unnamed batch is refused, and a named batch lands on its page though another page is picked before it answers',async()=>{
   await scene('mark');
   const rev0=(await agentCall('state')).revision;
   const made=await agentCall('apply',{ops:[{op:'page',name:'Second page'}],reason:'Give the board a second frame',base_revision:rev0});
@@ -840,14 +855,17 @@ test('picking another page by name preserves the target of a concurrent batch',a
   const here=pages.find(p=>p.active)!, other=pages.find(p=>!p.active)!;
   assert.ok(other);
   const rev1=(await agentCall('state')).revision;
-  const [picked,batch]=await Promise.all([
-    agentCall('act',{action:'page',data:{id:other.page_id},reason:'Inspect the other page',base_revision:rev1}),
-    agentCall('apply',{page_id:here.page_id,ops:[{op:'add',component_kind:'cta'}],reason:'Add to the open page',base_revision:rev1}),
-  ]);
-  assert.equal(batch.ok,true,batch.error);assert.equal(picked.ok,true,picked.error);
-  const after=(await agentCall('contract')).pages;
-  assert.equal(after.find(p=>p.page_id===here.page_id)!.blocks.length,here.blocks.length+1);
-  assert.equal(after.find(p=>p.active)!.page_id,other.page_id);
+  const unnamed=await agentCall('apply',{ops:[{op:'add',component_kind:'cta'}],reason:'Unnamed page',base_revision:rev1});
+  assert.equal(unnamed.status,400);
+  assert.match(unnamed.error??'',/page_id/);
+  // Person switches to the other page without changing revision; the named batch still lands on `here`.
+  const picked=await agentCall('act',{action:'page',data:{id:other.page_id},reason:'Inspect the other page',base_revision:rev1});
+  assert.equal(picked.ok,true,picked.error);
+  const batch=await agentCall('apply',{page_id:here.page_id,ops:[{op:'add',component_kind:'cta'}],reason:'Add to the named page',base_revision:rev1});
+  assert.equal(batch.ok,true,batch.error);
+  const after=await agentCall('contract');
+  assert.equal(after.pages.find(p=>p.page_id===here.page_id)!.blocks.length,here.blocks.length+1);
+  assert.equal(after.active_page_id,other.page_id);
 });
 
 test('a named redo cannot restore approval and the person can still redo their approval',async()=>{

@@ -10,7 +10,7 @@ const sample = (name, schema) => {
   if (type === 'string') return `${name}-value`;
   if (type === 'number' || type === 'integer') return 7;
   if (type === 'boolean') return true;
-  if (type === 'array') return [{op: 'delete', block_id: 'selection'}];
+  if (type === 'array') return [{op: 'delete', block_id: 'block-1'}];
   if (type === 'object') return {title: 'Sample'};
   return `${name}-value`;
 };
