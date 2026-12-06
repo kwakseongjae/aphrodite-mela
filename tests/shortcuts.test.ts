@@ -105,6 +105,7 @@ const UNLISTED_KEYS: Record<string, string> = {
   'menu:ArrowLeft': 'Standard ARIA submenu navigation: close submenu (src/ui/popover.ts)',
   'menu:Tab': 'Dialog and popover focus-trap cycling (src/ui/press.ts)',
   'menu:Space': 'Standard keyboard button activation on focused controls (src/ui/press.ts)',
+  'menu:Meta': 'Clears held-key map on Meta release because macOS omits keyup for keys held with Meta (src/ui/press.ts)',
   'layers:Escape': 'Cancels an active layer pointer-reorder drag (src/editor/layer-reorder.ts); drag cancel is shown on esc',
   'tooltip:Escape': 'Dismisses an open tooltip without consuming the key (src/ui/tooltip.ts)',
   'tooltip:Enter': 'Dismisses an open tooltip when activating a control (src/ui/tooltip.ts)',
@@ -113,11 +114,16 @@ const UNLISTED_KEYS: Record<string, string> = {
 };
 
 /**
- * Fail-closed AST extractor for a single keydown listener body.
- * Recognizes explicit key/code comparisons, array `.includes(...)` (and negated early-return guards),
- * `dockShortcut(...)`, and local `key = keyName(e)` / `k = e.key.toLowerCase()` aliases.
- * Any `switch`, unrecognized comparison on `.key`/`.code`/`.keyCode`/`.which`/`.charCode`, or
- * unrecognized branch touching key properties throws with `${file}:${line}`.
+ * Keyboard listeners deliberately not scanned, each with a reason. Currently empty: every
+ * keydown, keyup, and keypress listener across src/ is scanned by the fail-closed extractor.
+ */
+const UNSCANNED_HANDLERS: Record<string, string> = {};
+
+/**
+ * Fail-closed AST extractor for a single keyboard listener body (keydown/keyup/keypress).
+ * Whitelists statement kinds and expression shapes: any try/loop/switch, destructuring of the
+ * event, unresolved variable mentioning key/code, branch inside a matched key's body (such as a
+ * modifier check), or if inside an exact guard's body fails closed naming `${file}:${line}`.
  */
 function extractFromHandlerBody(
   file: string,
@@ -130,63 +136,75 @@ function extractFromHandlerBody(
     keyAliases?: ReadonlySet<string>;
     exactGuards?: readonly string[];
     allowMetaSuppressor?: boolean;
+    allowKeyIdAlias?: boolean;
+    extractVarKeyCalls?: readonly string[];
   } = {},
 ): Set<string> {
   const out = new Set<string>();
-  const aliases = new Set<string>(opts.keyAliases ?? []);
-  for (const stmt of body.statements) {
-    if (ts.isVariableStatement(stmt)) {
-      for (const decl of stmt.declarationList.declarations) {
-        if (ts.isIdentifier(decl.name) && decl.initializer) {
-          const init = decl.initializer.getText(sf);
-          if (init === `keyName(${param})` || init === `${param}.key.toLowerCase()` || init === `${param}.key`) {
-            aliases.add(decl.name.text);
-          }
-        }
-      }
-    }
-  }
-
-  const keyExprRe = new RegExp(`\\b${param}\\.(?:key|code|keyCode|which|charCode)\\b`);
-  const aliasRe = aliases.size ? new RegExp(`\\b(?:${[...aliases].join('|')})\\b`) : null;
-  const mentionsKey = (text: string) => keyExprRe.test(text) || (aliasRe ? aliasRe.test(text) : false);
+  const keyPropRe = new RegExp(`\\b${param}\\.(?:key|code|keyCode|which|charCode)\\b`);
+  const modPropRe = new RegExp(`\\b${param}\\.(?:metaKey|ctrlKey|shiftKey|altKey)\\b`);
   const fail = (node: ts.Node, reason: string): never => {
     throw new Error(`${file}:${lineOf(sf, node)}: fail-closed extractor cannot read ${reason}: ${node.getText(sf).slice(0, 120)}`);
   };
 
-  type Ctx = {scope: string; mod: boolean; shift: boolean; alt: boolean};
+  type State = {
+    scope: string;
+    mod: boolean;
+    shift: boolean;
+    alt: boolean;
+    aliases: Set<string>;
+    modAliases: Set<string>;
+    narrowedKeys: Set<string>;
+  };
 
-  function isKeyAccessor(expr: ts.Expression): 'key' | 'code' | null {
+  const cloneState = (s: State): State => ({
+    ...s,
+    aliases: new Set(s.aliases),
+    modAliases: new Set(s.modAliases),
+    narrowedKeys: new Set(s.narrowedKeys),
+  });
+
+  const mentionsKey = (text: string, s: State): boolean => {
+    if (keyPropRe.test(text)) return true;
+    if (s.aliases.size && new RegExp(`\\b(?:${[...s.aliases].join('|')})\\b`).test(text)) return true;
+    return false;
+  };
+  const mentionsMod = (text: string, s: State): boolean => {
+    if (modPropRe.test(text)) return true;
+    if (s.modAliases.size && new RegExp(`\\b(?:${[...s.modAliases].join('|')})\\b`).test(text)) return true;
+    return false;
+  };
+
+  function isKeyAccessor(expr: ts.Expression, s: State): 'key' | 'code' | null {
     const e = unwrap(expr);
     const t = e.getText(sf);
     if (t === `${param}.code`) return 'code';
-    if (t === `${param}.key` || t === `${param}.key.toLowerCase()` || aliases.has(t)) return 'key';
-    if (t.endsWith('.toLowerCase()') && aliases.has(t.slice(0, -'.toLowerCase()'.length))) return 'key';
+    if (t === `${param}.key` || t === `${param}.key.toLowerCase()` || t === `keyName(${param})` || s.aliases.has(t)) return 'key';
+    if (t.endsWith('.toLowerCase()') && s.aliases.has(t.slice(0, -'.toLowerCase()'.length))) return 'key';
     return null;
   }
 
-  function extractKeysFromExpr(expr: ts.Expression, negated = false): {keys: string[]; foundKeyExpr: boolean} {
+  function extractKeysFromExpr(expr: ts.Expression, s: State, negated = false): {keys: string[]; foundKeyExpr: boolean} {
     const e = unwrap(expr);
     const keys: string[] = [];
     let foundKeyExpr = false;
 
     if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) {
-      return extractKeysFromExpr(e.operand, !negated);
+      return extractKeysFromExpr(e.operand, s, !negated);
     }
     if (ts.isBinaryExpression(e)) {
       const op = e.operatorToken.kind;
       if (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken) {
-        const l = extractKeysFromExpr(e.left, negated);
-        const r = extractKeysFromExpr(e.right, negated);
+        const l = extractKeysFromExpr(e.left, s, negated);
+        const r = extractKeysFromExpr(e.right, s, negated);
         return {keys: [...l.keys, ...r.keys], foundKeyExpr: l.foundKeyExpr || r.foundKeyExpr};
       }
       if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsEqualsToken) {
         const lText = e.left.getText(sf), rText = e.right.getText(sf);
-        // Allowed non-key length checks like `e.key.length === 1` / `e.key.length !== 1`.
         if (lText === `${param}.key.length` || rText === `${param}.key.length`) {
           return {keys: [], foundKeyExpr: false};
         }
-        const lk = isKeyAccessor(e.left), rk = isKeyAccessor(e.right);
+        const lk = isKeyAccessor(e.left, s), rk = isKeyAccessor(e.right, s);
         if (lk && ts.isStringLiteral(unwrap(e.right))) {
           const lit = (unwrap(e.right) as ts.StringLiteral).text;
           const k = normalizeKeyToken(lk, lit);
@@ -199,14 +217,14 @@ function extractFromHandlerBody(
           if (k) keys.push(k);
           return {keys, foundKeyExpr: true};
         }
-        if (mentionsKey(e.getText(sf))) fail(e, 'unsupported key comparison');
+        if (mentionsKey(e.getText(sf), s)) fail(e, 'unsupported key comparison');
         return {keys: [], foundKeyExpr: false};
       }
-      if (mentionsKey(e.getText(sf))) fail(e, 'unsupported binary expression on key');
+      if (mentionsKey(e.getText(sf), s)) fail(e, 'unsupported binary expression on key');
       return {keys: [], foundKeyExpr: false};
     }
     if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === 'includes' && e.arguments.length === 1) {
-      const argKind = isKeyAccessor(e.arguments[0]);
+      const argKind = isKeyAccessor(e.arguments[0], s);
       if (argKind && ts.isArrayLiteralExpression(e.expression.expression)) {
         for (const el of e.expression.expression.elements) {
           if (!ts.isStringLiteral(el)) return fail(e, 'non-literal element in key includes()');
@@ -215,14 +233,14 @@ function extractFromHandlerBody(
         }
         return {keys, foundKeyExpr: true};
       }
-      if (mentionsKey(e.getText(sf))) fail(e, 'unsupported includes() call on key');
+      if (mentionsKey(e.getText(sf), s)) fail(e, 'unsupported includes() call on key');
     }
     if (ts.isCallExpression(e)) {
       const fnName = e.expression.getText(sf);
       if (fnName === 'composingKey' || fnName === 'keyName') return {keys: [], foundKeyExpr: false};
-      if (mentionsKey(e.getText(sf))) fail(e, 'unsupported call referencing key');
+      if (mentionsKey(e.getText(sf), s)) fail(e, 'unsupported call referencing key');
     }
-    if (mentionsKey(e.getText(sf))) fail(e, 'unrecognized key expression');
+    if (mentionsKey(e.getText(sf), s)) fail(e, 'unrecognized key expression');
     return {keys: [], foundKeyExpr};
   }
 
@@ -232,12 +250,13 @@ function extractFromHandlerBody(
     return false;
   }
 
-  function analyzeMods(condText: string, base: Ctx): Ctx {
-    const ctx: Ctx = {...base};
+  function analyzeMods(condText: string, base: State): State {
+    const ctx = cloneState(base);
     if (/\bscreen\s*===\s*['"]home['"]/.test(condText)) ctx.scope = 'home';
     else if (/\bscreen\s*===\s*['"]editor['"]/.test(condText)) ctx.scope = 'editor';
     else if (/surface\.kind\s*===\s*['"]sheet['"]/.test(condText)) ctx.scope = 'sheet';
-    const modPos = new RegExp(`\\b${param}\\.(?:metaKey|ctrlKey)\\b`).test(condText);
+    const modAliasPos = base.modAliases.size ? new RegExp(`\\b(?:${[...base.modAliases].join('|')})\\b`).test(condText) : false;
+    const modPos = modAliasPos || new RegExp(`\\b${param}\\.(?:metaKey|ctrlKey)\\b`).test(condText);
     const modNeg = new RegExp(`!${param}\\.metaKey\\s*&&\\s*!${param}\\.ctrlKey`).test(condText);
     if (modPos && !modNeg) ctx.mod = true;
     const shiftPos = new RegExp(`\\b${param}\\.shiftKey\\b`).test(condText);
@@ -249,49 +268,208 @@ function extractFromHandlerBody(
     return ctx;
   }
 
-  function walkStmt(stmt: ts.Statement, base: Ctx) {
-    if (ts.isBlock(stmt)) {
-      for (const s of stmt.statements) walkStmt(s, base);
+  function isKeyIdExpr(expr: ts.Expression): boolean {
+    const t = unwrap(expr).getText(sf).replace(/\s+/g, '');
+    return t === `${param}.code||${param}.key`;
+  }
+
+  /** Inspects a VariableStatement: registers known key/mod aliases, fails closed on destructuring or unrecognized key declarations. */
+  function handleVarStmt(stmt: ts.VariableStatement, s: State, allowedKeys?: ReadonlySet<string>): void {
+    for (const decl of stmt.declarationList.declarations) {
+      if (ts.isObjectBindingPattern(decl.name) || ts.isArrayBindingPattern(decl.name)) {
+        const initText = decl.initializer?.getText(sf) ?? '';
+        if (initText === param || new RegExp(`\\b${param}\\b`).test(initText)) {
+          fail(decl, 'destructuring of key event');
+        }
+        continue;
+      }
+      if (!decl.initializer) continue;
+      const initRaw = decl.initializer.getText(sf);
+      const initCompact = initRaw.replace(/\s+/g, '');
+      if (ts.isIdentifier(decl.name)) {
+        if (initCompact === `keyName(${param})` || initCompact === `${param}.key.toLowerCase()` || initCompact === `${param}.key`) {
+          s.aliases.add(decl.name.text);
+          continue;
+        }
+        if (initCompact === `${param}.metaKey||${param}.ctrlKey` || initCompact === `${param}.ctrlKey||${param}.metaKey`) {
+          s.modAliases.add(decl.name.text);
+          continue;
+        }
+        if (opts.allowKeyIdAlias && isKeyIdExpr(decl.initializer)) {
+          continue;
+        }
+        if (opts.extractVarKeyCalls && ts.isCallExpression(decl.initializer) && opts.extractVarKeyCalls.includes(decl.initializer.expression.getText(sf))) {
+          for (const arg of decl.initializer.arguments) {
+            const {keys} = extractKeysFromExpr(arg, s);
+            for (const k of keys) out.add(sig(s.scope, k, {mod: s.mod, shift: s.shift, alt: s.alt}));
+          }
+          continue;
+        }
+      }
+      if (allowedKeys && allowedKeys.size) {
+        checkExprInsideMatched(decl.initializer, allowedKeys, s, false);
+        continue;
+      }
+      if (mentionsKey(initRaw, s)) {
+        fail(decl, 'variable declaration referencing key');
+      }
+    }
+  }
+
+  /** Checks an expression inside an already-matched key body (or after a narrowed filter guard). */
+  function checkExprInsideMatched(node: ts.Node, allowedKeys: ReadonlySet<string>, s: State, allowZShiftRedo: boolean): void {
+    if (ts.isConditionalExpression(node)) {
+      const condText = node.condition.getText(sf);
+      if (mentionsMod(condText, s)) {
+        const isZRedo = allowZShiftRedo && new RegExp(`^${param}\\.shiftKey\\s*\\?\\s*['"]redo['"]\\s*:\\s*['"]undo['"]$`).test(node.getText(sf));
+        if (!isZRedo) fail(node, 'modifier branch inside matched key body');
+        return;
+      }
+      if (mentionsKey(condText, s)) {
+        const {keys, foundKeyExpr} = extractKeysFromExpr(node.condition, s);
+        if (!foundKeyExpr || keys.some(k => !allowedKeys.has(k))) fail(node, 'key branch outside matched keys');
+      }
+      checkExprInsideMatched(node.whenTrue, allowedKeys, s, allowZShiftRedo);
+      checkExprInsideMatched(node.whenFalse, allowedKeys, s, allowZShiftRedo);
       return;
     }
-    if (ts.isSwitchStatement(stmt)) {
-      if (mentionsKey(stmt.expression.getText(sf)) || mentionsKey(stmt.getText(sf))) {
-        fail(stmt, 'switch statement on key');
+    if (ts.isBinaryExpression(node) && (node.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken || node.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken)) {
+      if (mentionsKey(node.getText(sf), s)) {
+        const {keys, foundKeyExpr} = extractKeysFromExpr(node, s);
+        if (!foundKeyExpr || keys.some(k => !allowedKeys.has(k))) fail(node, 'key comparison outside matched keys');
+        return;
+      }
+    }
+    ts.forEachChild(node, child => checkExprInsideMatched(child, allowedKeys, s, allowZShiftRedo));
+  }
+
+  /** Verifies an exact guard's body contains no branches, no unreadable statements, and no key/mod checks. */
+  function walkGuardBody(stmt: ts.Statement, s: State): void {
+    if (ts.isReturnStatement(stmt)) {
+      if (stmt.expression && (mentionsKey(stmt.expression.getText(sf), s) || mentionsMod(stmt.expression.getText(sf), s))) {
+        fail(stmt, 'key/modifier reference in guard return');
+      }
+      return;
+    }
+    if (ts.isBlock(stmt)) {
+      if (!stmt.statements.length || !ts.isReturnStatement(stmt.statements.at(-1)!)) {
+        fail(stmt, 'guard block not ending in return');
+      }
+      for (const inner of stmt.statements) walkGuardBody(inner, s);
+      return;
+    }
+    if (ts.isExpressionStatement(stmt)) {
+      if (mentionsKey(stmt.getText(sf), s) || mentionsMod(stmt.getText(sf), s)) {
+        fail(stmt, 'key/modifier reference in guard body');
+      }
+      return;
+    }
+    fail(stmt, `statement ${ts.SyntaxKind[stmt.kind]} inside guard body`);
+  }
+
+  /** Walks the body of a matched key branch: forbids modifier branches, new keys, loops, switches, and try/catch. */
+  function walkMatchedBody(stmt: ts.Statement, allowedKeys: ReadonlySet<string>, s: State, allowZShiftRedo: boolean): void {
+    if (ts.isEmptyStatement(stmt)) return;
+    if (ts.isBlock(stmt)) {
+      const inner = cloneState(s);
+      for (const st of stmt.statements) walkMatchedBody(st, allowedKeys, inner, allowZShiftRedo);
+      return;
+    }
+    if (ts.isVariableStatement(stmt)) {
+      handleVarStmt(stmt, s, allowedKeys);
+      return;
+    }
+    if (ts.isReturnStatement(stmt)) {
+      if (stmt.expression) checkExprInsideMatched(stmt.expression, allowedKeys, s, allowZShiftRedo);
+      return;
+    }
+    if (ts.isExpressionStatement(stmt)) {
+      checkExprInsideMatched(stmt.expression, allowedKeys, s, allowZShiftRedo);
+      return;
+    }
+    if (ts.isIfStatement(stmt)) {
+      const condText = stmt.expression.getText(sf);
+      if (mentionsMod(condText, s)) {
+        fail(stmt, 'modifier branch inside matched key body');
+      }
+      if (mentionsKey(condText, s)) {
+        const {keys, foundKeyExpr} = extractKeysFromExpr(stmt.expression, s);
+        if (!foundKeyExpr || keys.some(k => !allowedKeys.has(k))) {
+          fail(stmt, 'key branch inside matched key body');
+        }
+      }
+      walkMatchedBody(stmt.thenStatement, allowedKeys, s, allowZShiftRedo);
+      if (stmt.elseStatement) walkMatchedBody(stmt.elseStatement, allowedKeys, s, allowZShiftRedo);
+      return;
+    }
+    if (ts.isTryStatement(stmt) && !stmt.catchClause && stmt.finallyBlock) {
+      walkMatchedBody(stmt.tryBlock, allowedKeys, s, allowZShiftRedo);
+      walkMatchedBody(stmt.finallyBlock, allowedKeys, s, allowZShiftRedo);
+      return;
+    }
+    fail(stmt, `statement ${ts.SyntaxKind[stmt.kind]} inside matched key body`);
+  }
+
+  function walkStmt(stmt: ts.Statement, base: State): void {
+    if (ts.isEmptyStatement(stmt)) return;
+    if (ts.isBlock(stmt)) {
+      const inner = cloneState(base);
+      for (const s of stmt.statements) walkStmt(s, inner);
+      return;
+    }
+    if (ts.isVariableStatement(stmt)) {
+      handleVarStmt(stmt, base, base.narrowedKeys.size ? base.narrowedKeys : undefined);
+      return;
+    }
+    if (ts.isReturnStatement(stmt)) {
+      if (stmt.expression) {
+        if (base.narrowedKeys.size) checkExprInsideMatched(stmt.expression, base.narrowedKeys, base, false);
+        else if (mentionsKey(stmt.expression.getText(sf), base)) fail(stmt, 'return expression referencing key');
+      }
+      return;
+    }
+    if (ts.isExpressionStatement(stmt)) {
+      if (base.narrowedKeys.size) {
+        checkExprInsideMatched(stmt.expression, base.narrowedKeys, base, false);
+        return;
+      }
+      if (mentionsKey(stmt.getText(sf), base)) {
+        fail(stmt, 'top-level expression statement referencing key');
       }
       return;
     }
     if (ts.isIfStatement(stmt)) {
       const condText = stmt.expression.getText(sf);
       if (opts.exactGuards?.includes(condText)) {
-        // Pure early-return guard verified by exact text (body ends in return).
-        const endsWithReturn = isSingleReturn(stmt.thenStatement) ||
-          (ts.isBlock(stmt.thenStatement) && stmt.thenStatement.statements.length > 0 &&
-            ts.isReturnStatement(stmt.thenStatement.statements.at(-1)!));
-        if (condText !== 'leaving' && !endsWithReturn) {
-          fail(stmt, 'guard with non-return body');
-        }
+        walkGuardBody(stmt.thenStatement, base);
         if (stmt.elseStatement) walkStmt(stmt.elseStatement, base);
         return;
       }
 
       // Negated early-return filter guard, e.g.: `if (!e.altKey || !['ArrowUp','ArrowDown'].includes(e.key)) return;`
-      if (isSingleReturn(stmt.thenStatement) && !stmt.elseStatement && /!/.test(condText) && mentionsKey(condText)) {
-        const {keys} = extractKeysFromExpr(stmt.expression);
+      if (isSingleReturn(stmt.thenStatement) && !stmt.elseStatement && /!/.test(condText) && mentionsKey(condText, base)) {
+        const {keys} = extractKeysFromExpr(stmt.expression, base);
         if (!keys.length) fail(stmt, 'negated key guard without extractable keys');
         const alt = new RegExp(`!${param}\\.altKey\\b`).test(condText);
         const mod = new RegExp(`!${param}\\.metaKey\\b|!${param}\\.ctrlKey\\b`).test(condText);
         const shift = new RegExp(`!${param}\\.shiftKey\\b`).test(condText);
-        for (const k of keys) out.add(sig(base.scope, k, {mod: base.mod || mod, shift: base.shift || shift, alt: base.alt || alt}));
+        for (const k of keys) {
+          out.add(sig(base.scope, k, {mod: base.mod || mod, shift: base.shift || shift, alt: base.alt || alt}));
+          base.narrowedKeys.add(k);
+        }
         return;
       }
 
       const ctx = analyzeMods(condText, base);
-      const {keys, foundKeyExpr} = extractKeysFromExpr(stmt.expression);
+      const {keys, foundKeyExpr} = extractKeysFromExpr(stmt.expression, base);
       const thenText = stmt.thenStatement.getText(sf);
 
       if (opts.dockKeys && /\bdockShortcut\s*\(/.test(thenText)) {
-        for (const dk of opts.dockKeys) out.add(sig('editor', dk.toUpperCase()));
+        const dockSet = new Set(opts.dockKeys.map(dk => dk.toUpperCase()));
+        for (const dk of dockSet) out.add(sig('editor', dk));
+        walkMatchedBody(stmt.thenStatement, dockSet, ctx, false);
       } else if (keys.length) {
+        const keySet = new Set(keys);
         for (const k of keys) {
           if (k === 'Z' && new RegExp(`${param}\\.shiftKey\\s*\\?\\s*['"]redo['"]\\s*:\\s*['"]undo['"]`).test(thenText)) {
             out.add(sig(ctx.scope, 'Z', {mod: ctx.mod}));
@@ -300,56 +478,132 @@ function extractFromHandlerBody(
             out.add(sig(ctx.scope, k, {mod: ctx.mod, shift: ctx.shift, alt: ctx.alt}));
           }
         }
+        walkMatchedBody(stmt.thenStatement, keySet, ctx, keySet.has('Z'));
       } else if (foundKeyExpr) {
         fail(stmt, 'key condition that yielded no keys');
       } else if (opts.allowMetaSuppressor && condText === `${param}.metaKey||${param}.ctrlKey`) {
-        // Explicit drag-time meta-shortcut suppressor in pointer-editor.ts (consumes no named shortcut).
+        walkMatchedBody(stmt.thenStatement, new Set(), ctx, false);
       } else {
         walkStmt(stmt.thenStatement, ctx);
       }
       if (stmt.elseStatement) walkStmt(stmt.elseStatement, base);
       return;
     }
-    // Any non-if statement that checks key/code (e.g., ternary or lookup table) fails closed unless benign.
-    if (ts.isVariableStatement(stmt)) return;
-    if (ts.isExpressionStatement(stmt) && mentionsKey(stmt.getText(sf))) {
-      // Allow `e.key === 'ArrowDown' ? 1 : -1` only when inside an already-matched key branch (never reached here).
-      fail(stmt, 'top-level expression statement referencing key');
-    }
+    fail(stmt, `unsupported statement kind ${ts.SyntaxKind[stmt.kind]}`);
   }
 
-  for (const s of body.statements) walkStmt(s, {scope: initialScope, mod: false, shift: false, alt: false});
+  const rootState: State = {
+    scope: initialScope,
+    mod: false,
+    shift: false,
+    alt: false,
+    aliases: new Set(opts.keyAliases ?? []),
+    modAliases: new Set(),
+    narrowedKeys: new Set(),
+  };
+  for (const s of body.statements) walkStmt(s, rootState);
   return out;
 }
 
-/** Finds every `.addEventListener('keydown', ...)` call in a file and resolves its callback function. */
-function findKeydownListeners(file: string, source: string): {sf: ts.SourceFile; call: ts.CallExpression; target: string; line: number; body: ts.Block; param: string}[] {
+type KeyListener = {
+  sf: ts.SourceFile;
+  node: ts.Node;
+  event: 'keydown' | 'keyup' | 'keypress';
+  attachment: 'addEventListener' | 'on';
+  handlerName: string;
+  target: string;
+  line: number;
+  body: ts.Block;
+  param: string;
+};
+
+const KEY_EVENTS = new Set(['keydown', 'keyup', 'keypress']);
+const ON_KEY_PROPS = new Map<string, 'keydown' | 'keyup' | 'keypress'>([
+  ['onkeydown', 'keydown'],
+  ['onkeyup', 'keyup'],
+  ['onkeypress', 'keypress'],
+]);
+
+function stringLikeText(expr: ts.Expression): string | null {
+  if (ts.isStringLiteral(expr) || ts.isNoSubstitutionTemplateLiteral(expr)) return expr.text;
+  return null;
+}
+
+/** Finds every keyboard listener (addEventListener with string or template literal, or onkey*= assignment) for keydown, keyup, and keypress. */
+function findKeyListeners(file: string, source: string): KeyListener[] {
   const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
-  const decls = new Map<string, ts.ArrowFunction | ts.FunctionDeclaration>();
+  const decls = new Map<string, ts.ArrowFunction | ts.FunctionDeclaration | ts.FunctionExpression>();
   function indexDecls(node: ts.Node) {
     if (ts.isFunctionDeclaration(node) && node.name && node.body) decls.set(node.name.text, node);
-    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isArrowFunction(node.initializer)) {
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && (ts.isArrowFunction(node.initializer) || ts.isFunctionExpression(node.initializer))) {
       decls.set(node.name.text, node.initializer);
     }
     ts.forEachChild(node, indexDecls);
   }
   indexDecls(sf);
 
-  const found: {sf: ts.SourceFile; call: ts.CallExpression; target: string; line: number; body: ts.Block; param: string}[] = [];
+  function resolveFn(arg: ts.Expression, site: ts.Node): {body: ts.Block; param: string; handlerName: string} {
+    let fn: ts.ArrowFunction | ts.FunctionDeclaration | ts.FunctionExpression | undefined;
+    const handlerName = arg.getText(sf);
+    if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) fn = arg;
+    else if (ts.isIdentifier(arg)) fn = decls.get(arg.text);
+    if (!fn || !fn.body || !ts.isBlock(fn.body)) {
+      throw new Error(`${file}:${lineOf(sf, site)}: fail-closed extractor cannot resolve keyboard listener callback`);
+    }
+    const param = fn.parameters[0] && ts.isIdentifier(fn.parameters[0].name) ? fn.parameters[0].name.text : 'e';
+    return {body: fn.body, param, handlerName};
+  }
+
+  const found: KeyListener[] = [];
   function visit(node: ts.Node) {
+    // 1. target.addEventListener('keydown'|`keydown`|'keyup'|'keypress', fn)
     if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === 'addEventListener' &&
-      node.arguments.length >= 2 &&
-      ts.isStringLiteral(node.arguments[0]) && node.arguments[0].text === 'keydown') {
-      const arg = node.arguments[1];
-      let fn: ts.ArrowFunction | ts.FunctionDeclaration | ts.FunctionExpression | undefined;
-      if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) fn = arg;
-      else if (ts.isIdentifier(arg)) fn = decls.get(arg.text);
-      if (!fn || !fn.body || !ts.isBlock(fn.body)) {
-        throw new Error(`${file}:${lineOf(sf, node)}: fail-closed extractor cannot resolve keydown listener callback`);
+      node.expression.name.text === 'addEventListener' && node.arguments.length >= 2) {
+      const evArg = node.arguments[0];
+      const evName = stringLikeText(evArg);
+      if (evName && KEY_EVENTS.has(evName)) {
+        const {body, param, handlerName} = resolveFn(node.arguments[1], node);
+        found.push({
+          sf,
+          node,
+          event: evName as 'keydown' | 'keyup' | 'keypress',
+          attachment: 'addEventListener',
+          handlerName,
+          target: node.expression.expression.getText(sf),
+          line: lineOf(sf, node),
+          body,
+          param,
+        });
+      } else if (!evName && /\bkey(?:down|up|press)?\b/i.test(evArg.getText(sf))) {
+        throw new Error(`${file}:${lineOf(sf, node)}: fail-closed extractor cannot read dynamic keyboard event name: ${evArg.getText(sf)}`);
       }
-      const param = fn.parameters[0] && ts.isIdentifier(fn.parameters[0].name) ? fn.parameters[0].name.text : 'e';
-      found.push({sf, call: node, target: node.expression.expression.getText(sf), line: lineOf(sf, node), body: fn.body, param});
+    }
+    // 2. target.onkeydown = fn / target.onkeyup = fn / target.onkeypress = fn (or ['onkeydown'] = fn)
+    if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken) {
+      let propName: string | null = null;
+      let target = '';
+      if (ts.isPropertyAccessExpression(node.left)) {
+        propName = node.left.name.text;
+        target = node.left.expression.getText(sf);
+      } else if (ts.isElementAccessExpression(node.left)) {
+        propName = stringLikeText(node.left.argumentExpression);
+        target = node.left.expression.getText(sf);
+      }
+      const ev = propName ? ON_KEY_PROPS.get(propName) : undefined;
+      if (ev) {
+        const {body, param, handlerName} = resolveFn(node.right, node);
+        found.push({
+          sf,
+          node,
+          event: ev,
+          attachment: 'on',
+          handlerName,
+          target,
+          line: lineOf(sf, node),
+          body,
+          param,
+        });
+      }
     }
     ts.forEachChild(node, visit);
   }
@@ -357,18 +611,17 @@ function findKeydownListeners(file: string, source: string): {sf: ts.SourceFile;
   return found;
 }
 
-/** Extracts bindings from `document.addEventListener('keydown', ...)` in `mainTs` with fail-closed AST checks. */
+/** Extracts bindings from every keyboard listener in `mainTs` with fail-closed AST checks. */
 export function extractMainKeydownBindings(mainTs: string, dockKeys: readonly string[]): Set<string> {
-  const listeners = findKeydownListeners('src/main.ts', mainTs);
-  assert.equal(listeners.length, 2, 'src/main.ts has exactly 2 keydown listeners (shelf drag cancel + main shortcuts)');
+  const listeners = findKeyListeners('src/main.ts', mainTs);
+  assert.equal(listeners.length, 2, `src/main.ts must have exactly 2 keyboard listeners (shelf drag cancel + main shortcuts), found ${listeners.length}`);
   const out = new Set<string>();
   for (const l of listeners) {
-    if (l.call.arguments[1].getText(l.sf) === 'cancel') {
+    if (l.handlerName === 'cancel') {
       for (const b of extractFromHandlerBody('src/main.ts', l.sf, l.body, l.param, 'drag')) out.add(b);
     } else {
       const exactGuards = [
         'fatalUp()',
-        'leaving',
         'pageView&&!modalRoot.children.length',
         'modalRoot.children.length||topSurface().kind===\'toast\'',
         '(e.target as HTMLElement).matches(\'input,textarea,select\')',
@@ -379,7 +632,31 @@ export function extractMainKeydownBindings(mainTs: string, dockKeys: readonly st
   return out;
 }
 
-/** Mechanically extracts every keydown binding across every file in `src/` (fails closed on unknown files or shapes). */
+/** Extracts bindings from every keyboard listener in `src/ui/press.ts` (all 4 listeners: held-key down/up + route down/up). */
+export function extractPressKeyBindings(pressTs: string): Set<string> {
+  const listeners = findKeyListeners('src/ui/press.ts', pressTs);
+  assert.equal(listeners.length, 4, `src/ui/press.ts must have 4 keyboard listeners (held down/up + route down/up), found ${listeners.length}`);
+  const out = new Set<string>();
+  for (const l of listeners) {
+    const id = `src/ui/press.ts:${l.line}`;
+    if (id in UNSCANNED_HANDLERS) continue;
+    if (l.handlerName === 'route') {
+      for (const b of extractFromHandlerBody('src/ui/press.ts', l.sf, l.body, l.param, 'menu', {
+        exactGuards: ['composingKey(e)'],
+        allowKeyIdAlias: true,
+        extractVarKeyCalls: ['topSurface'],
+      })) out.add(b);
+    } else {
+      for (const b of extractFromHandlerBody('src/ui/press.ts', l.sf, l.body, l.param, 'menu', {
+        exactGuards: ['!e.isTrusted', 'composingKey(e)'],
+        allowKeyIdAlias: true,
+      })) out.add(b);
+    }
+  }
+  return out;
+}
+
+/** Mechanically extracts every keyboard binding across every file in `src/` (fails closed on unknown files or shapes). */
 export function extractAllKeydownBindings(dockKeys: readonly string[]): Set<string> {
   const out = new Set<string>();
   const knownFiles = new Set([
@@ -391,12 +668,15 @@ export function extractAllKeydownBindings(dockKeys: readonly string[]): Set<stri
     'editor/pointer-editor.ts',
     'ui/tooltip.ts',
   ]);
+  for (const [key, reason] of Object.entries(UNSCANNED_HANDLERS)) {
+    assert.ok(reason.trim().length >= 10, `UNSCANNED_HANDLERS['${key}'] must explain why it is not read`);
+  }
 
   for (const rel of allSrcFiles()) {
     const src = readSrc(rel);
-    const listeners = findKeydownListeners(`src/${rel}`, src);
+    const listeners = findKeyListeners(`src/${rel}`, src);
     if (!listeners.length) continue;
-    assert.ok(knownFiles.has(rel), `unexpected keydown listener in src/${rel}:${listeners[0].line} — add it to the extractor`);
+    assert.ok(knownFiles.has(rel), `unexpected keyboard listener in src/${rel}:${listeners[0].line} (${listeners[0].event}) — add it to the extractor`);
 
     if (rel === 'main.ts') {
       for (const b of extractMainKeydownBindings(src, dockKeys)) out.add(b);
@@ -407,12 +687,7 @@ export function extractAllKeydownBindings(dockKeys: readonly string[]): Set<stri
         exactGuards: ['!e.isTrusted||e.isComposing||e.repeat', '!box', '!here'],
       })) out.add(b);
     } else if (rel === 'ui/press.ts') {
-      assert.equal(listeners.length, 2, 'src/ui/press.ts has held-key tracker + route');
-      const route = listeners.find(l => l.call.arguments[1].getText(l.sf) === 'route');
-      assert.ok(route, 'src/ui/press.ts must register route');
-      for (const b of extractFromHandlerBody(`src/${rel}`, route.sf, route.body, route.param, 'menu', {
-        exactGuards: ['composingKey(e)'],
-      })) out.add(b);
+      for (const b of extractPressKeyBindings(src)) out.add(b);
     } else if (rel === 'design/menu-select.ts') {
       assert.equal(listeners.length, 1);
       const l = listeners[0];
@@ -425,7 +700,6 @@ export function extractAllKeydownBindings(dockKeys: readonly string[]): Set<stri
       assert.equal(listeners.length, 1);
       const l = listeners[0];
       for (const b of extractFromHandlerBody(`src/${rel}`, l.sf, l.body, l.param, 'drag', {allowMetaSuppressor: true})) out.add(b);
-      // Verify via AST that pointermove reads ev.altKey for drag-unsnap.
       let altInDrag = false;
       const visit = (n: ts.Node) => {
         if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'addEventListener' &&
@@ -569,7 +843,10 @@ test('D2b: fail-closed extractor catches or rejects all eleven evasion shapes', 
   // 5. An if whose condition equals an exact guard and whose body returns with a hidden if inside.
   assert.throws(
     () => extractMainKeydownBindings(
-      mainSrc.replace('if(fatalUp())return;', "if(fatalUp()){ if(e.key==='j') return; return; }"),
+      mainSrc.replace(
+        "document.addEventListener('keydown', e => {\n  if(fatalUp())return;",
+        "document.addEventListener('keydown', e => {\n  if(fatalUp()){ if(e.key==='j') return; return; }",
+      ),
       dockKeys,
     ),
     failClosed,
