@@ -3019,7 +3019,7 @@ document.addEventListener('keydown', e => {
   // take no step (history() refuses too), and with no dialog and no page seen on its own its shortcuts do not run. A dialog
   // the person has open and the page seen on its own keep their keys: Escape, Tab, and Enter or Space on a button.
   if(leaving){const meta=e.metaKey||e.ctrlKey,k=e.key.toLowerCase();
-    if(meta&&(e.code==='KeyK'||k==='k'||e.code==='Slash'||k==='/'||((e.code==='KeyZ'||k==='z')&&!modalRoot.contains(e.target as Node)))){e.preventDefault();return;}
+    if(meta&&(e.code==='KeyK'||k==='k'||(!e.altKey&&(k==='/'||(!e.shiftKey&&e.key.length!==1&&e.code==='Slash')))||((e.code==='KeyZ'||k==='z')&&!modalRoot.contains(e.target as Node)))){e.preventDefault();return;}
     if(!modalRoot.children.length&&!pageView)return;}
   if(pageView&&!modalRoot.children.length)return;
   if((e.key==='Escape'||e.code==='Escape')&&enteredPage){leavePage();return;}
@@ -3030,7 +3030,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&(e.code==='KeyK'||e.key.toLowerCase()==='k')){e.preventDefault();if(modalRoot.querySelector('#command-search'))closeModal();else commandsModal();return;}
-  if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&!e.altKey&&((!e.shiftKey&&e.code==='Slash')||e.key==='/')){e.preventDefault();if(modalRoot.querySelector('.ui-keys-modal'))closeModal();else shortcutsModal();return;}
+  if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&!e.altKey&&(e.key==='/'||(!e.shiftKey&&e.key.length!==1&&e.code==='Slash'))){e.preventDefault();if(modalRoot.querySelector('.ui-keys-modal'))closeModal();else shortcutsModal();return;}
   if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&!e.shiftKey&&(e.code==='KeyL'||e.key.toLowerCase()==='l')){
     const field=modalRoot.querySelector<HTMLInputElement>('#command-search');
     if(field||!modalRoot.children.length){e.preventDefault();const text=field?.value;if(field)closeModal();focusRequest(text||undefined);}
@@ -3045,7 +3045,7 @@ document.addEventListener('keydown', e => {
     if((e.metaKey||e.ctrlKey)&&!e.altKey&&(e.code==='Digit0'||e.code==='Equal'||e.code==='Minus'||e.key==='0'||e.key==='='||e.key==='+'||e.key==='-')){e.preventDefault();if(e.code==='Digit0'||e.key==='0')zoomCenter(1,who(e));else if(e.code==='Minus'||e.key==='-')zoomCenter(stepZoom(camera.zoom,-1),who(e));else zoomCenter(stepZoom(camera.zoom,1),who(e));return;}
   }
   if(screen==='editor'&&!modalRoot.children.length&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.length===1){const hit=dockShortcut(e.key,hasSectionPage(project));if(hit){e.preventDefault();if(hit.tool){const btn=document.createElement('button');btn.dataset.action=hit.tool.action;void action(btn,dispatchOf(e)).catch(error=>toast(error instanceof Error?error.message:String(error)));}return;}}
-  if(screen==='home'){if(e.key==='/'){e.preventDefault();document.querySelector<HTMLInputElement>('#project-search')?.focus();}return;}
+  if(screen==='home'){if(e.key==='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();document.querySelector<HTMLInputElement>('#project-search')?.focus();}return;}
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); history(e.shiftKey ? 'redo' : 'undo', who(e)); }
   else if ((e.metaKey||e.ctrlKey)&&e.shiftKey&&(e.code==='Backslash'||e.key==='\\'||e.key==='|')) { e.preventDefault(); bare=!bare; closePops(); render(); }
   else if ((e.metaKey||e.ctrlKey)&&(e.code==='Backslash'||e.key==='\\')) { e.preventDefault(); panels={left:panels.left==='open'?'collapsed':'open',right:'open'}; savePanels(); if(bare)bare=false; render(); }
