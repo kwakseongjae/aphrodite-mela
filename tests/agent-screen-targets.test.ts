@@ -1,62 +1,55 @@
 import {after, before, beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {commands, commandById} from '../src/agent/commands.mjs';
 import * as commandsMod from '../src/agent/commands.mjs';
 import * as authorityMod from '../src/agent/authority';
 import {parseAgentCommand} from '../src/agent/bridge';
+import {words} from '../src/ui/words';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length;
 
-const EXPECTED_BLOCK_ROWS = ['edit.move', 'edit.duplicate', 'edit.delete', 'edit.image'];
-const EXPECTED_PAGE_ROWS = ['edit.add', 'edit.page-duplicate', 'edit.page-delete', 'edit.page-rename', 'edit.vibe', 'edit.direction'];
+const REFUSED_BY_SECTION_1: Array<{rowId: string; controls: string[]; mustMention: RegExp; mustNotMention?: RegExp; paletteQuery?: string; hiddenPaletteQuery?: string}> = [
+  {rowId: 'edit.add', controls: ['add', 'explorer-add', 'shelf-add', 'inspection-add'], mustMention: /aphrodite_apply_edits.*"add".*page_id/i, paletteQuery: 'Add CTA'},
+  {rowId: 'edit.move', controls: ['move-up', 'move-down'], mustMention: /aphrodite_apply_edits.*"move".*block_id/i, paletteQuery: 'Move the picked block up', hiddenPaletteQuery: 'Move the picked block down'},
+  {rowId: 'edit.duplicate', controls: ['duplicate-block'], mustMention: /not available to agents yet/i, mustNotMention: /\bpatch\b/i},
+  {rowId: 'edit.delete', controls: ['delete-block'], mustMention: /aphrodite_apply_edits.*"delete".*block_id/i},
+  {rowId: 'edit.image', controls: ['apply-sample', 'apply-local'], mustMention: /aphrodite_apply_edits.*"update".*block_id.*image/i},
+  {rowId: 'edit.image', controls: ['collection-image-clear', 'collection-image-demo'], mustMention: /cannot be set by an agent yet|not available to agents yet/i},
+  {rowId: 'edit.page-duplicate', controls: ['duplicate-page'], mustMention: /not available to agents yet/i, mustNotMention: /\bpatch\b/i, paletteQuery: 'Duplicate the picked page'},
+  {rowId: 'edit.page-delete', controls: ['delete-page'], mustMention: /not available to agents yet/i, mustNotMention: /\bpatch\b/i},
+  {rowId: 'edit.page-rename', controls: ['page-menu'], mustMention: /aphrodite_apply_edits.*"page".*page_id.*name/i},
+  {rowId: 'edit.vibe', controls: ['autofill', 'vibe-back', 'vibe-retry-replace', 'apply-vibe'], mustMention: /update/i, paletteQuery: 'Get Vibe'},
+  {rowId: 'edit.direction', controls: ['analyze-reference', 'review-reference', 'compare-directions', 'choose-direction', 'propose-directions'], mustMention: /person/i},
+];
 
-test('command table declares target ("block" | "page") on every screen edit row that acts on the selected block or page on screen', () => {
-  const rowTarget = (commandsMod as Record<string, unknown>).rowTarget as ((row: unknown) => 'block' | 'page' | undefined) | undefined;
-  assert.equal(typeof rowTarget, 'function', 'commands.mjs exports rowTarget(row)');
-
-  const blockRows = commands.filter(r => rowTarget!(r) === 'block').map(r => r.id);
-  const pageRows = commands.filter(r => rowTarget!(r) === 'page').map(r => r.id);
-  assert.deepEqual(blockRows.sort(), [...EXPECTED_BLOCK_ROWS].sort());
-  assert.deepEqual(pageRows.sort(), [...EXPECTED_PAGE_ROWS].sort());
-
-  // Screen verbs accept block_id and page_id in their schemas and parser.
+test('target mechanism (row.target, rowTarget, checkTarget, targetIdsOf, block_id/page_id on act/command/ui, and 409 target words) is completely removed', () => {
+  assert.equal('rowTarget' in commandsMod, false, 'commands.mjs must not export rowTarget');
+  assert.equal('rowTarget' in authorityMod, false, 'authority.ts must not export rowTarget');
+  assert.equal('checkTarget' in authorityMod, false, 'authority.ts must not export checkTarget');
+  for (const row of commands) {
+    assert.equal('target' in row, false, `${row.id} must not carry removed target property`);
+  }
   for (const id of ['screen.act', 'screen.command', 'screen.ui']) {
     const props = (commandById[id].input as {properties: Record<string, unknown>}).properties;
-    assert.ok('block_id' in props, `${id} schema exposes block_id`);
-    assert.ok('page_id' in props, `${id} schema exposes page_id`);
+    assert.equal('block_id' in props, false, `${id} schema must not expose block_id`);
+    assert.equal('page_id' in props, false, `${id} schema must not expose page_id`);
   }
-  const parsedAct = parseAgentCommand('act', {action: 'delete-block', block_id: 'b-1', reason: 'Remove it.', base_revision: 'r2:1'});
-  assert.ok('command' in parsedAct && parsedAct.command.kind === 'act' && (parsedAct.command as {blockId?: string}).blockId === 'b-1');
-  const parsedCmd = parseAgentCommand('command', {query: 'Duplicate the picked page', page_id: 'p-1', reason: 'Copy it.', base_revision: 'r2:1'});
-  assert.ok('command' in parsedCmd && parsedCmd.command.kind === 'command' && (parsedCmd.command as {pageId?: string}).pageId === 'p-1');
-  const parsedUi = parseAgentCommand('ui', {action: 'act', name: 'delete-page', page_id: 'p-1', reason: 'Remove it.', base_revision: 'r2:1'});
-  assert.ok('command' in parsedUi && parsedUi.command.kind === 'act' && (parsedUi.command as {pageId?: string}).pageId === 'p-1');
+  const bridgeSrc = readFileSync(new URL('../src/agent/bridge.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(bridgeSrc, /\btargetIdsOf\b/, 'bridge.ts must remove targetIdsOf');
+  const parsedAct = parseAgentCommand('act', {action: 'zoom-fit', block_id: 'b-1', page_id: 'p-1'});
+  assert.ok('command' in parsedAct && parsedAct.command.kind === 'act');
+  assert.equal('blockId' in parsedAct.command, false, 'parsed act command must not carry blockId');
+  assert.equal('pageId' in parsedAct.command, false, 'parsed act command must not carry pageId');
+  const parsedCmd = parseAgentCommand('command', {query: 'zoom-fit', block_id: 'b-1', page_id: 'p-1'});
+  assert.ok('command' in parsedCmd && parsedCmd.command.kind === 'command');
+  assert.equal('blockId' in parsedCmd.command, false, 'parsed command must not carry blockId');
+  assert.equal('pageId' in parsedCmd.command, false, 'parsed command must not carry pageId');
 
-  // Literal "selection" is refused with 400 at parse time too.
-  const selAct = parseAgentCommand('act', {action: 'delete-block', block_id: 'selection', reason: 'Remove it.', base_revision: 'r2:1'});
-  assert.ok('error' in selAct, 'act refuses literal block_id "selection"');
-
-  // Judge helper reads target directly from the row.
-  const checkTarget = (authorityMod as Record<string, unknown>).checkTarget as
-    | ((row: unknown, given: {blockId?: string; pageId?: string}, current: {blockId: string; pageId: string}) => {ok: true} | {ok: false; status: 400 | 409; error: string})
-    | undefined;
-  assert.equal(typeof checkTarget, 'function', 'authority.ts exports checkTarget(row, given, current)');
-  const missB = checkTarget!(commandById['edit.delete'], {}, {blockId: 'b1', pageId: 'p1'});
-  assert.equal(missB.ok, false);
-  assert.equal(!missB.ok && missB.status, 400);
-  const staleB = checkTarget!(commandById['edit.delete'], {blockId: 'b1'}, {blockId: 'b2', pageId: 'p1'});
-  assert.equal(staleB.ok, false);
-  assert.equal(!staleB.ok && staleB.status, 409);
-  assert.deepEqual(checkTarget!(commandById['edit.delete'], {blockId: 'b2'}, {blockId: 'b2', pageId: 'p1'}), {ok: true});
-
-  const missP = checkTarget!(commandById['edit.page-delete'], {}, {blockId: 'b1', pageId: 'p1'});
-  assert.equal(missP.ok, false);
-  assert.equal(!missP.ok && missP.status, 400);
-  const staleP = checkTarget!(commandById['edit.page-delete'], {pageId: 'p1'}, {blockId: 'b1', pageId: 'p2'});
-  assert.equal(staleP.ok, false);
-  assert.equal(!staleP.ok && staleP.status, 409);
-  assert.deepEqual(checkTarget!(commandById['edit.page-delete'], {pageId: 'p2'}, {blockId: 'b1', pageId: 'p2'}), {ok: true});
+  for (const removedKey of ['agent.targetBlockRequired', 'agent.targetPageRequired', 'agent.targetBlockChanged', 'agent.targetPageChanged']) {
+    assert.equal(removedKey in words, false, `words.ts must remove ${removedKey}`);
+  }
 });
 
 let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
@@ -77,139 +70,181 @@ beforeEach(async () => {
 const run = <T = Record<string, any>>(kind: string, payload: object = {}, surface = 'loopback') =>
   rig.page.evaluate<T>(`window.aphroditeAgent.run(${JSON.stringify(kind)}, ${JSON.stringify(payload)}, 'claude-code', ${JSON.stringify(surface)})`);
 
-test('every target-dependent screen edit row refuses missing (400) and stale (409) targets and succeeds with the right target across act, command and ui', async () => {
-  const resetBoard = async () => {
-    await rig.page.evaluate('scene.dispatchBoard(false)');
-    await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
-    // Seed a second page so page switching and delete-page have two pages.
-    const c0 = await run('contract');
-    const p1 = c0.active_page_id as string;
-    const made = await run('apply', {
-      reason: 'Add second page for target tests.',
-      base_revision: c0.revision,
-      ops: [{op: 'page', name: 'Second'}, {op: 'add', component_kind: 'hero'}, {op: 'add', component_kind: 'cta'}],
-    });
-    assert.equal(made.ok, true, JSON.stringify(made));
-    const p2 = made.created_pages[0].page_id as string;
-    // Switch back to p1 and select its second block (so move-up/move-down both work, and p1's hero is available as stale block).
-    const rev1 = (await run('state')).revision;
-    const sw = await run('act', {action: 'page', data: {id: p1}, reason: 'Back to first page.', base_revision: rev1});
-    assert.equal(sw.ok, true, JSON.stringify(sw));
-    const c1 = await run('contract');
-    const page1 = c1.pages.find((p: any) => p.page_id === p1);
-    const heroId = page1.blocks.find((b: any) => b.kind === 'hero').block_id as string;
-    const otherBlockId = page1.blocks.find((b: any) => b.block_id !== heroId).block_id as string;
-    // Select heroId so hero is selected and otherBlockId is the stale/other block.
-    await run('act', {action: 'select', data: {id: heroId}});
-    const live = await run('contract');
-    return {p1, p2, heroId, otherBlockId, rev: live.revision as string};
-  };
+test('every "instead" aphrodite_apply_edits route mutates only the named block or page across selection, Page View, and hidden starter', async () => {
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const c0 = await run('contract');
+  const p1 = c0.active_page_id as string;
+  const made = await run('apply', {
+    reason: 'Create a second section page with hero, features, and cta.',
+    base_revision: c0.revision,
+    ops: [
+      {op: 'page', name: 'Named Page'},
+      {op: 'add', component_kind: 'hero', content: {title: 'Target Hero'}},
+      {op: 'add', component_kind: 'features', content: {title: 'Target Features'}},
+      {op: 'add', component_kind: 'cta', content: {title: 'Target CTA'}},
+    ],
+  });
+  assert.equal(made.ok, true, JSON.stringify(made));
+  const p2 = made.created_pages[0].page_id as string;
 
-  type RowCase = {
-    rowId: string;
-    target: 'block' | 'page';
-    action: string;
-    data?: Record<string, string>;
-    paletteQuery?: string;
-    expectBlockSelected?: 'hero' | 'other';
-  };
+  // Switch back to p1 and select p1's first block; keep p2 off-screen, then also open Page View on p1.
+  const sw = await run('act', {action: 'page', data: {id: p1}, reason: 'Back to page 1.', base_revision: (await run('state')).revision});
+  assert.equal(sw.ok, true, JSON.stringify(sw));
+  const c1 = await run('contract');
+  const p1Blocks = c1.pages.find((p: any) => p.page_id === p1).blocks;
+  const p2Blocks = c1.pages.find((p: any) => p.page_id === p2).blocks;
+  const p1Selected = p1Blocks[0].block_id as string;
+  await run('act', {action: 'select', data: {id: p1Selected}});
 
-  const cases: RowCase[] = [
-    {rowId: 'edit.move', target: 'block', action: 'move-down', paletteQuery: 'Move the picked block down', expectBlockSelected: 'hero'},
-    {rowId: 'edit.duplicate', target: 'block', action: 'duplicate-block', expectBlockSelected: 'hero'},
-    {rowId: 'edit.delete', target: 'block', action: 'delete-block', expectBlockSelected: 'hero'},
-    {rowId: 'edit.image', target: 'block', action: 'apply-sample', data: {sample: 'desk-lamp'}, expectBlockSelected: 'hero'},
-    {rowId: 'edit.add', target: 'page', action: 'add', data: {kind: 'cta'}, paletteQuery: 'Add CTA'},
-    {rowId: 'edit.page-duplicate', target: 'page', action: 'duplicate-page', paletteQuery: 'Duplicate the picked page'},
-    {rowId: 'edit.page-delete', target: 'page', action: 'delete-page'},
-    {rowId: 'edit.page-rename', target: 'page', action: 'page-menu'},
-    {rowId: 'edit.vibe', target: 'page', action: 'autofill', paletteQuery: 'Get Vibe'},
-    {rowId: 'edit.direction', target: 'page', action: 'propose-directions'},
-  ];
+  const p2Hero = p2Blocks.find((b: any) => b.kind === 'hero').block_id as string;
+  const p2Features = p2Blocks.find((b: any) => b.kind === 'features').block_id as string;
+  const p2Cta = p2Blocks.find((b: any) => b.kind === 'cta').block_id as string;
 
-  // Ensure our test list matches every row carrying target in the table.
-  assert.deepEqual(
-    cases.map(c => c.rowId).sort(),
-    [...EXPECTED_BLOCK_ROWS, ...EXPECTED_PAGE_ROWS].sort(),
-  );
+  // 1. With p1 active & p1Selected selected, apply ops naming p2 mutate ONLY p2 (not p1).
+  const p1SnapBefore = JSON.stringify(c1.pages.find((p: any) => p.page_id === p1).blocks);
+  // add
+  const added = await run('apply', {reason: 'Add testimonial to p2.', base_revision: (await run('state')).revision, page_id: p2, ops: [{op: 'add', component_kind: 'testimonial'}]});
+  assert.equal(added.ok, true, JSON.stringify(added));
+  // move p2Features up (before p2Hero)
+  const moved = await run('apply', {reason: 'Move p2 features up.', base_revision: (await run('state')).revision, page_id: p2, ops: [{op: 'move', block_id: p2Features, direction: 'up'}]});
+  assert.equal(moved.ok, true, JSON.stringify(moved));
+  // update image with sample:desk-lamp and a local library id on p2Hero
+  const imaged = await run('apply', {reason: 'Set sample image on p2 hero.', base_revision: (await run('state')).revision, page_id: p2, ops: [{op: 'update', block_id: p2Hero, image: 'sample:desk-lamp'}]});
+  assert.equal(imaged.ok, true, JSON.stringify(imaged));
+  const afterSample = (await run('contract')).pages.find((p: any) => p.page_id === p2).blocks.find((b: any) => b.block_id === p2Hero);
+  assert.equal(afterSample.image, '/assets/samples/desk-lamp.webp', 'update image set sample on named hero');
+  const localImaged = await run('apply', {reason: 'Set library image on p2 hero.', base_revision: (await run('state')).revision, page_id: p2, ops: [{op: 'update', block_id: p2Hero, image: '0123456789abcdef'}]});
+  assert.equal(localImaged.ok, true, JSON.stringify(localImaged));
+  const afterLocal = (await run('contract')).pages.find((p: any) => p.page_id === p2).blocks.find((b: any) => b.block_id === p2Hero);
+  assert.equal(afterLocal.image, 'local:0123456789abcdef', 'update image set library id on named hero');
+  // delete p2Cta
+  const deleted = await run('apply', {reason: 'Delete p2 cta.', base_revision: (await run('state')).revision, page_id: p2, ops: [{op: 'delete', block_id: p2Cta}]});
+  assert.equal(deleted.ok, true, JSON.stringify(deleted));
+  // page rename p2
+  const renamed = await run('apply', {reason: 'Rename p2.', base_revision: (await run('state')).revision, ops: [{op: 'page', page_id: p2, name: 'Renamed Target'}]});
+  assert.equal(renamed.ok, true, JSON.stringify(renamed));
 
-  for (const rowCase of cases) {
-    const verbs: Array<{label: string; kind: 'act' | 'command' | 'ui'; build: (targetArg: Record<string, string>, rev: string) => Record<string, unknown>}> = [
-      {label: 'act', kind: 'act', build: (t, rev) => ({action: rowCase.action, ...(rowCase.data ? {data: rowCase.data} : {}), ...t, reason: 'Target test.', base_revision: rev})},
-      {label: 'ui(act)', kind: 'ui', build: (t, rev) => ({action: 'act', name: rowCase.action, ...(rowCase.data ? {data: rowCase.data} : {}), ...t, reason: 'Target test.', base_revision: rev})},
-    ];
-    if (rowCase.paletteQuery) {
-      verbs.push(
-        {label: 'command', kind: 'command', build: (t, rev) => ({query: rowCase.paletteQuery!, ...t, reason: 'Target test.', base_revision: rev})},
-        {label: 'ui(command)', kind: 'ui', build: (t, rev) => ({action: 'command', query: rowCase.paletteQuery!, ...t, reason: 'Target test.', base_revision: rev})},
-      );
-    }
+  const c2 = await run('contract');
+  assert.equal(JSON.stringify(c2.pages.find((p: any) => p.page_id === p1).blocks), p1SnapBefore, 'p1 was completely untouched');
+  const afterP2 = c2.pages.find((p: any) => p.page_id === p2);
+  assert.equal(afterP2.name, 'Renamed Target');
+  assert.equal(afterP2.blocks[0].block_id, p2Features, 'move reordered named block on p2');
+  assert.equal(afterP2.blocks.find((b: any) => b.block_id === p2Hero).image, 'local:0123456789abcdef', 'update image kept library image on named hero');
+  assert.equal(afterP2.blocks.some((b: any) => b.block_id === p2Cta), false, 'delete removed named block on p2');
+  assert.equal(afterP2.blocks.some((b: any) => b.kind === 'testimonial'), true, 'add placed block on p2');
 
-    for (const verb of verbs) {
-      let ctx = await resetBoard();
-      const key = rowCase.target === 'block' ? 'block_id' : 'page_id';
-      const rightId = rowCase.target === 'block' ? ctx.heroId : ctx.p1;
-      const staleId = rowCase.target === 'block' ? ctx.otherBlockId : ctx.p2;
-      const beforeSeq = (await run('state', {}, 'loopback')).seq as number;
+  // 2. Under Page View on p1, apply ops naming p2 still mutate ONLY p2.
+  await run('act', {action: 'page-view', data: {id: p1}});
+  const pvRename = await run('apply', {reason: 'Rename p2 during Page View of p1.', base_revision: (await run('state')).revision, ops: [{op: 'page', page_id: p2, name: 'Renamed In PV'}]});
+  assert.equal(pvRename.ok, true, JSON.stringify(pvRename));
+  const c3 = await run('contract');
+  assert.equal(c3.active_page_id, p1, 'Page View stayed on p1');
+  assert.equal(c3.pages.find((p: any) => p.page_id === p2).name, 'Renamed In PV');
+  assert.equal(c3.pages.find((p: any) => p.page_id === p1).name, c1.pages.find((p: any) => p.page_id === p1).name);
+  await run('act', {action: 'page-view-close'});
 
-      // 1 & 2. Missing target (400) and stale target (409) across all 3 surfaces change nothing.
-      for (const surface of ['loopback', 'mcp', 'inApp'] as const) {
-        const missing = await run(verb.kind, verb.build({}, ctx.rev), surface);
-        assert.equal(missing.status, 400, `${rowCase.rowId}/${verb.label}/${surface} missing ${key}: ${JSON.stringify(missing)}`);
-        assert.equal(oneSentence(String(missing.error ?? '')), 1, `${rowCase.rowId}/${verb.label} missing error must be one sentence: ${missing.error}`);
-        assert.equal((await run('state', {}, surface)).seq, beforeSeq, `${rowCase.rowId}/${verb.label} missing changed nothing`);
+  // 3. With a hidden starter board and a visible section page, apply ops naming the visible section page mutate ONLY that page.
+  await rig.page.evaluate("scene.board('Starter Apply Test')");
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const s0 = await run('contract');
+  const starterId = s0.active_page_id as string;
+  const visiblePageId = 'sec-visible-1';
+  const seeded = await run('apply', {
+    reason: 'Insert visible section page alongside hidden starter.',
+    base_revision: s0.revision,
+    patch: [{op: 'insert_page', index: 1, page: {id: visiblePageId, name: 'Visible Section', blocks: [{id: 'vis-hero', kind: 'hero', title: 'Old', text: '', label: 'Go', image: '', filled: false}]}}],
+  });
+  assert.equal(seeded.ok, true, JSON.stringify(seeded));
+  const s1 = await run('contract');
+  assert.equal(s1.active_page_id, visiblePageId, 'shownPage is the visible section page');
+  const upd = await run('apply', {
+    reason: 'Update visible hero image and add cta.',
+    base_revision: s1.revision,
+    page_id: visiblePageId,
+    ops: [
+      {op: 'update', block_id: 'vis-hero', image: 'sample:desk-lamp'},
+      {op: 'add', component_kind: 'cta'},
+    ],
+  });
+  assert.equal(upd.ok, true, JSON.stringify(upd));
+  const s2 = await run('contract');
+  assert.equal(s2.pages.find((p: any) => p.page_id === starterId).block_count, 0, 'hidden starter stayed untouched');
+  const vis = s2.pages.find((p: any) => p.page_id === visiblePageId);
+  assert.equal(vis.block_count, 2);
+  assert.equal(vis.blocks[0].image, '/assets/samples/desk-lamp.webp');
+});
 
-        const stale = await run(verb.kind, verb.build({[key]: staleId}, ctx.rev), surface);
-        assert.equal(stale.status, 409, `${rowCase.rowId}/${verb.label}/${surface} stale ${key}: ${JSON.stringify(stale)}`);
-        assert.equal(oneSentence(String(stale.error ?? '')), 1, `${rowCase.rowId}/${verb.label} stale error must be one sentence: ${stale.error}`);
-        assert.match(String(stale.error ?? ''), /changed/i, `${rowCase.rowId}/${verb.label} stale error says selection/page changed: ${stale.error}`);
-        assert.equal((await run('state', {}, surface)).seq, beforeSeq, `${rowCase.rowId}/${verb.label} stale changed nothing`);
+test('all ten screen-edit rows are refused 403 across act, command (including when hidden), and ui on all surfaces, while the person can still press them', async () => {
+  const agentControlRefusal = (commandsMod as Record<string, unknown>).agentControlRefusal as (name: string) => string | undefined;
+  assert.equal(typeof agentControlRefusal, 'function');
+
+  for (const mode of ['closed', 'allowed'] as const) {
+    await rig.page.evaluate(mode === 'allowed' ? "scene.resetDoor(['claude-code'], false)" : 'scene.resetDoor([], false)');
+    const beforeSeq = (await run('state')).seq as number;
+
+    for (const spec of REFUSED_BY_SECTION_1) {
+      for (const control of spec.controls) {
+        const sentence = agentControlRefusal(control);
+        assert.ok(sentence, `table must define agentControlRefusal for ${control} (${spec.rowId})`);
+        assert.equal(oneSentence(sentence!), 1, `${control} refusal must be one English sentence: ${sentence}`);
+        assert.match(sentence!, spec.mustMention, `${control} refusal must match ${spec.mustMention}: ${sentence}`);
+        if (spec.mustNotMention) assert.doesNotMatch(sentence!, spec.mustNotMention, `${control} refusal must not match ${spec.mustNotMention}: ${sentence}`);
+
+        for (const surface of ['loopback', 'mcp', 'inApp'] as const) {
+          for (const [kind, payload] of [
+            ['act', {action: control}],
+            ['ui', {action: 'act', name: control}],
+          ] as const) {
+            const res = await run(kind, payload, surface);
+            assert.equal(res.status, 403, `${mode}/${control}/${kind}/${surface}: ${JSON.stringify(res)}`);
+            assert.equal(res.error, sentence, `${mode}/${control}/${kind}/${surface} error matches table`);
+          }
+        }
       }
 
-      // 3. Right target succeeds on each surface (resetting between mutating calls).
-      for (const [i, surface] of (['loopback', 'mcp', 'inApp'] as const).entries()) {
-        if (i > 0) ctx = await resetBoard();
-        const liveRightId = rowCase.target === 'block' ? ctx.heroId : ctx.p1;
-        const right = await run(verb.kind, verb.build({[key]: liveRightId}, ctx.rev), surface);
-        assert.equal(right.error, undefined, `${rowCase.rowId}/${verb.label}/${surface} right ${key} should succeed: ${JSON.stringify(right)}`);
-        assert.equal(right.status, undefined, `${rowCase.rowId}/${verb.label}/${surface} right ${key} status: ${JSON.stringify(right)}`);
-        assert.equal(right.ok, true, `${rowCase.rowId}/${verb.label}/${surface} right ${key} ok: ${JSON.stringify(right)}`);
+      if (mode === 'allowed' && spec.paletteQuery) {
+        for (const surface of ['loopback', 'mcp', 'inApp'] as const) {
+          for (const [kind, payload] of [
+            ['command', {query: spec.paletteQuery}],
+            ['ui', {action: 'command', query: spec.paletteQuery}],
+          ] as const) {
+            const res = await run(kind, payload, surface);
+            assert.equal(res.status, 403, `palette "${spec.paletteQuery}" (${kind}/${surface}): ${JSON.stringify(res)}`);
+            assert.match(String(res.error ?? ''), spec.mustMention);
+          }
+        }
+      }
+    }
+    assert.equal((await run('state')).seq, beforeSeq, `${mode} refusals changed nothing`);
+  }
+
+  // Neon L-1: clearing selection hides move-up / move-down from the person's palette, but command / ui(command)
+  // still returns the 403 refusal sentence — NEVER "no palette command matches".
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  await run('act', {action: 'dock-select'});
+  assert.equal((await run('contract')).selection, null, 'nothing is selected');
+  for (const query of ['Move the picked block up', 'Move the picked block down']) {
+    for (const surface of ['loopback', 'mcp', 'inApp'] as const) {
+      for (const [kind, payload] of [
+        ['command', {query}],
+        ['ui', {action: 'command', query}],
+      ] as const) {
+        const res = await run(kind, payload, surface);
+        assert.equal(res.status, 403, `unselected ${kind} "${query}" on ${surface}: ${JSON.stringify(res)}`);
+        assert.doesNotMatch(String(res.error ?? ''), /no palette command matches/i);
+        assert.match(String(res.error ?? ''), /aphrodite_apply_edits.*"move".*block_id/i);
       }
     }
   }
 
-  // Real race scenario from the brief: agent reads rev R + heroId, person clicks another block (rev unchanged),
-  // agent sends act delete-block with block_id=heroId and rev R -> refused 409, person's newly picked block stays!
-  {
-    const ctx = await resetBoard();
-    await rig.page.locator(`.space-frame.active [data-block-id="${ctx.otherBlockId}"]`).click();
-    await rig.page.waitForTimeout(100);
-    // Clear human lease wait via resetDoor while keeping selection on otherBlockId.
-    await rig.page.evaluate(() => {
-      // keep current selection, only clear human lease by toggling mark via scene
-      const sel = document.querySelector('#app')!.getAttribute('data-selected-id');
-      (window as unknown as {scene: {resetDoor: (a: string[], h: boolean) => void}}).scene.resetDoor(['claude-code'], false);
-      return sel;
-    });
-    const afterPick = await run('contract');
-    assert.equal(afterPick.revision, ctx.rev, 'picking another block did not move revision');
-    assert.equal(afterPick.selection.block_id, ctx.otherBlockId, 'person picked the other block');
-
-    const refused = await run('act', {action: 'delete-block', block_id: ctx.heroId, reason: 'Delete hero.', base_revision: ctx.rev});
-    assert.equal(refused.status, 409, `stale delete-block must be 409: ${JSON.stringify(refused)}`);
-    const stillThere = await run('contract');
-    const blocks = stillThere.pages.find((p: any) => p.page_id === ctx.p1).blocks.map((b: any) => b.block_id);
-    assert.ok(blocks.includes(ctx.otherBlockId), 'person’s newly picked block was not deleted');
-    assert.ok(blocks.includes(ctx.heroId), 'hero was not deleted either');
-  }
-
-  // The person's own press is untouched (no block_id/page_id needed on UI click).
-  {
-    const ctx = await resetBoard();
-    const countBefore = (await run('contract')).pages.find((p: any) => p.page_id === ctx.p1).block_count as number;
-    await rig.page.locator('.inspector [data-action="delete-block"]').click();
-    await rig.page.waitForTimeout(100);
-    const countAfter = (await run('contract')).pages.find((p: any) => p.page_id === ctx.p1).block_count as number;
-    assert.equal(countAfter, countBefore - 1, 'person clicking delete-block directly still deletes the selected block');
-  }
+  // The person's own press on delete-block still deletes the selected block.
+  const c = await run('contract');
+  const p1 = c.active_page_id as string;
+  const b0 = c.pages.find((p: any) => p.page_id === p1).blocks[0].block_id as string;
+  const countBefore = c.pages.find((p: any) => p.page_id === p1).block_count as number;
+  await rig.page.locator(`.space-frame.active [data-block-id="${b0}"]`).click();
+  await rig.page.locator('.inspector [data-action="delete-block"]').click();
+  await rig.page.waitForTimeout(100);
+  const countAfter = (await run('contract')).pages.find((p: any) => p.page_id === p1).block_count as number;
+  assert.equal(countAfter, countBefore - 1, 'person clicking delete-block still works');
 });
