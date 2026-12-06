@@ -43,6 +43,20 @@ export async function readBrowserPid(browser:Browser,timeoutMs=3_000){
   }finally{await bounded(cdp.detach(),Math.min(timeoutMs,1000));}
 }
 
+function processAlive(pid:number){
+  try{process.kill(pid,0);return true;}catch(error){return (error as NodeJS.ErrnoException).code==='EPERM';}
+}
+
+async function waitForProcessExit(pid:number,ms:number){
+  const deadline=Date.now()+ms;
+  while(processAlive(pid)){
+    const remaining=deadline-Date.now();
+    if(remaining<=0)return false;
+    await new Promise<void>(resolve=>setTimeout(resolve,Math.min(50,remaining)));
+  }
+  return true;
+}
+
 export function killBrowserProcess(pid:number|undefined){
   if(pid===undefined||!Number.isInteger(pid)||pid<=1)return false;
   try{process.kill(-pid,'SIGKILL');return true;}catch{return false;}
@@ -124,23 +138,36 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
     ignoreDefaultArgs:launch.ignoreDefaultArgs,args:[...args,...(launch.args??[])]});
   const pid=await readBrowserPid(browser);
   let closing:Promise<void>|undefined;
-  const close=(timeoutMs=3_000)=>{
+  const close=(timeoutMs=3_000,exitTimeoutMs=20_000)=>{
     closing??=(async()=>{
       const hung:string[]=[];
+      const noteHung=(step:string)=>{if(!hung.includes(step))hung.push(step);};
       for(const context of browser.contexts()){
-        if((await bounded(context.unrouteAll({behavior:'ignoreErrors'}),timeoutMs)).state==='timeout')hung.push('context.unrouteAll');
-        if((await bounded(context.close(),timeoutMs)).state==='timeout')hung.push('context.close');
+        if((await bounded(context.unrouteAll({behavior:'ignoreErrors'}),timeoutMs)).state==='timeout')noteHung('context.unrouteAll');
+        if((await bounded(context.close(),timeoutMs)).state==='timeout')noteHung('context.close');
       }
-      const closed=await bounded(browser.close(),timeoutMs);
-      if(closed.state==='timeout')hung.push('browser.close');
-      if(closed.state==='timeout'||browser.isConnected()){
-        const step=hung.length?hung.join(', '):'browser.close';
+      const closeTask=browser.close();
+      const closed=await bounded(closeTask,timeoutMs);
+      let needsKill=browser.isConnected();
+      if(closed.state==='timeout'&&!needsKill){
+        const exited=pid!==undefined&&Number.isInteger(pid)&&pid>1
+          ?await waitForProcessExit(pid,exitTimeoutMs)
+          :(await bounded(closeTask,exitTimeoutMs)).state!=='timeout';
+        if(!exited)needsKill=true;
+      }
+      if(needsKill){
+        noteHung('browser.close');
+        const step=hung.join(', ');
         process.stderr.write(`[keyboard-browser] teardown hung at ${step}; killing chromium pid=${pid??'unknown'}\n`);
         const waitDisconnect=()=>new Promise<void>(resolve=>browser.once('disconnected',()=>resolve()));
-        if(killBrowserProcess(pid)&&browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
+        const killed=killBrowserProcess(pid);
+        if(killed&&browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
         const kill=(browser as unknown as {_channel?:{killForTests?:()=>Promise<unknown>}})._channel?.killForTests;
-        if(browser.isConnected()&&kill)await bounded(kill(),timeoutMs);
+        if((browser.isConnected()||!killed)&&kill)await bounded(kill(),timeoutMs);
         if(browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
+        if(killed&&!browser.isConnected()&&pid!==undefined&&Number.isInteger(pid)&&pid>1){
+          await waitForProcessExit(pid,Math.min(timeoutMs,1000));
+        }
         if(browser.isConnected())throw new Error(`keyboardBrowser close left Chromium connected after ${step} (pid=${pid??'unknown'})`);
       }
     })();
