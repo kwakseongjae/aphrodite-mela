@@ -1,0 +1,154 @@
+import {before, after, beforeEach, test} from 'node:test';
+import assert from 'node:assert/strict';
+import {keyboardBrowser} from './support/keyboard-browser';
+
+/* 0.3-N7b: slimmed help menu, keyboard shortcuts sheet on ⌘/, bare ? and / open nothing on the board. */
+let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
+before(async () => { rig = await keyboardBrowser(); });
+after(async () => { await rig?.browser.close(); });
+beforeEach(async () => {
+  if (rig.page.url() !== 'about:blank') await rig.page.evaluate(() => localStorage.clear());
+  await rig.page.setViewportSize({width: 1440, height: 900});
+  await rig.page.goto('http://localhost/');
+  await rig.page.evaluate('scene.board()');
+});
+
+test('⌘/ and Ctrl+/ open and close the shortcuts sheet from anywhere including a focused text field', async () => {
+  const {page} = rig;
+  // From the board at rest: Meta+/ opens, Meta+/ closes.
+  await page.keyboard.press('Meta+Slash');
+  const modal = page.locator('#modal-root .ui-keys-modal');
+  await modal.waitFor();
+  assert.equal(await modal.count(), 1);
+  assert.equal(await modal.locator('input').count(), 0, 'no search field');
+  assert.equal(await modal.locator('[title]').count(), 0, 'no browser-default tooltip');
+  assert.equal(await modal.locator('.ui-keys-group').count(), 4, 'four groups');
+  await page.keyboard.press('Meta+Slash');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0, 'Meta+/ closes when already open');
+
+  // From a focused text field (#request-text): Ctrl+/ opens, Esc closes and returns focus.
+  const request = page.locator('#request-text');
+  await request.focus();
+  assert.ok(await request.evaluate(el => el === document.activeElement));
+  await page.keyboard.press('Control+Slash');
+  await modal.waitFor();
+  assert.equal(await modal.count(), 1, 'Ctrl+/ opens from a focused textarea');
+  // Focus stays inside on Tab.
+  await page.keyboard.press('Tab');
+  assert.ok(await page.evaluate(() => !!document.activeElement?.closest('#modal-root .ui-keys-modal')), 'Tab keeps focus inside');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0, 'Esc closes the sheet');
+  assert.ok(await request.evaluate(el => el === document.activeElement), 'focus returns to the text field');
+});
+
+test('bare ? and / open nothing on the board, / stays in the request bar, and / on Home focuses search', async () => {
+  const {page} = rig;
+  await page.mouse.click(720, 450);
+  await page.keyboard.press('?');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0, 'bare ? opens nothing');
+  await page.keyboard.press('/');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0, 'bare / opens nothing on the board');
+
+  // Typing / in the request bar leaves / in the text.
+  const request = page.locator('#request-text');
+  await request.focus();
+  await page.keyboard.type('/skill');
+  assert.equal(await request.inputValue(), '/skill');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0);
+
+  // ⌘K still opens Quick actions.
+  await page.keyboard.press('Meta+k');
+  await page.locator('#command-search').waitFor();
+  await page.keyboard.press('Escape');
+
+  // Home's / still focuses #project-search.
+  await page.evaluate('scene.home()');
+  await page.keyboard.press('/');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'project-search');
+});
+
+test('the editor help menu has the 9 rows in order, opens the sheet on ⌘/, and Home has 3 rows', async () => {
+  const {page} = rig;
+  // Switch to Korean to verify Korean labels and order.
+  await page.evaluate('scene.welcome()');
+  await page.locator('#modal-root [data-action="set-language"][data-lang="ko"]').click();
+  await page.keyboard.press('Escape');
+
+  await page.locator('.help-fab > [data-pop="help"]').click();
+  const menu = page.locator('.ui-pop[data-pop-menu="help"]');
+  await menu.waitFor();
+  const rows = await menu.locator('.ui-menu-item').evaluateAll(els =>
+    els.map(el => ({
+      action: (el as HTMLElement).dataset.action ?? el.getAttribute('href'),
+      text: el.querySelector('span')?.textContent ?? '',
+      key: el.querySelector('.ui-menu-key')?.textContent ?? '',
+    })),
+  );
+  assert.equal(rows.length, 9, 'editor help menu has exactly 9 rows including the three theme rows');
+  assert.deepEqual(rows.slice(0, 6), [
+    {action: 'commands', text: '빠른 실행', key: '⌘K'},
+    {action: 'shortcuts', text: '키보드 단축키', key: '⌘/'},
+    {action: 'brand-kit', text: '브랜드 키트', key: ''},
+    {action: 'https://github.com/kwakseongjae/aphrodite-mela/releases', text: '릴리스 노트', key: ''},
+    {action: 'https://github.com/kwakseongjae/aphrodite-mela/issues', text: '문제 신고', key: ''},
+    {action: 'language-settings', text: '언어', key: ''},
+  ]);
+
+  // Pressing the shortcuts row opens the sheet and closes the menu.
+  await menu.locator('[data-action="shortcuts"]').click();
+  assert.equal(await menu.count(), 0, 'menu closes');
+  await page.locator('#modal-root .ui-keys-modal').waitFor();
+  assert.equal(await page.locator('#modal-title').textContent(), '키보드 단축키');
+  await page.keyboard.press('Escape');
+
+  // Home help menu has 3 rows, no taste, no shortcuts.
+  await page.evaluate('scene.home()');
+  await page.locator('details.folio-help > summary').click();
+  const homeRows = await page.locator('details.folio-help .ui-menu-item').evaluateAll(els =>
+    els.map(el => ({
+      action: (el as HTMLElement).dataset.action ?? el.getAttribute('href'),
+      text: el.querySelector('span')?.textContent ?? '',
+    })),
+  );
+  assert.deepEqual(homeRows, [
+    {action: 'brand-kit', text: '브랜드 키트'},
+    {action: 'https://github.com/kwakseongjae/aphrodite-mela/releases', text: '릴리스 노트'},
+    {action: 'https://github.com/kwakseongjae/aphrodite-mela/issues', text: '문제 신고'},
+  ]);
+});
+
+test('stored assembly runs in localStorage are neither read nor deleted', async () => {
+  const {page} = rig;
+  await page.evaluate('scene.edit()');
+  const projectId = await page.evaluate(() => JSON.parse(localStorage.getItem('aphrodite-project-library-v1')!).entries[0].project.id as string);
+  const legacyRun = JSON.stringify({
+    schema: 'aphrodite.assembly-run/1',
+    id: 'run-kept-1',
+    startedAt: '2026-11-01T00:00:00.000Z',
+    status: 'assembling',
+    intent: 'kept user data',
+    modelLabel: 'manual',
+    projectId,
+    initialRevision: 'abc',
+    environment: {width: 1440, height: 900, appVersion: '0.1.0'},
+    events: [{seq: 1, at: '2026-11-01T00:00:01.000Z', kind: 'run:started', pageId: 'p1', revision: 'abc', details: {}}],
+    dropped: 0,
+    usage: null,
+    recording: null,
+  });
+  await page.evaluate(raw => {
+    localStorage.setItem('aphrodite-assembly-latest', raw);
+    localStorage.setItem('aphrodite-assembly-run:run-kept-1', raw);
+  }, legacyRun);
+  await page.reload();
+  await page.evaluate('scene.board()');
+  await page.evaluate('scene.edit()');
+  const after = await page.evaluate(async () => ({
+    latest: localStorage.getItem('aphrodite-assembly-latest'),
+    run: localStorage.getItem('aphrodite-assembly-run:run-kept-1'),
+    receipts: (await (window as unknown as {aphroditeAgent: {run: (k: string) => Promise<{receipts: unknown[]}>}}).aphroditeAgent.run('state')).receipts,
+  }));
+  assert.equal(after.latest, legacyRun, 'aphrodite-assembly-latest is untouched (neither resumed nor deleted)');
+  assert.equal(after.run, legacyRun, 'aphrodite-assembly-run:* is untouched');
+  assert.deepEqual(after.receipts, [], 'no stored assembly run is loaded into memory');
+});
