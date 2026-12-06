@@ -710,7 +710,7 @@ check('an agent batch written against the revision before the person’s typing 
 });
 
 /* O1: an unnamed batch is refused; a named batch lands on its page even after another page is picked without moving the revision. */
-check('an unnamed batch is refused, and a named batch lands on its page though another page is picked before it answers', async () => {
+check('an unnamed batch is refused, and a named batch lands on its page after another page is picked', async () => {
   const pages = (await agent('contract', {})).pages;
   const section = pages.find(p => p.block_count > 0).page_id, other = pages.find(p => p.page_id !== section).page_id;
   await personPresses('page', {id: section}); await sleep(5_200); // the person's press holds the screen for five seconds
