@@ -57,6 +57,10 @@ async function waitForProcessExit(pid:number,ms:number){
   return true;
 }
 
+export function browserLaunchArgs(executablePath:string|undefined=process.env.CHROME_BIN){
+  return executablePath?.includes('headless-shell')?['--single-process','--no-zygote','--disable-gpu']:[];
+}
+
 export function killBrowserProcess(pid:number|undefined){
   if(pid===undefined||!Number.isInteger(pid)||pid<=1)return false;
   try{process.kill(-pid,'SIGKILL');return true;}catch{return false;}
@@ -152,7 +156,7 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
     }}]});
   const executablePath=process.env.CHROME_BIN;
   const bundled=existsSync(chromium.executablePath());
-  const args=bundled||executablePath?.includes('headless-shell')?['--single-process','--no-zygote','--disable-gpu']:[];
+  const args=browserLaunchArgs(executablePath);
   const browser=await chromium.launch({executablePath,channel:executablePath||bundled?undefined:'chrome',
     ignoreDefaultArgs:launch.ignoreDefaultArgs,args:[...args,...(launch.args??[])]});
   const pid=await readBrowserPid(browser);

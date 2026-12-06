@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {keyboardBrowser,killBrowserProcess,readBrowserPid} from './support/keyboard-browser';
+import {browserLaunchArgs,keyboardBrowser,killBrowserProcess,readBrowserPid} from './support/keyboard-browser';
 
 function processAlive(pid:number){
   try{process.kill(pid,0);return true;}catch(error){return (error as NodeJS.ErrnoException).code==='EPERM';}
@@ -359,6 +359,12 @@ test('a bound awaited when nothing else is alive still resolves and clears its t
   const lines=result.stderr.split('\n').filter(Boolean);
   assert.equal(lines.length,1,`expected one stderr line, got ${JSON.stringify(lines)}`);
   assert.match(lines[0],/newBrowserCDPSession timeout/);
+});
+
+test('browserLaunchArgs restricts single-process flags to headless-shell',()=>{
+  assert.deepEqual(browserLaunchArgs(undefined),[]);
+  assert.deepEqual(browserLaunchArgs('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),[]);
+  assert.deepEqual(browserLaunchArgs('/tmp/chrome-headless-shell/chrome-headless-shell'),['--single-process','--no-zygote','--disable-gpu']);
 });
 
 test('keyboardBrowser runs bundled Chromium with a separate renderer process unless CHROME_BIN is headless-shell',async()=>{
