@@ -25,15 +25,21 @@ const srcRoot = fileURLToPath(new URL('../src/', import.meta.url));
 const srcUrl = (rel: string) => new URL(`../src/${rel}`, import.meta.url);
 const readSrc = (rel: string) => readFileSync(srcUrl(rel), 'utf8');
 
+/** Directories under src/ skipped by allSrcFiles(), keyed by relative path from src/ with a reason. */
+const SKIPPED_SRC_DIRS: Record<string, string> = {
+  generated: 'Build-generated minified preview iframe bundle (src/generated/library-runtime.js), loaded ?raw into isolated preview iframes, never app chrome',
+};
+
 function allSrcFiles(dir = srcRoot, base = dir): string[] {
   const out: string[] = [];
   const prefix = base.endsWith('/') ? base : `${base}/`;
   for (const name of readdirSync(dir)) {
     const full = join(dir, name);
+    const rel = full.slice(prefix.length);
     if (statSync(full).isDirectory()) {
-      if (name !== 'vendor' && name !== 'generated') out.push(...allSrcFiles(full, prefix));
-    } else if (/\.(?:ts|tsx|js|mjs)$/.test(name) && !/\.d\.m?ts$/.test(name)) {
-      out.push(full.slice(prefix.length));
+      if (!(rel in SKIPPED_SRC_DIRS)) out.push(...allSrcFiles(full, prefix));
+    } else if (/\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs)$/.test(name) && !/\.d\.[mc]?ts$/.test(name)) {
+      out.push(rel);
     }
   }
   return out.sort();
@@ -1564,6 +1570,7 @@ export function extractAllKeydownBindings(dockKeys: readonly string[], root = sr
     'ui/tooltip.ts',
   ]);
   for (const [key, reason] of [
+    ...Object.entries(SKIPPED_SRC_DIRS),
     ...Object.entries(UNSCANNED_HANDLERS),
     ...Object.entries(ALLOWED_EVENT_CALLS),
     ...Object.entries(ALLOWED_LISTENER_REFS),
@@ -2187,6 +2194,12 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
     'agent/playbook.mjs': 'Playbook instructions addressed to connected agents, not person-visible UI',
     'agent/commands.mjs': 'Agent/MCP command catalogue descriptions addressed to agents, not person-visible UI',
   };
+  const NON_CHROME_UI_DIRS: Record<string, string> = {
+    vendor: 'Vendored React/shadcn preview adapters compiled for isolated preview iframes (sample "Option" labels are preview data, not app chrome)',
+  };
+  for (const [key, reason] of [...Object.entries(AGENT_TEXT_FILES), ...Object.entries(NON_CHROME_UI_DIRS)]) {
+    assert.ok(reason.trim().length >= 10, `D4 exclusion '${key}' must carry a reason`);
+  }
   const NON_KEY_PROSE: Record<string, string> = {
     'design/fonts.ts:Space Grotesk': 'Typeface name in font registry, not a keyboard shortcut',
   };
@@ -2221,6 +2234,7 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
   };
   for (const rel of allSrcFiles()) {
     if (rel === 'editor/shortcuts.ts' || rel === 'ui/words.ts' || rel in AGENT_TEXT_FILES) continue;
+    if (Object.keys(NON_CHROME_UI_DIRS).some(dir => rel.startsWith(`${dir}/`))) continue;
     offenders.push(...scanUiStrings(rel, readSrc(rel)));
   }
   assert.deepEqual(offenders, [], 'UI sentences in words.ts and person-visible src/ strings must fill shortcuts from shortcuts.ts');
