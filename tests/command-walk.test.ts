@@ -1,11 +1,12 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {commands, commandById, inAppTools, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
+import {commands, commandById, inAppTools, isPersonOnlyRow, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
 import {tools, toolManifest, toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
 import {parseAgentCommand} from '../src/agent/bridge';
-import {gateFor, judge, type Authority} from '../src/agent/authority';
+import {gateFor, HUMAN_ONLY_KIND, judge, type Authority} from '../src/agent/authority';
 import {agentSurfaces} from '../src/agent/dispatch';
+import {actionScreen} from '../src/editor/screens';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 const NOW = 1_700_000_000_000;
@@ -13,9 +14,80 @@ const agentRs = readFileSync(new URL('../src-tauri/src/agent.rs', import.meta.ur
 const bridgeTs = readFileSync(new URL('../src/agent/bridge.ts', import.meta.url), 'utf8');
 const connectRs = readFileSync(new URL('../src-tauri/src/connect/commands.rs', import.meta.url), 'utf8');
 
-const isPersonOnlyRow = (row: Row) => row.author === 'person-only' && row.grade !== 'chrome';
+type PinnedRow = {
+  grade: Row['grade'];
+  author: Row['author'];
+  personOnly: boolean;
+  needsAllowed?: true;
+  surfaces: Row['surfaces'];
+};
+const pinnedWalk = JSON.parse(
+  readFileSync(new URL('./support/command-walk-pinned.json', import.meta.url), 'utf8'),
+) as Record<string, PinnedRow>;
 
-test('the surfaces column equals what is exposed on MCP, loopback, inApp and UI', () => {
+/** Expected verdict derived from the pinned snapshot (O7), never from the mutable live row alone. */
+function expectedFromPin(pin: PinnedRow, state: 'closed' | 'asked' | 'other-allowed' | 'astra-allowed'): 'allow' | 403 | 423 {
+  if (pin.personOnly || pin.grade === 'human') return 403;
+  if (pin.grade === 'choose') return 'allow';
+  if (pin.grade === 'read') {
+    if (pin.needsAllowed) return state === 'astra-allowed' ? 'allow' : 423;
+    return 'allow';
+  }
+  if (pin.grade === 'edit' || pin.grade === 'outside') return state === 'astra-allowed' ? 'allow' : 423;
+  return 403;
+}
+
+/** Browser-build documented desktop-only refusals (O7: "allowed" means success or the row's own documented refusal). */
+const DOCUMENTED_BROWSER_REFUSAL: Record<string, RegExp> = {
+  'read.render': /rendering a page to an image needs the desktop app/,
+  'read.screenshot': /^Taking a screenshot of the main window requires the desktop app\.$/,
+  'read.images': /the image library is desktop only/,
+  'outside.image-import': /the image library is desktop only/,
+  'outside.image-delete': /the image library is desktop only/,
+  'read.references': /the reference archive is desktop only/,
+  'read.taste': /taste\.md is desktop only/,
+  'outside.keep': /the reference archive is desktop only/,
+  'outside.unkeep': /the reference archive is desktop only/,
+  'outside.export-files': /writing the bundle is desktop only/,
+};
+
+function assertAllowedRoutedReply(rowId: string, label: string, reply: Record<string, unknown>) {
+  assert.notEqual(reply.status, 400, `${label}: unexpected 400: ${JSON.stringify(reply)}`);
+  assert.notEqual(reply.status, 403, `${label}: unexpected 403: ${JSON.stringify(reply)}`);
+  assert.notEqual(reply.status, 404, `${label}: unexpected 404: ${JSON.stringify(reply)}`);
+  assert.notEqual(reply.status, 409, `${label}: unexpected 409: ${JSON.stringify(reply)}`);
+  assert.notEqual(reply.status, 423, `${label}: unexpected 423: ${JSON.stringify(reply)}`);
+  const browserOnly = DOCUMENTED_BROWSER_REFUSAL[rowId];
+  if (browserOnly) {
+    assert.match(String(reply.error ?? ''), browserOnly, `${label}: expected documented browser refusal, got ${JSON.stringify(reply)}`);
+    return;
+  }
+  assert.equal(reply.error, undefined, `${label}: expected success, got error ${JSON.stringify(reply)}`);
+  const succeeded =
+    reply.ok === true
+    || (rowId === 'edit.system' && typeof reply.system === 'object' && reply.system !== null)
+    || (rowId === 'read.export-contract' && typeof reply.prompt === 'string');
+  assert.ok(succeeded, `${label}: expected documented success payload, got ${JSON.stringify(reply)}`);
+}
+
+test('the pinned walk snapshot matches the command table and the surfaces column matches MCP, loopback and UI (O7, O8)', () => {
+  // O7: pinned snapshot holds every row's grade, author, personOnly, needsAllowed and surfaces.
+  assert.deepEqual(
+    commands.map(r => r.id),
+    Object.keys(pinnedWalk),
+    'command-walk-pinned.json must list every row in src/agent/commands.mjs in order',
+  );
+  for (const row of commands) {
+    const actual: PinnedRow = {
+      grade: row.grade,
+      author: row.author,
+      personOnly: isPersonOnlyRow(row),
+      ...(row.needsAllowed ? {needsAllowed: true} : {}),
+      surfaces: row.surfaces,
+    };
+    assert.deepEqual(actual, pinnedWalk[row.id], `${row.id} changed without deliberately updating tests/support/command-walk-pinned.json`);
+  }
+
   // 1. MCP surface
   const mcpRows = commands.filter(r => r.surfaces.mcp).sort((a, b) => a.mcp!.order - b.mcp!.order);
   assert.deepEqual(mcpRows.map(r => r.mcp!.name), mcpTools().map(t => t.name));
@@ -35,12 +107,14 @@ test('the surfaces column equals what is exposed on MCP, loopback, inApp and UI'
   );
   assert.deepEqual([...parserKinds].sort(), [...routeKinds].sort(), 'parseAgentCommand accepts exactly the loopback route kinds');
 
-  // 3. inApp surface: projected directly by inAppTools()
+  // 3. inApp surface (O8): main.ts has no in-app tool consumer yet, so inAppTools() is a table projection
+  //    for the parked in-app panel. The runtime check below verifies what runAgentCommand actually enforces
+  //    for an inApp caller on rows where surfaces.inApp is false (and on reads.surfaces).
   const inAppRows = commands.filter(r => r.surfaces.inApp).sort((a, b) => a.mcp!.order - b.mcp!.order);
   assert.deepEqual(inAppTools().map(t => t.name), inAppRows.map(r => r.mcp!.name));
   for (const row of inAppRows) {
     assert.ok(row.surfaces.mcp && row.surfaces.loopback, `${row.id}: inApp rows are a subset of mcp/loopback`);
-    assert.notEqual(row.author, 'person-only', `${row.id}: inApp never exposes a person-only row`);
+    assert.equal(isPersonOnlyRow(row), false, `${row.id}: inApp never exposes a person-only row`);
   }
 
   // 4. UI surface: every row with controls is marked ui, and non-ui rows have no controls
@@ -50,7 +124,7 @@ test('the surfaces column equals what is exposed on MCP, loopback, inApp and UI'
   }
 });
 
-test('the table-driven walk checks every non-person-only row and every person-only row across all surfaces', async () => {
+test('the table-driven walk checks every routed row, control, Home hidden-board leak, asked state and inApp reality against the pinned snapshot (O7, M1, O8)', async () => {
   const {page, browser} = await keyboardBrowser();
   try {
     await page.goto('http://localhost/');
@@ -68,122 +142,216 @@ test('the table-driven walk checks every non-person-only row and every person-on
         [names, home] as const,
       );
 
-    // 1. Walk every routed row in the command table (non-person-only): permission verdict must match
-    //    direct judge() across loopback, mcp and inApp, proving surface is not a permission boundary.
+    // Seed real targets so allowed routed rows succeed cleanly instead of hitting 404/409:
+    // an HTML page for read.html/read.text, an active non-open board for archive, and an archived board for restore.
+    const seedCtx = await reset(['astra'], false);
+    const madeHtml = await run('apply', {
+      reason: 'Seed HTML page for walk.',
+      base_revision: seedCtx.revision,
+      ops: [{op: 'html_page', name: 'Walk HTML', html: '<p>Walk body</p>'}],
+    }, 'astra', 'loopback');
+    assert.equal(madeHtml.ok, true, JSON.stringify(madeHtml));
+    const htmlPageId = (madeHtml.created_pages as Array<{page_id: string}>)[0].page_id;
+
+    const sideBoard = await run('board', {name: 'Walk Archive Target'}, 'astra', 'loopback');
+    assert.equal(sideBoard.ok, true, JSON.stringify(sideBoard));
+    const sideBoardId = sideBoard.project_id as string;
+
+    const archivedSeed = await run('board', {name: 'Walk Restore Target'}, 'astra', 'loopback');
+    assert.equal(archivedSeed.ok, true, JSON.stringify(archivedSeed));
+    const archivedBoardId = archivedSeed.project_id as string;
+    assert.equal((await run('archive', {project_id: archivedBoardId}, 'astra', 'loopback')).ok, true);
+
+    // 1. Walk every routed row in the command table across 4 states (closed, asked, other-allowed, astra-allowed)
+    //    and all 3 agent surfaces, deriving expected verdicts from pinnedWalk (O7).
     const routedRows = commands.filter(r => !!r.route);
     assert.ok(routedRows.length > 0);
+    const states: Array<{label: 'closed' | 'asked' | 'other-allowed' | 'astra-allowed'; allowed: string[]; auth: Authority}> = [
+      {label: 'closed', allowed: [], auth: {mode: 'design', holder: null, now: NOW}},
+      {label: 'asked', allowed: [], auth: {mode: 'design', holder: null, now: NOW}},
+      {label: 'other-allowed', allowed: ['other-agent'], auth: {mode: 'connected', holder: null, now: NOW, allowed: ['other-agent']}},
+      {label: 'astra-allowed', allowed: ['astra'], auth: {mode: 'connected', holder: null, now: NOW, allowed: ['astra']}},
+    ];
+
     for (const row of routedRows) {
-      assert.notEqual(row.author, 'person-only', `${row.id} has a route and cannot be person-only`);
+      const pin = pinnedWalk[row.id];
+      assert.equal(pin.personOnly, false, `${row.id} has a route and cannot be person-only`);
       const routeKind = row.route!.path.slice('/agent/'.length);
 
-      const states: Array<{label: string; allowed: string[]; auth: Authority}> = [
-        {label: 'closed', allowed: [], auth: {mode: 'design', holder: null, now: NOW}},
-        {label: 'other-allowed', allowed: ['other-agent'], auth: {mode: 'connected', holder: null, now: NOW, allowed: ['other-agent']}},
-        {label: 'astra-allowed', allowed: ['astra'], auth: {mode: 'connected', holder: null, now: NOW, allowed: ['astra']}},
-      ];
-
       for (const state of states) {
+        const expectedVerdict = expectedFromPin(pin, state.label);
         const verdicts: Array<number | 'allowed'> = [];
         for (const surface of agentSurfaces) {
           const ctx = await reset(state.allowed, false);
+          if (state.label === 'asked') {
+            const asked = await run('connect', {}, 'astra', 'loopback');
+            assert.equal(asked.status, 'asked', `${row.id}: seed asked state`);
+          }
           const payload: Record<string, unknown> = {...(row.example ?? {})};
           if ('base_revision' in payload) payload.base_revision = ctx.revision;
-          if ('page_id' in payload) payload.page_id = ctx.pageId;
+          if ('page_id' in payload) payload.page_id = row.id === 'read.html' || row.id === 'read.text' ? htmlPageId : ctx.pageId;
           if ('blockId' in payload) payload.blockId = ctx.blockId;
-          if (routeKind === 'archive' || routeKind === 'restore') payload.project_id = ctx.projectId;
+          if (row.id === 'edit.apply') payload.ops = [{op: 'update', block_id: ctx.blockId, fields: {title: `Walk ${surface}`}}];
+          if (row.id === 'screen.act') Object.assign(payload, {action: 'zoom-fit', data: {}});
+          if (row.id === 'screen.command') Object.assign(payload, {query: 'zoom-fit'});
+          if (row.id === 'screen.ui') Object.assign(payload, {action: 'command', query: 'zoom-fit'});
           if (routeKind === 'rename') payload.project_id = ctx.projectId;
+          if (routeKind === 'archive') payload.project_id = sideBoardId;
+          if (routeKind === 'restore') payload.project_id = archivedBoardId;
 
           const parsed = parseAgentCommand(routeKind, payload);
           assert.ok('command' in parsed, `${row.id} example must parse: ${'error' in parsed ? parsed.error : ''}`);
-          const expected = judge(gateFor(parsed.command), 'astra', state.auth);
-          const reply = await run(routeKind, payload, 'astra', surface);
+          const directJudge = judge(gateFor(parsed.command), 'astra', state.auth);
+          assert.equal(
+            directJudge.allow ? 'allow' : directJudge.status,
+            expectedVerdict,
+            `${row.id} [${state.label}] direct judge must agree with pinned snapshot`,
+          );
 
-          if (!expected.allow) {
-            assert.equal(reply.status, expected.status, `${row.id} [${state.label}/${surface}] expected ${expected.status}, got ${JSON.stringify(reply)}`);
-            assert.equal(reply.error, expected.error, `${row.id} [${state.label}/${surface}] refusal text matches direct judge`);
+          const reply = await run(routeKind, payload, 'astra', surface);
+          if (expectedVerdict !== 'allow') {
+            assert.equal(reply.status, expectedVerdict, `${row.id} [${state.label}/${surface}] expected ${expectedVerdict}, got ${JSON.stringify(reply)}`);
+            if (!directJudge.allow) assert.equal(reply.error, directJudge.error, `${row.id} [${state.label}/${surface}] refusal matches judge`);
             verdicts.push(reply.status as number);
           } else {
-            assert.notEqual(reply.status, 423, `${row.id} [${state.label}/${surface}] must not be 423 when judge allows: ${JSON.stringify(reply)}`);
-            assert.notEqual(reply.status, 403, `${row.id} [${state.label}/${surface}] must not be 403 when judge allows: ${JSON.stringify(reply)}`);
+            assertAllowedRoutedReply(row.id, `${row.id} [${state.label}/${surface}]`, reply);
             verdicts.push('allowed');
           }
-          // Restore archive state if outside.project-archive ran while open so subsequent rows keep an open board.
-          if (routeKind === 'archive' && expected.allow) {
-            await run('restore', {project_id: ctx.projectId}, 'astra', 'loopback');
+          // Keep sideBoard active and archivedBoard archived for subsequent iterations.
+          if (routeKind === 'archive' && expectedVerdict === 'allow') {
+            assert.equal((await run('restore', {project_id: sideBoardId}, 'astra', 'loopback')).ok, true);
+          }
+          if (routeKind === 'restore' && expectedVerdict === 'allow') {
+            assert.equal((await run('archive', {project_id: archivedBoardId}, 'astra', 'loopback')).ok, true);
           }
         }
-        // Surface is not a permission boundary: all three surfaces give the exact same verdict.
         assert.equal(new Set(verdicts).size, 1, `${row.id} [${state.label}] verdicts differed across surfaces: ${JSON.stringify(verdicts)}`);
       }
 
-      // If this row also exposes an MCP tool, verify the tool projects to the same route and gate kind.
       if (row.mcp) {
         const tool = toolByName[row.mcp.name] as {route: {method: string; path: string}};
         assert.deepEqual(tool.route, row.route, `${row.id}: MCP tool route matches table`);
       }
     }
 
-    // 2. Walk every action control on non-person-only rows (and non-person-only chrome controls):
-    //    calling by name via act and ui(act) gives the same permission verdict as direct judge().
-    const nonPersonActions: Array<{rowId: string; name: string; data: Record<string, string>}> = [];
+    // Also check asked state when astra IS allowed while another agent's allow dialog is waiting on screen (O7):
+    // act/command/ui document 409 waiting while apply still succeeds.
+    {
+      const ctx = await reset(['astra'], false);
+      const pendingOther = await run('connect', {}, 'other-agent', 'loopback');
+      assert.equal(pendingOther.status, 'asked');
+      for (const [kind, payload] of [
+        ['act', {action: 'zoom-fit'}],
+        ['command', {query: 'zoom-fit'}],
+        ['ui', {action: 'act', name: 'zoom-fit'}],
+      ] as const) {
+        const res = await run(kind, payload, 'astra', 'loopback');
+        assert.equal(res.status, 409, `while another ask is waiting, ${kind} must return 409, got ${JSON.stringify(res)}`);
+      }
+      const applied = await run('apply', {
+        reason: 'Edit while other agent asks.',
+        base_revision: ctx.revision,
+        page_id: ctx.pageId,
+        ops: [{op: 'update', block_id: ctx.blockId, fields: {title: 'While asked'}}],
+      }, 'astra', 'loopback');
+      assert.equal(applied.ok, true, `apply stays allowed while another ask waits: ${JSON.stringify(applied)}`);
+    }
+
+    // 2. O8: What runAgentCommand really does for an inApp caller on rows where surfaces.inApp is false:
+    //    - Surface is not a separate permission block for rows whose surfaces.inApp is false (they still hit judge());
+    //    - ONLY edit.apply's media_add with local file path enforces reads.surfaces (['loopback', 'mcp']), answering 403 for inApp.
+    {
+      const ctx = await reset(['astra'], false);
+      assert.equal(commandById['read.state'].surfaces.inApp, false);
+      assert.equal((await run('state', {}, 'astra', 'inApp')).ok, true, 'inApp state follows judge, not surfaces.inApp');
+      assert.equal(commandById['outside.keep'].surfaces.inApp, false);
+      assert.match(String((await run('keep', {note: 'x'}, 'astra', 'inApp')).error ?? ''), /desktop only/, 'inApp keep reaches handler when allowed');
+      const mediaPathRefused = await run('apply', {
+        reason: 'Try path read from inApp.',
+        base_revision: ctx.revision,
+        page_id: ctx.pageId,
+        ops: [{op: 'media_add', path: '/tmp/not-allowed-from-inapp.png'}],
+      }, 'astra', 'inApp');
+      assert.equal(mediaPathRefused.status, 403, `inApp media_add by path is refused by reads.surfaces: ${JSON.stringify(mediaPathRefused)}`);
+    }
+
+    // 3. Walk every non-person-only action control on every row (using pinned snapshot):
+    //    closed & asked -> 423; allowed -> passes gate with valid edit revision/reason (never 400, 403, or 423;
+    //    Home-only actions return their documented 409 while in the editor).
+    const nonPersonActions: Array<{rowId: string; grade: Row['grade']; name: string; data: Record<string, string>}> = [];
     const seenActions = new Set<string>();
     for (const row of commands) {
-      if (isPersonOnlyRow(row)) continue;
+      const pin = pinnedWalk[row.id];
+      if (pin.personOnly) continue;
       for (const c of row.controls) {
         if (c.kind !== 'action' || personOnlyRow(c.name) || seenActions.has(c.name)) continue;
         seenActions.add(c.name);
-        nonPersonActions.push({rowId: row.id, name: c.name, data: (c.data ?? {}) as Record<string, string>});
+        nonPersonActions.push({rowId: row.id, grade: pin.grade, name: c.name, data: (c.data ?? {}) as Record<string, string>});
       }
     }
     assert.ok(nonPersonActions.length > 0);
-    const closedAuth: Authority = {mode: 'design', holder: null, now: NOW};
-    const openAuth: Authority = {mode: 'connected', holder: null, now: NOW, allowed: ['astra']};
     await reset([], false);
     for (const {rowId, name, data} of nonPersonActions) {
-      const parsed = parseAgentCommand('act', {action: name, data});
-      assert.ok('command' in parsed);
-      const closedExpected = judge(gateFor(parsed.command, name), 'astra', closedAuth);
-      assert.equal(closedExpected.allow, false);
       for (const surface of agentSurfaces) {
         const rAct = await run('act', {action: name, data}, 'astra', surface);
-        assert.equal(rAct.status, closedExpected.status, `${rowId}/${name} [closed/act/${surface}]`);
+        assert.equal(rAct.status, 423, `${rowId}/${name} [closed/act/${surface}]`);
         const rUi = await run('ui', {action: 'act', name, data}, 'astra', surface);
-        assert.equal(rUi.status, closedExpected.status, `${rowId}/${name} [closed/ui/${surface}]`);
+        assert.equal(rUi.status, 423, `${rowId}/${name} [closed/ui/${surface}]`);
       }
     }
-    for (const {rowId, name, data} of nonPersonActions) {
-      const parsed = parseAgentCommand('act', {action: name, data});
-      assert.ok('command' in parsed);
-      const openExpected = judge(gateFor(parsed.command, name), 'astra', openAuth);
-      assert.equal(openExpected.allow, true);
-      await reset(['astra'], false);
+    for (const {rowId, grade, name, data} of nonPersonActions) {
+      const homeOnly = actionScreen(name) === 'home';
+      const mutatesBoardSize = rowId === 'edit.page-sample' || rowId === 'edit.page-add' || rowId === 'edit.page-duplicate' || name === 'delete-page' || name === 'delete-block' || name === 'home' || name === 'duplicate-block' || name === 'add';
       for (const surface of agentSurfaces) {
-        const rAct = await run('act', {action: name, data}, 'astra', surface);
-        assert.notEqual(rAct.status, 423, `${rowId}/${name} [open/act/${surface}] must pass gate`);
-        assert.notEqual(rAct.status, 403, `${rowId}/${name} [open/act/${surface}] must not be 403`);
-        const rUi = await run('ui', {action: 'act', name, data}, 'astra', surface);
-        assert.notEqual(rUi.status, 423, `${rowId}/${name} [open/ui/${surface}] must pass gate`);
-        assert.notEqual(rUi.status, 403, `${rowId}/${name} [open/ui/${surface}] must not be 403`);
+        for (const [kind, makePayload] of [
+          ['act', (extra: Record<string, unknown>) => ({action: name, data, ...extra})],
+          ['ui', (extra: Record<string, unknown>) => ({action: 'act', name, data, ...extra})],
+        ] as const) {
+          if (mutatesBoardSize) await page.evaluate('scene.dispatchBoard(false)');
+          const ctx = await reset(['astra'], false);
+          const extra = grade === 'edit' ? {reason: 'Walk action check.', base_revision: ctx.revision} : {};
+          const r = await run(kind, makePayload(extra), 'astra', surface);
+          assert.notEqual(r.status, 400, `${rowId}/${name} [open/${kind}/${surface}] must not fail on missing args/rev: ${JSON.stringify(r)}`);
+          assert.notEqual(r.status, 403, `${rowId}/${name} [open/${kind}/${surface}] must not be 403: ${JSON.stringify(r)}`);
+          assert.notEqual(r.status, 423, `${rowId}/${name} [open/${kind}/${surface}] must not be 423: ${JSON.stringify(r)}`);
+          if (homeOnly) {
+            assert.equal(r.status, 409, `${rowId}/${name} [open/${kind}/${surface}] is Home-only in editor: ${JSON.stringify(r)}`);
+            assert.match(String(r.error ?? ''), /Home/i);
+          }
+        }
       }
     }
+    // Restore a clean board with the seeded HTML page for the Home hidden-board walk below.
+    await page.evaluate('scene.dispatchBoard(false)');
+    const postWalkCtx = await reset(['astra'], false);
+    const postHtml = await run('apply', {
+      reason: 'Seed HTML page for Home walk.',
+      base_revision: postWalkCtx.revision,
+      ops: [{op: 'html_page', name: 'Walk HTML', html: '<p>Walk body</p>'}],
+    }, 'astra', 'loopback');
+    assert.equal(postHtml.ok, true, JSON.stringify(postHtml));
+    const walkSectionPageId = postWalkCtx.pageId;
+    const walkHtmlPageId = (postHtml.created_pages as Array<{page_id: string}>)[0].page_id;
 
-    // 3. Walk EVERY person-only row and EVERY person-only control discovered directly from the table:
-    //    refused on EVERY surface in BOTH closed (design) and open (connected) modes!
-    const personOnlyRows = commands.filter(isPersonOnlyRow);
+    // 4. Walk EVERY person-only row and EVERY person-only control from the pinned snapshot:
+    //    static act / ui(act) refused with 403 in closed, asked, and allowed modes across all surfaces.
+    const personOnlyRows = commands.filter(r => pinnedWalk[r.id].personOnly);
     const personOnlyActions = new Map<string, string>();
     for (const row of commands) {
-      if (isPersonOnlyRow(row)) {
-        assert.deepEqual(row.surfaces, {ui: true, mcp: false, loopback: false, inApp: false}, `${row.id} is person-only and must have no agent surfaces`);
+      const pin = pinnedWalk[row.id];
+      if (pin.personOnly) {
+        assert.deepEqual(pin.surfaces, {ui: true, mcp: false, loopback: false, inApp: false}, `${row.id} is person-only and must have no agent surfaces`);
         assert.equal(row.route, undefined, `${row.id} must have no route`);
         assert.equal(row.mcp, undefined, `${row.id} must have no MCP tool`);
       }
       for (const c of row.controls) {
-        if (c.kind === 'action' && personOnlyRow(c.name)) personOnlyActions.set(c.name, row.id);
+        if (c.kind === 'action' && (c.author === 'person-only' || pin.personOnly)) personOnlyActions.set(c.name, row.id);
       }
     }
 
-    for (const allowed of [[], ['astra']]) {
-      await reset(allowed, false);
+    for (const mode of ['closed', 'asked', 'astra-allowed'] as const) {
+      await reset(mode === 'astra-allowed' ? ['astra'] : [], false);
+      if (mode === 'asked') assert.equal((await run('connect', {}, 'astra', 'loopback')).status, 'asked');
       for (const [actionName, rowId] of personOnlyActions) {
         for (const surface of agentSurfaces) {
           for (const [kind, payload] of [
@@ -194,20 +362,23 @@ test('the table-driven walk checks every non-person-only row and every person-on
             assert.equal(
               reply.status,
               403,
-              `person-only ${actionName} (${rowId}) via ${kind} on ${surface} (allowed=${JSON.stringify(allowed)}) must be 403, got ${JSON.stringify(reply)}`,
+              `person-only ${actionName} (${rowId}) via ${kind} on ${surface} (${mode}) must be 403, got ${JSON.stringify(reply)}`,
             );
           }
         }
       }
     }
 
-    // Also verify every person-only palette command refuses with 403 on every surface.
+    // 5. Palette person-only commands (M1):
+    //    - In the editor: disconnected (closed & asked) gets 423 without consulting palette; allowed gets 403.
     const palettePersonOnly = await page.evaluate(
       () => (window as unknown as {scene: {palettePersonOnly: () => Array<{id: string; action: string; query: string}>}}).scene.palettePersonOnly(),
     );
     assert.ok(palettePersonOnly.length > 0, 'palette includes person-only rows');
-    for (const allowed of [[], ['astra']]) {
-      await reset(allowed, false);
+    for (const mode of ['closed', 'asked', 'astra-allowed'] as const) {
+      await reset(mode === 'astra-allowed' ? ['astra'] : [], false);
+      if (mode === 'asked') assert.equal((await run('connect', {}, 'astra', 'loopback')).status, 'asked');
+      const wantStatus = mode === 'astra-allowed' ? 403 : 423;
       for (const entry of palettePersonOnly) {
         for (const surface of agentSurfaces) {
           for (const [kind, payload] of [
@@ -215,40 +386,71 @@ test('the table-driven walk checks every non-person-only row and every person-on
             ['ui', {action: 'command', query: entry.query}],
           ] as const) {
             const reply = await run(kind, payload, 'astra', surface);
-            assert.equal(reply.status, 403, `palette person-only "${entry.query}" (${entry.action}) via ${kind} on ${surface} must be 403`);
+            assert.equal(reply.status, wantStatus, `palette "${entry.query}" (${entry.action}) via ${kind} on ${surface} (${mode}) must be ${wantStatus}, got ${JSON.stringify(reply)}`);
           }
         }
       }
     }
 
-    // Rows with no screen action control yet (connect/disconnect/overwrite-confirmation engine rows):
-    // calling them by row id or Tauri command name is refused on every surface.
-    const controlLessPersonOnly = personOnlyRows.filter(r => !r.controls.some(c => c.kind === 'action'));
-    await reset(['astra'], false);
-    for (const row of controlLessPersonOnly) {
-      for (const surface of agentSurfaces) {
-        const byId = await run(row.id, {}, 'astra', surface);
-        assert.ok(byId.error && !byId.ok, `${row.id} cannot be invoked by id on ${surface}`);
+    // 6. M1: On Home with a hidden board of EACH kind (section page and HTML page):
+    //    - closed / asked -> 423 on every surface for dynamic command queries (never leaking hidden board kind via 403 vs 423);
+    //    - allowed -> screen:"home", visible:false (never resolving against the hidden board's palette);
+    //    - static person-only act -> still 403 even with door closed on Home.
+    for (const hiddenKind of ['section', 'html'] as const) {
+      const ctx = await reset(['astra'], false);
+      const targetPageId = hiddenKind === 'html' ? walkHtmlPageId : walkSectionPageId;
+      await run('act', {action: 'page', data: {id: targetPageId}, reason: `Open ${hiddenKind} page before Home.`, base_revision: ctx.revision}, 'astra', 'loopback');
+      for (const mode of ['closed', 'asked'] as const) {
+        await reset([], true);
+        if (mode === 'asked') assert.equal((await run('connect', {}, 'astra', 'loopback')).status, 'asked');
+        for (const query of ['save', 'view', 'Save the picked page as HTML', 'View only']) {
+          for (const surface of agentSurfaces) {
+            for (const [kind, payload] of [['command', {query}], ['ui', {action: 'command', query}]] as const) {
+              const reply = await run(kind, payload, 'astra', surface);
+              assert.equal(reply.status, 423, `Home ${mode} (${hiddenKind} hidden) ${kind} "${query}" on ${surface} must be 423, got ${JSON.stringify(reply)}`);
+            }
+          }
+        }
+        assert.equal((await run('act', {action: 'view-only'}, 'astra', 'loopback')).status, 403, `Home ${mode} static person-only stays 403`);
       }
-    }
-    for (const tauriCmd of ['connect_ask', 'connect_preview', 'connect_apply', 'connect_remove']) {
-      for (const surface of agentSurfaces) {
-        const direct = await run(tauriCmd, {tool: 'claude-code', confirm_replacement: true}, 'astra', surface);
-        assert.ok(direct.error && !direct.ok, `${tauriCmd} cannot be invoked as route on ${surface}`);
-        const viaAct = await run('act', {action: tauriCmd}, 'astra', surface);
-        assert.ok(viaAct.error && !viaAct.ok, `${tauriCmd} cannot be invoked via act on ${surface}`);
+      await reset(['astra'], true);
+      for (const query of ['save', 'view', 'Save the picked page as HTML', 'View only']) {
+        const reply = await run('command', {query}, 'astra', 'loopback');
+        assert.equal(reply.screen, 'home', `Home allowed (${hiddenKind} hidden) "${query}": ${JSON.stringify(reply)}`);
+        assert.equal(reply.visible, false);
+        assert.notEqual(reply.status, 403, `Home allowed must not resolve against hidden ${hiddenKind} board`);
       }
     }
 
-    // 4. Explicit person-only matrix check: connect, disconnect, Claude Code overwrite confirmation, and approval.
+    // 7. Control-less person-only rows (human.tool-*): checked honestly via judge() + pinned snapshot + route/tool absence (O7).
+    const controlLessPersonOnly = personOnlyRows.filter(r => !r.controls.some(c => c.kind === 'action'));
+    assert.ok(controlLessPersonOnly.length > 0, 'control-less human.tool-* rows exist');
+    const openAuth: Authority = {mode: 'connected', holder: null, now: NOW, allowed: ['astra']};
+    for (const row of controlLessPersonOnly) {
+      assert.equal(pinnedWalk[row.id].grade, 'human', `${row.id} is graded human`);
+      assert.equal(isPersonOnlyRow(row), true, `${row.id} is person-only`);
+      const judged = judge(row.kind ?? HUMAN_ONLY_KIND, 'astra', openAuth);
+      assert.equal(judged.allow, false, `${row.id} refused by judge even when connected`);
+      assert.equal(!judged.allow && judged.status, 403);
+      // Bind a temporary control to verify personOnlyRow() refuses any screen control attached to this row.
+      const probeAction = `probe-${row.id.replace(/\./g, '-')}`;
+      row.controls.push({kind: 'action', name: probeAction});
+      try {
+        assert.equal(personOnlyRow(probeAction), row.id, `${row.id} refuses any control attached to it`);
+      } finally {
+        row.controls.pop();
+      }
+    }
+
+    // 8. Explicit person-only matrix check: connect, disconnect, Claude Code overwrite confirmation, and approval.
     for (const action of ['agent-connect', 'agent-connect-toggle', 'ask-allow', 'ask-decline', 'agent-disconnect', 'agent-forget', 'approve', 'approve-export']) {
       assert.ok(personOnlyActions.has(action), `person-only matrix must cover ${action}`);
     }
     for (const rowId of ['human.door', 'human.approve', 'human.tool-ask', 'human.tool-preview', 'human.tool-connect', 'human.tool-repoint', 'human.tool-remove']) {
       const row = commandById[rowId];
       assert.ok(row, `${rowId} must exist in the command table`);
-      assert.equal(row.grade, 'human', `${rowId} must be graded human`);
-      assert.equal(row.author, 'person-only', `${rowId} must be person-only`);
+      assert.equal(pinnedWalk[rowId].grade, 'human', `${rowId} must be graded human`);
+      assert.equal(pinnedWalk[rowId].personOnly, true, `${rowId} must be person-only`);
     }
     assert.match(connectRs, /pub async fn connect_apply[\s\S]*?confirm_replacement/, 'Claude Code overwrite confirmation lives in Tauri connect_apply');
     const rustRoutesBlock = agentRs.slice(agentRs.indexOf('pub const ROUTES'), agentRs.indexOf('];', agentRs.indexOf('pub const ROUTES')));

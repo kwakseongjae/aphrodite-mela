@@ -566,3 +566,64 @@ test('an agent cannot open the sample over an open board in the editor, but can 
   await page.locator('.space-frame.active').waitFor();
   assert.notEqual((await runAgent('contract')).project.project_id, currentId, 'person click on welcome-sample still opens a fresh sample');
 });
+
+test('the second-line refusals inside hub-delete, hub-delete-confirm, ws-delete and ws-delete-confirm block untrusted clicks directly (O8)', async () => {
+  const {page} = rig;
+  await page.evaluate('scene.mark()');
+  // Create a second board and go to Home, plus create a second workspace via trusted clicks.
+  const side = await runAgent('board', {name: 'Protected Board'});
+  assert.equal(side.ok, true, JSON.stringify(side));
+  const boardId = side.project_id as string;
+  await page.evaluate('scene.home()');
+  await page.locator('.folio-ws summary').click();
+  await page.locator('[data-action="ws-new"]').click();
+  await page.locator('#workspace-form input[name="name"]').fill('Protected Workspace');
+  await page.locator('#workspace-form button[type="submit"]').click();
+  const wsId = await page.evaluate(() => {
+    const book = JSON.parse(localStorage.getItem('aphrodite-workspaces-v1') ?? '{}') as {workspaces?: Array<{id: string; name: string}>};
+    return book.workspaces?.find(w => w.name === 'Protected Workspace')?.id ?? '';
+  });
+  assert.ok(wsId, 'second workspace exists');
+
+  const countBoards = () => page.evaluate(() => JSON.parse(localStorage.getItem('aphrodite-project-library-v1') ?? '{}').entries?.length ?? 0);
+  const countWorkspaces = () => page.evaluate(() => JSON.parse(localStorage.getItem('aphrodite-workspaces-v1') ?? '{}').workspaces?.length ?? 0);
+  const boardsBefore = await countBoards();
+  const workspacesBefore = await countWorkspaces();
+
+  // Directly dispatch untrusted synthetic clicks onto real DOM buttons for all four delete handlers, bypassing runAgentCommand.
+  for (const [act, id] of [
+    ['hub-delete', boardId],
+    ['hub-delete-confirm', boardId],
+    ['ws-delete', wsId],
+    ['ws-delete-confirm', wsId],
+  ] as const) {
+    await page.evaluate(([actionName, targetId]) => {
+      const b = document.createElement('button');
+      b.dataset.action = actionName;
+      b.dataset.id = targetId;
+      document.querySelector('#app')!.append(b);
+      b.click();
+      b.remove();
+    }, [act, id] as const);
+    assert.equal(await page.locator('#modal-root .modal').count(), 0, `untrusted ${act} must not open a delete dialog`);
+    assert.equal(await countBoards(), boardsBefore, `untrusted ${act} must not delete any board`);
+    assert.equal(await countWorkspaces(), workspacesBefore, `untrusted ${act} must not delete any workspace`);
+  }
+
+  // Trusted person clicks on hub-delete + hub-delete-confirm and ws-delete + ws-delete-confirm still succeed.
+  await page.locator('.folio-ws summary').click();
+  await page.locator(`.folio-ws [data-action="ws-switch"]`).first().click();
+  const card = page.locator(`[data-project-id="${boardId}"]`);
+  await card.locator('.folio-more summary').click();
+  await card.locator('[data-action="hub-delete"]').click();
+  await page.locator('#modal-root [data-action="hub-delete-confirm"]').click();
+  assert.equal(await countBoards(), boardsBefore - 1, 'trusted person hub-delete-confirm removes board');
+
+  await page.locator('.folio-ws summary').click();
+  await page.locator(`.folio-ws [data-action="ws-switch"][data-id="${wsId}"]`).click();
+  await page.locator('.folio-ws summary').click();
+  await page.locator('[data-action="ws-settings"]').click();
+  await page.locator('#modal-root [data-action="ws-delete"]').click();
+  await page.locator('#modal-root [data-action="ws-delete-confirm"]').click();
+  assert.equal(await countWorkspaces(), workspacesBefore - 1, 'trusted person ws-delete-confirm removes workspace');
+});

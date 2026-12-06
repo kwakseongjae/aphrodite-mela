@@ -1,0 +1,1148 @@
+{
+  "read.state": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": false,
+      "loopback": true,
+      "inApp": false
+    }
+  },
+  "read.contract": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "read.html": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "read.text": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "read.changes": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "read.tokens": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "read.render": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "read.guide": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "choose.connect": {
+    "grade": "choose",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": false
+    }
+  },
+  "screen.ui": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": false
+    }
+  },
+  "read.components": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "edit.apply": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "screen.act": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": false,
+      "loopback": true,
+      "inApp": false
+    }
+  },
+  "screen.command": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": false,
+      "loopback": true,
+      "inApp": false
+    }
+  },
+  "edit.text": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": true,
+      "inApp": false
+    }
+  },
+  "read.images": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "outside.image-import": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "outside.image-delete": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": true,
+      "loopback": true,
+      "inApp": false
+    }
+  },
+  "read.references": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "read.taste": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "outside.keep": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": true,
+      "loopback": true,
+      "inApp": false
+    }
+  },
+  "outside.unkeep": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": true,
+      "loopback": true,
+      "inApp": false
+    }
+  },
+  "edit.system": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "read.export-contract": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "outside.export-files": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "read.find": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "needsAllowed": true,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "outside.project-new": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "edit.project-rename": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "outside.project-archive": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "outside.project-restore": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "read.screenshot": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "needsAllowed": true,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "human.approve": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.door": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.assembly-end": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.render-failed": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.start-fresh": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.tool-ask": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.tool-preview": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.tool-connect": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.tool-repoint": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.tool-remove": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.add": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.move": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.duplicate": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.delete": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.variant": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.layout": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.component-theme": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.image": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.reference": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.tokens": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.page-switch": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.page-view-edit": {
+    "grade": "edit",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.page-add": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.page-sample": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.page-duplicate": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.page-delete": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.page-rename": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.frame": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "read.import-plan": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.import-html": {
+    "grade": "edit",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.media": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.content-language": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.brief": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.vibe": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.direction": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.proposal": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.undo": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "edit.redo": {
+    "grade": "edit",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.save-file": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.export-page": {
+    "grade": "outside",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.clipboard": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.copy-diagnostics": {
+    "grade": "outside",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.render-failed-backup": {
+    "grade": "outside",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.import": {
+    "grade": "outside",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.project-open": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.project-manage": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.project-delete": {
+    "grade": "outside",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.workspace": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.workspace-delete": {
+    "grade": "outside",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.shelf": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.vault": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.open-elsewhere": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.fonts": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.taste": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.update": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.relaunch": {
+    "grade": "outside",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.disk-reload": {
+    "grade": "outside",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.assembly-run": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.home": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.select": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.zoom": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.panels": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.request": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.view-only": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.card-tab": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.dialogs": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.page-view": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.catalog": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.library": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.vault": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.theme-draft": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.language": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.onboarding": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  }
+}
