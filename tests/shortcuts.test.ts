@@ -572,7 +572,7 @@ test('D4: no catalogue or main.ts UI sentence spells a keyboard shortcut itself,
   }
 
   // frame-form toast mentions pressing A only when hasSectionPage(project) holds.
-  assert.match(mainSrc, /if\(form\.id==='frame-form'\)[\s\S]{0,600}hasSectionPage\(project\)/, 'frame-form gates the Press A hint on hasSectionPage(project)');
+  assert.match(mainSrc, /if\(form\.id==='frame-form'\)[^\n]*hasSectionPage\(project\)/, 'frame-form gates the Press A hint on hasSectionPage(project)');
   assert.doesNotMatch(mainSrc, /Help \(\?\) → Agent connection|도움말\(\?\) → 에이전트 연결/, 'askModal does not point at removed Help (?) → Agent connection');
 });
 

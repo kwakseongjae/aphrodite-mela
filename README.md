@@ -71,7 +71,7 @@ Two files, both yours to read and edit in any text editor, both off by default.
 
 **The archive** keeps what you looked at — a picture, an address, a line about why it worked — beside the project or shared across all of them, addressed by content the way the image library is. Promote one and it becomes the reference the analysis runs on.
 
-**`taste.md`** *(currently paused until board memory replaces it — existing files on disk are left untouched, and `aphrodite_get_taste` answers `consent: "off"`)* is what you keep choosing, written down where you can cross it out. Every line carries a count and the ids it came from: not *"you like serif"* but *"serif headings — 6 of 7 projects (p1, p4, …)"*. A machine that says the first is telling you who you are; one that says the second is showing its work, and you can disagree with it. Delete a line and it does not come back. Consent starts **off**, and off means nothing is derived, not merely nothing shown.
+**`taste.md`** is what you keep choosing, written down where you can cross it out. Every line carries a count and the ids it came from: not *"you like serif"* but *"serif headings — 6 of 7 projects (p1, p4, …)"*. A machine that says the first is telling you who you are; one that says the second is showing its work, and you can disagree with it. Delete a line and it does not come back. Consent starts **off**, and off means nothing is derived, not merely nothing shown.
 
 ---
 

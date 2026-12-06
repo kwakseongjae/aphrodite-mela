@@ -75,7 +75,7 @@ export function shortcutWord(id:ShortcutId):string{const k=byId[id].binding.key;
 /** Primary modifier symbol derived from the table ("⌘"). */
 export const shortcutMod:string=byId['zoom-in'].caps[0];
 
-export type SheetRow={label:WordKey;items:readonly (readonly ShortcutId[])[];section?:boolean;join?:'or'|'seq'};
+export type SheetRow={label:WordKey;items:readonly (readonly ShortcutId[])[];itemWords?:readonly (WordKey|undefined)[];section?:boolean;join?:'or'|'seq'};
 export type SheetGroup={id:'move'|'view'|'window'|'edit';title:WordKey;column:0|1;rows:readonly SheetRow[]};
 
 /** Four groups across two columns (mock k1/k3): the same frameless body fits the dialog now and Settings later. */
@@ -98,7 +98,7 @@ export const shortcutGroups:readonly SheetGroup[]=[
     {label:'help.quick',items:[['commands']]},
     {label:'qa.request',items:[['request-focus']]},
     {label:'help.shortcuts',items:[['shortcuts']]},
-    {label:'keys.menuRun',items:[['menu-up','menu-down'],['menu-run']],join:'seq'},
+    {label:'keys.menuRun',items:[['menu-up','menu-down'],['menu-run']],itemWords:['keys.pick','quick.run'],join:'seq'},
     {label:'keys.close',items:[['close']]},
   ]},
   {id:'edit',title:'keys.group.edit',column:1,rows:[
@@ -116,16 +116,16 @@ export const shortcutGroups:readonly SheetGroup[]=[
   ]},
 ];
 
-function altHtml(ids:readonly ShortcutId[],language:Language):string{
+function altHtml(ids:readonly ShortcutId[],language:Language,wordAfter?:WordKey):string{
   const caps=ids.flatMap(id=>byId[id].caps).join(' ');
-  const after=ids.length===1?(byId[ids[0]] as ShortcutEntry).after:undefined;
+  const after=wordAfter??(ids.length===1?(byId[ids[0]] as ShortcutEntry).after:undefined);
   return `<span class="ui-keys-alt">${keyCaps(caps)}${after?`<span class="ui-keys-word">${esc(word(after,language))}</span>`:''}</span>`;
 }
 
 function rowHtml(row:SheetRow,language:Language):string{
-  const sep=row.join==='seq'?'':`<span class="ui-keys-or">${esc(word('keys.or',language))}</span>`;
+  const sep=row.join==='seq'?'<span class="ui-keys-sep" aria-hidden="true">·</span>':`<span class="ui-keys-or">${esc(word('keys.or',language))}</span>`;
   const star=row.section?'<span class="ui-keys-star" aria-hidden="true">*</span>':'';
-  return `<div class="ui-keys-row"><dt>${esc(word(row.label,language))}${star}</dt><dd${row.join==='seq'?' class="ui-keys-seq"':''}>${row.items.map(alt=>altHtml(alt,language)).join(sep)}</dd></div>`;
+  return `<div class="ui-keys-row"><dt>${esc(word(row.label,language))}${star}</dt><dd${row.join==='seq'?' class="ui-keys-seq"':''}>${row.items.map((alt,i)=>altHtml(alt,language,row.itemWords?.[i])).join(sep)}</dd></div>`;
 }
 
 function groupHtml(group:SheetGroup,language:Language):string{
