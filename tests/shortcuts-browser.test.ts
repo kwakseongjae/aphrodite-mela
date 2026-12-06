@@ -626,8 +626,8 @@ test('focus returns only to the exact same control after a redraw (two-button em
   const targetId = layerIds[layerIds.length - 1];
 
   await page.locator(`.layer-list [data-action="select"][data-id="${targetId}"]`).focus();
-  await page.keyboard.press('Meta+Slash');
-  await page.locator('#modal-root .ui-keys-modal').waitFor();
+  await page.evaluate('scene.welcome()');
+  await page.locator('#modal-root .modal').waitFor();
   const del = await page.evaluate(id => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown, c: string) => Promise<{ok?: boolean; error?: string}>}}).aphroditeAgent.run('apply', {ops: [{op: 'delete', block_id: id}], reason: 'Remove focused layer'}, 'claude-code'), targetId);
   assert.equal(del.ok, true, del.error);
   assert.equal(await page.locator(`.layer-list [data-action="select"][data-id="${targetId}"]`).count(), 0, 'deleted layer row is gone');
@@ -638,5 +638,26 @@ test('focus returns only to the exact same control after a redraw (two-button em
     await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.layer-list [data-action="select"]')),
     false,
     'closing a dialog after its opener layer item was removed must not focus a different layer row',
+  );
+
+  // Toast dismissal after focused layer item was removed also refuses to jump to another layer row.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('http://localhost/');
+  await page.evaluate('scene.board(); scene.mark();');
+  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown, c: string) => Promise<unknown>}}).aphroditeAgent.run('apply', {ops: [{op: 'add', component_kind: 'cta'}], reason: 'Add second block for toast test'}, 'claude-code'));
+  await page.evaluate("scene.view('layers')");
+  const toastLayerIds = await page.locator('.layer-list [data-action="select"][data-id]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.id!));
+  const toastTargetId = toastLayerIds[toastLayerIds.length - 1];
+  await page.locator(`.layer-list [data-action="select"][data-id="${toastTargetId}"]`).focus();
+  await page.evaluate('scene.toast()');
+  await page.locator('#toast button').last().focus();
+  const del2 = await page.evaluate(id => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown, c: string) => Promise<{ok?: boolean; error?: string}>}}).aphroditeAgent.run('apply', {ops: [{op: 'delete', block_id: id}], reason: 'Remove focused layer during toast'}, 'claude-code'), toastTargetId);
+  assert.equal(del2.ok, true, del2.error);
+  await page.keyboard.press('Space');
+  assert.equal(await page.locator('#toast button').count(), 0);
+  assert.equal(
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.layer-list [data-action="select"]')),
+    false,
+    'dismissing a toast after the focused layer item was removed must not focus a different layer row',
   );
 });

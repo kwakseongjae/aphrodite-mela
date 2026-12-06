@@ -47,47 +47,55 @@ export function focusOnSurface(el:HTMLElement|null|undefined){
   return document.activeElement===el;
 }
 
+const NON_IDENTITY_DATA=new Set(['data-action','data-pop','data-tip','data-why','data-keys','data-tip-side','data-pop-label','data-pop-side','data-pop-stay','data-first-focus','data-palette','data-mounted','data-save-badge','data-discard-generation','data-shown']);
+const FOCUS_LANDMARKS=['.page-view','.ui-frame-panel','.ui-rail','.ui-cluster-left','.ui-cluster-right','.ui-cluster','.ui-frame-card','.help-fab','.ui-heading','.ui-empty','.folio-sidebar','.ui-bar'] as const;
+type FocusIdentity={selector:string;index:number;count?:number};
 const returns=new Map<Kind,HTMLElement>();
 const lastFocus=new WeakMap<HTMLElement,HTMLElement>();
-const returnSelectors=new WeakMap<HTMLElement,string[]>();
-function focusSelectors(el:HTMLElement){
-  const region=el.closest('.page-view,.ui-frame-panel,.ui-rail,.ui-cluster,.ui-frame-card,.help-fab');
-  const scope=region?'.'+CSS.escape(region.classList[0])+' ':'';
-  const out:string[]=[];
-  if(el.dataset.pop){
-    const pop=`[data-pop="${CSS.escape(el.dataset.pop)}"]`;
-    const cls=[...el.classList].map(c=>'.'+CSS.escape(c)).join('');
-    if(scope&&cls)out.push(scope+pop+cls);
-    if(scope)out.push(scope+pop);
-    out.push(pop);
+const focusIdentities=new WeakMap<HTMLElement,FocusIdentity|null>();
+function focusLandmark(el:HTMLElement){
+  let best:HTMLElement|null=null,bestSel='';
+  for(const sel of FOCUS_LANDMARKS){
+    const hit=el.closest<HTMLElement>(sel);
+    if(hit&&(!best||(best!==hit&&best.contains(hit)))){best=hit;bestSel=sel;}
   }
-  if(el.dataset.action){
-    const act=`[data-action="${CSS.escape(el.dataset.action)}"]`;
-    const extra=(['view','tab','id','preset','scheme','lang','kind'] as const)
-      .filter(k=>el.dataset[k]).map(k=>`[data-${k}="${CSS.escape(el.dataset[k]!)}"]`).join('');
-    if(scope&&extra)out.push(scope+act+extra);
-    if(scope)out.push(scope+act);
-    if(extra)out.push(act+extra);
-    out.push(act);
+  return bestSel?bestSel+' ':'';
+}
+function identityDataSelector(el:HTMLElement){
+  return [...el.attributes]
+    .filter(a=>a.name.startsWith('data-')&&!NON_IDENTITY_DATA.has(a.name))
+    .sort((a,b)=>a.name.localeCompare(b.name))
+    .map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('');
+}
+function captureFocusIdentity(el:HTMLElement,root:HTMLElement):FocusIdentity|null{
+  if(!el.isConnected||!root.contains(el))return null;
+  if(el.id){
+    const extra=(el.dataset.pop?`[data-pop="${CSS.escape(el.dataset.pop)}"]`:'')+(el.dataset.action?`[data-action="${CSS.escape(el.dataset.action)}"]`:'');
+    return {selector:'#'+CSS.escape(el.id)+extra,index:0};
   }
-  if(el.id)out.push('#'+CSS.escape(el.id));
-  return out;
+  const key=el.dataset.pop?`[data-pop="${CSS.escape(el.dataset.pop)}"]`:el.dataset.action?`[data-action="${CSS.escape(el.dataset.action)}"]`:'';
+  if(!key)return null;
+  const attrs=identityDataSelector(el);
+  const selector=focusLandmark(el)+key+attrs;
+  const matches=[...root.querySelectorAll<HTMLElement>(selector)];
+  const index=matches.indexOf(el);
+  if(index<0)return null;
+  return attrs?{selector,index}:{selector,index,count:matches.length};
 }
 function liveFocus(el:HTMLElement|null|undefined){
   if(!el)return null;
   if(el.isConnected)return el;
-  const root=topSurface().root;
-  const sels=returnSelectors.get(el)??focusSelectors(el);
-  for(const sel of sels){
-    const hit=root.querySelector<HTMLElement>(sel);
-    if(hit&&visible(hit))return hit;
-  }
-  return null;
+  const id=focusIdentities.get(el);
+  if(!id)return null;
+  const matches=[...topSurface().root.querySelectorAll<HTMLElement>(id.selector)];
+  if(id.count!==undefined&&matches.length!==id.count)return null;
+  const hit=matches[id.index];
+  return hit&&visible(hit)?hit:null;
 }
 export function rememberFocus(kind:Kind){
   if(!returns.has(kind)&&document.activeElement instanceof HTMLElement){
     returns.set(kind,document.activeElement);
-    returnSelectors.set(document.activeElement,focusSelectors(document.activeElement));
+    focusIdentities.set(document.activeElement,captureFocusIdentity(document.activeElement,topSurface().root));
   }
 }
 export function takeReturnFocus(kind:Kind){
@@ -167,7 +175,7 @@ export function installPress(actions:Actions){
   document.addEventListener('focusin',e=>{
     const surface=topSurface(),el=e.target;
     if(!(el instanceof HTMLElement))return;
-    if(surface.root.contains(el))lastFocus.set(surface.root,el);
+    if(surface.root.contains(el)){lastFocus.set(surface.root,el);focusIdentities.set(el,captureFocusIdentity(el,surface.root));}
     else if(['sheet','ask','dialog','palette','page'].includes(surface.kind)&&!restoreFocus()){
       const first=surface.root.querySelector<HTMLElement>('[data-action="fatal-redraw"],[data-action="ask-allow"],[data-first-focus]');
       focusOnSurface(first)||focusOnSurface(surface.root);
