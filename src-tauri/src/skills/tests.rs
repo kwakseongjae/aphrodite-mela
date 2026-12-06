@@ -1193,6 +1193,30 @@ fn returning_a_published_copy_to_its_interrupted_stage_cannot_rearm_deletion() {
 }
 
 #[test]
+fn an_edited_published_copy_returned_to_its_interrupted_stage_reports_edited() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    let folder = ".install-interrupted";
+    let root = home.path().join(".aphrodite/skills");
+    let stage = prepare_sample_stage(home.path(), folder);
+    stage
+        .publish(&dir::root(home.path(), false).unwrap())
+        .unwrap();
+    drop(stage); // The process stopped before removing the empty parent.
+    fs::write(root.join("sample/SKILL.md"), b"person edit").unwrap();
+    let returned = root.join(folder).join("copy");
+    fs::rename(root.join("sample"), &returned).unwrap();
+    let rows = store::status(home.path()).unwrap();
+    assert!(returned.is_dir());
+    assert_eq!(fs::read(returned.join("SKILL.md")).unwrap(), b"person edit");
+    assert_eq!(fs::read(returned.join("LICENSE")).unwrap(), b"MIT");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].name, folder);
+    assert_eq!(rows[0].state, "recovery");
+    assert_eq!(rows[0].reasons, [reason("edited", "SKILL.md")]);
+}
+
+#[test]
 fn marked_staging_preserves_an_edited_file_or_any_untracked_entry() {
     use std::fs;
     for (path, code) in [
@@ -1420,24 +1444,34 @@ fn a_failed_write_during_install_cleans_up_its_own_stage_without_leaving_a_recov
 
 #[test]
 fn status_waits_for_an_inflight_install_stage_and_lets_it_finish() {
+    use fs2::FileExt;
     use std::{
         fs,
-        io::Write,
-        sync::{
-            atomic::{AtomicBool, Ordering},
-            mpsc, Arc,
-        },
+        io::{ErrorKind, Write},
+        sync::mpsc,
         time::Duration,
     };
+    struct Resume(Option<mpsc::Sender<()>>);
+    impl Resume {
+        fn release(&mut self) {
+            if let Some(tx) = self.0.take() {
+                let _ = tx.send(());
+            }
+        }
+    }
+    impl Drop for Resume {
+        fn drop(&mut self) {
+            self.release();
+        }
+    }
     let home = tempfile::tempdir().unwrap();
     let h = home.path();
     let root = h.join(".aphrodite/skills");
-    let (paused_tx, paused_rx) = mpsc::channel();
-    let (resume_tx, resume_rx) = mpsc::channel();
-    let person_done = Arc::new(AtomicBool::new(false));
-    let agent_done = Arc::new(AtomicBool::new(false));
 
     std::thread::scope(|scope| {
+        let (paused_tx, paused_rx) = mpsc::channel();
+        let (resume_tx, resume_rx) = mpsc::channel();
+        let mut resume = Resume(Some(resume_tx));
         let install = scope.spawn(move || {
             dir::with_write_hook(
                 move |_dir, name, fd, bytes| {
@@ -1445,7 +1479,7 @@ fn status_waits_for_an_inflight_install_stage_and_lets_it_finish() {
                         fd.write_all(bytes).unwrap();
                         dir::sync(fd).unwrap();
                         paused_tx.send(()).unwrap();
-                        resume_rx.recv().unwrap();
+                        let _ = resume_rx.recv();
                         return Some(Ok(()));
                     }
                     None
@@ -1464,37 +1498,51 @@ fn status_waits_for_an_inflight_install_stage_and_lets_it_finish() {
         assert_eq!(fs::read(stage.join("copy/LICENSE")).unwrap(), b"MIT");
         assert!(!stage.join("copy/SKILL.md").exists());
 
+        let lock_err = {
+            let probe = dir::root(h, false).unwrap();
+            probe.try_lock_exclusive().err()
+        };
+        assert_eq!(
+            lock_err.map(|e| e.kind()),
+            Some(ErrorKind::WouldBlock),
+            "in-flight install must hold an exclusive lock on the skills directory"
+        );
+
         let (entered_tx, entered_rx) = mpsc::channel();
-        let p_done = person_done.clone();
+        let (done_tx, done_rx) = mpsc::channel();
         let e1 = entered_tx.clone();
+        let d1 = done_tx.clone();
         let person_status = scope.spawn(move || {
             e1.send(()).unwrap();
-            let rows = store::board_status(h, &["sample".into()]).unwrap();
-            p_done.store(true, Ordering::SeqCst);
-            rows
+            let res = store::board_status(h, &["sample".into()]);
+            let _ = d1.send("person");
+            res
         });
-        let a_done = agent_done.clone();
         let agent_status = scope.spawn(move || {
             entered_tx.send(()).unwrap();
-            let rows = store::board_status(h, &[]).unwrap();
-            a_done.store(true, Ordering::SeqCst);
-            rows
+            let res = store::board_status(h, &[]);
+            let _ = done_tx.send("agent");
+            res
         });
 
         entered_rx.recv().unwrap();
         entered_rx.recv().unwrap();
-        std::thread::sleep(Duration::from_millis(50));
-
         // While install holds the skills directory lock mid-write, neither status
         // call can enter sweep, and the in-flight stage remains completely intact.
-        assert!(!person_done.load(Ordering::SeqCst));
-        assert!(!agent_done.load(Ordering::SeqCst));
+        assert_eq!(
+            done_rx.recv_timeout(Duration::from_millis(50)),
+            Err(mpsc::RecvTimeoutError::Timeout),
+            "status returned before the in-flight install released its lock"
+        );
         assert_eq!(fs::read(stage.join("copy/LICENSE")).unwrap(), b"MIT");
 
-        resume_tx.send(()).unwrap();
+        resume.release();
         assert_eq!(install.join().unwrap().unwrap().code, "installed");
 
-        for rows in [person_status.join().unwrap(), agent_status.join().unwrap()] {
+        for rows in [
+            person_status.join().unwrap().unwrap(),
+            agent_status.join().unwrap().unwrap(),
+        ] {
             assert_eq!(rows.len(), 1);
             assert_eq!(rows[0].name, "sample");
             assert_eq!(rows[0].state, "installed");
@@ -1503,4 +1551,56 @@ fn status_waits_for_an_inflight_install_stage_and_lets_it_finish() {
         }
         assert!(!stage.exists());
     });
+}
+
+#[test]
+fn a_failed_stage_setup_unwinds_empty_dirs_and_leaves_person_files_alone() {
+    use std::fs;
+    // Case 1: failed setup with untouched empty directories leaves no stage and no recovery row.
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".aphrodite/skills");
+    let err = store::with_stage_setup_hook(
+        |_container, _copy, folder| Some(fail("io", folder)),
+        || store::install(home.path(), &sample(), &mut Fake::default()),
+    )
+    .unwrap_err();
+    assert_eq!(err.len(), 1);
+    assert_eq!(err[0].code, "io");
+    assert!(err[0].file.starts_with(".install-"));
+    assert!(
+        !fs::read_dir(&root)
+            .unwrap()
+            .any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".install-")),
+        "a failed stage setup must unwind its empty staging directories"
+    );
+    assert!(store::status(home.path()).unwrap().is_empty());
+
+    // Case 2: a file placed in copy or the staging container is left alone when setup fails.
+    for in_copy in [true, false] {
+        let home = tempfile::tempdir().unwrap();
+        let root = home.path().join(".aphrodite/skills");
+        let err = store::with_stage_setup_hook(
+            move |container, copy, folder| {
+                let target = if in_copy { copy } else { container };
+                dir::write(target, "keep.md", b"person note").unwrap();
+                Some(fail("io", folder))
+            },
+            || store::install(home.path(), &sample(), &mut Fake::default()),
+        )
+        .unwrap_err();
+        assert_eq!(err.len(), 1);
+        assert_eq!(err[0].code, "io");
+        let folder = err[0].file.clone();
+        let rows = store::status(home.path()).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, folder);
+        assert_eq!(rows[0].state, "recovery");
+        assert_eq!(rows[0].reasons, [reason("stage_unverified", &folder)]);
+        let saved = if in_copy {
+            root.join(&folder).join("copy/keep.md")
+        } else {
+            root.join(&folder).join("keep.md")
+        };
+        assert_eq!(fs::read(saved).unwrap(), b"person note");
+    }
 }

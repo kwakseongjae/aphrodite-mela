@@ -705,6 +705,31 @@ struct StageIdentity {
     container: String,
     copy: String,
 }
+#[cfg(test)]
+type StageSetupHook = Box<dyn FnMut(&File, &File, &str) -> Option<Result<()>>>;
+
+#[cfg(test)]
+thread_local! {
+    static STAGE_SETUP_HOOK: std::cell::RefCell<Option<StageSetupHook>> =
+        std::cell::RefCell::new(None);
+}
+
+#[cfg(test)]
+pub(super) fn with_stage_setup_hook<T>(
+    hook: impl FnMut(&File, &File, &str) -> Option<Result<()>> + 'static,
+    run: impl FnOnce() -> T,
+) -> T {
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            STAGE_SETUP_HOOK.with(|h| *h.borrow_mut() = None);
+        }
+    }
+    STAGE_SETUP_HOOK.with(|h| *h.borrow_mut() = Some(Box::new(hook)));
+    let _guard = Guard;
+    run()
+}
+
 pub(super) struct InstallStage {
     container: File,
     identity: StageIdentity,
@@ -746,6 +771,17 @@ impl InstallStage {
             copy.set_xattr(STAGE_MARKER, identity.copy.as_bytes())
                 .map_err(d::io(folder))?;
             write_receipt(&copy, &record)?;
+            #[cfg(test)]
+            {
+                let mut hook = STAGE_SETUP_HOOK.with(|h| h.borrow_mut().take());
+                if let Some(mut f) = hook.take() {
+                    let res = f(&container, &copy, folder);
+                    STAGE_SETUP_HOOK.with(|h| *h.borrow_mut() = Some(f));
+                    if let Some(res) = res {
+                        res?;
+                    }
+                }
+            }
             let proof = serde_json::to_vec(&identity).map_err(|_| vec![reason("io", folder)])?;
             container
                 .set_xattr(STAGE_PARENT, &proof)
