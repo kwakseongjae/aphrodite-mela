@@ -149,6 +149,104 @@ test('findInLibrary searches boards, pages, and text with bounded paginated repl
   assert.equal(secondPage.more, false);
 });
 
+test('findInLibrary pins its limit and snippet bounds, never cuts a surrogate pair, normalises NFC, keeps long queries at match start, and caps only when dropping matches', async () => {
+  const {findInLibrary, FIND_MAX_LIMIT, FIND_MAX_SNIPPET, FIND_MAX_SCAN_MATCHES} = await import('../src/agent/find');
+  const {parse: parseWire} = await import('../mcp/aphrodite-mcp/wire.mjs');
+  const {initialProject} = await import('../src/model');
+  const {entryFor} = await import('../src/workspace/library');
+  const {halfPairIn} = await import('../src/text');
+
+  // O8: bounds are pinned so raising either breaks this test.
+  assert.equal(FIND_MAX_LIMIT, 50);
+  assert.equal(FIND_MAX_SNIPPET, 160);
+  assert.equal(FIND_MAX_SCAN_MATCHES, 500);
+
+  // H1: emoji at the ellipsis position (exact brief repro), lead cut, and tail cut all pass the MCP wire parser.
+  const ellipsisBoard = initialProject();
+  ellipsisBoard.name = 'Emoji Ellipsis';
+  ellipsisBoard.brief = 'a'.repeat(158) + '🎨' + ' tail';
+
+  const leadCutBoard = initialProject();
+  leadCutBoard.name = 'Emoji Lead Cut';
+  // Match at offset 120; lead = 120 - floor((160 - 6)/2) = 43. Put 🎨 at indices 42..43 so lead=43 lands on low surrogate!
+  leadCutBoard.brief = 'x'.repeat(42) + '🎨' + 'y'.repeat(76) + 'needle' + 'z'.repeat(120);
+
+  const tailCutBoard = initialProject();
+  tailCutBoard.name = 'Emoji Tail Cut';
+  // Match at offset 120 -> lead = 43, prefix '…' (1), tailBudget = 159, end-1 = 201. Put 🎨 at indices 200..201!
+  tailCutBoard.brief = 'a'.repeat(120) + 'needle' + 'b'.repeat(74) + '🎨' + 'c'.repeat(50);
+
+  // L4: NFD Korean on board/page/text vs NFC query (and vice versa), plus query longer than FIND_MAX_SNIPPET.
+  const nfcBoard = initialProject();
+  nfcBoard.name = '찻집 메뉴'.normalize('NFC');
+  nfcBoard.brief = '계절 차'.normalize('NFD');
+  const longNeedle = 'START-' + 'm'.repeat(168) + '-END';
+  nfcBoard.pages.push({
+    id: 'nfd-page',
+    name: '가을 차판'.normalize('NFD'),
+    blocks: [],
+    kind: 'html',
+    html: `<p>${'한글 본문 '.normalize('NFD')}${'p'.repeat(90)}${longNeedle}${'q'.repeat(90)}</p>`,
+  });
+
+  const lib = {
+    version: 1 as const,
+    entries: [ellipsisBoard, leadCutBoard, tailCutBoard, nfcBoard].map((p, i) => entryFor(p, `2026-12-06T00:0${i}:00.000Z`, 'personal')),
+  };
+
+  for (const res of [
+    findInLibrary(lib, {query: ''}),
+    findInLibrary(lib, {query: 'needle'}),
+    findInLibrary(lib, {query: longNeedle, scope: 'text'}),
+  ]) {
+    const wire = JSON.stringify(res);
+    assert.doesNotThrow(() => parseWire(wire), `wire parser accepts reply for query ${res.query.slice(0, 20)}`);
+    assert.equal(halfPairIn(res), undefined, 'no half surrogate pair anywhere in reply');
+    for (const m of res.matches) {
+      if ('snippet' in m && m.snippet !== undefined) {
+        assert.ok(m.snippet.length <= FIND_MAX_SNIPPET, `snippet length ${m.snippet.length} <= ${FIND_MAX_SNIPPET}`);
+      }
+    }
+  }
+
+  // L4: NFC/NFD equivalence across boards, pages, and text.
+  assert.equal(findInLibrary(lib, {query: '찻집'.normalize('NFD'), scope: 'boards'}).matches.length, 1);
+  assert.equal(findInLibrary(lib, {query: '계절 차'.normalize('NFC'), scope: 'boards'}).matches.length, 1);
+  assert.equal(findInLibrary(lib, {query: '가을 차판'.normalize('NFC'), scope: 'pages'}).matches.length, 1);
+  assert.equal(findInLibrary(lib, {query: '한글 본문'.normalize('NFC'), scope: 'text'}).matches.length, 1);
+
+  // L4: a query longer than FIND_MAX_SNIPPET never starts the snippet past the beginning of the match.
+  const longHit = findInLibrary(lib, {query: longNeedle, scope: 'text'});
+  assert.equal(longHit.matches.length, 1);
+  assert.ok(longHit.matches[0].kind === 'text');
+  assert.ok(longHit.matches[0].snippet.includes('START-'), `snippet starts at match beginning, got: ${longHit.matches[0].snippet.slice(0, 40)}`);
+  assert.ok(longHit.matches[0].snippet.length <= FIND_MAX_SNIPPET);
+
+  // L1: capped is false at exactly FIND_MAX_SCAN_MATCHES text hits, and true only once a match is dropped.
+  const makeTextLib = (hits: number) => {
+    const pages: typeof ellipsisBoard.pages = [];
+    let left = hits;
+    let idx = 0;
+    while (left > 0) {
+      const take = Math.min(100, left);
+      pages.push({
+        id: `p-${idx++}`,
+        name: `P${idx}`,
+        blocks: Array.from({length: take}, (_, b) => ({id: `b-${idx}-${b}`, kind: 'cta' as const, title: 'cap-hit', text: '', label: '', image: '', filled: true})),
+      });
+      left -= take;
+    }
+    const p = {...initialProject(), id: 'cap-board', name: 'Cap Board', pages, activePageId: pages[0].id};
+    return {version: 1 as const, entries: [entryFor(p, '2026-12-06T00:00:00.000Z', 'personal')]};
+  };
+  const exact = findInLibrary(makeTextLib(FIND_MAX_SCAN_MATCHES), {query: 'cap-hit', scope: 'text'});
+  assert.equal(exact.total, FIND_MAX_SCAN_MATCHES);
+  assert.equal(exact.capped, false, 'exact bound dropped nothing');
+  const over = findInLibrary(makeTextLib(FIND_MAX_SCAN_MATCHES + 1), {query: 'cap-hit', scope: 'text'});
+  assert.equal(over.total, FIND_MAX_SCAN_MATCHES);
+  assert.equal(over.capped, true, '501st match was dropped');
+});
+
 let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async () => { rig = await keyboardBrowser(); });
 after(async () => { await rig?.browser.close(); });
