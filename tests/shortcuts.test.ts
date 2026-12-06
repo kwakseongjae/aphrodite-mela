@@ -256,6 +256,17 @@ test('the built bundle contains no assembly console, run form, or assembly bar s
     'assembly-review',
     'assembly-end',
     'assembly-bar',
+    'What Aphrodite remembers about your taste',
+    '취향에 대해 기억하는 것',
+    'Forget all of it',
+    '전부 잊기',
+    'taste-consent',
+    'taste-forget',
+    'taste-choices',
+    'taste-file',
+    'taste_read',
+    'taste_write',
+    'taste_forget',
   ]) {
     assert.ok(!combined.includes(forbidden), `built bundle still contains "${forbidden}"`);
   }
@@ -271,9 +282,10 @@ test('the command table includes shortcuts graded as chrome and removes assembly
 
   assert.equal(commandById['human.assembly-end'], undefined, 'human.assembly-end is removed');
   assert.equal(commandById['outside.assembly-run'], undefined, 'outside.assembly-run is removed');
+  assert.equal(commandById['outside.taste'], undefined, 'outside.taste is removed');
 
   const allActions = new Set(commands.flatMap(r => r.controls.filter(c => c.kind === 'action').map(c => c.name)));
-  for (const gone of ['agent', 'assembly-empty', 'assembly-brief', 'assembly-log', 'assembly-review', 'assembly-end', 'pin-frame', 'insert-root', 'taste']) {
+  for (const gone of ['agent', 'assembly-empty', 'assembly-brief', 'assembly-log', 'assembly-review', 'assembly-end', 'pin-frame', 'insert-root', 'taste', 'taste-consent', 'taste-forget']) {
     assert.ok(!allActions.has(gone), `removed action "${gone}" is still in commands.mjs`);
   }
   assert.ok(commandById['edit.page-add'].ledger?.sources.includes('assembly:new-page'), 'historical ledger source assembly:new-page stays');

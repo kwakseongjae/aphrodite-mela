@@ -187,4 +187,13 @@ test('stored assembly runs in localStorage are neither read nor deleted', async 
   assert.equal(after.latest, legacyRun, 'aphrodite-assembly-latest is untouched (neither resumed nor deleted)');
   assert.equal(after.run, legacyRun, 'aphrodite-assembly-run:* is untouched');
   assert.deepEqual(after.receipts, [], 'no stored assembly run is loaded into memory');
+
+  const taste = await page.evaluate(() =>
+    (window as unknown as {aphroditeAgent: {run: (k: string) => Promise<{consent: string; taste: unknown; note: string}>}}).aphroditeAgent.run('taste'),
+  );
+  assert.deepEqual(taste, {
+    consent: 'off',
+    taste: null,
+    note: 'This person has not turned taste on. There is nothing recorded — write in your own judgement, and do not ask them to turn it on.',
+  }, 'agent taste read answers off in the browser bridge too');
 });
