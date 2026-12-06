@@ -79,15 +79,34 @@ export type FindResult = {
 };
 
 const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+const normalizeText = (s: string) => wholeText(s.normalize('NFC')).replace(/\s+/g, ' ').trim();
+
+/** Map a match in `clean.toLowerCase()` back to UTF-16 offsets in `clean`, even when lowercasing expands code points (e.g. U+0130). */
+function matchOffsetIn(clean: string, needle: string): {at: number; length: number} | undefined {
+  const lower = clean.toLowerCase();
+  const lowerAt = lower.indexOf(needle);
+  if (lowerAt < 0) return undefined;
+  if (lower.length === clean.length) return {at: lowerAt, length: needle.length};
+  let orig = 0, low = 0, at = -1, end = clean.length;
+  const lowerEnd = lowerAt + needle.length;
+  for (const ch of clean) {
+    const nextLow = low + ch.toLowerCase().length;
+    if (at < 0 && nextLow > lowerAt) at = orig;
+    orig += ch.length;
+    low = nextLow;
+    if (at >= 0 && low >= lowerEnd) { end = orig; break; }
+  }
+  return at < 0 ? undefined : {at, length: Math.max(1, end - at)};
+}
 
 /** Bounded snippet centered around the first match, clipped on whole code points and never longer than FIND_MAX_SNIPPET units. */
 function snippetAround(raw: string, needle: string, max = FIND_MAX_SNIPPET): string {
-  const clean = wholeText(raw.normalize('NFC')).replace(/\s+/g, ' ').trim();
+  const clean = normalizeText(raw);
   if (clean.length <= max) return clean;
   if (!needle) return clip(clean, max - 1) + '…';
-  const at = clean.toLowerCase().indexOf(needle);
-  if (at < 0) return clip(clean, max - 1) + '…';
-  let lead = Math.max(0, at - Math.floor(Math.max(0, max - needle.length) / 2));
+  const hit = matchOffsetIn(clean, needle);
+  if (!hit) return clip(clean, max - 1) + '…';
+  let lead = Math.max(0, hit.at - Math.floor(Math.max(0, max - hit.length) / 2));
   if (lead > 0 && isLowSurrogate(clean.charCodeAt(lead))) lead += 1;
   const prefix = lead > 0 ? '…' : '';
   const tailBudget = max - prefix.length;
@@ -102,7 +121,7 @@ function snippetAround(raw: string, needle: string, max = FIND_MAX_SNIPPET): str
 function boardMatches(entry: ProjectEntry, needle: string): boolean {
   if (!needle) return true;
   const p = entry.project;
-  return [p.name, p.brief ?? '', p.system.name, p.system.id].some(s => s.normalize('NFC').toLowerCase().includes(needle));
+  return [p.name, p.brief ?? '', p.system.name, p.system.id].some(s => normalizeText(s).toLowerCase().includes(needle));
 }
 
 function pushTextHits(
@@ -114,7 +133,7 @@ function pushTextHits(
   if (!needle) return false;
   if (page.kind === 'html') {
     const words = pageText(page.html ?? '');
-    if (words.normalize('NFC').toLowerCase().includes(needle)) {
+    if (normalizeText(words).toLowerCase().includes(needle)) {
       return push({
         kind: 'text',
         project_id: entry.project.id,
@@ -131,7 +150,7 @@ function pushTextHits(
   for (const block of page.blocks) {
     for (const field of editableFields) {
       const value = (block as unknown as Record<string, unknown>)[field];
-      if (typeof value === 'string' && value.normalize('NFC').toLowerCase().includes(needle)) {
+      if (typeof value === 'string' && normalizeText(value).toLowerCase().includes(needle)) {
         if (push({
           kind: 'text',
           project_id: entry.project.id,
@@ -155,7 +174,7 @@ function pushTextHits(
  */
 export function findInLibrary(library: Library, options: FindOptions = {}): FindResult {
   const query = wholeText((options.query ?? '').normalize('NFC').trim());
-  const needle = query.toLowerCase();
+  const needle = normalizeText(options.query ?? '').toLowerCase();
   const scope: FindScope = options.scope ?? 'all';
   const includeArchived = Boolean(options.includeArchived);
   const limit = Math.min(FIND_MAX_LIMIT, Math.max(1, Math.trunc(options.limit ?? FIND_DEFAULT_LIMIT)));
@@ -200,7 +219,7 @@ export function findInLibrary(library: Library, options: FindOptions = {}): Find
     if (wantPages || wantText) {
       for (const page of entry.project.pages) {
         if (isStarterPage(entry.project, page)) continue;
-        if (wantPages && (!needle || page.name.normalize('NFC').toLowerCase().includes(needle))) {
+        if (wantPages && (!needle || normalizeText(page.name).toLowerCase().includes(needle))) {
           if (push({
             kind: 'page',
             project_id: entry.project.id,
