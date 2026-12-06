@@ -54,7 +54,7 @@ test('the card menu closes when a connected writer selects a different page',asy
   await page.locator('[data-pop="card-more"]').click();
   assert.ok(await page.locator('[data-pop-menu="card-more"]').isVisible());
   const a=await board(),id=a.pages.find((p:{id:string})=>p.id!==a.activePageId).id;
-  const answer=await page.evaluate(id=>(window as any).aphroditeAgent.run('act',{action:'page',data:{id},reason:'Show the other page'},'astra'),id);
+  const answer=await page.evaluate(async id=>{const rev=(await (window as any).aphroditeAgent.run('state')).revision;return (window as any).aphroditeAgent.run('act',{action:'page',data:{id},reason:'Show the other page',base_revision:rev},'astra');},id);
   assert.ok(answer.ok,JSON.stringify(answer));assert.equal((await board()).activePageId,id);
   assert.equal(await page.locator('[data-pop-menu="card-more"]').count(),0);
 });
