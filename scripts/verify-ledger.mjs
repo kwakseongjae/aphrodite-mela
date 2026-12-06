@@ -273,14 +273,37 @@ check('the person\'s ⌘Z takes back an agent\'s whole replacement of an html pa
 
 /* ---- the screen verbs: what they reach is recorded as the agent's, never the person's ---- */
 
+let startPageId = '';
+const onStartPage = async () => {
+  const contract = await read('contract', {});
+  if (!startPageId) startPageId = contract.active_page_id;
+  assert.equal(contract.active_page_id, startPageId, 'the starting page is still on screen');
+  assert.ok(await blockOf('hero'), 'the starting page hero is on screen');
+};
+const restoreStartPage = async seqToUndo => {
+  const cur = await read('state');
+  assert.equal(cur.seq, seqToUndo, 'the sample page change is on top of the ledger');
+  const undone = await read('act', {action: 'undo', data: {seq: String(seqToUndo)}, reason: WHY, base_revision: cur.revision});
+  assert.equal(undone.ok, true, JSON.stringify(undone));
+  await sleep(300);
+  const fit = await read('act', {action: 'page', data: {id: startPageId, nav: 'fit'}, reason: WHY, base_revision: await revision()});
+  assert.equal(fit.ok, true, JSON.stringify(fit));
+  await sleep(300);
+  await onStartPage();
+};
+
 check('act: the action it runs is recorded as the agent, with the reason given', async () => {
-  const change = await oneChange('act new-frame-preset', async () => read('act', {action: 'new-frame-preset', data: {preset: 'tablet'}, reason: WHY, base_revision: await revision()}));
-  matches('act new-frame-preset', change, {row: 'edit.page-add', author: AGENT, source: 'editor:change', reason: WHY});
+  await onStartPage();
+  const change = await oneChange('act choose-system', async () => read('act', {action: 'choose-system', data: {id: 'editorial-light'}, reason: WHY, base_revision: await revision()}));
+  matches('act choose-system', change, {row: 'edit.system', author: AGENT, source: 'editor:change', reason: WHY});
+  await onStartPage();
 });
 
 check('use_interface: an action whose handler waits before it commits is still the agent’s (the "you" bug)', async () => {
-  const change = await oneChange('ui act new-frame-preset', async () => read('ui', {action: 'act', name: 'new-frame-preset', data: {preset: 'mobile'}, reason: WHY, base_revision: await revision()}));
-  matches('ui act new-frame-preset', change, {row: 'edit.page-add', author: AGENT, source: 'editor:change', reason: WHY});
+  await onStartPage();
+  const change = await oneChange('ui act choose-system', async () => read('ui', {action: 'act', name: 'choose-system', data: {id: 'astryx'}, reason: WHY, base_revision: await revision()}));
+  matches('ui act choose-system', change, {row: 'edit.system', author: AGENT, source: 'editor:change', reason: WHY});
+  await onStartPage();
 });
 
 async function selectByName(kind) {
@@ -306,14 +329,18 @@ check('act: an agent’s Undo naming the change seq is recorded as the agent', a
 });
 
 check('command: the palette entry it runs is recorded as the agent, with the reason given', async () => {
+  await onStartPage();
   const change = await oneChange('command pointer-lab', async () => read('command', {query: 'Pointer lab page', reason: WHY, base_revision: await revision()}));
   matches('command pointer-lab', change, {row: 'edit.page-sample', author: AGENT, source: 'editor:change', reason: WHY});
+  await restoreStartPage(change.seq);
 });
 
 for (const surface of AGENT_SURFACES.filter(s => commandById['screen.ui'].surfaces[s])) {
   check(`use_interface on ${surface}: its command is recorded as the agent, with the reason given`, async () => {
+    await onStartPage();
     const change = await oneChange(`ui command on ${surface}`, async () => agentOn(surface, 'ui', {action: 'command', query: 'Moa app recipe', reason: WHY, base_revision: await revision()}));
     matches(`ui command on ${surface}`, change, {row: 'edit.page-sample', author: AGENT, source: 'editor:change', reason: WHY});
+    await restoreStartPage(change.seq);
   });
 }
 
@@ -536,7 +563,7 @@ const person = {
   'edit.page-duplicate': {source: 'editor:change', run: () => personPresses('duplicate-page')},
   'edit.page-delete': {source: 'editor:change', run: () => personPresses('delete-page')},
   'edit.page-rename': {source: 'editor:change', setup: () => personPresses('page-menu'), run: () => submit('#page-rename-form', 'name', 'Renamed by hand')},
-  'edit.frame': {source: 'frame:move', run: async () => { const from = await at('.space-frame.active [data-frame-handle]'); await drag(from, {x: from.x + 90, y: from.y + 40}); }},
+  'edit.frame': {source: 'frame:move', setup: frameInView, run: async () => { const from = await at('.space-frame.active [data-frame-handle]'); await drag(from, {x: from.x + 90, y: from.y + 40}); }},
   'edit.project-rename': {source: 'editor:change', setup: () => personPresses('project'), run: () => submit('#rename-form', 'name', 'Ledger gate')},
   'edit.content-language': {source: 'project:content-language', setup: async () => { await personPresses('language-settings'); await sleep(200); await pick('#language-settings-form [name="contentLanguage"]', await otherOption('#language-settings-form [name="contentLanguage"]')); }, run: () => pressAt('#language-settings-form [type="submit"]')},
   'edit.brief': {source: 'editor:change', setup: async () => { await personPresses('brief'); await sleep(200); await typeInto('#brief-form [name="brief"]', 'A calm shop for lamps'); }, run: () => pressAt('#brief-form [type="submit"]')},
