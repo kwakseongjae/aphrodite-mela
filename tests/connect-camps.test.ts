@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {loopbackRoutes} from '../src/agent/commands.mjs';
+import {schemeForIdentifier} from '../src/board-scheme.mjs';
+import {buildIdentity} from '../scripts/preview-config.mjs';
+import {toolManifest, tools, refusalText, FALLBACK_CALLER} from '../mcp/aphrodite-mcp/tools.mjs';
+// @ts-expect-error — plain ESM sources of the MCP manifest
+import {promptManifest, prompts} from '../mcp/aphrodite-mcp/prompts.mjs';
+// @ts-expect-error — plain ESM sources of the MCP manifest
+import {protocol} from '../mcp/aphrodite-mcp/protocol.mjs';
 import {agentDispatch, personAt, PERSON, type Dispatch} from '../src/agent/dispatch';
 import {connectSelected, reconnectTool, disconnectTool, inspectTool, readLimits, toolVersion, outcomeText, otherToolPrompt, type ConnectionOutcome} from '../src/connect/index';
 
@@ -40,10 +48,30 @@ test('all registration presses require the authenticated person dispatch before 
     if (previous) Object.defineProperty(globalThis,'window',previous);
     else Reflect.deleteProperty(globalThis,'window');
   }
-  const manifest = readFileSync('src-tauri/bin/mcp-manifest.json','utf8');
+  const marker = 'APHRODITE_TEMPLATE_ARGUMENT';
+  const routes = Object.fromEntries(tools.map(({name, route, body, params}) => {
+    const select = (body || params) as {fields?: Record<string, unknown>} | undefined;
+    return [name, {...route, fields: select?.fields || {}}];
+  }));
+  const templates = Object.fromEntries((prompts as Array<{name: string; arguments: Array<{name: string}>; build: (args?: Record<string, string>) => Array<{content: {text: string}}>}>).map(prompt => {
+    const arg = prompt.arguments[0]?.name;
+    return [prompt.name, {arg, empty: prompt.build()[0].content.text, parts: prompt.build(arg ? {[arg]: marker} : undefined)[0].content.text.split(marker)}];
+  }));
+  const manifest = JSON.stringify({
+    ...protocol,
+    fallbackCaller: FALLBACK_CALLER,
+    tools: [toolManifest(), toolManifest(schemeForIdentifier(buildIdentity().identifier))],
+    routes,
+    loopbackRoutes: loopbackRoutes(),
+    prompts: promptManifest(),
+    templates,
+    refused: refusalText({}, 403),
+    board: refusalText({error: '', open: {name: marker}}, 403),
+    boardWithId: refusalText({error: '', open: {name: marker, project_id: marker}}, 403),
+  });
   const bridge = readFileSync('src-tauri/src/agent.rs','utf8');
   for (const name of ['connect_selected','connect_reconnect','connect_disconnect','connect_inspect','connect_limits','connect_version']) {
-    assert.ok(!manifest.includes(name) && !bridge.includes(name));
+    assert.ok(!manifest.includes(name) && !bridge.includes(name), `${name} must stay off MCP and loopback`);
   }
 });
 
