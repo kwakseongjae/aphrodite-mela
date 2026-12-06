@@ -375,8 +375,11 @@ test('browserLaunchArgs enables single-process flags only for an explicit headle
   }
 });
 
-test('keyboardBrowser runs bundled Chromium with a separate renderer process unless CHROME_BIN is headless-shell',async()=>{
-  if(process.env.CHROME_BIN?.includes('headless-shell'))return;
+test('keyboardBrowser runs bundled Chromium with a separate renderer process unless CHROME_BIN is headless-shell',async(t)=>{
+  if(process.env.CHROME_BIN?.includes('headless-shell')){
+    t.skip('CHROME_BIN names a headless-shell binary, which opts into --single-process');
+    return;
+  }
   const rig=await keyboardBrowser();
   try{
     await rig.page.goto('http://localhost/');
