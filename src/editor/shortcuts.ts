@@ -75,44 +75,44 @@ export function shortcutWord(id:ShortcutId):string{const k=byId[id].binding.key;
 /** Primary modifier symbol derived from the table ("⌘"). */
 export const shortcutMod:string=byId['zoom-in'].caps[0];
 
-export type SheetRow={label:WordKey;items:readonly (readonly ShortcutId[])[];section?:boolean};
+export type SheetRow={label:WordKey;items:readonly (readonly ShortcutId[])[];section?:boolean;join?:'or'|'seq'};
 export type SheetGroup={id:'move'|'view'|'window'|'edit';title:WordKey;column:0|1;rows:readonly SheetRow[]};
 
 /** Four groups across two columns (mock k1/k3): the same frameless body fits the dialog now and Settings later. */
 export const shortcutGroups:readonly SheetGroup[]=[
   {id:'move',title:'keys.group.move',column:0,rows:[
     {label:'keys.pan',items:[['pan']]},
-    {label:'keys.hand',items:[['tool-hand']]},
+    {label:'qa.tool-hand',items:[['tool-hand']]},
     {label:'keys.zoom',items:[['zoom-in'],['zoom-out']]},
-    {label:'keys.zoom100',items:[['zoom-100']]},
-    {label:'keys.zoomFit',items:[['zoom-fit']]},
-    {label:'keys.zoomFrame',items:[['zoom-frame']]},
+    {label:'qa.zoom-100',items:[['zoom-100']]},
+    {label:'qa.zoom-fit',items:[['zoom-fit']]},
+    {label:'qa.zoom-frame',items:[['zoom-frame']]},
   ]},
   {id:'view',title:'keys.group.view',column:0,rows:[
-    {label:'keys.preview',items:[['preview']]},
-    {label:'keys.panels',items:[['panels-all']]},
-    {label:'keys.boardOnly',items:[['board-only']]},
+    {label:'qa.preview',items:[['preview']]},
+    {label:'qa.panels-all',items:[['panels-all']]},
+    {label:'qa.board-only',items:[['board-only']]},
     {label:'keys.cardHide',items:[['card-hide']]},
   ]},
   {id:'window',title:'keys.group.window',column:0,rows:[
-    {label:'keys.commands',items:[['commands']]},
-    {label:'keys.request',items:[['request-focus']]},
+    {label:'help.quick',items:[['commands']]},
+    {label:'qa.request',items:[['request-focus']]},
     {label:'help.shortcuts',items:[['shortcuts']]},
-    {label:'keys.menuRun',items:[['menu-up','menu-down'],['menu-run']]},
+    {label:'keys.menuRun',items:[['menu-up','menu-down'],['menu-run']],join:'seq'},
     {label:'keys.close',items:[['close']]},
   ]},
   {id:'edit',title:'keys.group.edit',column:1,rows:[
-    {label:'keys.select',items:[['tool-select']]},
-    {label:'keys.undo',items:[['undo']]},
-    {label:'keys.redo',items:[['redo']]},
+    {label:'qa.tool-select',items:[['tool-select']]},
+    {label:'qa.undo',items:[['undo']]},
+    {label:'qa.redo',items:[['redo']]},
     {label:'keys.blockEdit',items:[['block-edit']]},
     {label:'keys.layerMove',items:[['layer-up'],['layer-down']]},
     {label:'keys.dragUnsnap',items:[['drag-unsnap']]},
     {label:'keys.dragCancel',items:[['drag-cancel']]},
-    {label:'keys.newFrame',items:[['new-frame']]},
-    {label:'keys.addComponent',items:[['add-component']],section:true},
-    {label:'keys.reference',items:[['reference']],section:true},
-    {label:'keys.vibe',items:[['vibe']],section:true},
+    {label:'qa.new-frame',items:[['new-frame']]},
+    {label:'qa.explorer',items:[['add-component']],section:true},
+    {label:'qa.reference',items:[['reference']],section:true},
+    {label:'qa.autofill',items:[['vibe']],section:true},
   ]},
 ];
 
@@ -123,9 +123,9 @@ function altHtml(ids:readonly ShortcutId[],language:Language):string{
 }
 
 function rowHtml(row:SheetRow,language:Language):string{
-  const or=`<span class="ui-keys-or">${esc(word('keys.or',language))}</span>`;
+  const sep=row.join==='seq'?'':`<span class="ui-keys-or">${esc(word('keys.or',language))}</span>`;
   const star=row.section?'<span class="ui-keys-star" aria-hidden="true">*</span>':'';
-  return `<div class="ui-keys-row"><dt>${esc(word(row.label,language))}${star}</dt><dd>${row.items.map(alt=>altHtml(alt,language)).join(or)}</dd></div>`;
+  return `<div class="ui-keys-row"><dt>${esc(word(row.label,language))}${star}</dt><dd${row.join==='seq'?' class="ui-keys-seq"':''}>${row.items.map(alt=>altHtml(alt,language)).join(sep)}</dd></div>`;
 }
 
 function groupHtml(group:SheetGroup,language:Language):string{
@@ -136,6 +136,7 @@ function groupHtml(group:SheetGroup,language:Language):string{
 export function shortcutsBodyHtml(language:Language):string{
   const left=shortcutGroups.filter(g=>g.column===0).map(g=>groupHtml(g,language)).join('');
   const right=shortcutGroups.filter(g=>g.column===1).map(g=>groupHtml(g,language)).join('');
-  const notes=`<p class="ui-keys-note">${esc(word('keys.noteSection',language))}</p><p class="ui-keys-note">${esc(word('keys.noteHome',language,{key:shortcutLabel('home-search')}))}</p>`;
+  const homeNote=word('keys.noteHome',language).split('{key}').map(esc).join(keyCaps(shortcutKeys('home-search')));
+  const notes=`<p class="ui-keys-note">${esc(word('keys.noteSection',language))}</p><p class="ui-keys-note">${homeNote}</p>`;
   return `<div class="ui-keys-sheet"><div class="ui-keys-col">${left}</div><div class="ui-keys-col">${right}${notes}</div></div>`;
 }

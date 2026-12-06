@@ -80,6 +80,7 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('save','qa.save','out',{icon:'download',action:'save-project'}),
     row('language','qa.language','help',{icon:'languages',action:'language-settings'}),
     row('content-language','qa.content-language','help',{icon:'type',action:'language-settings'}),
+    row('shortcuts','help.shortcuts','help',{icon:'keyboard',action:'shortcuts',keys:shortcutKeys('shortcuts')}),
     row('tour','qa.tour','help',{icon:'compass',action:'tour-start'}),
     row('welcome','qa.welcome','help',{icon:'sparkles',action:'welcome-show'}),
     row('home','qa.home','help',{icon:'house',action:'home'}),

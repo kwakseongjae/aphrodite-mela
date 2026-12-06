@@ -204,9 +204,17 @@ test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens th
   const search = page.locator('#command-search');
   await search.waitFor();
   await search.fill('shortcuts');
-  const first = page.locator('#command-list .ui-quick-row').first();
-  await first.waitFor();
-  assert.equal(await first.getAttribute('data-action'), 'shortcuts');
+  const hit = page.locator('#command-list .ui-quick-row[data-action="shortcuts"].is-active');
+  await hit.waitFor();
+  assert.equal(await page.locator('#command-list .ui-quick-row').first().getAttribute('data-action'), 'shortcuts');
+  await page.keyboard.press('Enter');
+  await page.locator('#modal-root .ui-keys-modal').waitFor();
+  await page.keyboard.press('Escape');
+
+  await page.keyboard.press('Meta+k');
+  await search.waitFor();
+  await search.fill('단축키');
+  await hit.waitFor();
   await page.keyboard.press('Enter');
   await page.locator('#modal-root .ui-keys-modal').waitFor();
   await page.keyboard.press('Escape');
