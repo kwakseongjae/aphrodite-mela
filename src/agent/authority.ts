@@ -6,8 +6,10 @@
  * the same request made with `curl` meets the same answer. Reading is always allowed; writing needs
  * the person to have opened the door (Connected mode).
  */
-import {gradeOfKind, kindsOfGrade, readNeedsAllowed} from './commands.mjs';
+import {gradeOfKind, isPersonOnlyRow, kindsOfGrade, readNeedsAllowed} from './commands.mjs';
 import {word} from '../ui/words';
+
+export {isPersonOnlyRow};
 
 export type Mode = 'design' | 'connected';
 export type Holder = {label: string; since: number};

@@ -1063,8 +1063,8 @@ const commandsForScheme = scheme => [
       additionalProperties: false,
     },
     ...plain,
-    surfaces: MCP_PANEL,
-    controls: [],
+    surfaces: BOTH_PANEL,
+    controls: [action('hub-archive')],
     route: {method: 'POST', path: '/agent/restore'},
     example: {project_id: 'board-1'},
     mcp: {
@@ -1803,12 +1803,19 @@ export function personRefusal(actionName) {
   return undefined;
 }
 
+/** Whether an entire row belongs exclusively to the person (shared by the judge, the walk and the generated documents, M5). */
+export function isPersonOnlyRow(row) {
+  if (!row) return false;
+  if (row.grade === 'chrome') return row.controls.length > 0 && row.controls.every(c => c.author === 'person-only');
+  return row.author === 'person-only';
+}
+
 /** A named action belonging exclusively to the person. */
 export function personOnlyRow(actionName) {
   if (typeof actionName !== 'string') return undefined;
   const name = actionName.trim().toLowerCase();
   return commands.find(row => row.controls.some(c => c.kind === 'action' && c.name === name &&
-    (c.author === 'person-only' || (row.author === 'person-only' && row.grade !== 'chrome'))))?.id;
+    (c.author === 'person-only' || isPersonOnlyRow(row))))?.id;
 }
 
 /** The grade the permission rule judges a gate kind by, or undefined for a kind no row has. */

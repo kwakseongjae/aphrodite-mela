@@ -5,7 +5,7 @@
  *
  * Pure JS with no dependencies so mcp/aphrodite-mcp/ can import playbook.mjs directly in Node.
  */
-import {commands, commandById, loopbackRoutes, mcpTools} from './commands.mjs';
+import {commands, commandById, isPersonOnlyRow, loopbackRoutes, mcpTools} from './commands.mjs';
 
 const escCell = value => String(value).replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
 
@@ -45,7 +45,7 @@ const rowNameLabel = row => {
   const parts = [];
   if (row.mcp) parts.push(`\`${row.mcp.name}\``);
   if (row.route) parts.push(`\`${row.route.method} ${row.route.path}\``);
-  if (!parts.length) parts.push(row.author === 'person-only' ? 'screen (person-only)' : 'screen');
+  if (!parts.length) parts.push(isPersonOnlyRow(row) ? 'screen (person-only)' : 'screen');
   return parts.join(' · ');
 };
 
@@ -81,7 +81,7 @@ export function renderGuideTools() {
   for (const row of commands.filter(r => !r.mcp)) {
     const where = row.route
       ? `${row.route.method} ${row.route.path}, ${row.grade}`
-      : `${row.grade}${row.author === 'person-only' ? ', person-only' : ''}`;
+      : `${row.grade}${isPersonOnlyRow(row) ? ', person-only' : ''}`;
     lines.push(`- \`${row.id}\` (${where}) — ${row.label.en}. Input: \`${formatInput(row.input)}\`.`);
   }
   return lines.join('\n');

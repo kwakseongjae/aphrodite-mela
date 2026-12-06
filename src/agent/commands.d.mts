@@ -72,5 +72,6 @@ export declare function toTool(row: Row): Tool;
 export declare function mcpTools(scheme?: string): Tool[];
 export declare function inAppTools(scheme?: string): Tool[];
 export function actionRow(name: string, data?: Record<string,string>): Row | undefined;
+export function isPersonOnlyRow(row: Row | undefined): boolean;
 export function personOnlyRow(actionName: unknown): string | undefined;
 export function personRefusal(actionName: unknown): {en: string; ko: string} | undefined;

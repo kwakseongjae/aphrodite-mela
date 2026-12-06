@@ -135,7 +135,7 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `outside.project-new` | `aphrodite_create_board` · `POST /agent/board` | outside | ui, loopback, mcp, inApp | `{name, workspace_id?}` | Create a new board — Create a new empty board in the library and return its project_id and initial revision without switching the board the person currently has open. |
 | `edit.project-rename` | `aphrodite_rename_board` · `POST /agent/rename` | edit | ui, loopback, mcp, inApp | `{project_id?, name, reason, base_revision}` | Rename a board — Rename the currently open board, or any board in the library by `project_id`, recording the change in that board's ledger with your reason. |
 | `outside.project-archive` | `aphrodite_archive_board` · `POST /agent/archive` | outside | ui, loopback, mcp, inApp | `{project_id}` | Archive a board — Move a board to the archive by its `project_id`. |
-| `outside.project-restore` | `aphrodite_restore_board` · `POST /agent/restore` | outside | loopback, mcp, inApp | `{project_id}` | Restore an archived board — Restore an archived board back to the active board list by its `project_id`. |
+| `outside.project-restore` | `aphrodite_restore_board` · `POST /agent/restore` | outside | ui, loopback, mcp, inApp | `{project_id}` | Restore an archived board — Restore an archived board back to the active board list by its `project_id`. |
 | `read.screenshot` | `aphrodite_get_screenshot` · `GET /agent/screenshot` | read (allowed) | loopback, mcp, inApp | `{scale?: 1\|2}` | Screenshot the main app window — A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission. |
 | `human.approve` | screen (person-only) | human | ui | `{}` | Approve the direction |
 | `human.door` | screen (person-only) | human | ui | `{}` | Decide who may edit |
@@ -194,19 +194,19 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `outside.relaunch` | screen (person-only) | outside | ui | `{}` | Restart into the new version |
 | `outside.disk-reload` | screen (person-only) | outside | ui | `{}` | Reload the saved copy from disk |
 | `outside.assembly-run` | screen | outside | ui | `{intent?, model?}` | Start an assembly run or ask for its review |
-| `chrome.home` | screen (person-only) | chrome | ui | `{}` | Move around Home |
-| `chrome.select` | screen (person-only) | chrome | ui | `{}` | Select, pick a tool, or find a component |
-| `chrome.zoom` | screen (person-only) | chrome | ui | `{}` | Zoom and fit |
-| `chrome.panels` | screen (person-only) | chrome | ui | `{}` | Fold the panel, pin it or the card, change its view, or leave only the board |
-| `chrome.request` | screen (person-only) | chrome | ui | `{}` | The request bar: go to it and write in it |
+| `chrome.home` | screen | chrome | ui | `{}` | Move around Home |
+| `chrome.select` | screen | chrome | ui | `{}` | Select, pick a tool, or find a component |
+| `chrome.zoom` | screen | chrome | ui | `{}` | Zoom and fit |
+| `chrome.panels` | screen | chrome | ui | `{}` | Fold the panel, pin it or the card, change its view, or leave only the board |
+| `chrome.request` | screen | chrome | ui | `{}` | The request bar: go to it and write in it |
 | `chrome.view-only` | screen (person-only) | chrome | ui | `{}` | View only on this board, for the person's own hands |
-| `chrome.card-tab` | screen (person-only) | chrome | ui | `{}` | Properties or Code on the card |
-| `chrome.dialogs` | screen (person-only) | chrome | ui | `{}` | Open or close a dialog |
-| `chrome.page-view` | screen (person-only) | chrome | ui | `{}` | See a page on its own, or go back to the board |
-| `chrome.catalog` | screen (person-only) | chrome | ui | `{}` | Browse and compare components |
-| `chrome.library` | screen (person-only) | chrome | ui | `{}` | Browse pictures and references |
-| `chrome.vault` | screen (person-only) | chrome | ui | `{}` | Read a file from the project’s files |
-| `chrome.theme-draft` | screen (person-only) | chrome | ui | `{}` | Compare colour and font drafts |
-| `chrome.language` | screen (person-only) | chrome | ui | `{}` | Change the interface language |
-| `chrome.onboarding` | screen (person-only) | chrome | ui | `{}` | The welcome sheet and the tour |
+| `chrome.card-tab` | screen | chrome | ui | `{}` | Properties or Code on the card |
+| `chrome.dialogs` | screen | chrome | ui | `{}` | Open or close a dialog |
+| `chrome.page-view` | screen | chrome | ui | `{}` | See a page on its own, or go back to the board |
+| `chrome.catalog` | screen | chrome | ui | `{}` | Browse and compare components |
+| `chrome.library` | screen | chrome | ui | `{}` | Browse pictures and references |
+| `chrome.vault` | screen | chrome | ui | `{}` | Read a file from the project’s files |
+| `chrome.theme-draft` | screen | chrome | ui | `{}` | Compare colour and font drafts |
+| `chrome.language` | screen | chrome | ui | `{}` | Change the interface language |
+| `chrome.onboarding` | screen | chrome | ui | `{}` | The welcome sheet and the tour |
 <!-- generated:command-table:end -->
