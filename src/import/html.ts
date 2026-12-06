@@ -27,7 +27,7 @@ export type ImportTarget = {
 };
 export type Issue = {name: string; code: string};
 export type ImportResult = {finishIssue?: {code: string}; pages: {id: string; name: string}[]; files: {count: number; bytes: number; names: string[]}; remote: number; overflow: {skipped: number; documents: number}; skipped: Issue[]; documents: Issue[]};
-type Document = {file: string; title?: string; html: string; width?: number; names: Set<string>; files: Map<string, number>};
+export type PreparedDocument = {bytes: number; file: string; title?: string; html: string; width?: number; names: Set<string>; files: Map<string, number>};
 
 async function textOf(value: TextInput['text']) {
   if (typeof value === 'string') return {text: value, encoding: 'utf-8'};
@@ -35,9 +35,10 @@ async function textOf(value: TextInput['text']) {
   return decode(value instanceof Blob ? new Uint8Array(await value.arrayBuffer()) : value, 'html');
 }
 
-async function prepare(file: string, input: TextInput | GrantedFiles, refs: References): Promise<Document> {
+export async function prepare(file: string, input: TextInput | GrantedFiles, refs: References): Promise<PreparedDocument> {
   if (file && !/\.html?$/i.test(file)) throw 'not_html';
-  const {text: source, encoding} = await textOf('text' in input ? input.text : await refs.source.read(file, 'document'));
+  const value = 'text' in input ? input.text : await refs.source.read(file, 'document');
+  const {text: source, encoding} = await textOf(value);
   if (source.length > MAX_PAGE_HTML) throw 'too_large';
   if (!source.trim()) throw 'empty';
   const nodes = elements(source);
@@ -45,10 +46,11 @@ async function prepare(file: string, input: TextInput | GrantedFiles, refs: Refe
   const {name, width} = metadata(nodes);
   const html = await resolvePage(source, nodes, refs, encoding);
   if (htmlProblem(html)) throw 'invalid_html';
-  return {file, title: name, width, html, names: refs.names, files: refs.files};
+  const bytes = typeof value === 'string' ? new TextEncoder().encode(value).length : value instanceof Blob ? value.size : value.byteLength;
+  return {file, bytes, title: name, width, html, names: refs.names, files: refs.files};
 }
 
-function place(project: Project, docs: Document[], target: ImportTarget) {
+function place(project: Project, docs: PreparedDocument[], target: ImportTarget) {
   const first = visiblePages(project).length + 1;
   const ops = docs.map((doc, i) => ({
     op: 'html_page' as const, html: doc.html, width: doc.width,
@@ -63,10 +65,10 @@ function place(project: Project, docs: Document[], target: ImportTarget) {
 }
 
 /** Try the ordinary HTML batch once. If its combined design exceeds the save budget, keep each page that fits. */
-function fit(project: Project, docs: Document[], target: ImportTarget, refuse: (issue: Issue) => void) {
+function fit(project: Project, docs: PreparedDocument[], target: ImportTarget, refuse: (issue: Issue) => void) {
   const batch = place(project, docs, target);
   if (!('code' in batch)) return {project: batch.project, docs};
-  const kept: Document[] = [];
+  const kept: PreparedDocument[] = [];
   for (const doc of docs) {
     const single = place(project, [doc], target);
     if (!('code' in single)) { project = single.project; kept.push(doc); }
@@ -95,7 +97,7 @@ export async function importHtml(input: TextInput | GrantedFiles, dispatch: Disp
   };
   let supplied: string[] = [];
   try {
-    const candidates: Document[] = [];
+    const candidates: PreparedDocument[] = [];
     let at = 0, available = MAX_PAGES - live().pages.length;
     while (at < names.length && available > 0) {
       const file = names[at++], refs = new References(files, issue => report('skipped', issue));

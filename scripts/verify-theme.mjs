@@ -154,9 +154,12 @@ check('a section page, a free page and the preview look the same in either theme
     await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(400);
     await personClicks('component-explorer'); await sleep(1200);
     await evaluate(`document.querySelector('#modal-root [data-action="explorer-kind-pick"][data-kind="hero"]')?.click(), true`); await sleep(2500);
+    // The image placeholder's 1px diagonal hatch rasterises a pixel or two differently from shot to shot in this Chrome (at 34d87e2 too), so only for these shots it is painted flat in its own lighter stripe colour.
+    assert.ok(await evaluate(`(() => { const n = document.querySelectorAll('#modal-root .explorer-preview .media-placeholder').length; const s = document.createElement('style'); s.dataset.themeCheck = 'flat-hatch'; s.textContent = '#modal-root .explorer-preview .media-placeholder, #modal-root .explorer-preview .hero-media::after { background: #eeece5 !important; }'; document.head.append(s); return n; })()`) > 0, 'the catalog shows an image placeholder, flattened for the shots');
     const catalog = [];
     for (const clip of await evaluate(`[...document.querySelectorAll('#modal-root .explorer-preview')].slice(0, 2).map(e => { const r = e.getBoundingClientRect(); return {x: r.left + 2, y: r.top + 2, width: r.width - 4, height: r.height - 4}; }).filter(r => r.width > 8 && r.height > 8 && r.y + r.height < innerHeight)`))
       catalog.push((await send('Page.captureScreenshot', {format: 'png', clip: {...clip, scale: 1}})).result.data);
+    await evaluate(`document.querySelector('style[data-theme-check="flat-hatch"]')?.remove(), true`);
     await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(400);
     seen[theme] = {design: await evaluate(DESIGN), frames: await frames(), preview, code, catalog, paper: await paper()};
   }

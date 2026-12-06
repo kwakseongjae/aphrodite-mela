@@ -1,5 +1,5 @@
 import {esc} from '../html';
-import {icon} from '../design/icon';
+import {icon,checkMark} from '../design/icon';
 import type {Language} from '../i18n';
 import {themeChoices,type ThemeChoice} from '../theme';
 import {words} from '../ui/words';
@@ -42,7 +42,7 @@ function helpRow(item:HelpItem,ko:boolean):string{
 export const themeLabel:Record<ThemeChoice,{en:string;ko:string}>={system:words['find.theme-system'],light:words['find.theme-light'],dark:words['find.theme-dark']};
 /** One press sets the whole app's look (main.ts setTheme); the rows sit in a group main.ts redraws in place when the choice changes. */
 export function themeRows(choice:ThemeChoice,language:Language):string{
-  return themeChoices.map(c=>`<button type="button" class="ui-menu-item" role="menuitemradio" aria-checked="${choice===c}" data-action="hub-theme" data-scheme="${c}"><span>${esc(themeLabel[c][language])}</span>${choice===c?icon('check','ui-icon ui-icon-sm'):''}</button>`).join('');
+  return themeChoices.map(c=>`<button type="button" class="ui-menu-item ui-checkable" role="menuitemradio" aria-checked="${choice===c}" data-action="hub-theme" data-scheme="${c}"><span>${esc(themeLabel[c][language])}</span>${choice===c?checkMark():''}</button>`).join('');
 }
 
 /**

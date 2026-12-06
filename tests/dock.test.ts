@@ -13,6 +13,9 @@ test('the rail holds the tools that add, each opening its menu, then 빠른 실�
     assert.match(html,/class="ui-rail-pill"[\s\S]*data-action="commands"[\s\S]*<\/div><button[^>]*class="ui-rail-btn ui-rail-more"/,'"…" sits outside the pill');
     assert.doesNotMatch(html,/개발|모드|[Mm]ode\b|data-action="editor-mode"/);
     for(const m of html.matchAll(/<button[^>]*>/g))assert.match(m[0],/aria-label="[^"]+" data-tip="[^"]+"/,'an icon-only control says its name');
+    // 0.3-N5: icons only; the tooltip names the tool and the round background shows the open menu.
+    assert.equal([...html.matchAll(/<button[^>]*class="ui-rail-btn[^"]*"[^>]*>([\s\S]*?)<\/button>/g)].every(m=>(m[1].match(/data-lucide=/g)??[]).length===1),true,'one icon in each rail button');
+    assert.doesNotMatch(html,/ui-rail-opt|arrow-down-right/,'no corner arrow');
   }
 });
 

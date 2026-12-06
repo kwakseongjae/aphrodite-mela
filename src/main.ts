@@ -144,7 +144,7 @@ let pageWallKnown:boolean|undefined;
 function pageWall(d?:Dispatch){return frameHost.pageWall().catch(()=>false).then(on=>{const was=pageWallKnown;pageWallKnown=on;if(on!==(was??true)&&screen==='editor')render(d);return on;});}
 type FramePlace=(frame:HTMLIFrameElement)=>void;
 /** The one place a free page's frame is made, with its scripts, and only once the page wall says yes. */
-async function freePageFrame(page:Page,className:string,place:FramePlace,d?:Dispatch):Promise<HTMLIFrameElement|undefined>{if(!await pageWall(d))return undefined;const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('allow',FRAME_ALLOW);frame.className=className;frame.dataset.framePage=page.id;frame.title=page.name;place(frame);return frame;}
+async function freePageFrame(page:Page,className:string,place?:FramePlace,d?:Dispatch):Promise<HTMLIFrameElement|undefined>{if(!await pageWall(d))return undefined;const frame=document.createElement('iframe');frame.setAttribute('sandbox','allow-scripts');frame.setAttribute('allow',FRAME_ALLOW);frame.className=className;frame.dataset.framePage=page.id;frame.title=page.name;place?.(frame);return frame;}
 /** What stands where a free page would be when the page wall does not hold: its name, and why it is not drawn. */
 /** The small tag after a page's name in the list: what kind of file it is, or how long a video runs. */
 function pageKindTag(p:Page){const m=p.media;if(m){if(m.mime.startsWith('video/')&&m.duration)return `${Math.floor(m.duration/60)}:${String(Math.round(m.duration%60)).padStart(2,'0')}`;const sub=m.mime.split('/')[1]??'';return esc(sub==='jpeg'?'JPG':sub.toUpperCase());}return p.kind==='html'?'HTML':word('frame.sections',uiLanguage);}
@@ -236,7 +236,15 @@ function openPageView(id:string,hop=false,d?:Dispatch){
   pageViewRoot.innerHTML=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage)}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="Esc">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from" data-page-lock>${esc(project.name)}</span>${viewOnlyNow()?pageLockHtml():''}<span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span class="ui-pagebar-push"></span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
   hydrateIconsIn(pageViewRoot);syncStateAttributes();
   const body=pageViewRoot.querySelector<HTMLElement>('[data-page-view-body]')!;
-  if(isFreePage(page))void freePageFrame(page,'page-view-frame',made=>{body.append(made);},d).then(frame=>{if(!frame){if(body.isConnected)body.innerHTML=unframedHtml(page);return;}if(!frame.isConnected)return;return loadFreePage(frame,page,frameKey(page.id,page.html),frameHost);}).catch(error=>toast(word('frame.drawFailed',uiLanguage,{error:String(error)})));
+  if(isFreePage(page)){
+    void freePageFrame(page,'page-view-frame',undefined,d).then(async frame=>{
+      if(!body.isConnected)return;
+      if(!frame){body.innerHTML=unframedHtml(page);return;}
+      // Set the page as the frame's first navigation, before it can take a press.
+      await loadFreePage(frame,page,frameKey(page.id,page.html),frameHost);
+      if(body.isConnected)body.append(frame);
+    }).catch(error=>toast(word('frame.drawFailed',uiLanguage,{error:String(error)})));
+  }
   else if(page.media){const video=page.media.mime.startsWith('video/'),el=document.createElement(video?'video':'img');el.className='page-view-media';if(el instanceof HTMLVideoElement){el.controls=true;el.playsInline=true;}else el.alt=page.name;body.append(el);void frameHost.mediaUrl(page.media.src.slice('media:'.length)).then(url=>{if(url)el.src=url;else if(body.isConnected)body.innerHTML=`<p class="board-missing">${word('frame.missingFile',uiLanguage)}</p>`;});}
   else mountPagePreview(body.querySelector<HTMLIFrameElement>('iframe')!,project,page);
 }
@@ -469,6 +477,7 @@ try{const raw=store.getItem('aphrodite-assembly-latest');if(raw){assemblyRun=rea
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const modalRoot = document.querySelector<HTMLDivElement>('#modal-root')!;
 const icon = (name: string, cls = '') => `<i data-lucide="${name}" class="${cls}" aria-hidden="true"></i>`;
+const checkMark=()=>icon('check','ui-icon ui-check-mark');
 const button = (action: string, name: string, label: string, cls = '', rest = '') => `<button class="${cls}" data-action="${action}" ${rest}>${icon(name)}<span>${control(label)}</span></button>`;
 const iconButton = (action: string, name: string, label: string, rest = '') => `<button class="icon-button" data-action="${action}" aria-label="${control(label)}" data-tip="${control(label)}" ${rest}>${icon(name)}</button>`;
 function hydrateIcons() { createIcons({ icons, attrs: { 'stroke-width': 1.65 } }); hydrateNativeLibraries(document); }
@@ -742,7 +751,7 @@ function showReadBoard(read:ReadBoard,notes:string[]){
 }
 /** Counts boards opened: a handler that waited writes only within the opening it began in (0.3-R fix 2 #5), not the same board opened again. */
 let editSession=0;
-function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';ensureSpace(project);edits=newHistory(project);referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;insertParent=undefined;screen='editor';closeModal();render(d);}
+function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';ensureSpace(project);edits=newHistory(project);referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;insertParent=undefined;pagePicked='';screen='editor';closeModal();render(d);}
 /**
  * Every edit passes through here. What changed is read off the project before and after (see
  * src/ledger/patch.ts), recorded in the ledger under `d` — who made it, through what, and why — and
@@ -855,7 +864,7 @@ function syncStateAttributes(){
     viewport:device==='mobile'?'mobile':'desktop',
     modal:modalRoot.querySelector('#modal-title')?.textContent?.trim()??modalRoot.querySelector('.modal[aria-label]')?.getAttribute('aria-label')??'',
     undo:String(edits.undo.length),redo:String(edits.redo.length),cardTab:screen==='editor'&&shownPage(project).media?'props':cardTab,viewOnly:String(viewOnlyNow()),
-    pageView:pageView?.page??'',
+    pageView:pageView?.page??'',pagePicked:screen==='editor'?pagePicked:'',
   };
   syncTour();
   for(const [k,v] of Object.entries(state))app.setAttribute(`data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}`,v);
@@ -1139,7 +1148,7 @@ function render(d?:Dispatch) {
   <div class="studio" data-keep="studio" data-panel="${bare?'bare':panels.left==='open'?'open':'folded'}" data-panel-pin="${pins.panel}" data-card="${cardState()}" data-card-arriving="${cardArriving}" data-card-pin="${pins.card}">
     <main class="workbench" data-keep="workbench">
 
-      <div class="canvas-scroll space ui-floor" id="canvas-scroll" data-keep="space" data-tool="${dockTool}"><div class="space-world" id="space-world" data-keep="world">${project.pages.map(p=>{const f=project.space!.frames[p.id];const active=p.id===page.id;const w=frameWidth(f);const free=isFreePage(p),media=p.kind==='media'?p.media:undefined,item=free||!!media;return `<section class="space-frame ${active?'active':''} ${p.proposal?'proposal':''} ${enteredPage===p.id?'entered':''}" data-page-id="${esc(p.id)}"${isStarterPage(project,p)?' hidden':''} data-keep="frame:${esc(p.id)}" style="left:${f.x}px;top:${f.y}px;width:${w}px"><header class="frame-head ui-frame-head"><button type="button" class="frame-name" data-action="page" data-id="${esc(p.id)}" data-frame-handle="${esc(p.id)}" data-tip="${word('frame.handleHint',uiLanguage)}">${media?icon(media.mime.startsWith('video/')?'play':'image'):free?icon('file-code-2'):presetIcon[f.preset]}<span class="ui-frame-name">${esc(p.name)}</span>${p.proposal?`<em class="frame-proposal ui-pill ui-pill-agent">${word('frame.proposal',uiLanguage)} · ${esc(p.proposal.label)}</em>`:''}${isApproved(project)&&active?`<em class="frame-approved ui-pill ui-pill-ok">${word('frame.approved',uiLanguage)}</em>`:''}</button><span class="frame-meta"><span class="ui-frame-size">${w} × ${item?f.height??FREE_PAGE_HEIGHT:word('frame.autoHeight',uiLanguage)}</span>${active?`<button type="button" class="frame-open ui-icon-btn" data-action="page-view" data-id="${esc(p.id)}" aria-label="${word('frame.seeThisPageOnItsOwn',uiLanguage)}" data-tip="${word('frame.seeThisPageOnItsOwn',uiLanguage)}">${icon('eye')}</button>`:''}${active&&!media?`<select class="frame-preset" data-frame-preset="${esc(p.id)}" aria-label="${word('frame.frameSize',uiLanguage)}">${framePresets.map(o=>`<option value="${o.id}" ${o.id===f.preset?'selected':''}>${uiLanguage==='ko'?o.ko:o.en}</option>`).join('')}</select>`:''}</span>${p.proposal?`<span class="frame-proposal-actions"><button type="button" class="ui-btn ui-btn-primary" data-action="proposal-accept" data-id="${esc(p.id)}">${word('frame.useThis',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="proposal-keep" data-id="${esc(p.id)}">${word('frame.keepAsPage',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-quiet" data-action="proposal-discard" data-id="${esc(p.id)}">${word('frame.discard',uiLanguage)}</button></span>`:''}</header>${free?freePageItem(p,f):media?mediaItem(p,media,f):''}${active?`<div class="design-page" id="design-canvas" style="${esc(themeVars(project))}"${item?' hidden':''}><button class="canvas-add" data-action="add-section">${icon('plus')}<span>${page.blocks.length ? word('frame.addASection',uiLanguage) : word('frame.firstComponent',uiLanguage)}</span></button></div>`:item?'':`<div class="design-page design-page-inert" style="${esc(themeVars(project))}">${renderTree(p.blocks,project)}</div>`}</section>`;}).join('')}</div></div>
+      <div class="canvas-scroll space ui-floor" id="canvas-scroll" data-keep="space" data-tool="${dockTool}"><div class="space-world" id="space-world" data-keep="world">${project.pages.map(p=>{const f=project.space!.frames[p.id];const active=p.id===page.id;const w=frameWidth(f);const free=isFreePage(p),media=p.kind==='media'?p.media:undefined,item=free||!!media;return `<section class="space-frame ui-board-page ${active?'active':''} ${pagePicked===p.id?'is-picked':''} ${p.proposal?'proposal':''} ${enteredPage===p.id?'entered':''}" data-page-id="${esc(p.id)}"${isStarterPage(project,p)?' hidden':''} data-keep="frame:${esc(p.id)}" style="left:${f.x}px;top:${f.y}px;width:${w}px"><header class="frame-head ui-frame-head"><button type="button" class="frame-name" data-action="page" data-id="${esc(p.id)}" data-frame-handle="${esc(p.id)}" data-tip="${word('frame.handleHint',uiLanguage)}">${media?icon(media.mime.startsWith('video/')?'play':'image'):free?icon('file-code-2'):presetIcon[f.preset]}<span class="ui-frame-name">${esc(p.name)}</span>${p.proposal?`<em class="frame-proposal ui-pill ui-pill-agent">${word('frame.proposal',uiLanguage)} · ${esc(p.proposal.label)}</em>`:''}${isApproved(project)&&active?`<em class="frame-approved ui-pill ui-pill-ok">${word('frame.approved',uiLanguage)}</em>`:''}</button><span class="frame-meta">${frameSizeHtml(p,f,w,active&&!media,item)}</span>${p.proposal?`<span class="frame-proposal-actions"><button type="button" class="ui-btn ui-btn-primary" data-action="proposal-accept" data-id="${esc(p.id)}">${word('frame.useThis',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="proposal-keep" data-id="${esc(p.id)}">${word('frame.keepAsPage',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-quiet" data-action="proposal-discard" data-id="${esc(p.id)}">${word('frame.discard',uiLanguage)}</button></span>`:''}</header>${free?freePageItem(p,f):media?mediaItem(p,media,f):''}${active?`<div class="design-page" id="design-canvas" style="${esc(themeVars(project))}"${item?' hidden':''}><button class="canvas-add" data-action="add-section">${icon('plus')}<span>${page.blocks.length ? word('frame.addASection',uiLanguage) : word('frame.firstComponent',uiLanguage)}</span></button></div>`:item?'':`<div class="design-page design-page-inert" style="${esc(themeVars(project))}">${renderTree(p.blocks,project)}</div>`}</section>`;}).join('')}</div></div>
 
       ${shown.length?'':`<div class="board-empty ui-empty" role="note">${icon('upload','ui-icon ui-icon-lg')}<p class="ui-empty-title">${word('frame.emptyTitle',uiLanguage)}</p><p class="ui-empty-text">${word('frame.emptyHint',uiLanguage)}</p><div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('bot','ui-icon ui-icon-sm')}${word('frame.connectHelp',uiLanguage)}</button></div></div>`}
     </main>
@@ -1157,7 +1166,7 @@ function render(d?:Dispatch) {
   const canvas=app.querySelector('#design-canvas')!;
   if(device==='desktop'&&page.blocks.some(b=>b.variant==='app-shell'))canvas.classList.add('moa-desktop');
   const add=canvas.querySelector('.canvas-add')!.outerHTML;
-  canvas.innerHTML=renderTree(page.blocks,project,undefined,(b,content)=>`<div class="block-wrap ${selected===b.id?'selected':''}" data-block-id="${esc(b.id)}" data-kind="${b.kind}" tabindex="0" role="group" aria-label="${esc(word('frame.blockLabel',uiLanguage,{title:b.title,kind:b.kind}))}"><div class="block-selection-label" data-move-id="${b.id}">${icon('grip-vertical')}${esc(b.kind)} · ${b.provider??'own'}</div>${b.kind==='frame'?`<span class="editor-frame-name">${esc(b.title)}</span>`:''}${content}</div>`)+add;
+  canvas.innerHTML=renderTree(page.blocks,project,undefined,(b,content)=>`<div class="block-wrap${b.parentId?'':' ui-block-top'} ${selected===b.id?'selected':''}" data-block-id="${esc(b.id)}" data-kind="${b.kind}" tabindex="0" role="group" aria-label="${esc(word('frame.blockLabel',uiLanguage,{title:b.title,kind:b.kind}))}"><div class="block-selection-label" data-move-id="${b.id}">${icon('grip-vertical')}${esc(b.kind)} · ${b.provider??'own'}</div>${b.kind==='frame'?`<span class="editor-frame-name">${esc(b.title)}</span>`:''}${content}</div>`)+add;
   mountSpace(d);mountBoard(d);mountPeek();placeViewHighlight();watchBar();
   hydrateLocalImages(app,resolveLocal);
   if(tourActive()&&!tourRoot.hidden)positionTour();
@@ -1174,7 +1183,7 @@ function layoutCommit(command:EditorCommand,e:Event){const d=who(e);if(!d||heldB
 /** What a move in the layer list or on the canvas says: with Undo for the change it made, or the reason nothing changed. */
 function commandDone(message:string,moved?:Change|null){if(moved)undoable(message,moved);else toast(message);}
 /** The card: its tabs, then what the tab shows. A picture or a video has no code, so its card shows 속성 and says why 코드 is off. */
-function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='media',tab=media?'props':cardTab,item=media||isFreePage(page);return `<div class="card-head">${cardTabsHtml(cardTab,uiLanguage,media)}${cardToolsHtml(uiLanguage,pins.card,!isStarterPage(project,page))}</div><div class="card-body" id="card-body" role="tabpanel" aria-labelledby="card-tab-${tab}">${tab==='code'?devPanelHtml(project,page.blocks.find(b=>b.id===selected),uiLanguage):item?itemFactsHtml(page)+reviewCardHtml():inspectorHtml(page)}</div>`;}
+function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='media',tab=media?'props':cardTab,item=media||isFreePage(page);return `<div class="card-head">${cardTabsHtml(cardTab,uiLanguage,media)}${cardToolsHtml(uiLanguage,pins.card,!isStarterPage(project,page))}</div><div class="card-body" id="card-body" role="tabpanel" aria-labelledby="card-tab-${tab}">${tab!=='code'&&pagePicked===page.id?pagePickedHtml(page):''}${tab==='code'?devPanelHtml(project,page.blocks.find(b=>b.id===selected),uiLanguage):item?itemFactsHtml(page)+reviewCardHtml():inspectorHtml(page)}</div>`;}
 /**
  * Selecting is not editing, so it does not draw the page again. A full render() replaced the whole
  * canvas on every click — the page flashed and every picture reloaded. Only what shows the selection
@@ -1187,7 +1196,18 @@ function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='m
 let panelView:PanelView=(()=>{try{const v=store.getItem('aphrodite-panel-view-v1');return isPanelView(v)?v:'chat';}catch{return 'chat';}})();
 let pins:{panel:boolean;card:boolean}=(()=>{try{const v=JSON.parse(store.getItem('aphrodite-pins-v1')||'{}');return {panel:v.panel===true,card:v.card===true};}catch{return {panel:false,card:false};}})();
 function savePins(){try{store.setItem('aphrodite-pins-v1',JSON.stringify(pins));}catch{/* holds for this launch */}}
-let bare=false,cardOpen=false,cardLeaving=false,cardTimer=0,cardArriving=false,arriveTimer=0,nudgeTimer=0;
+let bare=false,cardOpen=false,cardLeaving=false,cardTimer=0,cardArriving=false,arriveTimer=0;
+/** 0.3-N5: the page itself selected by its name, apart from the page that is open; while it is, no block is selected and the card starts with the page. */
+let pagePicked='';
+/** The page's size beside its name; on the open page it is the button that opens the page width menu. */
+function frameSizeHtml(p:Page,f:FrameLayout,w:number,menu:boolean,item:boolean){const text=`${w} × ${item?f.height??FREE_PAGE_HEIGHT:word('frame.autoHeight',uiLanguage)}`;return menu?`<button type="button" class="ui-frame-size ui-frame-size-btn" data-pop="frame-width" data-frame-preset="${esc(p.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(word('frame.widthMenu',uiLanguage))} · ${esc(text)}" data-tip="${esc(word('frame.widthMenu',uiLanguage))}">${esc(text)}</button>`:`<span class="ui-frame-size">${esc(text)}</span>`;}
+/** The page width menu: the widths a page can take, the current one checked. */
+function widthMenuHtml(){const page=currentPage(project),f=project.space?.frames[page.id];if(!f)return '';return `<p class="ui-menu-label">${esc(word('frame.widthMenu',uiLanguage))}</p>${framePresets.map(o=>`<button type="button" class="ui-menu-item ui-checkable" role="menuitemradio" aria-checked="${o.id===f.preset}" data-action="frame-preset" data-id="${esc(page.id)}" data-preset="${o.id}"><span>${esc(uiLanguage==='ko'?o.ko:o.en)}</span>${o.id===f.preset?checkMark():''}</button>`).join('')}`;}
+/** The page's own rows at the top of the card while the page itself is selected: its width and 이 페이지만 보기. */
+function pagePickedHtml(page:Page){const f=project.space?.frames[page.id],preset=framePresets.find(o=>o.id===f?.preset),l=uiLanguage;return `<section class="ui-card-page" aria-label="${esc(word('card.page',l))}"><h4 class="ui-card-page-title">${esc(word('card.page',l))} · ${esc(page.name)}</h4>${page.media||!preset?'':`<div class="ui-card-page-row"><span>${esc(word('card.pageSize',l))}</span><button type="button" class="ui-btn ui-btn-secondary" data-pop="frame-width" data-frame-preset="${esc(page.id)}" aria-haspopup="menu" aria-expanded="false">${esc(l==='ko'?preset.ko:preset.en)}${icon('chevron-down','ui-icon ui-icon-xs')}</button></div>`}<div class="ui-card-page-row"><span>${esc(word('card.pageView',l))}</span><button type="button" class="ui-btn ui-btn-quiet" data-action="page-view" data-id="${esc(page.id)}">${icon('eye','ui-icon ui-icon-sm')}<span>${esc(word('frame.seeThisPageOnItsOwn',l))}</span></button></div></section>`;}
+/** Shows which page is selected by its name, without drawing the board again. */
+function paintPagePick(){app.querySelectorAll<HTMLElement>('.space-frame[data-page-id]').forEach(s=>s.classList.toggle('is-picked',s.dataset.pageId===pagePicked));}
+let nudgeTimer=0,pendingNudgeFrames=0;
 /** The card is up while something is picked or it is pinned; it lingers a moment after the pick goes, and never shows on the board alone. */
 function cardState(){return bare?'hidden':pins.card?'shown':cardOpen?(cardLeaving?'leaving':'shown'):'hidden';}
 function paintFrameState(){const studio=app.querySelector<HTMLElement>('.studio');if(!studio)return;studio.dataset.card=cardState();studio.dataset.cardPin=String(pins.card);studio.dataset.cardArriving=String(cardArriving);syncStateAttributes();}
@@ -1204,18 +1224,25 @@ function showCard(selectionChanged=false,d?:Dispatch){
     arriveTimer=window.setTimeout(()=>{cardArriving=false;paintFrameState();},450);
   }
   const board=project.id;
-  clearTimeout(nudgeTimer);nudgeTimer=window.setTimeout(()=>{if(project.id===board)nudgeForCard(d);},450);
+  clearTimeout(nudgeTimer);
+  nudgeTimer=window.setTimeout(()=>{
+    nudgeTimer=0;
+    if(project.id!==board)return;
+    // A pointer press can cancel the timer. Frames it already queued still run.
+    pendingNudgeFrames++;
+    requestAnimationFrame(()=>{
+      try{nudgeForCard(d);}finally{pendingNudgeFrames--;}
+    });
+  },450);
 }
 function hideCardSoon(now=false){clearTimeout(cardTimer);if(!cardOpen)return;if(now||pins.card){cardOpen=false;cardLeaving=false;paintFrameState();return;}cardLeaving=true;paintFrameState();cardTimer=window.setTimeout(()=>{cardOpen=false;cardLeaving=false;paintFrameState();},1000);}
 /** The picked page is moved out from under the card by as much as the card covers it, the zoom kept. */
 function nudgeForCard(d?:Dispatch){
-  requestAnimationFrame(()=>{
-    const card=app.querySelector<HTMLElement>('.ui-frame-card'),frame=app.querySelector<HTMLElement>('.space-frame.active');if(!card||!frame||cardState()!=='shown')return;
-    // What was picked, or else its frame: when the card covers it (its middle is under the card), the board moves aside just that far, at the same zoom (0.3-N3d 다11).
-    const picked=(selected&&frame.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(selected)}"]`))||frame;
-    const c=card.getBoundingClientRect(),f=picked.getBoundingClientRect(),over=f.right-c.left+16,room=viewInsets().left;
-    if(over>0&&f.left+f.width/2>c.left-16&&f.top<c.bottom&&f.bottom>c.top){const by=Math.min(over,Math.max(0,f.left-room));if(by>0){camera={...camera,x:camera.x-by};if(d)applyCamera(d);else applyCamera();}}
-  });
+  const card=app.querySelector<HTMLElement>('.ui-frame-card'),frame=app.querySelector<HTMLElement>('.space-frame.active');if(!card||!frame||cardState()!=='shown')return;
+  // What was picked, or else its frame: when the card covers it (its middle is under the card), the board moves aside just that far, at the same zoom (0.3-N3d 다11).
+  const picked=(selected&&frame.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(selected)}"]`))||frame;
+  const c=card.getBoundingClientRect(),f=picked.getBoundingClientRect(),over=f.right-c.left+16,room=viewInsets().left;
+  if(over>0&&f.left+f.width/2>c.left-16&&f.top<c.bottom&&f.bottom>c.top){const by=Math.min(over,Math.max(0,f.left-room));if(by>0){camera={...camera,x:camera.x-by};if(d)applyCamera(d);else applyCamera();}}
 }
 /** What the left panel shows: the views are always the same three, in the same order (plan §23.2, rule 2); none opens empty. */
 function panelBodyHtml(shown:Page[],page:Page,sections:boolean){
@@ -1281,7 +1308,7 @@ function selectBlock(id:string,d?:Dispatch){
   // that is removed while focused never sends `change`. Leaving it first saves the edit, onto the
   // block it was typed into, before `selected` moves on.
   const typing=document.activeElement;if(typing instanceof HTMLElement&&typing.closest('.inspector'))typing.blur();
-  selected=id;
+  selected=id;if(id)pagePicked='';
   const canvas=app.querySelector<HTMLElement>('#design-canvas'),aside=app.querySelector<HTMLElement>('.inspector');
   if(screen!=='editor'||!canvas||!aside){render(d);return;}
   const page=currentPage(project);
@@ -1289,7 +1316,7 @@ function selectBlock(id:string,d?:Dispatch){
   app.querySelectorAll<HTMLElement>('.layer[data-layer-id]').forEach(el=>el.classList.toggle('selected',el.dataset.layerId===id));
   aside.replaceChildren();
   aside.insertAdjacentHTML('beforeend',inspectorPanelHtml());decorateInspector(shownPage(project));
-  hydrateIconsIn(aside);refreshAssemblyBar();syncStateAttributes();
+  hydrateIconsIn(aside);refreshAssemblyBar();paintPagePick();syncStateAttributes();
   mountPointer(canvas,page);
 }
 /** The value offered in the fixed-width field when the block uses a percentage. */
@@ -1547,7 +1574,7 @@ function answerAsk(allow:boolean){
   refreshConnection();
   toast(allow?`${callerText(by)} ${ui('may now edit alongside you.','이(가) 함께 편집할 수 있습니다.')}`:ui('Declined. They can ask again later.','거절했습니다. 나중에 다시 요청할 수 있습니다.'));
 }
-document.addEventListener('pointerdown',()=>{pointerHeld=true;clearTimeout(nudgeTimer);},true);
+document.addEventListener('pointerdown',()=>{pointerHeld=true;clearTimeout(nudgeTimer);nudgeTimer=0;},true);
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{pointerHeld=false;setTimeout(offerAsk,0);},true);
 function systemModal() {
   showModal(ui('Design system','디자인 시스템'), ui('Changing the system changes the colours and styles of every page.','시스템을 바꾸면 모든 페이지의 색상과 스타일이 함께 바뀝니다.'), `<div class="systems-grid">${systems.map(s => `<button class="system-option ${project.system.id === s.id ? 'active' : ''}" data-action="choose-system" data-system="${s.id}"><div class="system-preview" style="background:${s.background};color:${s.foreground};--preview-accent:${s.accent}"><span style="font-family:${s.font === 'serif' ? 'Georgia' : 'Arial'}">Aa</span><i style="background:${s.accent}"></i><i style="background:${s.foreground}"></i></div><div><strong>${s.name}</strong>${project.system.id === s.id ? icon('circle-check') : icon('arrow-up-right')}</div><p>${boardWords(s.description)}</p></button>`).join('')}</div><div class="modal-note">Material / shadcn / SEED / Astryx를 고르면 지원되는 새 컴포넌트에 어댑터가 기본 적용됩니다. 기존 컴포넌트는 Implementation에서 선택하세요. Karrot inspired / Toss는 색상 참조 프리셋입니다.</div>${button('import-md', 'file-up', 'Import a design system', 'secondary-button full-width')}<p class="fine-print">${ui('A DESIGN.md, or a design-system graph as .json. Named colours are painted; the rest is kept with the board so a round trip loses nothing.','DESIGN.md 또는 디자인 시스템 그래프(.json). 이름이 맞는 색은 화면에 적용하고, 나머지는 보드에 그대로 보관해 왕복해도 잃지 않습니다.')}</p>`);
@@ -1858,9 +1885,10 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'redo': history('redo',d); break;
     case 'tab': tab = el.dataset.tab as typeof tab; showView(tab==='layers'?'layers':'assets'); if(tab==='archive')await archive.load(); render(d); if(tab==='archive'){const host=app.querySelector('.library-content');if(host)archive.hydratePosters(host);} break;
     case 'page-view': openPageView(el.dataset.id!,false,d); break;
+    case 'frame-preset': {const id=el.dataset.id!,preset=el.dataset.preset;if(!isFramePreset(preset)||!project.space?.frames[id])break;commit(()=>{const f=project.space!.frames[id];f.preset=preset;if(preset==='custom')f.width=clampWidth(f.width??1200);else delete f.width;},d,'edit.frame');recordRun('frame:preset',{pageId:id,preset});break;}
     case 'page-view-close': closePageView(); break;
     case 'page-view-edit': {if(leaving||refusal(d,'edit.page-view-edit'))break;const id=pageView?.page;if(!id||!project.pages.some(p=>p.id===id))break;closePageView();if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-view-edit');fitFrame(id,d);break;}
-    case 'page': {const id=el.dataset.id!;showCard(id!==project.activePageId,d);if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(el.dataset.nav==='fit')fitFrame(id,d);break;}
+    case 'page': {const id=el.dataset.id!;showCard(id!==project.activePageId,d);if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(el.dataset.nav==='fit')fitFrame(id,d);if(el.matches('.space-frame .frame-name')&&project.pages.some(p=>p.id===id)){if(selected)selectBlock('',d);pagePicked=id;paintPagePick();paintCard();}break;}
     case 'select': selectBlock(el.dataset.id!,d); {const target=document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`),scroll=app.querySelector<HTMLElement>('#canvas-scroll');if(target&&scroll){const top=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;scroll.scrollTop=Math.max(0,top-40);if(d.surface==='ui')scroll.dispatchEvent(new Event('scroll'));}} break;
     case 'dock-hand': dockTool='hand';render(d);break;
     case 'welcome-sample': {markWelcomed();const sample=sampleProject(uiLanguage);await leave(async()=>{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId));await bounded(flushDisk());openProject(sample,d);});break;}
@@ -2229,7 +2257,7 @@ function paintEditedBlock(b:Block,layoutOnly=false){
     hydrateIconsIn(wrap);hydrateNativeLibraries(wrap);hydrateLocalImages(wrap,resolveLocal);
   }
   pointerPosition?.();
-  const move=document.querySelector<HTMLElement>('.editor-move');if(move){move.textContent=`↔ ${b.title.slice(0,30)}`;move.setAttribute('aria-label',`Move ${b.title}`);}
+  const move=document.querySelector<HTMLElement>('.editor-move');if(move)move.setAttribute('aria-label',`Move ${b.title}`);
   document.querySelectorAll<HTMLElement>('.editor-handle').forEach(h=>h.setAttribute('aria-label',`Resize ${b.title} ${h.dataset.handle}`));
   const filled=app.querySelector('.selected-component-label>span');if(filled)filled.textContent=control(b.filled?'Filled':'Draft');
   if(!isApproved(project)){
@@ -2847,8 +2875,9 @@ installPops(hydrateIconsIn,()=>positionAgentTour());
 registerPop('connection',()=>connectMarkNow(true));
 registerPop('help',()=>helpMenuItems(uiLanguage,undefined,theme));
 /** The frame's menus (src/editor/frame.ts frameMenus), drawn each time one opens. */
-const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panels.left==='open',viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:project.pages.length===1,theme},themeRows(theme,uiLanguage));
+const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panels.left==='open',viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:project.pages.length===1,theme,pageId:shownPage(project).id},themeRows(theme,uiLanguage));
 for(const id of ['rail-new','rail-file','rail-block','rail-more','theme','board','zoom','card-more'])registerPop(id,()=>menuNow()[id]);
+registerPop('frame-width',widthMenuHtml);
 /** The panel's one highlight sits under its view; set from the tab drawn, so a change of view slides it there. */
 function placeViewHighlight(){const views=app.querySelector<HTMLElement>('.ui-views'),on=views?.querySelector<HTMLElement>('[aria-selected="true"]');if(!views||!on)return;views.style.setProperty('--ui-views-x',`${on.offsetLeft}px`);views.style.setProperty('--ui-views-w',`${on.offsetWidth}px`);}
 /** Peek: while the panel is folded, resting on the panel icon shows the panel over the board until the pointer leaves both. */
@@ -2912,7 +2941,7 @@ function mountSpace(d?:Dispatch){
   spaceAbort?.abort();const space=spaceEl();if(!space)return;
   spaceAbort=new AbortController();const signal=spaceAbort.signal;
   // A press on the empty board puts the card away (after a moment); a pinned card stays.
-  space.addEventListener('pointerdown',e=>{const t=e.target as HTMLElement;if(t===space||t.id==='space-world')hideCardSoon();},{signal});
+  space.addEventListener('pointerdown',e=>{const t=e.target as HTMLElement;if(t===space||t.id==='space-world'){if(pagePicked){pagePicked='';paintPagePick();syncStateAttributes();}hideCardSoon();}},{signal});
   if(cameraProjectId!==project.id){cameraProjectId=project.id;({camera,fit:cameraFitPending}=openingCamera(readCamera(store,project.id)));}
   if(spaceHeld)space.classList.add('pan-ready');
   applyCamera(d);
@@ -3005,13 +3034,6 @@ function mountSpace(d?:Dispatch){
     const boards=all.filter(f=>isBoardFileName(f.name)),files=all.filter(f=>!isBoardFileName(f.name));
     if(boards.length&&!refusal(d,'outside.import'))for(const board of boards)void opening(async()=>openBoardFileNow(await boardFileBytes(board))).catch(error=>channel(error)(`${board.name}: ${error instanceof Error?error.message:String(error)}`));
     if(files.length)void putMedia(files,screenToWorld(camera,spaceLocal(e)),d,'media:drop');},{signal});
-  space.addEventListener('change',e=>{
-    const sel=(e.target as HTMLElement).closest<HTMLSelectElement>('select[data-frame-preset]');if(!sel)return;
-    const d=who(e);if(!d)return;
-    const id=sel.dataset.framePreset!;const preset=(isFramePreset(sel.value)?sel.value:'desktop') as FramePreset;
-    commit(()=>{const f=project.space!.frames[id];f.preset=preset;if(preset==='custom')f.width=clampWidth(f.width??1200);else delete f.width;},d,'edit.frame');
-    recordRun('frame:preset',{pageId:id,preset});
-  },{signal});
 }
 document.addEventListener('keydown', e => {
   if(fatalUp())return;

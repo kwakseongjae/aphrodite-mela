@@ -4,6 +4,9 @@ version = "0.2.8"
 description = "A computer-use friendly design workbench"
 edition = "2021"
 
+[features]
+frontend-tests = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
@@ -19,8 +22,6 @@ unicode-normalization = "0.1"
 semver = "1"
 sha2 = "0.10"
 sha1 = "0.10"
-reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
-webpki-roots = "1"
 tempfile = "3"
 fs2 = "0.4"
 libc = "0.2"
@@ -34,6 +35,9 @@ jsonc-parser = "0.34"
 plist = "1"
 tiny_http = "0.12"
 ureq = { version = "2", default-features = false, features = ["tls"] }
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+tokio = { version = "1", features = ["net", "time"] }
+webpki-roots = "1"
 tauri-plugin-updater = "2.11.0"
 tauri-plugin-process = "2.3.1"
 
@@ -46,4 +50,8 @@ objc2-foundation = "0.3"
 block2 = "0.6"
 
 [dev-dependencies]
+proc-macro2 = "1"
+quote = "1"
+syn = { version = "2", features = ["full"] }
 tauri = { version = "2", features = ["test"] }
+tokio = { version = "1", features = ["test-util"] }

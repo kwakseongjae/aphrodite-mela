@@ -95,7 +95,8 @@ test('rule 3: 보기 전용 is in sight whenever it is on: folded, picked, on ev
     const r=mark.getBoundingClientRect();return r.width>0&&r.height>0&&mark.contains(document.elementFromPoint(r.left+r.width/2,r.top+r.height/2));
   })),where);
   await inSight('on');
-  await page.locator('.frame-open').press('Enter');await inSight('above the single page');
+  // 0.3-N5: 이 페이지만 보기 is in the card of the page selected by its name.
+  await page.locator('.space-frame.active .frame-name').click();await page.locator('.ui-card-page [data-action="page-view"]').press('Enter');await inSight('above the single page');
   assert.ok(await page.locator('.page-view .view-only-mark').isVisible());
   await page.locator('.page-view-back').click();await inSight('back on board');
   await page.keyboard.press('Meta+Backslash');await inSight('panel folded');

@@ -55,6 +55,7 @@ async fn render(app: AppHandle, html: String, width: f64, height: f64, free: boo
     let window = WebviewWindowBuilder::new(&app, &label, WebviewUrl::External(blank))
         // The window stays on the page it was given. A free page drawn here sits in a sandboxed frame
         // whose shell lets it be sent nowhere (renderShell); this holds the window itself as well.
+        .disable_drag_drop_handler()
         .on_navigation(move |to| to.scheme() == "about" || only.lock().ok().and_then(|page| page.clone()).is_some_and(|page| stays_on(&page, to)))
         .title("render")
         .inner_size(width, height)

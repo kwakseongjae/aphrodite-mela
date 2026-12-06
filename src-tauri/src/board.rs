@@ -70,7 +70,7 @@ pub(crate) fn sniff(head: &[u8]) -> Option<&'static str> {
     None
 }
 
-fn page_asset(head: &[u8]) -> Option<&'static str> {
+pub(crate) fn page_asset(head: &[u8]) -> Option<&'static str> {
     if let Some(mime) = sniff(head) { return Some(mime); }
     for (magic, mime) in [
         (&b"wOF2"[..], "font/woff2"), (b"wOFF", "font/woff"), (b"OTTO", "font/otf"),

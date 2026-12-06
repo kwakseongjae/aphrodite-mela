@@ -329,10 +329,17 @@ test('the shelf and Home rename check the stored lock on their target board',asy
   const {page}=rig;
   page.setDefaultTimeout(3500);
   const catalog=async()=>{await page.locator('.ui-rail [data-pop="rail-block"]').click();await page.locator('.ui-pop [data-action="component-explorer"]').click();};
-  await catalog();await page.locator('[data-action="explorer-pin"]:enabled').first().click();await page.keyboard.press('Escape');
+  await catalog();
+  // Two layouts of the same built-in component exercise the lock without booting vendor frames on reopen.
+  await page.locator('[data-action="explorer-kind-pick"][data-kind="hero"]').click();
+  const pin=page.locator('[data-action="explorer-pin"][data-kind="hero"]');
+  await pin.first().click();await page.keyboard.press('Escape');
   const pinned=JSON.parse(await board());
   assert.ok(pinned.shelf.length>0);await quick('보기 전용');
-  await catalog();await page.locator('[data-action="explorer-pin"]:enabled').first().click();
+  await catalog();
+  assert.ok(await pin.first().isDisabled(),'the original layout is already on the shelf');
+  await pin.nth(1).click();
+  assert.match(await page.locator('#toast').innerText(),/보기 전용이라/);
   assert.equal(await board(),JSON.stringify(pinned,null,2));await page.keyboard.press('Escape');
   await page.evaluate('scene.shelf()');
   await page.locator('[data-action="shelf-remove"]').first().click();

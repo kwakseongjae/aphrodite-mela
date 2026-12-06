@@ -632,10 +632,8 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-quick-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ui-quick-why, .ui-quick-sub { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-quick-row.is-active .ui-quick-sub { color: var(--ui-on-accent); }
-.ui-quick-row > .ui-quick-check { color: var(--ui-text-1); }
 .ui-quick-row.is-active { background: var(--ui-accent); color: var(--ui-on-accent); }
 .ui-quick-row.is-active > .ui-icon { color: var(--ui-on-accent); }
-.ui-quick-row.is-active > .ui-quick-check { color: var(--ui-on-accent); }
 .ui-quick-row.is-active .ui-kbd { background: var(--ui-accent-hover); border-color: transparent; color: var(--ui-on-accent); }
 .ui-quick-row[aria-disabled="true"] .ui-quick-name { color: var(--ui-text-2); }
 .ui-quick-row[aria-disabled="true"] > .ui-icon { color: var(--ui-text-3); }
@@ -682,3 +680,8 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-slide-item[aria-disabled="true"] { opacity: var(--ui-disabled-opacity); }
 .ui-slide-item:focus-visible { outline: var(--ui-ring) solid transparent; box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised); }
 @media (prefers-reduced-motion: reduce) { .ui-slide-thumb, .ui-slide-item { transition: none; } }
+
+/* 0.3-N5 (owner 12/02): a current choice is one green check at the row's right edge. Every row that can carry it keeps the room, so its words stay put. */
+.ui-checkable { position: relative; padding-right: calc(var(--ui-space-3) + var(--ui-icon-16) + var(--ui-space-2)); }
+.ui-checkable > .ui-check-mark { position: absolute; top: 50%; right: var(--ui-space-3); width: var(--ui-icon-16); height: var(--ui-icon-16); margin: calc(var(--ui-icon-16) / -2) 0 0; color: var(--ui-ok-text); stroke-width: var(--ui-icon-stroke-strong); }
+.ui-quick-row.is-active > .ui-check-mark { color: var(--ui-on-accent); }

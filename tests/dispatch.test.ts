@@ -213,20 +213,69 @@ test('all app DOM event senders and automatic camera scrolls have an identified 
   assert.deepEqual(found.sort(),allowed.sort());
 });
 
+async function observeDispatch(page:Awaited<ReturnType<typeof keyboardBrowser>>['page']){
+  await page.evaluate(()=>{
+    const calls:string[]=[];
+    const dispatch=EventTarget.prototype.dispatchEvent,click=HTMLElement.prototype.click;
+    EventTarget.prototype.dispatchEvent=function(e){calls.push(e.type);return dispatch.call(this,e);};
+    HTMLElement.prototype.click=function(){
+      if(!(this instanceof HTMLAnchorElement&&this.download&&!this.isConnected))calls.push('click() on '+this.tagName);
+      return click.call(this);
+    };
+    Object.assign(window,{sentEvents:calls});
+    (window as any).observeCommand=async(kind:string,payload:object)=>{
+      calls.length=0;
+      const result=await (window as any).aphroditeAgent.run(kind,payload,'astra','inApp');
+      await (window as any).scene.waitForCardNudge();
+      return {result,calls:[...calls]};
+    };
+  });
+}
+
+test('dispatch observation separates a held setup frame from a held command frame',async()=>{
+  const {page,browser}=await keyboardBrowser();
+  try{
+    await page.goto('http://localhost/');
+    await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});
+    await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+    await observeDispatch(page);
+    await page.evaluate(`void Promise.resolve(scene.dispatchBoard(false)).then(()=>window.boardReady=true);
+      const picked=document.querySelector('.space-frame.active [data-block-id]');
+      picked.getBoundingClientRect=()=>document.querySelector('.ui-frame-card').getBoundingClientRect();
+      window.sentEvents.length=0;`);
+    await page.clock.fastForward(450); // The card timer has run. Its layout frame is still held.
+    assert.equal(await page.evaluate('!!window.boardReady'),false,'setup waits for its layout frame');
+    await page.clock.runFor(32);
+    assert.equal(await page.evaluate('window.boardReady'),true);
+    assert.deepEqual(await page.evaluate('window.sentEvents'),['scroll'],'the covered setup pick moved');
+
+    // Inject a scroll into the real command's delayed measurement of the second block.
+    await page.evaluate(`const run=window.aphroditeAgent.run;
+      window.aphroditeAgent.run=async(...args)=>{const reply=await run(...args);window.replied=true;return reply;};
+      const next=document.querySelectorAll('.space-frame.active [data-block-id]')[1];
+      void window.observeCommand('act',{action:'select',data:{id:next.dataset.blockId},reason:'Pick the second block'}).then(r=>window.observed=r);`);
+    await page.clock.runFor(100);
+    assert.equal(await page.evaluate('window.replied'),true,'the selection command has returned');
+    await page.evaluate(`const selected=document.querySelector('.space-frame.active .block-wrap.selected');
+      const measure=selected.getBoundingClientRect.bind(selected);
+      selected.getBoundingClientRect=()=>{
+        selected.getBoundingClientRect=measure;
+        document.querySelector('#canvas-scroll').dispatchEvent(new Event('scroll'));
+        return measure();
+      };`);
+    await page.clock.fastForward(350);
+    assert.equal(await page.evaluate('!!window.observed'),false,'the command reply still has a layout frame');
+    await page.clock.runFor(32);
+    assert.equal(await page.evaluate('window.observed.result.ok'),true);
+    assert.deepEqual(await page.evaluate('window.observed.calls'),['scroll'],'a command scroll fails the empty-event assertion');
+  }finally{await browser.close();}
+});
+
 test('agent routes and named controls dispatch no DOM events and click no control in the document',async()=>{
   const {page,browser}=await keyboardBrowser();
   try{
     await page.goto('http://localhost/');
-    await page.evaluate(()=>{
-      const calls:string[]=[];
-      Object.assign(window,{sentEvents:calls});
-      const dispatch=EventTarget.prototype.dispatchEvent,click=HTMLElement.prototype.click;
-      EventTarget.prototype.dispatchEvent=function(e){calls.push(e.type);return dispatch.call(this,e);};
-      HTMLElement.prototype.click=function(){
-        if(!(this instanceof HTMLAnchorElement&&this.download&&!this.isConnected))calls.push('click() on '+this.tagName);
-        return click.call(this);
-      };
-    });
+    await observeDispatch(page);
     async function run(label:string,kind:string,payload:object,home=false){
       const ids=await page.evaluate<{blockId:string;pageId:string}>('scene.dispatchBoard('+home+')');
       if(kind==='act'&&'action' in payload){
@@ -235,9 +284,8 @@ test('agent routes and named controls dispatch no DOM events and click no contro
       }
       if(kind==='edit')payload={...payload,blockId:ids.blockId};
       if(kind==='html'||kind==='text')payload={...payload,page_id:ids.pageId};
-      // The test's own board mount can bubble a scroll. Observe the command from its entry point.
-      const result=await page.evaluate<{error?:string;ok?:boolean}>(`window.sentEvents.length=0;window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify(payload)},'astra','inApp')`);
-      assert.deepEqual(await page.evaluate('window.sentEvents'),[],label);
+      const {result,calls}=await page.evaluate<{result:{error?:string;ok?:boolean};calls:string[]}>(`window.observeCommand(${JSON.stringify(kind)},${JSON.stringify(payload)})`);
+      assert.deepEqual(calls,[],label);
       assert.doesNotMatch(result.error??'',/cannot send a DOM event|writing is off|person is using the screen/,label);
       if(['edit.add / add','chrome.select / select','chrome.zoom / zoom-fit','outside.save-file / save-project'].includes(label))
         assert.equal(result.ok,true,label+' '+(result.error??''));

@@ -26,8 +26,6 @@
 .ui-rail-btn:hover { background: var(--ui-bg-hover); }
 .ui-rail-btn[aria-expanded="true"] { background: var(--ui-bg-active); box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-line-strong); }
 .ui-rail-btn:focus-visible { outline: var(--ui-ring) solid transparent; box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised); }
-.ui-rail-opt { position: absolute; right: calc(var(--ui-space-1) - var(--ui-hairline)); bottom: calc(var(--ui-space-1) - var(--ui-hairline)); display: grid; color: var(--ui-text-2); }
-.ui-rail-opt > .ui-icon { width: var(--ui-space-2); height: var(--ui-space-2); }
 .ui-rail-sep { width: var(--ui-space-5); height: var(--ui-hairline); margin: var(--ui-space-1) 0; background: var(--ui-line); }
 .ui-rail-btn.ui-rail-more { width: var(--ui-space-7); height: var(--ui-space-7); background: var(--ui-bg-raised); box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-line), var(--ui-shadow-panel); }
 .ui-rail-btn.ui-rail-more:hover { background: var(--ui-bg-hover); }
@@ -86,3 +84,31 @@
 @media (prefers-reduced-motion: reduce) {
   .ui-cluster, .ui-rail, .ui-rail-btn, .ui-views-hl, .ui-frame-bottom { transition: none; }
 }
+
+/* 0.3-N5 (owner 12/02): a selection is a plain focus, as in Figma and pen. The outline (pointer-editor.css), four drawn corners, the
+   edges kept as places to grab, the size centred under the bottom edge at one size whatever the zoom, and nothing above the block.
+   The whole box moves it; its handle keeps only its name. In 보기 전용 nothing can be moved or resized, so nothing says it can. */
+.ui-sel-move { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; pointer-events: none; }
+.ui-sel-handle::after { content: ''; display: block; box-sizing: border-box; width: var(--ui-space-2); height: var(--ui-space-2); margin: auto; background: var(--ui-white); border: calc(var(--ui-hairline) * 1.5) solid var(--ui-select); border-radius: var(--ui-hairline); }
+.ui-sel-handle:focus-visible { outline: none; }
+.ui-sel-handle:focus-visible::after { visibility: visible; box-shadow: 0 0 0 var(--ui-ring) var(--ui-focus); }
+.ui-sel-edge::after { visibility: hidden; }
+.ui-sel.is-locked .ui-sel-handle { display: none; }
+.ui-sel-size { position: fixed; z-index: 36; height: calc(var(--ui-lh-11) + var(--ui-space-1) / 2); margin-top: var(--ui-space-1); padding: 0 calc(var(--ui-space-1) + var(--ui-space-1) / 2); border-radius: var(--ui-radius-1); background: var(--ui-select); color: var(--ui-on-select); font-family: var(--ui-font-sans); font-size: var(--ui-text-11); line-height: calc(var(--ui-lh-11) + var(--ui-space-1) / 2); font-weight: var(--ui-w-medium); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
+.ui-sel-size[hidden], .ui-sel-hover[hidden] { display: none; }
+.ui-sel-hover { position: fixed; z-index: 34; box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-select); pointer-events: none; }
+
+/* 0.3-N5: the page itself selected by its name is the one blue thing; the open page alone is not. Its top sections are dotted. */
+.ui-board-page.is-picked { outline: var(--ui-ring) solid var(--ui-select); outline-offset: 0; }
+.ui-board-page.is-picked .ui-frame-name { color: var(--ui-select-text); }
+.ui-board-page.is-picked .ui-block-top { outline: var(--ui-hairline) dashed var(--ui-select); outline-offset: calc(var(--ui-hairline) * -1); }
+/* The page's size beside its name opens the page width menu. */
+.ui-frame-size-btn { appearance: none; height: calc(var(--ui-control-sm) - var(--ui-space-1)); margin: 0; padding: 0 var(--ui-space-1); border: 0; border-radius: var(--ui-radius-1); background: none; color: var(--ui-text-2); font-family: var(--ui-font-mono); font-size: var(--ui-text-11); font-variant-numeric: tabular-nums; cursor: default; }
+.ui-frame-size-btn:hover, .ui-frame-size-btn[aria-expanded="true"] { background: var(--ui-bg-hover); color: var(--ui-text-1); }
+.ui-frame-size-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus); }
+/* The page's own rows at the top of the card while the page itself is selected. */
+.ui-card-page { display: grid; gap: var(--ui-space-2); padding: var(--ui-space-3) var(--ui-space-4); border-bottom: var(--ui-hairline) solid var(--ui-line); }
+.ui-card-page-title { margin: 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); font-weight: var(--ui-w-semibold); color: var(--ui-text-2); }
+.ui-card-page-row { display: flex; align-items: center; gap: var(--ui-space-2); min-height: var(--ui-control-md); font-size: var(--ui-text-13); }
+.ui-card-page-row > span { flex: 1 1 auto; color: var(--ui-text-2); }
+.ui-card-page-row > .ui-btn { gap: calc(var(--ui-space-1) + var(--ui-space-1) / 2); }
