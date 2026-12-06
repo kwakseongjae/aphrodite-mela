@@ -14,6 +14,26 @@ function processAlive(pid:number){
   try{process.kill(pid,0);return true;}catch(error){return (error as NodeJS.ErrnoException).code==='EPERM';}
 }
 
+async function waitForProcessExit(pid:number,ms=2000){
+  const deadline=Date.now()+ms;
+  while(processAlive(pid)){
+    if(Date.now()>=deadline)return false;
+    await new Promise<void>(resolve=>{const timer=setTimeout(resolve,20);timer.unref?.();});
+  }
+  return true;
+}
+
+function disableDriverKill(browser:Awaited<ReturnType<typeof keyboardBrowser>>['browser']){
+  const raw=browser as unknown as {_channel?:Record<PropertyKey,unknown>};
+  if(!raw._channel)return;
+  const channel=raw._channel;
+  raw._channel=new Proxy(channel,{get(target,prop){
+    if(prop==='killForTests')return undefined;
+    const value=Reflect.get(target,prop,target);
+    return typeof value==='function'?value.bind(target):value;
+  }});
+}
+
 async function within(task:Promise<unknown>,ms:number){
   let timer:ReturnType<typeof setTimeout>|undefined;
   try{
@@ -24,20 +44,33 @@ async function within(task:Promise<unknown>,ms:number){
   }finally{clearTimeout(timer);}
 }
 
-for(const stuck of ['browser.close','context.close'] as const){
-  test(`keyboardBrowser teardown finishes within its bound and kills Chromium when ${stuck} hangs`,async()=>{
-    const rig=await keyboardBrowser();
-    const pid=await browserPid(rig.browser);
-    assert.ok(pid,'Chromium reports its browser pid');
-    try{
-      if(stuck==='browser.close')rig.browser.close=()=>new Promise(()=>{});
-      else rig.page.context().close=()=>new Promise(()=>{});
-      const outcome=await within(rig.close(300),2000);
-      assert.equal(outcome,'done',`teardown hung when ${stuck} did not answer`);
-      assert.equal(rig.browser.isConnected(),false);
-      assert.equal(processAlive(pid),false,`Chromium pid ${pid} stayed alive`);
-    }finally{
-      if(processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{try{process.kill(pid,'SIGKILL');}catch{}}
-    }
-  });
-}
+test('keyboardBrowser teardown finishes within its bound via browser.close when context.close hangs',async()=>{
+  const rig=await keyboardBrowser();
+  const pid=await browserPid(rig.browser);
+  assert.ok(pid&&pid>1,'Chromium reports its browser pid');
+  try{
+    rig.page.context().close=()=>new Promise(()=>{});
+    const outcome=await within(rig.close(300),2000);
+    assert.equal(outcome,'done','teardown hung when context.close did not answer');
+    assert.equal(rig.browser.isConnected(),false);
+    assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
+  }finally{
+    if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+  }
+});
+
+test('keyboardBrowser teardown kills Chromium by process group when browser.close hangs',async()=>{
+  const rig=await keyboardBrowser();
+  const pid=await browserPid(rig.browser);
+  assert.ok(pid&&pid>1,'Chromium reports its browser pid');
+  try{
+    disableDriverKill(rig.browser);
+    rig.browser.close=()=>new Promise(()=>{});
+    const outcome=await within(rig.close(300),2000);
+    assert.equal(outcome,'done','teardown hung when browser.close did not answer');
+    assert.equal(rig.browser.isConnected(),false);
+    assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
+  }finally{
+    if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+  }
+});
