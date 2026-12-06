@@ -26,8 +26,8 @@ async function readBrowserPid(browser:Browser){
 }
 
 export function killBrowserProcess(pid:number|undefined){
-  if(!pid)return;
-  try{process.kill(-pid,'SIGKILL');}catch{try{process.kill(pid,'SIGKILL');}catch{}}
+  if(pid===undefined||!Number.isInteger(pid)||pid<=1)return false;
+  try{process.kill(-pid,'SIGKILL');return true;}catch{return false;}
 }
 
 /** Boot the working editor in a real browser. Everything is served from memory, including the few
@@ -115,13 +115,14 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       }
       const closed=await bounded(browser.close(),timeoutMs);
       if(closed.state==='timeout')hung.push('browser.close');
-      if(closed.state!=='done'||browser.isConnected()){
+      if(closed.state==='timeout'||browser.isConnected()){
         const step=hung.length?hung.join(', '):'browser.close';
         process.stderr.write(`[keyboard-browser] teardown hung at ${step}; killing chromium pid=${pid??'unknown'}\n`);
-        killBrowserProcess(pid);
+        const waitDisconnect=()=>new Promise<void>(resolve=>browser.once('disconnected',()=>resolve()));
+        if(killBrowserProcess(pid)&&browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
         const kill=(browser as unknown as {_channel?:{killForTests?:()=>Promise<unknown>}})._channel?.killForTests;
         if(browser.isConnected()&&kill)await bounded(kill(),timeoutMs);
-        if(browser.isConnected())await bounded(new Promise<void>(resolve=>browser.once('disconnected',()=>resolve())),timeoutMs);
+        if(browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
         if(browser.isConnected())throw new Error(`keyboardBrowser close left Chromium connected after ${step} (pid=${pid??'unknown'})`);
       }
     })();
