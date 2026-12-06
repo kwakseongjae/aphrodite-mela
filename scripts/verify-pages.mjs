@@ -1038,7 +1038,7 @@ check('a page sent as one file runs nothing and reaches nothing where it is open
   await waitFor(() => evaluate(`/Page exported|페이지를 내보냈습니다/.test(document.querySelector('#toast').textContent)`), 'the toast');
   assert.match(await evaluate(`document.querySelector('#toast').textContent`), /Page exported with its scripts|스크립트를 포함해 페이지를 내보냈습니다/, 'the toast says what was saved');
   assert.equal(Buffer.from(await evaluate('window.__downloads.at(-1).b64'), 'base64').toString('utf8'), '\ufeff' + hostile, 'the file is the one chosen when Save was pressed');
-  // 0.3-N7b: the assembly console and run form were removed; file bytes and toast above still verify what was saved, and tests/export-capture.test.ts covers exportRun.
+  // 0.3-N7b: the assembly console and run record were removed; file bytes and toast above verify what was saved.
   await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
   // Every way into the dialog starts with the scripts left out: Export, and Ready to export on an approved board.
   // Export opens it; the first press of approve approves (the person's, no dialog); the second is Ready to export, which opens it.

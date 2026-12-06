@@ -40,7 +40,7 @@ test('a lookup explains each outcome in the chosen language and only marks an un
   for(const korean of [false,true]){
     const messages:string[]=[];
     const archive=createArchive({desktop:true,project:()=>project,
-      run:()=>undefined,ui:(en,ko)=>korean?ko:en,toast:text=>messages.push(text),showModal:()=>{},
+      ui:(en,ko)=>korean?ko:en,toast:text=>messages.push(text),showModal:()=>{},
       refreshPanel:()=>{},onArchiveTab:()=>true});
     await archive.load();
     for(const [reason,english,koreanText,marked] of [

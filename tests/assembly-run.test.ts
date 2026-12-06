@@ -75,6 +75,6 @@ test('nothing in src reads stored assembly runs, dead run helpers are gone, and 
   const main = tree['main.ts'];
   assert.doesNotMatch(main, /\b(?:assemblyRun|recordRun|exportRun|storeRun)\b/, 'dead run record functions and state are removed from main.ts');
   assert.doesNotMatch(main, /assembly bar/, 'stale assembly bar comment is removed from main.ts');
-  assert.match(main, /function agentState\([^)]*\)\{return \{[^}]*receipts:\[\]/, 'agentState keeps receipts as an empty list');
+  assert.match(main, /function agentState\([^)]*\)\{return \{[^\n]*receipts:\[\]/, 'agentState keeps receipts as an empty list');
   assert.doesNotMatch(tree['workspace/archive.ts'], /\brun\s*:\s*\(\)/, 'ArchiveHost no longer carries run()');
 });

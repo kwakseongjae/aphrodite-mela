@@ -6,7 +6,6 @@
  */
 import {invoke} from '@tauri-apps/api/core';
 import type {Project} from '../model';
-import type {AssemblyRun} from '../agent/run';
 import {POSTER_PREFIX, type Reference, type ReferenceScope} from '../design/references';
 import {shrinkToPoster} from '../design/downscale';
 
@@ -14,7 +13,6 @@ import {shrinkToPoster} from '../design/downscale';
 export type ArchiveHost = {
   /** Read live: the person changes project underneath us. */
   project: () => Project;
-  run: () => AssemblyRun | undefined;
   desktop: boolean;
   ui: (en: string, ko: string) => string;
   toast: (text: string) => void;

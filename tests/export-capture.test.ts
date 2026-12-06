@@ -65,12 +65,13 @@ test('exports carry no run receipts and keep their exact format without exportRu
   assert.doesNotMatch(verifyPages, /exportRun/, 'verify-pages.mjs has no stale exportRun comment');
 
   const board = initialProject();
+  for (const page of board.pages) for (const b of page.blocks) { b.image = ''; delete b.itemImages; }
   const bundleBytes = await exportBundle(board);
   const bundleFiles = Object.keys(unzipSync(bundleBytes)).sort();
   assert.ok(bundleFiles.includes('DESIGN.md') && bundleFiles.includes('PROMPT.md') && bundleFiles.includes('SCENE.json'), 'handoff bundle keeps its standard entries');
   assert.ok(!bundleFiles.some(f => /run|receipt/i.test(f)), 'handoff bundle contains no run receipt files');
 
-  const boardFile = await writeBoardFile(board);
+  const boardFile = await writeBoardFile(board, {stat: async () => undefined, read: async () => undefined});
   const boardEntries = unzipSync(boardFile.bytes);
   const boardJson = new TextDecoder().decode(boardEntries['board.json']);
   assert.doesNotMatch(boardJson, /assemblyRun|aphrodite\.assembly-run/, 'board file carries no assembly run record');
