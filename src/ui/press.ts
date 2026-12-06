@@ -60,7 +60,9 @@ export function restoreFocus(preferred?:HTMLElement|null){
 }
 
 function cycle(root:HTMLElement,back:boolean){
-  const items=[...root.querySelectorAll<HTMLElement>(controls)].filter(el=>(root.matches('.ui-pop')||!el.matches('[tabindex="-1"]'))&&visible(el));
+  const raw=[...root.querySelectorAll<HTMLElement>(controls)].filter(el=>(root.matches('.ui-pop')||!el.matches('[tabindex="-1"]'))&&visible(el));
+  // O8: on the allow dialog, Tab reaches Not now first, then Allow, then any remaining controls.
+  const items=root.matches('.ask-modal')?[...raw.filter(el=>el.dataset.action==='ask-decline'),...raw.filter(el=>el.dataset.action==='ask-allow'),...raw.filter(el=>el.dataset.action!=='ask-decline'&&el.dataset.action!=='ask-allow')]:raw;
   const i=items.indexOf(document.activeElement as HTMLElement);
   const next=i<0?(back?items.length-1:0):(i+(back?-1:1)+items.length)%items.length;
   items[next]?.focus();
@@ -131,7 +133,7 @@ export function installPress(actions:Actions){
     if(!(el instanceof HTMLElement))return;
     if(surface.root.contains(el))lastFocus.set(surface.root,el);
     else if(['sheet','ask','dialog','palette','page'].includes(surface.kind)&&!restoreFocus()){
-      const first=surface.root.querySelector<HTMLElement>('[data-action="fatal-redraw"],[data-action="ask-decline"],[data-first-focus]');
+      const first=surface.kind==='ask'?surface.root:surface.root.querySelector<HTMLElement>('[data-action="fatal-redraw"],[data-first-focus]');
       focusOnSurface(first)||focusOnSurface(surface.root);
     }
   },true);
