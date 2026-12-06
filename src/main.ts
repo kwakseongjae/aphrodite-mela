@@ -42,9 +42,8 @@ import { isPattern, patternSpecs, patternVariants, patternStates, type PatternOp
 import { defaultPlanningText } from './pattern-render';
 import { installPatternRuntime } from './pattern-runtime';
 import './patterns.css';
-import {newRun,appendEvent,changeReceipt,readRun,type AssemblyRun} from './agent/run';
-import {assemblyBrief,nodePath} from './agent/context';
-import './agent/agent.css';
+import {appendEvent,changeReceipt,type AssemblyRun} from './agent/run';
+import {nodePath} from './agent/context';
 import {planVibe,applyVibe,type VibePlan} from './design/vibe';
 import {bridgeHtml,brandHtml} from './design/studio';
 import {vibeLanguageFormHtml as vibeFormHtml,localizedVibePreviewHtml as vibePreviewHtml,emptyPageVibeHtml} from './design/vibe-language-form';
@@ -470,9 +469,7 @@ let analysisGeneration = 0;
 let comparisonObserver: ResizeObserver | null = null;
 let pointerPosition:(()=>void)|undefined;
 let disposePointerEditor:(()=>void)|undefined;
-let insertParent:string|undefined;
-let assemblyRun:AssemblyRun|null=null,runStorageWarning='';
-try{const raw=store.getItem('aphrodite-assembly-latest');if(raw){assemblyRun=readRun(raw);if(!assemblyRun)runStorageWarning=word('msg.runOld',uiLanguage);}}catch{runStorageWarning=word('msg.runUnread',uiLanguage);}
+let assemblyRun:AssemblyRun|null=null;
 const app = document.querySelector<HTMLDivElement>('#app')!;
 const modalRoot = document.querySelector<HTMLDivElement>('#modal-root')!;
 const icon = (name: string, cls = '') => `<i data-lucide="${name}" class="${cls}" aria-hidden="true"></i>`;
@@ -750,7 +747,7 @@ function showReadBoard(read:ReadBoard,notes:string[]){
 }
 /** Counts boards opened: a handler that waited writes only within the opening it began in (0.3-R fix 2 #5), not the same board opened again. */
 let editSession=0;
-function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';ensureSpace(project);edits=newHistory(project);referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;insertParent=undefined;pagePicked='';screen='editor';closeModal();render(d);}
+function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';ensureSpace(project);edits=newHistory(project);referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';screen='editor';closeModal();render(d);}
 /**
  * Every edit passes through here. What changed is read off the project before and after (see
  * src/ledger/patch.ts), recorded in the ledger under `d` — who made it, through what, and why — and
@@ -813,7 +810,7 @@ function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string)
   if(!done)return;
   project=done.project;countConnectedChange(done.change,d);persist();recordRun(direction,{...changeReceipt(before,project),...(done.change?{change:done.change.seq}:{}),projectSaved:saves.saved},d);if(before.activePageId===project.activePageId)rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');else render(d);
 }
-function storeRun(){if(!assemblyRun)return;try{const data=JSON.stringify(assemblyRun);store.setItem(`aphrodite-assembly-run:${assemblyRun.id}`,data);store.setItem('aphrodite-assembly-latest',data);runStorageWarning='';}catch{runStorageWarning=word('msg.runNotSaved',uiLanguage);}}
+function storeRun(){if(!assemblyRun)return;try{const data=JSON.stringify(assemblyRun);store.setItem(`aphrodite-assembly-run:${assemblyRun.id}`,data);store.setItem('aphrodite-assembly-latest',data);}catch{/* kept in memory until step 7 decides */}}
 /**
  * An export's receipt (0.3-R ⑦, Codex P3 check4): into the run that was open on `board` when the export began, with the revision
  * of the board it exported, however long the save took and whatever was opened or started meanwhile. Nothing when no run was.
@@ -821,10 +818,6 @@ function storeRun(){if(!assemblyRun)return;try{const data=JSON.stringify(assembl
 function exportRun(board:Project){const run=assemblyRun&&assemblyRun.status!=='ended'&&assemblyRun.projectId===board.id?assemblyRun:null;return (kind:string,details:Record<string,unknown>,d?:Dispatch)=>{if(!run||run.status==='ended')return;appendEvent(run,board,kind,d?.author.kind==='agent'?{...details,by:d.author.name}:details);if(run===assemblyRun){storeRun();}};}
 /** `d`, when an agent's, names it on the receipt. */
 function recordRun(kind:string,details:Record<string,unknown>={},d?:Dispatch){if(!assemblyRun||assemblyRun.status==='ended'||assemblyRun.projectId!==project.id)return;appendEvent(assemblyRun,project,kind,d?.author.kind==='agent'?{...details,by:d.author.name}:details);storeRun();}
-function insertionTarget(){return currentPage(project).blocks.find(b=>b.id===insertParent&&b.kind==='frame')?.id;}
-function assemblyBar(){const page=currentPage(project),last=assemblyRun?.events.at(-1),foreign=assemblyRun&&assemblyRun.projectId!==project.id;
-  return `<div class="assembly-bar-header"><strong>${ui('AGENT ASSEMBLY','에이전트 조립')} · ${assemblyRun?esc(foreign?'다른 보드 · 기록 중지':assemblyRun.status):ui('Ready','준비됨')}</strong><div><button data-action="agent" data-tip="${ui('Assembly brief and run receipts','조립 브리프·실행 기록')}">${ui('Assembly console','조립 콘솔')}</button> <button data-action="pin-frame" ${page.blocks.find(b=>b.id===selected)?.kind==='frame'?'':'disabled'} data-tip="${ui('Keep inserting new components inside the selected Layout frame (select a frame first)','새 컴포넌트를 선택한 레이아웃 프레임 안에 계속 넣습니다 (먼저 프레임을 선택)')}">${ui('Pin selected frame','선택한 프레임에 고정')}</button> <button data-action="insert-root" data-tip="${ui('Insert new components at the top level of the page again','새 컴포넌트를 다시 페이지 최상위에 넣습니다')}">${ui('Insert at page root','페이지 최상위에 삽입')}</button></div></div><div class="assembly-context"><span><strong>${ui('Selected','선택')}</strong> ${esc(nodePath(page.blocks,selected))}</span><span><strong>${ui('Insert into','삽입 위치')}</strong> ${esc(nodePath(page.blocks,insertionTarget()))}</span></div><p class="assembly-receipt ${runStorageWarning?'warning':''}" role="status">${runStorageWarning?esc(runStorageWarning):last?`${ui('Receipt','영수증')} #${last.seq} · ${esc(last.kind)} · ${esc(last.revision)}${assemblyRun!.dropped?` · ${assemblyRun!.dropped} ${ui('events omitted','이벤트 생략')}`:''}`:'Codex가 조립하고, 사람은 방향을 검토합니다. 실행 기록은 Console에서 시작하세요.'}</p>`;}
-function refreshAssemblyBar(){const bar=app.querySelector('.assembly-bar');if(bar)bar.innerHTML=assemblyBar();}
 /** Explains the channel and holds the one switch that lets an agent write. */
 function agentConnectModal(){
   const on=connectMode;
@@ -838,7 +831,6 @@ function agentConnectModal(){
     (allowedAgents.length?`<ul class="connect-allowed ui-card" aria-label="${ui('Agents you let in','허용한 에이전트')}">${allowedAgents.map(n=>`<li><span><strong>${esc(callerText(n))}</strong>${n===ANYONE?'':` <code>${esc(n)}</code>`}</span><button type="button" class="ui-btn ui-btn-secondary" data-action="agent-forget" data-name="${esc(n)}">${ui('Disconnect','연결 끊기')}</button></li>`).join('')}</ul>`:'')+
     (nativeDesktop&&channel?`<details><summary>${ui('Channel details','채널 정보')}</summary><pre class="export-code ui-mono">${esc(bridgeExamples(channel,endpointFile))}</pre></details>`:''));
 }
-function agentModal(){const active=assemblyRun&&assemblyRun.status!=='ended';showModal(control('Assembly console'),ui('An outside agent assembles components; you review and approve them.','외부 에이전트가 컴포넌트를 조립하고, 사용자가 검토하고 승인합니다.'),`<p class="panel-description">${esc(nodePath(currentPage(project).blocks,selected))}<br>삽입 대상: ${esc(nodePath(currentPage(project).blocks,insertionTarget()))}</p>${!active?`<form id="assembly-run-form"><label class="form-label">조립 목표<textarea name="intent" maxlength="1200" required placeholder="레퍼런스의 영역, 반복 카드, 필요한 상태를 설명하세요"></textarea></label><label class="form-label">모델 / 설정 (사용자 기입)<input name="model" maxlength="100" placeholder="실제 사용 모델과 설정 · 앱이 자동 확인하지 않습니다"></label><p class="fine-print">이미지·화면·문구 본문은 자동 수집하지 않습니다. 목표와 편집 명령 메타데이터를 로컬에 보관합니다. 이전 기록은 실행 ID별로 유지됩니다.</p><button class="primary-button" type="submit">${ui('Start assembly run','조립 실행 시작')}</button></form>`:`<p>${ui('Run','실행')} ${esc(assemblyRun!.id)} · ${esc(assemblyRun!.status)} · ${assemblyRun!.events.length} ${ui('receipts','기록')}</p><p>${esc(assemblyRun!.intent)}</p>`}<div class="assembly-actions">${button('assembly-empty','plus','New assembly page','secondary-button')}${button('assembly-brief','download','Download assembly brief','secondary-button')}${active?button('assembly-review','eye','Request human review','secondary-button')+button('assembly-end','square','End run','secondary-button'):''}${assemblyRun?button('assembly-log','download','Download run log','secondary-button'):''}</div><div class="modal-note">Request review는 승인하지 않습니다. Preview 변경은 세션 한정입니다. 기록은 편집 명령과 체크포인트이며, Codex 도구 호출·녹화·토큰 사용량이 아닙니다.</div><details><summary>조립 플레이북 · 현재 컨텍스트</summary><pre class="assembly-brief">${esc(assemblyBrief(project,selected,insertionTarget()))}</pre></details><div class="assembly-ledger">${assemblyRun?.events.slice(-6).map(e=>`<p>#${e.seq} ${esc(e.kind)} · ${esc(e.at)}</p>`).join('')??''}</div>`,true);}
 function cloneBlocks(blocks:Page['blocks']):Page['blocks'] {
  const ids=new Map(blocks.map(b=>[b.id,uid()]));
  return blocks.map(b=>({...structuredClone(b),id:ids.get(b.id)!,parentId:b.parentId?ids.get(b.parentId):undefined}));
@@ -1143,7 +1135,6 @@ function render(d?:Dispatch) {
   if(previewInfo&&previewTitle)paintBoardLock(previewTitle,previewInfo.dataset.previewBoard!);
   ensureSpace(project);const activeFrame=project.space!.frames[page.id];device=activeFrame.preset==='mobile'?'mobile':'desktop';
   const presetIcon:Record<FramePreset,string>={desktop:icon('monitor'),tablet:icon('tablet'),mobile:icon('smartphone'),custom:icon('monitor')};
-  if(!insertionTarget())insertParent=undefined;
   // 0.3-L4b: the untouched starter page is not drawn or listed, and the section tools wait for a section page (src/editor/starter.ts).
   const sections=hasSectionPage(project),shown=visiblePages(project),boardOnly=!sections,tabs=sections?(['components', 'layers', 'assets', 'archive'] as const):tab==='archive'?(['archive'] as const):[];
   const fs:FrameState={language:uiLanguage,panelOpen:panels.left==='open',boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,sections,empty:!shown.length,emptyWhy:nothingToPreview(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card};
@@ -1319,7 +1310,7 @@ function selectBlock(id:string,d?:Dispatch){
   app.querySelectorAll<HTMLElement>('.layer[data-layer-id]').forEach(el=>el.classList.toggle('selected',el.dataset.layerId===id));
   aside.replaceChildren();
   aside.insertAdjacentHTML('beforeend',inspectorPanelHtml());decorateInspector(shownPage(project));
-  hydrateIconsIn(aside);refreshAssemblyBar();paintPagePick();syncStateAttributes();
+  hydrateIconsIn(aside);paintPagePick();syncStateAttributes();
   mountPointer(canvas,page);
 }
 /** The value offered in the fixed-width field when the block uses a percentage. */
@@ -1424,7 +1415,7 @@ let inspection:{choice:CatalogChoice;projectId:string;pageId:string;parentId?:st
 function inspectChoice(choice:CatalogChoice,origin:'shelf'|'catalog'){
  const form=modalRoot.querySelector<HTMLFormElement>('#catalog-filter-form');
  if(origin==='catalog'&&form){const data=new FormData(form);explorerFilter=normalizeCatalogFilter(String(data.get('query')??''),String(data.get('provider')??'all'));}
- inspection={choice:{...choice},projectId:project.id,pageId:project.activePageId,parentId:insertionTarget(),origin,width:960};
+ inspection={choice:{...choice},projectId:project.id,pageId:project.activePageId,parentId:undefined,origin,width:960};
  inspectionModal();
 }
 function inspectionModal(){
@@ -1637,7 +1628,7 @@ function addBlock(kind: BlockKind, d: Dispatch, before?: string, choice?:{provid
   const pageKind=currentPage(project).kind;if (pageKind) { toast(pageKind==='html'?ui('This page is HTML, which has no sections. Open a section page to add one.','이 페이지는 HTML이라 섹션이 없습니다. 섹션 페이지를 열어 추가하세요.'):ui('This is a picture or a video, which has no sections. Open a section page to add one.','그림·영상에는 섹션이 없습니다. 섹션 페이지를 열어 추가하세요.')); return; }
   if (currentPage(project).blocks.length >= 100) { toast(word('msg.pageFull',uiLanguage)); return; }
   const blocks=currentPage(project).blocks,b=choice?explorerBlock(kind,choice.provider,choice.variant):makeBlock(kind),target=blocks.find(x=>x.id===before);
-  b.parentId=target?(target.kind==='frame'?target.id:target.parentId):insertionTarget();
+  b.parentId=target?(target.kind==='frame'?target.id:target.parentId):undefined;
   if(!canParent([...blocks,b],b.id,b.parentId)){recordRun('catalog:rejected',{reason:'invalid-depth',parentId:b.parentId});toast(word('msg.tooDeep',uiLanguage));return;}
   if(!choice&&supportsProvider(project.system.id,kind))b.provider=project.system.id;
   const parentName=b.parentId?nodePath(blocks,b.parentId).replace(/^Page root \/ /,''):ui('the page','페이지');
@@ -1876,13 +1867,6 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'storage-info': showModal(ui('Storage','저장 위치'),ui('Everything stays on this Mac. No account, no cloud.','모든 것이 이 Mac에만 저장됩니다. 계정도, 클라우드도 없습니다.'),storageDialogHtml(uiLanguage,storagePath));break;
     case 'hub-backup': await backupLibrary();break;
     case 'hub-recovery': await saveFile('aphrodite-recovery.json',nativeDesktop?JSON.stringify(await invoke('workspace_recovery'),null,2):store.getItem(LIBRARY_KEY)??store.getItem(LEGACY_KEY)??'{}','application/json');break;
-    case 'pin-frame': if(b?.kind==='frame'){insertParent=b.id;recordRun('target:pinned',{nodeId:b.id},d);toast(word('msg.targetPinned',uiLanguage));}break;
-    case 'insert-root': insertParent=undefined;recordRun('target:root',{},d);break;
-    case 'assembly-empty': if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));break;}commit(()=>{const p:Page={id:uid(),name:`Assembly ${project.pages.length+1}`,blocks:[]};project.pages.push(p);project.activePageId=p.id;selected='';insertParent=undefined;},d,'edit.page-add',{source:'assembly:new-page'});closeModal();break;
-    case 'assembly-brief': await saveFile('ASSEMBLY-BRIEF.md',assemblyBrief(project,selected,insertionTarget()),'text/markdown');break;
-    case 'assembly-log': if(assemblyRun)await saveFile(`assembly-${assemblyRun.id}.json`,JSON.stringify({...assemblyRun,scope:'Editor receipts only; not a model trace, video, or usage report.'},null,2),'application/json');break;
-    case 'assembly-review': if(assemblyRun?.projectId!==project.id){toast(word('msg.runBoard',uiLanguage));break;}recordRun('review:requested',{approved:false},d);if(assemblyRun&&assemblyRun.status!=='ended'){assemblyRun.status='review-requested';storeRun();}agentModal();break;
-    case 'assembly-end': if(!trusted)break;recordRun('run:ended',{},d);if(assemblyRun){assemblyRun.status='ended';assemblyRun.endedAt=new Date().toISOString();storeRun();}agentModal();break;
     case 'moa-recipe': {if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));break;}zoom=45;const done=commit(()=>{const page=moaPage();project.pages.push(page);project.activePageId=page.id;selected=page.blocks[0].id;},d,'edit.page-sample');undoable(ui('The Moa sample was added as a page of its own. Edit any node, and try it in Preview. Your other pages are kept.','Moa 견본을 새 페이지로 추가했어요. 노드를 하나씩 고치고 미리보기에서 눌러 볼 수 있어요. 다른 페이지는 그대로예요.'),done);break;}
     case 'pointer-lab': {if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));break;}const done=commit(()=>{const page=pointerLabPage();project.pages.push(page);project.activePageId=page.id;selected=page.blocks.find(b=>b.kind==='cards')!.id;},d,'edit.page-sample');undoable(ui('The pointer lab was added as a page of its own. Your other pages are kept.','포인터 실험 페이지를 새로 추가했어요. 다른 페이지는 그대로예요.'),done);break;}
     case 'undo': history('undo',d,el.dataset.undoFor); break;
@@ -2006,7 +1990,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'inspection-back': {const origin=inspection?.origin;inspection=null;if(origin==='catalog')explorerModal();else closeModal();break;}
     case 'inspection-add': {
       if(!inspection)break;const review=inspection;
-      if(review.projectId!==project.id||review.pageId!==project.activePageId||review.parentId!==insertionTarget())throw new Error(ui('Insertion context changed. Inspect again.','삽입 위치가 바뀌었습니다. 다시 확인해주세요.'));
+      if(review.projectId!==project.id||review.pageId!==project.activePageId)throw new Error(ui('Insertion context changed. Inspect again.','삽입 위치가 바뀌었습니다. 다시 확인해주세요.'));
       closeModal();inspection=null;addBlock(review.choice.kind,d,undefined,review.choice);break;
     }
     case 'shelf-remove': if(!heldBack(d,'outside.shelf')&&project.shelf){project.shelf=project.shelf.filter((_,i)=>i!==Number(el.dataset.index));persist();await flushDisk();render(d);}break;
@@ -2187,7 +2171,6 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'page-menu': {const page=bound?pageForAction:shownPage(project);showModal(word('pageView.page',uiLanguage), ui('Rename the page, or duplicate it to start the next screen.','페이지 이름을 바꾸거나 복제해 다음 화면의 시작점으로 쓰세요.'), `<form id="page-rename-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" required maxlength="60" value="${esc(page.name)}"></label><button class="primary-button" type="submit">${ui('Rename page','페이지 이름 변경')}</button></form><div class="project-menu-actions">${button('duplicate-page', 'copy', 'Duplicate page', 'secondary-button')}${button('delete-page', 'trash-2', 'Delete page', 'secondary-button', project.pages.length === 1 ? `aria-disabled="true" data-why="${esc(word('why.onlyPage',uiLanguage))}"` : '')}</div>`);bindCardTarget(modalRoot,page);break;}
     case 'duplicate-page': if (project.pages.length >= 30) { toast(fullBoard(project,uiLanguage==='ko')); break; } commit(() => { const source=bound?pageForAction:shownPage(project);const page = { ...source, id: uid(), name: `${source.name} copy`.slice(0, 100), blocks: cloneBlocks(source.blocks) }; project.pages.push(page); project.activePageId = page.id; selected = ''; }, d, 'edit.page-duplicate'); closeModal(); break;
     case 'delete-page': if (project.pages.length > 1) { const done=commit(() => { const id=bound?pageForAction.id:shownPage(project).id;project.pages = project.pages.filter(p => p.id !== id); project.activePageId = firstShown(project).id; selected = ''; }, d, 'edit.page-delete'); closeModal(); undoable(ui('The page was removed.','페이지를 지웠어요.'),done); } break;
-    case 'agent': agentModal();break;
     case 'agent-connect': agentConnectModal();break;
     case 'agent-connect-toggle': {setAllowed(connectMode?[]:[ANYONE]);if(!connectMode)lease=null;const explaining=!!modalRoot.querySelector('.connect-switch');refreshConnection();if(explaining)agentConnectModal();toast(connectMode?ui('Agents may now edit alongside you.','이제 에이전트가 함께 편집할 수 있습니다.'):ui('Agents can read, but no longer edit.','에이전트는 읽기만 할 수 있습니다.'));break;}
     case 'agent-forget': {const name=el.dataset.name??'';setAllowed(forgetAgent(allowedAgents,name));if(!connectMode||lease?.label===name){lease=null;}const explaining=!!modalRoot.querySelector('.connect-switch');refreshConnection();if(explaining)agentConnectModal();toast(`${callerText(name)} · ${ui('disconnected. It will be asked again next time.','연결을 끊었습니다. 다음 요청 때 다시 묻습니다.')}`);break;}
@@ -2421,13 +2404,9 @@ document.addEventListener('submit', async e => {
   // The forms below change the design; `d!` there is this line's doing.
   if (['brief-form', 'rename-form', 'page-rename-form', 'page-form'].includes(form.id) && !d) return;
   if (['page-form', 'brief-form'].includes(form.id) && project.pages.length >= 30) { toast(fullBoard(project,uiLanguage==='ko')); return; }
-  if (!['vibe-form','assembly-run-form'].includes(form.id) && !name) { toast(word('msg.nameNeeded',uiLanguage)); return; }
+  if (form.id !== 'vibe-form' && !name) { toast(word('msg.nameNeeded',uiLanguage)); return; }
   if(form.id==='vault-note-form'){try{vaultState=await invoke<Vault>('vault_document',{projectId:vaultProjectId,name,text:String(data.get('text')??'')});await showVault(false);}catch(error){toast(String(error));}return;}
   if(form.id==='vibe-form'){reviewVibe(data);return;}
-  if(form.id==='assembly-run-form'){
-    if(assemblyRun&&assemblyRun.status!=='ended'){toast(word('msg.runEndFirst',uiLanguage));return;}
-    assemblyRun=newRun(project,String(data.get('intent')??''),String(data.get('model')??''),innerWidth,innerHeight);recordRun('run:started',{zoom,device,selectedId:selected,insertParentId:insertionTarget()??null,referencePresent:!!project.reference});closeModal();toast(ui('Assembly run 시작 · 로컬 편집 기록만 수집합니다.','조립 실행을 시작했습니다 · 로컬 편집 기록만 수집합니다.'));return;
-  }
   if (form.id === 'brief-form') {
     const brief = String(data.get('brief')).trim(); if (!brief) return;
     const done=commit(() => { project.name = name; project.brief = brief; const page = { id: uid(), name: `Draft ${project.pages.length + 1}`, blocks: assemble(brief).map(k => makeBlock(k)) }; project.pages.push(page); project.activePageId = page.id; selected = page.blocks[1]?.id ?? ''; }, d!, 'edit.brief'); closeModal(); undoable(ui('The draft was assembled. Try Get Vibe to see its mood.','초안을 조립했어요. Get Vibe로 분위기를 확인해 보세요.'),done);
@@ -3073,7 +3052,6 @@ document.addEventListener('keydown', e => {
 });
 installPatternRuntime(document);
 installMenuSelects(document);
-if(assemblyRun&&assemblyRun.status!=='ended')recordRun('run:resumed',{viewport:{width:innerWidth,height:innerHeight},notice:'Navigation/HMR gap; not continuous timing evidence.'});
 /** The left panel's line on where the board is saved (src/editor/save-badge.ts). */
 function saveBadge(state:SaveState){return saveBadgeHtml(state,{native:nativeDesktop,ko:uiLanguage==='ko',title:control(state==='saved'?(nativeDesktop?'Saved to disk':'Saved locally'):state==='saving'?'Saving to disk…':'Unsaved')});}
 function attachDiskQueue(revision:number){

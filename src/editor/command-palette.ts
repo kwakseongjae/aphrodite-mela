@@ -75,7 +75,6 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('preview','qa.preview','view',{icon:'play',action:'preview',keys:shortcutKeys('preview'),...(page?{}:{off:why('why.page')})}),
     row('request','qa.request','agent',{icon:'message-square',action:'request-focus',keys:shortcutKeys('request-focus')}),
     row('agent-connect','qa.agent-connect','agent',{icon:'unplug',action:'agent-connect'}),
-    row('agent','qa.agent','agent',{icon:'bot',action:'agent'}),
     row('export','qa.export','out',{icon:'arrow-up-right',action:'export'}),
     row('page-html','qa.download-page-html','out',{icon:'file-code-2',action:'download-page-html',...(!page?{off:why('why.page')}:ctx.section?{off:why('why.sectionHtml')}:{})}),
     row('save','qa.save','out',{icon:'download',action:'save-project'}),

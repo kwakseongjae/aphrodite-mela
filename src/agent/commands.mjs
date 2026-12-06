@@ -900,16 +900,6 @@ const commandsForScheme = scheme => [
     controls: [action('ask-allow'), action('ask-decline'), action('agent-connect-toggle'), action('agent-disconnect'), action('agent-forget')],
   },
   {
-    id: 'human.assembly-end',
-    label: {en: 'End an assembly run', ko: '조립 실행 종료'},
-    grade: 'human',
-    input: NOTHING,
-    ...plain,
-    author: 'person-only',
-    surfaces: UI,
-    controls: [action('assembly-end')],
-  },
-  {
     /* The sheet over a screen that could not be drawn stays until the person has read it: only they draw again or put it away. */
     id: 'human.render-failed',
     label: {en: 'Draw the screen again, or put away what said it stopped', ko: '멈춘 화면 다시 그리기, 알림 닫기'},
@@ -1102,7 +1092,7 @@ const commandsForScheme = scheme => [
     ledger: sources('editor:change', 'assembly:new-page'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('add-page'), form('page-form'), action('new-frame'), form('frame-form'), action('assembly-empty'),
+    controls: [action('add-page'), form('page-form'), action('new-frame'), form('frame-form'),
       action('new-frame-preset', {preset: 'desktop'}), action('new-frame-preset', {preset: 'tablet'}), action('new-frame-preset', {preset: 'mobile'})],
   },
   {
@@ -1309,8 +1299,8 @@ const commandsForScheme = scheme => [
     ...plain,
     surfaces: UI,
     controls: [
-      action('save-project'), action('disk-backup'), action('save-design'), action('save-omd-issue'), action('assembly-brief'),
-      action('assembly-log'), action('proposal-export'), action('hub-backup'), action('hub-recovery'), action('vault-download'), action('vault-export'),
+      action('save-project'), action('disk-backup'), action('save-design'), action('save-omd-issue'),
+      action('proposal-export'), action('hub-backup'), action('hub-recovery'), action('vault-download'), action('vault-export'),
       /* The person's answer to a close that could not save (0.3-R ⑤): keep the board as a file, then close. */
       listener('close-keep'),
     ],
@@ -1481,15 +1471,6 @@ const commandsForScheme = scheme => [
     surfaces: UI,
     controls: [action('disk-reload')],
   },
-  {
-    id: 'outside.assembly-run',
-    label: {en: 'Start an assembly run or ask for its review', ko: '조립 실행 시작·검토 요청'},
-    grade: 'outside',
-    input: {type: 'object', properties: {intent: {type: 'string'}, model: {type: 'string'}}, additionalProperties: false},
-    ...plain,
-    surfaces: UI,
-    controls: [form('assembly-run-form'), action('assembly-review')],
-  },
 
   /* ---- The interface around the design. ---- */
   chrome('chrome.home', 'Move around Home', '홈 둘러보기', [
@@ -1497,7 +1478,7 @@ const commandsForScheme = scheme => [
   ]),
   chrome('chrome.select', 'Select, pick a tool, or find a component', '선택·도구·컴포넌트 찾기', [
     action('select'), action('dock-select'), action('dock-hand'), action('tab'), action('focus-component-search'),
-    action('add-section'), action('pin-frame'), action('insert-root'), field('component-search'),
+    action('add-section'), field('component-search'),
   ]),
   chrome('chrome.zoom', 'Zoom and fit', '확대·맞춤', [
     action('zoom-fit'), action('zoom-frame'), action('zoom-100'), action('zoom-in'), action('zoom-out'),
@@ -1514,7 +1495,7 @@ const commandsForScheme = scheme => [
     action('card-tab', {tab: 'props'}), action('card-tab', {tab: 'code'}), action('approval-show'),
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
-    action('commands'), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'), action('agent'),
+    action('commands'), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'),
     action('agent-connect'), action('design-md'), action('project'), action('omd-issue'), action('preview'), action('notice-open'),
   ]),
   chrome('chrome.shortcuts', 'Show keyboard shortcuts', '키보드 단축키 보기', [

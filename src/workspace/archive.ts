@@ -79,19 +79,9 @@ export function createArchive(host: ArchiveHost) {
       font:e.project.system?.font,
       variants:e.project.pages.flatMap(pg=>pg.blocks.filter(b=>b.variant).map(b=>`${b.kind}:${b.variant}`)),
     }));
-    /* Every run we still have, not only the one open right now. Taste is a habit, and a habit needs
-       more than one sitting to show — reading a single run is why `Corrected` was always empty. */
-    const stored:AssemblyRun[]=[];
-    try{
-      for(let i=0;i<localStorage.length;i++){
-        const key=localStorage.key(i);
-        if(!key?.startsWith('aphrodite-assembly-run:'))continue;
-        const raw=localStorage.getItem(key);
-        if(raw)stored.push(JSON.parse(raw) as AssemblyRun);
-      }
-    }catch{/* unreadable storage is no history, not an error */}
+    /* Stored localStorage assembly runs are left untouched (0.3-N7b: neither read nor deleted). */
     const live=host.run();
-    if(live&&!stored.some(r=>r.id===live.id))stored.push(live);
+    const stored:AssemblyRun[]=live?[live]:[];
     const runs=stored.map(run=>({
       id:run.id,
       intent:run.intent,
