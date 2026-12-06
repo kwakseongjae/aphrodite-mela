@@ -49,6 +49,65 @@ async function within(task:Promise<unknown>,ms:number){
   }finally{clearTimeout(timer);}
 }
 
+test('keyboardBrowser normal close writes nothing to stderr and exits Chromium',async()=>{
+  const rig=await keyboardBrowser();
+  const pid=await readBrowserPid(rig.browser);
+  assert.ok(pid&&pid>1,'Chromium reports its browser pid');
+  try{
+    let outcome='';
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300),25_000);});
+    assert.equal(outcome,'done','normal teardown did not finish within its bound');
+    assert.deepEqual(stderr,[],'normal close must write nothing to stderr');
+    assert.equal(rig.browser.isConnected(),false);
+    assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
+  }finally{
+    if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+  }
+});
+
+test('keyboardBrowser teardown waits for a slow close after disconnect without logging or killing',async()=>{
+  const rig=await keyboardBrowser();
+  const pid=await readBrowserPid(rig.browser);
+  assert.ok(pid&&pid>1,'Chromium reports its browser pid');
+  const realClose=rig.browser.close.bind(rig.browser);
+  const realIsConnected=rig.browser.isConnected.bind(rig.browser);
+  const realKill=process.kill;
+  const sigkills:[number,string|number|undefined][]=[];
+  let exitTimer:ReturnType<typeof setTimeout>|undefined;
+  let settleTimer:ReturnType<typeof setTimeout>|undefined;
+  let connected=true;
+  try{
+    rig.browser.isConnected=()=>connected;
+    rig.browser.close=()=>new Promise<void>(resolve=>{
+      connected=false;
+      exitTimer=setTimeout(()=>{
+        rig.browser.isConnected=realIsConnected;
+        realClose().catch(()=>{}).finally(()=>{settleTimer=setTimeout(resolve,150);});
+      },250);
+    });
+    process.kill=((target:number,signal?:string|number)=>{
+      if(signal!==0)sigkills.push([target,signal]);
+      return realKill(target,signal as never);
+    }) as typeof process.kill;
+    let outcome='';
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(100),25_000);});
+    assert.equal(outcome,'done','slow teardown did not finish within its bound');
+    assert.deepEqual(sigkills,[],'a slow close after disconnect must not send SIGKILL');
+    assert.deepEqual(stderr,[],'a slow close after disconnect must write nothing to stderr');
+    assert.equal(realIsConnected(),false);
+    assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
+  }finally{
+    clearTimeout(exitTimer);
+    clearTimeout(settleTimer);
+    process.kill=realKill;
+    rig.browser.close=realClose;
+    rig.browser.isConnected=realIsConnected;
+    await within(realClose().catch(()=>{}),1000);
+    if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+    await waitForProcessExit(pid,2000);
+  }
+});
+
 test('keyboardBrowser teardown finishes within its bound when context.close hangs',async()=>{
   const rig=await keyboardBrowser();
   const pid=await readBrowserPid(rig.browser);
