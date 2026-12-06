@@ -72,15 +72,15 @@ export async function takeWindowScreenshot(scale: 1 | 2, env: ScreenshotEnv): Pr
 export async function sendBridgeReply(
   id: number,
   result: Record<string, unknown>,
-  invokeFn: (cmd: string, args: Record<string, unknown>) => Promise<unknown>,
+  invoke: (cmd: string, args: Record<string, unknown>) => Promise<unknown>,
   logError: (...args: unknown[]) => void = (...args) => console.error(...args),
 ): Promise<void> {
   try {
-    await invokeFn('agent_bridge_reply', {id, result});
+    await invoke('agent_bridge_reply', {id, result});
   } catch (error) {
     logError('agent_bridge_reply failed:', error);
     try {
-      await invokeFn('agent_bridge_reply', {
+      await invoke('agent_bridge_reply', {
         id,
         result: {error: 'Aphrodite could not send the reply to the local bridge.', status: 500},
       });
