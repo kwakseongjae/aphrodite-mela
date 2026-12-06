@@ -1090,7 +1090,7 @@ const commandsForScheme = scheme => [
     input: {
       type: 'object',
       properties: {
-        scale: {type: 'integer', enum: [1, 2], description: 'Pixel scale: 1 (default) or 2 for Retina detail.'},
+        scale: {type: 'integer', enum: [1, 2], description: 'Requested pixel scale: 1 (default) or 2 for Retina detail. Longer side is capped at 2048 px; the reply reports the effective scale used.'},
       },
       additionalProperties: false,
     },
@@ -1106,7 +1106,7 @@ const commandsForScheme = scheme => [
       description: [
         'A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission.',
         '',
-        'Desktop app only; the browser build answers in one sentence that the desktop app is needed. Pass `scale: 1` (default) or `scale: 2` for Retina detail. Use aphrodite_get_render instead when you want only one clean design page without panels or chrome.',
+        'Desktop app only; the browser build answers in one sentence that the desktop app is needed. Pass `scale: 1` (default) or `scale: 2` for Retina detail; captures above 2048 px on the longer side are scaled down so replies stay within the 24 MiB wire limit, and `scale` in the reply reports the effective scale used. Use aphrodite_get_render instead when you want only one clean design page without panels or chrome.',
         '',
         'Example: {"scale": 1}',
       ].join('\n'),

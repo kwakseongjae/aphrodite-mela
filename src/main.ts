@@ -61,6 +61,7 @@ import {createUpdates} from './editor/updates';
 import {isWrite,judge,gateFor,normalizeCaller,HUMAN,HUMAN_ONLY_KIND,DOOR_KIND,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
 import {findInLibrary} from './agent/find';
+import {sendBridgeReply,takeWindowScreenshot} from './agent/screenshot';
 import {actionRow,commandById,filePickerNotice,personOnlyRow,personRefusal} from './agent/commands.mjs';
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
@@ -2704,14 +2705,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
       return {ok:true,page_id:page.id,width,height,mime:'image/png',png};
     }catch(error){return {error:String(error)};}
   }
-  if(c.kind==='screenshot'){
-    if(!nativeDesktop)return {error:'Taking a screenshot of the main window requires the desktop app.'};
-    try{
-      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
-      const shot=await invoke<{png:string;width:number;height:number;scale:number}>('screenshot_window',{scale:c.scale});
-      return {ok:true,mime:'image/png',...shot};
-    }catch(error){return {error:String(error)};}
-  }
+  if(c.kind==='screenshot')return takeWindowScreenshot(c.scale,{nativeDesktop,hidden:document.hidden,invoke:(cmd,args)=>invoke<{png:string;width:number;height:number;scale:number}>(cmd,args)});
   if(c.kind==='guide')return {ok:true,guide:guideFor({mode:callerMode(who),holder:lease&&lease.label!==HUMAN?lease.label:null,projectName:project.name,pageCount:project.pages.length,approved:isApproved(project),canWrite:callerMode(who)!=='design',askedRecently:!!askState&&(askState.answered==='pending'||Date.now()-askState.at<ASK_COOLDOWN_MS&&askState.answered!=='allowed'),screen:screen==='editor'?'editor':'home'})};
   if(c.kind==='find')return findInLibrary(liveLibrary(),{query:c.query,scope:c.scope,projectId:c.projectId,includeArchived:c.includeArchived,limit:c.limit,offset:c.offset,openProjectId:screen==='editor'?project.id:undefined});
   if(c.kind==='connect'){
@@ -2925,7 +2919,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
 /* Registering the listener is itself a round trip to Rust. The channel must not advertise itself
    before this lands, or a request arriving in between is emitted into nothing and waits out the
    whole timeout — which is what an agent calling the moment it saw the endpoint file used to get. */
-const agentListening=nativeDesktop?tauriListen<{id:number;kind:string;payload:unknown;caller?:string}>('agent:command',async ev=>{const result=await runAgentCommand(ev.payload.kind,ev.payload.payload,ev.payload.caller,'loopback');try{await invoke('agent_bridge_reply',{id:ev.payload.id,result});}catch{/* bridge gone */}}):Promise.resolve(undefined);
+const agentListening=nativeDesktop?tauriListen<{id:number;kind:string;payload:unknown;caller?:string}>('agent:command',async ev=>{const result=await runAgentCommand(ev.payload.kind,ev.payload.payload,ev.payload.caller,'loopback');await sendBridgeReply(ev.payload.id,result,(cmd,args)=>invoke(cmd,args));}):Promise.resolve(undefined);
 installTips();
 installPops(hydrateIconsIn,()=>positionAgentTour());
 registerPop('connection',()=>connectMarkNow(true));

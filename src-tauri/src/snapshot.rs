@@ -5,6 +5,8 @@
 //! be at — so this puts the exported page HTML into a webview of its own, off screen, at the width
 //! being asked about, and photographs that. No browser to install: the same WebKit that draws the app
 //! draws the picture.
+use crate::snapshot_capture::{plan_screenshot, ScreenshotPlan, MAX_SCREENSHOT_REPLY_BYTES};
+#[cfg(test)]
 use crate::snapshot_capture::{snapshot_width_for, validate_scale};
 #[cfg(target_os = "macos")]
 use crate::snapshot_capture::capture_webview_into;
@@ -29,23 +31,42 @@ fn clamp(value: f64, low: f64, high: f64) -> f64 {
     if value.is_finite() { value.max(low).min(high) } else { low }
 }
 
+/// Builds the JSON reply for a window screenshot and ensures the encoded payload fits within the 24 MiB adapter cap.
+pub fn build_screenshot_reply(
+    png_bytes: &[u8],
+    width: u32,
+    height: u32,
+    plan: &ScreenshotPlan,
+) -> Result<serde_json::Value, String> {
+    // Base64 expands 3 bytes into 4; reserve 1 KiB for the JSON envelope added by the bridge/app.
+    let encoded_len = png_bytes.len().div_ceil(3) * 4;
+    if encoded_len + 1024 > MAX_SCREENSHOT_REPLY_BYTES {
+        return Err("The screenshot exceeded the 24 MiB reply limit.".into());
+    }
+    let reply = serde_json::json!({
+        "png": base64(png_bytes),
+        "width": width,
+        "height": height,
+        "scale": plan.effective_scale,
+    });
+    if reply.to_string().len() + 128 > MAX_SCREENSHOT_REPLY_BYTES {
+        return Err("The screenshot exceeded the 24 MiB reply limit.".into());
+    }
+    Ok(reply)
+}
+
 /// Photographs the main app window as the person currently sees it, using WebKit's own snapshot
-/// (no macOS screen-recording permission). Scale 1 (default) or 2.
+/// (no macOS screen-recording permission). Scale 1 (default) or 2; longer side capped at 2048 px.
 #[tauri::command]
 pub async fn screenshot_window(app: AppHandle, scale: Option<u8>) -> Result<serde_json::Value, String> {
-    let scale = validate_scale(scale)?;
     let window = app.get_webview_window("main").ok_or_else(|| "the main window is not open.".to_string())?;
     let backing = window.scale_factor().unwrap_or(1.0);
     let inner = window.inner_size().map_err(|e| format!("could not read main window size: {e}"))?;
     let logical_w = (inner.width as f64 / backing.max(1.0)).max(1.0);
-    let target_w = snapshot_width_for(logical_w, backing, scale)?;
-    let (bytes, width, height) = snapshot_bytes(&window, target_w)?;
-    Ok(serde_json::json!({
-        "png": base64(&bytes),
-        "width": width,
-        "height": height,
-        "scale": scale,
-    }))
+    let logical_h = (inner.height as f64 / backing.max(1.0)).max(1.0);
+    let plan = plan_screenshot(logical_w, logical_h, backing, scale)?;
+    let (bytes, width, height) = snapshot_bytes(&window, plan.snapshot_width)?;
+    build_screenshot_reply(&bytes, width, height, &plan)
 }
 
 /// Renders a section page's `html` off screen at `width` and answers with a PNG, base64 encoded.

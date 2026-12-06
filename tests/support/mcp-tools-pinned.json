@@ -1511,7 +1511,7 @@
   {
     "name": "aphrodite_get_screenshot",
     "title": "Screenshot the main app window",
-    "description": "A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission.\n\nDesktop app only; the browser build answers in one sentence that the desktop app is needed. Pass `scale: 1` (default) or `scale: 2` for Retina detail. Use aphrodite_get_render instead when you want only one clean design page without panels or chrome.\n\nExample: {\"scale\": 1}",
+    "description": "A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission.\n\nDesktop app only; the browser build answers in one sentence that the desktop app is needed. Pass `scale: 1` (default) or `scale: 2` for Retina detail; captures above 2048 px on the longer side are scaled down so replies stay within the 24 MiB wire limit, and `scale` in the reply reports the effective scale used. Use aphrodite_get_render instead when you want only one clean design page without panels or chrome.\n\nExample: {\"scale\": 1}",
     "annotations": {
       "title": "Screenshot the main app window",
       "readOnlyHint": true,
@@ -1528,7 +1528,7 @@
             1,
             2
           ],
-          "description": "Pixel scale: 1 (default) or 2 for Retina detail."
+          "description": "Requested pixel scale: 1 (default) or 2 for Retina detail. Longer side is capped at 2048 px; the reply reports the effective scale used."
         }
       },
       "additionalProperties": false
