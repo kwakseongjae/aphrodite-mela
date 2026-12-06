@@ -709,22 +709,27 @@ check('an agent batch written against the revision before the person’s typing 
   assert.ok(!changes.some(c => c.source === 'agent:apply' && JSON.stringify(c.ops).includes('Written by the agent')), 'nothing of the agent’s landed');
 });
 
-/* 0.3-P2-fix4 #3: a batch that names no page lands on the page that was open when it arrived. Only a batch
-   with files waits before it runs, and it holds its page while it waits. */
-check('a batch without page_id lands on the page open when it arrived, though another page is picked before it answers', async () => {
+/* O1: an unnamed batch is refused; a named batch lands on its page even after another page is picked without moving the revision. */
+check('an unnamed batch is refused, and a named batch lands on its page though another page is picked before it answers', async () => {
   const pages = (await agent('contract', {})).pages;
   const section = pages.find(p => p.block_count > 0).page_id, other = pages.find(p => p.page_id !== section).page_id;
   await personPresses('page', {id: section}); await sleep(5_200); // the person's press holds the screen for five seconds
   assert.equal(await active(), section);
   const rev = await revision();
-  const got = await evaluate(`(async () => { const picked = window.aphroditeAgent.run('act', {action: 'page', data: {id: ${JSON.stringify(other)}}, reason: ${JSON.stringify(WHY)}, base_revision: ${JSON.stringify(rev)}}, 'claude-code');
-    const answer = window.aphroditeAgent.run('apply', {reason: ${JSON.stringify(WHY)}, base_revision: ${JSON.stringify(rev)}, page_id: ${JSON.stringify(section)}, ops: [{op: 'add', component_kind: 'cta'}]}, 'claude-code');
-    return [await answer, await picked]; })()`).then(([batch, picked]) => (assert.ok(picked.ok !== false && !picked.error, JSON.stringify(picked)), batch));
+  const unnamed = await agent('apply', {reason: WHY, base_revision: rev, ops: [{op: 'add', component_kind: 'cta'}]});
+  assert.equal(unnamed.status, 400, JSON.stringify(unnamed).slice(0, 300));
+  assert.match(unnamed.error ?? '', /page_id/);
+  // Switching pages is view-only and does not move the revision; the named batch still lands on `section`.
+  const picked = await agent('act', {action: 'page', data: {id: other}, reason: WHY, base_revision: rev});
+  assert.ok(picked.ok !== false && !picked.error, JSON.stringify(picked));
+  assert.equal(await active(), other);
+  const got = await agent('apply', {reason: WHY, base_revision: rev, page_id: section, ops: [{op: 'add', component_kind: 'cta'}]});
   assert.ok(got.ok, JSON.stringify(got).slice(0, 300));
   const added = got.receipt.changedNodes.find(n => n.fields.includes('added'))?.id;
   assert.ok(added, JSON.stringify(got.receipt).slice(0, 300));
   const on = (await agent('contract', {page_id: section})).pages.find(p => p.page_id === section);
-  assert.ok(JSON.stringify(on).includes(added), 'the component is on the page that was open when the batch arrived');
+  assert.ok(JSON.stringify(on).includes(added), 'the component is on the named page');
+  assert.equal(await active(), other, 'the open page stayed on the page picked meanwhile');
 });
 
 /* 0.3-P2-fix4 #4: what an agent is told its batch changed is read after the person's typing is saved, so their words are not in it. */
