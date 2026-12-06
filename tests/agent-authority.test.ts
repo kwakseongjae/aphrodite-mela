@@ -16,9 +16,7 @@ test('plain reads work in every mode, while needsAllowed reads (find, screenshot
       assert.equal(closed.status,423,`${kind} closed`);
       assert.doesNotMatch(closed.error,/writing is off/i,`${kind} must not say writing is off`);
       assert.match(closed.error,/not connected/i,`${kind} explains connection needed`);
-      const ko=judge(kind,'claude-code',at('design'),'ko');
-      assert.equal(ko.allow,false);
-      assert.match(!ko.allow?ko.error:'',/[가-힣]/,`${kind} has Korean refusal`);
+      assert.doesNotMatch(closed.error,/[가-힣]/,`${kind} refusal to agent is always English`);
       const otherAllowed=refused(kind,'claude-code',{mode:'connected',holder:null,now:NOW,allowed:['astra']});
       assert.equal(otherAllowed.status,423,`${kind} refuses unallowed caller`);
       for(const open of [

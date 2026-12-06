@@ -517,19 +517,31 @@ test('renaming another board leaves the open board count alone, syncs Home proje
   await page.evaluate('scene.board()');
   assert.match((await runAgent('guide')).guide, /Light Atelier Studio/, 'Editor guide reflects UI hub rename');
 
-  // Korean UI produces Korean notices and Korean 409 refusals.
+  // Korean UI keeps agent refusals in English while the person's notices stay Korean (F).
   await page.evaluate(() => { localStorage.setItem('aphrodite-ui-language', 'ko'); });
   await page.reload();
   await page.locator('[data-action="welcome-sample"], [data-action="hub-open"]').first().waitFor();
   await page.evaluate('scene.board()');
+  await page.evaluate('scene.resetDoor([], false)');
+  const koFindClosed = await runAgent('find', {query: ''});
+  assert.equal(koFindClosed.status, 423);
+  assert.doesNotMatch(koFindClosed.error, /[가-힣]/, `readNeedsConnection to agent stays English in Korean UI: ${koFindClosed.error}`);
+  assert.match(koFindClosed.error, /not connected/i);
   await page.evaluate('scene.mark()');
   const koOpen = await runAgent('contract');
   const koArchiveOpen = await runAgent('archive', {project_id: koOpen.project.project_id});
   assert.equal(koArchiveOpen.status, 409);
-  assert.match(koArchiveOpen.error, /[가-힣]/, 'Korean 409 sentence');
+  assert.doesNotMatch(koArchiveOpen.error, /[가-힣]/, `archiveOpenRefused to agent stays English in Korean UI: ${koArchiveOpen.error}`);
   const koCreated = await runAgent('board', {name: '가을 시안'});
   assert.equal(koCreated.ok, true);
   assert.match(await latestToast(), /Claude Code.*가을 시안.*[가-힣]/, 'Korean notice names agent and board');
+  const koRestoreActive = await runAgent('restore', {project_id: koCreated.project_id});
+  assert.equal(koRestoreActive.status, 409);
+  assert.doesNotMatch(koRestoreActive.error, /[가-힣]/, `notArchived to agent stays English in Korean UI: ${koRestoreActive.error}`);
+  assert.equal((await runAgent('archive', {project_id: koCreated.project_id})).ok, true);
+  const koArchiveAgain = await runAgent('archive', {project_id: koCreated.project_id});
+  assert.equal(koArchiveAgain.status, 409);
+  assert.doesNotMatch(koArchiveAgain.error, /[가-힣]/, `alreadyArchived to agent stays English in Korean UI: ${koArchiveAgain.error}`);
 });
 
 test('an agent cannot open the sample over an open board in the editor, but can from Home and the person still can from Welcome (O6)', async () => {
