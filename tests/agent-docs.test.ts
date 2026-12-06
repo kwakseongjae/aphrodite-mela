@@ -4,6 +4,8 @@ import {readFileSync} from 'node:fs';
 import {commands, commandById, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
 import * as commandsMod from '../src/agent/commands.mjs';
 import * as authorityMod from '../src/agent/authority';
+import {doorActions} from '../src/agent/authority';
+import {parseAgentCommand} from '../src/agent/bridge';
 import {syncAgentChannel, syncMcpReadme} from '../src/agent/docs.mjs';
 import {guideFor, toolList} from '../src/agent/guide';
 import {opKinds} from '../src/agent/ops';
@@ -60,7 +62,7 @@ test('the MCP README lists every row with its name, description and input, gener
 
 test('docs/AGENT-CHANNEL.md lists every row with its name, description and input, and holds no stale hand-written counts', () => {
   const doc = channel();
-  for (const marker of ['channel-summary', 'routes', 'apply-ops', 'command-table', 'mcp-count']) {
+  for (const marker of ['door-actions', 'channel-summary', 'routes', 'apply-ops', 'command-table', 'mcp-count']) {
     assert.ok(doc.includes(`<!-- generated:${marker}:start -->`), `AGENT-CHANNEL.md missing ${marker} start marker`);
     assert.ok(doc.includes(`<!-- generated:${marker}:end -->`), `AGENT-CHANNEL.md missing ${marker} end marker`);
   }
@@ -68,8 +70,6 @@ test('docs/AGENT-CHANNEL.md lists every row with its name, description and input
   assert.ok(doc.includes(`**${mcpTools().length} MCP tools**`));
   assert.ok(doc.includes(`**${opKinds.length} apply ops**`));
   assert.ok(doc.includes(`${mcpTools().length} 도구`), 'AGENT-CHANNEL.md MCP section carries the generated tool count');
-  assert.doesNotMatch(doc, /\b20 도구\b/, 'stale hand-written count "20 도구" is gone');
-  assert.doesNotMatch(quickstart(), /\btwenty tools\b/i, 'stale hand-written count "twenty tools" is gone from QUICKSTART.md');
   const applySchemaOps = (commandById['edit.apply'].input.properties as {ops: {items: {properties: {op: {enum: string[]}}}}}).ops.items.properties.op.enum;
   assert.deepEqual([...applySchemaOps].sort(), [...opKinds].sort(), 'edit.apply schema ops match opKinds');
   for (const row of commands) {
@@ -80,6 +80,68 @@ test('docs/AGENT-CHANNEL.md lists every row with its name, description and input
     const desc = row.mcp ? row.mcp.title : row.label.en;
     assert.ok(entry.includes(desc), `AGENT-CHANNEL.md row ${row.id} must include description "${desc}"`);
     for (const key of inputKeys(row)) assert.ok(entry.includes(key), `AGENT-CHANNEL.md row ${row.id} must list input key "${key}"`);
+  }
+});
+
+const stripGenerated = (doc: string) => doc.replace(/<!-- generated:[\w-]+:start -->[\s\S]*?<!-- generated:[\w-]+:end -->/g, '');
+const PLURAL_WORD = '(?:zero|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety)(?:-(?:one|two|three|four|five|six|seven|eight|nine))?';
+const HAND_WRITTEN_COUNT = new RegExp(
+  `(?:\\b(?:\\d+|${PLURAL_WORD})\\s+(?:(?:mcp|loopback|agent)\\s+)?(?:routes?|tools?|endpoints?|(?:apply\\s+)?ops?|operations?)\\b|\\d+\\s*(?:개(?:의)?\\s*)?(?:도구|라우트|경로|연산))`,
+  'i',
+);
+
+test('no hand-written count of routes, tools or operations appears outside generated regions (O8)', () => {
+  // Prove the detector itself catches numeric, word and Korean phrasings outside generated blocks.
+  for (const sample of [
+    'The channel has 23 routes and 11 tools.',
+    'Ships twenty tools over stdio.',
+    '채널에는 20 도구가 있다.',
+    'Supports 10 apply ops and 12 operations.',
+    'Twenty-seven MCP tools.',
+  ]) {
+    assert.match(sample, HAND_WRITTEN_COUNT, `detector must catch: ${sample}`);
+  }
+  for (const [name, doc] of [
+    ['docs/AGENT-CHANNEL.md', channel()],
+    ['mcp/aphrodite-mcp/README.md', readme()],
+    ['docs/QUICKSTART.md', quickstart()],
+  ] as const) {
+    const outside = stripGenerated(doc);
+    assert.doesNotMatch(outside, HAND_WRITTEN_COUNT, `${name} must not write route/tool/operation counts by hand outside generated regions`);
+  }
+});
+
+test('docs/AGENT-CHANNEL.md lists every door action and every shell/JS example parses with required revision and ids (L2)', () => {
+  const doc = channel();
+  // Door actions list (generated on line 8) must include every door action including agent-connect.
+  const doorLine = doc.split('\n').find(l => l.includes('허용 목록은 사람만 바꾼다')) ?? '';
+  assert.ok(doorLine, 'door actions bullet exists in docs/AGENT-CHANNEL.md');
+  for (const act of doorActions) {
+    assert.ok(doorLine.includes(`\`${act}\``), `door actions bullet must name ${act}: ${doorLine}`);
+  }
+
+  // Every curl example in docs/AGENT-CHANNEL.md parses through parseAgentCommand and carries base_revision for edits.
+  const curlCalls = [...doc.matchAll(/curl\b[^\n]*?"\$BASE\/agent\/([a-z]+)"[^\n]*?(?:-d\s+'(\{[^\n']*\})')?/g)];
+  assert.ok(curlCalls.length >= 3, `expected at least 3 curl examples, found ${curlCalls.length}`);
+  for (const [line, kind, rawBody] of curlCalls) {
+    const payload = rawBody ? JSON.parse(rawBody) : {};
+    const parsed = parseAgentCommand(kind, payload);
+    assert.ok('command' in parsed, `curl example failed to parse (${line}): ${'error' in parsed ? parsed.error : ''}`);
+    if (kind === 'command' || kind === 'act' || kind === 'edit' || kind === 'apply' || kind === 'system' || kind === 'rename') {
+      assert.ok('base_revision' in payload && typeof payload.base_revision === 'string' && payload.base_revision.length > 0, `edit curl example must include base_revision: ${line}`);
+    }
+  }
+
+  // Every window.aphroditeAgent.run(...) example in docs/AGENT-CHANNEL.md parses and carries base_revision for edits.
+  const jsCalls = [...doc.matchAll(/window\.aphroditeAgent\.run\(\s*'([a-z]+)'(?:\s*,\s*(\{[^\n]*\}))?\s*\)/g)];
+  assert.ok(jsCalls.length >= 3, `expected at least 3 window.aphroditeAgent.run examples, found ${jsCalls.length}`);
+  for (const [line, kind, rawObj] of jsCalls) {
+    const payload = rawObj ? Function(`"use strict"; return (${rawObj});`)() : {};
+    const parsed = parseAgentCommand(kind, payload);
+    assert.ok('command' in parsed, `JS example failed to parse (${line}): ${'error' in parsed ? parsed.error : ''}`);
+    if (kind === 'command' || kind === 'act' || kind === 'edit' || kind === 'apply' || kind === 'system' || kind === 'rename') {
+      assert.ok('base_revision' in payload && typeof payload.base_revision === 'string' && payload.base_revision.length > 0, `edit JS example must include base_revision: ${line}`);
+    }
   }
 });
 
