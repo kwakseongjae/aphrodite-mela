@@ -136,7 +136,7 @@ function groupHtml(group:SheetGroup,language:Language):string{
 export function shortcutsBodyHtml(language:Language):string{
   const left=shortcutGroups.filter(g=>g.column===0).map(g=>groupHtml(g,language)).join('');
   const right=shortcutGroups.filter(g=>g.column===1).map(g=>groupHtml(g,language)).join('');
-  const homeNote=word('keys.noteHome',language).split('{key}').map(esc).join(keyCaps(shortcutKeys('home-search')));
+  const homeNote=word('keys.noteHome',language,{key:'\0'}).split('\0').map(esc).join(keyCaps(shortcutKeys('home-search')));
   const notes=`<p class="ui-keys-note">${esc(word('keys.noteSection',language))}</p><p class="ui-keys-note">${homeNote}</p>`;
   return `<div class="ui-keys-sheet"><div class="ui-keys-col">${left}</div><div class="ui-keys-col">${right}${notes}</div></div>`;
 }

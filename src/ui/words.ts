@@ -341,9 +341,17 @@ export const words={
 } as const satisfies Record<string,Word>;
 export type WordKey=keyof typeof words;
 
-/** One word in the given language, with each {name} filled. */
+const strictFill=():boolean=>{
+  if(typeof __APP_VERSION__!=='undefined'&&__APP_VERSION__==='test')return true;
+  return typeof process!=='undefined'&&process.env?.NODE_ENV!=='production';
+};
+/** One word in the given language, with each {name} filled. Throws in tests and dev builds if a placeholder is left unfilled. */
 export function word(key:WordKey,language:Language,fill:Record<string,string>={}):string{
-  return words[key][language].replace(/\{(\w+)\}/g,(m,name:string)=>name in fill?fill[name]:m);
+  return words[key][language].replace(/\{(\w+)\}/g,(m,name:string)=>{
+    if(name in fill)return fill[name];
+    if(strictFill())throw new Error(`word('${key}', '${language}') is missing fill for {${name}}`);
+    return m;
+  });
 }
 /** What a row is found by besides its shown name: both languages and the older names. */
 export function findWords(key:WordKey):string[]{const w:Word=words[key];return [w.en,w.ko,...(w.find??[])];}
