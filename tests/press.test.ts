@@ -476,26 +476,50 @@ for(const lost of ['blur','Meta release']){
 }
 
 test('the sheet permits native copy of its selected details and blocks a plain key aimed underneath',async()=>{
-  const {page}=rig;await scene('sheet');await page.locator('.fatal-scrim summary').click();
+  const {page}=rig;await scene('sheet');
+  const summary=page.locator('.fatal-scrim summary');
+  await summary.click();
   const detail=page.locator('[data-fatal-detail]');
-  const selection=await detail.evaluate(el=>{
-    const range=document.createRange();range.selectNodeContents(el);
-    const s=window.getSelection()!;s.removeAllRanges();s.addRange(range);
-    return s.toString();
-  });
-  assert.match(selection,/test diagnostic/);
-  const copy=page.evaluate(()=>new Promise<string>(resolve=>{
-    document.addEventListener('copy',e=>{
-      // Observe the native copy without replacing the developer's system clipboard.
-      e.preventDefault();resolve(e.isTrusted?window.getSelection()!.toString():'');
-    },{once:true});
-  }));
+  await detail.waitFor({state:'visible'});
   const session=await page.context().newCDPSession(page);
   try{
+    await session.send('Emulation.setFocusEmulationEnabled',{enabled:true});
+    // Ensure focus is inside the sheet and the copy listener is registered before dispatching over the separate CDP session.
+    const selection=await detail.evaluate(el=>{
+      const sheet=document.querySelector<HTMLElement>('.fatal-scrim')!;
+      if(!sheet.contains(document.activeElement))sheet.querySelector<HTMLElement>('summary')?.focus();
+      const range=document.createRange();range.selectNodeContents(el);
+      const s=window.getSelection()!;s.removeAllRanges();s.addRange(range);
+      const picked=s.toString();
+      const state:{done:boolean;value:string|null;resolve?:(value:string)=>void}={done:false,value:null};
+      Object.assign(window,{__sheetCopyState:state});
+      document.addEventListener('copy',e=>{
+        // Observe the native copy without replacing the developer's system clipboard.
+        e.preventDefault();
+        state.done=true;
+        state.value=e.isTrusted?window.getSelection()!.toString():'';
+        state.resolve?.(state.value);
+      },{once:true});
+      return picked;
+    });
+    assert.match(selection,/test diagnostic/);
     await session.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'c',code:'KeyC',windowsVirtualKeyCode:67,modifiers:4,commands:['copy']});
     await session.send('Input.dispatchKeyEvent',{type:'keyUp',key:'c',code:'KeyC',modifiers:4});
-    assert.equal(await copy,selection);
-  }finally{await session.detach();}
+    const copied=await page.evaluate(()=>new Promise<string>((resolve,reject)=>{
+      const state=(window as any).__sheetCopyState as {done:boolean;value:string|null;resolve?:(v:string)=>void};
+      if(state.done){resolve(state.value??'');return;}
+      const timer=window.setTimeout(()=>{
+        const sheet=document.querySelector('.fatal-scrim');
+        const active=document.activeElement;
+        reject(new Error(`native copy event did not fire within 5000ms (hasFocus=${document.hasFocus()}, inside=${Boolean(sheet?.contains(active))}, active=${active?.tagName ?? 'none'}, sel=${window.getSelection()?.toString().length ?? 0})`));
+      },5000);
+      state.resolve=(v:string)=>{window.clearTimeout(timer);resolve(v);};
+    }));
+    assert.equal(copied,selection);
+  }finally{
+    await session.send('Emulation.setFocusEmulationEnabled',{enabled:false}).catch(()=>{});
+    await session.detach();
+  }
   const passed=await page.locator('#app').evaluate(el=>el.dispatchEvent(
     new KeyboardEvent('keydown',{key:'a',code:'KeyA',bubbles:true,cancelable:true})));
   assert.equal(passed,false);
