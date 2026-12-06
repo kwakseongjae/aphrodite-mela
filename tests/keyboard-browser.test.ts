@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
+import {spawnSync} from 'node:child_process';
 import {test} from 'node:test';
+import {fileURLToPath} from 'node:url';
 import {keyboardBrowser,killBrowserProcess,readBrowserPid} from './support/keyboard-browser';
 
 function processAlive(pid:number){
@@ -188,4 +190,28 @@ test('readBrowserPid bounds newBrowserCDPSession and SystemInfo.getProcessInfo a
     assert.equal(stderr.length,1,`expected one stderr line when ${item.name}, got ${JSON.stringify(stderr)}`);
   }
   assert.equal(detached,true,'cdp session is detached after SystemInfo.getProcessInfo times out');
+});
+
+test('a bound awaited when nothing else is alive still resolves and clears its timer on settle',()=>{
+  const root=fileURLToPath(new URL('..',import.meta.url));
+  const run=(code:string)=>spawnSync(process.execPath,['--import','tsx','--input-type=module','-e',code],
+    {cwd:root,encoding:'utf8',timeout:10_000});
+
+  const timedOut=run(
+    "import {readBrowserPid} from './tests/support/keyboard-browser.ts';"+
+    "const pid=await readBrowserPid({newBrowserCDPSession:()=>new Promise(()=>{})},80);"+
+    "console.log('PID:'+String(pid));"
+  );
+  assert.equal(timedOut.status,0,`expected exit 0, got status=${timedOut.status} signal=${timedOut.signal} stderr=${timedOut.stderr}`);
+  assert.equal(timedOut.stdout.trim(),'PID:undefined');
+  assert.match(timedOut.stderr,/newBrowserCDPSession timeout/);
+
+  const settled=run(
+    "import {readBrowserPid} from './tests/support/keyboard-browser.ts';"+
+    "const pid=await readBrowserPid({newBrowserCDPSession:async()=>({send:async()=>({processInfo:[{type:'browser',id:424242}]}),detach:async()=>{}})},60_000);"+
+    "console.log('PID:'+String(pid));"
+  );
+  assert.equal(settled.status,0,`expected prompt exit 0, got status=${settled.status} signal=${settled.signal} stderr=${settled.stderr}`);
+  assert.equal(settled.stdout.trim(),'PID:424242');
+  assert.equal(settled.stderr,'');
 });
