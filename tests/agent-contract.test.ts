@@ -121,8 +121,10 @@ test('home does not hand over the project that happens to be in memory',()=>{
   const closed=closedCanvas(p);
   assert.equal(closed.screen,'home');
   assert.equal(closed.visible,false);
-  assert.equal(closed.last_project.name,'빛공방');
+  assert.equal((closed as {last_project?:unknown}).last_project,undefined,'unallowed caller on Home gets no last_project');
   assert.equal((closed as {pages?:unknown}).pages,undefined);
+  const allowed=closedCanvas(p,true);
+  assert.equal(allowed.last_project?.name,'빛공방');
   const picture=closedRender();
   assert.equal(picture.visible,false);
   assert.equal((picture as {png?:unknown}).png,undefined);

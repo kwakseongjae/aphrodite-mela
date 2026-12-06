@@ -734,3 +734,100 @@ test('agents cannot press hub-archive or other toggle/shortcut controls around n
   await page.waitForTimeout(300);
   assert.equal((await runAgent('find', {query: 'Archive Guard Board'})).matches.length, 1, 'person click on hub-archive still restores');
 });
+
+test('an unallowed caller on Home learns nothing about hidden boards via state, contract, guide or library list (E)', async () => {
+  const {page} = rig;
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const c0 = await runAgent('contract');
+  const secretId = c0.project.project_id as string;
+  const ren = await runAgent('rename', {name: 'Secret Board Alpha', reason: 'Name for leak test.', base_revision: c0.revision});
+  assert.equal(ren.ok, true, JSON.stringify(ren));
+  await page.evaluate(id => (window as any).scene.storeLock(id, true), secretId);
+
+  // Move to Home with door closed.
+  await page.evaluate('scene.resetDoor([], true)');
+
+  // 1. GET /agent/state blanks hidden board fields (pageCount, viewOnly, project, page, undo, redo).
+  const state = await runAgent('state');
+  assert.equal(state.ok, true);
+  assert.equal(state.state.screen, 'home');
+  assert.equal(state.state.pageCount, '', `pageCount must be blank on Home, got ${state.state.pageCount}`);
+  assert.equal(state.state.viewOnly, '', `viewOnly must be blank on Home, got ${state.state.viewOnly}`);
+  assert.equal(state.state.project, '');
+  assert.equal(state.state.undo, '');
+  assert.equal(state.state.redo, '');
+  assert.doesNotMatch(JSON.stringify(state), /Secret Board Alpha/);
+  assert.ok(!JSON.stringify(state).includes(secretId));
+
+  // 2. GET /agent/contract omits last_project when not allowed; includes it when allowed.
+  const closedContract = await runAgent('contract');
+  assert.equal(closedContract.screen, 'home');
+  assert.equal(closedContract.visible, false);
+  assert.equal(closedContract.last_project, undefined, `unallowed Home contract must omit last_project: ${JSON.stringify(closedContract)}`);
+  assert.doesNotMatch(JSON.stringify(closedContract), /Secret Board Alpha/);
+  assert.ok(!JSON.stringify(closedContract).includes(secretId));
+
+  // 3. GET /agent/guide reveals only Home, connection state, and how to ask — never the board name.
+  const closedGuide = await runAgent('guide');
+  assert.equal(closedGuide.ok, true);
+  assert.match(closedGuide.guide, /on Home/);
+  assert.match(closedGuide.guide, /Mode: design/);
+  assert.match(closedGuide.guide, /aphrodite_request_connection/);
+  assert.doesNotMatch(closedGuide.guide, /Secret Board Alpha/);
+  assert.ok(!closedGuide.guide.includes(secretId));
+
+  // 4. Allowed caller on Home receives last_project in contract and board name in guide, while state still blanks off-screen fields.
+  await page.evaluate("scene.resetDoor(['claude-code'], true)");
+  const allowedContract = await runAgent('contract');
+  assert.equal(allowedContract.last_project?.project_id, secretId);
+  assert.equal(allowedContract.last_project?.name, 'Secret Board Alpha');
+  const allowedGuide = await runAgent('guide');
+  assert.match(allowedGuide.guide, /Secret Board Alpha/);
+  const allowedState = await runAgent('state');
+  assert.equal(allowedState.state.pageCount, '');
+  assert.equal(allowedState.state.viewOnly, '');
+
+  // 5. Desktop POST /agent/library {action:'list'} on Home never loads project scope, filters out project images, and omits dir.
+  const {keyboardBrowser} = await import('./support/keyboard-browser');
+  const desk = await keyboardBrowser();
+  try {
+    await desk.page.addInitScript(() => {
+      const calls: Array<{cmd: string; args: unknown}> = [];
+      (window as any).__libCalls = calls;
+      (window as any).__TAURI_INTERNALS__ = {
+        invoke: async (cmd: string, args?: Record<string, unknown>) => {
+          calls.push({cmd, args});
+          if (cmd === 'image_library_list') {
+            return {
+              dir: '/Users/secret/Library/Application Support/studio.aphrodite.mela/images',
+              images: [
+                {id: '0123456789abcdef', scope: 'project', name: 'secret-hero.png', width: 800, height: 600, mime: 'image/png', readable: true},
+                {id: 'fedcba9876543210', scope: 'global', name: 'shared-logo.png', width: 200, height: 200, mime: 'image/png', readable: true},
+              ],
+            };
+          }
+          if (cmd === 'workspace_read') return {revision: 0, path: '/tmp/test', data: null};
+          if (cmd === 'workspace_write') return {revision: 1};
+          if (cmd === 'agent_bridge_start') return {port: 0, token: 't', file: '/tmp/e'};
+          if (cmd === 'opened_take') return {links: [], files: []};
+          if (cmd === 'plugin:event|listen') return 1;
+          return {};
+        },
+      };
+    });
+    await desk.page.goto('http://localhost/');
+    await desk.page.waitForFunction(() => Boolean((window as any).aphroditeAgent));
+    await desk.page.evaluate('scene.resetDoor([], true)');
+    const listed = await desk.page.evaluate(() => (window as any).aphroditeAgent.run('library', {action: 'list'}, 'claude-code', 'loopback'));
+    assert.equal(listed.ok, true, JSON.stringify(listed));
+    assert.equal(listed.dir, '', `Home library list must not expose folder path, got ${listed.dir}`);
+    assert.ok(!listed.images.some((i: any) => i.scope === 'project'), 'Home library list must not include project-scoped images');
+    assert.ok(listed.images.some((i: any) => i.id === 'fedcba9876543210' && i.scope === 'global'), 'Home library list keeps global images');
+    assert.ok(listed.images.some((i: any) => i.scope === 'sample'), 'Home library list keeps bundled sample images');
+    const calls = await desk.page.evaluate(() => (window as any).__libCalls.filter((c: any) => c.cmd === 'image_library_list'));
+    assert.ok(calls.length >= 1);
+    assert.equal(calls.at(-1).args?.project, undefined, `Home library list must not query hidden project id: ${JSON.stringify(calls.at(-1))}`);
+  } finally {
+    await desk.browser.close();
+  }
+});
