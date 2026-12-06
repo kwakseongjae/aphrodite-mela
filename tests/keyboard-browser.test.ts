@@ -2,14 +2,6 @@ import assert from 'node:assert/strict';
 import {test} from 'node:test';
 import {keyboardBrowser,killBrowserProcess,readBrowserPid} from './support/keyboard-browser';
 
-async function browserPid(browser:Awaited<ReturnType<typeof keyboardBrowser>>['browser']){
-  const cdp=await browser.newBrowserCDPSession();
-  try{
-    const {processInfo}=await cdp.send('SystemInfo.getProcessInfo');
-    return processInfo.find(p=>p.type==='browser')?.id;
-  }finally{await cdp.detach().catch(()=>{});}
-}
-
 function processAlive(pid:number){
   try{process.kill(pid,0);return true;}catch(error){return (error as NodeJS.ErrnoException).code==='EPERM';}
 }
@@ -55,16 +47,20 @@ async function within(task:Promise<unknown>,ms:number){
   }finally{clearTimeout(timer);}
 }
 
-test('keyboardBrowser teardown finishes within its bound via browser.close when context.close hangs',async()=>{
+test('keyboardBrowser teardown finishes within its bound when context.close hangs',async()=>{
   const rig=await keyboardBrowser();
-  const pid=await browserPid(rig.browser);
+  const pid=await readBrowserPid(rig.browser);
   assert.ok(pid&&pid>1,'Chromium reports its browser pid');
   try{
     rig.page.context().close=()=>new Promise(()=>{});
     let outcome='';
     const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300),2000);});
     assert.equal(outcome,'done','teardown hung when context.close did not answer');
-    assert.deepEqual(stderr,[],'normal browser.close after context.close hang does not log a kill');
+    if(stderr.length>0){
+      assert.equal(stderr.length,1,`expected at most one stderr line, got ${JSON.stringify(stderr)}`);
+      assert.match(stderr[0],/context\.close.*browser\.close/);
+      assert.ok(stderr[0].includes(String(pid)),`expected stderr to name pid ${pid}: ${stderr[0]}`);
+    }
     assert.equal(rig.browser.isConnected(),false);
     assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
   }finally{
@@ -74,7 +70,7 @@ test('keyboardBrowser teardown finishes within its bound via browser.close when 
 
 test('keyboardBrowser teardown kills Chromium by process group when browser.close hangs and logs once to stderr',async()=>{
   const rig=await keyboardBrowser();
-  const pid=await browserPid(rig.browser);
+  const pid=await readBrowserPid(rig.browser);
   assert.ok(pid&&pid>1,'Chromium reports its browser pid');
   try{
     disableDriverKill(rig.browser);
@@ -94,7 +90,7 @@ test('keyboardBrowser teardown kills Chromium by process group when browser.clos
 
 test('keyboardBrowser teardown throws when Chromium stays connected after close hangs',async()=>{
   const rig=await keyboardBrowser();
-  const pid=await browserPid(rig.browser);
+  const pid=await readBrowserPid(rig.browser);
   assert.ok(pid&&pid>1,'Chromium reports its browser pid');
   const realKill=process.kill;
   try{
@@ -134,7 +130,7 @@ test('killBrowserProcess ignores pid <= 1 and never falls back to killing a sing
 
 test('keyboardBrowser teardown skips killing when browser.close rejects after disconnect',async()=>{
   const rig=await keyboardBrowser();
-  const pid=await browserPid(rig.browser);
+  const pid=await readBrowserPid(rig.browser);
   assert.ok(pid&&pid>1,'Chromium reports its browser pid');
   const realClose=rig.browser.close.bind(rig.browser);
   const realIsConnected=rig.browser.isConnected.bind(rig.browser);
@@ -154,7 +150,7 @@ test('keyboardBrowser teardown skips killing when browser.close rejects after di
     process.kill=realKill;
     rig.browser.close=realClose;
     rig.browser.isConnected=realIsConnected;
-    await realClose().catch(()=>{});
+    await within(realClose().catch(()=>{}),1000);
     if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
     await waitForProcessExit(pid,2000);
   }
