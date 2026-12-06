@@ -9,6 +9,7 @@ before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.browser.close();});
 const scene=(command:string)=>rig.page.evaluate('scene.'+command+'()');
 const focused=()=>rig.page.evaluate(()=> (document.activeElement as HTMLElement)?.dataset.action);
+const focusedAskModal=()=>rig.page.evaluate(()=>Boolean(document.activeElement?.classList.contains('ask-modal')));
 /** 0.3-N4: renaming the board is the first row of the menu on its name. */
 const boardDialog=async()=>{await rig.page.locator('.ui-cluster-name').click();await rig.page.locator('.ui-pop [data-action="project"]').click();};
 beforeEach(async()=>{
@@ -43,29 +44,60 @@ test('reloading after reading an unreadable store only warns if this window has 
 test('Space held before the request, including its native button click on release, never allows',async()=>{
   const {page}=rig;
   await page.keyboard.down('Space');await scene('request');await page.waitForTimeout(10);
-  assert.equal(await focused(),'ask-decline');
-  await page.keyboard.down('Space');await page.keyboard.up('Space');
+  assert.equal(await focusedAskModal(),true);
+  await page.keyboard.up('Space');
+  assert.equal(await page.locator('.ask-modal').count(),1,'releasing Space on the dialog container answers nothing');
+  // Even after tabbing to Not now, a held Space release does not answer; a fresh down+up does.
+  await page.keyboard.press('Tab');assert.equal(await focused(),'ask-decline');
+  await page.keyboard.down('Space');await page.keyboard.down('Space');await page.keyboard.up('Space');
   assert.equal(await page.locator('.ask-modal').count(),1);
   await page.keyboard.down('Space');assert.equal(await page.locator('.ask-modal').count(),1);
   await page.keyboard.up('Space');assert.equal(await page.locator('.ask-modal').count(),0);
 });
-test('a stray Enter on the allow dialog never allows, focus recovery stays off Allow, and an allowed agent cannot open Agent connection',async()=>{
+test('allow dialog focuses the container, ignores stray Enter/Space, tabs Not now then Allow, recovers to the container on both fallback paths, and refuses agent-connect (M6, O8)',async()=>{
   const {page}=rig;
   await scene('request');await page.waitForTimeout(10);
-  assert.equal(await focused(),'ask-decline');
+  assert.equal(await focusedAskModal(),true,'first focus lands on the dialog container itself');
+  assert.equal(await focused(),undefined,'no button has initial focus');
+  // Stray Enter and stray Space answer nothing and start no cooldown.
   await page.keyboard.press('Enter');
+  await page.keyboard.press('Space');
+  assert.equal(await page.locator('.ask-modal').count(),1,'stray Enter/Space keep the dialog open');
+  assert.equal((await scene('request') as {status:string}).status,'waiting','stray keys do not decline or start cooldown');
+  // Tab reaches Not now first, then Allow; Esc declines as before.
+  await page.keyboard.press('Tab');assert.equal(await focused(),'ask-decline','first Tab reaches Not now');
+  await page.keyboard.press('Tab');assert.equal(await focused(),'ask-allow','second Tab reaches Allow');
+  await page.keyboard.press('Escape');
   assert.equal(await page.locator('.ask-modal').count(),0);
-  assert.equal((await scene('request') as {status:string}).status,'declined');
-  // A fresh agent asks; focus recovery from outside the dialog lands on Not now, never Allow.
-  await page.evaluate(()=>(window as any).aphroditeAgent.run('connect',{},'codex'));
-  await page.locator('.ask-modal').waitFor();
-  assert.equal(await focused(),'ask-decline');
+  assert.equal((await scene('request') as {status:string}).status,'declined','Escape declines and starts cooldown');
+
+  // M6 fallback path 1: focus lost before any control or the dialog itself had focus (empty lastFocus for this root).
   await page.evaluate(()=>{
-    const probe=document.createElement('button');probe.id='focus-probe';document.body.append(probe);
+    const modalRoot=document.querySelector('#modal-root')!;
+    modalRoot.innerHTML='<div class="modal-backdrop ui-scrim"><section class="modal ui-modal ask-modal" role="dialog" tabindex="-1"><header class="modal-heading"><button type="button" data-action="close-modal">x</button></header><div class="ask-dialog"><button type="button" data-action="ask-decline">Not now</button><button type="button" data-action="ask-allow">Allow</button></div></section></div>';
+    const probe=document.createElement('button');probe.id='focus-probe-1';document.body.append(probe);
     probe.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));probe.remove();
   });
+  assert.equal(await focusedAskModal(),true,'fallback with empty lastFocus lands on the dialog container, never a button');
+  assert.equal(await focused(),undefined);
+  await page.evaluate(()=>{document.querySelector('#modal-root')!.innerHTML='';});
+
+  // M6 fallback path 2: focus lost after the previously focused button was replaced by a redraw (disconnected lastFocus).
+  await page.evaluate(()=>(window as any).aphroditeAgent.run('connect',{},'codex'));
+  await page.locator('.ask-modal').waitFor();
+  assert.equal(await focusedAskModal(),true);
+  await page.keyboard.press('Tab');
   assert.equal(await focused(),'ask-decline');
+  await page.evaluate(()=>{
+    const btn=document.querySelector<HTMLElement>('.ask-modal [data-action="ask-decline"]')!;
+    btn.replaceWith(btn.cloneNode(true));
+    const probe=document.createElement('button');probe.id='focus-probe-2';document.body.append(probe);
+    probe.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));probe.remove();
+  });
+  assert.equal(await focusedAskModal(),true,'fallback after focused node replacement lands on the dialog container, never a button');
+  assert.equal(await focused(),undefined);
   await page.keyboard.press('Escape');
+
   // Even an allowed agent is refused Agent connection on every surface and transport shape.
   await scene('mark');
   for(const surface of ['loopback','mcp','inApp']){
@@ -123,7 +155,7 @@ test('an edit request waits behind the sheet and Tab skips Copy inside its colla
   const {page}=rig;await scene('sheet');await scene('request');await page.waitForTimeout(20);
   assert.equal(await page.locator('.ask-modal').count(),0);assert.equal(await focused(),'fatal-redraw');
   await page.locator('.fatal-scrim summary').focus();await page.keyboard.press('Tab');assert.equal(await focused(),'fatal-close');
-  await page.keyboard.press('Escape');await page.waitForTimeout(10);assert.equal(await focused(),'ask-decline');
+  await page.keyboard.press('Escape');await page.waitForTimeout(10);assert.equal(await focusedAskModal(),true);
 });
 test('forward Tab from the collapsed sheet summary skips the hidden Copy button',async()=>{
   const {page}=rig;await scene('sheet');await page.locator('.fatal-scrim summary').focus();await page.keyboard.press('Tab');
@@ -131,16 +163,16 @@ test('forward Tab from the collapsed sheet summary skips the hidden Copy button'
 });
 test('the deferred request focus cannot steal the keys from a later sheet',async()=>{
   const {page}=rig;await page.evaluate('scene.request();scene.sheet()');await page.waitForTimeout(20);
-  assert.equal(await focused(),'fatal-redraw');await page.keyboard.press('Escape');assert.equal(await focused(),'ask-decline');
+  assert.equal(await focused(),'fatal-redraw');await page.keyboard.press('Escape');assert.equal(await focusedAskModal(),true);
 });
 test('a late font dialog keeps the edit request focused until the person answers',async()=>{
   const {page}=rig;await scene('request');
-  assert.equal(await focused(),'ask-decline');
+  assert.equal(await focusedAskModal(),true);
   await page.locator('#app [data-action="font-picker"]').evaluate(el=>(el as HTMLElement).click());
   const search=page.locator('#font-search');
   await search.waitFor({state:'attached'});
-  assert.equal(await focused(),'ask-decline');
-  await page.keyboard.press('Enter');
+  assert.equal(await focusedAskModal(),true);
+  await page.keyboard.press('Escape');
   assert.equal(await page.locator('.ask-dialog').count(),0);
   assert.ok(await search.evaluate(el=>el===document.activeElement));
 });
@@ -148,7 +180,7 @@ test('Escape released on a sheet leaves the next request a fresh Escape',async()
   const {page}=rig;await scene('sheet');await page.keyboard.down('Escape');
   assert.equal(await page.locator('.fatal-scrim').count(),0);
   await page.keyboard.up('Escape');await scene('request');await page.waitForTimeout(10);
-  assert.equal(await focused(),'ask-decline');await page.keyboard.press('Escape');assert.equal(await page.locator('.ask-modal').count(),0);
+  assert.equal(await focusedAskModal(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('.ask-modal').count(),0);
 });
 test('Escape closes the open connection popover and returns to its summary',async()=>{
   const {page}=rig;await scene('mark');const summary=page.locator('.connect-mark button').first();await summary.focus();await page.keyboard.press('Enter');
@@ -265,7 +297,7 @@ test('the standalone page and editor show the allowed scope after an agent write
   assert.deepEqual(await page.locator('[data-connect-who]').allTextContents(),[allowed,allowed]);
 });
 test('a repeated key on Allow stays inert until a new press',async()=>{
-  const {page}=rig;await scene('request');await page.waitForTimeout(10);assert.equal(await focused(),'ask-decline');
+  const {page}=rig;await scene('request');await page.waitForTimeout(10);assert.equal(await focusedAskModal(),true);
   await page.locator('[data-action="ask-allow"]').focus();
   await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
   assert.equal(await page.locator('.ask-modal').count(),1);
@@ -421,6 +453,7 @@ test('a failed browser storage write shows an unsaved badge through redraw',asyn
 for(const lost of ['blur','Meta release']){
   test('a fresh Enter on the request still works after a lost keyup and '+lost,async()=>{
     const {page}=rig;await scene('request');
+    await page.locator('.ask-modal [data-action="ask-decline"]').focus();
     const session=await page.context().newCDPSession(page);
     const enter={key:'Enter',code:'Enter',windowsVirtualKeyCode:13};
     try{
