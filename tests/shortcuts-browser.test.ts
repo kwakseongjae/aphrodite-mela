@@ -542,3 +542,101 @@ test('closing a dialog after an agent set-language redraw returns focus to the r
     'Export dialog returns focus to the redrawn Export button (data-action="export"), not body',
   );
 });
+
+test('focus returns only to the exact same control after a redraw (two-button empty Home, removed item, and toast restoreFocus)', async () => {
+  const {page} = rig;
+  await page.evaluate('scene.mark()');
+
+  // Prepare a one-board library JSON snapshot so we can transition empty Home -> non-empty Home during a dialog/toast.
+  await page.evaluate("scene.board('Saved board'); scene.edit();");
+  const oneBoardJson = await page.evaluate(() => localStorage.getItem('aphrodite-project-library-v1')!);
+
+  // 1. Two-button empty Home: header "New board" vs empty-state "Create your first board" (both data-action="new-project").
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('http://localhost/');
+  await page.evaluate('scene.board(); scene.home();');
+  assert.equal(await page.locator('[data-action="new-project"]').count(), 2, 'empty Home has two new-project buttons');
+
+  const emptyNew = page.locator('.ui-empty [data-action="new-project"]');
+  await emptyNew.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#new-project-form').waitFor();
+  await page.evaluate('scene.redraw()');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0);
+  assert.equal(
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-empty [data-action="new-project"]')),
+    true,
+    'closing New board after empty Home redraw returns focus to Create your first board, not header New board',
+  );
+
+  // When the empty state disappears while the dialog is open, focus must NOT jump to header "New board".
+  await emptyNew.focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#new-project-form').waitFor();
+  await page.evaluate(json => { (window as unknown as {scene: {disk: (s: string) => void; reloadDisk: () => Promise<void>}}).scene.disk(json); return (window as unknown as {scene: {reloadDisk: () => Promise<void>}}).scene.reloadDisk(); }, oneBoardJson);
+  assert.equal(await page.locator('.ui-empty [data-action="new-project"]').count(), 0, 'empty state is gone after board arrives');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0);
+  assert.equal(
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-heading [data-action="new-project"]')),
+    false,
+    'when Create your first board is gone, focus must not jump to header New board',
+  );
+
+  // Shared restoreFocus path (toast dismissal) on two-button empty Home: returns to Create your first board on redraw, never guesses header New board when removed.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('http://localhost/');
+  await page.evaluate('scene.board(); scene.home();');
+  await page.locator('.ui-empty [data-action="new-project"]').focus();
+  await page.evaluate('scene.toast()');
+  await page.locator('#toast button').last().focus();
+  await page.evaluate('scene.redraw()');
+  await page.keyboard.press('Space');
+  assert.equal(await page.locator('#toast button').count(), 0);
+  assert.equal(
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-empty [data-action="new-project"]')),
+    true,
+    'toast dismissal after empty Home redraw returns focus to Create your first board, not header New board',
+  );
+
+  await page.locator('.ui-empty [data-action="new-project"]').focus();
+  await page.evaluate('scene.toast()');
+  await page.locator('#toast button').last().focus();
+  await page.evaluate(json => { (window as unknown as {scene: {disk: (s: string) => void; reloadDisk: () => Promise<void>}}).scene.disk(json); return (window as unknown as {scene: {reloadDisk: () => Promise<void>}}).scene.reloadDisk(); }, oneBoardJson);
+  await page.locator('#toast button').last().focus();
+  while (await page.locator('#toast button').count()) {
+    await page.locator('#toast button').last().focus();
+    await page.keyboard.press('Space');
+  }
+  assert.equal(
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-heading [data-action="new-project"]')),
+    false,
+    'toast dismissal when Create your first board is gone must not jump to header New board',
+  );
+
+  // 2. Opener whose item was removed: focus a layer row [data-action="select"][data-id="..."], open shortcuts sheet, agent deletes that block, press Esc -> focus must NOT jump to another layer row.
+  await page.evaluate(() => localStorage.clear());
+  await page.goto('http://localhost/');
+  await page.evaluate('scene.board(); scene.mark();');
+  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown, c: string) => Promise<unknown>}}).aphroditeAgent.run('apply', {ops: [{op: 'add', component_kind: 'cta'}], reason: 'Add second block for test'}, 'claude-code'));
+  await page.evaluate("scene.view('layers')");
+  const layerIds = await page.locator('.layer-list [data-action="select"][data-id]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.id!));
+  assert.ok(layerIds.length >= 2, 'layers list has at least two rows');
+  const targetId = layerIds[layerIds.length - 1];
+
+  await page.locator(`.layer-list [data-action="select"][data-id="${targetId}"]`).focus();
+  await page.keyboard.press('Meta+Slash');
+  await page.locator('#modal-root .ui-keys-modal').waitFor();
+  const del = await page.evaluate(id => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown, c: string) => Promise<{ok?: boolean; error?: string}>}}).aphroditeAgent.run('apply', {ops: [{op: 'delete', block_id: id}], reason: 'Remove focused layer'}, 'claude-code'), targetId);
+  assert.equal(del.ok, true, del.error);
+  assert.equal(await page.locator(`.layer-list [data-action="select"][data-id="${targetId}"]`).count(), 0, 'deleted layer row is gone');
+  assert.ok(await page.locator('.layer-list [data-action="select"][data-id]').count() >= 1, 'other layer rows remain visible');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0);
+  assert.equal(
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.layer-list [data-action="select"]')),
+    false,
+    'closing a dialog after its opener layer item was removed must not focus a different layer row',
+  );
+});
