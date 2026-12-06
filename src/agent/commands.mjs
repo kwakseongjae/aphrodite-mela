@@ -1517,6 +1517,9 @@ const commandsForScheme = scheme => [
     action('commands'), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'), action('agent'),
     action('agent-connect'), action('design-md'), action('project'), action('omd-issue'), action('preview'), action('notice-open'),
   ]),
+  chrome('chrome.shortcuts', 'Show keyboard shortcuts', '키보드 단축키 보기', [
+    action('shortcuts'),
+  ]),
   chrome('chrome.page-view', 'See a page on its own, or go back to the board', '페이지만 보기·보드로 돌아가기', [
     action('page-view'), action('page-view-close'),
   ]),

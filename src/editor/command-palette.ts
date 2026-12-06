@@ -6,6 +6,7 @@ import {themeChoices,type ThemeChoice} from '../theme';
 import {themeLabel} from './help-menu';
 import {word,words,findWords,type WordKey} from '../ui/words';
 import {keyCaps} from '../ui/keys';
+import {shortcutKeys,shortcutKeysPair} from './shortcuts';
 
 /**
  * One row of 빠른 실행 (Quick actions), the window ⌘K opens. `action`/`data` map 1:1 to the existing data-action dispatcher,
@@ -46,33 +47,33 @@ export function commandTable(ctx:PaletteContext):Command[]{
   const page=(ctx.pages??[]).length>0||ctx.pages===undefined;
   const add:Command[]=kinds.filter(c=>!c.kind.startsWith('moa')).map(c=>({id:`add-${c.kind}`,action:'add',data:{kind:c.kind},en:word('qa.add','en',{name:c.name}),ko:word('qa.add','ko',{name:c.name}),group:'sections' as const,icon:'blocks'}));
   const base:Command[]=[
-    row('new-frame','qa.new-frame','board',{icon:'frame',action:'new-frame',keys:'F'}),
+    row('new-frame','qa.new-frame','board',{icon:'frame',action:'new-frame',keys:shortcutKeys('new-frame')}),
     ...(ctx.pages??[]).filter(p=>!p.active).map(p=>({...row(`frame-${p.id}`,'qa.go','board',{icon:'file-text',action:'page',data:{id:p.id,nav:'fit'}},{name:p.name})})),
     row('duplicate-page','qa.duplicate-page','board',{icon:'copy',action:'duplicate-page',...(page?{}:{off:why('why.page')})}),
     row('tidy-frames','qa.tidy-frames','board',{icon:'columns-3',action:'tidy-frames'}),
-    row('undo','qa.undo','board',{icon:'undo-2',action:'undo',keys:'⌘ Z',...(ctx.canUndo?{}:{off:why('why.undo')})}),
-    row('redo','qa.redo','board',{icon:'redo-2',action:'redo',keys:'⇧ ⌘ Z',...(ctx.canRedo?{}:{off:why('why.redo')})}),
+    row('undo','qa.undo','board',{icon:'undo-2',action:'undo',keys:shortcutKeys('undo'),...(ctx.canUndo?{}:{off:why('why.undo')})}),
+    row('redo','qa.redo','board',{icon:'redo-2',action:'redo',keys:shortcutKeys('redo'),...(ctx.canRedo?{}:{off:why('why.redo')})}),
     row('brief','qa.brief','board',{icon:'file-text',action:'brief',sub:why('sub.brief')}),
     row('moa','qa.moa','board',{icon:'layout-grid',action:'moa-recipe',sub:why('sub.moa')}),
     row('pointer-lab','qa.pointer-lab','board',{icon:'mouse-pointer-2',action:'pointer-lab',sub:why('sub.pointer-lab')}),
-    row('zoom-fit','qa.zoom-fit','view',{icon:'scan',action:'zoom-fit',keys:'⇧ 1'}),
-    row('zoom-frame','qa.zoom-frame','view',{icon:'frame',action:'zoom-frame',keys:'⇧ 2',...(page?{}:{off:why('why.page')})}),
+    row('zoom-fit','qa.zoom-fit','view',{icon:'scan',action:'zoom-fit',keys:shortcutKeys('zoom-fit')}),
+    row('zoom-frame','qa.zoom-frame','view',{icon:'frame',action:'zoom-frame',keys:shortcutKeys('zoom-frame'),...(page?{}:{off:why('why.page')})}),
     ...(ctx.pages??[]).filter(p=>p.active).map(p=>row('page-view','qa.page-view','view',{icon:'eye',action:'page-view',data:{id:p.id}})),
-    row('zoom-100','qa.zoom-100','view',{icon:'search',action:'zoom-100',keys:'⌘ 0'}),
-    row('zoom-in','qa.zoom-in','view',{icon:'zoom-in',action:'zoom-in',keys:'⌘ +'}),
-    row('zoom-out','qa.zoom-out','view',{icon:'zoom-out',action:'zoom-out',keys:'⌘ −'}),
-    row('tool-select','qa.tool-select','view',{icon:'mouse-pointer-2',action:'dock-select',keys:'V',check:ctx.tool!=='hand'}),
-    row('tool-hand','qa.tool-hand','view',{icon:'hand',action:'dock-hand',keys:'H',check:ctx.tool==='hand'}),
-    row('panels-all','qa.panels-all','view',{icon:'panel-left',action:'panels-all',keys:'⌘ \\'}),
-    row('board-only','qa.board-only','view',{icon:'maximize',action:'board-only',keys:'⇧ ⌘ \\'}),
+    row('zoom-100','qa.zoom-100','view',{icon:'search',action:'zoom-100',keys:shortcutKeys('zoom-100')}),
+    row('zoom-in','qa.zoom-in','view',{icon:'zoom-in',action:'zoom-in',keys:shortcutKeys('zoom-in')}),
+    row('zoom-out','qa.zoom-out','view',{icon:'zoom-out',action:'zoom-out',keys:shortcutKeys('zoom-out')}),
+    row('tool-select','qa.tool-select','view',{icon:'mouse-pointer-2',action:'dock-select',keys:shortcutKeys('tool-select'),check:ctx.tool!=='hand'}),
+    row('tool-hand','qa.tool-hand','view',{icon:'hand',action:'dock-hand',keys:shortcutKeys('tool-hand'),check:ctx.tool==='hand'}),
+    row('panels-all','qa.panels-all','view',{icon:'panel-left',action:'panels-all',keys:shortcutKeys('panels-all')}),
+    row('board-only','qa.board-only','view',{icon:'maximize',action:'board-only',keys:shortcutKeys('board-only')}),
     row('card-props','qa.card-props','view',{icon:'sliders-horizontal',action:'card-tab',data:{tab:'props'}}),
     row('card-code','qa.card-code','view',{icon:'file-code-2',action:'card-tab',data:{tab:'code'},...(ctx.media?{off:why('card.codeOffMedia')}:{})}),
     // A direction waiting for the person: the way to its approval card, which approves nothing itself.
     ...(ctx.approved?[]:[row('approval-show','qa.approval-show','view',{icon:'scan-eye',action:'approval-show',sub:why('qa.approval-show-sub')})]),
     ...themeChoices.map(c=>({...row(`look-${c}`,'qa.theme','view',{icon:themeIcon[c],action:'hub-theme',data:{scheme:c},check:ctx.theme===c},{name:themeLabel[c].en}),ko:word('qa.theme','ko',{name:themeLabel[c].ko}),keywords:[...findWords('qa.theme'),...(words[themeWords[c]].find??[])]})),
     row('view-only','qa.view-only','view',{icon:'lock-keyhole',action:'view-only',check:!!ctx.viewOnly,sub:why('lock.says')}),
-    row('preview','qa.preview','view',{icon:'play',action:'preview',keys:'P',...(page?{}:{off:why('why.page')})}),
-    row('request','qa.request','agent',{icon:'message-square',action:'request-focus',keys:'⌘ L'}),
+    row('preview','qa.preview','view',{icon:'play',action:'preview',keys:shortcutKeys('preview'),...(page?{}:{off:why('why.page')})}),
+    row('request','qa.request','agent',{icon:'message-square',action:'request-focus',keys:shortcutKeys('request-focus')}),
     row('agent-connect','qa.agent-connect','agent',{icon:'unplug',action:'agent-connect'}),
     row('agent','qa.agent','agent',{icon:'bot',action:'agent'}),
     row('export','qa.export','out',{icon:'arrow-up-right',action:'export'}),
@@ -84,16 +85,16 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('welcome','qa.welcome','help',{icon:'sparkles',action:'welcome-show'}),
     row('home','qa.home','help',{icon:'house',action:'home'}),
     row('search','qa.search','sections',{icon:'search',action:'focus-component-search'}),
-    row('autofill','qa.autofill','sections',{icon:'sparkles',action:'autofill',keys:'G'}),
+    row('autofill','qa.autofill','sections',{icon:'sparkles',action:'autofill',keys:shortcutKeys('vibe')}),
     row('systems','qa.systems','sections',{icon:'palette',action:'systems'}),
-    row('explorer','qa.explorer','sections',{icon:'blocks',action:'component-explorer',keys:'A'}),
+    row('explorer','qa.explorer','sections',{icon:'blocks',action:'component-explorer',keys:shortcutKeys('add-component')}),
     row('theme','qa.theme-review','sections',{icon:'swatch-book',action:'theme-review'}),
-    row('reference','qa.reference','sections',{icon:'image-plus',action:'reference',keys:'R'}),
+    row('reference','qa.reference','sections',{icon:'image-plus',action:'reference',keys:shortcutKeys('reference')}),
     row('archive','qa.archive','board',{icon:'archive',action:'tab',data:{tab:'archive'}}),
   ];
   if(ctx.hasSelection)base.push(
-    row('move-up','qa.move-up','board',{icon:'arrow-up',action:'move-up',keys:'⌥ ↑'}),
-    row('move-down','qa.move-down','board',{icon:'arrow-down',action:'move-down',keys:'⌥ ↓'}),
+    row('move-up','qa.move-up','board',{icon:'arrow-up',action:'move-up'}),
+    row('move-down','qa.move-down','board',{icon:'arrow-down',action:'move-down'}),
   );
   return sections?[...base,...add]:base.filter(c=>!sectionCommands.has(c.id));
 }
@@ -147,7 +148,7 @@ export function commandPaletteHtml(commands:Command[],query:string,language:Lang
   }else items=filterCommands(commands,query,language).map(button).join('');
   const none=`<li class="ui-quick-none" role="status">${icon('search-x','ui-icon')}<b>${esc(word('quick.none',language,{q:query.trim()}))}</b><span>${esc(word('quick.noneSub',language))}</span></li>`;
   if(!items)items=none+button(row('request-query','quick.ask','agent',{icon:'message-square',action:'request-focus',data:{request:query}}));
-  return `<div class="ui-quick-head">${icon('search','ui-icon')}<input id="command-search" class="ui-quick-field" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list"${active>=0?` aria-activedescendant="quick-row-${active}"`:''} aria-label="${esc(word('quick.name',language))}" placeholder="${esc(word('quick.field',language))}" value="${esc(query)}">${keyCaps('esc')}</div><ul class="ui-quick-list" role="listbox" aria-label="${esc(word('quick.list',language))}" id="command-list">${items||none}</ul><div class="ui-quick-foot" aria-hidden="true"><span>${keyCaps('↑ ↓')}${esc(word('quick.move',language))}</span><span>${keyCaps('↵')}${esc(word('quick.run',language))}</span><span>${keyCaps('esc')}${esc(word('quick.close',language))}</span></div>`;
+  return `<div class="ui-quick-head">${icon('search','ui-icon')}<input id="command-search" class="ui-quick-field" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list"${active>=0?` aria-activedescendant="quick-row-${active}"`:''} aria-label="${esc(word('quick.name',language))}" placeholder="${esc(word('quick.field',language))}" value="${esc(query)}">${keyCaps(shortcutKeys('close'))}</div><ul class="ui-quick-list" role="listbox" aria-label="${esc(word('quick.list',language))}" id="command-list">${items||none}</ul><div class="ui-quick-foot" aria-hidden="true"><span>${keyCaps(shortcutKeysPair('menu-up','menu-down'))}${esc(word('quick.move',language))}</span><span>${keyCaps(shortcutKeys('menu-run'))}${esc(word('quick.run',language))}</span><span>${keyCaps(shortcutKeys('close'))}${esc(word('quick.close',language))}</span></div>`;
 }
 
 export {stateLine} from './state-line';

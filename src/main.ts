@@ -93,6 +93,7 @@ import {nothingToPreview,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {helpMenuItems,themeRows} from './editor/help-menu';
+import {shortcutsBodyHtml,shortcutKeys} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
 import {importReport} from './import/report';
 import {pageStorage} from './storage';
@@ -231,7 +232,7 @@ function openPageView(id:string,hop=false,d?:Dispatch){
   const page=project.pages.find(p=>p.id===id);if(!page||screen!=='editor')return;
   dismissMenus();leavePage();pageView={project:project.id,page:id,key:pageViewKey(page)};pageViewEntered=false;if(!hop){pageViewStopped=false;pageViewHops.reset();}
   const kind=page.kind==='html'?word('pageView.page',uiLanguage):page.media?(page.media.mime.startsWith('video/')?word('pageView.video',uiLanguage):word('pageView.picture',uiLanguage)):word('pageView.section',uiLanguage);
-  pageViewRoot.innerHTML=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage)}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="Esc">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from" data-page-lock>${esc(project.name)}</span>${viewOnlyNow()?pageLockHtml():''}<span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span class="ui-pagebar-push"></span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
+  pageViewRoot.innerHTML=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage)}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="${esc(shortcutKeys('close'))}">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from" data-page-lock>${esc(project.name)}</span>${viewOnlyNow()?pageLockHtml():''}<span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span class="ui-pagebar-push"></span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
   hydrateIconsIn(pageViewRoot);syncStateAttributes();
   const body=pageViewRoot.querySelector<HTMLElement>('[data-page-view-body]')!;
   if(isFreePage(page)){
@@ -886,6 +887,10 @@ function commandsModal(query=''){
   showModal(word('quick.name',uiLanguage),'',commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage,quickRecent()),'quick');
   const input=modalRoot.querySelector<HTMLInputElement>('#command-search');focusOnSurface(input);input?.setSelectionRange(input.value.length,input.value.length);
 }
+function shortcutsModal(){
+  if(screen!=='editor')return;
+  showModal(word('help.shortcuts',uiLanguage),'',shortcutsBodyHtml(uiLanguage),'keys');
+}
 function renderPaletteList(query:string){const list=modalRoot.querySelector('#command-list');if(!list)return;const html=commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage,quickRecent());const doc=new DOMParser().parseFromString(html,'text/html'),next=doc.querySelector('#command-list'),field=modalRoot.querySelector('#command-search'),hl=doc.querySelector('#command-search')?.getAttribute('aria-activedescendant');if(next){list.replaceWith(next);hydrateIconsIn(next as HTMLElement);}if(field){if(hl)field.setAttribute('aria-activedescendant',hl);else field.removeAttribute('aria-activedescendant');}}
 const systemDark=()=>typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: dark)').matches;
 /** Light, dark or the Mac's, for the whole app (owner 11/23): the root's attribute, then the window's title bar and paper. Home is drawn again for its button; the editor redraws only the rows that show the choice, never the board. */
@@ -1488,7 +1493,7 @@ function focusModal(){
   focusOnSurface(first??modal);
 }
 /** A dialog in the system's frame: confirm (420) for a yes-or-no, the usual 560, and wide (960) for two columns side by side. `lead` sits above the title. */
-function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick' = false, lead = '') {
+function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick'|'keys' = false, lead = '') {
   dismissMenus();
   comparisonObserver?.disconnect(); comparisonObserver = null;
   if (!modalRoot.children.length) rememberFocus('dialog');
@@ -1497,7 +1502,7 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
      The person's own keys or clicks (⌘K, say) still take the screen; the request comes back when they close it. */
   const ask=askOpen()&&(window.event as Event|undefined)?.isTrusted!==true?modalRoot.querySelector('.ask-modal')?.closest('.modal-backdrop'):null;
   // 빠른 실행 has no title and no description: its field is the header, and the title only names the dialog.
-  const markup = wide==='quick'?`<div class="modal-backdrop ui-scrim ui-quick-scrim"${ask?' inert':''}><section class="modal ui-modal ui-quick" role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(title)}">${body}</section></div>`:`<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ${wide === 'confirm' ? '' : wide ? 'ui-modal-xl wide' : 'ui-modal-md'}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="modal-title"><header class="modal-heading ui-modal-head"><div class="ui-modal-heading">${lead}<h2 id="modal-title" class="ui-modal-title">${title}</h2>${subtitle ? `<p class="ui-modal-text">${subtitle}</p>` : ''}</div><button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${control('Close dialog')}" data-tip="${control('Close dialog')}">${icon('x', 'ui-icon')}</button></header><div class="modal-content ui-modal-body">${body}</div></section></div>`;
+  const markup = wide==='quick'?`<div class="modal-backdrop ui-scrim ui-quick-scrim"${ask?' inert':''}><section class="modal ui-modal ui-quick" role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(title)}">${body}</section></div>`:`<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ${wide === 'confirm' ? '' : wide === 'keys' ? 'ui-keys-modal' : wide ? 'ui-modal-xl wide' : 'ui-modal-md'}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="modal-title"><header class="modal-heading ui-modal-head"><div class="ui-modal-heading">${lead}<h2 id="modal-title" class="ui-modal-title">${title}</h2>${subtitle ? `<p class="ui-modal-text">${subtitle}</p>` : ''}</div><button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${control('Close dialog')}" data-tip="${control('Close dialog')}">${icon('x', 'ui-icon')}</button></header><div class="modal-content ui-modal-body">${body}</div></section></div>`;
   if(ask){
     // Keep the request and its focused control mounted. The covered dialog cannot take focus.
     ask.previousElementSibling?.remove();
@@ -1805,6 +1810,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'hub-theme': {const next=el.dataset.scheme;setTheme(isThemeChoice(next)?next:shownTheme(theme,systemDark())==='dark'?'light':'dark');break;}
     case 'home': await leave(()=>{screen='home';closeModal();render(d);window.scrollTo(0,0);});break;
     case 'commands': commandsModal(); break;
+    case 'shortcuts': shortcutsModal(); break;
     case 'focus-component-search': tab='components';showView('assets');render(d);document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
     case 'set-language': {const next=el.dataset.lang;if(next==='en'||next==='ko'){uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome');render(d);updates.paint();if(welcome)welcomeModal();if(tourActive())positionTour();}break;}
     case 'copy-storage-path': {try{await navigator.clipboard.writeText(storagePath);toast(ui('Path copied','경로를 복사했습니다'));}catch{toast(ui('Could not copy. Select the path and copy it.','복사하지 못했습니다. 경로를 선택해 복사하세요.'));}break;}
@@ -3033,7 +3039,7 @@ document.addEventListener('keydown', e => {
   // take no step (history() refuses too), and with no dialog and no page seen on its own its shortcuts do not run. A dialog
   // the person has open and the page seen on its own keep their keys: Escape, Tab, and Enter or Space on a button.
   if(leaving){const meta=e.metaKey||e.ctrlKey,k=e.key.toLowerCase();
-    if(meta&&(e.code==='KeyK'||k==='k'||((e.code==='KeyZ'||k==='z')&&!modalRoot.contains(e.target as Node)))){e.preventDefault();return;}
+    if(meta&&(e.code==='KeyK'||k==='k'||e.code==='Slash'||k==='/'||((e.code==='KeyZ'||k==='z')&&!modalRoot.contains(e.target as Node)))){e.preventDefault();return;}
     if(!modalRoot.children.length&&!pageView)return;}
   if(pageView&&!modalRoot.children.length)return;
   if((e.key==='Escape'||e.code==='Escape')&&enteredPage){leavePage();return;}
@@ -3044,6 +3050,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&(e.code==='KeyK'||e.key.toLowerCase()==='k')){e.preventDefault();if(modalRoot.querySelector('#command-search'))closeModal();else commandsModal();return;}
+  if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&!e.altKey&&((!e.shiftKey&&e.code==='Slash')||e.key==='/')){e.preventDefault();if(modalRoot.querySelector('.ui-keys-modal'))closeModal();else shortcutsModal();return;}
   if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&!e.shiftKey&&(e.code==='KeyL'||e.key.toLowerCase()==='l')){
     const field=modalRoot.querySelector<HTMLInputElement>('#command-search');
     if(field||!modalRoot.children.length){e.preventDefault();const text=field?.value;if(field)closeModal();focusRequest(text||undefined);}
@@ -3051,7 +3058,6 @@ document.addEventListener('keydown', e => {
   }
   if (modalRoot.children.length||topSurface().kind==='toast')return;
   if ((e.target as HTMLElement).matches('input,textarea,select')) return;
-  if(screen==='editor'&&e.key==='?'&&!modalRoot.children.length){e.preventDefault();commandsModal();return;}
   if(screen==='editor'&&!modalRoot.children.length){
     // Space on a toast's button presses it: it pans the board only from the board.
     if(e.code==='Space'){if(e.isTrusted&&!spaceHeld){spaceHeld=true;document.getElementById('canvas-scroll')?.classList.add('pan-ready');}e.preventDefault();return;}
@@ -3061,7 +3067,6 @@ document.addEventListener('keydown', e => {
   if(screen==='editor'&&!modalRoot.children.length&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.length===1){const hit=dockShortcut(e.key,hasSectionPage(project));if(hit){e.preventDefault();if(hit.tool){const btn=document.createElement('button');btn.dataset.action=hit.tool.action;void action(btn,dispatchOf(e)).catch(error=>toast(error instanceof Error?error.message:String(error)));}return;}}
   if(screen==='home'){if(e.key==='/'){e.preventDefault();document.querySelector<HTMLInputElement>('#project-search')?.focus();}return;}
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); history(e.shiftKey ? 'redo' : 'undo', who(e)); }
-  else if (e.key === '/') { e.preventDefault(); commandsModal(); }
   else if ((e.metaKey||e.ctrlKey)&&e.shiftKey&&(e.code==='Backslash'||e.key==='\\'||e.key==='|')) { e.preventDefault(); bare=!bare; closePops(); render(); }
   else if ((e.metaKey||e.ctrlKey)&&(e.code==='Backslash'||e.key==='\\')) { e.preventDefault(); panels={left:panels.left==='open'?'collapsed':'open',right:'open'}; savePanels(); if(bare)bare=false; render(); }
   else if (e.key === 'Enter' && (e.target as HTMLElement).dataset.blockId) { selectBlock((e.target as HTMLElement).dataset.blockId!); document.querySelector<HTMLTextAreaElement>('[data-field="title"]')?.focus(); }

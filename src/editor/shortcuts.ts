@@ -1,0 +1,124 @@
+import {esc} from '../html';
+import type {Language} from '../i18n';
+import {word,type WordKey} from '../ui/words';
+import {keyCaps} from '../ui/keys';
+
+/**
+ * The one shortcuts table (0.3-N7b): every keyboard shortcut the app actually handles, written once.
+ * The shortcuts sheet (and later Settings › Shortcuts), the help menu, quick actions, tooltips, frame
+ * menus and the dock's single-letter tools all read from here. tests/shortcuts.test.ts holds this table
+ * against the real keydown handlers in both directions.
+ */
+export type ShortcutScope='editor'|'home'|'layers'|'drag'|'menu';
+export type KeyBinding={scope:ShortcutScope;key:string;mod?:boolean;shift?:boolean;alt?:boolean};
+export type ShortcutEntry={id:string;caps:readonly string[];after?:WordKey;binding:KeyBinding};
+
+export const shortcuts=[
+  {id:'pan',caps:['Space'],after:'keys.drag' as WordKey,binding:{scope:'editor',key:'Space'}},
+  {id:'tool-hand',caps:['H'],binding:{scope:'editor',key:'H'}},
+  {id:'zoom-in',caps:['⌘','+'],binding:{scope:'editor',mod:true,key:'+'}},
+  {id:'zoom-out',caps:['⌘','−'],binding:{scope:'editor',mod:true,key:'-'}},
+  {id:'zoom-100',caps:['⌘','0'],binding:{scope:'editor',mod:true,key:'0'}},
+  {id:'zoom-fit',caps:['⇧','1'],binding:{scope:'editor',shift:true,key:'1'}},
+  {id:'zoom-frame',caps:['⇧','2'],binding:{scope:'editor',shift:true,key:'2'}},
+  {id:'preview',caps:['P'],binding:{scope:'editor',key:'P'}},
+  {id:'panels-all',caps:['⌘','\\'],binding:{scope:'editor',mod:true,key:'\\'}},
+  {id:'board-only',caps:['⇧','⌘','\\'],binding:{scope:'editor',mod:true,shift:true,key:'\\'}},
+  {id:'card-hide',caps:['esc'],binding:{scope:'editor',key:'Escape'}},
+  {id:'commands',caps:['⌘','K'],binding:{scope:'editor',mod:true,key:'K'}},
+  {id:'request-focus',caps:['⌘','L'],binding:{scope:'editor',mod:true,key:'L'}},
+  {id:'shortcuts',caps:['⌘','/'],binding:{scope:'editor',mod:true,key:'/'}},
+  {id:'menu-up',caps:['↑'],binding:{scope:'menu',key:'ArrowUp'}},
+  {id:'menu-down',caps:['↓'],binding:{scope:'menu',key:'ArrowDown'}},
+  {id:'menu-run',caps:['↵'],binding:{scope:'menu',key:'Enter'}},
+  {id:'close',caps:['esc'],binding:{scope:'menu',key:'Escape'}},
+  {id:'tool-select',caps:['V'],binding:{scope:'editor',key:'V'}},
+  {id:'undo',caps:['⌘','Z'],binding:{scope:'editor',mod:true,key:'Z'}},
+  {id:'redo',caps:['⇧','⌘','Z'],binding:{scope:'editor',mod:true,shift:true,key:'Z'}},
+  {id:'block-edit',caps:['↵'],binding:{scope:'editor',key:'Enter'}},
+  {id:'layer-up',caps:['⌥','↑'],binding:{scope:'layers',alt:true,key:'ArrowUp'}},
+  {id:'layer-down',caps:['⌥','↓'],binding:{scope:'layers',alt:true,key:'ArrowDown'}},
+  {id:'drag-unsnap',caps:['⌥'],binding:{scope:'drag',alt:true,key:'Alt'}},
+  {id:'drag-cancel',caps:['esc'],binding:{scope:'drag',key:'Escape'}},
+  {id:'new-frame',caps:['F'],binding:{scope:'editor',key:'F'}},
+  {id:'add-component',caps:['A'],binding:{scope:'editor',key:'A'}},
+  {id:'reference',caps:['R'],binding:{scope:'editor',key:'R'}},
+  {id:'vibe',caps:['G'],binding:{scope:'editor',key:'G'}},
+  {id:'home-search',caps:['/'],binding:{scope:'home',key:'/'}},
+] as const satisfies readonly ShortcutEntry[];
+
+export type ShortcutId=(typeof shortcuts)[number]['id'];
+
+const byId:Record<ShortcutId,(typeof shortcuts)[number]>=Object.fromEntries(shortcuts.map(s=>[s.id,s])) as Record<ShortcutId,(typeof shortcuts)[number]>;
+
+/** Space-separated caps for keyCaps() and data-keys (e.g. "⇧ ⌘ \\", "⌘ /", "F"). */
+export function shortcutKeys(id:ShortcutId):string{return byId[id].caps.join(' ');}
+/** Two single-key caps joined into one cap group (e.g. "↑ ↓"). */
+export function shortcutKeysPair(a:ShortcutId,b:ShortcutId):string{return [...byId[a].caps,...byId[b].caps].join(' ');}
+/** Compact text for a menu row's right-aligned hint (e.g. "⌘K", "⌘/", "/"). */
+export function shortcutLabel(id:ShortcutId):string{return byId[id].caps.join('');}
+
+export type SheetRow={label:WordKey;items:readonly (readonly ShortcutId[])[];section?:boolean};
+export type SheetGroup={id:'move'|'view'|'window'|'edit';title:WordKey;column:0|1;rows:readonly SheetRow[]};
+
+/** Four groups across two columns (mock k1/k3): the same frameless body fits the dialog now and Settings later. */
+export const shortcutGroups:readonly SheetGroup[]=[
+  {id:'move',title:'keys.group.move',column:0,rows:[
+    {label:'keys.pan',items:[['pan']]},
+    {label:'keys.hand',items:[['tool-hand']]},
+    {label:'keys.zoom',items:[['zoom-in'],['zoom-out']]},
+    {label:'keys.zoom100',items:[['zoom-100']]},
+    {label:'keys.zoomFit',items:[['zoom-fit']]},
+    {label:'keys.zoomFrame',items:[['zoom-frame']]},
+  ]},
+  {id:'view',title:'keys.group.view',column:0,rows:[
+    {label:'keys.preview',items:[['preview']]},
+    {label:'keys.panels',items:[['panels-all']]},
+    {label:'keys.boardOnly',items:[['board-only']]},
+    {label:'keys.cardHide',items:[['card-hide']]},
+  ]},
+  {id:'window',title:'keys.group.window',column:0,rows:[
+    {label:'keys.commands',items:[['commands']]},
+    {label:'keys.request',items:[['request-focus']]},
+    {label:'help.shortcuts',items:[['shortcuts']]},
+    {label:'keys.menuRun',items:[['menu-up','menu-down'],['menu-run']]},
+    {label:'keys.close',items:[['close']]},
+  ]},
+  {id:'edit',title:'keys.group.edit',column:1,rows:[
+    {label:'keys.select',items:[['tool-select']]},
+    {label:'keys.undo',items:[['undo']]},
+    {label:'keys.redo',items:[['redo']]},
+    {label:'keys.blockEdit',items:[['block-edit']]},
+    {label:'keys.layerMove',items:[['layer-up'],['layer-down']]},
+    {label:'keys.dragUnsnap',items:[['drag-unsnap']]},
+    {label:'keys.dragCancel',items:[['drag-cancel']]},
+    {label:'keys.newFrame',items:[['new-frame']]},
+    {label:'keys.addComponent',items:[['add-component']],section:true},
+    {label:'keys.reference',items:[['reference']],section:true},
+    {label:'keys.vibe',items:[['vibe']],section:true},
+  ]},
+];
+
+function altHtml(ids:readonly ShortcutId[],language:Language):string{
+  const caps=ids.flatMap(id=>byId[id].caps).join(' ');
+  const after=ids.length===1?(byId[ids[0]] as ShortcutEntry).after:undefined;
+  return `<span class="ui-keys-alt">${keyCaps(caps)}${after?`<span class="ui-keys-word">${esc(word(after,language))}</span>`:''}</span>`;
+}
+
+function rowHtml(row:SheetRow,language:Language):string{
+  const or=`<span class="ui-keys-or">${esc(word('keys.or',language))}</span>`;
+  const star=row.section?'<span class="ui-keys-star" aria-hidden="true">*</span>':'';
+  return `<div class="ui-keys-row"><dt>${esc(word(row.label,language))}${star}</dt><dd>${row.items.map(alt=>altHtml(alt,language)).join(or)}</dd></div>`;
+}
+
+function groupHtml(group:SheetGroup,language:Language):string{
+  return `<section class="ui-keys-group"><h3 class="ui-keys-h">${esc(word(group.title,language))}</h3><dl class="ui-keys-list">${group.rows.map(r=>rowHtml(r,language)).join('')}</dl></section>`;
+}
+
+/** Frameless body of the keyboard shortcuts sheet: ready for the dialog now and Settings › 단축키 later. */
+export function shortcutsBodyHtml(language:Language):string{
+  const left=shortcutGroups.filter(g=>g.column===0).map(g=>groupHtml(g,language)).join('');
+  const right=shortcutGroups.filter(g=>g.column===1).map(g=>groupHtml(g,language)).join('');
+  const notes=`<p class="ui-keys-note">${esc(word('keys.noteSection',language))}</p><p class="ui-keys-note">${esc(word('keys.noteHome',language,{key:shortcutLabel('home-search')}))}</p>`;
+  return `<div class="ui-keys-sheet"><div class="ui-keys-col">${left}</div><div class="ui-keys-col">${right}${notes}</div></div>`;
+}
