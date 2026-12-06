@@ -29,6 +29,56 @@ function blankProfile(profile) {
   rmSync(profile, {recursive: true, force: true});
 }
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
+const CDP_TIMEOUT_MS = 20_000;
+
+function attachCdp(ws) {
+  let id = 0;
+  const pending = new Map();
+  const listeners = new Map();
+  const failAll = reason => {
+    for (const entry of pending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error(reason));
+    }
+    pending.clear();
+  };
+  ws.onmessage = event => {
+    const msg = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data));
+    if (msg.id && pending.has(msg.id)) {
+      const entry = pending.get(msg.id);
+      pending.delete(msg.id);
+      clearTimeout(entry.timer);
+      entry.resolve(msg);
+      return;
+    }
+    if (msg.method && listeners.has(msg.method)) {
+      for (const fn of [...listeners.get(msg.method)]) fn(msg.params ?? {});
+    }
+  };
+  ws.onclose = () => failAll('CDP websocket closed');
+  ws.onerror = () => failAll('CDP websocket errored');
+  const send = (method, params = {}, timeoutMs = CDP_TIMEOUT_MS) => new Promise((resolve, reject) => {
+    const mine = ++id;
+    const timer = setTimeout(() => {
+      pending.delete(mine);
+      reject(new Error(`CDP ${method} timed out after ${timeoutMs}ms`));
+    }, timeoutMs);
+    pending.set(mine, {resolve, reject, timer});
+    try {
+      ws.send(JSON.stringify({id: mine, method, params}));
+    } catch (error) {
+      clearTimeout(timer);
+      pending.delete(mine);
+      reject(error);
+    }
+  });
+  const on = (method, fn) => {
+    if (!listeners.has(method)) listeners.set(method, new Set());
+    listeners.get(method).add(fn);
+    return () => listeners.get(method)?.delete(fn);
+  };
+  return {send, on};
+}
 
 export async function waitFor(fn, what, tries = 60) {
   for (let i = 0; i < tries; i++) {
@@ -60,17 +110,7 @@ export async function openPage(url, {cdp = 9340, profile = '/tmp/aphrodite-page-
     }, 'the page target');
     const ws = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-    let id = 0;
-    const pending = new Map();
-    ws.onmessage = event => {
-      const msg = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data));
-      if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
-    };
-    const send = (method, params = {}) => new Promise(resolve => {
-      const mine = ++id;
-      pending.set(mine, resolve);
-      ws.send(JSON.stringify({id: mine, method, params}));
-    });
+    const {send, on} = attachCdp(ws);
     const evaluate = async expression => {
       const message = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true});
       const thrown = message.result?.exceptionDetails;
@@ -81,7 +121,7 @@ export async function openPage(url, {cdp = 9340, profile = '/tmp/aphrodite-page-
     // `send` goes out too: evaluate covers most of what a gate needs, but anything that is a CDP
     // domain rather than page JS — capturing beyond the viewport, emulating a device — has no other
     // way in.
-    return {evaluate, send, close};
+    return {evaluate, send, on, close};
   } catch (error) {
     close();
     throw error;
@@ -149,17 +189,7 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
 
     const ws = new WebSocket(target.webSocketDebuggerUrl);
     await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-    let id = 0;
-    const pending = new Map();
-    ws.onmessage = event => {
-      const msg = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data));
-      if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
-    };
-    const send = (method, params = {}) => new Promise(resolve => {
-      const mine = ++id;
-      pending.set(mine, resolve);
-      ws.send(JSON.stringify({id: mine, method, params}));
-    });
+    const {send, on} = attachCdp(ws);
     const evaluate = async expression => {
       // CDP nests the return value: message.result is the command result, whose .result is the value.
       const message = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true});
@@ -238,7 +268,27 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
       if (await evaluate("document.querySelector('.studio')?.dataset.panel === 'folded'")) await pressVisible('.ui-cluster-left [data-action="panels-all"]');
       await pressVisible('[data-action="panel-view"][data-view="'+view+'"]');
     };
-    return {pressVisible,chooseQuick,chooseView,evaluate, send, agent, personClicks, personPresses, personSubmits, personTypes, presses, close};
+    const reload = async ({acceptUnload = false} = {}) => {
+      await send('Page.enable');
+      await evaluate('window.__aphroditeReloading = true').catch(() => {});
+      let off;
+      if (acceptUnload) {
+        off = on('Page.javascriptDialogOpening', () => {
+          send('Page.handleJavaScriptDialog', {accept: true}).catch(() => {});
+        });
+      }
+      try {
+        await send('Page.reload', {ignoreCache: true});
+        await waitFor(
+          () => evaluate('!window.__aphroditeReloading && !!window.aphroditeAgent && !!document.querySelector("#app") && document.readyState === "complete"'),
+          'the app to boot after reload',
+          40,
+        );
+      } finally {
+        off?.();
+      }
+    };
+    return {pressVisible,chooseQuick,chooseView,evaluate, send, on, reload, agent, personClicks, personPresses, personSubmits, personTypes, presses, close};
   } catch (error) {
     close();
     throw error;
