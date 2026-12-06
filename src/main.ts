@@ -793,23 +793,30 @@ function who(e:Event):Dispatch|undefined{const d=dispatchOf(e);return d&&!refusa
 watchTyping(window);
 /** `d` is whoever asked for the step: the person's own key or button, or an agent's command. Nobody named, no step. */
 /** `expect` is the change a toast's Undo names: compared here, after typing is saved and just before the step, so a change that landed in between is never the one taken back. */
-function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string) {
+function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string,expectSeq?:number) {
   // A board being left takes no step (0.3-P3-fix4).
   if(leaving||screen!=='editor'||!d||refusal(d,direction==='undo'?'edit.undo':'edit.redo'))return;
   if(heldBack(d,direction==='undo'?'edit.undo':'edit.redo'))return;
   saveTyping();
   if(expect!==undefined&&expect!==undoToken()){paintToasts();return;}
   if(d.baseRevision&&d.namedEdit){const stale=staleSince(d.baseRevision,'edit');if(stale){d.outcome=stale;return;}}
+  if(d.author.kind==='agent'){
+    if(expectSeq===undefined||!Number.isInteger(expectSeq)||expectSeq<1){d.outcome={error:`${direction==='undo'?'Undo':'Redo'} requires data.seq naming the ledger sequence number of the change to ${direction} (from the edit reply or aphrodite_get_changes).`,status:400};return;}
+    const top=(direction==='undo'?edits.undo:edits.redo).at(-1);
+    if(!top){d.outcome={error:`Change ${expectSeq} is not on top of the ${direction} stack because there is nothing to ${direction}.`,status:409,...revisionInfo()};return;}
+    if(top.seq!==expectSeq){d.outcome={error:`Change ${expectSeq} is not on top of the ${direction} stack (change ${top.seq} is); read aphrodite_get_changes before ${direction==='undo'?'undoing':'redoing'}.`,status:409,...revisionInfo()};return;}
+  }
   const before=project;let done;
   try{done=stepForScreen(project,direction,edits,d.author,d.reason);}
   catch(error){
     // An agent's step would have given or taken back the approval: nothing moves, and runAgentCommand tells the agent why.
     if(error instanceof HumanOnlyStep){stepRefusals.set(d,error.message);return;}
     // The design it would show could not be saved: nothing moved, and the step stays where it was.
-    if(error instanceof StepDoesNotFit){toast(ui('That step would make the board too big to save, so nothing changed.','그 단계는 보드를 저장할 수 없을 만큼 크게 만들어, 아무것도 바꾸지 않았습니다.'));return;}
+    if(error instanceof StepDoesNotFit){if(d.author.kind==='agent')d.outcome={error:'That step would make the board too big to save, so nothing changed.',status:409};toast(ui('That step would make the board too big to save, so nothing changed.','그 단계는 보드를 저장할 수 없을 만큼 크게 만들어, 아무것도 바꾸지 않았습니다.'));return;}
     // The step no longer fits the page (something changed it in a way the history cannot follow). Drop it rather than stall on it.
     edits.generation++;
     (direction==='undo'?edits.undo:edits.redo).pop();
+    if(d.author.kind==='agent')d.outcome={error:'That step no longer fits the page, so it was skipped.',status:409};
     toast(ui('That step no longer fits the page, so it was skipped.','그 단계는 지금 페이지와 맞지 않아 건너뛰었습니다.'));return;
   }
   if(!done)return;
@@ -1890,8 +1897,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'assembly-end': if(!trusted)break;recordRun('run:ended',{},d);if(assemblyRun){assemblyRun.status='ended';assemblyRun.endedAt=new Date().toISOString();storeRun();}agentModal();break;
     case 'moa-recipe': {if(project.pages.length>=30){fail('This board already has 30 pages, which is the limit.',409);toast(fullBoard(project,uiLanguage==='ko'));break;}zoom=45;const done=commit(()=>{const page=moaPage();project.pages.push(page);project.activePageId=page.id;selected=page.blocks[0].id;},d,'edit.page-sample');undoable(ui('The Moa sample was added as a page of its own. Edit any node, and try it in Preview. Your other pages are kept.','Moa 견본을 새 페이지로 추가했어요. 노드를 하나씩 고치고 미리보기에서 눌러 볼 수 있어요. 다른 페이지는 그대로예요.'),done);break;}
     case 'pointer-lab': {if(project.pages.length>=30){fail('This board already has 30 pages, which is the limit.',409);toast(fullBoard(project,uiLanguage==='ko'));break;}const done=commit(()=>{const page=pointerLabPage();project.pages.push(page);project.activePageId=page.id;selected=page.blocks.find(b=>b.kind==='cards')!.id;},d,'edit.page-sample');undoable(ui('The pointer lab was added as a page of its own. Your other pages are kept.','포인터 실험 페이지를 새로 추가했어요. 다른 페이지는 그대로예요.'),done);break;}
-    case 'undo': history('undo',d,el.dataset.undoFor); break;
-    case 'redo': history('redo',d); break;
+    case 'undo': history('undo',d,el.dataset.undoFor,el.dataset.seq?Number(el.dataset.seq):undefined); break;
+    case 'redo': history('redo',d,undefined,el.dataset.seq?Number(el.dataset.seq):undefined); break;
     case 'tab': {const next=el.dataset.tab;if(!['components','layers','assets','archive'].includes(next??'')){fail('tab requires data.tab ("components", "layers", "assets", or "archive").',400);break;}tab = next as typeof tab; showView(tab==='layers'?'layers':'assets'); if(tab==='archive')await archive.load(); render(d); if(tab==='archive'){const host=app.querySelector('.library-content');if(host)archive.hydratePosters(host);} break;}
     case 'page-view': {const id=el.dataset.id;if(!id){fail('page-view requires data.id naming a page.',400);break;}if(!project.pages.some(p=>p.id===id)){fail(`No page "${id}" on this board.`,404);break;}openPageView(id,false,d); break;}
     case 'frame-preset': {const id=el.dataset.id,preset=el.dataset.preset;if(!id){fail('frame-preset requires data.id naming a page.',400);break;}if(!isFramePreset(preset)){fail('frame-preset requires a valid data.preset.',400);break;}if(!project.space?.frames[id]){fail(`No page "${id}" on this board.`,404);break;}commit(()=>{const f=project.space!.frames[id];f.preset=preset;if(preset==='custom')f.width=clampWidth(f.width??1200);else delete f.width;},d,'edit.frame');recordRun('frame:preset',{pageId:id,preset});break;}
@@ -2784,6 +2791,10 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
           d.namedEdit=true;
           const why=reasonOf(c.reason,true);if('error' in why)return {...why,status:400};
           if(!d.baseRevision)return {error:MISSING_BASE_REVISION,status:400};
+          if(control.action==='undo'||control.action==='redo'){
+            const rawSeq=control.data?.seq;
+            if(!rawSeq||!/^[1-9]\d{0,8}$/.test(rawSeq))return {error:`${control.action==='undo'?'Undo':'Redo'} requires data.seq naming the ledger sequence number of the change to ${control.action} (from the edit reply or aphrodite_get_changes).`,status:400};
+          }
           const stale=staleSince(d.baseRevision,'edit');if(stale)return stale;
         }else delete d.baseRevision;
         await actViaButton(control.action,control.data??{},d);

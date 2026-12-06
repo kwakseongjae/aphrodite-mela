@@ -299,9 +299,10 @@ check('edit: a field an agent changes is recorded as the agent', async () => {
   matches('edit title', change, {row: 'edit.text', author: AGENT, source: 'agent:edit', reason: WHY});
 });
 
-check('command: an agent’s Undo is recorded as the agent', async () => {
-  const change = await oneChange('command undo', async () => read('command', {query: 'Undo', reason: WHY, base_revision: await revision()}));
-  matches('command undo', change, {row: 'edit.undo', author: AGENT, source: 'undo', reason: WHY});
+check('act: an agent’s Undo naming the change seq is recorded as the agent', async () => {
+  const cur = await read('state');
+  const change = await oneChange('act undo', async () => read('act', {action: 'undo', data: {seq: String(cur.seq)}, reason: WHY, base_revision: cur.revision}));
+  matches('act undo', change, {row: 'edit.undo', author: AGENT, source: 'undo', reason: WHY});
 });
 
 check('command: the palette entry it runs is recorded as the agent, with the reason given', async () => {
@@ -443,11 +444,11 @@ check('an agent’s Undo while the person has unsaved words saves them first, as
   const words = 'Still being written when the agent pressed undo';
   await typeAndStay('[data-field="title"]', words);
   await personLetsGo();
-  const rev0 = await revision();
+  const cur0 = await read('state');
   const [theirs, undo] = await changes('agent ⌘Z', 2, async () => {
-    const stale = await read('command', {query: 'Undo', reason: WHY, base_revision: rev0});
+    const stale = await read('act', {action: 'undo', data: {seq: String(cur0.seq)}, reason: WHY, base_revision: cur0.revision});
     assert.equal(stale.status, 409, JSON.stringify(stale).slice(0, 300));
-    return read('command', {query: 'Undo', reason: WHY, base_revision: stale.revision});
+    return read('act', {action: 'undo', data: {seq: String(stale.seq)}, reason: WHY, base_revision: stale.revision});
   });
   matches('the person’s words, first', theirs, {row: 'edit.text', author: PERSON, source: 'editor:change', reason: undefined});
   assert.ok(JSON.stringify(theirs.ops).includes(words), 'the change holds the person’s words');

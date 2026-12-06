@@ -424,10 +424,10 @@ test('every edit row and surface checks the door (423) before arguments (400) be
     {rowId: 'edit.text', kind: 'edit', payload: rev => ({blockId: heroId, field: 'title', text: 'Text edit', reason: 'Text edit.', ...(rev ? {base_revision: rev} : {})})},
     {rowId: 'edit.system', kind: 'system', payload: rev => ({id: 'mono', reason: 'Switch system.', ...(rev ? {base_revision: rev} : {})})},
     {rowId: 'edit.project-rename', kind: 'rename', payload: rev => ({name: 'Renamed board', reason: 'Rename board.', ...(rev ? {base_revision: rev} : {})})},
-    {rowId: 'screen.act', kind: 'act', payload: rev => ({action: 'undo', reason: 'Undo via act.', ...(rev ? {base_revision: rev} : {})})},
-    {rowId: 'screen.command', kind: 'command', payload: rev => ({query: 'Undo', reason: 'Undo via command.', ...(rev ? {base_revision: rev} : {})})},
-    {rowId: 'screen.ui', kind: 'ui', payload: rev => ({action: 'act', name: 'undo', reason: 'Undo via ui act.', ...(rev ? {base_revision: rev} : {})})},
-    {rowId: 'screen.ui', kind: 'ui', payload: rev => ({action: 'command', query: 'Undo', reason: 'Undo via ui command.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'screen.act', kind: 'act', payload: rev => ({action: 'undo', data: {seq: String(seed.seq)}, reason: 'Undo via act.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'screen.command', kind: 'command', payload: rev => ({query: 'Pointer lab page', reason: 'Add pointer lab via command.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'screen.ui', kind: 'ui', payload: rev => ({action: 'act', name: 'undo', data: {seq: String(seed.seq)}, reason: 'Undo via ui act.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'screen.ui', kind: 'ui', payload: rev => ({action: 'command', query: 'Pointer lab page', reason: 'Add pointer lab via ui command.', ...(rev ? {base_revision: rev} : {})})},
   ];
   assert.deepEqual([...new Set(cases.map(c => c.rowId))].sort(), editRouted, 'table-driven check covers every routed edit row');
 
@@ -454,10 +454,10 @@ test('every edit row and surface checks the door (423) before arguments (400) be
     }
   }
 
-  // 4. Connected with current base_revision: act undo actually runs and records an undo.
+  // 4. Connected with current base_revision and seq: act undo actually runs and records an undo.
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
   const live = await runAgent('state');
-  const undone = await runAgent('act', {action: 'undo', reason: 'Undo seed edit.', base_revision: live.revision});
+  const undone = await runAgent('act', {action: 'undo', data: {seq: String(seed.seq)}, reason: 'Undo seed edit.', base_revision: live.revision});
   assert.equal(undone.ok, true, JSON.stringify(undone));
   assert.equal((await runAgent('state')).seq, live.seq + 1);
 });

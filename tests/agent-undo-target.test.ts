@@ -44,7 +44,7 @@ test('an agent undo or redo without a valid change seq is refused with 400 and c
   const edited = await runAgent('edit', {blockId: hero.block_id, field: 'title', text: 'Edited once', reason: 'Seed undoable change.', base_revision: before.revision});
   assert.equal(edited.ok, true, JSON.stringify(edited));
 
-  const badCalls: Array<[string, Record<string, unknown>]> = [
+  const badUndoCalls: Array<[string, Record<string, unknown>]> = [
     ['act', {action: 'undo', reason: 'Missing seq.', base_revision: edited.revision}],
     ['act', {action: 'undo', data: {seq: ''}, reason: 'Empty seq.', base_revision: edited.revision}],
     ['act', {action: 'undo', data: {seq: 'abc'}, reason: 'Non-numeric seq.', base_revision: edited.revision}],
@@ -54,17 +54,33 @@ test('an agent undo or redo without a valid change seq is refused with 400 and c
     ['ui', {action: 'command', query: 'Undo', reason: 'UI command undo without seq.', base_revision: edited.revision}],
     ['act', {action: 'redo', reason: 'Missing redo seq.', base_revision: edited.revision}],
     ['ui', {action: 'act', name: 'redo', reason: 'UI act redo missing seq.', base_revision: edited.revision}],
-    ['command', {query: 'Redo', reason: 'Palette redo without seq.', base_revision: edited.revision}],
   ];
-  for (const [kind, payload] of badCalls) {
+  for (const [kind, payload] of badUndoCalls) {
     const res = await runAgent(kind, payload);
     assert.equal(res.status, 400, `${kind} ${JSON.stringify(payload)} -> ${JSON.stringify(res)}`);
     assert.equal(oneSentence(String(res.error ?? '')), 1, `must be one sentence: ${res.error}`);
   }
+  // Empty redo stack with a valid seq -> 409, nothing changes.
+  const emptyRedo = await runAgent('act', {action: 'redo', data: {seq: String(edited.seq)}, reason: 'Nothing to redo.', base_revision: edited.revision});
+  assert.equal(emptyRedo.status, 409, JSON.stringify(emptyRedo));
+  assert.equal(oneSentence(String(emptyRedo.error ?? '')), 1, `must be one sentence: ${emptyRedo.error}`);
+
   const after = await runAgent('contract');
   const heroAfter = after.pages.find((p: any) => p.page_id === pageId).blocks.find((b: any) => b.block_id === hero.block_id);
   assert.equal(heroAfter.title, 'Edited once', 'refused undo/redo calls must not change the board');
   assert.equal(after.seq, edited.seq);
+
+  // Undo once so Redo is enabled in the palette, then confirm command/ui(command) Redo without seq returns 400.
+  const undone = await runAgent('act', {action: 'undo', data: {seq: String(edited.seq)}, reason: 'Undo so redo is enabled.', base_revision: edited.revision});
+  assert.equal(undone.ok, true, JSON.stringify(undone));
+  for (const [kind, payload] of [
+    ['command', {query: 'Redo', reason: 'Palette redo without seq.', base_revision: undone.revision}],
+    ['ui', {action: 'command', query: 'Redo', reason: 'UI palette redo without seq.', base_revision: undone.revision}],
+  ] as Array<[string, Record<string, unknown>]>) {
+    const res = await runAgent(kind, payload);
+    assert.equal(res.status, 400, `${kind} ${JSON.stringify(payload)} -> ${JSON.stringify(res)}`);
+    assert.equal(oneSentence(String(res.error ?? '')), 1, `must be one sentence: ${res.error}`);
+  }
 });
 
 test('an agent undo naming its own change is refused 409 after the person switches page without moving revision (Opus M2), while matching seq undoes and redoes the exact change', async () => {
