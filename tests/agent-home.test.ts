@@ -1,5 +1,6 @@
 import {after, before, beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {commandById, isPersonOnlyRow, personOnlyRow} from '../src/agent/commands.mjs';
 import {parseAgentCommand} from '../src/agent/bridge';
 import {gateFor, judge} from '../src/agent/authority';
@@ -688,44 +689,129 @@ test('the second-line refusals inside hub-delete, hub-delete-confirm, ws-delete 
   assert.equal(await countWorkspaces(), workspacesBefore - 1, 'trusted person ws-delete-confirm removes workspace');
 });
 
-test('notices for agent create, rename, archive and restore stay visible above the allow dialog, survive its opening, and remain after it closes (C)', async () => {
+test('notices wait behind the allow dialog without data-over-ask, keep allow dialog hit-testable at 1280x720/1280x600/1024x520, protect person Undo and save-failure notices, and live full life after Escape and ⌘K (Sec 4)', async () => {
   const {page} = rig;
   const toastTexts = () => page.evaluate(() => [...document.querySelectorAll('#toast .ui-toast-text')].map(el => el.textContent?.trim() ?? ''));
 
+  // 0. Static check: data-over-ask docking CSS is removed.
+  const surfacesCss = readFileSync(new URL('../src/ui/screens/surfaces.css', import.meta.url), 'utf8');
+  assert.doesNotMatch(surfacesCss, /data-over-ask/, 'surfaces.css must remove data-over-ask docking');
+
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
-  // 1. Create a board BEFORE an allow dialog opens -> notice is NOT wiped when the allow dialog opens.
-  const pre = await runAgent('board', {name: 'Pre-Dialog Board'}, 'mcp');
+  const longName = (n: number) => `Long Board Name ${n} — ${'A'.repeat(42)}`;
+
+  // 1. One notice raised before allow dialog opens, then allow dialog opens -> nothing drawn over allow dialog.
+  const pre = await runAgent('board', {name: longName(1)}, 'mcp');
   assert.equal(pre.ok, true, JSON.stringify(pre));
-  assert.ok((await toastTexts()).some(t => /Pre-Dialog Board/.test(t)), 'create notice shown before allow dialog');
+  assert.ok((await toastTexts()).some(t => t.includes(longName(1))), 'create notice shown before allow dialog');
 
   const asked = await page.evaluate(() => (window as any).aphroditeAgent.run('connect', {}, 'other-agent', 'loopback'));
   assert.equal(asked.status, 'asked');
   await page.locator('.ask-modal').waitFor();
-  assert.ok((await toastTexts()).some(t => /Pre-Dialog Board/.test(t)), 'notice raised before allow dialog is not wiped when it opens');
+  assert.equal((await toastTexts()).length, 0, 'no notices may be drawn while allow dialog is open');
+  assert.equal(await page.evaluate(() => document.querySelector('#toast')?.getAttribute('data-over-ask')), null, 'data-over-ask attribute must not be set');
 
-  // 2. While the allow dialog is open, create, rename, archive and restore all show notices above the dialog.
-  const during = await runAgent('board', {name: 'During Dialog'}, 'mcp');
-  assert.equal(during.ok, true, JSON.stringify(during));
-  assert.ok((await toastTexts()).some(t => /During Dialog/.test(t)), 'create notice shows while allow dialog is open');
+  // 2. Four more long-name notices arrive while allow dialog is open (5 total pending).
+  for (let i = 2; i <= 5; i++) {
+    const made = await runAgent('board', {name: longName(i)}, 'mcp');
+    assert.equal(made.ok, true, JSON.stringify(made));
+  }
+  assert.equal((await toastTexts()).length, 0, 'all 5 notices wait while allow dialog is open');
 
-  const renamed = await runAgent('rename', {project_id: during.project_id, name: 'During Renamed', reason: 'Update title.', base_revision: during.revision}, 'mcp');
-  assert.equal(renamed.ok, true, JSON.stringify(renamed));
-  assert.ok((await toastTexts()).some(t => /During Renamed/.test(t)), 'rename notice shows while allow dialog is open');
-
-  const archived = await runAgent('archive', {project_id: during.project_id}, 'mcp');
-  assert.equal(archived.ok, true, JSON.stringify(archived));
-  assert.ok((await toastTexts()).some(t => /archived.*During Renamed/i.test(t)), 'archive notice shows while allow dialog is open');
-
-  const restored = await runAgent('restore', {project_id: during.project_id}, 'mcp');
-  assert.equal(restored.ok, true, JSON.stringify(restored));
-  assert.ok((await toastTexts()).some(t => /restored.*During Renamed/i.test(t)), 'restore notice shows while allow dialog is open');
-
-  // 3. Even in a short 1280x720 window, notices over the allow dialog stay clear of Not now / Allow, and survive after closing.
+  // 3. Hit-test requester name, title, close button, decline and allow at 1280x720, 1280x600, and 1024x520.
+  for (const vp of [{width: 1280, height: 720}, {width: 1280, height: 600}, {width: 1024, height: 520}]) {
+    await page.setViewportSize(vp);
+    const hits = await page.evaluate(() => {
+      const selectors = ['.ask-who-name', '#ask-modal-title', '.ask-modal [data-action="close-modal"]', '.ask-modal [data-action="ask-decline"]', '.ask-modal [data-action="ask-allow"]'];
+      return selectors.map(sel => {
+        const el = document.querySelector(sel) as HTMLElement | null;
+        if (!el) return {sel, ok: false, hit: 'missing'};
+        const r = el.getBoundingClientRect();
+        const at = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+        return {sel, ok: !!at && (at === el || el.contains(at) || at.contains(el)), hit: at?.className ?? String(at)};
+      });
+    });
+    for (const h of hits) {
+      assert.equal(h.ok, true, `${vp.width}x${vp.height} ${h.sel} was obscured by ${h.hit}`);
+    }
+  }
   await page.setViewportSize({width: 1280, height: 720});
+
+  // 4. Wait 1.5s while dialog is open, then close via Escape: first 3 notices show, then dismissing reveals the count line for the other 2.
+  await page.waitForTimeout(1_500);
+  await page.keyboard.press('Escape');
+  await page.locator('.ask-modal').waitFor({state: 'detached'});
+  const afterEscape = await toastTexts();
+  assert.equal(afterEscape.length, 3, `expected 3 revealed notices, got ${JSON.stringify(afterEscape)}`);
+  assert.ok(afterEscape[0].includes(longName(1)) && afterEscape[1].includes(longName(2)) && afterEscape[2].includes(longName(3)));
+
+  // Notice raised under dialog still lives past the time it would have expired had its clock run under the dialog.
+  await page.waitForTimeout(3_000);
+  assert.ok((await toastTexts()).some(t => t.includes(longName(1))), 'revealed notice lives its full life after Escape');
+
+  // Dismissing the first notice immediately reveals the count line for the 2 overflow notices.
+  await page.locator('#toast .toast-dismiss').first().click();
+  const withCount = await toastTexts();
+  assert.ok(withCount.some(t => /Agents changed boards 2 more times\./.test(t)), `expected count line for overflow notices, got ${JSON.stringify(withCount)}`);
+
+  // Clear remaining toasts.
+  while ((await toastTexts()).length > 0) {
+    await page.locator('#toast .toast-dismiss').first().click();
+  }
+
+  // 5. Notice raised under allow dialog replaced by trusted ⌘K (Neon M-2): shows immediately, lives full life, and expires cleanly (not frozen).
+  const asked2 = await page.evaluate(() => (window as any).aphroditeAgent.run('connect', {}, 'cmdk-agent', 'loopback'));
+  assert.equal(asked2.status, 'asked');
+  await page.locator('.ask-modal').waitFor();
+  const underCmdK = await runAgent('board', {name: 'Under CmdK Board'}, 'mcp');
+  assert.equal(underCmdK.ok, true, JSON.stringify(underCmdK));
+  assert.equal((await toastTexts()).length, 0);
+  await page.waitForTimeout(1_500);
+  await page.keyboard.press('Meta+k');
+  await page.locator('#command-search').waitFor();
+  assert.ok((await toastTexts()).some(t => t.includes('Under CmdK Board')), 'notice reveals when trusted ⌘K replaces allow dialog');
+  await page.waitForTimeout(3_000);
+  assert.ok((await toastTexts()).some(t => t.includes('Under CmdK Board')), 'notice still alive during full life after ⌘K');
+  await page.waitForTimeout(3_500);
+  assert.equal((await toastTexts()).some(t => t.includes('Under CmdK Board')), false, 'notice expires cleanly after full life (not frozen)');
+  await page.keyboard.press('Escape');
+  // Unanswered request returns after ⌘K closes; decline it cleanly.
   await page.locator('.ask-modal [data-action="ask-decline"]').click();
   await page.locator('.ask-modal').waitFor({state: 'detached'});
-  const afterClose = await toastTexts();
-  assert.ok(afterClose.some(t => /restored.*During Renamed/i.test(t)), `notice raised during allow dialog must still be visible after it closes: ${JSON.stringify(afterClose)}`);
+
+  // 6. Person's toast with Undo chip survives 3 visible/pending agent notices, and bumped newest agent notice returns later.
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+  for (let i = 1; i <= 3; i++) {
+    const r = await runAgent('board', {name: `Stack Board ${i}`}, 'mcp');
+    assert.equal(r.ok, true, JSON.stringify(r));
+  }
+  assert.equal((await toastTexts()).length, 3);
+  // Person picks a block and deletes it -> person toast with Undo chip appears and bumps Stack Board 3 back to wait.
+  await page.evaluate('scene.pick()');
+  await page.locator('[data-action="delete-block"]').first().click();
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+  assert.equal(await page.locator('#toast .toast-undo').count(), 1, 'person Undo toast appears immediately even with 3 agent notices visible');
+  // 2 more agent notices arrive -> Undo toast stays untouched.
+  for (let i = 4; i <= 5; i++) {
+    const r = await runAgent('board', {name: `Stack Board ${i}`}, 'mcp');
+    assert.equal(r.ok, true, JSON.stringify(r));
+  }
+  assert.equal(await page.locator('#toast .toast-undo').count(), 1, 'person Undo toast survives pending agent notices');
+  // Dismissing an earlier agent notice brings Stack Board 3 back in full.
+  await page.locator('#toast .toast-dismiss').first().click();
+  assert.ok((await toastTexts()).some(t => t.includes('Stack Board 3')), `bumped newest notice returns when a slot opens: ${JSON.stringify(await toastTexts())}`);
+
+  // 7. Save-failure (Unmissable) notice is never pushed out by agent notices.
+  while ((await toastTexts()).length > 0) {
+    await page.locator('#toast .toast-dismiss').first().click();
+  }
+  await page.evaluate(() => (window as any).scene.toast('Save failed notice.'));
+  assert.ok((await toastTexts()).some(t => t.includes('Save failed notice.')));
+  for (let i = 6; i <= 10; i++) {
+    const r = await runAgent('board', {name: `Flood Board ${i}`}, 'mcp');
+    assert.equal(r.ok, true, JSON.stringify(r));
+  }
+  assert.ok((await toastTexts()).some(t => t.includes('Save failed notice.')), 'system/save-failure notice is never pushed out by agent notices');
 });
 
 test('agents cannot press hub-archive or other toggle/shortcut controls around named rows, while the person still can (D)', async () => {

@@ -19,7 +19,7 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       sheet:()=>showFatal('test diagnostic'),
       request:()=>window.aphroditeAgent.run('connect',{},'keyboard-test'),
       palette:()=>commandsModal(),
-      toast:()=>notice('The board was changed.'),
+      toast:(m)=>notice(m??'The board was changed.'),
       mark:()=>{setAllowed([ANYONE]);refreshConnection();},
       connections:()=>agentConnectModal(),
       titleEdit:(title)=>{const block=currentPage(project).blocks[0];return window.aphroditeAgent.run('edit',
