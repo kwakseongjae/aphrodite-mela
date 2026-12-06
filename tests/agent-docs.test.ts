@@ -121,10 +121,14 @@ test('docs/AGENT-CHANNEL.md lists every door action and every shell/JS example p
   }
 
   // Every curl example in docs/AGENT-CHANNEL.md parses through parseAgentCommand and carries base_revision for edits.
-  const curlCalls = [...doc.matchAll(/curl\b[^\n]*?"\$BASE\/agent\/([a-z]+)"[^\n]*?(?:-d\s+'(\{[^\n']*\})')?/g)];
-  assert.ok(curlCalls.length >= 3, `expected at least 3 curl examples, found ${curlCalls.length}`);
-  for (const [line, kind, rawBody] of curlCalls) {
-    const payload = rawBody ? JSON.parse(rawBody) : {};
+  const curlLines = doc.split('\n').filter(l => /^curl\b/.test(l) && l.includes('$BASE/agent/'));
+  assert.ok(curlLines.length >= 3, `expected at least 3 curl examples, found ${curlLines.length}`);
+  for (const line of curlLines) {
+    const route = line.match(/"\$BASE\/agent\/([a-z]+)"/);
+    assert.ok(route, `curl example names a route: ${line}`);
+    const kind = route[1];
+    const bodyMatch = line.match(/-d\s+'(\{.*\})'\s*$/);
+    const payload = bodyMatch ? JSON.parse(bodyMatch[1]) : {};
     const parsed = parseAgentCommand(kind, payload);
     assert.ok('command' in parsed, `curl example failed to parse (${line}): ${'error' in parsed ? parsed.error : ''}`);
     if (kind === 'command' || kind === 'act' || kind === 'edit' || kind === 'apply' || kind === 'system' || kind === 'rename') {

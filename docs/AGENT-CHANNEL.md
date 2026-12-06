@@ -5,7 +5,7 @@ The channel is **open from launch**. An agent on this Mac can read the project w
 편집을 허용하기 전에도 열린 보드 읽기는 할 수 있다(`GET /agent/find`·`GET /agent/screenshot`과 쓰기는 허용된 연결이 필요해 미허용 시 423으로 거절된다). 연결 후에는 사람과 에이전트가 같은 보드를 편집한다. 다른 작성자가 쓰기 리스를 가지고 있으면 409와 함께 이름을 돌려준다.
 
 - **연결 모드**는 이름별로 열린다. 에이전트가 요청하고 사람이 **허용**을 누르면 그 이름(`X-Aphrodite-Agent`)을 기억한다 — 기한 없이, 앱을 껐다 켜도 그대로다(`aphrodite-allowed-agents`, `src/agent/authority.ts`). 같은 이름은 다시 묻지 않고, 다른 이름은 묻는다. 도움말(`?`) → **에이전트 연결**의 스위치는 누구에게나 연다(`*`). 사람은 화면을 계속 쓰고, 에이전트의 편집은 상단 한 줄 배너에 집계되며 ⌘Z로 되돌아간다. 배너의 **연결 끊기**나 스위치 끄기는 모두를 잊고, 에이전트 연결 창에서는 한 이름씩 끊을 수 있다. 끊긴 이름은 다음 요청 때 다시 묻는다.
-- **허용 목록은 사람만 바꾼다.** 허용·거절·스위치·연결 끊기(`ask-allow`·`ask-decline`·`agent-connect-toggle`·`agent-disconnect`·`agent-forget`)에 닿는 에이전트 명령(`act`·`command`·`ui`)은 어느 모드에서든, 이미 허용된 에이전트라도 **403**이다. 대신 **요청할 수는 있다** — `POST /agent/connect`는 사람 화면에 요청자 이름이 박힌 요청을 띄우고, 사람이 한 번 눌러 허용하거나 거절한다. 요청은 한 번에 하나만 서 있고 거절은 그 이름에 5분간 유지된다.
+- **허용 목록은 사람만 바꾼다.** 허용·거절·연결 창·스위치·연결 끊기(<!-- generated:door-actions:start -->`ask-allow`·`ask-decline`·`agent-connect`·`agent-connect-toggle`·`agent-disconnect`·`agent-forget`<!-- generated:door-actions:end -->)에 닿는 에이전트 명령(`act`·`command`·`ui`)은 어느 모드에서든, 이미 허용된 에이전트라도 **403**이다. 대신 **요청할 수는 있다** — `POST /agent/connect`는 사람 화면에 요청자 이름이 박힌 요청을 띄우고, 사람이 한 번 눌러 허용하거나 거절한다. 요청은 한 번에 하나만 서 있고 거절은 그 이름에 5분간 유지된다.
 - **`GET /agent/guide`**는 권한 없이 언제나 읽을 수 있다. 작업 방식과 지금 상태(어느 프로젝트, 쓰기 가능 여부, 누가 쓰기 리스를 가지고 있는지)를 함께 알려준다. 에이전트는 여기서 시작하면 된다.
 - **사람이 항상 이긴다.** 연결 모드에서 사람이 타이핑하거나 클릭하면 리스가 즉시 사람에게 돌아가고, 에이전트의 다음 쓰기는 409를 받는다. 몇 초 조용하면 다시 열린다. 에이전트의 리스도 90초 무활동이면 풀린다.
 - **호출자 이름**: `X-Aphrodite-Agent: claude-code` 헤더로 자기 이름을 밝힌다. 영수증마다 `by`로 남는다. `human`은 쓸 수 없다.
@@ -98,8 +98,8 @@ BASE=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["base"
 TOKEN=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
 H=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json')
 curl -s "$BASE/agent/state" "${H[@]}"
-curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"Add Features","reason":"Show the collection features."}'
-curl -s -X POST "$BASE/agent/edit"    "${H[@]}" -d '{"field":"title","text":"빛으로 완성하는 공간","reason":"브리프의 첫 문장을 제목으로 옮긴다."}'
+curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"Add Features","reason":"Show the collection features.","base_revision":"r2:1:2:3"}'
+curl -s -X POST "$BASE/agent/edit"    "${H[@]}" -d '{"blockId":"block-1","field":"title","text":"빛으로 완성하는 공간","reason":"브리프의 첫 문장을 제목으로 옮긴다.","base_revision":"r2:1:2:3"}'
 ```
 
 ## MCP
@@ -111,8 +111,8 @@ curl -s -X POST "$BASE/agent/edit"    "${H[@]}" -d '{"field":"title","text":"빛
 Without Tauri the same executor is exposed as `window.aphroditeAgent.run(kind, payload)` returning a promise — for CDP-driven harnesses and tests:
 
 ```js
-await window.aphroditeAgent.run('command', {query: 'Add Hero',reason: 'Introduce the collection.'});
-await window.aphroditeAgent.run('edit', {field: 'title', text: 'Light, made meaningful',reason: 'Use the chosen headline.'});
+await window.aphroditeAgent.run('command', {query: 'Add Hero', reason: 'Introduce the collection.', base_revision: 'r2:1:2:3'});
+await window.aphroditeAgent.run('edit', {blockId: 'block-1', field: 'title', text: 'Light, made meaningful', reason: 'Use the chosen headline.', base_revision: 'r2:1:2:3'});
 await window.aphroditeAgent.run('state');
 ```
 

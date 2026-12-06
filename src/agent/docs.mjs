@@ -180,6 +180,11 @@ export function renderApplyOps() {
   return lines.join('\n');
 }
 
+/** Generated inline door-action list for docs/AGENT-CHANNEL.md (L2). */
+export function renderDoorActions() {
+  return commandById['human.door'].controls.filter(c => c.kind === 'action').map(c => `\`${c.name}\``).join('·');
+}
+
 /** Generated inline MCP tool count for docs/AGENT-CHANNEL.md. */
 export function renderMcpCount() {
   return `${mcpTools().length} 도구`;
@@ -219,7 +224,8 @@ export function syncMcpReadme(doc) {
 
 /** Updates all generated sections in docs/AGENT-CHANNEL.md. */
 export function syncAgentChannel(doc) {
-  let out = replaceGeneratedSection(doc, 'channel-summary', renderChannelSummary());
+  let out = replaceGeneratedSection(doc, 'door-actions', renderDoorActions(), true);
+  out = replaceGeneratedSection(out, 'channel-summary', renderChannelSummary());
   out = replaceGeneratedSection(out, 'routes', renderChannelRoutes());
   out = replaceGeneratedSection(out, 'apply-ops', renderApplyOps());
   out = replaceGeneratedSection(out, 'mcp-count', renderMcpCount(), true);
