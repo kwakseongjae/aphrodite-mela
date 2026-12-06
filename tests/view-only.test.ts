@@ -379,7 +379,7 @@ test('Preview and the Home grid and list show the lock on the board they display
   }finally{await other.close();}
 });
 
-test('clearReceipts tolerates a toast that disappears between counting and pressing it',async()=>{
+test('clearReceipts tolerates a disappearing toast and a slow press past 2 s, failing only if the toast remains after timeout',async()=>{
   const {page}=rig;
   await page.evaluate(()=>{
     (window as any).scene.toast();
@@ -394,10 +394,22 @@ test('clearReceipts tolerates a toast that disappears between counting and press
   ]).finally(()=>clearTimeout(timer));
   assert.equal(done,'cleared','clearReceipts must not wait out Playwright’s default timeout when a toast expires on its own');
   assert.equal(await page.locator('#toast .toast-dismiss').count(),0);
+
+  // Slow machine: button takes > 2 s to become pressable; clearReceipts must still succeed instead of failing at 2 s.
+  await page.evaluate(()=>{
+    (window as any).scene.toast();
+    const button=document.querySelector<HTMLButtonElement>('#toast .toast-dismiss')!;
+    button.disabled=true;
+    window.setTimeout(()=>{button.disabled=false;},2300);
+  });
+  await clearReceipts(page);
+  assert.equal(await page.locator('#toast .toast-dismiss').count(),0);
+
+  // A press that times out while the toast is still present rejects.
   await page.evaluate(()=>{
     (window as any).scene.toast();
     const button=document.querySelector<HTMLButtonElement>('#toast .toast-dismiss')!;
     button.disabled=true;
   });
-  await assert.rejects(()=>clearReceipts(page));
+  await assert.rejects(()=>(clearReceipts as (p:Page,t?:number)=>Promise<void>)(page,600));
 });
