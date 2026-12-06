@@ -7,7 +7,7 @@ import {stepForScreen} from '../src/ledger/session';
 import {hopLimit} from '../src/page-hops';
 import {isFreePage} from '../src/free-page';
 import {esc} from '../src/html';
-import {shortcutKeys} from '../src/editor/shortcuts';
+import {shortcutKeys,shortcutWord} from '../src/editor/shortcuts';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
 
 test('a frame link opens the hidden page for viewing and only Edit in the app records its reveal',async()=>{
@@ -21,7 +21,7 @@ test('a frame link opens the hidden page for viewing and only Edit in the app re
   const screen={...editorActions(project),who:personAt,boardSection:()=>section,enteredPage:'',
     document:{addEventListener:listen,querySelectorAll:()=>[frame]},addEventListener:listen,fitFrame:(id:string)=>fits.push(id),
     askOpen:()=>false,closeModal:()=>{previewOpen=false;},pageView:undefined,pageViewRoot,pageViewKey:()=>'',pageViewEntered:false,
-    pageViewStopped:false,pageViewHops:hopLimit(2),ui:(en:string)=>en,esc,shortcutKeys,icon:noop,hydrateIconsIn:noop,syncStateAttributes:noop,marksHtml:()=>'',
+    pageViewStopped:false,pageViewHops:hopLimit(2),ui:(en:string)=>en,esc,shortcutKeys,shortcutWord,icon:noop,hydrateIconsIn:noop,syncStateAttributes:noop,marksHtml:()=>'',
     isStarterPage,isFreePage,freePageFrame:()=>Promise.resolve({isConnected:false}),mountPagePreview:noop,
     persist:()=>saves.push(JSON.stringify(project)),toast:(s:string)=>notices.push(s)};
   editorCalls(['function commit(','function enterPage(','function leavePage(','function openPageView(','function closePageView(',

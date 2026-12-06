@@ -208,7 +208,7 @@ function extractFromHandlerBody(
       const argKind = isKeyAccessor(e.arguments[0]);
       if (argKind && ts.isArrayLiteralExpression(e.expression.expression)) {
         for (const el of e.expression.expression.elements) {
-          if (!ts.isStringLiteral(el)) fail(e, 'non-literal element in key includes()');
+          if (!ts.isStringLiteral(el)) return fail(e, 'non-literal element in key includes()');
           const k = normalizeKeyToken(argKind, el.text);
           if (k) keys.push(k);
         }
@@ -555,7 +555,7 @@ test('D4: no catalogue sentence spells a keyboard shortcut itself, and filled se
     assert.ok(steps.find(s => s.id === 'frame')!.body.includes('⇧1'), `${lang} frame tour includes ⇧1`);
     assert.ok(steps.find(s => s.id === 'frame')!.body.includes('⇧2'), `${lang} frame tour includes ⇧2`);
     assert.ok(steps.find(s => s.id === 'agent')!.body.includes('⌘Z'), `${lang} agent tour includes ⌘Z`);
-    const conn = connectionMenuHtml({connected: true, allowed: [], writes: 0, writer: '', channel: false, address: ''}, lang === 'ko');
+    const conn = connectionMenuHtml({writes: 0, allowed: 'Claude Code', channel: '127.0.0.1:4410'}, lang === 'ko');
     assert.ok(conn.includes('⌘Z'), `${lang} connection menu includes ⌘Z`);
   }
 });

@@ -11,41 +11,54 @@ import {keyCaps} from '../ui/keys';
  */
 export type ShortcutScope='editor'|'home'|'layers'|'drag'|'menu';
 export type KeyBinding={scope:ShortcutScope;key:string;mod?:boolean;shift?:boolean;alt?:boolean};
-export type ShortcutEntry={id:string;caps:readonly string[];after?:WordKey;binding:KeyBinding};
+export type ShortcutEntry<Id extends string=string>={id:Id;caps:readonly string[];after?:WordKey;binding:KeyBinding};
+
+const KEY_CAP:Record<string,string>={Space:'Space',Escape:'esc',Enter:'↵',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→','-':'−',Alt:'⌥'};
+function capsFor(binding:KeyBinding):readonly string[]{
+  const out:string[]=[];
+  if(binding.shift)out.push('⇧');
+  if(binding.alt&&binding.key!=='Alt')out.push('⌥');
+  if(binding.mod)out.push('⌘');
+  out.push(KEY_CAP[binding.key]??binding.key);
+  return out;
+}
+function define<const Id extends string>(id:Id,binding:KeyBinding,after?:WordKey):ShortcutEntry<Id>{
+  return after?{id,caps:capsFor(binding),after,binding}:{id,caps:capsFor(binding),binding};
+}
 
 export const shortcuts=[
-  {id:'pan',caps:['Space'],after:'keys.drag' as WordKey,binding:{scope:'editor',key:'Space'}},
-  {id:'tool-hand',caps:['H'],binding:{scope:'editor',key:'H'}},
-  {id:'zoom-in',caps:['⌘','+'],binding:{scope:'editor',mod:true,key:'+'}},
-  {id:'zoom-out',caps:['⌘','−'],binding:{scope:'editor',mod:true,key:'-'}},
-  {id:'zoom-100',caps:['⌘','0'],binding:{scope:'editor',mod:true,key:'0'}},
-  {id:'zoom-fit',caps:['⇧','1'],binding:{scope:'editor',shift:true,key:'1'}},
-  {id:'zoom-frame',caps:['⇧','2'],binding:{scope:'editor',shift:true,key:'2'}},
-  {id:'preview',caps:['P'],binding:{scope:'editor',key:'P'}},
-  {id:'panels-all',caps:['⌘','\\'],binding:{scope:'editor',mod:true,key:'\\'}},
-  {id:'board-only',caps:['⇧','⌘','\\'],binding:{scope:'editor',mod:true,shift:true,key:'\\'}},
-  {id:'card-hide',caps:['esc'],binding:{scope:'editor',key:'Escape'}},
-  {id:'commands',caps:['⌘','K'],binding:{scope:'editor',mod:true,key:'K'}},
-  {id:'request-focus',caps:['⌘','L'],binding:{scope:'editor',mod:true,key:'L'}},
-  {id:'shortcuts',caps:['⌘','/'],binding:{scope:'editor',mod:true,key:'/'}},
-  {id:'menu-up',caps:['↑'],binding:{scope:'menu',key:'ArrowUp'}},
-  {id:'menu-down',caps:['↓'],binding:{scope:'menu',key:'ArrowDown'}},
-  {id:'menu-run',caps:['↵'],binding:{scope:'menu',key:'Enter'}},
-  {id:'close',caps:['esc'],binding:{scope:'menu',key:'Escape'}},
-  {id:'tool-select',caps:['V'],binding:{scope:'editor',key:'V'}},
-  {id:'undo',caps:['⌘','Z'],binding:{scope:'editor',mod:true,key:'Z'}},
-  {id:'redo',caps:['⇧','⌘','Z'],binding:{scope:'editor',mod:true,shift:true,key:'Z'}},
-  {id:'block-edit',caps:['↵'],binding:{scope:'editor',key:'Enter'}},
-  {id:'layer-up',caps:['⌥','↑'],binding:{scope:'layers',alt:true,key:'ArrowUp'}},
-  {id:'layer-down',caps:['⌥','↓'],binding:{scope:'layers',alt:true,key:'ArrowDown'}},
-  {id:'drag-unsnap',caps:['⌥'],binding:{scope:'drag',alt:true,key:'Alt'}},
-  {id:'drag-cancel',caps:['esc'],binding:{scope:'drag',key:'Escape'}},
-  {id:'new-frame',caps:['F'],binding:{scope:'editor',key:'F'}},
-  {id:'add-component',caps:['A'],binding:{scope:'editor',key:'A'}},
-  {id:'reference',caps:['R'],binding:{scope:'editor',key:'R'}},
-  {id:'vibe',caps:['G'],binding:{scope:'editor',key:'G'}},
-  {id:'home-search',caps:['/'],binding:{scope:'home',key:'/'}},
-] as const satisfies readonly ShortcutEntry[];
+  define('pan',{scope:'editor',key:'Space'},'keys.drag'),
+  define('tool-hand',{scope:'editor',key:'H'}),
+  define('zoom-in',{scope:'editor',mod:true,key:'+'}),
+  define('zoom-out',{scope:'editor',mod:true,key:'-'}),
+  define('zoom-100',{scope:'editor',mod:true,key:'0'}),
+  define('zoom-fit',{scope:'editor',shift:true,key:'1'}),
+  define('zoom-frame',{scope:'editor',shift:true,key:'2'}),
+  define('preview',{scope:'editor',key:'P'}),
+  define('panels-all',{scope:'editor',mod:true,key:'\\'}),
+  define('board-only',{scope:'editor',mod:true,shift:true,key:'\\'}),
+  define('card-hide',{scope:'editor',key:'Escape'}),
+  define('commands',{scope:'editor',mod:true,key:'K'}),
+  define('request-focus',{scope:'editor',mod:true,key:'L'}),
+  define('shortcuts',{scope:'editor',mod:true,key:'/'}),
+  define('menu-up',{scope:'menu',key:'ArrowUp'}),
+  define('menu-down',{scope:'menu',key:'ArrowDown'}),
+  define('menu-run',{scope:'menu',key:'Enter'}),
+  define('close',{scope:'menu',key:'Escape'}),
+  define('tool-select',{scope:'editor',key:'V'}),
+  define('undo',{scope:'editor',mod:true,key:'Z'}),
+  define('redo',{scope:'editor',mod:true,shift:true,key:'Z'}),
+  define('block-edit',{scope:'editor',key:'Enter'}),
+  define('layer-up',{scope:'layers',alt:true,key:'ArrowUp'}),
+  define('layer-down',{scope:'layers',alt:true,key:'ArrowDown'}),
+  define('drag-unsnap',{scope:'drag',alt:true,key:'Alt'}),
+  define('drag-cancel',{scope:'drag',key:'Escape'}),
+  define('new-frame',{scope:'editor',key:'F'}),
+  define('add-component',{scope:'editor',key:'A'}),
+  define('reference',{scope:'editor',key:'R'}),
+  define('vibe',{scope:'editor',key:'G'}),
+  define('home-search',{scope:'home',key:'/'}),
+] as const;
 
 export type ShortcutId=(typeof shortcuts)[number]['id'];
 
@@ -57,6 +70,10 @@ export function shortcutKeys(id:ShortcutId):string{return byId[id].caps.join(' '
 export function shortcutKeysPair(a:ShortcutId,b:ShortcutId):string{return [...byId[a].caps,...byId[b].caps].join(' ');}
 /** Compact text for a menu row's right-aligned hint (e.g. "⌘K", "⌘/", "/"). */
 export function shortcutLabel(id:ShortcutId):string{return byId[id].caps.join('');}
+/** Prose name of a shortcut for sentences (e.g. "Esc", "Enter", "⌘Z", "Space"). */
+export function shortcutWord(id:ShortcutId):string{const k=byId[id].binding.key;return k==='Escape'?'Esc':k==='Enter'?'Enter':shortcutLabel(id);}
+/** Primary modifier symbol derived from the table ("⌘"). */
+export const shortcutMod:string=byId['zoom-in'].caps[0];
 
 export type SheetRow={label:WordKey;items:readonly (readonly ShortcutId[])[];section?:boolean};
 export type SheetGroup={id:'move'|'view'|'window'|'edit';title:WordKey;column:0|1;rows:readonly SheetRow[]};
