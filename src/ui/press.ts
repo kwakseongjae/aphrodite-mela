@@ -49,14 +49,52 @@ export function focusOnSurface(el:HTMLElement|null|undefined){
 
 const returns=new Map<Kind,HTMLElement>();
 const lastFocus=new WeakMap<HTMLElement,HTMLElement>();
+const returnSelectors=new WeakMap<HTMLElement,string[]>();
+function focusSelectors(el:HTMLElement){
+  const region=el.closest('.page-view,.ui-frame-panel,.ui-rail,.ui-cluster,.ui-frame-card,.help-fab');
+  const scope=region?'.'+CSS.escape(region.classList[0])+' ':'';
+  const out:string[]=[];
+  if(el.dataset.pop){
+    const pop=`[data-pop="${CSS.escape(el.dataset.pop)}"]`;
+    const cls=[...el.classList].map(c=>'.'+CSS.escape(c)).join('');
+    if(scope&&cls)out.push(scope+pop+cls);
+    if(scope)out.push(scope+pop);
+    out.push(pop);
+  }
+  if(el.dataset.action){
+    const act=`[data-action="${CSS.escape(el.dataset.action)}"]`;
+    const extra=(['view','tab','id','preset','scheme','lang','kind'] as const)
+      .filter(k=>el.dataset[k]).map(k=>`[data-${k}="${CSS.escape(el.dataset[k]!)}"]`).join('');
+    if(scope&&extra)out.push(scope+act+extra);
+    if(scope)out.push(scope+act);
+    if(extra)out.push(act+extra);
+    out.push(act);
+  }
+  if(el.id)out.push('#'+CSS.escape(el.id));
+  return out;
+}
+function liveFocus(el:HTMLElement|null|undefined){
+  if(!el)return null;
+  if(el.isConnected)return el;
+  const root=topSurface().root;
+  const sels=returnSelectors.get(el)??focusSelectors(el);
+  for(const sel of sels){
+    const hit=root.querySelector<HTMLElement>(sel);
+    if(hit&&visible(hit))return hit;
+  }
+  return null;
+}
 export function rememberFocus(kind:Kind){
-  if(!returns.has(kind)&&document.activeElement instanceof HTMLElement)returns.set(kind,document.activeElement);
+  if(!returns.has(kind)&&document.activeElement instanceof HTMLElement){
+    returns.set(kind,document.activeElement);
+    returnSelectors.set(document.activeElement,focusSelectors(document.activeElement));
+  }
 }
 export function takeReturnFocus(kind:Kind){
-  const el=returns.get(kind);returns.delete(kind);return el;
+  const el=returns.get(kind);returns.delete(kind);return liveFocus(el)??el;
 }
 export function restoreFocus(preferred?:HTMLElement|null){
-  return focusOnSurface(preferred)||focusOnSurface(lastFocus.get(topSurface().root));
+  return focusOnSurface(liveFocus(preferred))||focusOnSurface(liveFocus(lastFocus.get(topSurface().root)));
 }
 
 function cycle(root:HTMLElement,back:boolean){
