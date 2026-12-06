@@ -2286,8 +2286,8 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
   assert.deepEqual(scanUiStrings('editor/sample.ts', "if (e.key === 'Enter' || e.code === 'Space' || e.key === 'Escape') return;"), [], 'D4 scanner ignores bare key comparison tokens');
 
   // Layers row tooltip reads its reorder keys from shortcuts.ts (⌥↑ / ⌥↓) and omits the middle dot in English.
-  const layerTipEn = word('layers.reorderTip' as keyof typeof words, 'en', {up: shortcutLabel('layer-up'), down: shortcutLabel('layer-down')});
-  const layerTipKo = word('layers.reorderTip' as keyof typeof words, 'ko', {up: shortcutLabel('layer-up'), down: shortcutLabel('layer-down')});
+  const layerTipEn = word('layers.reorderTip', 'en', {up: shortcutLabel('layer-up'), down: shortcutLabel('layer-down')});
+  const layerTipKo = word('layers.reorderTip', 'ko', {up: shortcutLabel('layer-up'), down: shortcutLabel('layer-down')});
   assert.ok(layerTipEn.includes('⌥↑') && layerTipEn.includes('⌥↓'), 'EN layers tooltip includes ⌥↑ and ⌥↓ from shortcuts.ts');
   assert.ok(!layerTipEn.includes('·'), 'EN layers tooltip drops the middle dot when reading as "or"');
   assert.ok(layerTipKo.includes('⌥↑') && layerTipKo.includes('⌥↓'), 'KO layers tooltip includes ⌥↑ and ⌥↓ from shortcuts.ts');

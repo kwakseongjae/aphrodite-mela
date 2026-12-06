@@ -107,6 +107,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'bar.linePick':{name:'Hero'},
     'bar.last':{name:'Claude Code',reason:'Tighten spacing'},
     'msg.approveYours':{commands:shortcutLabel('commands')},
+    'layers.reorderTip':{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')},
     'import.name':{n:'1'},
     'import.left':{n:'2'},
   };

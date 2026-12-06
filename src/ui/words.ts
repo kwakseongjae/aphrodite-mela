@@ -288,6 +288,7 @@ export const words={
   'msg.nesting':pair('Nest it in a frame or drag its layer handle to change the order. Free placement is set with X and Y. On a narrow screen it stacks in reading order.','프레임으로 중첩하거나 레이어 핸들을 끌어 순서를 변경하세요. 자유 배치는 X/Y로 조정합니다. 좁은 화면에서는 읽기 순서로 쌓입니다.'),
   'msg.approveYours':pair('Approving a direction is yours to do: choose Show the approval card in Quick actions ({commands}) and press Approve direction there.','방향 승인은 사람의 몫이에요. 빠른 실행({commands})에서 승인 카드 보기를 고른 뒤 직접 눌러 승인하세요.'),
   'layers.order':pair('Stacked in the order they appear on the page.','화면 순서대로 쌓이는 구성 요소입니다.'),
+  'layers.reorderTip':pair('Drag grip to reorder, or {up} / {down}','핸들을 드래그해 순서 변경 · {up} / {down}'),
   'import.name':pair('Page {n}','페이지 {n}'),
   'import.done':pair('Brought in {n} page(s) from the HTML file.','HTML 파일에서 페이지 {n}개를 들였어요.'),
   'import.left':pair('{n} file(s) could not be brought in.','{n}개는 들이지 못했어요.'),
