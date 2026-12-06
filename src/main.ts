@@ -62,7 +62,7 @@ import {checkTarget,isWrite,judge,gateFor,normalizeCaller,HUMAN,HUMAN_ONLY_KIND,
 import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
 import {findInLibrary} from './agent/find';
 import {sendBridgeReply,takeWindowScreenshot} from './agent/screenshot';
-import {actionRow,commandById,filePickerNotice,gradeOfKind,personOnlyRow,personRefusal} from './agent/commands.mjs';
+import {actionRow,agentControlRefusal,commandById,filePickerNotice,gradeOfKind,personOnlyRow,personRefusal} from './agent/commands.mjs';
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
 import {localLookups} from './local-lookups';
@@ -2664,6 +2664,8 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
       if(staticGate){const v=judge(staticGate,who,currentAuthority(),uiLanguage);if(!v.allow)return {error:v.error,status:v.status};}
       const staticTheirs=personOnlyRow(staticAction);
       if(staticTheirs)return personOnlyReply(staticAction.trim().toLowerCase(),staticTheirs);
+      const staticShortcut=agentControlRefusal(staticAction);
+      if(staticShortcut)return {error:staticShortcut,status:403};
     }
     const preGate=kind==='library'?(raw.action===undefined||raw.action==='list'?'images':'library')
       :kind==='export'?(raw.format==='files'?'export':'export-contract')
@@ -2685,6 +2687,8 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   // approval and door controls keep their dedicated 403 sentences from judge().
   const theirs=gate===HUMAN_ONLY_KIND||gate===DOOR_KIND?undefined:personOnlyRow(control?.action);
   if(theirs)return personOnlyReply(control!.action,theirs);
+  const shortcut=gate===HUMAN_ONLY_KIND||gate===DOOR_KIND?undefined:agentControlRefusal(control?.action);
+  if(shortcut)return {error:shortcut,status:403};
   const verdict=judge(gate,who,currentAuthority(),uiLanguage);
   if(!verdict.allow)return {error:verdict.error,status:verdict.status};
   // While a close or a restart is under way, by the closer's own word (0.3-R fix 3 #16, fix 4 #2).

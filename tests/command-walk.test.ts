@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {commands, commandById, inAppTools, isPersonOnlyRow, loopbackRoutes, mcpTools, personOnlyRow, rowTarget, type Row} from '../src/agent/commands.mjs';
+import {agentControlRefusal, commands, commandById, inAppTools, isPersonOnlyRow, loopbackRoutes, mcpTools, personOnlyRow, rowTarget, type Row} from '../src/agent/commands.mjs';
 import {tools, toolManifest, toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
 import {parseAgentCommand} from '../src/agent/bridge';
 import {gateFor, HUMAN_ONLY_KIND, judge, type Authority} from '../src/agent/authority';
@@ -20,6 +20,7 @@ type PinnedRow = {
   personOnly: boolean;
   needsAllowed?: true;
   target?: 'block' | 'page';
+  refusedControls?: string[];
   surfaces: Row['surfaces'];
 };
 const pinnedWalk = JSON.parse(
@@ -79,12 +80,14 @@ test('the pinned walk snapshot matches the command table and the surfaces column
     'command-walk-pinned.json must list every row in src/agent/commands.mjs in order',
   );
   for (const row of commands) {
+    const refusedControls = [...new Set(row.controls.filter(c => c.kind === 'action' && agentControlRefusal(c.name)).map(c => c.name))];
     const actual: PinnedRow = {
       grade: row.grade,
       author: row.author,
       personOnly: isPersonOnlyRow(row),
       ...(row.needsAllowed ? {needsAllowed: true} : {}),
       ...(rowTarget(row) ? {target: rowTarget(row)} : {}),
+      ...(refusedControls.length ? {refusedControls} : {}),
       surfaces: row.surfaces,
     };
     assert.deepEqual(actual, pinnedWalk[row.id], `${row.id} changed without deliberately updating tests/support/command-walk-pinned.json`);
@@ -286,7 +289,7 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
       const pin = pinnedWalk[row.id];
       if (pin.personOnly) continue;
       for (const c of row.controls) {
-        if (c.kind !== 'action' || personOnlyRow(c.name) || seenActions.has(c.name)) continue;
+        if (c.kind !== 'action' || personOnlyRow(c.name) || agentControlRefusal(c.name) || seenActions.has(c.name)) continue;
         seenActions.add(c.name);
         nonPersonActions.push({rowId: row.id, grade: pin.grade, target: pin.target, name: c.name, data: (c.data ?? {}) as Record<string, string>});
       }
@@ -353,7 +356,7 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
         assert.equal(row.mcp, undefined, `${row.id} must have no MCP tool`);
       }
       for (const c of row.controls) {
-        if (c.kind === 'action' && (c.author === 'person-only' || pin.personOnly)) personOnlyActions.set(c.name, row.id);
+        if (c.kind === 'action' && (c.author === 'person-only' || pin.personOnly || agentControlRefusal(c.name))) personOnlyActions.set(c.name, row.id);
       }
     }
 

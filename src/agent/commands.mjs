@@ -62,7 +62,15 @@ export const filePickerNotice = 'Only the person at the screen can choose a file
 const filePicker = name => ({kind: 'action', name, author: 'person-only'});
 /** Looking a kept link up makes the app fetch that address: the person's press, one link at a time (0.3-N4). */
 export const lookupNotice = {en: 'Only the person at the screen can look a kept link up.', ko: '저장해 둔 링크를 가져오는 일은 화면 앞의 사람만 할 수 있어요.'};
+const hubArchiveRefusal = 'Agents cannot press hub-archive; call aphrodite_archive_board or aphrodite_restore_board instead.';
+const hubRenameRefusal = 'Agents cannot press hub-rename; call aphrodite_rename_board with project_id, name, reason and base_revision instead.';
+const hubDuplicateRefusal = 'Agents cannot press hub-duplicate; call aphrodite_create_board to create a new board instead.';
+const workspaceControlRefusal = 'Agents cannot manage workspaces through screen controls; pass workspace_id to aphrodite_create_board or ask the person on Home.';
+const localDeleteRefusal = 'Agents cannot press local-delete controls; call aphrodite_delete_image instead.';
+const referenceDeleteRefusal = 'Agents cannot press reference-delete; call aphrodite_forget_reference instead.';
+const tasteControlRefusal = 'Only the person can change taste recording consent or forget taste observations.';
 const personControl = (name, refusal) => ({kind: 'action', name, author: 'person-only', refusal});
+const screenShortcut = (name, agentRefusal) => ({kind: 'action', name, agentRefusal});
 const action = (name, data) => (data ? {kind: 'action', name, data} : {kind: 'action', name});
 const field = (name, data) => (data ? {kind: 'field', name, data} : {kind: 'field', name});
 const form = id => ({kind: 'form', id});
@@ -660,7 +668,7 @@ const commandsForScheme = scheme => [
     },
     ...plain,
     surfaces: BOTH,
-    controls: [action('local-delete'), action('local-delete-confirm')],
+    controls: [screenShortcut('local-delete', localDeleteRefusal), screenShortcut('local-delete-confirm', localDeleteRefusal)],
     route: {method: 'POST', path: '/agent/library'},
     example: {action: 'delete', id: '0123456789abcdef'},
     mcp: {
@@ -783,7 +791,7 @@ const commandsForScheme = scheme => [
     },
     ...plain,
     surfaces: BOTH,
-    controls: [action('reference-delete')],
+    controls: [screenShortcut('reference-delete', referenceDeleteRefusal)],
     route: {method: 'POST', path: '/agent/unkeep'},
     example: {id: '3fc91b608b8b93c4'},
     mcp: {
@@ -1037,7 +1045,7 @@ const commandsForScheme = scheme => [
     },
     ...plain,
     surfaces: BOTH_PANEL,
-    controls: [action('hub-archive')],
+    controls: [screenShortcut('hub-archive', hubArchiveRefusal)],
     route: {method: 'POST', path: '/agent/archive'},
     example: {project_id: 'board-1'},
     mcp: {
@@ -1070,7 +1078,7 @@ const commandsForScheme = scheme => [
     },
     ...plain,
     surfaces: BOTH_PANEL,
-    controls: [action('hub-archive')],
+    controls: [screenShortcut('hub-archive', hubArchiveRefusal)],
     route: {method: 'POST', path: '/agent/restore'},
     example: {project_id: 'board-1'},
     mcp: {
@@ -1624,7 +1632,7 @@ const commandsForScheme = scheme => [
     input: {type: 'object', properties: {id: {type: 'string'}, name: {type: 'string'}}, additionalProperties: false},
     ...plain,
     surfaces: UI,
-    controls: [action('new-project'), form('new-project-form'), action('hub-duplicate'), action('welcome-sample'), action('welcome-blank'), action('hub-open')],
+    controls: [action('new-project'), form('new-project-form'), screenShortcut('hub-duplicate', hubDuplicateRefusal), action('welcome-sample'), action('welcome-blank'), action('hub-open')],
   },
   {
     id: 'outside.project-manage',
@@ -1633,7 +1641,7 @@ const commandsForScheme = scheme => [
     input: {type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false},
     ...plain,
     surfaces: UI,
-    controls: [action('hub-rename'), action('hub-pin'), action('hub-move')],
+    controls: [screenShortcut('hub-rename', hubRenameRefusal), action('hub-pin'), action('hub-move')],
   },
   {
     /* Deleting a board permanently cannot be undone: the person's alone on every surface. */
@@ -1654,7 +1662,7 @@ const commandsForScheme = scheme => [
     ...plain,
     surfaces: UI,
     controls: [
-      action('ws-new'), action('ws-settings'), action('ws-pick-color'), action('ws-pick-emoji'), filePicker('ws-pick-image'), action('ws-clear-image'),
+      screenShortcut('ws-new', workspaceControlRefusal), screenShortcut('ws-settings', workspaceControlRefusal), screenShortcut('ws-pick-color', workspaceControlRefusal), screenShortcut('ws-pick-emoji', workspaceControlRefusal), filePicker('ws-pick-image'), screenShortcut('ws-clear-image', workspaceControlRefusal),
       form('workspace-form'),
     ],
   },
@@ -1713,7 +1721,7 @@ const commandsForScheme = scheme => [
     input: {type: 'object', properties: {consent: {type: 'string'}}, additionalProperties: false},
     ...plain,
     surfaces: UI,
-    controls: [action('taste-consent'), action('taste-forget')],
+    controls: [screenShortcut('taste-consent', tasteControlRefusal), screenShortcut('taste-forget', tasteControlRefusal)],
   },
   {
     id: 'outside.update',
@@ -1842,6 +1850,14 @@ export function personOnlyRow(actionName) {
   const name = actionName.trim().toLowerCase();
   return commands.find(row => row.controls.some(c => c.kind === 'action' && c.name === name &&
     (c.author === 'person-only' || isPersonOnlyRow(row))))?.id;
+}
+
+/** One-sentence English refusal for a UI shortcut or toggle that agents must not press directly (D). */
+export function agentControlRefusal(actionName) {
+  if (typeof actionName !== 'string') return undefined;
+  const name = actionName.trim().toLowerCase();
+  for (const row of commands) for (const c of row.controls) if (c.kind === 'action' && c.name === name && c.agentRefusal) return c.agentRefusal;
+  return undefined;
 }
 
 /** The grade the permission rule judges a gate kind by, or undefined for a kind no row has. */

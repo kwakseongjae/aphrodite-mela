@@ -190,6 +190,10 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
+    "refusedControls": [
+      "local-delete",
+      "local-delete-confirm"
+    ],
     "surfaces": {
       "ui": true,
       "mcp": true,
@@ -234,6 +238,9 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
+    "refusedControls": [
+      "reference-delete"
+    ],
     "surfaces": {
       "ui": true,
       "mcp": true,
@@ -312,6 +319,9 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
+    "refusedControls": [
+      "hub-archive"
+    ],
     "surfaces": {
       "ui": true,
       "mcp": true,
@@ -323,6 +333,9 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
+    "refusedControls": [
+      "hub-archive"
+    ],
     "surfaces": {
       "ui": true,
       "mcp": true,
@@ -840,6 +853,9 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
+    "refusedControls": [
+      "hub-duplicate"
+    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -851,6 +867,9 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
+    "refusedControls": [
+      "hub-rename"
+    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -873,6 +892,13 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
+    "refusedControls": [
+      "ws-new",
+      "ws-settings",
+      "ws-pick-color",
+      "ws-pick-emoji",
+      "ws-clear-image"
+    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -939,6 +965,10 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
+    "refusedControls": [
+      "taste-consent",
+      "taste-forget"
+    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
