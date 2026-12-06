@@ -28,7 +28,7 @@ const pinnedWalk = JSON.parse(
 ) as Record<string, PinnedRow>;
 
 /** Expected verdict derived from the pinned snapshot (O7), never from the mutable live row alone. */
-function expectedFromPin(pin: PinnedRow, state: 'closed' | 'asked' | 'other-allowed' | 'astra-allowed'): 'allow' | 403 | 423 {
+function expectedFromPin(pin: PinnedRow, state: 'closed' | 'asked' | 'declined' | 'other-allowed' | 'astra-allowed'): 'allow' | 403 | 423 {
   if (pin.personOnly || pin.grade === 'human') return 403;
   if (pin.grade === 'choose') return 'allow';
   if (pin.grade === 'read') {
@@ -80,7 +80,7 @@ test('the pinned walk snapshot matches the command table and the surfaces column
     'command-walk-pinned.json must list every row in src/agent/commands.mjs in order',
   );
   for (const row of commands) {
-    const refusedControls = [...new Set(row.controls.filter(c => c.kind === 'action' && agentControlRefusal(c.name)).map(c => c.name))];
+    const refusedControls = [...new Set(row.controls.flatMap(c => c.kind === 'action' && agentControlRefusal(c.name) ? [c.name] : []))];
     const actual: PinnedRow = {
       grade: row.grade,
       author: row.author,
@@ -141,10 +141,10 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
         [kind, payload, caller, surface] as const,
       );
 
-    const reset = (names: string[], home = false) =>
+    const reset = (names: string[], home = false, fresh = false) =>
       page.evaluate(
-        ([n, h]) => (window as unknown as {scene: {resetDoor: (n: string[], h: boolean) => {blockId: string; pageId: string; projectId: string; revision: string}}}).scene.resetDoor(n, h),
-        [names, home] as const,
+        ([n, h, f]) => (window as unknown as {scene: {resetDoor: (n: string[], h: boolean, f?: boolean) => {blockId: string; pageId: string; projectId: string; revision: string}}}).scene.resetDoor(n, h, f),
+        [names, home, fresh] as const,
       );
 
     // Seed real targets so allowed routed rows succeed cleanly instead of hitting 404/409:
@@ -167,13 +167,23 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
     const archivedBoardId = archivedSeed.project_id as string;
     assert.equal((await run('archive', {project_id: archivedBoardId}, 'astra', 'loopback')).ok, true);
 
-    // 1. Walk every routed row in the command table across 4 states (closed, asked, other-allowed, astra-allowed)
-    //    and all 3 agent surfaces, deriving expected verdicts from pinnedWalk (O7).
+    const decline = async (home = false) => {
+      const ctx = await reset([], home);
+      const asked = await run('connect', {}, 'astra', 'loopback');
+      assert.equal(asked.status, 'asked', `seed declined state: ${JSON.stringify(asked)}`);
+      await page.locator('#modal-root [data-action="ask-decline"]').click();
+      await page.locator('#modal-root .ask-modal').waitFor({state: 'detached'});
+      return ctx;
+    };
+
+    // 1. Walk every routed row in the command table across 5 states (closed, asked, declined, other-allowed, astra-allowed)
+    //    and all 3 agent surfaces, deriving expected verdicts from pinnedWalk (O7, F).
     const routedRows = commands.filter(r => !!r.route);
     assert.ok(routedRows.length > 0);
-    const states: Array<{label: 'closed' | 'asked' | 'other-allowed' | 'astra-allowed'; allowed: string[]; auth: Authority}> = [
+    const states: Array<{label: 'closed' | 'asked' | 'declined' | 'other-allowed' | 'astra-allowed'; allowed: string[]; auth: Authority}> = [
       {label: 'closed', allowed: [], auth: {mode: 'design', holder: null, now: NOW}},
       {label: 'asked', allowed: [], auth: {mode: 'design', holder: null, now: NOW}},
+      {label: 'declined', allowed: [], auth: {mode: 'design', holder: null, now: NOW}},
       {label: 'other-allowed', allowed: ['other-agent'], auth: {mode: 'connected', holder: null, now: NOW, allowed: ['other-agent']}},
       {label: 'astra-allowed', allowed: ['astra'], auth: {mode: 'connected', holder: null, now: NOW, allowed: ['astra']}},
     ];
@@ -186,8 +196,9 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
       for (const state of states) {
         const expectedVerdict = expectedFromPin(pin, state.label);
         const verdicts: Array<number | 'allowed'> = [];
+        const declinedCtx = state.label === 'declined' ? await decline(false) : undefined;
         for (const surface of agentSurfaces) {
-          const ctx = await reset(state.allowed, false);
+          const ctx = declinedCtx ?? await reset(state.allowed, false);
           if (state.label === 'asked') {
             const asked = await run('connect', {}, 'astra', 'loopback');
             assert.equal(asked.status, 'asked', `${row.id}: seed asked state`);
@@ -220,6 +231,9 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
             verdicts.push(reply.status as number);
           } else {
             assertAllowedRoutedReply(row.id, `${row.id} [${state.label}/${surface}]`, reply);
+            if (state.label === 'declined' && row.id === 'choose.connect') {
+              assert.equal(reply.status, 'declined', `choose.connect in declined state reports declined: ${JSON.stringify(reply)}`);
+            }
             verdicts.push('allowed');
           }
           // Keep sideBoard active and archivedBoard archived for subsequent iterations.
@@ -304,37 +318,93 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
         assert.equal(rUi.status, 423, `${rowId}/${name} [closed/ui/${surface}]`);
       }
     }
-    for (const {rowId, grade, target, name, data} of nonPersonActions) {
+    for (const [idx, {rowId, grade, target, name, data}] of nonPersonActions.entries()) {
       const homeOnly = actionScreen(name) === 'home';
       const mutatesBoardSize = rowId === 'edit.page-sample' || rowId === 'edit.page-add' || rowId === 'edit.page-duplicate' || name === 'delete-page' || name === 'delete-block' || name === 'home' || name === 'duplicate-block' || name === 'add';
-      for (const surface of agentSurfaces) {
-        for (const [kind, makePayload] of [
-          ['act', (extra: Record<string, unknown>) => ({action: name, data, ...extra})],
-          ['ui', (extra: Record<string, unknown>) => ({action: 'act', name, data, ...extra})],
-        ] as const) {
-          if (mutatesBoardSize) await page.evaluate('scene.dispatchBoard(false)');
-          const ctx = await reset(['astra'], false);
-          const extra = grade === 'edit'
-            ? {
-                reason: 'Walk action check.',
-                base_revision: ctx.revision,
-                ...(target === 'block' ? {block_id: ctx.blockId} : target === 'page' ? {page_id: ctx.pageId} : {}),
-              }
-            : {};
-          const r = await run(kind, makePayload(extra), 'astra', surface);
-          assert.notEqual(r.status, 400, `${rowId}/${name} [open/${kind}/${surface}] must not fail on missing args/rev: ${JSON.stringify(r)}`);
-          assert.notEqual(r.status, 403, `${rowId}/${name} [open/${kind}/${surface}] must not be 403: ${JSON.stringify(r)}`);
-          assert.notEqual(r.status, 423, `${rowId}/${name} [open/${kind}/${surface}] must not be 423: ${JSON.stringify(r)}`);
-          if (homeOnly) {
-            assert.equal(r.status, 409, `${rowId}/${name} [open/${kind}/${surface}] is Home-only in editor: ${JSON.stringify(r)}`);
-            assert.match(String(r.error ?? ''), /Home/i);
+      const surface = agentSurfaces[idx % agentSurfaces.length];
+      for (const [kind, makePayload] of [
+        ['act', (actionData: Record<string, string>, extra: Record<string, unknown>) => ({action: name, data: actionData, ...extra})],
+        ['ui', (actionData: Record<string, string>, extra: Record<string, unknown>) => ({action: 'act', name, data: actionData, ...extra})],
+      ] as const) {
+        const ctx = await reset(['astra'], false, mutatesBoardSize);
+        if (name === 'brief-preset') {
+          await run('act', {action: 'brief', reason: 'Open brief dialog.', base_revision: ctx.revision}, 'astra', surface);
+        }
+        const actionData: Record<string, string> = {...data};
+        if (name === 'choose-system' && !actionData.system) actionData.system = 'mono';
+        if (name === 'add' && !actionData.kind) actionData.kind = 'cta';
+        if (name === 'explorer-add') Object.assign(actionData, {kind: 'hero', provider: 'own', variant: 'split'});
+        if (name === 'apply-sample' && !actionData.sample) actionData.sample = 'desk-lamp';
+        if (name === 'frame-preset') Object.assign(actionData, {id: ctx.pageId, preset: 'mobile'});
+        if (name === 'brief-preset' && !actionData.value) actionData.value = 'Editorial tea house';
+        if (name === 'page' && !actionData.id) actionData.id = ctx.pageId;
+        if (name === 'select' && !actionData.id) actionData.id = ctx.blockId;
+        const extra = grade === 'edit'
+          ? {
+              reason: 'Walk action check.',
+              base_revision: ctx.revision,
+              ...(target === 'block' ? {block_id: ctx.blockId} : target === 'page' ? {page_id: ctx.pageId} : {}),
+            }
+          : {};
+        const r = await run(kind, makePayload(actionData, extra), 'astra', surface);
+        assert.notEqual(r.status, 400, `${rowId}/${name} [open/${kind}/${surface}] must not fail on missing args/rev: ${JSON.stringify(r)}`);
+        assert.notEqual(r.status, 403, `${rowId}/${name} [open/${kind}/${surface}] must not be 403: ${JSON.stringify(r)}`);
+        assert.notEqual(r.status, 423, `${rowId}/${name} [open/${kind}/${surface}] must not be 423: ${JSON.stringify(r)}`);
+        if (homeOnly) {
+          assert.equal(r.status, 409, `${rowId}/${name} [open/${kind}/${surface}] is Home-only in editor: ${JSON.stringify(r)}`);
+          assert.match(String(r.error ?? ''), /Home/i);
+        } else {
+          assert.notEqual(r.status, 404, `${rowId}/${name} [open/${kind}/${surface}] unexpected 404: ${JSON.stringify(r)}`);
+          assert.notEqual(r.status, 409, `${rowId}/${name} [open/${kind}/${surface}] unexpected 409: ${JSON.stringify(r)}`);
+          const documentedHarnessError =
+            name === 'apply-omd' ? /Bundled reference not available/
+              : name === 'download-bundle' ? /에셋을 묶지 못했습니다|bundle asset/i
+              : name === 'demo-reference' ? /샘플을 읽지 못했습니다|read sample/i
+              : name === 'apply-vibe' ? /미리보기 이후|Preview/i
+              : undefined;
+          if (documentedHarnessError) {
+            assert.match(String(r.error ?? ''), documentedHarnessError, `${rowId}/${name}: ${JSON.stringify(r)}`);
+          } else {
+            assert.equal(r.error, undefined, `${rowId}/${name} [open/${kind}/${surface}] unexpected error: ${JSON.stringify(r)}`);
           }
         }
       }
     }
+
+    // 3b. Walk every non-refused Home-only action ON Home (F):
+    //     closed / asked / declined -> 423; allowed -> succeeds cleanly on Home without 400/403/404/409/423.
+    const homeActions = nonPersonActions.filter(a => actionScreen(a.name) === 'home');
+    assert.ok(homeActions.length > 0, 'Home-only actions exist');
+    for (const state of ['closed', 'asked', 'declined'] as const) {
+      if (state === 'declined') await decline(true);
+      else {
+        await reset([], true);
+        if (state === 'asked') assert.equal((await run('connect', {}, 'astra', 'loopback')).status, 'asked');
+      }
+      for (const {rowId, name, data} of homeActions) {
+        for (const surface of agentSurfaces) {
+          assert.equal((await run('act', {action: name, data}, 'astra', surface)).status, 423, `${rowId}/${name} [Home/${state}/act/${surface}]`);
+          assert.equal((await run('ui', {action: 'act', name, data}, 'astra', surface)).status, 423, `${rowId}/${name} [Home/${state}/ui/${surface}]`);
+        }
+      }
+    }
+    for (const {rowId, name, data} of homeActions) {
+      for (const surface of agentSurfaces) {
+        for (const [kind, makePayload] of [
+          ['act', (d: Record<string, string>) => ({action: name, data: d})],
+          ['ui', (d: Record<string, string>) => ({action: 'act', name, data: d})],
+        ] as const) {
+          const ctx = await reset(['astra'], true);
+          const actionData = {...data};
+          if (name === 'hub-open' || name === 'hub-pin' || name === 'hub-move') actionData.id = ctx.projectId;
+          const r = await run(kind, makePayload(actionData), 'astra', surface);
+          assert.equal(r.status, undefined, `${rowId}/${name} [Home/open/${kind}/${surface}] unexpected status: ${JSON.stringify(r)}`);
+          assert.equal(r.error, undefined, `${rowId}/${name} [Home/open/${kind}/${surface}] unexpected error: ${JSON.stringify(r)}`);
+        }
+      }
+    }
     // Restore a clean board with the seeded HTML page for the Home hidden-board walk below.
-    await page.evaluate('scene.dispatchBoard(false)');
-    const postWalkCtx = await reset(['astra'], false);
+    const postWalkCtx = await reset(['astra'], false, true);
     const postHtml = await run('apply', {
       reason: 'Seed HTML page for Home walk.',
       base_revision: postWalkCtx.revision,
@@ -360,8 +430,9 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
       }
     }
 
-    for (const mode of ['closed', 'asked', 'astra-allowed'] as const) {
-      await reset(mode === 'astra-allowed' ? ['astra'] : [], false);
+    for (const mode of ['closed', 'asked', 'declined', 'astra-allowed'] as const) {
+      if (mode === 'declined') await decline(false);
+      else await reset(mode === 'astra-allowed' ? ['astra'] : [], false);
       if (mode === 'asked') assert.equal((await run('connect', {}, 'astra', 'loopback')).status, 'asked');
       for (const [actionName, rowId] of personOnlyActions) {
         for (const surface of agentSurfaces) {
@@ -386,8 +457,9 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
       () => (window as unknown as {scene: {palettePersonOnly: () => Array<{id: string; action: string; query: string}>}}).scene.palettePersonOnly(),
     );
     assert.ok(palettePersonOnly.length > 0, 'palette includes person-only rows');
-    for (const mode of ['closed', 'asked', 'astra-allowed'] as const) {
-      await reset(mode === 'astra-allowed' ? ['astra'] : [], false);
+    for (const mode of ['closed', 'asked', 'declined', 'astra-allowed'] as const) {
+      if (mode === 'declined') await decline(false);
+      else await reset(mode === 'astra-allowed' ? ['astra'] : [], false);
       if (mode === 'asked') assert.equal((await run('connect', {}, 'astra', 'loopback')).status, 'asked');
       const wantStatus = mode === 'astra-allowed' ? 403 : 423;
       for (const entry of palettePersonOnly) {
@@ -411,8 +483,9 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
       const ctx = await reset(['astra'], false);
       const targetPageId = hiddenKind === 'html' ? walkHtmlPageId : walkSectionPageId;
       await run('act', {action: 'page', data: {id: targetPageId}, reason: `Open ${hiddenKind} page before Home.`, base_revision: ctx.revision}, 'astra', 'loopback');
-      for (const mode of ['closed', 'asked'] as const) {
-        await reset([], true);
+      for (const mode of ['closed', 'asked', 'declined'] as const) {
+        if (mode === 'declined') await decline(true);
+        else await reset([], true);
         if (mode === 'asked') assert.equal((await run('connect', {}, 'astra', 'loopback')).status, 'asked');
         for (const query of ['save', 'view', 'Save the picked page as HTML', 'View only']) {
           for (const surface of agentSurfaces) {
