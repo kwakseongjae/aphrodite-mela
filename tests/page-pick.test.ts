@@ -5,7 +5,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
 /* 0.3-N5 (owner 12/02): a page is selected by its name, apart from being the open page; its size is the width menu; 이 페이지만 보기 lives in the card, its "…" and 빠른 실행. */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
-after(async()=>{await rig?.browser.close();});
+after(async()=>{await rig?.close();});
 beforeEach(async()=>{const {page}=rig;if(page.url()!=='about:blank')await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.board()');page.setDefaultTimeout(4000);});
 const board=async()=>JSON.parse(await rig.page.evaluate('scene.boardJson()') as string);
 const colour=(sel:string)=>rig.page.locator(sel).first().evaluate(el=>getComputedStyle(el).color);

@@ -15,7 +15,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
  */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
-after(async()=>{await rig?.browser.close();});
+after(async()=>{await rig?.close();});
 beforeEach(async()=>{if(rig.page.url()!=='about:blank')await rig.page.evaluate(()=>localStorage.clear());await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');});
 const sample=async()=>{await rig.page.locator('[data-action="welcome-sample"]').click();await rig.page.locator('.space-frame.active').waitFor();await rig.page.evaluate('scene.board()');};
 /** What the app's own chrome says: its text and the names it gives its controls, without the person's design on the board. */

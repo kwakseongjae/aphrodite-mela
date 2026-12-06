@@ -117,7 +117,7 @@ test('a synthetic click or a made-up button cannot approve (el.click(), actViaBu
 
 test('only a fresh trusted press may approve while an agent is connected',async()=>{
   const {keyboardBrowser}=await import('./support/keyboard-browser');
-  const {page,browser}=await keyboardBrowser();
+  const {page,close}=await keyboardBrowser();
   try{
     await page.goto('http://localhost/');
     await page.evaluate('scene.board()');
@@ -130,7 +130,7 @@ test('only a fresh trusted press may approve while an agent is connected',async(
     assert.equal(await page.evaluate('scene.approved()'),false);
     await approve.press('Enter');
     assert.equal(await page.evaluate('scene.approved()'),true);
-  }finally{await browser.close();}
+  }finally{await close();}
 });
 
 test('ordinary actions never need a person',async()=>{

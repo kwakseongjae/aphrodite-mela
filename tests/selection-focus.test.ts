@@ -5,7 +5,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
 /* 0.3-N5 (owner 12/02): a selection is a plain focus, as in Figma and pen: an outline, four corners and the size under it, nothing above. */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
-after(async()=>{await rig?.browser.close();});
+after(async()=>{await rig?.close();});
 beforeEach(async()=>{const {page}=rig;if(page.url()!=='about:blank')await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.board()');page.setDefaultTimeout(4000);});
 type Box={x:number;y:number;width:number;height:number};
 const box=(sel:string)=>rig.page.locator(sel).first().evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}) as Promise<Box>;

@@ -2,7 +2,84 @@ import {build} from 'esbuild';
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {chromium,type LaunchOptions} from 'playwright-core';
+import {chromium,type Browser,type LaunchOptions} from 'playwright-core';
+
+type BoundedResult<T>={state:'done';value:T}|{state:'rejected';error:unknown}|{state:'timeout'};
+async function bounded<T>(task:Promise<T>,ms:number):Promise<BoundedResult<T>>{
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([
+      task.then(value=>({state:'done' as const,value}),error=>({state:'rejected' as const,error})),
+      new Promise<BoundedResult<T>>(resolve=>{timer=setTimeout(()=>resolve({state:'timeout'}),ms);}),
+    ]);
+  }finally{clearTimeout(timer);}
+}
+
+export async function readBrowserPid(browser:Browser,timeoutMs=3_000){
+  let sessionTask:ReturnType<Browser['newBrowserCDPSession']>;
+  try{sessionTask=browser.newBrowserCDPSession();}catch{
+    process.stderr.write('[keyboard-browser] could not read browser pid (newBrowserCDPSession threw)\n');
+    return undefined;
+  }
+  const session=await bounded(sessionTask,timeoutMs);
+  if(session.state!=='done'){
+    sessionTask.then(cdp=>cdp.detach().catch(()=>{}),()=>{});
+    process.stderr.write(`[keyboard-browser] could not read browser pid (newBrowserCDPSession ${session.state})\n`);
+    return undefined;
+  }
+  const cdp=session.value;
+  try{
+    const info=await bounded(cdp.send('SystemInfo.getProcessInfo'),timeoutMs);
+    if(info.state!=='done'){
+      process.stderr.write(`[keyboard-browser] could not read browser pid (SystemInfo.getProcessInfo ${info.state})\n`);
+      return undefined;
+    }
+    const pid=info.value.processInfo.find(p=>p.type==='browser')?.id;
+    if(pid===undefined||!Number.isInteger(pid)||pid<=1){
+      process.stderr.write('[keyboard-browser] could not read browser pid (missing valid browser pid)\n');
+      return undefined;
+    }
+    return pid;
+  }finally{await bounded(cdp.detach(),Math.min(timeoutMs,1000));}
+}
+
+function processAlive(pid:number){
+  try{process.kill(pid,0);return true;}catch(error){return (error as NodeJS.ErrnoException).code==='EPERM';}
+}
+
+async function waitForProcessExit(pid:number,ms:number){
+  const deadline=Date.now()+ms;
+  while(processAlive(pid)){
+    const remaining=deadline-Date.now();
+    if(remaining<=0)return false;
+    await new Promise<void>(resolve=>setTimeout(resolve,Math.min(50,remaining)));
+  }
+  return true;
+}
+
+export function killBrowserProcess(pid:number|undefined){
+  if(pid===undefined||!Number.isInteger(pid)||pid<=1)return false;
+  try{process.kill(-pid,'SIGKILL');return true;}catch{return false;}
+}
+
+function releaseBrowserTransport(browser:Browser){
+  const conn=(browser as unknown as {_connection?:{close?:()=>void;toImpl?:(obj:unknown)=>{
+    _connection?:{_transport?:{_pipeRead?:{destroy?:()=>void};_pipeWrite?:{destroy?:()=>void};close?:()=>void}};
+    options?:{browserProcess?:{process?:{stdio?:Array<{destroy?:()=>void;unref?:()=>void}|null>;unref?:()=>void}}};
+  }}})._connection;
+  const impl=conn?.toImpl?.(browser);
+  const transport=impl?._connection?._transport;
+  try{transport?._pipeRead?.destroy?.();}catch{}
+  try{transport?._pipeWrite?.destroy?.();}catch{}
+  try{transport?.close?.();}catch{}
+  const proc=impl?.options?.browserProcess?.process;
+  for(const stream of proc?.stdio??[]){
+    try{stream?.destroy?.();}catch{}
+    try{stream?.unref?.();}catch{}
+  }
+  try{proc?.unref?.();}catch{}
+  if(!impl)try{conn?.close?.();}catch{}
+}
 
 /** Boot the working editor in a real browser. Everything is served from memory, including the few
  * test-only doors for arranging a sheet, a toast or an agent lease between native key events. */
@@ -80,15 +157,57 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
   const args=bundled||executablePath?.includes('headless-shell')?['--single-process','--no-zygote','--disable-gpu']:[];
   const browser=await chromium.launch({executablePath,channel:executablePath||bundled?undefined:'chrome',
     ignoreDefaultArgs:launch.ignoreDefaultArgs,args:[...args,...(launch.args??[])]});
+  const pid=await readBrowserPid(browser);
+  let closing:Promise<void>|undefined;
+  const close=(timeoutMs=3_000,exitTimeoutMs=20_000)=>{
+    closing??=(async()=>{
+      const hung:string[]=[];
+      const noteHung=(step:string)=>{if(!hung.includes(step))hung.push(step);};
+      for(const context of browser.contexts()){
+        if((await bounded(context.unrouteAll({behavior:'ignoreErrors'}),timeoutMs)).state==='timeout')noteHung('context.unrouteAll');
+        if((await bounded(context.close(),timeoutMs)).state==='timeout')noteHung('context.close');
+      }
+      const closeTask=browser.close();
+      const closed=await bounded(closeTask,timeoutMs);
+      let needsKill=browser.isConnected();
+      if(closed.state==='timeout'&&!needsKill){
+        const exited=pid!==undefined&&Number.isInteger(pid)&&pid>1
+          ?await waitForProcessExit(pid,exitTimeoutMs)
+          :(await bounded(closeTask,exitTimeoutMs)).state!=='timeout';
+        if(!exited)needsKill=true;
+      }
+      if(needsKill){
+        noteHung('browser.close');
+        const step=hung.join(', ');
+        process.stderr.write(`[keyboard-browser] teardown hung at ${step}; killing chromium pid=${pid??'unknown'}\n`);
+        const waitDisconnect=()=>new Promise<void>(resolve=>browser.once('disconnected',()=>resolve()));
+        const killed=killBrowserProcess(pid);
+        if(killed&&browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
+        const kill=(browser as unknown as {_channel?:{killForTests?:()=>Promise<unknown>}})._channel?.killForTests;
+        if((browser.isConnected()||!killed)&&kill)await bounded(kill(),timeoutMs);
+        if(browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
+        if(killed&&!browser.isConnected()&&pid!==undefined&&Number.isInteger(pid)&&pid>1){
+          await waitForProcessExit(pid,Math.min(timeoutMs,1000));
+        }
+        if(browser.isConnected()){
+          releaseBrowserTransport(browser);
+          throw new Error(`keyboardBrowser close left Chromium connected after ${step} (pid=${pid??'unknown'})`);
+        }
+      }else if(hung.length>0){
+        process.stderr.write(`[keyboard-browser] teardown hung at ${hung.join(', ')}; browser closed\n`);
+      }
+    })();
+    return closing;
+  };
   try{
     const context=await browser.newContext();
     const page=await context.newPage();
-    await page.context().route('**/*',route=>{
+    await context.route('**/*',route=>{
       const url=new URL(route.request().url()),file=output.outputFiles.find(f=>f.path.endsWith(url.pathname));
       if(file&&url.pathname!=='/')return route.fulfill({body:file.text,contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript'});
       if(url.pathname==='/')return route.fulfill({body:'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/editor.css"><div id="app"></div><div id="modal-root"></div><div id="toast" class="ui-toast-stack"></div><script src="/editor.js"></script>',contentType:'text/html'});
       return route.fulfill({status:404,body:''});
     });
-    return {page,browser};
-  }catch(error){await browser.close();throw error;}
+    return {page,browser,close};
+  }catch(error){await close();throw error;}
 }

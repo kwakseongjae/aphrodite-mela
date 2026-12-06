@@ -40,7 +40,7 @@ test('no app module writes a native title, including in an unopened dialog',()=>
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
-after(async()=>{await rig?.browser.close();});
+after(async()=>{await rig?.close();});
 beforeEach(async()=>{if(rig.page.url()!=='about:blank')await rig.page.evaluate(()=>localStorage.clear());await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');});
 
 const tip=()=>rig.page.evaluate(()=>{const t=document.querySelector<HTMLElement>('#ui-tip');return t&&!t.hidden&&t.classList.contains('is-on')?{text:t.innerText.replace(/\s+/g,' ').trim(),side:t.dataset.side,box:t.getBoundingClientRect().toJSON()}:null;});
