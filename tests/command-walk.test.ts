@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {commands, commandById, inAppTools, isPersonOnlyRow, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
+import {commands, commandById, inAppTools, isPersonOnlyRow, loopbackRoutes, mcpTools, personOnlyRow, rowTarget, type Row} from '../src/agent/commands.mjs';
 import {tools, toolManifest, toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
 import {parseAgentCommand} from '../src/agent/bridge';
 import {gateFor, HUMAN_ONLY_KIND, judge, type Authority} from '../src/agent/authority';
@@ -19,6 +19,7 @@ type PinnedRow = {
   author: Row['author'];
   personOnly: boolean;
   needsAllowed?: true;
+  target?: 'block' | 'page';
   surfaces: Row['surfaces'];
 };
 const pinnedWalk = JSON.parse(
@@ -83,6 +84,7 @@ test('the pinned walk snapshot matches the command table and the surfaces column
       author: row.author,
       personOnly: isPersonOnlyRow(row),
       ...(row.needsAllowed ? {needsAllowed: true} : {}),
+      ...(rowTarget(row) ? {target: rowTarget(row)} : {}),
       surfaces: row.surfaces,
     };
     assert.deepEqual(actual, pinnedWalk[row.id], `${row.id} changed without deliberately updating tests/support/command-walk-pinned.json`);
@@ -278,7 +280,7 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
     // 3. Walk every non-person-only action control on every row (using pinned snapshot):
     //    closed & asked -> 423; allowed -> passes gate with valid edit revision/reason (never 400, 403, or 423;
     //    Home-only actions return their documented 409 while in the editor).
-    const nonPersonActions: Array<{rowId: string; grade: Row['grade']; name: string; data: Record<string, string>}> = [];
+    const nonPersonActions: Array<{rowId: string; grade: Row['grade']; target?: 'block' | 'page'; name: string; data: Record<string, string>}> = [];
     const seenActions = new Set<string>();
     for (const row of commands) {
       const pin = pinnedWalk[row.id];
@@ -286,7 +288,7 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
       for (const c of row.controls) {
         if (c.kind !== 'action' || personOnlyRow(c.name) || seenActions.has(c.name)) continue;
         seenActions.add(c.name);
-        nonPersonActions.push({rowId: row.id, grade: pin.grade, name: c.name, data: (c.data ?? {}) as Record<string, string>});
+        nonPersonActions.push({rowId: row.id, grade: pin.grade, target: pin.target, name: c.name, data: (c.data ?? {}) as Record<string, string>});
       }
     }
     assert.ok(nonPersonActions.length > 0);
@@ -299,7 +301,7 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
         assert.equal(rUi.status, 423, `${rowId}/${name} [closed/ui/${surface}]`);
       }
     }
-    for (const {rowId, grade, name, data} of nonPersonActions) {
+    for (const {rowId, grade, target, name, data} of nonPersonActions) {
       const homeOnly = actionScreen(name) === 'home';
       const mutatesBoardSize = rowId === 'edit.page-sample' || rowId === 'edit.page-add' || rowId === 'edit.page-duplicate' || name === 'delete-page' || name === 'delete-block' || name === 'home' || name === 'duplicate-block' || name === 'add';
       for (const surface of agentSurfaces) {
@@ -309,7 +311,13 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
         ] as const) {
           if (mutatesBoardSize) await page.evaluate('scene.dispatchBoard(false)');
           const ctx = await reset(['astra'], false);
-          const extra = grade === 'edit' ? {reason: 'Walk action check.', base_revision: ctx.revision} : {};
+          const extra = grade === 'edit'
+            ? {
+                reason: 'Walk action check.',
+                base_revision: ctx.revision,
+                ...(target === 'block' ? {block_id: ctx.blockId} : target === 'page' ? {page_id: ctx.pageId} : {}),
+              }
+            : {};
           const r = await run(kind, makePayload(extra), 'astra', surface);
           assert.notEqual(r.status, 400, `${rowId}/${name} [open/${kind}/${surface}] must not fail on missing args/rev: ${JSON.stringify(r)}`);
           assert.notEqual(r.status, 403, `${rowId}/${name} [open/${kind}/${surface}] must not be 403: ${JSON.stringify(r)}`);

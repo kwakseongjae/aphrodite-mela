@@ -146,28 +146,31 @@ test('every target-dependent screen edit row refuses missing (400) and stale (40
     }
 
     for (const verb of verbs) {
-      for (const surface of ['loopback', 'mcp', 'inApp'] as const) {
-        const ctx = await resetBoard();
-        const beforeSeq = (await run('state', {}, surface)).seq as number;
-        const key = rowCase.target === 'block' ? 'block_id' : 'page_id';
-        const rightId = rowCase.target === 'block' ? ctx.heroId : ctx.p1;
-        const staleId = rowCase.target === 'block' ? ctx.otherBlockId : ctx.p2;
+      let ctx = await resetBoard();
+      const key = rowCase.target === 'block' ? 'block_id' : 'page_id';
+      const rightId = rowCase.target === 'block' ? ctx.heroId : ctx.p1;
+      const staleId = rowCase.target === 'block' ? ctx.otherBlockId : ctx.p2;
+      const beforeSeq = (await run('state', {}, 'loopback')).seq as number;
 
-        // 1. Missing target -> 400 + one English sentence, nothing changes.
+      // 1 & 2. Missing target (400) and stale target (409) across all 3 surfaces change nothing.
+      for (const surface of ['loopback', 'mcp', 'inApp'] as const) {
         const missing = await run(verb.kind, verb.build({}, ctx.rev), surface);
         assert.equal(missing.status, 400, `${rowCase.rowId}/${verb.label}/${surface} missing ${key}: ${JSON.stringify(missing)}`);
         assert.equal(oneSentence(String(missing.error ?? '')), 1, `${rowCase.rowId}/${verb.label} missing error must be one sentence: ${missing.error}`);
         assert.equal((await run('state', {}, surface)).seq, beforeSeq, `${rowCase.rowId}/${verb.label} missing changed nothing`);
 
-        // 2. Stale target (different block selected / different page open, SAME revision!) -> 409 + selection changed, nothing changes.
         const stale = await run(verb.kind, verb.build({[key]: staleId}, ctx.rev), surface);
         assert.equal(stale.status, 409, `${rowCase.rowId}/${verb.label}/${surface} stale ${key}: ${JSON.stringify(stale)}`);
         assert.equal(oneSentence(String(stale.error ?? '')), 1, `${rowCase.rowId}/${verb.label} stale error must be one sentence: ${stale.error}`);
         assert.match(String(stale.error ?? ''), /changed/i, `${rowCase.rowId}/${verb.label} stale error says selection/page changed: ${stale.error}`);
         assert.equal((await run('state', {}, surface)).seq, beforeSeq, `${rowCase.rowId}/${verb.label} stale changed nothing`);
+      }
 
-        // 3. Right target -> succeeds (no error, status undefined).
-        const right = await run(verb.kind, verb.build({[key]: rightId}, ctx.rev), surface);
+      // 3. Right target succeeds on each surface (resetting between mutating calls).
+      for (const [i, surface] of (['loopback', 'mcp', 'inApp'] as const).entries()) {
+        if (i > 0) ctx = await resetBoard();
+        const liveRightId = rowCase.target === 'block' ? ctx.heroId : ctx.p1;
+        const right = await run(verb.kind, verb.build({[key]: liveRightId}, ctx.rev), surface);
         assert.equal(right.error, undefined, `${rowCase.rowId}/${verb.label}/${surface} right ${key} should succeed: ${JSON.stringify(right)}`);
         assert.equal(right.status, undefined, `${rowCase.rowId}/${verb.label}/${surface} right ${key} status: ${JSON.stringify(right)}`);
         assert.equal(right.ok, true, `${rowCase.rowId}/${verb.label}/${surface} right ${key} ok: ${JSON.stringify(right)}`);

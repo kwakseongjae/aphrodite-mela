@@ -456,6 +456,7 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "target": "page",
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -467,6 +468,7 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "target": "block",
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -478,6 +480,7 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "target": "block",
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -489,6 +492,7 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "target": "block",
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -533,6 +537,7 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "target": "block",
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -610,6 +615,7 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "target": "page",
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -621,6 +627,7 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "target": "page",
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -632,6 +639,7 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "target": "page",
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -709,6 +717,7 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "target": "page",
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -720,6 +729,7 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "target": "page",
     "surfaces": {
       "ui": true,
       "mcp": false,

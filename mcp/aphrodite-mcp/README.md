@@ -60,7 +60,7 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 | `aphrodite_export_contract` | read | `{}` | Read the build contract — The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. |
 | `aphrodite_list_images` | read | `{scope?: "project"\|"global"}` | List the local picture library — The pictures the project can use — the fifty the app ships with (scope `sample`) and whatever is in the local folder — with the id to reference each one, its size and whether it belongs to this project or is shared across all of them. |
 | `aphrodite_apply_edits` | write | `{ops?, page_id?, reason, base_revision, patch?}` | Change the design — Change the design with a list of operations that land together. |
-| `aphrodite_use_interface` | write | `{action: "command"\|"act", query?, name?, data?, reason?, base_revision?}` | Run a named interface action — Run a named interface action with act and name, or the best palette match with command and query. |
+| `aphrodite_use_interface` | write | `{action: "command"\|"act", query?, name?, data?, block_id?, page_id?, reason?, base_revision?}` | Run a named interface action — Run a named interface action with act and name, or the best palette match with command and query. |
 | `aphrodite_add_image` | write | `{name, base64, scope?: "project"\|"global"}` | Add a picture to the library — Put an image into the local picture library so the design can use it. |
 | `aphrodite_delete_image` | write, destructive | `{image_id, scope?: "project"\|"global"}` | Delete a picture from the library — Remove a picture from the local library by its id. |
 | `aphrodite_export_files` | write | `{without_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
@@ -115,11 +115,11 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `read.render` | `aphrodite_get_render` · `GET /agent/render` | read | loopback, mcp, inApp | `{width?, height?, page_id?}` | Look at the page — A picture of the page as it will actually be seen, drawn at the width you ask for. |
 | `read.guide` | `aphrodite_guide` · `GET /agent/guide` | read | loopback, mcp, inApp | `{}` | How to work with Aphrodite — Read this first. |
 | `choose.connect` | `aphrodite_request_connection` · `POST /agent/connect` | choose | loopback, mcp | `{}` | Ask to edit alongside the person — Ask the person to let you change the design. |
-| `screen.ui` | `aphrodite_use_interface` · `POST /agent/ui` | edit | loopback, mcp | `{action: "command"\|"act", query?, name?, data?, reason?, base_revision?}` | Run a named interface action — Run a named interface action with act and name, or the best palette match with command and query. |
+| `screen.ui` | `aphrodite_use_interface` · `POST /agent/ui` | edit | loopback, mcp | `{action: "command"\|"act", query?, name?, data?, block_id?, page_id?, reason?, base_revision?}` | Run a named interface action — Run a named interface action with act and name, or the best palette match with command and query. |
 | `read.components` | `aphrodite_list_components` · `GET /agent/components` | read | loopback, mcp, inApp | `{}` | List the component vocabulary — The section catalogue: every component kind, with the variants and providers each one accepts. |
 | `edit.apply` | `aphrodite_apply_edits` · `POST /agent/apply` | edit | loopback, mcp, inApp | `{ops?, page_id?, reason, base_revision, patch?}` | Change the design — Change the design with a list of operations that land together. |
-| `screen.act` | `POST /agent/act` | edit | loopback | `{action, data?, reason?, base_revision?}` | Run an interface action by name |
-| `screen.command` | `POST /agent/command` | edit | loopback | `{query, reason?, base_revision?}` | Run a palette command |
+| `screen.act` | `POST /agent/act` | edit | loopback | `{action, data?, block_id?, page_id?, reason?, base_revision?}` | Run an interface action by name |
+| `screen.command` | `POST /agent/command` | edit | loopback | `{query, block_id?, page_id?, reason?, base_revision?}` | Run a palette command |
 | `edit.text` | `POST /agent/edit` | edit | ui, loopback | `{field: "title"\|"text"\|"label"\|"eyebrow"\|"description", text, blockId, reason, base_revision}` | Edit a component’s words |
 | `read.images` | `aphrodite_list_images` · `POST /agent/library` | read | loopback, mcp, inApp | `{scope?: "project"\|"global"}` | List the local picture library — The pictures the project can use — the fifty the app ships with (scope `sample`) and whatever is in the local folder — with the id to reference each one, its size and whether it belongs to this project or is shared across all of them. |
 | `outside.image-import` | `aphrodite_add_image` · `POST /agent/library` | outside | ui, loopback, mcp, inApp | `{name, base64, scope?: "project"\|"global"}` | Add a picture to the library — Put an image into the local picture library so the design can use it. |
@@ -147,31 +147,31 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `human.tool-connect` | screen (person-only) | human | ui | `{}` | Connect a tool |
 | `human.tool-repoint` | screen (person-only) | human | ui | `{}` | Update a tool connection |
 | `human.tool-remove` | screen (person-only) | human | ui | `{}` | Remove a tool connection |
-| `edit.add` | screen | edit | ui | `{kind, provider?, variant?}` | Add a component |
-| `edit.move` | screen | edit | ui | `{direction?: "up"\|"down"}` | Move a component |
-| `edit.duplicate` | screen | edit | ui | `{}` | Duplicate a component |
-| `edit.delete` | screen | edit | ui | `{}` | Delete a component |
+| `edit.add` | screen | edit (page_id) | ui | `{kind, provider?, variant?}` | Add a component |
+| `edit.move` | screen | edit (block_id) | ui | `{direction?: "up"\|"down"}` | Move a component |
+| `edit.duplicate` | screen | edit (block_id) | ui | `{}` | Duplicate a component |
+| `edit.delete` | screen | edit (block_id) | ui | `{}` | Delete a component |
 | `edit.variant` | screen | edit | ui | `{variant?, option?, value?}` | Change a component’s variant and options |
 | `edit.layout` | screen | edit | ui | `{layout?, parent?}` | Change a component’s size, place or frame |
 | `edit.component-theme` | screen | edit | ui | `{provider?, mode?, accent?}` | Change a component’s provider and colour |
-| `edit.image` | screen | edit | ui | `{image?, index?}` | Put a picture on a component |
+| `edit.image` | screen | edit (block_id) | ui | `{image?, index?}` | Put a picture on a component |
 | `edit.reference` | screen | edit | ui | `{image?}` | Set or remove the reference picture |
 | `edit.tokens` | screen | edit | ui | `{token?, value?}` | Change a colour, the typeface or the radius |
 | `edit.page-switch` | screen | edit | ui | `{id, nav?}` | Go to a page |
 | `edit.page-view-edit` | screen (person-only) | edit | ui | `{}` | Edit the page seen on its own |
 | `edit.page-add` | screen | edit | ui | `{name?, preset?, width?}` | Add a page or a frame |
 | `edit.page-sample` | screen | edit | ui | `{}` | Add a sample page |
-| `edit.page-duplicate` | screen | edit | ui | `{}` | Duplicate the page |
-| `edit.page-delete` | screen | edit | ui | `{}` | Delete the page |
-| `edit.page-rename` | screen | edit | ui | `{name}` | Rename the page |
+| `edit.page-duplicate` | screen | edit (page_id) | ui | `{}` | Duplicate the page |
+| `edit.page-delete` | screen | edit (page_id) | ui | `{}` | Delete the page |
+| `edit.page-rename` | screen | edit (page_id) | ui | `{name}` | Rename the page |
 | `edit.frame` | screen | edit | ui | `{preset?, x?, y?}` | Size, move or tidy the frames |
 | `read.import-plan` | screen | read | ui | `{}` | Read the HTML import plan |
 | `edit.import-html` | screen (person-only) | edit | ui | `{}` | Import HTML |
 | `edit.media` | screen | edit | ui | `{}` | Put a picture or a video on the board |
 | `edit.content-language` | screen | edit | ui | `{contentLanguage?: "en"\|"ko"}` | Change the content language |
 | `edit.brief` | screen | edit | ui | `{name, brief}` | Start a draft page from a brief |
-| `edit.vibe` | screen | edit | ui | `{pack?, copy?, images?, replace?, language?}` | Fill the page with sample copy and pictures |
-| `edit.direction` | screen | edit | ui | `{index?}` | Compare directions from a reference and place one |
+| `edit.vibe` | screen | edit (page_id) | ui | `{pack?, copy?, images?, replace?, language?}` | Fill the page with sample copy and pictures |
+| `edit.direction` | screen | edit (page_id) | ui | `{index?}` | Compare directions from a reference and place one |
 | `edit.proposal` | screen | edit | ui | `{id}` | Accept, keep or discard a proposal |
 | `edit.undo` | screen | edit | ui | `{}` | Undo |
 | `edit.redo` | screen | edit | ui | `{}` | Redo |

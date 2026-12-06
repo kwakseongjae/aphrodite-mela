@@ -16,8 +16,8 @@ export type AgentCommand=
   |{kind:'components'}
   |{kind:'apply';ops?:unknown[];patch?:unknown[];pageId?:unknown;reason?:unknown;baseRevision?:unknown}
   |{kind:'changes';since?:number|string;includeView?:boolean;limit?:number}
-  |{kind:'act';action:string;data:Record<string,string>;reason?:string;baseRevision?:string}
-  |{kind:'command';query:string;reason?:string;baseRevision?:string}
+  |{kind:'act';action:string;data:Record<string,string>;blockId?:string;pageId?:string;reason?:string;baseRevision?:string}
+  |{kind:'command';query:string;blockId?:string;pageId?:string;reason?:string;baseRevision?:string}
   |{kind:'edit';field:EditableField;text:string;blockId:string;reason:string;baseRevision:string}
   |{kind:'library';action:LibraryAction;id?:string;name?:string;base64?:string;scope?:'project'|'global'}
   |{kind:'references'}
@@ -54,6 +54,22 @@ function revisionOf(p:Record<string,unknown>,required=false):{baseRevision?:stri
   if(raw===undefined||raw===null)return required?{error:MISSING_BASE_REVISION}:{};
   if(typeof raw!=='string'||!raw||raw.length>100)return {error:'base_revision must be the revision string from aphrodite_get_contract or aphrodite_get_changes.'};
   return {baseRevision:raw};
+}
+function targetIdsOf(p:Record<string,unknown>):{blockId?:string;pageId?:string}|{error:string}{
+  const out:{blockId?:string;pageId?:string}={};
+  const rawBlock=p.block_id??p.blockId;
+  if(rawBlock!==undefined&&rawBlock!==null&&rawBlock!==''){
+    if(typeof rawBlock!=='string'||rawBlock.length>200)return {error:'block_id must be a block_id from aphrodite_get_contract.'};
+    if(rawBlock==='selection')return {error:words['agent.selectionRefused'].en};
+    if(!/^[a-zA-Z0-9_-]{1,200}$/.test(rawBlock))return {error:'block_id must be a block_id from aphrodite_get_contract.'};
+    out.blockId=rawBlock;
+  }
+  const rawPage=p.page_id??p.pageId;
+  if(rawPage!==undefined&&rawPage!==null&&rawPage!==''){
+    if(typeof rawPage!=='string'||rawPage.length>200||!/^[a-zA-Z0-9_-]{1,200}$/.test(rawPage))return {error:'page_id must be a page_id from aphrodite_get_contract.'};
+    out.pageId=rawPage;
+  }
+  return out;
 }
 
 export const REMOVED_COMMAND = 'This command no longer exists, so use command or act instead.';
@@ -137,7 +153,8 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       if(action==='delegation-return'||action==='editor-mode')return {error:REMOVED_COMMAND};
       const why=reasonOf(p.reason,false);if('error' in why)return why;
       const read=revisionOf(p);if('error' in read)return read;
-      return {command:{kind:'act',action,data,...why,...read}};
+      const target=targetIdsOf(p);if('error' in target)return target;
+      return {command:{kind:'act',action,data,...target,...why,...read}};
     }
     case 'command':{
       const query=str(p.query,200);
@@ -145,7 +162,8 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       if(!query||!query.trim())return {error:'command needs "query" (palette search text)'};
       const why=reasonOf(p.reason,false);if('error' in why)return why;
       const read=revisionOf(p);if('error' in read)return read;
-      return {command:{kind:'command',query:query.trim(),...why,...read}};
+      const target=targetIdsOf(p);if('error' in target)return target;
+      return {command:{kind:'command',query:query.trim(),...target,...why,...read}};
     }
     case 'references': return {command:{kind:'references'}};
     case 'taste': return {command:{kind:'taste'}};
@@ -316,7 +334,7 @@ export function bridgeExamples(base:string,endpointFile:string):string{
     '',
     `curl -s $B/agent/state ${auth}`,
     `curl -s -X POST $B/agent/command ${auth} -d '{"query":"zoom-fit"}'`,
-    `curl -s -X POST $B/agent/act ${auth} -d '{"action":"add","data":{"kind":"cta"},"reason":"Give the page a next step.","base_revision":"<revision>"}'`,
+    `curl -s -X POST $B/agent/act ${auth} -d '{"action":"add","data":{"kind":"cta"},"page_id":"<page_id>","reason":"Give the page a next step.","base_revision":"<revision>"}'`,
     `curl -s -X POST $B/agent/edit ${auth} -d '{"blockId":"<block_id>","field":"title","text":"빛으로 완성하는 공간","reason":"Use the heading from the brief.","base_revision":"<revision>"}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"list"}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"import","scope":"project","name":"hero","base64":"<png bytes>"}'`,

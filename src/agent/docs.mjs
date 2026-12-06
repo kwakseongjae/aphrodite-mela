@@ -5,7 +5,7 @@
  *
  * Pure JS with no dependencies so mcp/aphrodite-mcp/ can import playbook.mjs directly in Node.
  */
-import {commands, commandById, isPersonOnlyRow, loopbackRoutes, mcpTools} from './commands.mjs';
+import {commands, commandById, isPersonOnlyRow, loopbackRoutes, mcpTools, rowTarget} from './commands.mjs';
 
 const escCell = value => String(value).replace(/\|/g, '\\|').replace(/\s+/g, ' ').trim();
 
@@ -79,9 +79,10 @@ export function renderGuideTools() {
   }
   lines.push('', '## Command table');
   for (const row of commands.filter(r => !r.mcp)) {
+    const target = rowTarget(row);
     const where = row.route
       ? `${row.route.method} ${row.route.path}, ${row.grade}`
-      : `${row.grade}${isPersonOnlyRow(row) ? ', person-only' : ''}`;
+      : `${row.grade}${isPersonOnlyRow(row) ? ', person-only' : ''}${target ? `, target: ${target === 'block' ? 'block_id' : 'page_id'}` : ''}`;
     lines.push(`- \`${row.id}\` (${where}) — ${row.label.en}. Input: \`${formatInput(row.input)}\`.`);
   }
   return lines.join('\n');
@@ -115,7 +116,8 @@ export function renderCommandTableMarkdown() {
     '|---|---|---|---|---|---|',
   ];
   for (const row of commands) {
-    const grade = row.needsAllowed ? `${row.grade} (allowed)` : row.grade;
+    const target = rowTarget(row);
+    const grade = row.needsAllowed ? `${row.grade} (allowed)` : target ? `${row.grade} (${target === 'block' ? 'block_id' : 'page_id'})` : row.grade;
     lines.push(
       `| \`${row.id}\` | ${rowNameLabel(row)} | ${grade} | ${surfacesOf(row)} | \`${escCell(formatInput(row.input))}\` | ${escCell(rowSummary(row))} |`,
     );
