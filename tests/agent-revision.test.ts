@@ -100,9 +100,8 @@ const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(
 test('every named edit parser refuses a call without base_revision in one sentence that says where to read it', () => {
   for (const [label, got] of [
     ['apply ops', parseBatch({reason: 'Update copy.', page_id: 'p1', ops: [{op: 'add', component_kind: 'hero'}]})],
-    ['apply selection', parseBatch({reason: 'Update selected block.', ops: [{op: 'update', block_id: 'selection', fields: {title: 'New'}}]})],
+    ['apply update', parseBatch({reason: 'Update block.', page_id: 'p1', ops: [{op: 'update', block_id: 'b1', fields: {title: 'New'}}]})],
     ['apply patch', parseBatch({reason: 'Rename board.', patch: [{op: 'set', on: 'project', field: 'name', value: 'Next'}]})],
-    ['edit selection', parseAgentCommand('edit', {field: 'title', text: 'New', reason: 'Update copy.'})],
     ['edit blockId', parseAgentCommand('edit', {blockId: 'b1', field: 'title', text: 'New', reason: 'Update copy.'})],
     ['system', parseAgentCommand('system', {id: 'toss', reason: 'Use Toss.'})],
   ] as const) {
@@ -113,14 +112,20 @@ test('every named edit parser refuses a call without base_revision in one senten
   }
 });
 
-test('the literal selection target stays and requires base_revision like any other edit', () => {
-  const withoutRev = parseBatch({reason: 'Update selection.', ops: [{op: 'update', block_id: 'selection', fields: {title: 'Hi'}}]});
-  assert.ok('error' in withoutRev);
-  assert.match(withoutRev.error, /base_revision/);
-  const withRev = parseBatch({reason: 'Update selection.', base_revision: 'r2:1:2:3', ops: [{op: 'update', block_id: 'selection', fields: {title: 'Hi'}}]});
-  assert.ok('batch' in withRev, 'error' in withRev ? withRev.error : '');
-  const withRevAndPage = parseBatch({reason: 'Update selection.', base_revision: 'r2:1:2:3', page_id: 'p1', ops: [{op: 'update', block_id: 'selection', fields: {title: 'Hi'}}]});
-  assert.ok('batch' in withRevAndPage, 'error' in withRevAndPage ? withRevAndPage.error : '');
-  const editSelection = parseAgentCommand('edit', {field: 'title', text: 'Hi', reason: 'Update selection.', base_revision: 'r2:1:2:3'});
-  assert.ok('command' in editSelection, 'error' in editSelection ? editSelection.error : '');
+test('literal selection targets and omitted edit blockId or page_id are refused with one sentence pointing to aphrodite_get_contract (O1)', () => {
+  for (const [label, got] of [
+    ['apply update selection', parseBatch({reason: 'Update.', base_revision: 'r2:1:2:3', page_id: 'p1', ops: [{op: 'update', block_id: 'selection', fields: {title: 'Hi'}}]})],
+    ['apply move selection', parseBatch({reason: 'Move.', base_revision: 'r2:1:2:3', page_id: 'p1', ops: [{op: 'move', block_id: 'selection', direction: 'up'}]})],
+    ['apply delete selection', parseBatch({reason: 'Delete.', base_revision: 'r2:1:2:3', page_id: 'p1', ops: [{op: 'delete', block_id: 'selection'}]})],
+    ['apply before_block_id selection', parseBatch({reason: 'Add.', base_revision: 'r2:1:2:3', page_id: 'p1', ops: [{op: 'add', component_kind: 'cta', before_block_id: 'selection'}]})],
+    ['apply patch selection', parseBatch({reason: 'Patch.', base_revision: 'r2:1:2:3', patch: [{op: 'remove_block', page_id: 'p1', block_id: 'selection'}]})],
+    ['edit omitted blockId', parseAgentCommand('edit', {field: 'title', text: 'Hi', reason: 'Update.', base_revision: 'r2:1:2:3'})],
+    ['edit literal selection', parseAgentCommand('edit', {blockId: 'selection', field: 'title', text: 'Hi', reason: 'Update.', base_revision: 'r2:1:2:3'})],
+  ] as const) {
+    assert.ok('error' in got, `${label} must be refused`);
+    assert.equal(oneSentence(got.error), 1, `${label} must be one sentence: ${got.error}`);
+    assert.match(got.error, /aphrodite_get_contract/, `${label} must point to aphrodite_get_contract: ${got.error}`);
+  }
+  const noPage = parseBatch({reason: 'Update.', base_revision: 'r2:1:2:3', ops: [{op: 'update', block_id: 'b1', fields: {title: 'Hi'}}]});
+  assert.ok('error' in noPage && /page_id/.test(noPage.error));
 });

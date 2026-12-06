@@ -18,7 +18,13 @@ test('the contract names pages, frames and components in design words',()=>{
   assert.equal(c.project.name,'빛공방');
   assert.equal(c.project.page_count,1);
   assert.equal(c.system.id,p.system.id);
+  assert.equal(c.active_page_id,p.activePageId,'contract names the open page id alongside selection');
   assert.deepEqual(c.selection,{block_id:p.pages[0].blocks[1].id,kind:'features',page_id:p.pages[0].id});
+  const second={id:'other-page',name:'Other',blocks:[]};
+  p.pages.push(second);
+  const filtered=designContract(p,p.pages[0].blocks[1].id,{pageId:second.id}) as Record<string,any>;
+  assert.equal(filtered.active_page_id,p.activePageId,'active_page_id stays present even when filtered to another page');
+  assert.equal(filtered.selection.block_id,p.pages[0].blocks[1].id);
   const page=c.pages[0];
   assert.equal(page.page_id,p.pages[0].id);
   assert.equal(page.active,true);
