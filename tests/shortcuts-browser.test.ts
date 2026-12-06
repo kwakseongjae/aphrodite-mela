@@ -197,3 +197,39 @@ test('stored assembly runs in localStorage are neither read nor deleted', async 
     note: 'This person has not turned taste on. There is nothing recorded — write in your own judgement, and do not ask them to turn it on.',
   }, 'agent taste read answers off in the browser bridge too');
 });
+
+test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens the sheet; the sheet fits and scrolls in 1280×720 and 1024×640 windows', async () => {
+  const {page} = rig;
+  await page.keyboard.press('Meta+k');
+  const search = page.locator('#command-search');
+  await search.waitFor();
+  await search.fill('shortcuts');
+  const first = page.locator('#command-list .ui-quick-row').first();
+  await first.waitFor();
+  assert.equal(await first.getAttribute('data-action'), 'shortcuts');
+  await page.keyboard.press('Enter');
+  await page.locator('#modal-root .ui-keys-modal').waitFor();
+  await page.keyboard.press('Escape');
+
+  for (const [width, height] of [[1280, 720], [1024, 640]] as const) {
+    await page.setViewportSize({width, height});
+    await page.keyboard.press('Meta+Slash');
+    const modal = page.locator('#modal-root .ui-keys-modal');
+    await modal.waitFor();
+    const fit = await page.evaluate(([w, h]) => {
+      const m = document.querySelector<HTMLElement>('#modal-root .ui-keys-modal')!;
+      const body = m.querySelector<HTMLElement>('.ui-modal-body')!;
+      const mr = m.getBoundingClientRect();
+      body.scrollTop = body.scrollHeight;
+      const lastNote = m.querySelectorAll<HTMLElement>('.ui-keys-note');
+      const lr = lastNote[lastNote.length - 1].getBoundingClientRect();
+      return {
+        inWindow: mr.left >= 0 && mr.top >= 0 && mr.right <= w + 0.5 && mr.bottom <= h + 0.5,
+        noHorizOverflow: body.scrollWidth <= body.clientWidth + 1,
+        bottomNoteVisibleAfterScroll: lr.bottom <= mr.bottom + 0.5,
+      };
+    }, [width, height]);
+    assert.deepEqual(fit, {inWindow: true, noHorizOverflow: true, bottomNoteVisibleAfterScroll: true}, `sheet fits and scrolls at ${width}×${height}`);
+    await page.keyboard.press('Escape');
+  }
+});

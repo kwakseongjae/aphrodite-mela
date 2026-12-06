@@ -7,7 +7,8 @@ import {build} from 'esbuild';
 import ts from 'typescript';
 import {commands, commandById} from '../src/agent/commands.mjs';
 import {dockTools} from '../src/editor/dock';
-import {shortcuts, shortcutKeys, shortcutLabel, shortcutsBodyHtml, type KeyBinding, type ShortcutEntry} from '../src/editor/shortcuts';
+import {commandTable, filterCommands} from '../src/editor/command-palette';
+import {shortcuts, shortcutGroups, shortcutKeys, shortcutLabel, shortcutsBodyHtml, type KeyBinding, type ShortcutEntry} from '../src/editor/shortcuts';
 import {words, word} from '../src/ui/words';
 import {tourSteps} from '../src/workspace/onboarding';
 import {connectionMenuHtml} from '../src/ui/notices';
@@ -652,6 +653,60 @@ test('the shortcuts sheet renders ⌘/ for itself, 4 groups in both languages, n
     assert.doesNotMatch(src, /keyCaps\(\s*['"`]/, `${file} has no hardcoded keyCaps literal`);
   }
   assert.doesNotMatch(readSrc('main.ts'), /data-keys="Esc"/, 'main.ts reads page-view Esc key from shortcuts.ts');
+});
+
+test('E1, E2 & E3: sheet rows share Quick Actions word keys, follow sentence rulings, draw Home / as a key cap, and Quick Actions finds shortcuts', () => {
+  const palette = commandTable({hasSelection: true, canUndo: true, canRedo: true, approved: false, viewport: 'desktop', sections: true});
+
+  // E3: Quick actions has a row for Keyboard shortcuts with ⌘/, found by 단축키 / shortcuts / keys.
+  const shortcutsRow = palette.find(c => c.action === 'shortcuts');
+  assert.ok(shortcutsRow, 'Quick actions includes a row for action "shortcuts"');
+  assert.equal(shortcutsRow!.ko, '키보드 단축키');
+  assert.equal(shortcutsRow!.en, 'Keyboard shortcuts');
+  assert.equal(shortcutsRow!.keys, shortcutKeys('shortcuts'));
+  for (const [lang, q] of [['ko', '단축키'], ['en', 'shortcuts'], ['en', 'keys'], ['ko', 'shortcuts'], ['ko', 'keys']] as const) {
+    const hits = filterCommands(palette, q, lang);
+    assert.equal(hits[0]?.action, 'shortcuts', `query "${q}" (${lang}) finds Keyboard shortcuts first`);
+  }
+
+  // E1: every single-shortcut sheet row whose command is in Quick Actions matches that Quick Actions row's name in both languages.
+  let matched = 0;
+  for (const group of shortcutGroups) {
+    for (const row of group.rows) {
+      if (row.items.length !== 1 || row.items[0].length !== 1) continue;
+      const id = row.items[0][0];
+      const qa = palette.find(c => c.keys === shortcutKeys(id));
+      if (!qa) continue;
+      matched++;
+      assert.equal(word(row.label, 'en'), qa.en, `sheet row for ${id} matches Quick Actions EN name`);
+      assert.equal(word(row.label, 'ko'), qa.ko, `sheet row for ${id} matches Quick Actions KO name`);
+    }
+  }
+  assert.ok(matched >= 16, `at least 16 shared commands matched between sheet and Quick Actions (got ${matched})`);
+
+  // E2: the five sheet sentence rulings.
+  assert.equal(words['keys.dragUnsnap'].ko, '끌고 있을 때 맞춤 끄기');
+  assert.equal(words['keys.dragCancel'].ko, '끌고 있을 때 취소');
+  assert.equal(words['keys.layerMove'].en, 'Move a layer up or down (layers list)');
+  assert.equal(words['keys.zoom'].en, 'Zoom in or out');
+  for (const [key, w] of Object.entries(words)) {
+    if (key.startsWith('keys.')) assert.doesNotMatch(w.en, /·/, `${key}.en has no middle dot`);
+  }
+
+  // E2: menuRun row does not say "또는" / "or" between ↑ ↓ and ↵.
+  for (const lang of ['ko', 'en'] as const) {
+    const html = shortcutsBodyHtml(lang);
+    const menuRow = html.match(/<div class="ui-keys-row"><dt>[^<]*(?:메뉴|Move and run)[^<]*<\/dt><dd[^>]*>([\s\S]*?)<\/dd><\/div>/);
+    assert.ok(menuRow, `found menuRun row in ${lang}`);
+    assert.doesNotMatch(menuRow![1], /ui-keys-or|또는|\bor\b/, `${lang} menuRun row has no "or"/"또는" between move and run`);
+
+    // E2: Home footnote renders / as a key cap, and KO has no space before 를.
+    if (lang === 'ko') {
+      assert.match(html, /홈에서는 <span class="ui-keys"><kbd class="ui-kbd">\/<\/kbd><\/span>를 누르면 보드 찾기 칸으로 가요\./, 'KO Home footnote draws / as a key cap with no space before 를');
+    } else {
+      assert.match(html, /On Home, <span class="ui-keys"><kbd class="ui-kbd">\/<\/kbd><\/span> goes to the board search\./, 'EN Home footnote draws / as a key cap');
+    }
+  }
 });
 
 test('the built bundle contains no assembly console, run form, assembly bar, or removed taste sheet strings', async () => {
