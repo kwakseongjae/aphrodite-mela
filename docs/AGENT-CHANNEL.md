@@ -149,7 +149,7 @@ await window.aphroditeAgent.run('state');
 | `read.export-contract` | `aphrodite_export_contract` · `POST /agent/export` | read | loopback, mcp, inApp | `{}` | Read the build contract — The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. |
 | `outside.export-files` | `aphrodite_export_files` · `POST /agent/export` | outside | ui, loopback, mcp, inApp | `{without_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
 | `read.find` | `aphrodite_find` · `GET /agent/find` | read (allowed) | loopback, mcp, inApp | `{query?, scope?: "all"\|"boards"\|"pages"\|"text", project_id?, include_archived?, limit?, offset?}` | Find boards, pages and text on pages — Search across boards (name, brief, system), visible pages (name), and text on HTML or section pages, returning bounded matches and each board's project_id and current revision. |
-| `outside.project-new` | `aphrodite_create_board` · `POST /agent/board` | outside | ui, loopback, mcp, inApp | `{name, workspace_id?}` | Create a new board — Create a new empty board in the library and return its project_id and initial revision without switching the board the person currently has open. |
+| `outside.project-new` | `aphrodite_create_board` · `POST /agent/board` | outside | loopback, mcp, inApp | `{name, workspace_id?}` | Create a new board — Create a new empty board in the library and return its project_id and initial revision without switching the board the person currently has open. |
 | `edit.project-rename` | `aphrodite_rename_board` · `POST /agent/rename` | edit | ui, loopback, mcp, inApp | `{project_id?, name, reason, base_revision}` | Rename a board — Rename the currently open board, or any board in the library by `project_id`, recording the change in that board's ledger with your reason. |
 | `outside.project-archive` | `aphrodite_archive_board` · `POST /agent/archive` | outside | ui, loopback, mcp, inApp | `{project_id}` | Archive a board — Move a board to the archive by its `project_id`. |
 | `outside.project-restore` | `aphrodite_restore_board` · `POST /agent/restore` | outside | ui, loopback, mcp, inApp | `{project_id}` | Restore an archived board — Restore an archived board back to the active board list by its `project_id`. |
@@ -198,6 +198,7 @@ await window.aphroditeAgent.run('state');
 | `outside.copy-diagnostics` | screen (person-only) | outside | ui | `{}` | Copy what stopped the screen, for a report |
 | `outside.render-failed-backup` | screen (person-only) | outside | ui | `{}` | Save the boards as files from the sheet over a screen that stopped |
 | `outside.import` | screen (person-only) | outside | ui | `{}` | Open a project or board file, or a link to a board |
+| `outside.project-open` | screen | outside | ui | `{id?, name?}` | Open a board, open the sample, or make or duplicate a board from the screen |
 | `outside.project-manage` | screen | outside | ui | `{id}` | Open rename, pin or move a board |
 | `outside.project-delete` | screen (person-only) | outside | ui | `{id}` | Delete a board permanently |
 | `outside.workspace` | screen | outside | ui | `{id?, name?}` | Make or change a workspace |

@@ -944,7 +944,7 @@ const commandsForScheme = scheme => [
   },
   {
     id: 'outside.project-new',
-    label: {en: 'Make, open or duplicate a board', ko: '보드 만들기·열기·복제'},
+    label: {en: 'Create a board without switching', ko: '열린 보드를 바꾸지 않고 새 보드 만들기'},
     grade: 'outside',
     kind: 'board',
     input: {
@@ -957,8 +957,8 @@ const commandsForScheme = scheme => [
       additionalProperties: false,
     },
     ...plain,
-    surfaces: BOTH_PANEL,
-    controls: [action('new-project'), form('new-project-form'), action('hub-duplicate'), action('welcome-sample'), action('welcome-blank'), action('hub-open')],
+    surfaces: MCP_PANEL,
+    controls: [],
     route: {method: 'POST', path: '/agent/board'},
     example: {name: 'Launch brief'},
     mcp: {
@@ -1599,6 +1599,16 @@ const commandsForScheme = scheme => [
     author: 'person-only',
     surfaces: UI,
     controls: [action('import-project'), listener('opened'), listener('board-drop')],
+  },
+  {
+    /* Screen controls that open another board, open the sample, or make/duplicate a board from the screen (O6). */
+    id: 'outside.project-open',
+    label: {en: 'Open a board, open the sample, or make or duplicate a board from the screen', ko: '보드 열기·샘플 열기·화면에서 보드 만들기·복제'},
+    grade: 'outside',
+    input: {type: 'object', properties: {id: {type: 'string'}, name: {type: 'string'}}, additionalProperties: false},
+    ...plain,
+    surfaces: UI,
+    controls: [action('new-project'), form('new-project-form'), action('hub-duplicate'), action('welcome-sample'), action('welcome-blank'), action('hub-open')],
   },
   {
     id: 'outside.project-manage',
