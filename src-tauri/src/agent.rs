@@ -461,14 +461,73 @@ mod tests {
     }
 
     #[test]
-    fn a_get_routes_query_string_becomes_the_payload() {
-        assert_eq!(query_params("format=detailed&pageId=abc"), json!({"format": "detailed", "pageId": "abc"}));
-        assert_eq!(query_params(""), json!({}));
-        assert_eq!(query_params("flag"), json!({"flag": ""}));
-        assert_eq!(query_params(&format!("big={}", "x".repeat(400))), json!({}), "an overlong value is dropped, not truncated into something else");
-        assert_eq!(query_params("a=1&a=2"), json!({"a": "2"}), "the last one wins, as query strings usually go");
-        assert_eq!(query_params("query=Tea%20House&include_archived=true"), json!({"query": "Tea House", "include_archived": "true"}));
-        assert_eq!(query_params("query=%EC%B0%BE%EA%B8%B0%20%EB%B3%B4%EB%93%9C"), json!({"query": "찾기 보드"}));
+    fn a_get_routes_query_string_becomes_the_payload_and_refuses_malformed_or_oversized_values() {
+        let pct = |s: &str| -> String {
+            let mut out = String::new();
+            for &b in s.as_bytes() {
+                if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+                    out.push(char::from(b));
+                } else {
+                    use std::fmt::Write;
+                    write!(out, "%{b:02X}").unwrap();
+                }
+            }
+            out
+        };
+        assert_eq!(query_params("format=detailed&pageId=abc").unwrap(), json!({"format": "detailed", "pageId": "abc"}));
+        assert_eq!(query_params("").unwrap(), json!({}));
+        assert_eq!(query_params("flag").unwrap(), json!({"flag": ""}));
+        assert_eq!(query_params("a=1&a=2").unwrap(), json!({"a": "2"}), "the last one wins, as query strings usually go");
+        assert_eq!(query_params("query=Tea%20House&include_archived=true").unwrap(), json!({"query": "Tea House", "include_archived": "true"}));
+        assert_eq!(query_params("query=Tea+House").unwrap(), json!({"query": "Tea+House"}), "+ stays literal rather than becoming a space");
+        assert_eq!(query_params("query=%EC%B0%BE%EA%B8%B0%20%EB%B3%B4%EB%93%9C").unwrap(), json!({"query": "찾기 보드"}));
+
+        // O4 / H3: 200 ASCII, 134 & 200 Korean, and 101 & 200 four-byte characters all decode intact.
+        let ascii200 = "a".repeat(200);
+        assert_eq!(query_params(&format!("query={ascii200}")).unwrap(), json!({"query": ascii200}));
+        let ko134 = "가".repeat(134);
+        assert_eq!(query_params(&format!("query={}", pct(&ko134))).unwrap(), json!({"query": ko134}));
+        let ko200 = "가".repeat(200);
+        assert_eq!(query_params(&format!("query={}", pct(&ko200))).unwrap(), json!({"query": ko200}));
+        let emoji101 = "🎨".repeat(101);
+        assert_eq!(query_params(&format!("query={}", pct(&emoji101))).unwrap(), json!({"query": emoji101}));
+        let emoji200 = "🎨".repeat(200);
+        assert_eq!(query_params(&format!("query={}", pct(&emoji200))).unwrap(), json!({"query": emoji200}));
+
+        // Oversized or malformed parameters are refused with one sentence (400), never silently dropped.
+        for bad in [
+            format!("query={}", "a".repeat(201)),
+            format!("query={}", "a".repeat(301)),
+            format!("query={}", pct(&"가".repeat(201))),
+            format!("query={}", pct(&"🎨".repeat(201))),
+            "query=100%".to_string(),
+            "query=100%2".to_string(),
+            "query=100%ZZ".to_string(),
+            "query=%FF".to_string(),
+            "query=%C0%AF".to_string(),
+            "=missing-key".to_string(),
+            format!("{}=ok", "k".repeat(41)),
+            (0..11).map(|i| format!("k{i}=v")).collect::<Vec<_>>().join("&"),
+        ] {
+            let err = query_params(&bad).expect_err(&format!("must refuse {bad}"));
+            assert!(!err.is_empty() && err.ends_with('.'), "one sentence for {bad}: {err}");
+            let route_err = parse_request_payload(&bad, "").expect_err(&format!("route must refuse {bad}"));
+            assert_eq!(route_err.0, 400, "route answers 400 for {bad}");
+            assert!(route_err.1["error"].as_str().is_some_and(|s| s.ends_with('.')));
+        }
+    }
+
+    #[test]
+    fn bridge_status_passes_404_and_500_through() {
+        assert_eq!(reply_status(&json!({"ok": true})), 200);
+        assert_eq!(reply_status(&json!({"error": "bad", "status": 400})), 400);
+        assert_eq!(reply_status(&json!({"error": "person", "status": 403})), 403);
+        assert_eq!(reply_status(&json!({"error": "missing", "status": 404})), 404);
+        assert_eq!(reply_status(&json!({"error": "stale", "status": 409})), 409);
+        assert_eq!(reply_status(&json!({"error": "gone", "status": 410})), 410);
+        assert_eq!(reply_status(&json!({"error": "closed", "status": 423})), 423);
+        assert_eq!(reply_status(&json!({"error": "failed", "status": 500})), 500);
+        assert_eq!(reply_status(&json!({"error": "legacy refusal"})), 409);
     }
 
     #[test]

@@ -70,6 +70,16 @@ test('Home row parsers validate inputs and rename requires reason and base_revis
   assert.ok('error' in parseAgentCommand('find', {limit: 0}));
   assert.ok('error' in parseAgentCommand('find', {offset: -1}));
 
+  // O4: JS find query limit counts Unicode characters (200) matching Rust and JSON Schema, and preserves literal '+'.
+  for (const okQuery of ['a'.repeat(200), '가'.repeat(134), '가'.repeat(200), '🎨'.repeat(101), '🎨'.repeat(200), 'Tea+House']) {
+    const res = parseAgentCommand('find', {query: okQuery});
+    assert.ok('command' in res && res.command.kind === 'find' && res.command.query === okQuery, `accepts ${[...okQuery].length} chars: ${'error' in res ? res.error : ''}`);
+  }
+  for (const overQuery of ['a'.repeat(201), 'a'.repeat(301), '가'.repeat(201), '🎨'.repeat(201)]) {
+    const res = parseAgentCommand('find', {query: overQuery});
+    assert.ok('error' in res, `refuses ${[...overQuery].length} chars`);
+  }
+
   const created = parseAgentCommand('board', {name: 'Launch brief', workspace_id: 'personal'});
   assert.ok('command' in created && created.command.kind === 'board', 'error' in created ? created.error : '');
   assert.ok('error' in parseAgentCommand('board', {name: '   '}));
