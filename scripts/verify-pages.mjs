@@ -1496,7 +1496,12 @@ check('while a board is being left nothing can be typed into it, and what was ty
     if (prepare) { await prepare(); await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); t.focus(); return true; })()`); }
     await evaluate('window.aphroditeHoldWrites(true), true');
     await go();
-    await sleep(600);
+    // The leaving has begun when the app counts one (aphroditeLeaving) and has stopped taking input. A board file and a project file are read first, which takes as long as the machine takes, so no fixed wait stands for it.
+    const until = Date.now() + 30_000;
+    while (!(await evaluate('window.aphroditeLeaving() > 0 && document.querySelector("#app").inert'))) {
+      if (Date.now() > until) assert.fail(way + ': the board did not begin to be left within 30 seconds of the way off it being taken');
+      await sleep(25);
+    }
     const late = await tryToType(' 늦게 ' + n);
     await evaluate('window.aphroditeHoldWrites(false), true');
     await sleep(1_500);
