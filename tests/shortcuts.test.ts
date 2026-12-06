@@ -1496,6 +1496,71 @@ test('D2c: fail-closed extractor rejects all eleven expression, operator, wrappe
   assert.throws(() => extractMainKeydownBindings(matchedTryFinallyBad, dockKeys), failMain, 'modifier branch inside finally block of matched body fails closed');
 });
 
+test('D2d: modifiers and screen scope are read from AST including negation, === false, !==, operand order, and unrecognized forms fail closed', () => {
+  const mainSrc = readSrc('main.ts');
+  const dockKeys = dockTools.map(t => t.key);
+  const injectMain = (snippet: string) => mainSrc.replace(
+    "document.addEventListener('keydown', e => {",
+    `document.addEventListener('keydown', e => {\n  ${snippet}`,
+  );
+  const failMain = /src\/main\.ts:\d+: fail-closed extractor cannot read/;
+
+  // Shape A3: swapped negated modifier pair (!e.ctrlKey && !e.metaKey) is bare K, not Mod+K.
+  const swappedNeg = extractMainKeydownBindings(
+    injectMain("if(screen==='editor'&&!e.ctrlKey&&!e.metaKey&&e.key==='k'){e.preventDefault();return;}"),
+    dockKeys,
+  );
+  assert.ok(swappedNeg.has('editor:K'), 'swapped !e.ctrlKey && !e.metaKey extracts bare editor:K, not Mod+K');
+
+  // Reversed operand order on scope and === false on modifiers.
+  const reversedScope = extractMainKeydownBindings(
+    injectMain("if('editor'===screen&&false===e.ctrlKey&&false===e.metaKey&&e.key==='k'){e.preventDefault();return;}"),
+    dockKeys,
+  );
+  assert.ok(reversedScope.has('editor:K'), 'reversed operand order on screen and === false extracts bare editor:K');
+
+  // Shape A2: e.metaKey === false && e.ctrlKey === false is bare K, not Mod+K.
+  const eqFalse = extractMainKeydownBindings(
+    injectMain("if(e.metaKey===false&&e.ctrlKey===false&&e.key==='k'){e.preventDefault();return;}"),
+    dockKeys,
+  );
+  assert.ok(eqFalse.has('editor:K'), 'e.metaKey===false && e.ctrlKey===false extracts bare editor:K, not Mod+K');
+
+  // shiftKey === false does not set Shift+.
+  const shiftFalse = extractMainKeydownBindings(
+    injectMain("if((e.metaKey||e.ctrlKey)&&e.shiftKey===false&&e.key==='j'){e.preventDefault();return;}"),
+    dockKeys,
+  );
+  assert.ok(shiftFalse.has('editor:Mod+J'), 'e.shiftKey===false extracts editor:Mod+J');
+  assert.ok(!shiftFalse.has('editor:Shift+Mod+J'), 'e.shiftKey===false does not report Shift+Mod+J');
+
+  // Shape A: partial modifier check (!e.ctrlKey without !e.metaKey) fails closed naming file:line.
+  assert.throws(
+    () => extractMainKeydownBindings(injectMain("if(!e.ctrlKey&&e.key==='k'){e.preventDefault();return;}"), dockKeys),
+    failMain,
+    'partial !e.ctrlKey without !e.metaKey fails closed naming file:line',
+  );
+
+  // Shape E: negated screen scope (!(screen==='home') and screen!=='home') fails closed instead of reading as home:/.
+  assert.throws(
+    () => extractMainKeydownBindings(injectMain("if(!(screen==='home')&&e.key==='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();return;}"), dockKeys),
+    failMain,
+    "!(screen==='home') fails closed instead of reading as home:/",
+  );
+  assert.throws(
+    () => extractMainKeydownBindings(injectMain("if(screen!=='home'&&e.key==='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();return;}"), dockKeys),
+    failMain,
+    "screen!=='home' fails closed instead of reading as home:/",
+  );
+
+  // Narrowing guard with partial modifier fails closed instead of reading via regex.
+  assert.throws(
+    () => extractMainKeydownBindings(injectMain("if(!e.ctrlKey||e.key!=='k')return;"), dockKeys),
+    failMain,
+    'negated narrowing guard with partial !e.ctrlKey fails closed',
+  );
+});
+
 test('D3: editor Escape in the sheet explains both putting the card away and leaving a page', () => {
   assert.equal(words['keys.cardHide'].en, 'Put the card away or leave a page');
   assert.equal(words['keys.cardHide'].ko, '카드를 치우거나 페이지에서 나오기');
