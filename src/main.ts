@@ -857,13 +857,13 @@ function syncStateAttributes(){
     /* So the folder-missing state is answerable without a screenshot: a gate, or an agent asked why
        the app looks empty, can read this instead of guessing from an empty project list. */
     store:saves.missing?'missing':'ok',
-    project:screen==='editor'?project.name:'',page:page?.name??'',pageCount:String(project.pages.length),panel,card,panelVisible:String(panelVisible),panelView:panelVisible?panelView:'',panelLeft:panelVisible?'open':'collapsed',panelRight:card==='hidden'?'collapsed':'open',onboarding:onboarding.welcomed?(onboarding.toured?'done':'tour-pending'):'welcome-pending',frame:page?.id??'',camera:screen==='editor'?`${Math.round(camera.x)},${Math.round(camera.y)},${camera.zoom.toFixed(2)}`:'',
+    project:screen==='editor'?project.name:'',page:page?.name??'',pageCount:screen==='editor'?String(project.pages.length):'',panel,card,panelVisible:String(panelVisible),panelView:panelVisible?panelView:'',panelLeft:panelVisible?'open':'collapsed',panelRight:card==='hidden'?'collapsed':'open',onboarding:onboarding.welcomed?(onboarding.toured?'done':'tour-pending'):'welcome-pending',frame:page?.id??'',camera:screen==='editor'?`${Math.round(camera.x)},${Math.round(camera.y)},${camera.zoom.toFixed(2)}`:'',
     blockCount:String(page?.blocks.length??0),selectedId:block?.id??'',selectedKind:block?.kind??'',selectedProvider:block?.provider??(block?'own':''),
     system:screen==='editor'?project.system.name:'',accent:screen==='editor'?project.system.accent:'',
     approval:screen==='editor'?(isApproved(project)?'approved':'draft'):'',
     viewport:device==='mobile'?'mobile':'desktop',
     modal:modalRoot.querySelector('#modal-title')?.textContent?.trim()??modalRoot.querySelector('.modal[aria-label]')?.getAttribute('aria-label')??'',
-    undo:String(edits.undo.length),redo:String(edits.redo.length),cardTab:screen==='editor'&&shownPage(project).media?'props':cardTab,viewOnly:String(viewOnlyNow()),
+    undo:screen==='editor'?String(edits.undo.length):'',redo:screen==='editor'?String(edits.redo.length):'',cardTab:screen==='editor'&&shownPage(project).media?'props':cardTab,viewOnly:screen==='editor'?String(viewOnlyNow()):'',
     pageView:pageView?.page??'',pagePicked:screen==='editor'?pagePicked:'',
   };
   syncTour();
@@ -1397,10 +1397,10 @@ async function loadFonts(force=false){
 }
 function hasFamily(family:string){return (installedFonts??[]).some(f=>f.family.toLowerCase()===family.toLowerCase());}
 /** Reads the folder once per session, and again whenever the person asks for a refresh. */
-async function loadLocalLibrary(force=false){
+async function loadLocalLibrary(force=false,includeProject=screen==='editor'){
   if(!nativeDesktop)return;
   if(localLibrary&&!force)return;
-  try{localLibrary=await invoke<LocalLibrary>('image_library_list',{project:project.id});}catch{localLibrary={dir:'',images:[]};}
+  try{localLibrary=await invoke<LocalLibrary>('image_library_list',includeProject?{project:project.id}:{});}catch{localLibrary={dir:'',images:[]};}
 }
 /** Pulls one picture's bytes in, then repaints the images waiting on it: looked up per board and picture (src/local-lookups.ts). */
 const lookUpLocal=localLookups((id,scope)=>invoke<{mime:string;base64:string}>('image_library_read',{id,project:scope}),()=>project.id,(id,got)=>{
@@ -2535,7 +2535,7 @@ async function inlineAssets(html:string):Promise<string>{
   for(const [path,data] of seen)out=out.split(path).join(data);
   return out;
 }
-function agentState(who=''){return {ok:true,...(screen==='editor'?revisionInfo():{}),state:{...app.dataset,...connectionState(who?callerMode(who):connectionMode())},receipts:(assemblyRun?.events??[]).slice(-10).map(e=>({seq:e.seq,kind:e.kind,at:e.at}))};}
+function agentState(who=''){return {ok:true,...(screen==='editor'?revisionInfo():{}),state:{...app.dataset,...connectionState(who?callerMode(who):connectionMode())},receipts:screen==='editor'?(assemblyRun?.events??[]).slice(-10).map(e=>({seq:e.seq,kind:e.kind,at:e.at})):[]};}
 async function actViaButton(actionName:string,data:Record<string,string>,d:Dispatch){const btn=document.createElement('button');for(const [k,v] of Object.entries(data))btn.dataset[k]=v;btn.dataset.action=actionName;/* last, so the action the gate judged is the one that runs */await action(btn,d,false);}
 /** Where a change stands for an agent: the revision to send back as base_revision (the board, its design and its frames: agentRevision), and the ledger's last number. */
 function revisionInfo(){return {revision:agentRevision(project),seq:project.ledger?.seq??0};}
@@ -2699,7 +2699,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   lease=verdict.hold;
   if(c.kind==='state')return agentState(who);
   if(c.kind==='contract'){
-    if(screen!=='editor')return closedCanvas(project);
+    if(screen!=='editor')return closedCanvas(project,callerMode(who)!=='design');
     return {ok:true,screen:'editor',visible:true,...revisionInfo(),...designContract(project,selected,{format:c.format,pageId:c.pageId,pageViewId:pageView?.project===project.id?pageView.page:undefined})};
   }
   if(c.kind==='tokens'){
@@ -2740,7 +2740,10 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     }catch(error){return {error:String(error)};}
   }
   if(c.kind==='screenshot')return takeWindowScreenshot(c.scale,{nativeDesktop,hidden:document.hidden,invoke:(cmd,args)=>invoke<{png:string;width:number;height:number;scale:number}>(cmd,args)});
-  if(c.kind==='guide')return {ok:true,guide:guideFor({mode:callerMode(who),holder:lease&&lease.label!==HUMAN?lease.label:null,projectName:project.name,pageCount:project.pages.length,approved:isApproved(project),canWrite:callerMode(who)!=='design',askedRecently:!!askState&&(askState.answered==='pending'||Date.now()-askState.at<ASK_COOLDOWN_MS&&askState.answered!=='allowed'),screen:screen==='editor'?'editor':'home'})};
+  if(c.kind==='guide'){
+    const mode=callerMode(who),canWrite=mode!=='design',onEditor=screen==='editor';
+    return {ok:true,guide:guideFor({mode,holder:(onEditor||canWrite)&&lease&&lease.label!==HUMAN?lease.label:null,projectName:onEditor||canWrite?project.name:'',pageCount:onEditor?project.pages.length:0,approved:onEditor?isApproved(project):false,canWrite,askedRecently:!!askState&&(askState.answered==='pending'||Date.now()-askState.at<ASK_COOLDOWN_MS&&askState.answered!=='allowed'),screen:onEditor?'editor':'home'})};
+  }
   if(c.kind==='find')return findInLibrary(liveLibrary(),{query:c.query,scope:c.scope,projectId:c.projectId,includeArchived:c.includeArchived,limit:c.limit,offset:c.offset,openProjectId:screen==='editor'?project.id:undefined});
   if(c.kind==='connect'){
     // A waiting request whose agent has since been let in some other way (the switch) has nothing left to ask.
@@ -2827,14 +2830,14 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         if(c.action==='delete'){try{await invoke('image_library_delete',{id:c.id,project:project.id});}catch(error){return {error:String(error)};}forgetLocal(c.id);recordRun('agent:library-delete',{id:c.id},d);}
         if(c.action==='import'){try{const added=await invoke<{id:string}>('image_library_import',{name:c.name,base64:(c.base64??'').replace(/\s+/g,''),project:scope});if(added?.id){const kept=heldFromAgent(project,`local:${added.id}`);if(kept)held=kept;}}catch(error){return {error:String(error)};}recordRun('agent:library-import',{name:c.name,scope:c.scope},d);}
         // Listing is a read: it must not redraw the screen under the person's hands.
-        if(c.action==='list'){await loadLocalLibrary(true);}else{forgetLocal();await loadLocalLibrary(true);refreshLibraryPanel();render(d);}
+        if(c.action==='list'){await loadLocalLibrary(true,screen==='editor');}else{forgetLocal();await loadLocalLibrary(true);refreshLibraryPanel();render(d);}
         /* The fifty photographs the app ships with are in the person's picker but were invisible
            here, so an agent asked to place a picture could only see whatever happened to be in the
            local folder — two demo files, in the run that found this. They are read-only and carry
            a `sample:` id rather than a file id, which is also what `add`/`update` accept as image. */
-        return {ok:true,...(held?{held_back:held}:{}),dir:localLibrary?.dir??'',
+        return {ok:true,...(held?{held_back:held}:{}),dir:screen==='editor'?(localLibrary?.dir??''):'',
           images:[
-            ...readableImages(localLibrary).map(i=>({id:i.id,scope:i.scope,name:i.name,width:i.width,height:i.height,mime:i.mime})),
+            ...readableImages(localLibrary).filter(i=>screen==='editor'||i.scope==='global').map(i=>({id:i.id,scope:i.scope,name:i.name,width:i.width,height:i.height,mime:i.mime})),
             ...sampleImages.map(sm=>({id:`sample:${sm.id}`,scope:'sample' as const,name:uiLanguage==='ko'?sm.ko:sm.en,category:sm.category,wide:sm.wide,mime:'image/webp'})),
           ]};
       }

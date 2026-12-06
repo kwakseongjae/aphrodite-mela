@@ -28,14 +28,14 @@ const BRIEF_CHARS = 400;
 /** What the channel says when the window is the project list, not a canvas. */
 export const HOME_CANVAS_HINT = 'The window is on Home, the list of projects. Nothing here is on screen. Open a project before reading a page or asking for a picture of one.';
 
-/** A last project may still be in memory. It is named, and it is not the canvas. */
-export function closedCanvas(project: Project) {
+/** A last project may still be in memory. Only an allowed caller sees it; it is never the canvas. */
+export function closedCanvas(project: Project, allowed = false) {
   return {
     ok: true as const,
     screen: 'home' as const,
     visible: false as const,
     hint: HOME_CANVAS_HINT,
-    last_project: {project_id: project.id, name: project.name},
+    ...(allowed ? {last_project: {project_id: project.id, name: project.name}} : {}),
   };
 }
 

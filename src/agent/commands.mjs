@@ -124,7 +124,7 @@ const commandsForScheme = scheme => [
         'What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected).',
         '',
         'Call this first, and again after someone else may have changed the project. Every other tool takes ids from here.',
-        'If the window is on Home, the reply says screen "home" and visible false. It names the last project and does not describe its pages. Open a project before treating anything as the canvas.',
+        'If the window is on Home, the reply says screen "home" and visible false, and does not describe any pages (an allowed caller also receives last_project). Open a project before treating anything as the canvas.',
         'It never returns image bytes — a picture is described (`local:<id>`, or `inline:image/png:24000`) so the reply stays small.',
         'Do not call it in a loop to watch for changes; it is a snapshot, not a subscription.',
         '',

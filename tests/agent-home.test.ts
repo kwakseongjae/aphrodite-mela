@@ -791,38 +791,41 @@ test('an unallowed caller on Home learns nothing about hidden boards via state, 
   const {keyboardBrowser} = await import('./support/keyboard-browser');
   const desk = await keyboardBrowser();
   try {
-    await desk.page.addInitScript(() => {
-      const calls: Array<{cmd: string; args: unknown}> = [];
-      (window as any).__libCalls = calls;
-      (window as any).__TAURI_INTERNALS__ = {
-        invoke: async (cmd: string, args?: Record<string, unknown>) => {
+    await desk.page.addInitScript(`(() => {
+      const calls = [];
+      window.__libCalls = calls;
+      window.isTauri = true;
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: () => 1,
+        invoke: (cmd, args) => {
           calls.push({cmd, args});
           if (cmd === 'image_library_list') {
-            return {
+            return Promise.resolve({
               dir: '/Users/secret/Library/Application Support/studio.aphrodite.mela/images',
               images: [
-                {id: '0123456789abcdef', scope: 'project', name: 'secret-hero.png', width: 800, height: 600, mime: 'image/png', readable: true},
-                {id: 'fedcba9876543210', scope: 'global', name: 'shared-logo.png', width: 200, height: 200, mime: 'image/png', readable: true},
+                {id: '0123456789abcdef', scope: 'secret-board-id', name: 'secret-hero.png', width: 800, height: 600, bytes: 1024, mime: 'image/png', modified: 1},
+                {id: 'fedcba9876543210', scope: 'global', name: 'shared-logo.png', width: 200, height: 200, bytes: 512, mime: 'image/png', modified: 1},
               ],
-            };
+            });
           }
-          if (cmd === 'workspace_read') return {revision: 0, path: '/tmp/test', data: null};
-          if (cmd === 'workspace_write') return {revision: 1};
-          if (cmd === 'agent_bridge_start') return {port: 0, token: 't', file: '/tmp/e'};
-          if (cmd === 'opened_take') return {links: [], files: []};
-          if (cmd === 'plugin:event|listen') return 1;
-          return {};
+          if (cmd === 'workspace_read') return Promise.resolve({revision: 0, path: '/tmp/test', data: null});
+          if (cmd === 'workspace_write') return Promise.resolve({revision: 1});
+          if (cmd === 'agent_bridge_start') return Promise.resolve({port: 0, token: 't', file: '/tmp/e'});
+          if (cmd === 'opened_take') return Promise.resolve({links: [], files: []});
+          if (cmd === 'plugin:event|listen') return Promise.resolve(1);
+          return Promise.resolve({});
         },
       };
-    });
+    })();`);
     await desk.page.goto('http://localhost/');
     await desk.page.waitForFunction(() => Boolean((window as any).aphroditeAgent));
     await desk.page.evaluate('scene.resetDoor([], true)');
     const listed = await desk.page.evaluate(() => (window as any).aphroditeAgent.run('library', {action: 'list'}, 'claude-code', 'loopback'));
     assert.equal(listed.ok, true, JSON.stringify(listed));
     assert.equal(listed.dir, '', `Home library list must not expose folder path, got ${listed.dir}`);
-    assert.ok(!listed.images.some((i: any) => i.scope === 'project'), 'Home library list must not include project-scoped images');
-    assert.ok(listed.images.some((i: any) => i.id === 'fedcba9876543210' && i.scope === 'global'), 'Home library list keeps global images');
+    assert.ok(!listed.images.some((i: any) => i.scope !== 'global' && i.scope !== 'sample'), 'Home library list must not include project-scoped images');
+    const allCalls = await desk.page.evaluate(() => (window as any).__libCalls);
+    assert.ok(listed.images.some((i: any) => i.id === 'fedcba9876543210' && i.scope === 'global'), `Home library list keeps global images: ${JSON.stringify({listed: {dir: listed.dir, nonSample: listed.images.filter((i: any) => i.scope !== 'sample')}, allCalls})}`);
     assert.ok(listed.images.some((i: any) => i.scope === 'sample'), 'Home library list keeps bundled sample images');
     const calls = await desk.page.evaluate(() => (window as any).__libCalls.filter((c: any) => c.cmd === 'image_library_list'));
     assert.ok(calls.length >= 1);
