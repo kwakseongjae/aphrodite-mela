@@ -25,7 +25,7 @@ test('it is kept per board and says whose edits it stops in one sentence',()=>{
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
-after(async()=>{await rig?.browser.close();});
+after(async()=>{await rig?.close();});
 beforeEach(async()=>{await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');await rig.page.evaluate(()=>{localStorage.clear();localStorage.setItem('aphrodite-ui-language','ko');});await rig.page.goto('http://localhost/');await rig.page.locator('[data-action="welcome-sample"]').click();await rig.page.locator('.space-frame.active').waitFor();await rig.page.evaluate('scene.board()');});
 const quick=async(text:string,page=rig.page)=>{await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();await page.keyboard.type(text);
   await page.waitForFunction(t=>document.querySelector('#command-list .is-active')?.textContent?.includes(t),text);await page.keyboard.press('Enter');};
@@ -180,17 +180,21 @@ test('a second window follows both changes while a page is open on its own',asyn
   }finally{await second.close();}
 });
 
-// Dismiss earlier receipts so each press has to produce exactly its own sentence.
+// Dismiss earlier receipts through the DOM so each press has to produce its own sentence without waiting for ui-toast-in to stop moving.
 const clearReceipts=async(page:Page)=>{
-  const toasts=page.locator('#toast [data-toast]');
-  while(await toasts.count()){
-    const id=await toasts.first().getAttribute('data-toast',{timeout:2000}).catch(()=>null);
-    if(!id)continue;
-    const toast=page.locator(`#toast [data-toast="${id}"]`);
-    try{await toast.locator('.toast-dismiss').click({timeout:2000});}catch(error){
-      if(await toast.count())throw error;
+  const left=await page.evaluate(()=>{
+    const seen=new Set<string>();
+    for(let limit=0;limit<20;limit++){
+      const chip=document.querySelector<HTMLElement>('#toast [data-toast]');
+      if(!chip)break;
+      const id=chip.dataset.toast??'';
+      if(seen.has(id))break;
+      seen.add(id);
+      chip.querySelector<HTMLButtonElement>('.toast-dismiss')?.click();
     }
-  }
+    return [...document.querySelectorAll('#toast > *')].map(el=>el.textContent?.trim()??'');
+  });
+  assert.equal(left.length,0,`clearReceipts left ${left.length} toast(s): ${JSON.stringify(left)}`);
 };
 const receipts=(page:Page)=>page.locator('#toast .ui-toast-text').allTextContents();
 const onlyReceipt=async(page:Page,expected:RegExp)=>{
@@ -379,25 +383,24 @@ test('Preview and the Home grid and list show the lock on the board they display
   }finally{await other.close();}
 });
 
-test('clearReceipts tolerates a toast that disappears between counting and pressing it',async()=>{
+test('clearReceipts rejects when a toast cannot be dismissed',async()=>{
   const {page}=rig;
-  await page.evaluate(()=>{
-    (window as any).scene.toast();
-    const button=document.querySelector('#toast .toast-dismiss')!;
-    button.addEventListener('mousemove',()=>document.querySelector('#toast')?.replaceChildren(),{once:true});
-  });
-  assert.equal(await page.locator('#toast .toast-dismiss').count(),1);
-  let timer:ReturnType<typeof setTimeout>|undefined;
-  const done=await Promise.race([
-    clearReceipts(page).then(()=>'cleared'),
-    new Promise<string>(resolve=>{timer=setTimeout(()=>resolve('hung'),5000);}),
-  ]).finally(()=>clearTimeout(timer));
-  assert.equal(done,'cleared','clearReceipts must not wait out Playwright’s default timeout when a toast expires on its own');
-  assert.equal(await page.locator('#toast .toast-dismiss').count(),0);
   await page.evaluate(()=>{
     (window as any).scene.toast();
     const button=document.querySelector<HTMLButtonElement>('#toast .toast-dismiss')!;
     button.disabled=true;
   });
-  await assert.rejects(()=>clearReceipts(page));
+  await assert.rejects(()=>clearReceipts(page),/clearReceipts left 1 toast/);
+});
+
+test('clearReceipts clears a toast that never stops moving',async()=>{
+  const {page}=rig;
+  await page.evaluate(()=>{
+    (window as any).scene.toast();
+    const toast=document.querySelector<HTMLElement>('#toast [data-toast]')!;
+    toast.animate([{transform:'translateY(0px)'},{transform:'translateY(24px)'}],{duration:120,iterations:Infinity});
+  });
+  assert.equal(await page.locator('#toast [data-toast]').count(),1);
+  await clearReceipts(page);
+  assert.equal(await page.locator('#toast [data-toast]').count(),0);
 });
