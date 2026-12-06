@@ -1,0 +1,151 @@
+import {after, before, beforeEach, test} from 'node:test';
+import assert from 'node:assert/strict';
+import {commandById} from '../src/agent/commands.mjs';
+import {keyboardBrowser} from './support/keyboard-browser';
+
+const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length;
+
+test('edit.undo and edit.redo declare seq as required string input in the command table', () => {
+  for (const id of ['edit.undo', 'edit.redo']) {
+    const input = commandById[id].input as {properties?: Record<string, {type?: string}>; required?: string[]};
+    assert.equal(input.properties?.seq?.type, 'string', `${id} must declare seq as a string property`);
+    assert.ok(input.required?.includes('seq'), `${id} must mark seq as required`);
+  }
+});
+
+let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
+
+before(async () => {
+  rig = await keyboardBrowser();
+});
+
+after(async () => {
+  await rig?.browser.close();
+});
+
+beforeEach(async () => {
+  await rig.page.setViewportSize({width: 1440, height: 900});
+  await rig.page.goto('http://localhost/');
+  await rig.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
+  await rig.page.goto('http://localhost/');
+  await rig.page.locator('[data-action="welcome-sample"]').click();
+  await rig.page.locator('.space-frame.active').waitFor();
+  await rig.page.evaluate('scene.board()');
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+});
+
+const runAgent = <T = Record<string, any>>(kind: string, payload: Record<string, unknown> = {}, surface = 'loopback', caller = 'claude-code') =>
+  rig.page.evaluate<T>(`window.aphroditeAgent.run(${JSON.stringify(kind)}, ${JSON.stringify(payload)}, ${JSON.stringify(caller)}, ${JSON.stringify(surface)})`);
+
+test('an agent undo or redo without a valid change seq is refused with 400 and changes nothing', async () => {
+  const before = await runAgent('contract');
+  const pageId = before.active_page_id as string;
+  const hero = before.pages.find((p: any) => p.page_id === pageId).blocks.find((b: any) => b.kind === 'hero');
+  const edited = await runAgent('edit', {blockId: hero.block_id, field: 'title', text: 'Edited once', reason: 'Seed undoable change.', base_revision: before.revision});
+  assert.equal(edited.ok, true, JSON.stringify(edited));
+
+  const badCalls: Array<[string, Record<string, unknown>]> = [
+    ['act', {action: 'undo', reason: 'Missing seq.', base_revision: edited.revision}],
+    ['act', {action: 'undo', data: {seq: ''}, reason: 'Empty seq.', base_revision: edited.revision}],
+    ['act', {action: 'undo', data: {seq: 'abc'}, reason: 'Non-numeric seq.', base_revision: edited.revision}],
+    ['act', {action: 'undo', data: {seq: '0'}, reason: 'Zero seq.', base_revision: edited.revision}],
+    ['ui', {action: 'act', name: 'undo', reason: 'UI act missing seq.', base_revision: edited.revision}],
+    ['command', {query: 'Undo', reason: 'Palette undo without seq.', base_revision: edited.revision}],
+    ['ui', {action: 'command', query: 'Undo', reason: 'UI command undo without seq.', base_revision: edited.revision}],
+    ['act', {action: 'redo', reason: 'Missing redo seq.', base_revision: edited.revision}],
+    ['ui', {action: 'act', name: 'redo', reason: 'UI act redo missing seq.', base_revision: edited.revision}],
+    ['command', {query: 'Redo', reason: 'Palette redo without seq.', base_revision: edited.revision}],
+  ];
+  for (const [kind, payload] of badCalls) {
+    const res = await runAgent(kind, payload);
+    assert.equal(res.status, 400, `${kind} ${JSON.stringify(payload)} -> ${JSON.stringify(res)}`);
+    assert.equal(oneSentence(String(res.error ?? '')), 1, `must be one sentence: ${res.error}`);
+  }
+  const after = await runAgent('contract');
+  const heroAfter = after.pages.find((p: any) => p.page_id === pageId).blocks.find((b: any) => b.block_id === hero.block_id);
+  assert.equal(heroAfter.title, 'Edited once', 'refused undo/redo calls must not change the board');
+  assert.equal(after.seq, edited.seq);
+});
+
+test('an agent undo naming its own change is refused 409 after the person switches page without moving revision (Opus M2), while matching seq undoes and redoes the exact change', async () => {
+  const initial = await runAgent('contract');
+  const p1 = initial.pages[0].page_id as string;
+  const p2 = initial.pages[1].page_id as string;
+  const hero = initial.pages[0].blocks.find((b: any) => b.kind === 'hero');
+  const origTitle = hero.title as string;
+
+  // 1. Agent edits hero title on p1 -> gets seq S and revision R.
+  const edited = await runAgent('edit', {blockId: hero.block_id, field: 'title', text: 'Agent M2 title', reason: 'Update hero title.', base_revision: initial.revision});
+  assert.equal(edited.ok, true, JSON.stringify(edited));
+  const agentSeq = edited.seq as number;
+  const agentRev = edited.revision as string;
+
+  // 2. Person clicks p2 tab: pushes a page-switch step on the undo stack, without moving revision R.
+  await rig.page.locator(`[data-action="page"][data-id="${p2}"]`).first().click();
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const afterSwitch = await runAgent('contract');
+  assert.equal(afterSwitch.active_page_id, p2, 'person switched to p2');
+  assert.equal(afterSwitch.revision, agentRev, 'page switch did not move agent revision');
+  assert.ok(afterSwitch.seq > agentSeq, 'page switch advanced ledger seq');
+
+  // 3. Agent sends act undo naming its own change seq with revision R -> must be 409, leaving p2 active and edit intact.
+  const refused = await runAgent('act', {action: 'undo', data: {seq: String(agentSeq)}, reason: 'Take back my title edit.', base_revision: agentRev});
+  assert.equal(refused.status, 409, `expected 409 when another step is on top, got ${JSON.stringify(refused)}`);
+  assert.equal(oneSentence(String(refused.error ?? '')), 1, `must be one sentence: ${refused.error}`);
+  const afterRefusal = await runAgent('contract');
+  assert.equal(afterRefusal.active_page_id, p2, 'person page switch must NOT be undone');
+  assert.equal(afterRefusal.pages[0].blocks.find((b: any) => b.block_id === hero.block_id).title, 'Agent M2 title');
+  assert.equal(afterRefusal.seq, afterSwitch.seq);
+
+  // 4. Person presses ⌘Z to undo their own page switch -> now agentSeq is back on top of the undo stack.
+  await rig.page.keyboard.press('Meta+z');
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const backOnP1 = await runAgent('contract');
+  assert.equal(backOnP1.active_page_id, p1, 'person ⌘Z works untouched and returns to p1');
+
+  // 5. Agent undoes its own change by naming agentSeq -> succeeds and reverts hero title.
+  const undone = await runAgent('act', {action: 'undo', data: {seq: String(agentSeq)}, reason: 'Undo my title edit.', base_revision: backOnP1.revision});
+  assert.equal(undone.ok, true, JSON.stringify(undone));
+  const afterUndo = await runAgent('contract');
+  assert.equal(afterUndo.pages[0].blocks.find((b: any) => b.block_id === hero.block_id).title, origTitle, 'undo actually reverted hero title');
+
+  // 6. Redo with a non-top seq -> 409, nothing changes.
+  const badRedo = await runAgent('act', {action: 'redo', data: {seq: String(agentSeq + 99)}, reason: 'Wrong redo seq.', base_revision: afterUndo.revision});
+  assert.equal(badRedo.status, 409, JSON.stringify(badRedo));
+  assert.equal(oneSentence(String(badRedo.error ?? '')), 1, `must be one sentence: ${badRedo.error}`);
+  assert.equal((await runAgent('contract')).pages[0].blocks.find((b: any) => b.block_id === hero.block_id).title, origTitle);
+
+  // 7. Redo naming agentSeq -> succeeds and restores the agent edit.
+  const redone = await runAgent('act', {action: 'redo', data: {seq: String(agentSeq)}, reason: 'Redo my title edit.', base_revision: afterUndo.revision});
+  assert.equal(redone.ok, true, JSON.stringify(redone));
+  assert.equal((await runAgent('contract')).pages[0].blocks.find((b: any) => b.block_id === hero.block_id).title, 'Agent M2 title', 'redo actually restored hero title');
+});
+
+test('naming an approval step seq on agent undo or redo is still refused 403 (HumanOnlyStep)', async () => {
+  // Person opens approval and approves.
+  await rig.page.keyboard.press('Meta+k');
+  await rig.page.locator('[data-action="approval-show"]').first().click();
+  await rig.page.locator('.review-card [data-action="approve"]').first().click();
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const approvedState = await runAgent('state');
+  assert.equal(approvedState.state.approval, 'approved');
+  const approveSeq = approvedState.seq as number;
+
+  // Agent tries to undo the approval by naming its exact seq -> 403.
+  const undoRefused = await runAgent('act', {action: 'undo', data: {seq: String(approveSeq)}, reason: 'Try undo approval.', base_revision: approvedState.revision});
+  assert.equal(undoRefused.status, 403, JSON.stringify(undoRefused));
+  assert.match(String(undoRefused.error ?? ''), /person's decision/i);
+  assert.equal((await runAgent('state')).state.approval, 'approved');
+
+  // Person undoes approval with ⌘Z -> now approveSeq is on top of redo stack.
+  await rig.page.keyboard.press('Meta+z');
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const draftState = await runAgent('state');
+  assert.equal(draftState.state.approval, 'draft');
+
+  // Agent tries to redo the approval by naming approveSeq -> 403.
+  const redoRefused = await runAgent('act', {action: 'redo', data: {seq: String(approveSeq)}, reason: 'Try redo approval.', base_revision: draftState.revision});
+  assert.equal(redoRefused.status, 403, JSON.stringify(redoRefused));
+  assert.match(String(redoRefused.error ?? ''), /person's decision/i);
+  assert.equal((await runAgent('state')).state.approval, 'draft');
+});
