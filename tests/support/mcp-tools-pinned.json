@@ -1447,7 +1447,7 @@
         "query": {
           "type": "string",
           "maxLength": 200,
-          "description": "Case-insensitive text to find. Leave empty to list boards (or pages when scope is \"pages\")."
+          "description": "Case-insensitive text to find (up to 200 characters; on loopback GET encode spaces as %20 — a literal \"+\" is searched as \"+\"). Leave empty to list boards (or pages when scope is \"pages\")."
         },
         "scope": {
           "type": "string",

@@ -911,7 +911,7 @@ const commandsForScheme = scheme => [
     input: {
       type: 'object',
       properties: {
-        query: {type: 'string', maxLength: 200, description: 'Case-insensitive text to find. Leave empty to list boards (or pages when scope is "pages").'},
+        query: {type: 'string', maxLength: 200, description: 'Case-insensitive text to find (up to 200 characters; on loopback GET encode spaces as %20 — a literal "+" is searched as "+"). Leave empty to list boards (or pages when scope is "pages").'},
         scope: {type: 'string', enum: ['all', 'boards', 'pages', 'text'], description: 'What to search: all (default), boards, pages, or text.'},
         project_id: {type: 'string', description: 'Optional board id to narrow the search to one board.'},
         include_archived: {type: 'boolean', description: 'Include archived boards. Defaults to false.'},

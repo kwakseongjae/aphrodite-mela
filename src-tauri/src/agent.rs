@@ -126,9 +126,16 @@ fn unknown_route(path: &str) -> (u16, Value) {
     }
 }
 
-fn percent_decode(raw: &str) -> Option<String> {
-    if raw.len() > 1200 {
-        return None;
+const MAX_QUERY_PARAMS: usize = 10;
+const MAX_QUERY_KEY_LEN: usize = 40;
+const MAX_QUERY_CHARS: usize = 200;
+/// 200 Unicode scalar values, worst-case 4 UTF-8 bytes each, percent-encoded as %XX (3 bytes per byte).
+const MAX_ENCODED_QUERY_VALUE: usize = MAX_QUERY_CHARS * 4 * 3;
+
+/// Decodes percent-encoded UTF-8 query values. `+` stays literal `+` (spaces use `%20`).
+fn percent_decode(raw: &str) -> Result<String, String> {
+    if raw.len() > MAX_ENCODED_QUERY_VALUE {
+        return Err("Query parameter is too long; values hold at most 200 characters.".into());
     }
     let bytes = raw.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -136,10 +143,14 @@ fn percent_decode(raw: &str) -> Option<String> {
     while i < bytes.len() {
         if bytes[i] == b'%' {
             if i + 2 >= bytes.len() {
-                return None;
+                return Err("Query parameter has malformed percent-encoding; encode '%' as '%25' and spaces as '%20'.".into());
             }
-            let hi = (bytes[i + 1] as char).to_digit(16)?;
-            let lo = (bytes[i + 2] as char).to_digit(16)?;
+            let Some(hi) = (bytes[i + 1] as char).to_digit(16) else {
+                return Err("Query parameter has malformed percent-encoding; encode '%' as '%25' and spaces as '%20'.".into());
+            };
+            let Some(lo) = (bytes[i + 2] as char).to_digit(16) else {
+                return Err("Query parameter has malformed percent-encoding; encode '%' as '%25' and spaces as '%20'.".into());
+            };
             out.push(((hi << 4) | lo) as u8);
             i += 3;
         } else {
@@ -147,28 +158,51 @@ fn percent_decode(raw: &str) -> Option<String> {
             i += 1;
         }
     }
-    let decoded = String::from_utf8(out).ok()?;
-    if decoded.chars().count() > 300 {
-        return None;
+    let decoded = String::from_utf8(out).map_err(|_| "Query parameter is not valid UTF-8.".to_string())?;
+    if decoded.chars().count() > MAX_QUERY_CHARS {
+        return Err("Query parameter is too long; values hold at most 200 characters.".into());
     }
-    Some(decoded)
+    Ok(decoded)
 }
 
 /// A GET route's query string as a payload object, so `?format=detailed` reaches the app the same
-/// way a POST body would. Percent-encoded UTF-8 values are decoded; the app validates every one of them.
-fn query_params(query: &str) -> Value {
+/// way a POST body would. Oversized or malformed parameters return an error (400), never dropped silently.
+fn query_params(query: &str) -> Result<Value, String> {
     let mut map = serde_json::Map::new();
-    for pair in query.split('&').filter(|p| !p.is_empty()).take(10) {
-        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        if key.is_empty() || key.len() > 40 {
-            continue;
+    let mut count = 0usize;
+    for pair in query.split('&').filter(|p| !p.is_empty()) {
+        count += 1;
+        if count > MAX_QUERY_PARAMS {
+            return Err("Too many query parameters; send at most 10.".into());
         }
-        let Some(decoded) = percent_decode(value) else {
-            continue;
-        };
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if key.is_empty() || key.len() > MAX_QUERY_KEY_LEN {
+            return Err("Query parameter names must be between 1 and 40 characters.".into());
+        }
+        let decoded = percent_decode(value)?;
         map.insert(key.to_string(), Value::String(decoded));
     }
-    Value::Object(map)
+    Ok(Value::Object(map))
+}
+
+fn parse_request_payload(query: &str, body: &str) -> Result<Value, (u16, Value)> {
+    let query_payload = query_params(query).map_err(|msg| (400, json!({"error": msg})))?;
+    if body.trim().is_empty() {
+        Ok(query_payload)
+    } else {
+        serde_json::from_str(body).map_err(|e| (400, json!({"error": format!("Invalid JSON body: {e}.")})))
+    }
+}
+
+fn reply_status(result: &Value) -> u16 {
+    // The app decides the status; 409 stays the default refusal for older replies.
+    let asked = result.get("status").and_then(|v| v.as_u64()).unwrap_or(0);
+    match (asked, result.get("error").is_some()) {
+        // 400: what was sent is not well formed (0.3-R fix 2 #6), and it is the sender's to fix.
+        (400 | 403 | 404 | 409 | 410 | 423 | 500, _) => asked as u16,
+        (_, true) => 409,
+        (_, false) => 200,
+    }
 }
 
 fn respond(request: tiny_http::Request, status: u16, body: Value) {
@@ -278,18 +312,13 @@ pub fn agent_bridge_start(app: AppHandle, bridge: State<'_, AgentBridge>) -> Res
                     continue;
                 }
             };
-            let query_payload = query_params(query);
             let mut body = String::new();
             let _ = request.as_reader().read_to_string(&mut body);
-            let payload: Value = if body.trim().is_empty() {
-                query_payload
-            } else {
-                match serde_json::from_str(&body) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        respond(request, 400, json!({"error": format!("invalid JSON: {e}")}));
-                        continue;
-                    }
+            let payload: Value = match parse_request_payload(query, &body) {
+                Ok(v) => v,
+                Err((status, reply)) => {
+                    respond(request, status, reply);
+                    continue;
                 }
             };
             let id = next_id.fetch_add(1, Ordering::SeqCst);
@@ -312,15 +341,7 @@ pub fn agent_bridge_start(app: AppHandle, bridge: State<'_, AgentBridge>) -> Res
                 // the app is asked to do.
                 match rx.recv_timeout(Duration::from_secs(30)) {
                     Ok(result) => {
-                        // The app decides the status; 409 stays the default refusal for older replies.
-                        let asked = result.get("status").and_then(|v| v.as_u64()).unwrap_or(0);
-                        let status = match (asked, result.get("error").is_some()) {
-                            // 400: what was sent is not well formed (0.3-R fix 2 #6), and it is the sender's to fix.
-                            (400 | 403 | 409 | 410 | 423, _) => asked as u16,
-                            (_, true) => 409,
-                            (_, false) => 200,
-                        };
-                        respond(request, status, result);
+                        respond(request, reply_status(&result), result);
                     }
                     Err(_) => {
                         if let Ok(mut map) = pending.lock() {

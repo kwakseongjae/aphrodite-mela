@@ -208,8 +208,8 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       return {command:{kind:'export',format,...(rawHistory?{withoutHistory:true}:{})}};
     }
     case 'find':{
-      const rawQuery=p.query===undefined?'':str(p.query,200);
-      if(rawQuery===undefined)return {error:'find query must be text up to 200 characters'};
+      const rawQuery=p.query===undefined?'':typeof p.query==='string'&&[...p.query].length<=200?p.query:undefined;
+      if(rawQuery===undefined)return {error:'Find query must be text up to 200 characters.'};
       const rawScope=p.scope===undefined||p.scope===''?'all':p.scope;
       if(rawScope!=='all'&&rawScope!=='boards'&&rawScope!=='pages'&&rawScope!=='text')return {error:'find scope must be "all", "boards", "pages" or "text"'};
       const rawPid=p.project_id??p.projectId;
