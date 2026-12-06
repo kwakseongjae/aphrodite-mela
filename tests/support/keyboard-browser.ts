@@ -42,8 +42,8 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();
         await waitForCardNudge();return {blockId:selected,pageId:project.activePageId,revision:agentRevision(project)};},
       resetDoor:(names=[],home=false,fresh=false)=>{askState=null;lease=null;closeModal();setAllowed(names);refreshConnection();
-        if(fresh){markWelcomed();endTour();const base=initialProject();base.id=project.id;openProject(base);selectBlock(currentPage(project).blocks[0].id);}
-        if(home){if(screen!=='home'){screen='home';render();}}else if(screen!=='editor'||!selected){openProject(project);selectBlock(currentPage(project).blocks[0].id);}
+        if(fresh){markWelcomed();endTour();const base=initialProject();base.id=project.id;openProject(base);const first=currentPage(project).blocks[0];if(first)selectBlock(first.id);}
+        if(home){if(screen!=='home'){screen='home';render();}}else if(screen!=='editor'){openProject(project);const first=currentPage(project).blocks[0];if(first)selectBlock(first.id);}
         return {blockId:selected,pageId:project.activePageId,projectId:project.id,revision:agentRevision(project)};},
       palettePersonOnly:()=>commandTable(paletteContext()).filter(c=>personOnlyRow(c.action)).map(c=>({id:c.id,action:c.action,query:c.en})),
       onePage:()=>{project.pages=[currentPage(project)];render();},

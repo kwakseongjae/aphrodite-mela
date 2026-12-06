@@ -681,11 +681,12 @@ test('retired commands leave the board and ledger alone through each agent door'
 
 test('named edits require reasons, check revisions and leave chrome free of edit preconditions',async()=>{
   await scene('mark');
+  const pageId=(await agentCall('contract')).active_page_id;
   for(const [kind,edit,chrome] of [
-    ['act',{action:'add',data:{kind:'cta'}},{action:'zoom-fit'}],
-    ['command',{query:'Add CTA'},{query:'zoom-fit'}],
-    ['ui',{action:'act',name:'add',data:{kind:'cta'}},{action:'act',name:'zoom-fit'}],
-    ['ui',{action:'command',query:'Add CTA'},{action:'command',query:'zoom-fit'}],
+    ['act',{action:'add',data:{kind:'cta'},page_id:pageId},{action:'zoom-fit'}],
+    ['command',{query:'Add CTA',page_id:pageId},{query:'zoom-fit'}],
+    ['ui',{action:'act',name:'add',data:{kind:'cta'},page_id:pageId},{action:'act',name:'zoom-fit'}],
+    ['ui',{action:'command',query:'Add CTA',page_id:pageId},{action:'command',query:'zoom-fit'}],
   ] as const){
     const before=await agentCall('state'), reason='Give the page a next step';
     assert.match((await agentCall(kind,edit)).error??'',/reason/);
@@ -757,7 +758,7 @@ test('a named edit preserves the person’s pending words and refuses the result
   const before=await agentCall('state');
   await rig.page.locator('.inspector [data-field="title"]').fill('Still writing this');
   await rig.page.waitForTimeout(5200);
-  const add={action:'add',data:{kind:'cta'},reason:'Give the visitor a next step',base_revision:before.revision};
+  const add={action:'add',data:{kind:'cta'},page_id:contract.active_page_id,reason:'Give the visitor a next step',base_revision:before.revision};
   const stale=await agentCall('act',add);
   assert.equal(stale.status,409);
   const {changes}=await agentCall('changes',{since:before.seq});
@@ -825,8 +826,8 @@ test('a personal file import clicks its file input',async()=>{
 test('retrying Get Vibe validates and submits the redrawn form with replacement checked',async()=>{
   const {page}=rig;
   await scene('mark');
-  const rev=(await agentCall('state')).revision;
-  assert.equal((await agentCall('act',{action:'autofill',reason:'Review sample copy',base_revision:rev})).ok,true);
+  const c=await agentCall('contract');
+  assert.equal((await agentCall('act',{action:'autofill',page_id:c.active_page_id,reason:'Review sample copy',base_revision:c.revision})).ok,true);
   await page.locator('#vibe-form input[name="images"]').uncheck();
   await page.locator('#vibe-form [type="submit"]').click();
   const retry=page.locator('[data-action="vibe-retry-replace"]');
@@ -869,8 +870,8 @@ test('disconnecting refuses a stale named edit before comparing revisions',async
     await page.setViewportSize({width:780,height:493});
     assert.equal((await agentCall('connect')).status,'asked');
     await page.locator('.ask-dialog [data-action="ask-allow"]').press('Enter');
-    const before=await agentCall('state');
-    const edit={action:'add',data:{kind:'cta'},reason:'Give the visitor a next step',base_revision:before.revision};
+    const before=await agentCall('contract');
+    const edit={action:'add',data:{kind:'cta'},page_id:before.active_page_id,reason:'Give the visitor a next step',base_revision:before.revision};
     assert.equal((await agentCall('act',edit)).ok,true);
     const after=await agentCall('state');
     assert.notEqual(after.revision,before.revision);
@@ -890,8 +891,8 @@ test('the person edits beside an allowed agent and disconnects it from the same 
   await page.locator('.ask-dialog [data-action="ask-allow"]').click();
   const mark=page.locator('.connect-mark');
   assert.match(await mark.innerText(),/Claude Code/i);
-  const before=await agentCall('state');
-  const add={action:'add',data:{kind:'cta'},reason:'Offer a next step',base_revision:before.revision};
+  const before=await agentCall('contract');
+  const add={action:'add',data:{kind:'cta'},page_id:before.active_page_id,reason:'Offer a next step',base_revision:before.revision};
   assert.equal((await agentCall('act',add)).ok,true);
   await page.keyboard.press('Control+z');
   const changes=(await agentCall('changes',{since:before.seq})).changes;

@@ -137,7 +137,7 @@ test('the hero media label is committed by the first press on Code',async()=>{
 test('a typed custom colour updates the swatch before the first press opens More',async()=>{
   const {page}=rig;
   await page.evaluate('scene.mark()');
-  const added=await page.evaluate<{ok:boolean}>(`(async()=>window.aphroditeAgent.run('act',{action:'add',data:{kind:'button'},reason:'Add a button to style',base_revision:(await window.aphroditeAgent.run('state')).revision},'astra'))()`);
+  const added=await page.evaluate<{ok:boolean}>(`(async()=>{const c=await window.aphroditeAgent.run('contract');return window.aphroditeAgent.run('act',{action:'add',data:{kind:'button'},page_id:c.active_page_id,reason:'Add a button to style',base_revision:c.revision},'astra');})()`);
   assert.ok(added.ok,JSON.stringify(added));
   await page.locator('summary[aria-label="Component color policy"]').click();
   await page.locator('.menu-select[open] [data-value="custom"]').click();

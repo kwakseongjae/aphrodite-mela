@@ -326,7 +326,8 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
         ['act', (actionData: Record<string, string>, extra: Record<string, unknown>) => ({action: name, data: actionData, ...extra})],
         ['ui', (actionData: Record<string, string>, extra: Record<string, unknown>) => ({action: 'act', name, data: actionData, ...extra})],
       ] as const) {
-        const ctx = await reset(['astra'], false, mutatesBoardSize);
+        let ctx = await reset(['astra'], false, mutatesBoardSize);
+        if (!ctx.blockId) ctx = await reset(['astra'], false, true);
         if (name === 'brief-preset') {
           await run('act', {action: 'brief', reason: 'Open brief dialog.', base_revision: ctx.revision}, 'astra', surface);
         }

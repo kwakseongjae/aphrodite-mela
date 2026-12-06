@@ -22,7 +22,7 @@ test('the sentences agents read still say project, word for word, and a person r
   }
   assert.equal(boardWords('Saved project.aphrodite.json'),'Saved project.aphrodite.json','a file name stays');
   const main=read('src/main.ts');
-  assert.match(main,/function notice\(message:string\)\{toasts=pushToast\(expireToasts\(toasts,Date\.now\(\)\),boardWords\(message\)/,'every notice and toast a person sees');
+  assert.match(main,/function notice\(message:string\)\{toasts=pushToast\(expireToasts\(toasts,Date\.now\(\),askOpen\(\)\),boardWords\(message\)/,'every notice and toast a person sees');
   assert.match(main,/esc\(boardWords\(providers\[b\.provider\?\?'own'\]\.source\)\)/,'the implementation note');
   assert.match(main,/boardWords\(s\.description\)/,'the design-system picker');
 });
