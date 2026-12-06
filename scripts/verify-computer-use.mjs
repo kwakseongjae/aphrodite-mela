@@ -12,7 +12,7 @@ function demoCalls(markdown) {
     const route = line.match(/\$BASE\/agent\/([a-z]+)"/);
     const body = line.match(/-d '(\{.*\})'\s*$/);
     if (!route || !body) continue;
-    calls.push({route: route[1], payload: JSON.parse(body[1].replace(`'"$HERO"'`, 'HERO_ID')), line: line.trim()});
+    calls.push({route: route[1], payload: JSON.parse(body[1].replace(`'"$HERO"'`, 'HERO_ID').replace(`'"$REV"'`, 'REV_ID')), line: line.trim()});
   }
   return calls;
 }
@@ -61,6 +61,7 @@ for (const {route, payload, line} of calls) {
       payload.data.id = pages.find(p => p.active).blocks.find(b => b.kind === 'hero').block_id;
     }
     const before = await run('state');
+    if (payload.base_revision === 'REV_ID') payload.base_revision = before.revision;
     const reply = await run(route, payload);
     assert.equal(reply.ok, true, JSON.stringify(reply));
     if (payload.reason) {
