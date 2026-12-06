@@ -1473,11 +1473,14 @@ check('while a board is being left nothing can be typed into it, and what was ty
   await waitFor(async () => (await agent('contract', {})).project?.project_id !== here, 'the far board');
   const far = (await agent('contract', {})).project.project_id;
   await back();
-  const tryToType = async word => {
-    // Keys first, with the focus where the leaving found it: the title may still hold the focus it had until the page takes it away.
+  const tryToType = async (word, way) => {
+    // The board being left is still on screen and its title is there: a probe of nothing would pass for the wrong reason.
+    const found = await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); return {title: !!t, screen: document.querySelector('#app').dataset.screen, held: !!t && document.activeElement === t}; })()`);
+    assert.equal(found.title && found.screen === 'editor', true, way + ': the title of the board being left is there to be tried: ' + JSON.stringify(found));
+    // The leaving makes whatever held the keys let go of them in the step that makes the editor inert (0.3-CI fix 1).
+    assert.equal(found.held, false, way + ': the title is not the active element as the leaving found it');
     await send('Input.insertText', {text: word});
-    // Then whether the title takes focus: the focus it holds is let go first, so only focus() can give it back (a title that still holds the old focus is not one that took it).
-    const focused = await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); if (!t) return false; document.activeElement?.blur?.(); t.focus(); return document.activeElement === t; })()`);
+    const focused = await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); t.focus(); return document.activeElement === t; })()`);
     await send('Input.insertText', {text: word});
     return focused;
   };
@@ -1497,16 +1500,26 @@ check('while a board is being left nothing can be typed into it, and what was ty
     const before = await seq();
     const typed = await typeIntoTitle(' 떠나기 전 ' + n);
     if (prepare) { await prepare(); await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); t.focus(); return true; })()`); }
+    // The writes are held while the check tries, and let go of whatever happens, so one failure here is not many in the checks after.
+    let late;
     await evaluate('window.aphroditeHoldWrites(true), true');
-    await go();
-    // The leaving has begun when the app counts one (aphroditeLeaving) and has stopped taking input. A board file and a project file are read first, which takes as long as the machine takes, so no fixed wait stands for it.
-    const until = Date.now() + 30_000;
-    while (!(await evaluate('window.aphroditeLeaving() > 0 && document.querySelector("#app").inert'))) {
-      if (Date.now() > until) assert.fail(way + ': the board did not begin to be left within 30 seconds of the way off it being taken');
-      await sleep(25);
-    }
-    const late = await tryToType(' 늦게 ' + n);
-    await evaluate('window.aphroditeHoldWrites(false), true');
+    try {
+      await go();
+      // The leaving has begun when the app counts one (aphroditeLeaving). A board file and a project file are read first, which takes as long as the machine takes; the other four begin from the press or the call itself, so a leaving that dawdles there is a fault, as the old 600 ms caught.
+      const bound = way === 'a board file' || way === 'a project file (.json)' ? 30_000 : 3_000;
+      const gone = Date.now();
+      const look = async () => JSON.parse(await evaluate(`JSON.stringify({leaving: window.aphroditeLeaving(), inert: document.querySelector('#app').inert, screen: document.querySelector('#app').dataset.screen, dialog: document.querySelector('#modal-root').children.length > 0, toast: document.querySelector('#toast').textContent})`));
+      let seen = await look();
+      while (!(seen.leaving > 0)) {
+        if (Date.now() - gone > bound) assert.fail(way + ': the board did not begin to be left within ' + bound / 1000 + ' seconds of the way off it being taken (waited ' + (Date.now() - gone) + ' ms; saw ' + JSON.stringify(seen) + ')');
+        await sleep(25);
+        seen = await look();
+      }
+      console.log('       ' + way + ': the leaving began ' + (Date.now() - gone) + ' ms after the way off the board was taken');
+      // The product raises the count and stops the editor taking input in one step: the moment it is counted, the editor is inert.
+      assert.equal(seen.inert, true, way + ': the editor takes no input from the moment the leaving is counted: ' + JSON.stringify(seen));
+      late = await tryToType(' 늦게 ' + n, way);
+    } finally { await evaluate('window.aphroditeHoldWrites(false), true'); }
     await sleep(1_500);
     assert.notEqual((await agent('contract', {})).project?.project_id ?? 'home', here, way + ': it did leave the board');
     assert.equal(late, false, way + ': the title takes no focus while the board is left');
