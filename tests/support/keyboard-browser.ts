@@ -15,14 +15,32 @@ async function bounded<T>(task:Promise<T>,ms:number):Promise<BoundedResult<T>>{
   }finally{clearTimeout(timer);}
 }
 
-export async function readBrowserPid(browser:Browser,_timeoutMs=3_000){
+export async function readBrowserPid(browser:Browser,timeoutMs=3_000){
+  let sessionTask:ReturnType<Browser['newBrowserCDPSession']>;
+  try{sessionTask=browser.newBrowserCDPSession();}catch{
+    process.stderr.write('[keyboard-browser] could not read browser pid (newBrowserCDPSession threw)\n');
+    return undefined;
+  }
+  const session=await bounded(sessionTask,timeoutMs);
+  if(session.state!=='done'){
+    sessionTask.then(cdp=>cdp.detach().catch(()=>{}),()=>{});
+    process.stderr.write(`[keyboard-browser] could not read browser pid (newBrowserCDPSession ${session.state})\n`);
+    return undefined;
+  }
+  const cdp=session.value;
   try{
-    const cdp=await browser.newBrowserCDPSession();
-    try{
-      const {processInfo}=await cdp.send('SystemInfo.getProcessInfo');
-      return processInfo.find(p=>p.type==='browser')?.id;
-    }finally{await bounded(cdp.detach(),1000);}
-  }catch{return undefined;}
+    const info=await bounded(cdp.send('SystemInfo.getProcessInfo'),timeoutMs);
+    if(info.state!=='done'){
+      process.stderr.write(`[keyboard-browser] could not read browser pid (SystemInfo.getProcessInfo ${info.state})\n`);
+      return undefined;
+    }
+    const pid=info.value.processInfo.find(p=>p.type==='browser')?.id;
+    if(pid===undefined||!Number.isInteger(pid)||pid<=1){
+      process.stderr.write('[keyboard-browser] could not read browser pid (missing valid browser pid)\n');
+      return undefined;
+    }
+    return pid;
+  }finally{await bounded(cdp.detach(),Math.min(timeoutMs,1000));}
 }
 
 export function killBrowserProcess(pid:number|undefined){
