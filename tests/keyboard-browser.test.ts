@@ -360,3 +360,20 @@ test('a bound awaited when nothing else is alive still resolves and clears its t
   assert.equal(lines.length,1,`expected one stderr line, got ${JSON.stringify(lines)}`);
   assert.match(lines[0],/newBrowserCDPSession timeout/);
 });
+
+test('keyboardBrowser runs bundled Chromium with a separate renderer process unless CHROME_BIN is headless-shell',async()=>{
+  if(process.env.CHROME_BIN?.includes('headless-shell'))return;
+  const rig=await keyboardBrowser();
+  try{
+    await rig.page.goto('http://localhost/');
+    const cdp=await rig.browser.newBrowserCDPSession();
+    try{
+      const {processInfo}=await cdp.send('SystemInfo.getProcessInfo');
+      const browser=processInfo.find(p=>p.type==='browser');
+      const renderer=processInfo.find(p=>p.type==='renderer');
+      assert.ok(browser&&browser.id>1,'Chromium reports its browser pid');
+      assert.ok(renderer&&renderer.id>1,'Chromium reports a renderer pid');
+      assert.notEqual(renderer.id,browser.id,'renderer must run in its own process, not --single-process');
+    }finally{await cdp.detach();}
+  }finally{await rig.close();}
+});
