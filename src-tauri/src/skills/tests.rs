@@ -1196,7 +1196,7 @@ fn returning_a_published_copy_to_its_interrupted_stage_cannot_rearm_deletion() {
 fn marked_staging_preserves_an_edited_file_or_any_untracked_entry() {
     use std::fs;
     for (path, code) in [
-        ("copy/SKILL.md", "edited"),
+        ("copy/SKILL.md", "stage_incomplete"),
         ("copy/mine.md", "untracked"),
         ("copy/empty", "untracked"),
         ("sibling.md", "untracked"),
@@ -1316,4 +1316,104 @@ fn a_staging_error_preserves_its_contents_and_other_status_rows() {
         );
         assert_eq!(fs::read(stage.join("a-first")).unwrap(), b"keep");
     }
+}
+
+#[test]
+fn a_cut_off_marked_stage_reports_stage_incomplete_instead_of_edited() {
+    use std::fs;
+    let home = tempfile::tempdir().unwrap();
+    let folder = ".install-torn";
+    prepare_sample_stage(home.path(), folder);
+    let stage = home.path().join(".aphrodite/skills").join(folder);
+    fs::write(stage.join("copy/SKILL.md"), b"").unwrap();
+    for _ in 0..2 {
+        let rows = store::status(home.path()).unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].name, folder);
+        assert_eq!(rows[0].state, "recovery");
+        assert_eq!(rows[0].reasons, [reason("stage_incomplete", "SKILL.md")]);
+        assert!(stage.is_dir());
+        assert_eq!(fs::read(stage.join("copy/SKILL.md")).unwrap(), b"");
+        assert_eq!(fs::read(stage.join("copy/LICENSE")).unwrap(), b"MIT");
+    }
+}
+
+#[test]
+fn a_failed_write_during_install_cleans_up_its_own_stage_without_leaving_a_recovery_row() {
+    use std::{fs, io::Write};
+    // Case 1: mid-write I/O failure on a nested file removes the failed file and the whole stage.
+    let mut skill = sample();
+    let guide = b"guide text";
+    skill.files.push(Expected {
+        path: "references/guide.md".into(),
+        bytes: guide.len(),
+        source: "folder".into(),
+    });
+    struct WithGuide(Fake);
+    impl fetch::Network for WithGuide {
+        fn request(
+            &mut self,
+            url: &tauri::Url,
+            limit: usize,
+            deadline: std::time::Instant,
+        ) -> Result<fetch::Reply> {
+            if url.path().ends_with("/references/guide.md") {
+                return Ok(fetch::Reply::Bytes(b"guide text".to_vec()));
+            }
+            self.0.request(url, limit, deadline)
+        }
+    }
+    let mut net = WithGuide(Fake::default());
+    net.0.folder.as_array_mut().unwrap().push(serde_json::json!({
+        "path": "references/guide.md",
+        "sha": "509c00780725ab54f0d1999cdaf72745621d28d5",
+        "mode": "100644",
+        "type": "blob",
+        "size": guide.len()
+    }));
+    let home = tempfile::tempdir().unwrap();
+    let result = dir::with_write_hook(
+        |_dir, name, fd, _bytes| {
+            if name == "guide.md" {
+                let _ = fd.write_all(b"part");
+                return Some(fail("io", name));
+            }
+            None
+        },
+        || store::install(home.path(), &skill, &mut net),
+    );
+    assert_eq!(result.unwrap_err(), [reason("io", "guide.md")]);
+    let root = home.path().join(".aphrodite/skills");
+    assert!(
+        !fs::read_dir(&root)
+            .unwrap()
+            .any(|e| e.unwrap().file_name().to_string_lossy().starts_with(".install-")),
+        "a failed write in this install call must not leave a staging folder behind"
+    );
+    assert!(store::status(home.path()).unwrap().is_empty());
+
+    // Case 2: if another file replaced the path before rollback, the installer leaves that inode intact.
+    let home = tempfile::tempdir().unwrap();
+    let root = home.path().join(".aphrodite/skills");
+    let result = dir::with_write_hook(
+        |dir, name, fd, _bytes| {
+            if name == "SKILL.md" {
+                let _ = fd.write_all(b"part");
+                let _ = dir::unlink(dir, name, false);
+                let _ = dir::write(dir, name, b"person replacement");
+                return Some(fail("io", name));
+            }
+            None
+        },
+        || store::install(home.path(), &sample(), &mut Fake::default()),
+    );
+    assert_eq!(result.unwrap_err(), [reason("io", "SKILL.md")]);
+    let rows = store::status(home.path()).unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].state, "recovery");
+    assert_eq!(rows[0].reasons, [reason("stage_incomplete", "SKILL.md")]);
+    assert_eq!(
+        fs::read(root.join(&rows[0].name).join("copy/SKILL.md")).unwrap(),
+        b"person replacement"
+    );
 }

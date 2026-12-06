@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createSkillBook,skillReasonText,type SkillDisk,type DiskSkill} from '../src/skills/book';
+import {createSkillBook,explainSkillError,skillReasonText,type Code,type SkillDisk,type DiskSkill} from '../src/skills/book';
 import {agentDispatch,personAt} from '../src/agent/dispatch';
 
 const person=personAt({isTrusted:true})!;
@@ -188,4 +188,27 @@ test('reading a selected name passes the saved copy identity through to the file
   await book.read('a','one');
   await book.read('b','one');
   assert.deepEqual(calls,[['one','SKILL.md','one-copy'],['one','SKILL.md',undefined]]);
+});
+
+test('a cut-off staging folder explains that installation stopped and stays off the agent list',async()=>{
+  const {book,rows}=fixture();
+  const reason={code:'stage_incomplete' as Code,file:'SKILL.md'};
+  const explained=explainSkillError([reason]);
+  assert.equal(explained.code,'stage_incomplete');
+  const message=skillReasonText(reason);
+  assert.match(message.en,/interrupted|stopped/i);
+  assert.match(message.en,/Finder/);
+  assert.doesNotMatch(message.en,/changed since installation/i);
+  assert.match(message.ko,/설치가 중간에 멈춘 폴더예요/);
+  assert.match(message.ko,/Finder/);
+  assert.doesNotMatch(message.ko,/받은 뒤 달라진/);
+  rows.push({
+    name:'.install-torn',copyId:null,state:'recovery',
+    recovery:{folder:'.install-torn',original:null,restored:false},
+    integrity:null,reasons:[reason],edits:{},description:null,bytes:0,kind:null,licence:null,commit:null,installedAt:null,
+  });
+  const personRow=(await book.status('a')).skills.find(r=>r.name==='.install-torn')!;
+  assert.equal(personRow.state,'recovery');
+  assert.deepEqual(personRow.reasons,[reason]);
+  assert.equal((await book.list('a')).skills.some(r=>r.name==='.install-torn'),false);
 });

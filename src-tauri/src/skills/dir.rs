@@ -138,11 +138,47 @@ pub(super) fn open(dir: &File, name: &str, directory: bool) -> Result<File> {
     }
     Ok(fd)
 }
+#[cfg(test)]
+type WriteHook = Box<dyn FnMut(&File, &str, &mut File, &[u8]) -> Option<Result<()>>>;
+
+#[cfg(test)]
+thread_local! {
+    static WRITE_HOOK: std::cell::RefCell<Option<WriteHook>> = std::cell::RefCell::new(None);
+}
+
+#[cfg(test)]
+pub(super) fn with_write_hook<T>(
+    hook: impl FnMut(&File, &str, &mut File, &[u8]) -> Option<Result<()>> + 'static,
+    run: impl FnOnce() -> T,
+) -> T {
+    struct Guard;
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            WRITE_HOOK.with(|h| *h.borrow_mut() = None);
+        }
+    }
+    WRITE_HOOK.with(|h| *h.borrow_mut() = Some(Box::new(hook)));
+    let _guard = Guard;
+    run()
+}
+
 pub(super) fn write(dir: &File, name: &str, bytes: &[u8]) -> Result<File> {
     let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
     let mut fd: File = fs::openat(dir, name, flags, Mode::from_raw_mode(0o600))
         .map_err(|e| os(e, name))?
         .into();
+    #[cfg(test)]
+    {
+        let mut hook = WRITE_HOOK.with(|h| h.borrow_mut().take());
+        if let Some(mut f) = hook.take() {
+            let res = f(dir, name, &mut fd, bytes);
+            WRITE_HOOK.with(|h| *h.borrow_mut() = Some(f));
+            if let Some(res) = res {
+                res?;
+                return Ok(fd);
+            }
+        }
+    }
     fd.write_all(bytes).map_err(io(name))?;
     sync(&fd)?;
     Ok(fd)
