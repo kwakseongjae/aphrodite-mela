@@ -9,7 +9,7 @@ import {words,word} from '../src/ui/words';
  * A pair with a side missing fails; so does a Korean letter written into a surface module, which is how a
  * sentence that skipped the catalogue shows up (the English one has its Korean twin somewhere, or none).
  */
-export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/state-line.ts','src/editor/save-badge.ts'];
+export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/state-line.ts','src/editor/save-badge.ts','src/connect/index.ts'];
 
 test('every catalogue entry has both languages, including the shared frame notation',()=>{
   const same=new Set(['frame.autoHeight','frame.blockLabel','item.width','item.height','item.x','item.y']);

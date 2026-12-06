@@ -182,8 +182,15 @@ test('a second window follows both changes while a page is open on its own',asyn
 
 // Dismiss earlier receipts so each press has to produce exactly its own sentence.
 const clearReceipts=async(page:Page)=>{
-  const dismiss=page.locator('#toast .toast-dismiss');
-  while(await dismiss.count())await dismiss.first().click();
+  const toasts=page.locator('#toast [data-toast]');
+  while(await toasts.count()){
+    const id=await toasts.first().getAttribute('data-toast',{timeout:2000}).catch(()=>null);
+    if(!id)continue;
+    const toast=page.locator(`#toast [data-toast="${id}"]`);
+    try{await toast.locator('.toast-dismiss').click({timeout:2000});}catch(error){
+      if(await toast.count())throw error;
+    }
+  }
 };
 const receipts=(page:Page)=>page.locator('#toast .ui-toast-text').allTextContents();
 const onlyReceipt=async(page:Page,expected:RegExp)=>{
@@ -370,4 +377,27 @@ test('Preview and the Home grid and list show the lock on the board they display
     await other.locator('.ui-pop [data-action="view-only"]').click();
     await mark.waitFor({state:'detached',timeout:2000});
   }finally{await other.close();}
+});
+
+test('clearReceipts tolerates a toast that disappears between counting and pressing it',async()=>{
+  const {page}=rig;
+  await page.evaluate(()=>{
+    (window as any).scene.toast();
+    const button=document.querySelector('#toast .toast-dismiss')!;
+    button.addEventListener('mousemove',()=>document.querySelector('#toast')?.replaceChildren(),{once:true});
+  });
+  assert.equal(await page.locator('#toast .toast-dismiss').count(),1);
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  const done=await Promise.race([
+    clearReceipts(page).then(()=>'cleared'),
+    new Promise<string>(resolve=>{timer=setTimeout(()=>resolve('hung'),5000);}),
+  ]).finally(()=>clearTimeout(timer));
+  assert.equal(done,'cleared','clearReceipts must not wait out Playwright’s default timeout when a toast expires on its own');
+  assert.equal(await page.locator('#toast .toast-dismiss').count(),0);
+  await page.evaluate(()=>{
+    (window as any).scene.toast();
+    const button=document.querySelector<HTMLButtonElement>('#toast .toast-dismiss')!;
+    button.disabled=true;
+  });
+  await assert.rejects(()=>clearReceipts(page));
 });

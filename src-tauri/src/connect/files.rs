@@ -14,6 +14,8 @@ use std::{
 };
 use xattr::FileExt;
 
+pub(super) const MAX_CONFIG_BYTES: u64 = 4 * 1024 * 1024;
+
 pub fn receipt_key(identifier: &str) -> String {
     format!("{identifier}.mcp-entry")
 }
@@ -326,6 +328,11 @@ pub(super) fn exclude_settings(identity: (u64, u64), settings: &[PathBuf]) -> Re
     Ok(())
 }
 impl FileState {
+    pub(super) fn receipt_for(&self, key: &str) -> Result<Option<Receipt>> {
+        self.file
+            .as_ref()
+            .map_or(Ok(None), |f| read_receipt(f.get_xattr(key)).map(|r| r.0))
+    }
     pub fn read(root: &Dir, relative: &Path, receipt_key: &str, settings: &[PathBuf]) -> Result<Self> {
         Self::read_checked(root, relative, receipt_key, |id| exclude_settings(id, settings))
     }
@@ -368,9 +375,17 @@ impl FileState {
             return Err(Code::Changed);
         }
         check((meta.dev(), meta.ino()))?;
+        if meta.len() > MAX_CONFIG_BYTES {
+            return Err(Code::ConfigTooLarge);
+        }
         let mut source = String::new();
-        file.read_to_string(&mut source)
+        Read::by_ref(&mut file)
+            .take(MAX_CONFIG_BYTES + 1)
+            .read_to_string(&mut source)
             .map_err(|_| Code::InvalidConfig)?;
+        if source.len() as u64 > MAX_CONFIG_BYTES {
+            return Err(Code::ConfigTooLarge);
+        }
         let (receipt, xattrs) = read_receipt(file.get_xattr(receipt_key))?;
         Ok(Self {
             receipt_key: receipt_key.into(),

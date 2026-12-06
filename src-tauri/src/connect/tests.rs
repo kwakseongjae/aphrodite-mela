@@ -1381,3 +1381,5 @@ fn a_preview_file_receipt_never_overrides_the_claude_settings_exclusion() {
         assert_eq!(preview.status(tool).unwrap().owned, Some(true));
     }
 }
+
+mod camps;
