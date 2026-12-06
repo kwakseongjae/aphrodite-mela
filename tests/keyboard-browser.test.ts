@@ -361,10 +361,18 @@ test('a bound awaited when nothing else is alive still resolves and clears its t
   assert.match(lines[0],/newBrowserCDPSession timeout/);
 });
 
-test('browserLaunchArgs restricts single-process flags to headless-shell',()=>{
+test('browserLaunchArgs enables single-process flags only for an explicit headless-shell path and ignores CHROME_BIN',()=>{
   assert.deepEqual(browserLaunchArgs(undefined),[]);
   assert.deepEqual(browserLaunchArgs('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),[]);
   assert.deepEqual(browserLaunchArgs('/tmp/chrome-headless-shell/chrome-headless-shell'),['--single-process','--no-zygote','--disable-gpu']);
+  const previous=process.env.CHROME_BIN;
+  process.env.CHROME_BIN='/tmp/chrome-headless-shell/chrome-headless-shell';
+  try{
+    assert.deepEqual(browserLaunchArgs(undefined),[]);
+  }finally{
+    if(previous===undefined)delete process.env.CHROME_BIN;
+    else process.env.CHROME_BIN=previous;
+  }
 });
 
 test('keyboardBrowser runs bundled Chromium with a separate renderer process unless CHROME_BIN is headless-shell',async()=>{
