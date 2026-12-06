@@ -62,7 +62,9 @@ const filePicker = name => ({kind: 'action', name, author: 'person-only'});
 export const lookupNotice = {en: 'Only the person at the screen can look a kept link up.', ko: '저장해 둔 링크를 가져오는 일은 화면 앞의 사람만 할 수 있어요.'};
 const hubArchiveRefusal = 'Agents cannot press hub-archive; call aphrodite_archive_board or aphrodite_restore_board instead.';
 const hubRenameRefusal = 'Agents cannot press hub-rename; call aphrodite_rename_board with project_id, name, reason and base_revision instead.';
-const hubDuplicateRefusal = 'Agents cannot press hub-duplicate; call aphrodite_create_board to create a new board instead.';
+const hubDuplicateRefusal = 'Duplicating a board is not available to agents yet.';
+const hubPinRefusal = "Pinning boards on Home is the person's own arrangement and is not available to agents.";
+const hubMoveRefusal = "Moving boards between workspaces on Home is the person's own arrangement and is not available to agents.";
 const workspaceControlRefusal = 'Agents cannot manage workspaces through screen controls; pass workspace_id to aphrodite_create_board or ask the person on Home.';
 const localDeleteRefusal = 'Agents cannot press local-delete controls; call aphrodite_delete_image instead.';
 const referenceDeleteRefusal = 'Agents cannot press reference-delete; call aphrodite_forget_reference instead.';
@@ -1649,7 +1651,7 @@ const commandsForScheme = scheme => [
     input: {type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false},
     ...plain,
     surfaces: UI,
-    controls: [screenShortcut('hub-rename', hubRenameRefusal), action('hub-pin'), action('hub-move')],
+    controls: [screenShortcut('hub-rename', hubRenameRefusal), screenShortcut('hub-pin', hubPinRefusal), screenShortcut('hub-move', hubMoveRefusal)],
   },
   {
     /* Deleting a board permanently cannot be undone: the person's alone on every surface. */

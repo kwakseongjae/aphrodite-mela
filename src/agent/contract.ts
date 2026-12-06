@@ -101,6 +101,17 @@ function pageJson(page: Page, project: Project, activePageId: string, format: Co
   return out;
 }
 
+/** The one page currently shown on screen: Page View when open, otherwise shownPage(project). */
+export function screenPage(project: Project, pageViewId?: string): Page {
+  return (pageViewId ? project.pages.find(p => p.id === pageViewId) : undefined) ?? shownPage(project);
+}
+
+/** The selected block on the page currently shown on screen (none while in Page View). */
+export function screenSelectedBlock(project: Project, selectedId: string, pageViewId?: string): Block | undefined {
+  if (pageViewId && project.pages.some(p => p.id === pageViewId)) return undefined;
+  return screenPage(project, pageViewId).blocks.find(b => b.id === selectedId);
+}
+
 /** The whole contract. `selectedId` is what the person has selected — an agent's shared pointer. */
 export function designContract(project: Project, selectedId: string, options: ContractOptions = {}) {
   const format: ContractFormat = options.format === 'detailed' ? 'detailed' : 'concise';
@@ -111,9 +122,8 @@ export function designContract(project: Project, selectedId: string, options: Co
     return {error: `no page "${options.pageId}". Pages on this project: ${project.pages.map(p => p.id).join(', ')}`, status: 404 as const};
   }
   const pages = asked.slice(0, maxPages);
-  const viewPage = options.pageViewId ? project.pages.find(p => p.id === options.pageViewId) : undefined;
-  const openPage = viewPage ?? shownPage(project);
-  const selected = viewPage ? undefined : openPage.blocks.find(b => b.id === selectedId);
+  const openPage = screenPage(project, options.pageViewId);
+  const selected = screenSelectedBlock(project, selectedId, options.pageViewId);
   const brief = format === 'detailed' ? project.brief : clip(project.brief, BRIEF_CHARS);
   const out: Record<string, unknown> = {
     schema: 'aphrodite.contract/1',

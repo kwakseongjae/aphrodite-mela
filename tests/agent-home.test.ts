@@ -856,7 +856,9 @@ test('agents cannot press hub-archive or other toggle/shortcut controls around n
   // Other shortcut / toggle controls around named rows or Home workspace forms are refused 403 in one English sentence.
   const shortcuts: Array<[string, RegExp]> = [
     ['hub-rename', /aphrodite_rename_board/],
-    ['hub-duplicate', /aphrodite_create_board/],
+    ['hub-duplicate', /not available to agents yet/i],
+    ['hub-pin', /arrangement|not available/i],
+    ['hub-move', /arrangement|not available/i],
     ['ws-new', /workspace/i],
     ['ws-settings', /workspace/i],
     ['ws-pick-color', /workspace/i],

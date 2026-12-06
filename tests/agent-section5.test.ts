@@ -54,7 +54,7 @@ test('Home rules: hub-pin and hub-move are refused 403, hub-duplicate stops nami
   const {page} = rig;
   await page.evaluate("scene.resetDoor(['claude-code'], true)");
   const found = await runAgent('find', {query: ''});
-  const boardId = (found.items ?? found.boards ?? found.results ?? found.projects)[0].project_id as string;
+  const boardId = found.matches[0].project_id as string;
 
   for (const name of ['hub-pin', 'hub-move']) {
     for (const [kind, payload] of [
@@ -102,37 +102,60 @@ test('one page on screen for every read: state, render default page, and html/te
   assert.equal(sPV.state.page, p2Name, 'state.page must match open Page View page name');
   assert.equal(sPV.state.selectedId, '', 'state.selectedId must be blank under Page View just like contract.selection');
 
-  // Mock desktop render_page to verify default page of render (when no page_id given) is p2.
-  await page.evaluate(() => {
-    (window as any).__TAURI_INTERNALS__ = {
-      invoke: async (cmd: string) => {
-        if (cmd === 'render_page' || cmd === 'render_free_page') return 'iVBORw0KGgo=';
-        throw new Error(`unexpected invoke ${cmd}`);
-      },
-    };
-  });
-  const rendered = await runAgent('render', {});
-  assert.equal(rendered.ok, true, JSON.stringify(rendered));
-  assert.equal(rendered.page_id, p2, 'render without page_id must default to pageOnScreen() under Page View');
+  // Desktop page to verify default page of render (when no page_id given) is p2 under Page View and sec-vis under hidden starter.
+  const desk = await keyboardBrowser();
+  try {
+    await desk.page.addInitScript(`(() => {
+      window.isTauri = true;
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: () => 1,
+        invoke: (cmd) => {
+          if (cmd === 'render_page' || cmd === 'render_free_page') return Promise.resolve('iVBORw0KGgo=');
+          if (cmd === 'workspace_read') return Promise.resolve({revision: 0, path: '/tmp/test', data: null});
+          if (cmd === 'workspace_write') return Promise.resolve({revision: 1});
+          if (cmd === 'agent_bridge_start') return Promise.resolve({port: 0, token: 't', file: '/tmp/e'});
+          if (cmd === 'opened_take') return Promise.resolve({links: [], files: []});
+          if (cmd === 'plugin:event|listen') return Promise.resolve(1);
+          return Promise.resolve({});
+        },
+      };
+    })();`);
+    await desk.page.goto('http://localhost/');
+    await desk.page.waitForFunction(() => Boolean((window as any).aphroditeAgent));
+    await desk.page.evaluate("scene.resetDoor(['claude-code'], false, true)");
+    const runDesk = (kind: string, payload: Record<string, unknown> = {}) =>
+      desk.page.evaluate(`window.aphroditeAgent.run(${JSON.stringify(kind)}, ${JSON.stringify(payload)}, 'claude-code', 'loopback')`) as Promise<Record<string, any>>;
 
-  // Now create a fresh board (hidden starter) and insert a visible section page via patch -> starter stays project.activePageId while visible page is shownPage.
-  await page.evaluate("scene.board('Hidden Starter Board')");
-  await page.evaluate("scene.resetDoor(['claude-code'], false)");
-  const fresh = await runAgent('contract');
-  const added = await runAgent('apply', {
-    reason: 'Add a visible page while starter stays hidden.',
-    base_revision: fresh.revision,
-    patch: [{op: 'insert_page', index: 1, page: {id: 'sec-vis', name: 'Visible Section', blocks: [{id: 'hero-vis', kind: 'hero', title: 'Visible Hero', text: 'Copy', label: 'Go', filled: true}]}}],
-  });
-  assert.equal(added.ok, true, JSON.stringify(added));
-  const cHidden = await runAgent('contract');
-  const sHidden = await runAgent('state');
-  assert.equal(cHidden.active_page_id, 'sec-vis');
-  assert.equal(sHidden.state.frame, 'sec-vis', 'state.frame must match shownPage on hidden-starter board');
-  assert.equal(sHidden.state.page, 'Visible Section', 'state.page must match shownPage name');
-  const renderedHidden = await runAgent('render', {});
-  assert.equal(renderedHidden.ok, true, JSON.stringify(renderedHidden));
-  assert.equal(renderedHidden.page_id, 'sec-vis', 'render without page_id must use shownPage on hidden-starter board');
+    const dc0 = await runDesk('contract');
+    const madeP2 = await runDesk('apply', {reason: 'Add second page for Page View render test.', base_revision: dc0.revision, ops: [{op: 'page', name: 'Desk Second'}]});
+    assert.equal(madeP2.ok, true, JSON.stringify(madeP2));
+    const dp2 = madeP2.created_pages[0].page_id as string;
+    await runDesk('act', {action: 'page-view', data: {id: dp2}});
+    const rendered = await runDesk('render', {});
+    assert.equal(rendered.ok, true, JSON.stringify(rendered));
+    assert.equal(rendered.page_id, dp2, 'render without page_id must default to pageOnScreen() under Page View');
+
+    // Hidden starter board with a visible section page inserted via patch.
+    await desk.page.evaluate("scene.board('Hidden Starter Board')");
+    await desk.page.evaluate("scene.resetDoor(['claude-code'], false)");
+    const fresh = await runDesk('contract');
+    const added = await runDesk('apply', {
+      reason: 'Add a visible page while starter stays hidden.',
+      base_revision: fresh.revision,
+      patch: [{op: 'insert_page', index: 1, page: {id: 'sec-vis', name: 'Visible Section', blocks: []}}],
+    });
+    assert.equal(added.ok, true, JSON.stringify(added));
+    const cHidden = await runDesk('contract');
+    const sHidden = await runDesk('state');
+    assert.equal(cHidden.active_page_id, 'sec-vis');
+    assert.equal(sHidden.state.frame, 'sec-vis', 'state.frame must match shownPage on hidden-starter board');
+    assert.equal(sHidden.state.page, 'Visible Section', 'state.page must match shownPage name');
+    const renderedHidden = await runDesk('render', {});
+    assert.equal(renderedHidden.ok, true, JSON.stringify(renderedHidden));
+    assert.equal(renderedHidden.page_id, 'sec-vis', 'render without page_id must use shownPage on hidden-starter board');
+  } finally {
+    await desk.browser.close();
+  }
 });
 
 test('not-allowed caller on Home sees blank state.viewport, does not poison localLibrary cache, and matches the documented Home read surface (Sec 5)', async () => {
@@ -149,78 +172,98 @@ test('not-allowed caller on Home sees blank state.viewport, does not poison loca
   assert.equal(st.state.viewport, '', 'state.viewport must be blank on Home for unallowed caller');
 
   // 2. Desktop mock for image_library_list: unallowed Home library list must NOT overwrite localLibrary cache.
-  await page.evaluate(() => {
-    (window as any).__libCalls = [];
-    (window as any).__TAURI_INTERNALS__ = {
-      invoke: async (cmd: string, args: any) => {
-        if (cmd === 'image_library_list') {
-          (window as any).__libCalls.push(args ?? {});
-          if (args && args.project) {
-            return {
+  const desk = await keyboardBrowser();
+  try {
+    await desk.page.addInitScript(`(() => {
+      window.__libCalls = [];
+      window.isTauri = true;
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: () => 1,
+        invoke: (cmd, args) => {
+          if (cmd === 'image_library_list') {
+            window.__libCalls.push(args || {});
+            if (args && args.project) {
+              return Promise.resolve({
+                dir: '/mock/images',
+                images: [
+                  {id: '0123456789abcdef', scope: 'global', name: 'Global.png', width: 100, height: 100, bytes: 128, mime: 'image/png', modified: 1},
+                  {id: 'fedcba9876543210', scope: args.project, name: 'BoardOnly.png', width: 200, height: 200, bytes: 256, mime: 'image/png', modified: 1},
+                ],
+              });
+            }
+            return Promise.resolve({
               dir: '/mock/images',
-              images: [
-                {id: 'global-1', scope: 'global', name: 'Global.png', width: 100, height: 100, mime: 'image/png'},
-                {id: 'board-1', scope: 'project', name: 'BoardOnly.png', width: 200, height: 200, mime: 'image/png'},
-              ],
-            };
+              images: [{id: '0123456789abcdef', scope: 'global', name: 'Global.png', width: 100, height: 100, bytes: 128, mime: 'image/png', modified: 1}],
+            });
           }
-          return {
-            dir: '/mock/images',
-            images: [{id: 'global-1', scope: 'global', name: 'Global.png', width: 100, height: 100, mime: 'image/png'}],
-          };
-        }
-        if (cmd === 'references_list') return [];
-        if (cmd === 'taste_read') return {markdown: '', taste: {consent: 'off'}};
-        if (cmd === 'image_library_read') return {mime: 'image/png', base64: 'iVBORw0KGgo='};
-        throw new Error(`unexpected invoke ${cmd}`);
-      },
-    };
-  });
+          if (cmd === 'references_list') return Promise.resolve({entries: []});
+          if (cmd === 'taste_read') return Promise.resolve({markdown: ''});
+          if (cmd === 'image_library_read') return Promise.resolve({mime: 'image/png', base64: 'iVBORw0KGgo='});
+          if (cmd === 'workspace_read') return Promise.resolve({revision: 0, path: '/tmp/test', data: null});
+          if (cmd === 'workspace_write') return Promise.resolve({revision: 1});
+          if (cmd === 'agent_bridge_start') return Promise.resolve({port: 0, token: 't', file: '/tmp/e'});
+          if (cmd === 'opened_take') return Promise.resolve({links: [], files: []});
+          if (cmd === 'plugin:event|listen') return Promise.resolve(1);
+          return Promise.resolve({});
+        },
+      };
+    })();`);
+    await desk.page.goto('http://localhost/');
+    await desk.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
+    await desk.page.goto('http://localhost/');
+    await desk.page.waitForFunction(() => Boolean((window as any).aphroditeAgent));
+    await desk.page.evaluate('scene.resetDoor([], true)');
+    const runDesk = (kind: string, payload: Record<string, unknown> = {}, caller = 'uninvited') =>
+      desk.page.evaluate(`window.aphroditeAgent.run(${JSON.stringify(kind)}, ${JSON.stringify(payload)}, ${JSON.stringify(caller)}, 'loopback')`) as Promise<Record<string, any>>;
 
-  const homeLib = await runAgent('library', {action: 'list'}, 'loopback', 'uninvited');
-  assert.equal(homeLib.ok, true, JSON.stringify(homeLib));
-  assert.equal(homeLib.dir, '');
-  assert.ok(homeLib.images.some((i: any) => i.id === 'global-1'));
-  assert.equal(homeLib.images.some((i: any) => i.id === 'board-1'), false);
+    const homeLib = await runDesk('library', {action: 'list'});
+    assert.equal(homeLib.ok, true, JSON.stringify(homeLib));
+    assert.equal(homeLib.dir, '');
+    assert.ok(homeLib.images.some((i: any) => i.id === '0123456789abcdef'));
+    assert.equal(homeLib.images.some((i: any) => i.id === 'fedcba9876543210'), false);
 
-  // Person opens a board and opens Assets -> Local tab: board-scoped image MUST load and show.
-  await page.evaluate('scene.board()');
-  await page.evaluate(() => {
-    const tabBtn = document.querySelector('[data-action="tab"][data-tab="assets"]') as HTMLElement | null;
-    tabBtn?.click();
-  });
-  await page.locator('[data-action="asset-category"][data-category="local"]').click();
-  await page.waitForTimeout(100);
-  const libCalls = await page.evaluate(() => (window as any).__libCalls as Array<Record<string, unknown>>);
-  assert.ok(libCalls.some(c => typeof c.project === 'string' && c.project.length > 0), `opening board Local tab must fetch project images: ${JSON.stringify(libCalls)}`);
-  const localHtml = await page.locator('.library-content').innerHTML();
-  assert.match(localHtml, /BoardOnly\.png/, 'person Local tab must show the board picture after unallowed Home library list');
+    // Person opens a board and opens Assets -> Local tab: board-scoped image MUST load and show.
+    await desk.page.evaluate('scene.board()');
+    await desk.page.evaluate("scene.view('assets')");
+    await desk.page.locator('[data-action="tab"][data-tab="assets"]').click();
+    await desk.page.locator('[data-action="asset-category"][data-category="local"]').click();
+    await desk.page.waitForTimeout(150);
+    const libCalls = await desk.page.evaluate(() => (window as any).__libCalls as Array<Record<string, unknown>>);
+    assert.ok(libCalls.some(c => typeof c.project === 'string' && c.project.length > 0), `opening board Local tab must fetch project images: ${JSON.stringify(libCalls)}`);
+    const localHtml = await desk.page.locator('.library-content').innerHTML();
+    assert.match(localHtml, /BoardOnly\.png/, 'person Local tab must show the board picture after unallowed Home library list');
 
-  // 3. Enumerate every read-grade route for a not-allowed caller on Home.
-  await page.evaluate('scene.resetDoor([], true)');
-  const readRows = commands.filter(r => r.grade === 'read' && r.route);
-  const surfaceReport: Record<string, {status: number | string; ok?: boolean; keys: string[]}> = {};
-  for (const row of readRows) {
-    const kind = row.route!.kind;
-    const payload = kind === 'library' ? {action: 'list'}
-      : kind === 'export' ? {format: 'contract'}
-      : kind === 'html' || kind === 'text' ? {page_id: 'p1'}
-      : {};
-    const res = await runAgent(kind, payload, 'loopback', 'uninvited');
-    surfaceReport[row.id] = {status: res.status ?? (res.error ? 'error' : 200), ok: res.ok, keys: Object.keys(res).sort()};
-  }
-  assert.equal(surfaceReport['read.find'].status, 423, 'read.find requires permission');
-  assert.equal(surfaceReport['read.screenshot'].status, 423, 'read.screenshot requires permission');
-  assert.equal(surfaceReport['read.state'].ok, true);
-  assert.equal(surfaceReport['read.guide'].ok, true);
-  assert.equal(surfaceReport['read.components'].ok, true);
-  assert.equal(surfaceReport['read.contract'].ok, true);
-  assert.equal(surfaceReport['read.images'].ok, true);
-  assert.equal(surfaceReport['read.references'].status, 200);
-  assert.equal(surfaceReport['read.taste'].status, 200);
-  // Board-scoped reads on Home report no board open (never leak hidden board content).
-  for (const id of ['read.tokens', 'read.changes', 'read.render', 'read.html', 'read.text', 'read.export-contract']) {
-    assert.equal(surfaceReport[id].status, 'error', `${id} on Home must refuse with no-board error: ${JSON.stringify(surfaceReport[id])}`);
+    // 3. Enumerate every read-grade route for a not-allowed caller on Home.
+    await desk.page.evaluate('scene.resetDoor([], true)');
+    const readRows = commands.filter(r => r.grade === 'read' && r.route);
+    const surfaceReport: Record<string, {status: number | string; ok?: boolean; error?: unknown; keys: string[]}> = {};
+    for (const row of readRows) {
+      const kind = row.route!.path.replace(/^\/agent\//, '');
+      const payload = kind === 'library' ? {action: 'list'}
+        : kind === 'export' ? {format: 'contract'}
+        : kind === 'html' || kind === 'text' ? {page_id: 'p1'}
+        : kind === 'find' ? {query: ''}
+        : {};
+      const res = await runDesk(kind, payload);
+      surfaceReport[row.id] = {status: res.status ?? (res.error ? 'error' : 200), ok: res.ok, error: res.error, keys: Object.keys(res).sort()};
+    }
+    assert.equal(surfaceReport['read.find'].status, 423, 'read.find requires permission');
+    assert.equal(surfaceReport['read.screenshot'].status, 423, 'read.screenshot requires permission');
+    assert.equal(surfaceReport['read.state'].ok, true);
+    assert.equal(surfaceReport['read.guide'].ok, true);
+    assert.equal(surfaceReport['read.components'].ok, true);
+    assert.equal(surfaceReport['read.images'].ok, true);
+    assert.equal(surfaceReport['read.references'].status, 200, JSON.stringify(surfaceReport['read.references']));
+    assert.equal(surfaceReport['read.taste'].status, 200, JSON.stringify(surfaceReport['read.taste']));
+    for (const id of ['read.contract', 'read.tokens', 'read.html', 'read.text', 'read.changes']) {
+      assert.deepEqual(surfaceReport[id].keys, ['hint', 'ok', 'screen', 'visible'], `${id} on Home must return only the closed-canvas stub (no last_project or board data): ${JSON.stringify(surfaceReport[id])}`);
+    }
+    for (const id of ['read.render', 'read.export-contract']) {
+      assert.equal(surfaceReport[id].status, 'error', `${id} on Home must refuse with no-board error: ${JSON.stringify(surfaceReport[id])}`);
+    }
+    assert.equal(Object.keys(surfaceReport).length, 15, 'every read-grade route is accounted for');
+  } finally {
+    await desk.browser.close();
   }
 });
 

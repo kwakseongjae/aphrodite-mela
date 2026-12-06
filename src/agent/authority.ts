@@ -3,7 +3,7 @@
  *
  * Every command — over the loopback HTTP bridge or through `window.aphroditeAgent` — passes this
  * judgement before it runs, so a client's own approval UI can never be the thing that gates a write:
- * the same request made with `curl` meets the same answer. Reading is always allowed; writing needs
+ * the same request made with `curl` meets the same answer. Reading the open board is always allowed; writing needs
  * the person to have opened the door (Connected mode).
  */
 import {gradeOfKind, isPersonOnlyRow, kindsOfGrade, readNeedsAllowed} from './commands.mjs';
@@ -187,7 +187,7 @@ export function judge(kind: string, caller: string, a: Authority): Verdict {
     return {
       allow: false,
       status: 423,
-      error: 'writing is off. Ask the person to turn on Connected mode — the switch in the home top row, or Help → Agent connection with a project open. Reading works without it.',
+      error: 'writing is off. Ask the person to turn on Connected mode — the switch in the home top row, or Help → Agent connection with a project open. Reading the open board works without it.',
     };
   }
   const who = normalizeCaller(caller);
@@ -195,7 +195,7 @@ export function judge(kind: string, caller: string, a: Authority): Verdict {
     return {
       allow: false,
       status: 423,
-      error: `writing is off for ${who}: the person has let other agents in, not this one. Call aphrodite_request_connection once and let them answer. Reading works without it.`,
+      error: `writing is off for ${who}: the person has let other agents in, not this one. Call aphrodite_request_connection once and let them answer. Reading the open board works without it.`,
     };
   }
   const held = leaseHeld(a);

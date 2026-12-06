@@ -69,7 +69,7 @@ import {localLookups} from './local-lookups';
 import {pushToast,expireToasts,dismissToast,nextExpiry,toastHtml,settleUndo,emptyNoticeQueue,addPersonToast,addNotice,flushNotices,type Toast,type NoticeQueue} from './design/toasts';
 import {focusOnSurface,installPress,pressOrigin,rememberFocus,restoreFocus,takeReturnFocus,topSurface} from './ui/press';
 import {troubleKind,troubleDialog,backupFormat,troubleMarkHtml,connectMarkHtml,connectionMenuHtml,renderFailedHtml,reloadConfirm,type Trouble} from './ui/notices';
-import {designContract,designTokens,componentVocabulary,closedCanvas,closedRender,HOME_CANVAS_HINT,pageHtmlRead,pageTextRead,renderRefusal,changesForReply} from './agent/contract';
+import {designContract,designTokens,componentVocabulary,closedCanvas,closedRender,HOME_CANVAS_HINT,pageHtmlRead,pageTextRead,renderRefusal,changesForReply,screenPage,screenSelectedBlock} from './agent/contract';
 import {parseBatch,type Batch,type Op} from './agent/ops';
 import {preflightBatch,runBatch,importMedia,heldBatch,type BatchResult} from './agent/apply';
 import {filesNamed,isFreePage,loadFreePage,renderDocument,linkOut,FRAME_ALLOW,mediaRefusal,mediaFrame,mediaNamed,mediaMimes,type PageMedia,browserFrameHost,desktopFrameHost,type FrameHost} from './free-page';
@@ -367,7 +367,7 @@ let workspaces:WorkspaceBook=readWorkspaces(store,uiLanguage);
 let wsAvatarDraft:WorkspaceAvatar|undefined;
 let homeSidebar:'open'|'collapsed'=(()=>{try{return store.getItem('aphrodite-home-sidebar')==='collapsed'?'collapsed':'open';}catch{return 'open';}})();
 /** The workspaces change on screen only once they are stored: a store that throws leaves both as they were (0.3-P3-fix3 #7). */
-function saveWorkspaces(next:WorkspaceBook){if(!writeWorkspaces(store,next))throw new Error(ui('The workspaces could not be stored, so nothing changed.','작업 공간을 저장하지 못해 아무것도 바꾸지 않았습니다.'));workspaces=next;}
+function saveWorkspaces(next:WorkspaceBook,agent=false){if(!writeWorkspaces(store,next))throw new Error(agent?'The workspaces could not be stored, so nothing changed.':ui('The workspaces could not be stored, so nothing changed.','작업 공간을 저장하지 못해 아무것도 바꾸지 않았습니다.'));workspaces=next;}
 const ui=(en:string,ko:string)=>uiLanguage==='ko'?ko:en;
 const control=(label:string)=>controlText(label,uiLanguage);
 let vibeImage='',vibePending:{plan:VibePlan;board:string;revision:string}|null=null;
@@ -558,6 +558,7 @@ function toast(message:string){if(askOpen())return;const next=addPersonToast(toa
 function notice(message:string){const next=addNotice(toasts,noticeQueue,boardWords(message),'system',Date.now(),++toastId,askOpen());toasts=next.toasts;noticeQueue=next.queue;paintToasts();}
 /** An agent board-change line: waits behind the allow dialog and yields to person toasts and save-failure notices, collapsing overflow beyond 3 into one count line. */
 function agentNotice(message:string){const next=addNotice(toasts,noticeQueue,boardWords(message),'agent',Date.now(),++toastId,askOpen());toasts=next.toasts;noticeQueue=next.queue;paintToasts();}
+function notifyBoardCreated(who:string,boardName:string){agentNotice(word('agent.noticeCreated',uiLanguage,{agent:callerText(who),board:boardName}));}
 /** The change on top of the undo stack, as a toast names it: a toast for that change offers Undo, one for any earlier change does not. */
 function undoToken(){const top=screen==='editor'?edits.undo.at(-1):undefined;return top?`${editSession}:${edits.generation}:${project.id}:${top.seq}`:'';}
 /** A finished change the shortcut can take back: the toast carries Undo for the change it reports, the one recorded for it, while that is still the last (data-action="undo").
@@ -635,12 +636,12 @@ function heldBack(d:Dispatch,row:string,board=project.id){
 }
 /** How a refusal is said: one the person must not miss as a notice, any other as a toast (0.3-R fix 5 #4, fix 6 #3). */
 const channel=(error:unknown)=>error instanceof Unmissable?notice:toast;
-function leave<T>(go:()=>T|Promise<T>):Promise<T>{
+function leave<T>(go:()=>T|Promise<T>,agent=false):Promise<T>{
   return turn(async()=>{
     // Each wait for the save is bounded, as a close's is (0.3-R fix 3 #8): a leaving whose write does not end gives up and goes nowhere, and the editor takes input again.
-    const slow=()=>new Unmissable(ui(`The save did not finish in ${Math.round(SAVE_LIMIT/1000)} seconds, so the board stays open.`,`저장이 ${Math.round(SAVE_LIMIT/1000)}초 안에 끝나지 않아 보드를 그대로 둡니다.`));
+    const slow=()=>new Unmissable(agent?`The save did not finish in ${Math.round(SAVE_LIMIT/1000)} seconds, so the board stays open.`:ui(`The save did not finish in ${Math.round(SAVE_LIMIT/1000)} seconds, so the board stays open.`,`저장이 ${Math.round(SAVE_LIMIT/1000)}초 안에 끝나지 않아 보드를 그대로 둡니다.`));
     saveTyping();if(!await within(flushDisk(),SAVE_LIMIT))throw slow();if(heldWrites&&!await within(heldWrites,SAVE_LIMIT))throw slow();
-    if(screen==='editor'&&saves.hasUnsavedChanges){persist(false);if(!await within(flushDisk(),SAVE_LIMIT))throw slow();if(saves.hasUnsavedChanges)throw new Unmissable(ui('There is work that could not be saved. Save the project to a file first.','저장하지 못한 작업이 있습니다. 먼저 Save project로 내보내주세요.'));}
+    if(screen==='editor'&&saves.hasUnsavedChanges){persist(false);if(!await within(flushDisk(),SAVE_LIMIT))throw slow();if(saves.hasUnsavedChanges)throw new Unmissable(agent?'There is work that could not be saved. Save the project to a file first.':ui('There is work that could not be saved. Save the project to a file first.','저장하지 못한 작업이 있습니다. 먼저 Save project로 내보내주세요.'));}
     return await go();
   });
 }
@@ -756,7 +757,7 @@ function showReadBoard(read:ReadBoard,notes:string[]){
 }
 /** Counts boards opened: a handler that waited writes only within the opening it began in (0.3-R fix 2 #5), not the same board opened again. */
 let editSession=0;
-function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';ensureSpace(project);edits=newHistory(project);referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;insertParent=undefined;pagePicked='';screen='editor';closeModal();render(d);}
+function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;insertParent=undefined;pagePicked='';screen='editor';closeModal();render(d);}
 /**
  * Every edit passes through here. What changed is read off the project before and after (see
  * src/ledger/patch.ts), recorded in the ledger under `d` — who made it, through what, and why — and
@@ -858,8 +859,9 @@ function cloneBlocks(blocks:Page['blocks']):Page['blocks'] {
 }
 /** Machine-readable state for external agents (DOM readers): mirrors what the screen shows. */
 function syncStateAttributes(){
-  const page=screen==='editor'?currentPage(project):undefined;
-  const block=page?.blocks.find(b=>b.id===selected);
+  const pageViewId=pageView?.project===project.id?pageView.page:undefined;
+  const page=screen==='editor'?screenPage(project,pageViewId):undefined;
+  const block=screen==='editor'?screenSelectedBlock(project,selected,pageViewId):undefined;
   const framed=screen==='editor'&&!pageView;
   const panel=framed?(bare?'bare':panels.left==='open'?'open':'folded'):'hidden';
   const card=framed?cardState():'hidden';
@@ -874,9 +876,9 @@ function syncStateAttributes(){
     blockCount:String(page?.blocks.length??0),selectedId:block?.id??'',selectedKind:block?.kind??'',selectedProvider:block?.provider??(block?'own':''),
     system:screen==='editor'?project.system.name:'',accent:screen==='editor'?project.system.accent:'',
     approval:screen==='editor'?(isApproved(project)?'approved':'draft'):'',
-    viewport:device==='mobile'?'mobile':'desktop',
+    viewport:screen==='editor'?(device==='mobile'?'mobile':'desktop'):'',
     modal:topModal?.querySelector('.ui-modal-title')?.textContent?.trim()??topModal?.getAttribute('aria-label')??'',
-    undo:screen==='editor'?String(edits.undo.length):'',redo:screen==='editor'?String(edits.redo.length):'',cardTab:screen==='editor'&&shownPage(project).media?'props':cardTab,viewOnly:screen==='editor'?String(viewOnlyNow()):'',
+    undo:screen==='editor'?String(edits.undo.length):'',redo:screen==='editor'?String(edits.redo.length):'',cardTab:screen==='editor'&&page?.media?'props':cardTab,viewOnly:screen==='editor'?String(viewOnlyNow()):'',
     pageView:pageView?.page??'',pagePicked:screen==='editor'?pagePicked:'',
   };
   syncTour();
@@ -1493,7 +1495,7 @@ function inspectorHtml(page:Page) {
 function focusModal(){
   if(fatalUp())return;
   if(askOpen()){focusOnSurface(modalRoot.querySelector<HTMLElement>('.ask-modal'));return;}
-  const modal=modalRoot.querySelector<HTMLElement>('.modal'),body=modalRoot.querySelector<HTMLElement>('.modal-content');
+  const modal=modalRoot.querySelector<HTMLElement>(':scope > :last-child .modal'),body=modal?.querySelector<HTMLElement>('.modal-content')??null;
   if(!modal||!body)return;
   // A dialog that opened without a press names what it starts on: the choice that loses nothing (src/ui/notices.ts).
   const controls=Array.from(body.querySelectorAll<HTMLElement>('input,textarea,select,button')).filter(el=>!el.matches(':disabled')&&el.getClientRects().length);
@@ -1645,7 +1647,7 @@ function exportModal(requested = 'prompt') {
   if (own && videos) void Promise.all(mediaNamed(pageSource(page)).map(sha => frameHost.stat(sha))).then(files => { if (videos.isConnected && files.some(f => f?.mime.startsWith('video/'))) videos.hidden = false; });
 }
 modalRoot.addEventListener('change', e => { const input = e.target as HTMLInputElement; if (!input.matches?.('[data-export-scripts],[name="export-videos"]')) return; exportChoice = input.matches('[data-export-scripts]') ? {...exportChoice, scripts: input.checked} : {...exportChoice, videos: input.value === 'out' ? 'out' : 'beside'}; exportModal(modalRoot.querySelector<HTMLElement>('.export-tabs .active')?.dataset.view ?? 'prompt'); });
-function pageOnScreen():Page{return pageView?.project===project.id?project.pages.find(p=>p.id===pageView!.page)??shownPage(project):shownPage(project);}
+function pageOnScreen():Page{return screenPage(project,pageView?.project===project.id?pageView.page:undefined);}
 function selectedOnScreen():string{return pageView?.project===project.id?'':shownPage(project).blocks.find(b=>b.id===selected)?.id??'';}
 function addBlock(kind: BlockKind, d: Dispatch, before?: string, choice?:{provider:string;variant:string}) {
   const on=d.author.kind==='agent'?pageOnScreen():currentPage(project);
@@ -1739,10 +1741,11 @@ function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
   input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
-async function readImage(file: File): Promise<string> {
-  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2_000_000) throw new Error(word('msg.imageRule',uiLanguage));
+async function readImage(file: File, agent = false): Promise<string> {
+  const lang=agent?'en':uiLanguage;
+  if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2_000_000) throw new Error(word('msg.imageRule',lang));
   const data = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); });
-  await new Promise<void>((resolve, reject) => { const img = new Image(); img.onload = () => resolve(); img.onerror = () => reject(new Error(word('msg.imageBad',uiLanguage))); img.src = data; });
+  await new Promise<void>((resolve, reject) => { const img = new Image(); img.onload = () => resolve(); img.onerror = () => reject(new Error(word('msg.imageBad',lang))); img.src = data; });
   return data;
 }
 function referenceModal() {
@@ -1841,7 +1844,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'dock-select': dockTool='select';selected='';render(d);break;
     case 'dev-copy': {const payload=devPanelCopyPayload(app,el.dataset.copyTarget??'');if(payload===null)break;try{await navigator.clipboard.writeText(payload);toast(ui('Copied','복사했습니다'));}catch{toast(ui('Could not copy. Select the text and copy it.','복사하지 못했습니다. 텍스트를 선택해 복사하세요.'));}break;}
     case 'home-sidebar': toggleHomeSidebar(d);break;
-    case 'ws-switch': {const id=el.dataset.id;if(!id){fail('ws-switch requires data.id naming a workspace.',400);break;}if(!workspaces.workspaces.some(w=>w.id===id)){fail(`No workspace "${id}".`,404);break;}if(id===workspaces.activeId)break;saveWorkspaces(setActiveWorkspace(workspaces,id));hubCardCache.clear();hubQuery='';render(d);break;}
+    case 'ws-switch': {const id=el.dataset.id;if(!id){fail('ws-switch requires data.id naming a workspace.',400);break;}if(!workspaces.workspaces.some(w=>w.id===id)){fail(`No workspace "${id}".`,404);break;}if(id===workspaces.activeId)break;saveWorkspaces(setActiveWorkspace(workspaces,id),d.author.kind==='agent');hubCardCache.clear();hubQuery='';render(d);break;}
     case 'ws-new': wsAvatarDraft=undefined;workspaceModal(undefined);break;
     case 'ws-settings': wsAvatarDraft=undefined;workspaceModal(workspaces.workspaces.find(w=>w.id===workspaces.activeId));break;
     case 'ws-pick-color': {const value=el.dataset.color!;wsAvatarDraft={kind:'color',value};const form=modalRoot.querySelector<HTMLFormElement>('#workspace-form');if(form){(form.elements.namedItem('emoji') as HTMLInputElement).value='';(form.elements.namedItem('image') as HTMLInputElement).value='';(form.elements.namedItem('color') as HTMLInputElement).value=value;modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed','false'));}modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-color"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color===value)));wsPreview();break;}
@@ -1911,7 +1914,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'page': {const id=el.dataset.id;if(!id){fail('page requires data.id naming a page.',400);break;}if(!project.pages.some(p=>p.id===id)){fail(`No page "${id}" on this board.`,404);break;}showCard(id!==project.activePageId,d);if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(el.dataset.nav==='fit')fitFrame(id,d);if(el.matches('.space-frame .frame-name')&&project.pages.some(p=>p.id===id)){if(selected)selectBlock('',d);pagePicked=id;paintPagePick();paintCard();}break;}
     case 'select': {const id=el.dataset.id;if(id===undefined){fail('select requires data.id naming a block.',400);break;}if(id&&!pageOnScreen().blocks.some(x=>x.id===id)){fail(`No block "${id}" on the open page.`,404);break;}selectBlock(id,d); const target=document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`),scroll=app.querySelector<HTMLElement>('#canvas-scroll');if(target&&scroll){const top=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;scroll.scrollTop=Math.max(0,top-40);if(d.surface==='ui')scroll.dispatchEvent(new Event('scroll'));} break;}
     case 'dock-hand': dockTool='hand';render(d);break;
-    case 'welcome-sample': {markWelcomed();const sample=sampleProject(uiLanguage);await leave(async()=>{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId));await bounded(flushDisk());openProject(sample,d);});break;}
+    case 'welcome-sample': {markWelcomed();const sample=sampleProject(uiLanguage);await leave(async()=>{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId));await bounded(flushDisk());openProject(sample,d);},d.author.kind==='agent');if(d.author.kind==='agent')notifyBoardCreated(d.author.name,sample.name);break;}
     case 'welcome-blank': {markWelcomed();closeModal();const btn=document.createElement('button');btn.dataset.action='new-project';app.append(btn);await action(btn,d);btn.remove();break;}
     case 'welcome-dismiss': markWelcomed();closeModal();render(d);break;
     case 'welcome-show': welcomeModal();break;
@@ -2092,7 +2095,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     }
     case 'block-image': if (b) pickFile(d,'image/png,image/jpeg,image/webp', async file => { const image = await readImage(file); if (!here()) return; const done=commit(() => { b.image = image; }, d, 'edit.image'); undoable(ui('The image was replaced.','이미지를 바꿨어요.'),done); }); break;
     case 'reference': referenceModal(); break;
-    case 'demo-reference': { const response = await fetch('/assets/demo-reference.jpg'); if (!response.ok) throw new Error(d.author.kind === 'agent' ? 'Could not read the sample reference.' : '샘플을 읽지 못했습니다.'); const data = await readImage(new File([await response.blob()], 'reference.jpg', { type: 'image/jpeg' })); if (!here()) break; commit(() => { project.reference = data; }, d, 'edit.reference'); referenceModal(); break; }
+    case 'demo-reference': { const response = await fetch('/assets/demo-reference.jpg'); if (!response.ok) throw new Error(d.author.kind === 'agent' ? 'Could not read the sample reference.' : '샘플을 읽지 못했습니다.'); const data = await readImage(new File([await response.blob()], 'reference.jpg', { type: 'image/jpeg' }), d.author.kind === 'agent'); if (!here()) break; commit(() => { project.reference = data; }, d, 'edit.reference'); referenceModal(); break; }
     case 'analyze-reference': {
       if (!project.reference) break;
       const source = project.reference, generation = ++analysisGeneration;
@@ -2648,7 +2651,7 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
       return {error:`${where}: ${failure.error}`,failed_at:failure.index,part:failure.part,applied:0,...(failure.status?{status:failure.status}:{})};
     }
     // `link` opens what the batch made, or the page open, in the app: the person can press it in the terminal (src/board-file.ts readOpenLink).
-    return {ok:true,applied:batch.ops.length+batch.patch.length,...(created.length?{created_pages:created.map(id=>({page_id:id,name:project.pages.find(p=>p.id===id)?.name}))}:{}),link:openLink(project.id,created[0]??project.activePageId),receipt:changeReceipt(before??project,project),...revisionInfo(),state:agentState(d.author.name)};
+    return {ok:true,applied:batch.ops.length+batch.patch.length,...(created.length?{created_pages:created.map(id=>({page_id:id,name:project.pages.find(p=>p.id===id)?.name}))}:{}),link:openLink(project.id,created[0]??pageOnScreen().id),receipt:changeReceipt(before??project,project),...revisionInfo(),state:agentState(d.author.name)};
   // A batch clears its marks as it ends, landed or refused, and its files stay: a saved board may name the same bytes by
   // their hash, so no placed file is removed (0.3-R fix 6 #1, fix 7 #1).
   })();}finally{await frameHost.releaseMedia(staged).catch(()=>{});}
@@ -2729,7 +2732,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   if(c.kind==='html'||c.kind==='text'){
     if(screen!=='editor')return {ok:true,screen:'home',visible:false,hint:HOME_CANVAS_HINT};
     const read=c.kind==='html'?pageHtmlRead(project,c):pageTextRead(project,c);
-    return 'error' in read?read:{...read,...revisionInfo(),link:openLink(project.id,c.pageId??project.activePageId)};
+    return 'error' in read?read:{...read,...revisionInfo(),link:openLink(project.id,c.pageId??pageOnScreen().id)};
   }
   if(c.kind==='components')return {ok:true,...componentVocabulary()};
   if(c.kind==='changes'){
@@ -2742,7 +2745,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   if(c.kind==='render'){
     if(screen!=='editor')return closedRender();
     if(!nativeDesktop)return {error:'rendering a page to an image needs the desktop app'};
-    const page=c.pageId?project.pages.find(x=>x.id===c.pageId):currentPage(project);
+    const page=c.pageId?project.pages.find(x=>x.id===c.pageId):pageOnScreen();
     if(!page)return {error:`no page "${c.pageId}". This project has: ${project.pages.map(x=>x.id).join(', ')}`,status:404};
     const refused=renderRefusal(page);if(refused)return {error:refused};
     const width=c.width??frameWidth(project.space?.frames[page.id]??{x:0,y:0,preset:'desktop'});
@@ -2854,15 +2857,19 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         const scope=c.scope==='project'?project.id:undefined;
         if(c.action==='delete'){try{await invoke('image_library_delete',{id:c.id,project:project.id});}catch(error){return {error:String(error)};}forgetLocal(c.id);recordRun('agent:library-delete',{id:c.id},d);}
         if(c.action==='import'){try{const added=await invoke<{id:string}>('image_library_import',{name:c.name,base64:(c.base64??'').replace(/\s+/g,''),project:scope});if(added?.id){const kept=heldFromAgent(project,`local:${added.id}`);if(kept)held=kept;}}catch(error){return {error:String(error)};}recordRun('agent:library-import',{name:c.name,scope:c.scope},d);}
-        // Listing is a read: it must not redraw the screen under the person's hands.
-        if(c.action==='list'){await loadLocalLibrary(true,screen==='editor');}else{forgetLocal();await loadLocalLibrary(true);refreshLibraryPanel();render(d);}
+        // Listing is a read: it must not redraw the screen under the person's hands, and on Home it must not overwrite the editor's localLibrary cache.
+        let lib:LocalLibrary|undefined;
+        if(c.action==='list'){
+          if(screen==='editor'){await loadLocalLibrary(true,true);lib=localLibrary;}
+          else{try{lib=await invoke<LocalLibrary>('image_library_list',{});}catch{lib={dir:'',images:[]};}}
+        }else{forgetLocal();await loadLocalLibrary(true);lib=localLibrary;refreshLibraryPanel();render(d);}
         /* The fifty photographs the app ships with are in the person's picker but were invisible
            here, so an agent asked to place a picture could only see whatever happened to be in the
            local folder — two demo files, in the run that found this. They are read-only and carry
            a `sample:` id rather than a file id, which is also what `add`/`update` accept as image. */
-        return {ok:true,...(held?{held_back:held}:{}),dir:screen==='editor'?(localLibrary?.dir??''):'',
+        return {ok:true,...(held?{held_back:held}:{}),dir:screen==='editor'?(lib?.dir??''):'',
           images:[
-            ...readableImages(localLibrary).filter(i=>screen==='editor'||i.scope==='global').map(i=>({id:i.id,scope:i.scope,name:i.name,width:i.width,height:i.height,mime:i.mime})),
+            ...readableImages(lib).filter(i=>screen==='editor'||i.scope==='global').map(i=>({id:i.id,scope:i.scope,name:i.name,width:i.width,height:i.height,mime:i.mime})),
             ...sampleImages.map(sm=>({id:`sample:${sm.id}`,scope:'sample' as const,name:uiLanguage==='ko'?sm.ko:sm.en,category:sm.category,wide:sm.wide,mime:'image/webp'})),
           ]};
       }
@@ -2935,7 +2942,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         const over=libraryRefusal(library,undefined,next,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},undefined,wsId);if(over)return {error:over,status:400};
         saveLibrary(()=>upsertProject(library,next,undefined,wsId));
         if(screen==='home')hubRefresh(d);
-        agentNotice(word('agent.noticeCreated',uiLanguage,{agent:callerText(who),board:next.name}));
+        notifyBoardCreated(who,next.name);
         recordRun('agent:board',{projectId:next.id,name:next.name,workspaceId:wsId},d);
         return {ok:true,project_id:next.id,name:next.name,workspace_id:wsId,revision:agentRevision(next),author:d.author};
       }
