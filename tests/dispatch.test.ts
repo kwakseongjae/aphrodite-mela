@@ -276,11 +276,13 @@ test('agent routes and named controls dispatch no DOM events and click no contro
   try{
     await page.goto('http://localhost/');
     await observeDispatch(page);
-    async function run(label:string,kind:string,payload:object,home=false){
+    async function run(label:string,kind:string,payload:object,home=false,allowedKeys?:readonly string[]){
       const ids=await page.evaluate<{blockId:string;pageId:string;revision:string}>('scene.dispatchBoard('+home+')');
       if(kind==='act'&&'action' in payload){
-        const data='data' in payload?payload.data as Record<string,string>:{};
-        payload={...payload,data:{id:payload.action==='page'?ids.pageId:ids.blockId,nav:'fit',...data}};
+        const raw='data' in payload?payload.data as Record<string,string>:{};
+        const candidate:Record<string,string>={id:payload.action==='page'||payload.action==='page-view'||payload.action==='frame-preset'?ids.pageId:ids.blockId,nav:'fit',...raw};
+        const data=allowedKeys?Object.fromEntries(Object.entries(candidate).filter(([k])=>allowedKeys.includes(k))):raw;
+        payload={...payload,data};
       }
       if(kind==='edit')payload={...payload,blockId:ids.blockId};
       if(kind==='html'||kind==='text')payload={...payload,page_id:ids.pageId};
@@ -296,10 +298,11 @@ test('agent routes and named controls dispatch no DOM events and click no contro
     // Form-, field- and gesture-only controls have no action name an agent can send.
     for(const row of commands){
       if(row.route)await run(row.id,row.route.path.slice('/agent/'.length),{...row.example,reason:'Exercise the named route',...(row.grade==='edit'?{base_revision:'live'}:{})},false);
+      const allowedKeys=Object.keys((row.input as {properties?:Record<string,unknown>}|undefined)?.properties??{});
       for(const c of row.controls){
         if(c.kind!=='action'||personOnlyRow(c.name))continue;
-        const data={kind:'cta',tab:'layers',side:'right',...c.data};
-        await run(row.id+' / '+c.name,'act',{action:c.name,data,reason:'Exercise the named control',...(row.grade==='edit'?{base_revision:'live'}:{})},actionScreen(c.name)==='home');
+        const data={kind:'cta',tab:'layers',...c.data};
+        await run(row.id+' / '+c.name,'act',{action:c.name,data,reason:'Exercise the named control',...(row.grade==='edit'?{base_revision:'live'}:{})},actionScreen(c.name)==='home',allowedKeys);
       }
     }
     await page.evaluate('scene.dispatchBoard(false)');

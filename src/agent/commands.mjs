@@ -78,8 +78,21 @@ const deletePageRefusal = 'Agents cannot press delete-page; deleting a page is n
 const pageRenameRefusal = 'Agents cannot press page-menu; call aphrodite_apply_edits with {"op":"page","page_id":…,"name":…} instead.';
 const vibeControlRefusal = 'Get Vibe is the person\'s control; write words and pictures directly with aphrodite_apply_edits update ops.';
 const directionControlRefusal = 'Reference analysis and direction comparison are the person\'s controls.';
+const exportDialogRefusal = 'Agents cannot press export or export-tab; call aphrodite_export_contract or aphrodite_export_files instead.';
+const previewControlRefusal = 'Agents cannot press preview; call aphrodite_get_render with page_id instead.';
+const zoomFrameRefusal = 'Agents cannot press zoom-frame; call act zoom-fit for the whole board or act page with id and nav "fit".';
+const pinFrameRefusal = 'Agents cannot press pin-frame; pass before_block_id to aphrodite_apply_edits instead.';
+const assemblyBriefRefusal = 'Agents cannot press assembly-brief; it is not available to agents yet.';
+const assemblyConsoleRefusal = 'Agents cannot press agent; it is not available to agents yet.';
+const devCopyRefusal = 'Agents cannot press dev-copy; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
+const cardTabRefusal = 'Agents cannot press card-tab; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
+const commandsModalRefusal = 'Agents cannot press commands; call aphrodite_use_interface with action "command" and query instead.';
+const explorerInspectRefusal = 'Agents cannot press explorer-inspect; call aphrodite_list_components to inspect available components instead.';
+const shelfInspectRefusal = 'Agents cannot press shelf-inspect; it is not available to agents yet.';
+const themeDraftRefusal = 'Agents cannot press theme-draft preview controls; call aphrodite_set_design_system to apply design tokens directly.';
+export const openLinkNotice = {en: 'Only the person at the screen can open an external link.', ko: '외부 링크는 화면 앞의 사람만 열 수 있어요.'};
 const personControl = (name, refusal) => ({kind: 'action', name, author: 'person-only', refusal});
-const screenShortcut = (name, agentRefusal) => ({kind: 'action', name, agentRefusal});
+const screenShortcut = (name, agentRefusal, data) => (data ? {kind: 'action', name, data, agentRefusal} : {kind: 'action', name, agentRefusal});
 const action = (name, data) => (data ? {kind: 'action', name, data} : {kind: 'action', name});
 const field = (name, data) => (data ? {kind: 'field', name, data} : {kind: 'field', name});
 const form = id => ({kind: 'form', id});
@@ -903,7 +916,7 @@ const commandsForScheme = scheme => [
     },
     ...plain,
     surfaces: BOTH_PANEL,
-    controls: [action('export'), action('export-tab'), action('download-bundle')],
+    controls: [screenShortcut('export', exportDialogRefusal), screenShortcut('export-tab', exportDialogRefusal), action('download-bundle')],
     route: {method: 'POST', path: '/agent/export'},
     example: {format: 'files'},
     mcp: {
@@ -1308,7 +1321,7 @@ const commandsForScheme = scheme => [
     id: 'edit.reference',
     label: {en: 'Set or remove the reference picture', ko: '레퍼런스 사진 정하기·빼기'},
     grade: 'edit',
-    input: {type: 'object', properties: {image: {type: 'string'}}, additionalProperties: false},
+    input: {type: 'object', properties: {image: {type: 'string'}, id: {type: 'string'}}, additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
@@ -1320,7 +1333,7 @@ const commandsForScheme = scheme => [
     id: 'edit.tokens',
     label: {en: 'Change a colour, the typeface or the radius', ko: '색·서체·모서리 바꾸기'},
     grade: 'edit',
-    input: {type: 'object', properties: {token: {type: 'string'}, value: {type: 'string'}}, additionalProperties: false},
+    input: {type: 'object', properties: {token: {type: 'string'}, value: {type: 'string'}, family: {type: 'string'}}, additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
@@ -1419,7 +1432,7 @@ const commandsForScheme = scheme => [
     id: 'edit.frame',
     label: {en: 'Size, move or tidy the frames', ko: '프레임 크기·위치·정렬'},
     grade: 'edit',
-    input: {type: 'object', properties: {preset: {type: 'string'}, x: {type: 'number'}, y: {type: 'number'}}, additionalProperties: false},
+    input: {type: 'object', properties: {id: {type: 'string'}, preset: {type: 'string'}, x: {type: 'number'}, y: {type: 'number'}}, additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change', 'frame:move'),
@@ -1479,7 +1492,7 @@ const commandsForScheme = scheme => [
     id: 'edit.brief',
     label: {en: 'Start a draft page from a brief', ko: '브리프로 초안 페이지 만들기'},
     grade: 'edit',
-    input: {type: 'object', properties: {name: {type: 'string'}, brief: {type: 'string'}}, required: ['name', 'brief'], additionalProperties: false},
+    input: {type: 'object', properties: {name: {type: 'string'}, brief: {type: 'string'}, value: {type: 'string'}}, required: ['name', 'brief'], additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
@@ -1554,11 +1567,11 @@ const commandsForScheme = scheme => [
     id: 'outside.save-file',
     label: {en: 'Save a file', ko: '파일 저장'},
     grade: 'outside',
-    input: NOTHING,
+    input: {type: 'object', properties: {source: {type: 'string'}, name: {type: 'string'}, kind: {type: 'string'}}, additionalProperties: false},
     ...plain,
     surfaces: UI,
     controls: [
-      action('save-project'), action('disk-backup'), action('save-design'), action('save-omd-issue'), action('assembly-brief'),
+      action('save-project'), action('disk-backup'), action('save-design'), action('save-omd-issue'), screenShortcut('assembly-brief', assemblyBriefRefusal),
       action('assembly-log'), action('proposal-export'), action('hub-backup'), action('hub-recovery'), action('vault-download'), action('vault-export'),
       /* The person's answer to a close that could not save (0.3-R ⑤): keep the board as a file, then close. */
       listener('close-keep'),
@@ -1582,7 +1595,7 @@ const commandsForScheme = scheme => [
     input: NOTHING,
     ...plain,
     surfaces: UI,
-    controls: [action('copy-prompt'), action('copy-storage-path'), action('dev-copy'), personControl('request-copy')],
+    controls: [action('copy-prompt'), action('copy-storage-path'), screenShortcut('dev-copy', devCopyRefusal), personControl('request-copy')],
   },
   {
     /* What a screen that could not be drawn said, copied for a report: the person's, read before it is taken anywhere (0.3-G2b fix 1). */
@@ -1686,7 +1699,7 @@ const commandsForScheme = scheme => [
     id: 'outside.vault',
     label: {en: 'Open the project’s files, or write a document into them', ko: '프로젝트 파일 열기·문서 쓰기'},
     grade: 'outside',
-    input: {type: 'object', properties: {name: {type: 'string'}, text: {type: 'string'}}, additionalProperties: false},
+    input: {type: 'object', properties: {id: {type: 'string'}, name: {type: 'string'}, text: {type: 'string'}}, additionalProperties: false},
     ...plain,
     surfaces: UI,
     controls: [action('vault-open'), action('vault-refresh'), action('vault-back'), action('vault-note'), form('vault-note-form'), filePicker('vault-import')],
@@ -1698,7 +1711,7 @@ const commandsForScheme = scheme => [
     input: {type: 'object', properties: {id: {type: 'string'}}, additionalProperties: false},
     ...plain,
     surfaces: UI,
-    controls: [action('reference-open'), action('local-reveal'), listener('external-link'), action('open-link')],
+    controls: [action('reference-open'), action('local-reveal'), listener('external-link'), personControl('open-link', openLinkNotice)],
   },
   {
     id: 'outside.fonts',
@@ -1766,49 +1779,49 @@ const commandsForScheme = scheme => [
   /* ---- The interface around the design. ---- */
   chrome('chrome.home', 'Move around Home', '홈 둘러보기', [
     action('home'), action('home-sidebar'), action('ws-switch'), action('hub-filter'), action('hub-view'), action('hub-theme'), field('project-search'),
-  ]),
+  ], {type: 'object', properties: {id: {type: 'string'}, filter: {type: 'string', enum: ['recent', 'pinned', 'archived']}, view: {type: 'string', enum: ['grid', 'list']}, scheme: {type: 'string', enum: ['system', 'light', 'dark']}}, additionalProperties: false}),
   chrome('chrome.select', 'Select, pick a tool, or find a component', '선택·도구·컴포넌트 찾기', [
     action('select'), action('dock-select'), action('dock-hand'), action('tab'), action('focus-component-search'),
-    action('add-section'), action('pin-frame'), action('insert-root'), field('component-search'),
-  ]),
+    action('add-section'), screenShortcut('pin-frame', pinFrameRefusal), action('insert-root'), field('component-search'),
+  ], {type: 'object', properties: {id: {type: 'string'}, tab: {type: 'string', enum: ['components', 'layers', 'assets', 'archive']}}, additionalProperties: false}),
   chrome('chrome.zoom', 'Zoom and fit', '확대·맞춤', [
-    action('zoom-fit'), action('zoom-frame'), action('zoom-100'), action('zoom-in'), action('zoom-out'),
+    action('zoom-fit'), screenShortcut('zoom-frame', zoomFrameRefusal), action('zoom-100'), action('zoom-in'), action('zoom-out'),
   ]),
   chrome('chrome.panels', 'Fold the panel, pin it or the card, change its view, or leave only the board', '패널 접기·고정, 카드 고정, 보기 바꾸기, 보드만 보기', [
     action('panels-all'), action('panel-pin'), action('panel-view', {view: 'chat'}), action('panel-view', {view: 'layers'}), action('panel-view', {view: 'assets'}),
     action('card-pin'), action('board-only'),
-  ]),
+  ], {type: 'object', properties: {view: {type: 'string', enum: ['chat', 'layers', 'assets']}}, additionalProperties: false}),
   chrome('chrome.request', 'The request bar: go to it and write in it', '요청창: 가서 적기', [
     action('request-focus'), field('request-text'),
-  ]),
+  ], {type: 'object', properties: {request: {type: 'string'}}, additionalProperties: false}),
   chrome('chrome.view-only', 'View only on this board, for the person\'s own hands', '이 보드의 보기 전용, 사람의 손에만', [personControl('view-only')]),
   chrome('chrome.card-tab', 'Properties or Code on the card', '카드의 속성·코드', [
-    action('card-tab', {tab: 'props'}), action('card-tab', {tab: 'code'}), action('approval-show'),
+    screenShortcut('card-tab', cardTabRefusal, {tab: 'props'}), screenShortcut('card-tab', cardTabRefusal, {tab: 'code'}), action('approval-show'),
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
-    action('commands'), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'), action('agent'),
-    action('design-md'), action('project'), action('omd-issue'), action('preview'), action('notice-open'),
-  ]),
+    screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'), screenShortcut('agent', assemblyConsoleRefusal),
+    action('design-md'), action('project'), action('omd-issue'), screenShortcut('preview', previewControlRefusal), action('notice-open'),
+  ], {type: 'object', properties: {source: {type: 'string'}}, additionalProperties: false}),
   chrome('chrome.page-view', 'See a page on its own, or go back to the board', '페이지만 보기·보드로 돌아가기', [
     action('page-view'), action('page-view-close'),
-  ]),
+  ], {type: 'object', properties: {id: {type: 'string'}}, additionalProperties: false}),
   chrome('chrome.catalog', 'Browse and compare components', '컴포넌트 둘러보기·비교', [
     action('component-explorer'), action('explorer-variant-pick'), action('explorer-reset'), action('explorer-group'), action('explorer-kind-pick'),
-    action('explorer-inspect'), action('inspection-back'), action('shelf-inspect'), action('shelf-page'), form('catalog-filter-form'),
+    screenShortcut('explorer-inspect', explorerInspectRefusal), action('inspection-back'), screenShortcut('shelf-inspect', shelfInspectRefusal), action('shelf-page'), form('catalog-filter-form'),
     field('explorer-kind'), field('explorer-variant'), field('inspection-width'),
-  ]),
+  ], {type: 'object', properties: {variant: {type: 'string'}, group: {type: 'string'}, kind: {type: 'string'}, index: {type: 'string'}}, additionalProperties: false}),
   chrome('chrome.library', 'Browse pictures and references', '사진·레퍼런스 둘러보기', [
     action('asset-category'), action('local-scope'), action('local-refresh'), action('reference-scope'), action('taste'),
-  ]),
+  ], {type: 'object', properties: {category: {type: 'string'}, scope: {type: 'string'}}, additionalProperties: false}),
   chrome('chrome.vault', 'Read a file from the project’s files', '프로젝트 파일 읽기', [
     action('vault-read'),
-  ]),
+  ], {type: 'object', properties: {name: {type: 'string'}, kind: {type: 'string'}}, additionalProperties: false}),
   chrome('chrome.theme-draft', 'Compare colour and font drafts', '색·서체 초안 비교', [
-    action('theme-review'), action('proposal-blue'), action('proposal-green'), action('proposal-full'), action('proposal-back'), field('proposal-color'), field('proposal-font'),
+    screenShortcut('theme-review', themeDraftRefusal), screenShortcut('proposal-blue', themeDraftRefusal), screenShortcut('proposal-green', themeDraftRefusal), screenShortcut('proposal-full', themeDraftRefusal), screenShortcut('proposal-back', themeDraftRefusal), field('proposal-color'), field('proposal-font'),
   ]),
   chrome('chrome.language', 'Change the interface language', '인터페이스 언어 바꾸기', [
     action('set-language'), action('language-settings'), form('language-settings-form'),
-  ]),
+  ], {type: 'object', properties: {lang: {type: 'string', enum: ['en', 'ko']}}, additionalProperties: false}),
   chrome('chrome.onboarding', 'The welcome sheet and the tour', '환영 화면과 둘러보기', [
     action('welcome-show'), action('welcome-dismiss'), action('tour-start'), action('tour-next'), action('tour-skip'),
   ]),

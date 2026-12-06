@@ -175,12 +175,16 @@ export function createArchive(host: ArchiveHost) {
   }
 
   /** The `reference-*` and `taste-*` actions. Returns false for anything that is not ours. */
-  async function handle(action: string, el: HTMLElement, pickFile: (accept: string, run: (file: File) => Promise<void>) => void, onPromote: (src: string) => void): Promise<boolean> {
+  async function handle(action: string, el: HTMLElement, pickFile: (accept: string, run: (file: File) => Promise<void>) => void, onPromote: (src: string) => void, fail?: (error: string, status?: number) => void): Promise<boolean> {
     switch(action){
           case 'taste': await tasteModal(); break;
           case 'taste-consent': await setTasteConsent((el.dataset.consent as TasteConsent)??'off'); break;
           case 'taste-forget': await setTasteConsent('off'); break;
-          case 'reference-scope': referenceScope=(el.dataset.scope as ReferenceScope)??'all'; host.refreshPanel(); break;
+          case 'reference-scope': {
+            const next=el.dataset.scope;
+            if(fail&&next!=='all'&&next!=='project'&&next!=='global'){fail('reference-scope requires data.scope ("all", "project", or "global").',400);break;}
+            referenceScope=(next as ReferenceScope)??'all'; host.refreshPanel(); break;
+          }
           case 'reference-add-image': pickFile('image/png,image/jpeg,image/webp',async file=>{
             if(file.size>16_000_000)throw new Error(host.ui('Pick an image under 16 MB.','16MB 이하 이미지를 골라주세요.'));
             const scope=el.dataset.scope==='project'?host.project().id:undefined;
@@ -194,15 +198,17 @@ export function createArchive(host: ArchiveHost) {
             break;
           }
           case 'reference-promote': {
+            if(fail&&!host.desktop){fail('The reference archive is desktop only.');break;}
+            if(fail&&!el.dataset.id){fail('reference-promote requires data.id.',400);break;}
             const hit=references.find(r=>r.id===el.dataset.id);
-            if(!hit)break;
-            if(!hit.poster){host.toast(host.ui('That reference has no picture to analyse yet.','그 레퍼런스에는 아직 분석할 그림이 없습니다.'));break;}
+            if(!hit){fail?.(`No reference "${el.dataset.id}".`,404);break;}
+            if(!hit.poster){fail?.('That reference has no picture to analyse yet.',409);host.toast(host.ui('That reference has no picture to analyse yet.','그 레퍼런스에는 아직 분석할 그림이 없습니다.'));break;}
             try{
               const got=await invoke<{src:string}>('references_poster',{id:hit.poster,project:host.project().id});
               // Keeping and using are separate. The archive found the picture; putting it on the
               // analysis slot is the editor's business, so hand it back rather than reach in.
               onPromote(got.src);
-            }catch(error){host.toast(String(error));}
+            }catch(error){fail?.(String(error));host.toast(String(error));}
             break;
           }
           case 'reference-lookup': {
@@ -227,9 +233,11 @@ export function createArchive(host: ArchiveHost) {
             break;
           }
           case 'reference-open': {
+            if(fail&&!host.desktop){fail('The reference archive is desktop only.');break;}
+            if(fail&&!el.dataset.id){fail('reference-open requires data.id.',400);break;}
             const hit=references.find(r=>r.id===el.dataset.id);
-            if(!hit?.url)break;
-            try{await invoke('open_external',{url:hit.url});}catch(error){host.toast(String(error));}
+            if(!hit?.url){fail?.(`No reference URL for "${el.dataset.id}".`,404);break;}
+            try{await invoke('open_external',{url:hit.url});}catch(error){fail?.(String(error));host.toast(String(error));}
             break;
           }
           case 'reference-delete': {

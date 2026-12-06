@@ -130,14 +130,14 @@ export async function exportBundle(p: Project, resolveLocal?: (id: string) => Pr
     const used=Object.entries(files).some(([name,content])=>(name.endsWith('.html')||name==='project.aphrodite.json')&&new TextDecoder().decode(content).includes(path));
     if(!used)continue;
     const res=await fetch(`/${path}`);
-    if(!res.ok)throw new Error(`에셋을 묶지 못했습니다: ${sample.id}`);
+    if(!res.ok)throw new Error(`Could not bundle asset: ${sample.id}`);
     files[path]=new Uint8Array(await res.arrayBuffer());
   }
   for (const asset of ['interior', 'chair', 'living']) {
     const used = Object.entries(files).some(([name,content]) => (name.endsWith('.html') || name === 'project.aphrodite.json') && new TextDecoder().decode(content).includes(`assets/${asset}.jpg`));
     if (!used) continue;
     const res = await fetch(`/assets/${asset}.jpg`);
-    if (!res.ok) throw new Error(`에셋을 묶지 못했습니다: ${asset}`);
+    if (!res.ok) throw new Error(`Could not bundle asset: ${asset}`);
     files[`assets/${asset}.jpg`] = new Uint8Array(await res.arrayBuffer());
   }
   if(hasLibraries)for(const [name,bytes] of Object.entries(files)){
