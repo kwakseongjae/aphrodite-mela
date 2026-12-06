@@ -355,6 +355,31 @@ test('Space dismisses the focused toast without panning',async()=>{
   assert.equal(await page.locator('#toast button').count(),0);
 });
 
+test('a real pointer press dismisses a toast after its entry animation and restores focus',async()=>{
+  const {page}=rig;
+  await scene('palette');
+  const search=page.locator('#command-search');
+  await search.focus();
+  assert.ok(await search.evaluate(el=>el===document.activeElement));
+  await scene('toast');
+  const toast=page.locator('#toast [data-toast]').last();
+  await toast.waitFor();
+  await toast.evaluate(async el=>{
+    el.getBoundingClientRect();
+    await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));
+  });
+  await page.evaluate(()=>{
+    (window as unknown as {toastFocuses?:number}).toastFocuses=0;
+    document.addEventListener('focusin',e=>{
+      if((e.target as HTMLElement)?.closest('.toast-dismiss'))(window as unknown as {toastFocuses:number}).toastFocuses++;
+    },{capture:true});
+  });
+  await toast.locator('.toast-dismiss').click();
+  assert.equal(await page.locator('#toast [data-toast]').count(),0);
+  assert.ok((await page.evaluate<number>('window.toastFocuses'))>=1,'pointer press focused the toast dismiss button');
+  assert.ok(await search.evaluate(el=>el===document.activeElement),'focus returned to the palette search field');
+});
+
 test('page-made Space events cannot start pan mode or release the person’s Space',async()=>{
   const {page}=rig;
   const send=(type:string)=>page.evaluate(type=>document.body.dispatchEvent(
