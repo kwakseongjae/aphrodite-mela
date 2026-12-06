@@ -4,7 +4,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
-after(async()=>{await rig?.browser.close();});
+after(async()=>{await rig?.close();});
 beforeEach(async()=>{
   const {page}=rig;
   if(page.url()!=='about:blank')await page.evaluate(()=>localStorage.clear());

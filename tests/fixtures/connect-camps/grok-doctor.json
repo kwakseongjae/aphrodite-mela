@@ -1,0 +1,1 @@
+{"sources":[],"servers":[{"name":"aphrodite","transport":"stdio","target":"/fixture/imported-sidecar","source":"~/.claude.json","healthy":true,"checks":[]}]}

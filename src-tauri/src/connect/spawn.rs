@@ -3,7 +3,7 @@ use super::{Code, Result};
 use std::{
     ffi::{CStr, CString},
     fs::File,
-    io::{self, PipeReader},
+    io::{self, PipeReader, PipeWriter},
     os::{fd::AsRawFd, unix::process::ExitStatusExt},
     process::ExitStatus,
     ptr,
@@ -55,8 +55,8 @@ impl Child {
         cwd: &CStr,
         script: Option<&File>,
         verify: impl FnOnce() -> Result<()>,
-    ) -> Result<(Self, PipeReader, PipeReader)> {
-        let stdin = File::open("/dev/null").map_err(|_| Code::Io)?;
+    ) -> Result<(Self, PipeReader, PipeReader, PipeWriter)> {
+        let (stdin, input) = io::pipe().map_err(|_| Code::Io)?;
         let (stdout, out) = io::pipe().map_err(|_| Code::Io)?;
         let (stderr, err) = io::pipe().map_err(|_| Code::Io)?;
         let pointers = |v: &[CString]| {
@@ -117,7 +117,7 @@ impl Child {
                 vars.as_ptr(),
             ))?;
         }
-        Ok((Self(pid), stdout, stderr))
+        Ok((Self(pid), stdout, stderr, input))
     }
     pub fn wait(&self, flags: i32) -> Result<Option<ExitStatus>> {
         loop {
@@ -134,10 +134,33 @@ impl Child {
             }
         }
     }
-    pub fn terminate(&self) -> Option<i32> {
+    // Keep the leader waitable until the group is signalled. Its PID cannot be reused
+    // for an unrelated process group in between observing exit and sending SIGKILL.
+    pub fn exited(&self) -> Result<bool> {
+        let mut info = unsafe { std::mem::zeroed::<libc::siginfo_t>() };
+        let rc = unsafe {
+            libc::waitid(
+                libc::P_PID,
+                self.0 as libc::id_t,
+                &mut info,
+                libc::WEXITED | libc::WNOHANG | libc::WNOWAIT,
+            )
+        };
+        if rc == 0 {
+            return Ok(info.si_pid == self.0);
+        }
+        if io::Error::last_os_error().kind() == io::ErrorKind::Interrupted {
+            return Ok(false);
+        }
+        Err(Code::Io)
+    }
+    pub fn kill_group(&self) {
         unsafe {
             libc::killpg(self.0, libc::SIGKILL);
         }
+    }
+    pub fn terminate(&self) -> Option<i32> {
+        self.kill_group();
         self.wait(0).ok().flatten().and_then(|s| s.code())
     }
 }

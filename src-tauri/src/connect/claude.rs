@@ -346,6 +346,12 @@ pub(super) fn status(e: &Engine, out: &mut Status, ask: bool) -> super::Result<(
                 .is_none()
                 .then_some(state.record.pending.is_some());
             out.entry_exists = Some(state.entry.is_some());
+            out.other_installation = Some(state.entry.as_ref().is_some_and(|v| {
+                v.plain_stdio
+                    && v.command
+                        .as_deref()
+                        .is_some_and(|p| Store::other_installation_registered(e, p))
+            }));
             out.scope = state.entry.as_ref().map(|entry| entry.scope);
             out.points_here = state.points_here(e);
             out.owned = out.points_here.map(|_| state.owned());
@@ -650,15 +656,86 @@ pub(super) fn execute(
     fingerprint: &str,
     confirm: bool,
 ) -> Result<CommandResult, CommandResult> {
+    execute_policy(e, action, fingerprint, confirm, false)
+}
+pub(super) fn execute_preserving(
+    e: &Engine,
+    action: Action,
+    fingerprint: &str,
+    confirm: bool,
+) -> Result<CommandResult, CommandResult> {
+    execute_policy(e, action, fingerprint, confirm, true)
+}
+fn execute_policy(
+    e: &Engine,
+    action: Action,
+    fingerprint: &str,
+    confirm: bool,
+    preserve_foreign: bool,
+) -> Result<CommandResult, CommandResult> {
     let (program, digest) = verified_program(e, fingerprint)?;
     let store = Store::lock(e)?;
     let warn = |mut result: CommandResult| {
         result.record_error = result.record_error.or(store.lock_warning);
         result
     };
-    execute_locked(e, action, digest, confirm, program, &store)
-        .map(warn)
-        .map_err(warn)
+    execute_locked(
+        e,
+        action,
+        digest,
+        confirm,
+        program,
+        &store,
+        preserve_foreign,
+    )
+    .map(warn)
+    .map_err(warn)
+}
+
+pub(super) fn camp_change(
+    e: &Engine,
+    action: Action,
+    selection: &super::camps::Selection,
+) -> super::Result<super::camps::Outcome> {
+    use super::camps::Outcome;
+    e.validate_location()?;
+    e.profile()?;
+    let program = Program::find(e).ok_or(Code::CliNotFound)?;
+    if !program.trusted {
+        return Err(Code::CliUntrusted);
+    }
+    let store = Store::lock(e)?;
+    let state = State::inspect(e, program.clone(), &store).map_err(|r| r.code)?;
+    let plan = state.plan(e, action).map_err(|r| r.code)?;
+    if action == Action::Remove && plan.confirmation_required {
+        return Err(Code::ForeignEntry);
+    }
+    if plan.replacement_required && !selection.confirm_replacement {
+        return Ok(Outcome::confirmation(selection.tool, plan.fingerprint));
+    }
+    if selection.confirm_replacement && selection.fingerprint.as_ref() != Some(&plan.fingerprint) {
+        return Err(Code::Changed);
+    }
+    let (_, digest) = verified_program(e, &plan.fingerprint)?;
+    let result = execute_locked(
+        e,
+        action,
+        digest,
+        selection.confirm_replacement,
+        program,
+        &store,
+        true,
+    )
+    .map_err(|r| r.code)?;
+    if let Some(code) = result.record_error {
+        return Err(code);
+    }
+    Ok(Outcome::success(
+        selection.tool,
+        action,
+        result.code,
+        result.code != Code::AlreadyConnected,
+    ))
 }
 
 fn execute_locked(
@@ -668,14 +745,34 @@ fn execute_locked(
     confirm: bool,
     program: Program,
     store: &Store,
+    preserve_foreign: bool,
 ) -> Result<CommandResult, CommandResult> {
     let mut state = State::inspect(e, program, store)?;
     if state.fingerprint(e, action)? != digest {
         return Err(Code::Changed.into());
     }
-    let plan = state.plan(e, action)?;
+    let mut plan = state.plan(e, action)?;
+    if preserve_foreign && action == Action::Remove && plan.confirmation_required {
+        return Err(Code::ForeignEntry.into());
+    }
     if plan.confirmation_required && !confirm {
         return Err(Code::ConfirmationRequired.into());
+    }
+    let foreign_backup =
+        preserve_foreign && plan.replacement_required && plan.on_add_failure.is_none();
+    if foreign_backup {
+        // The lookup is a lossy display. Only a matching sibling journal can supply
+        // the exact old argv without opening the credential-bearing Claude profile.
+        let previous = state
+            .entry
+            .as_ref()
+            .filter(|v| v.plain_stdio)
+            .and_then(|v| v.command.as_deref())
+            .filter(|p| Store::other_installation_registered(e, p))
+            .ok_or(Code::BackupUnavailable)?;
+        store.backup_sidecar(previous)?;
+        plan.on_add_failure =
+            Some(Lines::new(e, Some(&state.program))?.for_action(Action::Connect, previous));
     }
     let Some(first) = plan.commands.first() else {
         return Ok(match action {
@@ -690,6 +787,12 @@ fn execute_locked(
         if let Some(recovery) = &plan.on_add_failure {
             let previous = recovery.argv.last().ok_or(Code::RecordFailed)?.clone();
             state.record.pending = Some(Repoint {
+                previous_foreign: foreign_backup
+                    || state
+                        .record
+                        .pending
+                        .as_ref()
+                        .is_some_and(|p| p.previous == previous && p.previous_foreign),
                 previous,
                 target: e.executable().to_owned(),
             });
@@ -806,7 +909,14 @@ impl State {
             v.plain_stdio && previous.is_some_and(|p| v.points_at(p) == Some(true))
         }) {
             failure.code = Code::RepointRestored;
-            let registered = previous.filter(|_| failure.restore_error.is_none());
+            let registered = previous.filter(|_| {
+                failure.restore_error.is_none()
+                    && !self
+                        .record
+                        .pending
+                        .as_ref()
+                        .is_some_and(|p| p.previous_foreign)
+            });
             let mut result = save_record(store, registered, failure);
             if let Some(observed) = &mut result.observed {
                 observed.owned = Some(registered.is_some() && result.record_error.is_none());

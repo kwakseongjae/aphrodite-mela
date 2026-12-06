@@ -7,7 +7,7 @@ import {parseAgentCommand, REMOVED_COMMAND, reachedControl} from '../src/agent/b
 import {isAgentSurface, agentDispatch} from '../src/agent/dispatch';
 import {screenRefuses} from '../src/editor/screens';
 import {normalizeCaller, gateFor, judge, isWrite} from '../src/agent/authority';
-import {personOnlyRow, personRefusal, commandById} from '../src/agent/commands.mjs';
+import {personalSkillRow, personOnlyRow, personRefusal, commandById} from '../src/agent/commands.mjs';
 import {playbook} from '../src/agent/guide';
 import {initialProject} from '../src/model';
 import {editorCalls, noop} from './support/editor-calls';
@@ -44,7 +44,7 @@ test('aphrodite_get_taste always returns consent off on every transport and leav
             isAgentSurface, agentDispatch, halfPairIn: () => null, parseAgentCommand, REMOVED_COMMAND, normalizeCaller, reachedControl, filterCommands: () => [],
             commandTable: () => [], paletteContext: () => ({}), uiLanguage: 'en',
             gateFor, judge, currentAuthority: () => ({mode: 'design', holder: null, now: Date.now(), allowed: []}),
-            closer: {busy: () => false}, isWrite, personOnlyRow, personRefusal, askShown: () => false,
+            closer: {busy: () => false}, isWrite, personalSkillRow, personOnlyRow, personRefusal, askShown: () => false,
             connectionMode: () => 'design', screenRefuses,
             lease: null, nativeDesktop, screen: 'editor', project,
             connectedCommands: new WeakSet(),

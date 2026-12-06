@@ -70,3 +70,5 @@ export declare function mcpTools(scheme?: string): Tool[];
 export function actionRow(name: string, data?: Record<string,string>): Row | undefined;
 export function personOnlyRow(actionName: unknown): string | undefined;
 export function personRefusal(actionName: unknown): {en: string; ko: string} | undefined;
+
+export function personalSkillRow(name: unknown): string | undefined;

@@ -1,0 +1,2 @@
+{"type":"system","accountId":"PRIVATE","unrelated":"ignored"}
+{"type":"assistant","message":{"model":"<synthetic>"},"usage_report":{"rate_limits":{"limits":[{"kind":"weekly_scoped","scope":{"model":{"display_name":"Sonnet"}},"percent":81.5,"resets_at":"2026-12-07T09:10:00Z"},{"kind":"future_window","scope":null,"percent":0,"resets_at":null}],"extra_usage":{"balance":"PRIVATE"}}}}

@@ -1,14 +1,23 @@
 import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
-import type {Dialog} from 'playwright-core';
+import type {Dialog,Locator} from 'playwright-core';
 import {keyboardBrowser} from './support/keyboard-browser';
 import {commands} from '../src/agent/commands.mjs';
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
-after(async()=>{await rig?.browser.close();});
+after(async()=>{await rig?.close();});
 const scene=(command:string)=>rig.page.evaluate('scene.'+command+'()');
 const focused=()=>rig.page.evaluate(()=> (document.activeElement as HTMLElement)?.dataset.action);
+async function boundedWait<T>(task:Promise<T>,ms:number,label:string):Promise<T>{
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([
+      task,
+      new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error(label)),ms);}),
+    ]);
+  }finally{clearTimeout(timer);}
+}
 /** 0.3-N4: renaming the board is the first row of the menu on its name. */
 const boardDialog=async()=>{await rig.page.locator('.ui-cluster-name').click();await rig.page.locator('.ui-pop [data-action="project"]').click();};
 beforeEach(async()=>{
@@ -344,6 +353,102 @@ test('Space dismisses the focused toast without panning',async()=>{
   assert.equal(await page.locator('#toast button').count(),0);
 });
 
+const TOAST_PRESS_BOUND=3_500;
+async function waitToastReady(toast:Locator,timeoutMs=TOAST_PRESS_BOUND){
+  try{
+    await toast.waitFor({timeout:timeoutMs});
+    await toast.evaluate(async el=>{
+      el.getBoundingClientRect();
+      await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));
+    },undefined,{timeout:timeoutMs});
+  }catch(error){
+    if(await toast.count()===0){
+      throw new Error(`toast expired before its entry animation settled (4.2 s life, ${timeoutMs} ms bound)`,{cause:error});
+    }
+    throw error;
+  }
+}
+async function pressToastDismiss(toast:Locator,timeoutMs=TOAST_PRESS_BOUND){
+  if(await toast.count()===0){
+    throw new Error(`toast expired before the pointer press started (4.2 s life, ${timeoutMs} ms bound)`);
+  }
+  try{
+    await toast.locator('.toast-dismiss').click({timeout:timeoutMs});
+  }catch(error){
+    if(await toast.count()===0){
+      throw new Error(`toast expired before the pointer press landed (4.2 s life, ${timeoutMs} ms bound)`,{cause:error});
+    }
+    throw error;
+  }
+}
+
+test('a real pointer press dismisses a toast after its entry animation and restores focus',async()=>{
+  const {page}=rig;
+  await scene('palette');
+  const search=page.locator('#command-search');
+  await search.focus();
+  assert.ok(await search.evaluate(el=>el===document.activeElement));
+  await scene('toast');
+  const toast=page.locator('#toast [data-toast]').last();
+  await waitToastReady(toast);
+  await page.evaluate(()=>{
+    const w=window as unknown as {toastFocuses?:number;toastFocusAbort?:AbortController};
+    w.toastFocuses=0;
+    w.toastFocusAbort?.abort();
+    const ac=new AbortController();
+    w.toastFocusAbort=ac;
+    document.addEventListener('focusin',e=>{
+      if((e.target as HTMLElement)?.closest('.toast-dismiss'))w.toastFocuses=(w.toastFocuses??0)+1;
+    },{capture:true,signal:ac.signal});
+  });
+  try{
+    await pressToastDismiss(toast);
+    assert.equal(await page.locator('#toast [data-toast]').count(),0);
+    assert.ok((await page.evaluate<number>('window.toastFocuses'))>=1,'pointer press focused the toast dismiss button');
+    assert.ok(await search.evaluate(el=>el===document.activeElement),'focus returned to the palette search field');
+  }finally{
+    await page.evaluate(()=>(window as unknown as {toastFocusAbort?:AbortController}).toastFocusAbort?.abort()).catch(()=>{});
+  }
+});
+
+test('the toast pointer press fails within its short bound and says the toast expired',async()=>{
+  const {page}=rig;
+  await page.clock.install();
+  try{
+    await scene('toast');
+    const toast=page.locator('#toast [data-toast]').last();
+    await toast.waitFor({timeout:TOAST_PRESS_BOUND});
+    await page.clock.fastForward(4_500);
+    assert.equal(await page.locator('#toast [data-toast]').count(),0);
+    const expired=pressToastDismiss(toast,400);
+    expired.catch(()=>{});
+    const result=await boundedWait(
+      expired.then(()=>'clicked',error=>error),
+      1_200,
+      'toast pointer press waited past its short bound',
+    );
+    assert.ok(result instanceof Error,`expected expiry error, got ${String(result)}`);
+    assert.match(result.message,/toast expired/i);
+  }finally{await page.clock.resume();}
+  // Also cover a toast disappearing mid-click while Playwright is waiting for stability.
+  await scene('toast');
+  const moving=page.locator('#toast [data-toast]').last();
+  await moving.waitFor({timeout:TOAST_PRESS_BOUND});
+  await moving.evaluate(el=>{
+    el.animate([{transform:'translateY(0px)'},{transform:'translateY(24px)'}],{duration:120,iterations:Infinity});
+    setTimeout(()=>el.remove(),100);
+  });
+  const midClick=pressToastDismiss(moving,500);
+  midClick.catch(()=>{});
+  const midResult=await boundedWait(
+    midClick.then(()=>'clicked',error=>error),
+    1_500,
+    'mid-click toast expiry waited past its short bound',
+  );
+  assert.ok(midResult instanceof Error,`expected mid-click expiry error, got ${String(midResult)}`);
+  assert.match(midResult.message,/toast expired/i);
+});
+
 test('page-made Space events cannot start pan mode or release the person’s Space',async()=>{
   const {page}=rig;
   const send=(type:string)=>page.evaluate(type=>document.body.dispatchEvent(
@@ -409,24 +514,35 @@ for(const lost of ['blur','Meta release']){
 test('the sheet permits native copy of its selected details and blocks a plain key aimed underneath',async()=>{
   const {page}=rig;await scene('sheet');await page.locator('.fatal-scrim summary').click();
   const detail=page.locator('[data-fatal-detail]');
+  await detail.waitFor({state:'visible'});
   const selection=await detail.evaluate(el=>{
     const range=document.createRange();range.selectNodeContents(el);
     const s=window.getSelection()!;s.removeAllRanges();s.addRange(range);
     return s.toString();
   });
   assert.match(selection,/test diagnostic/);
-  const copy=page.evaluate(()=>new Promise<string>(resolve=>{
+  // Arm the copy listener before sending the CDP key event so a slow page cannot miss it, and bound the wait.
+  await page.evaluate(()=>{
+    const w=window as unknown as {copied?:{text:string};copyAbort?:AbortController};
+    w.copied=undefined;
+    w.copyAbort?.abort();
+    const ac=new AbortController();
+    w.copyAbort=ac;
     document.addEventListener('copy',e=>{
       // Observe the native copy without replacing the developer's system clipboard.
-      e.preventDefault();resolve(e.isTrusted?window.getSelection()!.toString():'');
-    },{once:true});
-  }));
+      e.preventDefault();w.copied={text:e.isTrusted?window.getSelection()!.toString():''};
+    },{once:true,signal:ac.signal});
+  });
   const session=await page.context().newCDPSession(page);
   try{
     await session.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'c',code:'KeyC',windowsVirtualKeyCode:67,modifiers:4,commands:['copy']});
     await session.send('Input.dispatchKeyEvent',{type:'keyUp',key:'c',code:'KeyC',modifiers:4});
-    assert.equal(await copy,selection);
-  }finally{await session.detach();}
+    const handle=await page.waitForFunction(()=>(window as unknown as {copied?:{text:string}}).copied,undefined,{timeout:5000});
+    assert.equal((await handle.jsonValue())?.text,selection);
+  }finally{
+    await page.evaluate(()=>(window as unknown as {copyAbort?:AbortController}).copyAbort?.abort()).catch(()=>{});
+    await session.detach().catch(()=>{});
+  }
   const passed=await page.locator('#app').evaluate(el=>el.dispatchEvent(
     new KeyboardEvent('keydown',{key:'a',code:'KeyA',bubbles:true,cancelable:true})));
   assert.equal(passed,false);
@@ -515,7 +631,7 @@ test('a new connection stays at zero when a recorded edit finishes replying',asy
     assert.equal((await connectedMark()).count,'1');
     await reconnect();
     await page.clock.runFor(100);
-    assert.equal(await page.evaluate('window.oldEdit.then(r=>r.ok)'),true);
+    assert.equal(await boundedWait(page.evaluate('window.oldEdit.then(r=>r.ok)'),5000,'oldEdit did not settle'),true);
     assert.deepEqual(await connectedMark(),{allowed:'any agent',count:'0',logo:null});
   }finally{await page.clock.resume();}
 });
@@ -532,11 +648,15 @@ test('a command waiting for a picture credits only the connection it started und
   },{times:1});
   const requested=page.waitForRequest(sample,{timeout:10_000});
   const edit=page.evaluate<{ok:boolean;seq:number}>(`window.aphroditeAgent.run('act',{action:'demo-reference',reason:'Use the sample reference'},'claude-code')`);
-  try{await requested;await reconnect();}finally{release();}
-  const reply=await edit;
-  assert.equal(reply.ok,true);
-  assert.equal(reply.seq,1);
-  assert.deepEqual(await connectedMark(),{allowed:'any agent',count:'0',logo:null});
+  edit.catch(()=>{});
+  try{
+    await requested;await reconnect();
+    release();
+    const reply=await boundedWait(edit,10_000,'demo-reference edit did not reply');
+    assert.equal(reply.ok,true);
+    assert.equal(reply.seq,1);
+    assert.deepEqual(await connectedMark(),{allowed:'any agent',count:'0',logo:null});
+  }finally{release();await page.unroute(sample).catch(()=>{});}
 });
 
 test('the connection keeps its count and writer across board changes and disk reloads',async()=>{

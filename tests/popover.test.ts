@@ -5,7 +5,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
 /* 0.3-N4: one popover for every menu (owner 11/30: "눌렀을 때 나오는 옵션 모달"): placement and closing rules, focus back to the trigger. */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
-after(async()=>{await rig?.browser.close();});
+after(async()=>{await rig?.close();});
 beforeEach(async()=>{if(rig.page.url()!=='about:blank')await rig.page.evaluate(()=>localStorage.clear());await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');await rig.page.evaluate('scene.board()');});
 const trigger=()=>rig.page.locator('.help-fab > [data-pop="help"]');
 const menu=()=>rig.page.locator('.ui-pop[data-pop-menu="help"]');
