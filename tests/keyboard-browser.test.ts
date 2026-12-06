@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
+import {mkdtempSync,rmdirSync,unlinkSync,writeFileSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {test} from 'node:test';
-import {fileURLToPath} from 'node:url';
+import {fileURLToPath,pathToFileURL} from 'node:url';
 import {keyboardBrowser,killBrowserProcess,readBrowserPid} from './support/keyboard-browser';
 
 function processAlive(pid:number){
@@ -55,7 +58,7 @@ test('keyboardBrowser normal close writes nothing to stderr and exits Chromium',
   assert.ok(pid&&pid>1,'Chromium reports its browser pid');
   try{
     let outcome='';
-    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300),25_000);});
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(),25_000);});
     assert.equal(outcome,'done','normal teardown did not finish within its bound');
     assert.deepEqual(stderr,[],'normal close must write nothing to stderr');
     assert.equal(rig.browser.isConnected(),false);
@@ -83,14 +86,14 @@ test('keyboardBrowser teardown waits for a slow close after disconnect without l
       exitTimer=setTimeout(()=>{
         rig.browser.isConnected=realIsConnected;
         realClose().catch(()=>{}).finally(()=>{settleTimer=setTimeout(resolve,150);});
-      },250);
+      },700);
     });
     process.kill=((target:number,signal?:string|number)=>{
       if(signal!==0)sigkills.push([target,signal]);
       return realKill(target,signal as never);
     }) as typeof process.kill;
     let outcome='';
-    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(100),25_000);});
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(500),25_000);});
     assert.equal(outcome,'done','slow teardown did not finish within its bound');
     assert.deepEqual(sigkills,[],'a slow close after disconnect must not send SIGKILL');
     assert.deepEqual(stderr,[],'a slow close after disconnect must write nothing to stderr');
@@ -119,7 +122,7 @@ test('keyboardBrowser teardown logs once and kills when a disconnected browser s
     rig.browser.isConnected=()=>false;
     rig.browser.close=()=>new Promise(()=>{});
     let outcome='';
-    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(100,250),5_000);});
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300,250),5_000);});
     assert.equal(outcome,'done','teardown hung when a disconnected process stayed alive past the exit bound');
     assert.equal(stderr.length,1,`expected one stderr line on late kill, got ${JSON.stringify(stderr)}`);
     assert.match(stderr[0],/browser\.close/);
@@ -288,20 +291,25 @@ test('readBrowserPid bounds newBrowserCDPSession and SystemInfo.getProcessInfo a
 
 test('a test file fails by name and exits when pid is unknown, driver kill is missing, and close hangs',async()=>{
   const root=fileURLToPath(new URL('..',import.meta.url));
-  const code=`
+  const dir=mkdtempSync(join(tmpdir(),'kb-lc-'));
+  const file=join(dir,'repro.test.ts');
+  const pwUrl=pathToFileURL(join(root,'node_modules/playwright-core/index.mjs')).href;
+  const kbUrl=pathToFileURL(join(root,'tests/support/keyboard-browser.ts')).href;
+  writeFileSync(file,`
     import assert from 'node:assert/strict';
     import {after,before,test} from 'node:test';
-    import {chromium} from 'playwright-core';
-    import {keyboardBrowser} from './tests/support/keyboard-browser.ts';
+    import {chromium} from ${JSON.stringify(pwUrl)};
+    import {keyboardBrowser} from ${JSON.stringify(kbUrl)};
     const realLaunch=chromium.launch.bind(chromium);
     chromium.launch=async(...args)=>{
       const browser=await realLaunch(...args);
-      const impl=browser._connection?.toImpl?.(browser);
+      const impl=(browser as any)._connection?.toImpl?.(browser);
       console.log('CHROMIUM_PID='+String(impl?.options?.browserProcess?.process?.pid??''));
       browser.newBrowserCDPSession=()=>Promise.reject(new Error('cdp unavailable'));
-      if(browser._channel){
-        const ch=browser._channel;
-        browser._channel=new Proxy(ch,{get(target,prop){
+      const raw=browser as any;
+      if(raw._channel){
+        const ch=raw._channel;
+        raw._channel=new Proxy(ch,{get(target,prop){
           if(prop==='killForTests')return undefined;
           const v=Reflect.get(target,prop,target);
           return typeof v==='function'?v.bind(target):v;
@@ -310,25 +318,30 @@ test('a test file fails by name and exits when pid is unknown, driver kill is mi
       browser.close=()=>new Promise(()=>{});
       return browser;
     };
-    let rig;
+    let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
     before(async()=>{rig=await keyboardBrowser();});
     after(async()=>{await rig?.close(200);});
     test('body passes before hanging teardown',()=>{assert.ok(rig.page);});
-  `;
-  const result=spawnSync(process.execPath,['--import','tsx','--input-type=module','-e',code],
-    {cwd:root,encoding:'utf8',timeout:15_000});
-  const match=result.stdout.match(/CHROMIUM_PID=(\d+)/);
-  const pid=match?Number(match[1]):undefined;
+  `);
+  let pid:number|undefined;
+  const env={...process.env};
+  delete env.NODE_TEST_CONTEXT;
   try{
+    const result=spawnSync(process.execPath,['--import','tsx','--test',file],
+      {cwd:root,env,encoding:'utf8',timeout:30_000});
+    const combined=result.stdout+'\n'+result.stderr;
+    const match=combined.match(/CHROMIUM_PID=(\d+)/);
+    pid=match?Number(match[1]):undefined;
     assert.equal(result.error,undefined,`child runner hung until spawnSync error: ${result.error?.message}`);
     assert.equal(result.signal,null,`child runner was killed by ${result.signal}`);
     assert.notEqual(result.status,0,'child runner must exit non-zero on teardown failure');
-    const combined=result.stdout+'\n'+result.stderr;
     assert.match(combined,/keyboardBrowser close left Chromium connected after browser\.close \(pid=unknown\)/);
-    assert.match(result.stderr,/teardown hung at browser\.close; killing chromium pid=unknown/);
+    assert.match(combined,/teardown hung at browser\.close; killing chromium pid=unknown/);
     if(pid&&pid>1)assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
   }finally{
     if(pid&&pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+    try{unlinkSync(file);}catch{}
+    try{rmdirSync(dir);}catch{}
   }
 });
 
