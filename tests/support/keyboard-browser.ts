@@ -62,6 +62,25 @@ export function killBrowserProcess(pid:number|undefined){
   try{process.kill(-pid,'SIGKILL');return true;}catch{return false;}
 }
 
+function releaseBrowserTransport(browser:Browser){
+  const conn=(browser as unknown as {_connection?:{close?:()=>void;toImpl?:(obj:unknown)=>{
+    _connection?:{_transport?:{_pipeRead?:{destroy?:()=>void};_pipeWrite?:{destroy?:()=>void};close?:()=>void}};
+    options?:{browserProcess?:{process?:{stdio?:Array<{destroy?:()=>void;unref?:()=>void}|null>;unref?:()=>void}}};
+  }}})._connection;
+  const impl=conn?.toImpl?.(browser);
+  const transport=impl?._connection?._transport;
+  try{transport?._pipeRead?.destroy?.();}catch{}
+  try{transport?._pipeWrite?.destroy?.();}catch{}
+  try{transport?.close?.();}catch{}
+  const proc=impl?.options?.browserProcess?.process;
+  for(const stream of proc?.stdio??[]){
+    try{stream?.destroy?.();}catch{}
+    try{stream?.unref?.();}catch{}
+  }
+  try{proc?.unref?.();}catch{}
+  if(!impl)try{conn?.close?.();}catch{}
+}
+
 /** Boot the working editor in a real browser. Everything is served from memory, including the few
  * test-only doors for arranging a sheet, a toast or an agent lease between native key events. */
 export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDefaultArgs'>={}){
@@ -168,7 +187,10 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
         if(killed&&!browser.isConnected()&&pid!==undefined&&Number.isInteger(pid)&&pid>1){
           await waitForProcessExit(pid,Math.min(timeoutMs,1000));
         }
-        if(browser.isConnected())throw new Error(`keyboardBrowser close left Chromium connected after ${step} (pid=${pid??'unknown'})`);
+        if(browser.isConnected()){
+          releaseBrowserTransport(browser);
+          throw new Error(`keyboardBrowser close left Chromium connected after ${step} (pid=${pid??'unknown'})`);
+        }
       }else if(hung.length>0){
         process.stderr.write(`[keyboard-browser] teardown hung at ${hung.join(', ')}; browser closed\n`);
       }
