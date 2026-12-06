@@ -1835,3 +1835,9 @@ export function mcpTools(scheme = boardScheme) {
   const rows = scheme === boardScheme ? commands : commandsForScheme(scheme);
   return rows.filter(row => row.surfaces.mcp && row.mcp).sort((a, b) => a.mcp.order - b.mcp.order).map(toTool);
 }
+
+/** The tools offered to the in-app agent, projected directly from surfaces.inApp. */
+export function inAppTools(scheme = boardScheme) {
+  const rows = scheme === boardScheme ? commands : commandsForScheme(scheme);
+  return rows.filter(row => row.surfaces.inApp && row.mcp).sort((a, b) => a.mcp.order - b.mcp.order).map(toTool);
+}

@@ -1,8 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import * as cmdTable from '../src/agent/commands.mjs';
-import {commands, commandById, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
+import {commands, commandById, inAppTools, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
 import {tools, toolManifest, toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
 import {parseAgentCommand} from '../src/agent/bridge';
 import {gateFor, judge, type Authority} from '../src/agent/authority';
@@ -37,10 +36,8 @@ test('the surfaces column equals what is exposed on MCP, loopback, inApp and UI'
   assert.deepEqual([...parserKinds].sort(), [...routeKinds].sort(), 'parseAgentCommand accepts exactly the loopback route kinds');
 
   // 3. inApp surface: projected directly by inAppTools()
-  const inAppToolsFn = (cmdTable as unknown as {inAppTools?: () => Array<{name: string}>}).inAppTools;
-  assert.equal(typeof inAppToolsFn, 'function', 'commands.mjs must export inAppTools() matching surfaces.inApp');
   const inAppRows = commands.filter(r => r.surfaces.inApp).sort((a, b) => a.mcp!.order - b.mcp!.order);
-  assert.deepEqual(inAppToolsFn!().map(t => t.name), inAppRows.map(r => r.mcp!.name));
+  assert.deepEqual(inAppTools().map(t => t.name), inAppRows.map(r => r.mcp!.name));
   for (const row of inAppRows) {
     assert.ok(row.surfaces.mcp && row.surfaces.loopback, `${row.id}: inApp rows are a subset of mcp/loopback`);
     assert.notEqual(row.author, 'person-only', `${row.id}: inApp never exposes a person-only row`);
@@ -128,44 +125,47 @@ test('the table-driven walk checks every non-person-only row and every person-on
 
     // 2. Walk every action control on non-person-only rows (and non-person-only chrome controls):
     //    calling by name via act and ui(act) gives the same permission verdict as direct judge().
+    const nonPersonActions: Array<{rowId: string; name: string; data: Record<string, string>}> = [];
     const seenActions = new Set<string>();
     for (const row of commands) {
       if (isPersonOnlyRow(row)) continue;
       for (const c of row.controls) {
         if (c.kind !== 'action' || personOnlyRow(c.name) || seenActions.has(c.name)) continue;
         seenActions.add(c.name);
-        const closedAuth: Authority = {mode: 'design', holder: null, now: NOW};
-        const openAuth: Authority = {mode: 'connected', holder: null, now: NOW, allowed: ['astra']};
-        const data = c.data ?? {};
-        const parsed = parseAgentCommand('act', {action: c.name, data});
-        assert.ok('command' in parsed);
-        const closedExpected = judge(gateFor(parsed.command, c.name), 'astra', closedAuth);
-        const openExpected = judge(gateFor(parsed.command, c.name), 'astra', openAuth);
-        assert.equal(closedExpected.allow, false);
-        assert.equal(openExpected.allow, true);
-
-        // Closed: act and ui(act) refuse with 423 on all three surfaces, matching direct judge.
-        await reset([], false);
-        for (const surface of agentSurfaces) {
-          const rAct = await run('act', {action: c.name, data}, 'astra', surface);
-          assert.equal(rAct.status, closedExpected.status, `${row.id}/${c.name} [closed/act/${surface}]`);
-          const rUi = await run('ui', {action: 'act', name: c.name, data}, 'astra', surface);
-          assert.equal(rUi.status, closedExpected.status, `${row.id}/${c.name} [closed/ui/${surface}]`);
-        }
-
-        // Open: edit controls fail on missing reason (400) AFTER passing the permission gate; non-edit controls are not 423/403.
-        await reset(['astra'], false);
-        for (const surface of agentSurfaces) {
-          const rAct = await run('act', {action: c.name, data}, 'astra', surface);
-          assert.notEqual(rAct.status, 423, `${row.id}/${c.name} [open/act/${surface}] must pass gate`);
-          assert.notEqual(rAct.status, 403, `${row.id}/${c.name} [open/act/${surface}] must not be 403`);
-          const rUi = await run('ui', {action: 'act', name: c.name, data}, 'astra', surface);
-          assert.notEqual(rUi.status, 423, `${row.id}/${c.name} [open/ui/${surface}] must pass gate`);
-          assert.notEqual(rUi.status, 403, `${row.id}/${c.name} [open/ui/${surface}] must not be 403`);
-        }
+        nonPersonActions.push({rowId: row.id, name: c.name, data: (c.data ?? {}) as Record<string, string>});
       }
     }
-    assert.ok(seenActions.size > 0);
+    assert.ok(nonPersonActions.length > 0);
+    const closedAuth: Authority = {mode: 'design', holder: null, now: NOW};
+    const openAuth: Authority = {mode: 'connected', holder: null, now: NOW, allowed: ['astra']};
+    await reset([], false);
+    for (const {rowId, name, data} of nonPersonActions) {
+      const parsed = parseAgentCommand('act', {action: name, data});
+      assert.ok('command' in parsed);
+      const closedExpected = judge(gateFor(parsed.command, name), 'astra', closedAuth);
+      assert.equal(closedExpected.allow, false);
+      for (const surface of agentSurfaces) {
+        const rAct = await run('act', {action: name, data}, 'astra', surface);
+        assert.equal(rAct.status, closedExpected.status, `${rowId}/${name} [closed/act/${surface}]`);
+        const rUi = await run('ui', {action: 'act', name, data}, 'astra', surface);
+        assert.equal(rUi.status, closedExpected.status, `${rowId}/${name} [closed/ui/${surface}]`);
+      }
+    }
+    for (const {rowId, name, data} of nonPersonActions) {
+      const parsed = parseAgentCommand('act', {action: name, data});
+      assert.ok('command' in parsed);
+      const openExpected = judge(gateFor(parsed.command, name), 'astra', openAuth);
+      assert.equal(openExpected.allow, true);
+      await reset(['astra'], false);
+      for (const surface of agentSurfaces) {
+        const rAct = await run('act', {action: name, data}, 'astra', surface);
+        assert.notEqual(rAct.status, 423, `${rowId}/${name} [open/act/${surface}] must pass gate`);
+        assert.notEqual(rAct.status, 403, `${rowId}/${name} [open/act/${surface}] must not be 403`);
+        const rUi = await run('ui', {action: 'act', name, data}, 'astra', surface);
+        assert.notEqual(rUi.status, 423, `${rowId}/${name} [open/ui/${surface}] must pass gate`);
+        assert.notEqual(rUi.status, 403, `${rowId}/${name} [open/ui/${surface}] must not be 403`);
+      }
+    }
 
     // 3. Walk EVERY person-only row and EVERY person-only control discovered directly from the table:
     //    refused on EVERY surface in BOTH closed (design) and open (connected) modes!
@@ -182,9 +182,9 @@ test('the table-driven walk checks every non-person-only row and every person-on
       }
     }
 
-    for (const [actionName, rowId] of personOnlyActions) {
-      for (const allowed of [[], ['astra']]) {
-        await reset(allowed, false);
+    for (const allowed of [[], ['astra']]) {
+      await reset(allowed, false);
+      for (const [actionName, rowId] of personOnlyActions) {
         for (const surface of agentSurfaces) {
           for (const [kind, payload] of [
             ['act', {action: actionName}],
@@ -206,9 +206,9 @@ test('the table-driven walk checks every non-person-only row and every person-on
       () => (window as unknown as {scene: {palettePersonOnly: () => Array<{id: string; action: string; query: string}>}}).scene.palettePersonOnly(),
     );
     assert.ok(palettePersonOnly.length > 0, 'palette includes person-only rows');
-    for (const entry of palettePersonOnly) {
-      for (const allowed of [[], ['astra']]) {
-        await reset(allowed, false);
+    for (const allowed of [[], ['astra']]) {
+      await reset(allowed, false);
+      for (const entry of palettePersonOnly) {
         for (const surface of agentSurfaces) {
           for (const [kind, payload] of [
             ['command', {query: entry.query}],
@@ -251,7 +251,9 @@ test('the table-driven walk checks every non-person-only row and every person-on
       assert.equal(row.author, 'person-only', `${rowId} must be person-only`);
     }
     assert.match(connectRs, /pub async fn connect_apply[\s\S]*?confirm_replacement/, 'Claude Code overwrite confirmation lives in Tauri connect_apply');
-    assert.doesNotMatch(agentRs, /connect_apply|connect_remove|connect_ask|connect_preview|repoint/, 'no agent route reaches Claude Code registration or overwrite confirmation');
+    const rustRoutesBlock = agentRs.slice(agentRs.indexOf('pub const ROUTES'), agentRs.indexOf('];', agentRs.indexOf('pub const ROUTES')));
+    assert.doesNotMatch(rustRoutesBlock, /connect_apply|connect_remove|connect_ask|connect_preview|repoint/, 'no agent route reaches Claude Code registration or overwrite confirmation');
+    assert.ok(!tools.some(t => /connect_apply|connect_remove|connect_ask|connect_preview|repoint/.test(t.name)), 'no MCP tool reaches Claude Code registration or overwrite confirmation');
   } finally {
     await browser.close();
   }

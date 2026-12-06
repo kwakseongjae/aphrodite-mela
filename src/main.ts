@@ -58,7 +58,7 @@ import {workspaceFormHtml} from './workspace/workspace-ui';
 import {semanticTokens,resolveTokens,type SemanticToken} from './design/tokens';
 import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
-import {isWrite,judge,gateFor,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
+import {isWrite,judge,gateFor,normalizeCaller,HUMAN,HUMAN_ONLY_KIND,DOOR_KIND,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
 import {findInLibrary} from './agent/find';
 import {actionRow,commandById,filePickerNotice,personOnlyRow,personRefusal} from './agent/commands.mjs';
@@ -2647,16 +2647,17 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   // bridge, MCP, window.aphroditeAgent) arrives through this one function.
   const control=reachedControl(c,query=>filterCommands(commandTable(paletteContext()),query,uiLanguage)[0]);
   const gate=gateFor(c,control?.action);
-  const verdict=judge(gate,who,currentAuthority());
-  if(!verdict.allow)return {error:verdict.error,status:verdict.status};
-  // While a close or a restart is under way, by the closer's own word (0.3-R fix 3 #16, fix 4 #2).
-  if(closer.busy()&&isWrite(gate))return {error:'Aphrodite is saving to close or restart, so nothing was changed. Try again once it is open.',status:423};
-  // A screen action only the person does (src/agent/commands.mjs personOnlyRow): files out and in, links, and Edit in the app.
-  const theirs=personOnlyRow(control?.action);
+  // A screen action only the person does (src/agent/commands.mjs personOnlyRow) is refused with 403 in every mode,
+  // before the door check; approval and door controls keep their dedicated 403 sentences from judge().
+  const theirs=gate===HUMAN_ONLY_KIND||gate===DOOR_KIND?undefined:personOnlyRow(control?.action);
   if(theirs){
     const name=`${control!.action} on ${theirs}`,own=personRefusal(control?.action);
     return {error:own?`${own.en} (${name}) Tell them what you would like and let them press it.`:`${name} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,status:403};
   }
+  const verdict=judge(gate,who,currentAuthority());
+  if(!verdict.allow)return {error:verdict.error,status:verdict.status};
+  // While a close or a restart is under way, by the closer's own word (0.3-R fix 3 #16, fix 4 #2).
+  if(closer.busy()&&isWrite(gate))return {error:'Aphrodite is saving to close or restart, so nothing was changed. Try again once it is open.',status:423};
   if(c.kind==='command'&&control?.off)return {error:control.off[uiLanguage],status:409};
   // Keep the person's pending request open while allowing independent board edits.
   if(askShown()&&(c.kind==='act'||c.kind==='command'))return {error:'a request to edit is waiting for the person\'s answer. Wait for them; edits through apply still work.',status:409};

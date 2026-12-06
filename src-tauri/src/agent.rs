@@ -416,7 +416,35 @@ mod tests {
             let kind = path.strip_prefix("/agent/").expect("an /agent/ path");
             assert_eq!(route_kind(&method, path), Some(kind), "{route}");
         }
-        assert_eq!(ROUTES.len(), 28);
+        assert!(!ROUTES.is_empty());
+    }
+
+    #[test]
+    fn routes_in_rust_match_the_command_table() {
+        let table = include_str!("../../src/agent/commands.mjs");
+        let mut expected: Vec<String> = Vec::new();
+        let needle = "route: {method: '";
+        let mut rest = table;
+        while let Some(pos) = rest.find(needle) {
+            let after_method = &rest[pos + needle.len()..];
+            let Some(m_end) = after_method.find('\'') else { break };
+            let method = &after_method[..m_end];
+            let path_needle = "path: '";
+            let Some(p_pos) = after_method.find(path_needle) else { break };
+            let after_path = &after_method[p_pos + path_needle.len()..];
+            let Some(p_end) = after_path.find('\'') else { break };
+            let path = &after_path[..p_end];
+            let entry = format!("{method} {path}");
+            if !expected.contains(&entry) {
+                expected.push(entry);
+            }
+            rest = &after_path[p_end + 1..];
+        }
+        let actual: Vec<String> = ROUTES.iter().map(|s| (*s).to_string()).collect();
+        assert_eq!(actual, expected, "src-tauri/src/agent.rs ROUTES must match src/agent/commands.mjs");
+        for forbidden in ["approve", "allow", "decline", "disconnect", "forget", "repoint", "delete", "connect_ask", "connect_preview", "connect_apply", "connect_remove"] {
+            assert!(!ROUTES.iter().any(|r| r.contains(forbidden)), "person-only verb {forbidden} must not have an agent route");
+        }
     }
 
     #[test]
