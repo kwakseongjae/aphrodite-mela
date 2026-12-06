@@ -134,26 +134,35 @@ test('keyboardBrowser teardown logs once and kills when a disconnected browser s
   }
 });
 
-test('keyboardBrowser teardown finishes within its bound when context.close hangs',async()=>{
-  const rig=await keyboardBrowser();
-  const pid=await readBrowserPid(rig.browser);
-  assert.ok(pid&&pid>1,'Chromium reports its browser pid');
-  try{
-    rig.page.context().close=()=>new Promise(()=>{});
-    let outcome='';
-    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300),2000);});
-    assert.equal(outcome,'done','teardown hung when context.close did not answer');
-    if(stderr.length>0){
-      assert.equal(stderr.length,1,`expected at most one stderr line, got ${JSON.stringify(stderr)}`);
-      assert.match(stderr[0],/context\.close.*browser\.close/);
-      assert.ok(stderr[0].includes(String(pid)),`expected stderr to name pid ${pid}: ${stderr[0]}`);
+for(const step of ['context.unrouteAll','context.close'] as const){
+  test(`keyboardBrowser teardown reports ${step} hang once on stderr even when browser.close succeeds`,async()=>{
+    const rig=await keyboardBrowser();
+    const pid=await readBrowserPid(rig.browser);
+    assert.ok(pid&&pid>1,'Chromium reports its browser pid');
+    const realKill=process.kill;
+    const sigkills:[number,string|number|undefined][]=[];
+    try{
+      if(step==='context.unrouteAll')rig.page.context().unrouteAll=()=>new Promise(()=>{});
+      else rig.page.context().close=()=>new Promise(()=>{});
+      process.kill=((target:number,signal?:string|number)=>{
+        if(signal!==0)sigkills.push([target,signal]);
+        return realKill(target,signal as never);
+      }) as typeof process.kill;
+      let outcome='';
+      const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300),25_000);});
+      assert.equal(outcome,'done',`teardown hung when ${step} did not answer`);
+      assert.deepEqual(sigkills,[],`hanging ${step} must not send SIGKILL when browser.close finishes`);
+      assert.equal(stderr.length,1,`expected one stderr line naming ${step}, got ${JSON.stringify(stderr)}`);
+      assert.ok(stderr[0].includes(step),`expected stderr to name ${step}: ${stderr[0]}`);
+      assert.doesNotMatch(stderr[0],/killing chromium/,`unexpected kill message when browser closed cleanly: ${stderr[0]}`);
+      assert.equal(rig.browser.isConnected(),false);
+      assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
+    }finally{
+      process.kill=realKill;
+      if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
     }
-    assert.equal(rig.browser.isConnected(),false);
-    assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
-  }finally{
-    if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
-  }
-});
+  });
+}
 
 test('keyboardBrowser teardown kills Chromium by process group when browser.close hangs and logs once to stderr',async()=>{
   const rig=await keyboardBrowser();
