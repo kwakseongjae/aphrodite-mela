@@ -8,6 +8,7 @@ import ts from 'typescript';
 import {commands, commandById} from '../src/agent/commands.mjs';
 import {dockTools} from '../src/editor/dock';
 import {commandTable, filterCommands} from '../src/editor/command-palette';
+import {frameMenus} from '../src/editor/frame';
 import {shortcuts, shortcutGroups, shortcutKeys, shortcutLabel, shortcutsBodyHtml, type KeyBinding, type ShortcutEntry} from '../src/editor/shortcuts';
 import {words, word} from '../src/ui/words';
 import {tourSteps} from '../src/workspace/onboarding';
@@ -1151,6 +1152,25 @@ test('E1, E2 & E3: sheet rows share Quick Actions word keys, follow sentence rul
   const readmeKo = readFileSync(new URL('../docs/i18n/README.ko.md', import.meta.url), 'utf8');
   assert.doesNotMatch(readmeEn, /currently paused until board memory replaces it/, 'README.md stays at main for the shipped build');
   assert.doesNotMatch(readmeKo, /보드 메모리가 대체할 때까지 현재 일시 중지됨/, 'README.ko.md stays at main for the shipped build');
+});
+
+test('the rail blocks menu shows the quiet second line for rows whose command has sub.* and leaves other rows unchanged', () => {
+  const palette = commandTable({hasSelection: true, canUndo: true, canRedo: true, approved: false, viewport: 'desktop', sections: true});
+  for (const lang of ['ko', 'en'] as const) {
+    const html = frameMenus({language: lang, panelOpen: true, viewOnly: false, media: false, theme: 'system'}, '')['rail-block'];
+    const buttons = [...html.matchAll(/<button[^>]*data-action="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)];
+    assert.deepEqual(buttons.map(m => m[1]), ['component-explorer', 'reference', 'autofill']);
+    for (const [, actionName, inner] of buttons) {
+      const cmd = palette.find(c => c.action === actionName);
+      assert.ok(cmd, `commandTable has ${actionName}`);
+      if (cmd!.sub) {
+        const subText = cmd!.sub[lang];
+        assert.match(inner, new RegExp(`<span class="ui-menu-text"><span class="ui-menu-name">[^<]+<\\/span><span class="ui-menu-sub">${subText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}<\\/span><\\/span>`), `${lang} ${actionName} renders its quiet second line`);
+      } else {
+        assert.doesNotMatch(inner, /ui-menu-sub|ui-menu-text/, `${lang} ${actionName} stays an unchanged single-line row`);
+      }
+    }
+  }
 });
 
 test('the built bundle contains no assembly console, run form, assembly bar, or removed taste sheet strings', async () => {

@@ -411,3 +411,38 @@ test('the shortcuts sheet focuses its named dialog container synchronously on op
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'request-text', 'closing after language redraw still returns focus to request bar');
 });
+
+test('the rail blocks menu shows Get Vibe with its quiet second line in both languages and leaves other rows unchanged', async () => {
+  const {page} = rig;
+  for (const [lang, expectedSub] of [['ko', '샘플 문구와 그림 채우기'], ['en', 'Fill sample copy and images']] as const) {
+    await page.evaluate(l => { localStorage.setItem('aphrodite-ui-language', l); }, lang);
+    await page.reload();
+    await page.evaluate('scene.edit()');
+    await page.locator('.ui-rail [data-pop="rail-block"]').click();
+    const menu = page.locator('.ui-pop[data-pop-menu="rail-block"]');
+    await menu.waitFor();
+    const rows = await menu.locator('.ui-menu-item').evaluateAll(els => els.map(el => {
+      const sub = el.querySelector<HTMLElement>('.ui-menu-sub');
+      const name = el.querySelector<HTMLElement>('.ui-menu-name') ?? el.querySelector<HTMLElement>('span');
+      const itemStyle = getComputedStyle(el);
+      const subStyle = sub ? getComputedStyle(sub) : null;
+      return {
+        action: (el as HTMLElement).dataset.action ?? '',
+        name: name?.textContent ?? '',
+        sub: sub?.textContent ?? '',
+        subSmaller: subStyle ? parseFloat(subStyle.fontSize) < parseFloat(itemStyle.fontSize) : false,
+        subQuieter: subStyle ? subStyle.color !== itemStyle.color : false,
+      };
+    }));
+    assert.deepEqual(rows.map(r => ({action: r.action, sub: r.sub})), [
+      {action: 'component-explorer', sub: ''},
+      {action: 'reference', sub: ''},
+      {action: 'autofill', sub: expectedSub},
+    ], `${lang} rail-block shows second line only on Get Vibe`);
+    const vibe = rows.find(r => r.action === 'autofill')!;
+    assert.equal(vibe.name, 'Get Vibe');
+    assert.equal(vibe.subSmaller, true, `${lang} second line is smaller than row title`);
+    assert.equal(vibe.subQuieter, true, `${lang} second line is quieter than row title`);
+    await page.keyboard.press('Escape');
+  }
+});
