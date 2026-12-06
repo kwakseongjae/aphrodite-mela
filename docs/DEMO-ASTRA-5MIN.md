@@ -55,7 +55,9 @@ PAGE=$(curl -s "$BASE/agent/contract" "${H[@]}" | python3 -c 'import json,sys;pr
 HERO=$(curl -s "$BASE/agent/contract" "${H[@]}" | python3 -c 'import json,sys; p=next(p for p in json.load(sys.stdin)["pages"] if p["active"]);print(next(b["block_id"] for b in p["blocks"] if b["kind"]=="hero"))')
 rev(){ curl -s "$BASE/agent/state" "${H[@]}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])'; }
 REV=$(rev)
-curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"page_id":"'"$PAGE"'","ops":[{"op":"add","component_kind":"features"},{"op":"add","component_kind":"cta"}],"reason":"Show what makes the collection distinct and give the visitor a next step.","base_revision":"'"$REV"'"}'
+curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"page_id":"'"$PAGE"'","ops":[{"op":"add","component_kind":"features"}],"reason":"Show what makes the collection distinct.","base_revision":"'"$REV"'"}'
+REV=$(rev)
+curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"page_id":"'"$PAGE"'","ops":[{"op":"add","component_kind":"cta"}],"reason":"Give the visitor a next step.","base_revision":"'"$REV"'"}'
 curl -s -X POST "$BASE/agent/act" "${H[@]}" -d '{"action":"select","data":{"id":"'"$HERO"'"}}'
 REV=$(rev)
 curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"page_id":"'"$PAGE"'","ops":[{"op":"update","block_id":"'"$HERO"'","fields":{"eyebrow":"A NEW PERSPECTIVE ON LIGHT"}}],"reason":"Name the direction the presenter chose.","base_revision":"'"$REV"'"}'
