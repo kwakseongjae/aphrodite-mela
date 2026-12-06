@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync} from 'node:fs';
+import {existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, statSync, unlinkSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -1783,6 +1783,100 @@ test('D2d: modifiers and screen scope are read from AST including negation, === 
     () => extractMainKeydownBindings(injectMain("if(!e.ctrlKey||e.key!=='k')return;"), dockKeys),
     failMain,
     'negated narrowing guard with partial !e.ctrlKey fails closed',
+  );
+});
+
+test('D2e: allowlisted event helpers are file-bound and body-audited, and global event / window.event fail closed', () => {
+  const mainSrc = readSrc('main.ts');
+  const pressSrc = readSrc('ui/press.ts');
+  const dispatchSrc = readSrc('agent/dispatch.ts');
+  const dockKeys = dockTools.map(t => t.key);
+  const injectMain = (snippet: string) => mainSrc.replace(
+    "document.addEventListener('keydown', e => {",
+    `document.addEventListener('keydown', e => {\n  ${snippet}`,
+  );
+  const failMain = /src\/main\.ts:\d+: fail-closed extractor cannot read/;
+  const failPress = /src\/ui\/press\.ts:\d+: fail-closed extractor cannot read/;
+
+  // Repro C: who(e) body inspecting key/modifiers fails closed instead of passing by name alone.
+  const mutatedWho = mainSrc.replace(
+    'function who(e:Event):Dispatch|undefined{const d=dispatchOf(e);return d&&!refusal(d)?d:undefined;}',
+    "function who(e:Event):Dispatch|undefined{if(e instanceof KeyboardEvent&&(e.metaKey||e.ctrlKey)&&e.key==='j')e.preventDefault();const d=dispatchOf(e);return d&&!refusal(d)?d:undefined;}",
+  );
+  assert.throws(
+    () => extractMainKeydownBindings(mutatedWho, dockKeys),
+    failMain,
+    'repro C: who(e) reading key/modifiers inside its body fails closed',
+  );
+
+  // Cross-file allowlist collision: commit(e) is only allowlisted in src/editor/layer-reorder.ts, not src/main.ts.
+  assert.throws(
+    () => extractMainKeydownBindings(injectMain('commit(e);'), dockKeys),
+    failMain,
+    'commit(e) is bound to layer-reorder.ts and fails closed in src/main.ts',
+  );
+
+  // composingKey(e) body inspecting e.key fails closed.
+  const mutatedComposing = pressSrc.replace(
+    'export function composingKey(e:KeyboardEvent){return e.isComposing||e.keyCode===229;}',
+    "export function composingKey(e:KeyboardEvent){if(e.key==='j')return true;return e.isComposing||e.keyCode===229;}",
+  );
+  assert.throws(
+    () => extractPressKeyBindings(mutatedComposing),
+    failPress,
+    'composingKey(e) inspecting e.key fails closed',
+  );
+
+  // dispatchOf(e) body inspecting e.key fails closed when scanning src/agent/dispatch.ts.
+  const tmpDir = mkdtempSync(join(tmpdir(), 'aphrodite-dispatch-'));
+  const agentDir = join(tmpDir, 'agent');
+  const dispatchPath = join(agentDir, 'dispatch.ts');
+  try {
+    mkdirSync(agentDir);
+    writeFileSync(
+      dispatchPath,
+      dispatchSrc.replace(
+        'export function dispatchOf(e: Event): Dispatch | undefined {',
+        "export function dispatchOf(e: Event): Dispatch | undefined {\n  if ((e as KeyboardEvent).key === 'j') return undefined;",
+      ),
+    );
+    assert.throws(
+      () => extractAllKeydownBindings(dockKeys, `${tmpDir}/`),
+      /src\/agent\/dispatch\.ts:\d+: fail-closed extractor cannot read/,
+      'dispatchOf(e) inspecting e.key fails closed',
+    );
+  } finally {
+    if (existsSync(dispatchPath)) unlinkSync(dispatchPath);
+    if (existsSync(agentDir)) rmdirSync(agentDir);
+    if (existsSync(tmpDir)) rmdirSync(tmpDir);
+  }
+
+  // Repro B: bare global `event` inside a scanned handler fails closed.
+  assert.throws(
+    () => extractMainKeydownBindings(
+      injectMain("if(event instanceof KeyboardEvent&&(event.metaKey||event.ctrlKey)&&event.key==='j'){e.preventDefault();return;}"),
+      dockKeys,
+    ),
+    failMain,
+    'repro B: global event identifier inside scanned handler fails closed',
+  );
+
+  // Repro B2: window.event and globalThis.event inside a scanned handler fail closed.
+  assert.throws(
+    () => extractMainKeydownBindings(
+      injectMain("const w=window.event as KeyboardEvent;if((w.metaKey||w.ctrlKey)&&w.key==='j'){e.preventDefault();return;}"),
+      dockKeys,
+    ),
+    failMain,
+    'repro B2: window.event inside scanned handler fails closed',
+  );
+  assert.throws(
+    () => extractMainKeydownBindings(
+      injectMain("const w=globalThis.event as KeyboardEvent;if((w.metaKey||w.ctrlKey)&&w.key==='j'){e.preventDefault();return;}"),
+      dockKeys,
+    ),
+    failMain,
+    'globalThis.event inside scanned handler fails closed',
   );
 });
 
