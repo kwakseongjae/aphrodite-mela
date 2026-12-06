@@ -50,6 +50,8 @@ test('Home rows exist by name with the right grades, surfaces, and person-only d
   assert.equal(restore.grade, 'outside');
   assert.equal(restore.route?.path, '/agent/restore');
   assert.equal(restore.mcp?.name, 'aphrodite_restore_board');
+  assert.equal(restore.surfaces.ui, true, 'L3: Home restores through hub-archive on UI');
+  assert.ok(restore.controls.some(c => c.kind === 'action' && c.name === 'hub-archive'), 'L3: outside.project-restore names hub-archive');
 
   // Anything that deletes or opens a file from disk stays the person's alone.
   for (const [act, row] of [

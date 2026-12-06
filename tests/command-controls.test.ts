@@ -161,10 +161,12 @@ test('a control that runs two rows is one the interface tells apart',()=>{
   }
   const shared=[...seen].filter(([,rows])=>rows.length>1).map(([key,rows])=>`${key} ${rows.join(' ')}`).sort();
   // apply-sample/apply-local: a hero or collection selected takes the picture, otherwise it becomes the reference.
+  // hub-archive: archives an active board and restores an archived one on Home (L3).
   // language-settings-form: the interface language is a setting, the content language is an edit.
   assert.deepEqual(shared,[
     'action:apply-local:{} edit.image edit.reference',
     'action:apply-sample:{} edit.image edit.reference',
+    'action:hub-archive:{} outside.project-archive outside.project-restore',
     'form:language-settings-form edit.content-language chrome.language',
   ]);
 });

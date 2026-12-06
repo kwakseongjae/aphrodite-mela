@@ -1,7 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {commands, commandById, loopbackRoutes, mcpTools, type Row} from '../src/agent/commands.mjs';
+import {commands, commandById, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
+import * as commandsMod from '../src/agent/commands.mjs';
+import * as authorityMod from '../src/agent/authority';
 import {syncAgentChannel, syncMcpReadme} from '../src/agent/docs.mjs';
 import {guideFor, toolList} from '../src/agent/guide';
 import {opKinds} from '../src/agent/ops';
@@ -84,4 +86,44 @@ test('docs/AGENT-CHANNEL.md lists every row with its name, description and input
 test('generated sections in mcp/aphrodite-mcp/README.md and docs/AGENT-CHANNEL.md match src/agent/docs.mjs byte for byte', () => {
   assert.equal(readme(), syncMcpReadme(readme()), 'mcp/aphrodite-mcp/README.md drifted — run: node scripts/generate-agent-docs.mjs');
   assert.equal(channel(), syncAgentChannel(channel()), 'docs/AGENT-CHANNEL.md drifted — run: node scripts/generate-agent-docs.mjs');
+});
+
+test('generated documents and the judge share one person-only predicate and agree on every row (M5)', () => {
+  const isPersonOnly = (commandsMod as Record<string, unknown>).isPersonOnlyRow as ((row: Row) => boolean) | undefined;
+  assert.equal(typeof isPersonOnly, 'function', 'commands.mjs exports one shared isPersonOnlyRow(row)');
+  assert.equal((authorityMod as Record<string, unknown>).isPersonOnlyRow, isPersonOnly, 'authority.ts exposes the exact same isPersonOnlyRow predicate');
+
+  const docsSrc = readFileSync(new URL('../src/agent/docs.mjs', import.meta.url), 'utf8');
+  assert.doesNotMatch(docsSrc, /row\.author\s*===\s*'person-only'/, 'docs.mjs must not inspect row.author directly');
+  assert.match(docsSrc, /\bisPersonOnlyRow\(/, 'docs.mjs calls the shared isPersonOnlyRow predicate');
+
+  const channelDoc = channel();
+  const readmeDoc = readme();
+  const chromeRows = commands.filter(r => r.grade === 'chrome');
+  assert.equal(chromeRows.filter(r => !isPersonOnly!(r)).length, 14, 'fourteen chrome rows are usable by agents');
+  assert.equal(isPersonOnly!(commandById['chrome.view-only']), true, 'chrome.view-only is person-only');
+
+  for (const row of commands) {
+    const judgePersonOnly = isPersonOnly!(row);
+    const actions = row.controls.filter(c => c.kind === 'action');
+    if (judgePersonOnly && actions.length > 0) {
+      for (const a of actions) assert.equal(personOnlyRow(a.name), row.id, `${row.id}/${a.name} refused as person-only by judge`);
+    }
+    if (!judgePersonOnly && actions.length > 0) {
+      const usable = actions.filter(a => a.author !== 'person-only');
+      for (const a of usable) assert.equal(personOnlyRow(a.name), undefined, `${row.id}/${a.name} is usable by agents`);
+    }
+
+    const expectedChannelCell = !row.mcp && !row.route ? (judgePersonOnly ? 'screen (person-only)' : 'screen') : null;
+    if (expectedChannelCell) {
+      for (const [label, doc] of [['docs/AGENT-CHANNEL.md', channelDoc], ['mcp/aphrodite-mcp/README.md', readmeDoc]] as const) {
+        const line = doc.split('\n').find(l => l.startsWith(`| \`${row.id}\` |`));
+        assert.ok(line, `${label} contains row ${row.id}`);
+        assert.equal(line.split('|')[2].trim(), expectedChannelCell, `${label} disagrees with judge on ${row.id}: ${line}`);
+      }
+      const guideLine = toolList.split('\n').find(l => l.startsWith(`- \`${row.id}\` (`));
+      assert.ok(guideLine, `guide toolList contains ${row.id}`);
+      assert.equal(guideLine.includes(', person-only)'), judgePersonOnly, `guide disagrees with judge on ${row.id}: ${guideLine}`);
+    }
+  }
 });
