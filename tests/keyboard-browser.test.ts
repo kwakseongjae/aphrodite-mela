@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {keyboardBrowser} from './support/keyboard-browser';
+import {keyboardBrowser,killBrowserProcess} from './support/keyboard-browser';
 
 async function browserPid(browser:Awaited<ReturnType<typeof keyboardBrowser>>['browser']){
   const cdp=await browser.newBrowserCDPSession();
@@ -112,6 +112,49 @@ test('keyboardBrowser teardown throws when Chromium stays connected after close 
     assert.ok(stderr[0].includes(String(pid)),`expected stderr to name pid ${pid}: ${stderr[0]}`);
   }finally{
     process.kill=realKill;
+    if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+    await waitForProcessExit(pid,2000);
+  }
+});
+
+test('killBrowserProcess ignores pid <= 1 and never falls back to killing a single pid',()=>{
+  const calls:[number,string|number|undefined][]=[];
+  const realKill=process.kill;
+  process.kill=((target:number,signal?:string|number)=>{
+    calls.push([target,signal]);
+    throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});
+  }) as typeof process.kill;
+  try{
+    for(const bad of [undefined,0,1,-5,Number.NaN,1.5])killBrowserProcess(bad);
+    assert.deepEqual(calls,[],'pid <= 1 or non-integer must never call process.kill');
+    killBrowserProcess(424242);
+    assert.deepEqual(calls,[[-424242,'SIGKILL']],'only process-group SIGKILL may run, with no single-pid fallback');
+  }finally{process.kill=realKill;}
+});
+
+test('keyboardBrowser teardown skips killing when browser.close rejects after disconnect',async()=>{
+  const rig=await keyboardBrowser();
+  const pid=await browserPid(rig.browser);
+  assert.ok(pid&&pid>1,'Chromium reports its browser pid');
+  const realClose=rig.browser.close.bind(rig.browser);
+  const realIsConnected=rig.browser.isConnected.bind(rig.browser);
+  const realKill=process.kill;
+  const killCalls:[number,string|number|undefined][]=[];
+  try{
+    rig.browser.close=()=>Promise.reject(new Error('Target closed'));
+    rig.browser.isConnected=()=>false;
+    process.kill=((target:number,signal?:string|number)=>{
+      killCalls.push([target,signal]);
+      throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});
+    }) as typeof process.kill;
+    const stderr=await captureStderr(async()=>{await rig.close(300);});
+    assert.deepEqual(killCalls,[],'a rejected browser.close on a disconnected browser must not kill');
+    assert.deepEqual(stderr,[],'a rejected browser.close on a disconnected browser must not log a kill');
+  }finally{
+    process.kill=realKill;
+    rig.browser.close=realClose;
+    rig.browser.isConnected=realIsConnected;
+    await realClose().catch(()=>{});
     if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
     await waitForProcessExit(pid,2000);
   }

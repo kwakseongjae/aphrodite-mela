@@ -25,7 +25,7 @@ async function readBrowserPid(browser:Browser){
   }catch{return undefined;}
 }
 
-function killBrowserProcess(pid:number|undefined){
+export function killBrowserProcess(pid:number|undefined){
   if(!pid)return;
   try{process.kill(-pid,'SIGKILL');}catch{try{process.kill(pid,'SIGKILL');}catch{}}
 }
