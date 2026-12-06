@@ -2,7 +2,32 @@ import {build} from 'esbuild';
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {chromium,type LaunchOptions} from 'playwright-core';
+import {chromium,type Browser,type LaunchOptions} from 'playwright-core';
+
+async function bounded(task:Promise<unknown>,ms:number){
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{
+    return await Promise.race([
+      task.then(()=>true,()=>false),
+      new Promise<boolean>(resolve=>{timer=setTimeout(()=>resolve(false),ms);timer.unref?.();}),
+    ]);
+  }finally{clearTimeout(timer);}
+}
+
+async function readBrowserPid(browser:Browser){
+  try{
+    const cdp=await browser.newBrowserCDPSession();
+    try{
+      const {processInfo}=await cdp.send('SystemInfo.getProcessInfo');
+      return processInfo.find(p=>p.type==='browser')?.id;
+    }finally{await bounded(cdp.detach(),1000);}
+  }catch{return undefined;}
+}
+
+function killBrowserProcess(pid:number|undefined){
+  if(!pid)return;
+  try{process.kill(-pid,'SIGKILL');}catch{try{process.kill(pid,'SIGKILL');}catch{}}
+}
 
 /** Boot the working editor in a real browser. Everything is served from memory, including the few
  * test-only doors for arranging a sheet, a toast or an agent lease between native key events. */
@@ -78,15 +103,33 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
   const args=bundled||executablePath?.includes('headless-shell')?['--single-process','--no-zygote','--disable-gpu']:[];
   const browser=await chromium.launch({executablePath,channel:executablePath||bundled?undefined:'chrome',
     ignoreDefaultArgs:launch.ignoreDefaultArgs,args:[...args,...(launch.args??[])]});
+  const pid=await readBrowserPid(browser);
+  let closing:Promise<void>|undefined;
+  const close=(timeoutMs=3_000)=>{
+    closing??=(async()=>{
+      for(const context of browser.contexts()){
+        await bounded(context.unrouteAll({behavior:'ignoreErrors'}),timeoutMs);
+        await bounded(context.close(),timeoutMs);
+      }
+      const closed=await bounded(browser.close(),timeoutMs);
+      if(!closed||browser.isConnected()){
+        killBrowserProcess(pid);
+        const kill=(browser as unknown as {_channel?:{killForTests?:()=>Promise<unknown>}})._channel?.killForTests;
+        if(browser.isConnected()&&kill)await bounded(kill(),timeoutMs);
+        if(browser.isConnected())await bounded(new Promise<void>(resolve=>browser.once('disconnected',()=>resolve())),timeoutMs);
+      }
+    })();
+    return closing;
+  };
   try{
     const context=await browser.newContext();
     const page=await context.newPage();
-    await page.context().route('**/*',route=>{
+    await context.route('**/*',route=>{
       const url=new URL(route.request().url()),file=output.outputFiles.find(f=>f.path.endsWith(url.pathname));
       if(file&&url.pathname!=='/')return route.fulfill({body:file.text,contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript'});
       if(url.pathname==='/')return route.fulfill({body:'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/editor.css"><div id="app"></div><div id="modal-root"></div><div id="toast" class="ui-toast-stack"></div><script src="/editor.js"></script>',contentType:'text/html'});
       return route.fulfill({status:404,body:''});
     });
-    return {page,browser};
-  }catch(error){await browser.close();throw error;}
+    return {page,browser,close};
+  }catch(error){await close();throw error;}
 }

@@ -32,8 +32,7 @@ for(const stuck of ['browser.close','context.close'] as const){
     try{
       if(stuck==='browser.close')rig.browser.close=()=>new Promise(()=>{});
       else rig.page.context().close=()=>new Promise(()=>{});
-      const close=(rig as {close?:(ms?:number)=>Promise<void>}).close;
-      const outcome=await within(close?close(300):rig.browser.close(),2000);
+      const outcome=await within(rig.close(300),2000);
       assert.equal(outcome,'done',`teardown hung when ${stuck} did not answer`);
       assert.equal(rig.browser.isConnected(),false);
       assert.equal(processAlive(pid),false,`Chromium pid ${pid} stayed alive`);
