@@ -842,20 +842,15 @@ const commandsForScheme = scheme => [
     },
   },
   {
-    /* One route, two effects: the contract as text, or the bundle written to disk. Both are gated as a
-       write today, so one row — splitting it would change what an agent meets with the door closed. */
-    id: 'outside.export',
-    label: {en: 'Export the handoff', ko: '핸드오프 내보내기'},
-    grade: 'outside',
-    kind: 'export',
-    input: {
-      type: 'object',
-      properties: {format: {type: 'string', enum: ['contract', 'files'], description: 'contract = the documents as text (the default). files = write the zip.'}},
-      additionalProperties: false,
-    },
+    /* Same loopback path as outside.export-files; format=contract only reads the board's build documents. */
+    id: 'read.export-contract',
+    label: {en: 'Read the build contract', ko: '빌드 계약 읽기'},
+    grade: 'read',
+    kind: 'export-contract',
+    input: NOTHING,
     ...plain,
-    surfaces: BOTH_PANEL,
-    controls: [action('export'), action('export-tab'), action('download-bundle')],
+    surfaces: MCP_PANEL,
+    controls: [],
     route: {method: 'POST', path: '/agent/export'},
     example: {format: 'contract'},
     mcp: {
@@ -863,14 +858,48 @@ const commandsForScheme = scheme => [
       name: 'aphrodite_export_contract',
       title: 'Read the build contract',
       description: [
-        'The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. Pass `{"format": "files"}` instead to write the whole bundle to disk as a zip, which opens the person\'s save dialog.',
+        'The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest.',
         '',
-        'Use it when you are about to build what they shaped. The answer says whether the composition was approved — if it says DRAFT, say so rather than building as though it were settled. Approving is a human click and nothing here can do it.',
+        'Use it when you are about to build what the person shaped. Reading the contract needs no open door. The answer says whether the composition was approved — if it says DRAFT, say so rather than building as though it were settled. Approving is a human click and nothing here can do it.',
+        'To write the handoff zip to disk instead, call aphrodite_export_files.',
         '',
         'Example: {}',
       ].join('\n'),
-      annotations: {title: 'Read the build contract', ...WRITE},
-      body: project({format: {arg: 'format', fallback: 'contract'}}),
+      annotations: {title: 'Read the build contract', ...READ},
+      body: project({format: {value: 'contract'}}),
+    },
+  },
+  {
+    /* Writes the handoff zip to disk through the person's save dialog; without_history belongs here. */
+    id: 'outside.export-files',
+    label: {en: 'Export the handoff files', ko: '핸드오프 파일 내보내기'},
+    grade: 'outside',
+    kind: 'export',
+    input: {
+      type: 'object',
+      properties: {
+        without_history: {type: 'boolean', description: 'Omit the board’s change history (ledger) from project.aphrodite.json in the zip. Defaults to false.'},
+      },
+      additionalProperties: false,
+    },
+    ...plain,
+    surfaces: BOTH_PANEL,
+    controls: [action('export'), action('export-tab'), action('download-bundle')],
+    route: {method: 'POST', path: '/agent/export'},
+    example: {format: 'files'},
+    mcp: {
+      order: 20,
+      name: 'aphrodite_export_files',
+      title: 'Write the handoff zip to disk',
+      description: [
+        'Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person\'s save dialog. Desktop app only.',
+        '',
+        'Pass `{"without_history": true}` to omit the board\'s change history (ledger) from project.aphrodite.json inside the zip. Writing files needs the door open; to read the build contract as text without writing files, call aphrodite_export_contract.',
+        '',
+        'Example: {"without_history": true}',
+      ].join('\n'),
+      annotations: {title: 'Write the handoff zip to disk', ...WRITE},
+      body: project({format: {value: 'files'}, without_history: 'without_history'}),
     },
   },
   /* ---- Only the person. The gate's two refusals are these rows' kinds; no surface but the screen has them. ---- */

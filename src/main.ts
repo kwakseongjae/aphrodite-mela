@@ -2823,10 +2823,10 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
           try{
             const board=project,name=fileName(board,'zip'),receipt=exportRun(board);
             const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));
-            const bytes=await exportBundle(board,go.local,go.host);
+            const bytes=await exportBundle(board,go.local,go.host,c.withoutHistory?{withoutHistory:true}:undefined);
             const saved=await saveFile(name,bytes,'application/zip');
             if(!saved)return {error:'the person cancelled the save'};
-            receipt('agent:export',{format:'files'},d);
+            receipt('agent:export',{format:'files',...(c.withoutHistory?{withoutHistory:true}:{})},d);
             return {saved:name,approved:isApproved(board)};
           }catch(error){return {error:String(error)};}
         }

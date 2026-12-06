@@ -119,10 +119,11 @@ export function humanOnlyBlocked(action: string | undefined, origin: {trusted: b
  * `reaches` names the control resolved by act or a palette query. Both follow the same approval
  * and connection rules as a direct request for that action.
  */
-export function gateFor(command: {kind: string; action?: string}, reaches?: string): string {
+export function gateFor(command: {kind: string; action?: string; format?: string}, reaches?: string): string {
   if (isHumanOnlyAction(reaches) || (command.kind === 'act' && isHumanOnlyAction(command.action))) return HUMAN_ONLY_KIND;
   if (isDoorAction(reaches) || (command.kind === 'act' && isDoorAction(command.action))) return DOOR_KIND;
   if (command.kind === 'library') return command.action === 'list' ? 'images' : 'library';
+  if (command.kind === 'export') return command.format === 'files' ? 'export' : 'export-contract';
   return command.kind;
 }
 export function isWrite(kind: string): boolean {

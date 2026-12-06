@@ -23,7 +23,7 @@ export type AgentCommand=
   |{kind:'keep';url?:string;title?:string;note?:string;tags?:string[];scope?:'project'|'global'}
   |{kind:'unkeep';id:string}
   |{kind:'system';id?:string;markdown?:string;name?:string;tokens?:Record<string,unknown>;reason:string;baseRevision:string}
-  |{kind:'export';format?:'contract'|'files'}
+  |{kind:'export';format?:'contract'|'files';withoutHistory?:boolean}
 ;
 
 export const libraryActions=['list','delete','import'] as const;
@@ -195,7 +195,10 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
     case 'export':{
       const format=p.format===undefined?'contract':p.format==='contract'||p.format==='files'?p.format:undefined;
       if(!format)return {error:'export format must be "contract" or "files"'};
-      return {command:{kind:'export',format}};
+      const rawHistory=p.without_history??p.withoutHistory;
+      if(rawHistory!==undefined&&typeof rawHistory!=='boolean')return {error:'export without_history must be true or false'};
+      if(rawHistory!==undefined&&format!=='files')return {error:'without_history belongs to format "files", not "contract".'};
+      return {command:{kind:'export',format,...(rawHistory?{withoutHistory:true}:{})}};
     }
     case 'library':{
       const action=(str(p.action,10)??'list') as LibraryAction;

@@ -59,7 +59,8 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 | `aphrodite_keep_reference` | write | Add a reference to the archive |
 | `aphrodite_forget_reference` | write | Remove an archived reference |
 | `aphrodite_set_design_system` | write | Change the design system with a reason |
-| `aphrodite_export_contract` | write | Read the handoff documents or save a bundle |
+| `aphrodite_export_contract` | read | Read the build contract documents as text |
+| `aphrodite_export_files` | write | Write the handoff zip to disk (optional `without_history`) |
 
 ## What it will not do
 

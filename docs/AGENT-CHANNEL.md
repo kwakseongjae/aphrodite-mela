@@ -24,7 +24,7 @@ Preview writes the same file under `studio.aphrodite.mela.preview`. Each bundled
 
 Every request needs `Authorization: Bearer <token>` and JSON bodies, and should carry `X-Aphrodite-Agent: <name>` so its edits are named in the receipts. Answers are JSON: `401` wrong token, `410` retired command, `403` reserved for the person, `404` no such route (the reply lists every route), `409` someone else holds the write lease (or the app refused), `423` writing is not open yet, `504` no answer in 30 s.
 
-채널에는 **22 routes**, **20 MCP tools**, **10 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
+채널에는 **22 routes**, **21 MCP tools**, **10 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
 
 | Route | 파라미터 | Does | 권한 |
 |---|---|---|---|
@@ -49,7 +49,7 @@ Every request needs `Authorization: Bearer <token>` and JSON bodies, and should 
 | `POST /agent/keep` | `{"url":"https://…","title":"…","note":"왜 좋은지","tags":["editorial"],"scope":"project\|global"}` | 찾은 것을 아카이브에 넣는다. `url`·`title`·`note` 중 하나는 있어야 하고, 주소는 http(s)만 받는다. **아무것도 가져오지 않는다** — 넘긴 것만 저장하고, 페이지를 읽는 건 사람이 카드의 「가져오기」를 누를 때뿐이다. 영수증에 `agent:keep`으로 남는다. | 쓰기 |
 | `POST /agent/unkeep` | `{"id":"3fc91b608b8b93c4"}` | 아카이브에서 하나를 뺀다. id는 `/agent/references`가 준 16자리. 넣기만 되고 빼기가 안 되면 에이전트의 실수가 사람 아카이브에 영원히 남는다. | 쓰기 |
 | `POST /agent/system` | `{"id":"toss","reason":"…"}` · `{"markdown":"…DESIGN.md…","name":"…","reason":"…"}` · `{"tokens":{"accent":"#344e41"},"reason":"…"}` | 디자인 시스템을 바꾼다. 내장 8개(`mui` `shadcn` `seed` `astryx` `atelier` `karrot` `toss` `mono`), DESIGN.md 가져오기, 토큰 개별 지정. **모든 페이지의 모든 블록이 다시 칠해지는 가장 큰 편집**이라 한 번의 변경·한 번의 실행 취소로 들어간다. 색이 아닌 값은 버린다. `reason`은 필수이고 원장에 `agent:system`으로 남는다. `base_revision`이 지금보다 낡았으면 `apply`처럼 `409`와 그 사이의 변경을 돌려준다. | 쓰기 |
-| `POST /agent/export` | `{"format":"contract"}`(기본) · `{"format":"files"}` | 빌드 계약. 기본은 **글**이다 — `PROMPT.md`·`DESIGN.md`·`tokens.json`·SCENE을 그대로 돌려준다(에이전트는 zip을 못 연다). `files`는 번들을 저장 대화상자로 쓴다. 응답의 `approved`가 `false`면 **초안이라고 말해야 한다** — 승인은 사람의 클릭이고 채널로는 안 된다. | 쓰기 |
+| `POST /agent/export` | `{"format":"contract"}`(기본) · `{"format":"files","without_history":false}` | 빌드 계약. `contract`는 읽기이며 `PROMPT.md`·`DESIGN.md`·`tokens.json`·SCENE을 그대로 돌려준다. `files`는 번들을 저장 대화상자로 쓰며 `without_history: true`면 `project.aphrodite.json`에서 원장 기록을 뺀다. | 읽기(contract) / 쓰기(files) |
 
 `apply`의 `media_add`가 복사한 파일은 묶음이 끝날 때까지 대기 표시를 달고, 묶음이 끝나면 들어갔든 거절됐든 표시만 지운다. `board-media`에 놓인 파일은 앱이 지우지 않는다(저장된 보드가 같은 해시를 부를 수 있다). 앱이 묶음 도중에 비정상 종료되면 대기 표시와 그 파일이 남을 수 있다(남는 파일은 해롭지 않다).
 
