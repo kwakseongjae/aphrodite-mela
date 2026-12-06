@@ -356,8 +356,32 @@ test('Space dismisses the focused toast without panning',async()=>{
 });
 
 const TOAST_PRESS_BOUND=3_500;
-async function pressToastDismiss(toast:Locator,_timeoutMs=TOAST_PRESS_BOUND){
-  await toast.locator('.toast-dismiss').click();
+async function waitToastReady(toast:Locator,timeoutMs=TOAST_PRESS_BOUND){
+  try{
+    await toast.waitFor({timeout:timeoutMs});
+    await toast.evaluate(async el=>{
+      el.getBoundingClientRect();
+      await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));
+    },undefined,{timeout:timeoutMs});
+  }catch(error){
+    if(await toast.count()===0){
+      throw new Error(`toast expired before its entry animation settled (4.2 s life, ${timeoutMs} ms bound)`,{cause:error});
+    }
+    throw error;
+  }
+}
+async function pressToastDismiss(toast:Locator,timeoutMs=TOAST_PRESS_BOUND){
+  if(await toast.count()===0){
+    throw new Error(`toast expired before the pointer press started (4.2 s life, ${timeoutMs} ms bound)`);
+  }
+  try{
+    await toast.locator('.toast-dismiss').click({timeout:timeoutMs});
+  }catch(error){
+    if(await toast.count()===0){
+      throw new Error(`toast expired before the pointer press landed (4.2 s life, ${timeoutMs} ms bound)`,{cause:error});
+    }
+    throw error;
+  }
 }
 
 test('a real pointer press dismisses a toast after its entry animation and restores focus',async()=>{
@@ -368,11 +392,7 @@ test('a real pointer press dismisses a toast after its entry animation and resto
   assert.ok(await search.evaluate(el=>el===document.activeElement));
   await scene('toast');
   const toast=page.locator('#toast [data-toast]').last();
-  await toast.waitFor({timeout:TOAST_PRESS_BOUND});
-  await toast.evaluate(async el=>{
-    el.getBoundingClientRect();
-    await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));
-  });
+  await waitToastReady(toast);
   await page.evaluate(()=>{
     const w=window as unknown as {toastFocuses?:number;toastFocusAbort?:AbortController};
     w.toastFocuses=0;
