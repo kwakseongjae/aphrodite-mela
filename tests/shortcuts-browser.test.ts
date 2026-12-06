@@ -446,3 +446,38 @@ test('the rail blocks menu shows Get Vibe with its quiet second line in both lan
     await page.keyboard.press('Escape');
   }
 });
+
+test('closing a dialog after an agent set-language redraw returns focus to the replacement data-pop or data-action control', async () => {
+  const {page} = rig;
+  await page.evaluate('scene.mark()');
+
+  // 1. Shortcuts sheet opened from the Help button (data-pop="help"), redrawn by set-language, then closed with Esc.
+  await page.locator('.help-fab > [data-pop="help"]').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('.ui-pop[data-pop-menu="help"]').waitFor();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await page.locator('#modal-root .ui-keys-modal').waitFor();
+  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown) => Promise<unknown>}}).aphroditeAgent.run('act', {action: 'set-language', data: {lang: 'ko'}}));
+  assert.equal(await page.locator('#modal-title').textContent(), '키보드 단축키');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0);
+  assert.equal(
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.help-fab > [data-pop="help"]')),
+    true,
+    'shortcuts sheet returns focus to the redrawn Help button (data-pop="help"), not body',
+  );
+
+  // 2. Another dialog (Export) opened from a data-action button, redrawn by set-language, then closed with Esc.
+  await page.locator('.ui-cluster-right [data-action="export"]').focus();
+  await page.keyboard.press('Enter');
+  await page.locator('#modal-root .modal').waitFor();
+  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown) => Promise<unknown>}}).aphroditeAgent.run('act', {action: 'set-language', data: {lang: 'en'}}));
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0);
+  assert.equal(
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-cluster-right [data-action="export"]')),
+    true,
+    'Export dialog returns focus to the redrawn Export button (data-action="export"), not body',
+  );
+});
