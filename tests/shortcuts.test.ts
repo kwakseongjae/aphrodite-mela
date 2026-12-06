@@ -1125,13 +1125,13 @@ test('E1, E2 & E3: sheet rows share Quick Actions word keys, follow sentence rul
       assert.deepEqual(koDotted, ['확대 · 축소', '레이어 목록에서 순서 올리기 · 내리기'], 'KO sheet <dt> uses · only for the two paired-alternative rows');
     }
 
-    // menuRun row draws two parts with a word after each: ↑ ↓ 고르기 · ↵ 실행 / ↑ ↓ move · ↵ run.
+    // menuRun row draws two parts with a word after each: ↑ ↓ 이동 · ↵ 실행 / ↑ ↓ move · ↵ run (matching Quick Actions footer).
     const menuRow = html.match(/<div class="ui-keys-row"><dt>([^<]+)<\/dt><dd class="ui-keys-seq">([\s\S]*?)<\/dd><\/div>/);
     assert.ok(menuRow, `found menuRun row in ${lang}`);
     assert.equal(menuRow![1], lang === 'ko' ? '메뉴와 목록에서' : 'In menus and lists');
     assert.doesNotMatch(menuRow![2], /ui-keys-or|또는|\bor\b/, `${lang} menuRun row has no "or"/"또는"`);
     if (lang === 'ko') {
-      assert.match(menuRow![2], /<kbd class="ui-kbd">↑<\/kbd><kbd class="ui-kbd">↓<\/kbd><\/span><span class="ui-keys-word">고르기<\/span><\/span><span class="ui-keys-sep"[^>]*>·<\/span><span class="ui-keys-alt"><span class="ui-keys"><kbd class="ui-kbd">↵<\/kbd><\/span><span class="ui-keys-word">실행<\/span>/);
+      assert.match(menuRow![2], /<kbd class="ui-kbd">↑<\/kbd><kbd class="ui-kbd">↓<\/kbd><\/span><span class="ui-keys-word">이동<\/span><\/span><span class="ui-keys-sep"[^>]*>·<\/span><span class="ui-keys-alt"><span class="ui-keys"><kbd class="ui-kbd">↵<\/kbd><\/span><span class="ui-keys-word">실행<\/span>/);
     } else {
       assert.match(menuRow![2], /<kbd class="ui-kbd">↑<\/kbd><kbd class="ui-kbd">↓<\/kbd><\/span><span class="ui-keys-word">move<\/span><\/span><span class="ui-keys-sep"[^>]*>·<\/span><span class="ui-keys-alt"><span class="ui-keys"><kbd class="ui-kbd">↵<\/kbd><\/span><span class="ui-keys-word">run<\/span>/);
     }
