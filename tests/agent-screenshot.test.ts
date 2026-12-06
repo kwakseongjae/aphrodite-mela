@@ -13,13 +13,17 @@ test('read.screenshot is a read row with GET /agent/screenshot and aphrodite_get
   const row = commandById['read.screenshot'];
   assert.ok(row, 'read.screenshot row exists');
   assert.equal(row.grade, 'read');
+  assert.equal(row.needsAllowed, true, 'read.screenshot stays grade read with needsAllowed flag');
   assert.equal(row.kind, 'screenshot');
   assert.equal(row.route?.method, 'GET');
   assert.equal(row.route?.path, '/agent/screenshot');
   assert.equal(row.mcp?.name, 'aphrodite_get_screenshot');
   assert.equal(row.mcp?.annotations.readOnlyHint, true);
   assert.deepEqual((row.input.properties as {scale?: {enum?: number[]}}).scale?.enum, [1, 2]);
-  assert.equal(judge(row.kind!, 'claude-code', CLOSED).allow, true, 'read row works with door closed');
+  const closedVerdict = judge(row.kind!, 'claude-code', CLOSED);
+  assert.equal(closedVerdict.allow, false, 'read.screenshot requires an allowed connection');
+  assert.equal(!closedVerdict.allow && closedVerdict.status, 423);
+  assert.equal(judge(row.kind!, 'claude-code', {mode: 'connected', holder: null, now: CLOSED.now, allowed: ['claude-code']}).allow, true);
 
   const agentRs = readFileSync(new URL('../src-tauri/src/agent.rs', import.meta.url), 'utf8');
   assert.ok(agentRs.includes('"GET /agent/screenshot",'), 'Rust bridge serves GET /agent/screenshot');
@@ -51,12 +55,25 @@ let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async () => { rig = await keyboardBrowser(); });
 after(async () => { await rig?.browser.close(); });
 
-test('the browser build answers aphrodite_get_screenshot in one sentence saying the desktop app is needed', async () => {
+test('aphrodite_get_screenshot refuses with 423 when disconnected and answers desktop-only once allowed', async () => {
   const {page} = rig;
+  await page.goto('http://localhost/');
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
   await page.goto('http://localhost/');
   await page.locator('[data-action="welcome-sample"]').click();
   await page.locator('.space-frame.active').waitFor();
   await page.evaluate('scene.board()');
+  // Disconnected: 423 with its own connection sentence (not "writing is off") on every surface.
+  for (const surface of ['loopback', 'mcp', 'inApp']) {
+    const refused = await page.evaluate<{error?: string; status?: number}>(
+      `window.aphroditeAgent.run('screenshot', {scale: 2}, 'claude-code', ${JSON.stringify(surface)})`,
+    );
+    assert.equal(refused.status, 423, `${surface}: ${JSON.stringify(refused)}`);
+    assert.doesNotMatch(refused.error ?? '', /writing is off/i);
+    assert.match(refused.error ?? '', /not connected/i);
+  }
+  // Allowed: browser build reaches the desktop-only refusal in one sentence.
+  await page.evaluate('scene.mark()');
   for (const surface of ['loopback', 'mcp', 'inApp']) {
     const got = await page.evaluate<{error?: string; status?: number}>(
       `window.aphroditeAgent.run('screenshot', {scale: 2}, 'claude-code', ${JSON.stringify(surface)})`,

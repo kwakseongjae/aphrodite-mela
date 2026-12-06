@@ -179,7 +179,8 @@ test('each grade meets the permission rule the way the grade says, with nobody a
   const closed:Authority={mode:'design',holder:null,now:NOW};
   for(const row of commands.filter(r=>r.kind&&r.kind!=='end')){
     const v=judge(row.kind!,'claude-code',closed);
-    if(row.grade==='read'||row.grade==='choose')assert.equal(v.allow,true,`${row.id} is allowed with the door closed`);
+    if(row.grade==='read'&&row.needsAllowed)assert.deepEqual([v.allow,!v.allow&&v.status],[false,423],`${row.id} needs an allowed connection`);
+    else if(row.grade==='read'||row.grade==='choose')assert.equal(v.allow,true,`${row.id} is allowed with the door closed`);
     else if(row.grade==='edit'||row.grade==='outside')assert.deepEqual([v.allow,!v.allow&&v.status],[false,423],`${row.id} waits for the door`);
     else if(row.grade==='human')assert.deepEqual([v.allow,!v.allow&&v.status],[false,403],`${row.id} is refused outright`);
     else assert.fail(`${row.id}: a ${row.grade} row has no gate kind`);

@@ -13,10 +13,14 @@ test('Home rows exist by name with the right grades, surfaces, and person-only d
   const find = commandById['read.find'];
   assert.ok(find, 'read.find exists');
   assert.equal(find.grade, 'read');
+  assert.equal(find.needsAllowed, true, 'read.find stays grade read with needsAllowed flag');
   assert.equal(find.route?.method, 'GET');
   assert.equal(find.route?.path, '/agent/find');
   assert.equal(find.mcp?.name, 'aphrodite_find');
-  assert.equal(judge(find.kind!, 'claude-code', CLOSED).allow, true);
+  const closedFindJudge = judge(find.kind!, 'claude-code', CLOSED);
+  assert.equal(closedFindJudge.allow, false);
+  assert.equal(!closedFindJudge.allow && closedFindJudge.status, 423);
+  assert.equal(judge(find.kind!, 'claude-code', OPEN).allow, true);
 
   const create = commandById['outside.project-new'];
   assert.equal(create.grade, 'outside');
@@ -274,18 +278,24 @@ const runAgent = <T = Record<string, any>>(kind: string, payload: object = {}, s
   rig.page.evaluate<T>(`window.aphroditeAgent.run(${JSON.stringify(kind)}, ${JSON.stringify(payload)}, 'claude-code', ${JSON.stringify(surface)})`);
 
 test('an agent creates, finds, renames, archives and restores boards by name while deletes stay 403', async () => {
-  // Reading with find works even while the door is closed.
-  const closedFind = await runAgent('find', {query: ''});
-  assert.equal(closedFind.ok, true, JSON.stringify(closedFind));
-  assert.ok(closedFind.matches.length >= 1);
+  // O3: find is refused with 423 and its own connection sentence while the door is closed, on every surface.
+  for (const surface of ['loopback', 'mcp', 'inApp']) {
+    const closedFind = await runAgent('find', {query: ''}, surface);
+    assert.equal(closedFind.status, 423, `${surface}: ${JSON.stringify(closedFind)}`);
+    assert.doesNotMatch(closedFind.error ?? '', /writing is off/i);
+    assert.match(closedFind.error ?? '', /not connected/i);
+  }
   // Creating, renaming, archiving, restoring refuse with 423 while the door is closed.
   assert.equal((await runAgent('board', {name: 'Blocked'})).status, 423);
   assert.equal((await runAgent('rename', {name: 'Blocked', reason: 'Rename.', base_revision: 'r2:1:2:3'})).status, 423);
-  assert.equal((await runAgent('archive', {project_id: closedFind.matches[0].project_id})).status, 423);
-  assert.equal((await runAgent('restore', {project_id: closedFind.matches[0].project_id})).status, 423);
+  assert.equal((await runAgent('archive', {project_id: 'any-board'})).status, 423);
+  assert.equal((await runAgent('restore', {project_id: 'any-board'})).status, 423);
 
   await rig.page.evaluate('scene.mark()');
   const openBefore = await runAgent('contract');
+  const openFind = await runAgent('find', {query: ''});
+  assert.equal(openFind.ok, true, JSON.stringify(openFind));
+  assert.ok(openFind.matches.length >= 1);
   // Create a new board while another board is open: does not hijack the person's active board.
   const created = await runAgent('board', {name: 'Autumn Campaign'}, 'mcp');
   assert.equal(created.ok, true, JSON.stringify(created));

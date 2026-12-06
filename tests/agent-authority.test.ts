@@ -1,17 +1,42 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {judge,gateFor,leaseHeld,normalizeCaller,isRead,isWrite,isAsk,askKinds,readKinds,writeKinds,HUMAN,HUMAN_IDLE_MS,LEASE_IDLE_MS,type Authority,type Mode,connectionState,doorActions,DOOR_KIND,ANYONE,mayWrite,readAllowed,allowAgent,forgetAgent} from '../src/agent/authority';
+import {readNeedsAllowed} from '../src/agent/commands.mjs';
 
 const NOW=1_700_000_000_000;
 const at=(mode:Mode,holder:{label:string;since:number}|null=null):Authority=>({mode,holder,now:NOW});
 const allowed=(kind:string,caller:string,a:Authority)=>judge(kind,caller,a).allow;
 const refused=(kind:string,caller:string,a:Authority)=>{const v=judge(kind,caller,a);assert.equal(v.allow,false,`${kind} should be refused`);return v as {allow:false;status:number;error:string};};
 
-test('every read is allowed in every mode, held or not',()=>{
+test('plain reads work in every mode, while needsAllowed reads (find, screenshot) require an allowed connection (O3)',()=>{
   const states:Authority[]=[at('design'),at('connected'),at('connected',{label:'astra',since:NOW}),at('connected',{label:HUMAN,since:NOW})];
-  for(const kind of readKinds)for(const a of states){
-    assert.equal(allowed(kind,'claude-code',a),true,`${kind} in ${a.mode} holder=${a.holder?.label??'none'}`);
+  for(const kind of readKinds){
+    if(readNeedsAllowed(kind)){
+      const closed=refused(kind,'claude-code',at('design'));
+      assert.equal(closed.status,423,`${kind} closed`);
+      assert.doesNotMatch(closed.error,/writing is off/i,`${kind} must not say writing is off`);
+      assert.match(closed.error,/not connected/i,`${kind} explains connection needed`);
+      const ko=judge(kind,'claude-code',at('design'),'ko');
+      assert.equal(ko.allow,false);
+      assert.match(!ko.allow?ko.error:'',/[가-힣]/,`${kind} has Korean refusal`);
+      const otherAllowed=refused(kind,'claude-code',{mode:'connected',holder:null,now:NOW,allowed:['astra']});
+      assert.equal(otherAllowed.status,423,`${kind} refuses unallowed caller`);
+      for(const open of [
+        {mode:'connected' as const,holder:null,now:NOW,allowed:['claude-code']},
+        {mode:'connected' as const,holder:{label:HUMAN,since:NOW},now:NOW,allowed:['claude-code']},
+        {mode:'connected' as const,holder:{label:'astra',since:NOW},now:NOW,allowed:[ANYONE]},
+      ]){
+        assert.equal(allowed(kind,'claude-code',open),true,`${kind} allowed when caller is connected even while someone holds write lease`);
+      }
+      continue;
+    }
+    for(const a of states){
+      assert.equal(allowed(kind,'claude-code',a),true,`${kind} in ${a.mode} holder=${a.holder?.label??'none'}`);
+    }
   }
+  assert.equal(readNeedsAllowed('find'),true);
+  assert.equal(readNeedsAllowed('screenshot'),true);
+  assert.equal(readNeedsAllowed('contract'),false);
 });
 
 test('a write with nobody at the door is refused with 423 and told how to proceed',()=>{
