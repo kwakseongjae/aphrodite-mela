@@ -37,16 +37,14 @@ test('the agent tour step follows the visible connection control on a sample boa
   while(await next.count())await next.click();
   assert.equal(await page.locator('#app').getAttribute('data-tour'),'agent');
   const anchor=page.locator('.tour-target');
-  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > [data-pop]')),true,'Help opens the connection menu');
+  assert.equal(await anchor.evaluate(el=>el.matches('.ui-bar [data-action="agent-connect"]')),true,'the request bar carries the connection control');
   await anchor.click();
-  const entry=page.locator('.ui-pop [data-action="agent-connect"].tour-target');
-  await entry.click();
   await page.locator('#modal-root [data-action="agent-connect-toggle"]').click();
   await page.keyboard.press('Escape');
   const mark=page.locator('.connect-mark > button.tour-target');
   await mark.click();
   await page.locator('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]').click();
-  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > [data-pop]')),true);
+  assert.equal(await anchor.evaluate(el=>el.matches('.ui-bar [data-action="agent-connect"]')),true);
 });
 
 test('Escape during the first tour delay leaves it pending and one Escape on the visible card ends it',async t=>{

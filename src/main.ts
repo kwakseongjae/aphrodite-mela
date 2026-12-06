@@ -946,7 +946,7 @@ function refreshConnection(){
   }
   const left=allowedText(),copy=homeCopy[uiLanguage];
   document.querySelectorAll<HTMLElement>('.folio-toggle').forEach(b=>{b.setAttribute('aria-checked',String(connectMode));b.dataset.tip=connectMode?(left?`${copy.agentOn} · ${left}`:copy.agentOn):copy.agentOff;const note=b.querySelector('.folio-toggle-left');if(!left)note?.remove();else if(note)note.textContent=left;else b.querySelector('.folio-switch')?.insertAdjacentHTML('beforebegin',`<small class="folio-toggle-left">${left}</small>`);});
-  hydrateIcons();syncStateAttributes();
+  hydrateIcons();syncStateAttributes();positionAgentTour();
 }
 
 /** Connected mode's mark: small, not a shield. The person keeps the screen; this says who else is on it, and holds their Disconnect. */
@@ -2480,7 +2480,8 @@ function positionTour(reanchorOnly=false){
   if(at){const {target,r}=at;target.classList.add('tour-target');left=r.left+r.width/2-w/2;top=r.top-h-gap;
   if(step.placement==='bottom')top=r.bottom+gap;
   else if(step.placement==='left'){left=r.left-w-gap;top=r.top+24;}
-  else if(step.placement==='right'){left=r.right+gap;top=r.top+24;}}
+  else if(step.placement==='right'){left=r.right+gap;top=r.top+24;}
+  else if(top<12){left=r.left-w-gap;top=r.top+24;}}
   left=Math.max(12,Math.min(innerWidth-w-12,left));top=Math.max(12,Math.min(innerHeight-h-12,top));
   Object.assign(card.style,{left:`${left}px`,top:`${top}px`});
 }

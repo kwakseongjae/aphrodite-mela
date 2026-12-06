@@ -45,13 +45,12 @@ export function sampleProject(language:Language):Project{
 }
 
 export type TourStep={id:string;target:string|string[];placement:'top'|'bottom'|'left'|'right';title:string;body:string};
-// In order of preference. A closed Help menu exposes only its question-mark button.
+// In order of preference. When disconnected, the request bar carries the connection button (0.3-N7b: agent-connect left the help menu).
 const agentConnectionTargets=[
   '.ui-pop[data-pop-menu="connection"]',
   '.connect-mark > button',
-  '.ui-pop[data-pop-menu="help"] [data-action="agent-connect"]',
+  '.ui-bar [data-action="agent-connect"]',
   '.board-empty [data-action="agent-connect"]',
-  '.help-fab > [data-pop]',
 ];
 export function tourSteps(language:Language,sections=true):TourStep[]{
   return [
@@ -59,7 +58,7 @@ export function tourSteps(language:Language,sections=true):TourStep[]{
     {id:'search',target:'.ui-rail [data-action="commands"]',placement:'right',title:word('tour.searchTitle',language),body:word('tour.searchKey',language)+' '+(sections?word('tour.searchSections',language):word('tour.searchPages',language))},
     {id:'frame',target:'.space-frame.active .frame-head',placement:'bottom',title:word('tour.frameTitle',language),body:word('tour.frameBody',language)},
     {id:'inspector',target:'.inspector',placement:'left',title:word('tour.cardTitle',language),body:word('tour.cardBody',language)},
-    {id:'agent',target:agentConnectionTargets,placement:'left',title:word('tour.agentTitle',language),body:word('tour.agentBody',language)},
+    {id:'agent',target:agentConnectionTargets,placement:'top',title:word('tour.agentTitle',language),body:word('tour.agentBody',language)},
   ];
 }
 export function tourCardHtml(step:TourStep,index:number,total:number,language:Language):string{
