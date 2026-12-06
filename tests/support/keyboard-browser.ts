@@ -57,6 +57,8 @@ async function waitForProcessExit(pid:number,ms:number){
   return true;
 }
 
+/** Playwright's default headless launch (its chrome-headless-shell) runs multi-process;
+ * single-process flags apply only when CHROME_BIN itself names a headless-shell binary. */
 export function browserLaunchArgs(executablePath:string|undefined){
   return executablePath?.includes('headless-shell')?['--single-process','--no-zygote','--disable-gpu']:[];
 }
@@ -155,9 +157,10 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       build.onLoad({filter:/.*/},async args=>args.suffix==='?raw'?{contents:await readFile(args.path,'utf8'),loader:'text'}:undefined);
     }}]});
   const executablePath=process.env.CHROME_BIN;
-  const bundled=existsSync(chromium.executablePath());
+  // Full "Chrome for Testing" build presence indicates Playwright browsers are installed; default headless launch runs Playwright's headless shell multi-process.
+  const hasPlaywrightFullBuild=existsSync(chromium.executablePath());
   const args=browserLaunchArgs(executablePath);
-  const browser=await chromium.launch({executablePath,channel:executablePath||bundled?undefined:'chrome',
+  const browser=await chromium.launch({executablePath,channel:executablePath||hasPlaywrightFullBuild?undefined:'chrome',
     ignoreDefaultArgs:launch.ignoreDefaultArgs,args:[...args,...(launch.args??[])]});
   const pid=await readBrowserPid(browser);
   let closing:Promise<void>|undefined;

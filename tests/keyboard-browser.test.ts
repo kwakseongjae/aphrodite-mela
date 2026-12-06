@@ -361,7 +361,7 @@ test('a bound awaited when nothing else is alive still resolves and clears its t
   assert.match(lines[0],/newBrowserCDPSession timeout/);
 });
 
-test('browserLaunchArgs enables single-process flags only for an explicit headless-shell path and ignores CHROME_BIN',()=>{
+test('browserLaunchArgs returns single-process flags only when passed a headless-shell path, leaving the default Playwright headless shell multi-process and ignoring CHROME_BIN',()=>{
   assert.deepEqual(browserLaunchArgs(undefined),[]);
   assert.deepEqual(browserLaunchArgs('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),[]);
   assert.deepEqual(browserLaunchArgs('/tmp/chrome-headless-shell/chrome-headless-shell'),['--single-process','--no-zygote','--disable-gpu']);
@@ -375,7 +375,7 @@ test('browserLaunchArgs enables single-process flags only for an explicit headle
   }
 });
 
-test('keyboardBrowser runs bundled Chromium with a separate renderer process unless CHROME_BIN is headless-shell',async(t)=>{
+test('keyboardBrowser runs the default Playwright headless shell (or Chrome channel) with a separate renderer process unless CHROME_BIN names a headless-shell',async(t)=>{
   if(process.env.CHROME_BIN?.includes('headless-shell')){
     t.skip('CHROME_BIN names a headless-shell binary, which opts into --single-process');
     return;
