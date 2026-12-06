@@ -846,3 +846,31 @@ test('an unallowed caller on Home learns nothing about hidden boards via state, 
     await desk.browser.close();
   }
 });
+
+test('a disconnected caller sending a lone surrogate gets 423 before 400; once allowed it gets 400 (F)', async () => {
+  const {page} = rig;
+  await page.evaluate('scene.resetDoor([], false)');
+  const bad = 'bad\ud800text';
+  for (const [kind, payload] of [
+    ['edit', {blockId: 'b1', field: 'title', text: bad, reason: 'x', base_revision: 'r2:1'}],
+    ['apply', {reason: bad, base_revision: 'r2:1', ops: []}],
+    ['rename', {name: bad, reason: 'x', base_revision: 'r2:1'}],
+    ['board', {name: bad}],
+    ['find', {query: bad}],
+  ] as const) {
+    const closed = await runAgent(kind, payload);
+    assert.equal(closed.status, 423, `closed ${kind} with lone surrogate must be 423, got ${JSON.stringify(closed)}`);
+  }
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+  for (const [kind, payload] of [
+    ['edit', {blockId: 'b1', field: 'title', text: bad, reason: 'x', base_revision: 'r2:1'}],
+    ['apply', {reason: bad, base_revision: 'r2:1', ops: []}],
+    ['rename', {name: bad, reason: 'x', base_revision: 'r2:1'}],
+    ['board', {name: bad}],
+    ['find', {query: bad}],
+  ] as const) {
+    const open = await runAgent(kind, payload);
+    assert.equal(open.status, 400, `allowed ${kind} with lone surrogate must be 400, got ${JSON.stringify(open)}`);
+    assert.match(String(open.error ?? ''), /surrogate/i);
+  }
+});
