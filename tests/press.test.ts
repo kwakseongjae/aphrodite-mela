@@ -1,6 +1,6 @@
 import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
-import type {Dialog} from 'playwright-core';
+import type {Dialog,Locator} from 'playwright-core';
 import {keyboardBrowser} from './support/keyboard-browser';
 import {commands} from '../src/agent/commands.mjs';
 
@@ -355,6 +355,11 @@ test('Space dismisses the focused toast without panning',async()=>{
   assert.equal(await page.locator('#toast button').count(),0);
 });
 
+const TOAST_PRESS_BOUND=3_500;
+async function pressToastDismiss(toast:Locator,_timeoutMs=TOAST_PRESS_BOUND){
+  await toast.locator('.toast-dismiss').click();
+}
+
 test('a real pointer press dismisses a toast after its entry animation and restores focus',async()=>{
   const {page}=rig;
   await scene('palette');
@@ -363,21 +368,67 @@ test('a real pointer press dismisses a toast after its entry animation and resto
   assert.ok(await search.evaluate(el=>el===document.activeElement));
   await scene('toast');
   const toast=page.locator('#toast [data-toast]').last();
-  await toast.waitFor();
+  await toast.waitFor({timeout:TOAST_PRESS_BOUND});
   await toast.evaluate(async el=>{
     el.getBoundingClientRect();
     await Promise.all(el.getAnimations().map(a=>a.finished.catch(()=>{})));
   });
   await page.evaluate(()=>{
-    (window as unknown as {toastFocuses?:number}).toastFocuses=0;
+    const w=window as unknown as {toastFocuses?:number;toastFocusAbort?:AbortController};
+    w.toastFocuses=0;
+    w.toastFocusAbort?.abort();
+    const ac=new AbortController();
+    w.toastFocusAbort=ac;
     document.addEventListener('focusin',e=>{
-      if((e.target as HTMLElement)?.closest('.toast-dismiss'))(window as unknown as {toastFocuses:number}).toastFocuses++;
-    },{capture:true});
+      if((e.target as HTMLElement)?.closest('.toast-dismiss'))w.toastFocuses=(w.toastFocuses??0)+1;
+    },{capture:true,signal:ac.signal});
   });
-  await toast.locator('.toast-dismiss').click();
-  assert.equal(await page.locator('#toast [data-toast]').count(),0);
-  assert.ok((await page.evaluate<number>('window.toastFocuses'))>=1,'pointer press focused the toast dismiss button');
-  assert.ok(await search.evaluate(el=>el===document.activeElement),'focus returned to the palette search field');
+  try{
+    await pressToastDismiss(toast);
+    assert.equal(await page.locator('#toast [data-toast]').count(),0);
+    assert.ok((await page.evaluate<number>('window.toastFocuses'))>=1,'pointer press focused the toast dismiss button');
+    assert.ok(await search.evaluate(el=>el===document.activeElement),'focus returned to the palette search field');
+  }finally{
+    await page.evaluate(()=>(window as unknown as {toastFocusAbort?:AbortController}).toastFocusAbort?.abort()).catch(()=>{});
+  }
+});
+
+test('the toast pointer press fails within its short bound and says the toast expired',async()=>{
+  const {page}=rig;
+  await page.clock.install();
+  try{
+    await scene('toast');
+    const toast=page.locator('#toast [data-toast]').last();
+    await toast.waitFor({timeout:TOAST_PRESS_BOUND});
+    await page.clock.fastForward(4_500);
+    assert.equal(await page.locator('#toast [data-toast]').count(),0);
+    const expired=pressToastDismiss(toast,400);
+    expired.catch(()=>{});
+    const result=await boundedWait(
+      expired.then(()=>'clicked',error=>error),
+      1_200,
+      'toast pointer press waited past its short bound',
+    );
+    assert.ok(result instanceof Error,`expected expiry error, got ${String(result)}`);
+    assert.match(result.message,/toast expired/i);
+  }finally{await page.clock.resume();}
+  // Also cover a toast disappearing mid-click while Playwright is waiting for stability.
+  await scene('toast');
+  const moving=page.locator('#toast [data-toast]').last();
+  await moving.waitFor({timeout:TOAST_PRESS_BOUND});
+  await moving.evaluate(el=>{
+    el.animate([{transform:'translateY(0px)'},{transform:'translateY(24px)'}],{duration:120,iterations:Infinity});
+    setTimeout(()=>el.remove(),100);
+  });
+  const midClick=pressToastDismiss(moving,500);
+  midClick.catch(()=>{});
+  const midResult=await boundedWait(
+    midClick.then(()=>'clicked',error=>error),
+    1_500,
+    'mid-click toast expiry waited past its short bound',
+  );
+  assert.ok(midResult instanceof Error,`expected mid-click expiry error, got ${String(midResult)}`);
+  assert.match(midResult.message,/toast expired/i);
 });
 
 test('page-made Space events cannot start pan mode or release the person’s Space',async()=>{
