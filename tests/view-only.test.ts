@@ -401,3 +401,15 @@ test('clearReceipts tolerates a toast that disappears between counting and press
   });
   await assert.rejects(()=>clearReceipts(page));
 });
+
+test('clearReceipts clears a toast that never stops moving',async()=>{
+  const {page}=rig;
+  await page.evaluate(()=>{
+    (window as any).scene.toast();
+    const toast=document.querySelector<HTMLElement>('#toast [data-toast]')!;
+    toast.animate([{transform:'translateY(0px)'},{transform:'translateY(24px)'}],{duration:120,iterations:Infinity});
+  });
+  assert.equal(await page.locator('#toast [data-toast]').count(),1);
+  await clearReceipts(page);
+  assert.equal(await page.locator('#toast [data-toast]').count(),0);
+});
