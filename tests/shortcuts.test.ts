@@ -585,6 +585,9 @@ test('D5: shortcutsModal refuses off-editor screens and the leaving guard swallo
     word,
     shortcutsBodyHtml,
     showModal: (title: string) => opened.push(title),
+    modalRoot: {querySelector: () => null},
+    focusOnSurface: noop,
+    syncKeysFade: noop,
   };
   editorCalls(['function shortcutsModal('], modalScreen);
   (modalScreen.shortcutsModal as () => void)();

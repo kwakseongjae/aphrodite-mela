@@ -866,9 +866,16 @@ function commandsModal(query=''){
   showModal(word('quick.name',uiLanguage),'',commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage,quickRecent()),'quick');
   const input=modalRoot.querySelector<HTMLInputElement>('#command-search');focusOnSurface(input);input?.setSelectionRange(input.value.length,input.value.length);
 }
+function syncKeysFade(modal=modalRoot.querySelector<HTMLElement>('.ui-keys-modal')){
+  const body=modal?.querySelector<HTMLElement>('.ui-modal-body');if(!modal||!body)return;
+  modal.classList.toggle('has-more',body.scrollHeight-body.clientHeight-body.scrollTop>1);
+}
 function shortcutsModal(){
   if(screen!=='editor')return;
   showModal(word('help.shortcuts',uiLanguage),'',shortcutsBodyHtml(uiLanguage),'keys');
+  const modal=modalRoot.querySelector<HTMLElement>('.ui-keys-modal');
+  focusOnSurface(modal);
+  if(modal){syncKeysFade(modal);modal.querySelector('.ui-modal-body')?.addEventListener('scroll',()=>syncKeysFade(modal),{passive:true});}
 }
 function renderPaletteList(query:string){const list=modalRoot.querySelector('#command-list');if(!list)return;const html=commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage,quickRecent());const doc=new DOMParser().parseFromString(html,'text/html'),next=doc.querySelector('#command-list'),field=modalRoot.querySelector('#command-search'),hl=doc.querySelector('#command-search')?.getAttribute('aria-activedescendant');if(next){list.replaceWith(next);hydrateIconsIn(next as HTMLElement);}if(field){if(hl)field.setAttribute('aria-activedescendant',hl);else field.removeAttribute('aria-activedescendant');}}
 const systemDark=()=>typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: dark)').matches;
@@ -1790,7 +1797,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'commands': commandsModal(); break;
     case 'shortcuts': shortcutsModal(); break;
     case 'focus-component-search': tab='components';showView('assets');render(d);document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
-    case 'set-language': {const next=el.dataset.lang;if(next==='en'||next==='ko'){uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome');render(d);updates.paint();if(welcome)welcomeModal();if(tourActive())positionTour();}break;}
+    case 'set-language': {const next=el.dataset.lang;if(next==='en'||next==='ko'){uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome'),keys=!!modalRoot.querySelector('.ui-keys-modal');render(d);updates.paint();if(welcome)welcomeModal();else if(keys)shortcutsModal();if(tourActive())positionTour();}break;}
     case 'copy-storage-path': {try{await navigator.clipboard.writeText(storagePath);toast(ui('Path copied','경로를 복사했습니다'));}catch{toast(ui('Could not copy. Select the path and copy it.','복사하지 못했습니다. 경로를 선택해 복사하세요.'));}break;}
     case 'view-only': {
       const on=!viewOnlyNow(),saved=setViewOnly(store,project.id,on);
@@ -2463,7 +2470,7 @@ function positionTour(reanchorOnly=false){
   Object.assign(card.style,{left:`${left}px`,top:`${top}px`});
 }
 function positionAgentTour(){if(!tourRoot.hidden&&app.dataset.tour==='agent')positionTour(true);}
-window.addEventListener('resize',()=>positionTour());
+window.addEventListener('resize',()=>{positionTour();syncKeysFade();});
 document.addEventListener('toggle',e=>{
   const el=e.target;
   if(!(el instanceof HTMLDetailsElement))return;

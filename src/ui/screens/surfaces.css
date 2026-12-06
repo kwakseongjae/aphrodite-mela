@@ -70,12 +70,14 @@
 .ui-home-form .ui-label > .ui-select { width: 100%; margin-top: var(--ui-space-1); font-weight: var(--ui-w-regular); }
 
 /* The keyboard shortcuts sheet (src/editor/shortcuts.ts): frameless body usable in a dialog now and Settings › Shortcuts later. */
-.ui-modal.ui-keys-modal { width: min(calc(var(--ui-modal-w-lg) + var(--ui-control-lg) * 4), calc(100vw - var(--ui-space-7))); }
+.ui-modal.ui-keys-modal { position: relative; width: min(calc(var(--ui-modal-w-lg) + var(--ui-control-lg) * 4), calc(100vw - var(--ui-space-7))); }
+.ui-modal.ui-keys-modal::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: var(--ui-space-7); background: linear-gradient(to bottom, transparent, var(--ui-bg-raised)); pointer-events: none; opacity: 0; transition: opacity var(--ui-dur-fast) var(--ui-ease); }
+.ui-modal.ui-keys-modal.has-more::after { opacity: 1; }
 .ui-keys-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-space-1) var(--ui-space-6); font-family: var(--ui-font-sans); word-break: keep-all; }
-.ui-keys-col { display: flex; flex-direction: column; gap: calc(var(--ui-space-4) + var(--ui-ring)); min-width: 0; }
+.ui-keys-col { display: flex; flex-direction: column; gap: var(--ui-space-4); min-width: 0; }
 .ui-keys-h { margin: 0 0 var(--ui-space-1); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); font-weight: var(--ui-w-semibold); color: var(--ui-text-2); }
 .ui-keys-list { margin: 0; }
-.ui-keys-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-3); min-height: var(--ui-control-md); border-bottom: var(--ui-hairline) solid var(--ui-line); }
+.ui-keys-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-3); min-height: calc(var(--ui-control-md) - var(--ui-ring)); border-bottom: var(--ui-hairline) solid var(--ui-line); }
 .ui-keys-row:last-child { border-bottom: 0; }
 .ui-keys-row dt { min-width: 0; font-size: var(--ui-text-13); line-height: calc(var(--ui-lh-13) - var(--ui-ring)); color: var(--ui-text-1); }
 .ui-keys-row dd { margin: 0; display: flex; align-items: center; gap: calc(var(--ui-space-1) + var(--ui-ring)); flex-shrink: 0; }
@@ -89,4 +91,5 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ui-toast-stack > .ui-toast, .ui-popover.tour-card, .ui-update > .ui-progress[data-indeterminate] > .ui-progress-bar { animation: none; }
+  .ui-modal.ui-keys-modal::after { transition: none; }
 }
