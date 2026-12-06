@@ -4,12 +4,13 @@ import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {chromium,type Browser,type LaunchOptions} from 'playwright-core';
 
-async function bounded(task:Promise<unknown>,ms:number){
+type BoundedResult<T>={state:'done';value:T}|{state:'rejected';error:unknown}|{state:'timeout'};
+async function bounded<T>(task:Promise<T>,ms:number):Promise<BoundedResult<T>>{
   let timer:ReturnType<typeof setTimeout>|undefined;
   try{
     return await Promise.race([
-      task.then(()=>true,()=>false),
-      new Promise<boolean>(resolve=>{timer=setTimeout(()=>resolve(false),ms);timer.unref?.();}),
+      task.then(value=>({state:'done' as const,value}),error=>({state:'rejected' as const,error})),
+      new Promise<BoundedResult<T>>(resolve=>{timer=setTimeout(()=>resolve({state:'timeout'}),ms);timer.unref?.();}),
     ]);
   }finally{clearTimeout(timer);}
 }
@@ -107,16 +108,21 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
   let closing:Promise<void>|undefined;
   const close=(timeoutMs=3_000)=>{
     closing??=(async()=>{
+      const hung:string[]=[];
       for(const context of browser.contexts()){
-        await bounded(context.unrouteAll({behavior:'ignoreErrors'}),timeoutMs);
-        await bounded(context.close(),timeoutMs);
+        if((await bounded(context.unrouteAll({behavior:'ignoreErrors'}),timeoutMs)).state==='timeout')hung.push('context.unrouteAll');
+        if((await bounded(context.close(),timeoutMs)).state==='timeout')hung.push('context.close');
       }
       const closed=await bounded(browser.close(),timeoutMs);
-      if(!closed||browser.isConnected()){
+      if(closed.state==='timeout')hung.push('browser.close');
+      if(closed.state!=='done'||browser.isConnected()){
+        const step=hung.length?hung.join(', '):'browser.close';
+        process.stderr.write(`[keyboard-browser] teardown hung at ${step}; killing chromium pid=${pid??'unknown'}\n`);
         killBrowserProcess(pid);
         const kill=(browser as unknown as {_channel?:{killForTests?:()=>Promise<unknown>}})._channel?.killForTests;
         if(browser.isConnected()&&kill)await bounded(kill(),timeoutMs);
         if(browser.isConnected())await bounded(new Promise<void>(resolve=>browser.once('disconnected',()=>resolve())),timeoutMs);
+        if(browser.isConnected())throw new Error(`keyboardBrowser close left Chromium connected after ${step} (pid=${pid??'unknown'})`);
       }
     })();
     return closing;
