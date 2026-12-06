@@ -194,24 +194,16 @@ test('readBrowserPid bounds newBrowserCDPSession and SystemInfo.getProcessInfo a
 
 test('a bound awaited when nothing else is alive still resolves and clears its timer on settle',()=>{
   const root=fileURLToPath(new URL('..',import.meta.url));
-  const run=(code:string)=>spawnSync(process.execPath,['--import','tsx','--input-type=module','-e',code],
-    {cwd:root,encoding:'utf8',timeout:10_000});
-
-  const timedOut=run(
+  const code=
     "import {readBrowserPid} from './tests/support/keyboard-browser.ts';"+
-    "const pid=await readBrowserPid({newBrowserCDPSession:()=>new Promise(()=>{})},80);"+
-    "console.log('PID:'+String(pid));"
-  );
-  assert.equal(timedOut.status,0,`expected exit 0, got status=${timedOut.status} signal=${timedOut.signal} stderr=${timedOut.stderr}`);
-  assert.equal(timedOut.stdout.trim(),'PID:undefined');
-  assert.match(timedOut.stderr,/newBrowserCDPSession timeout/);
-
-  const settled=run(
-    "import {readBrowserPid} from './tests/support/keyboard-browser.ts';"+
-    "const pid=await readBrowserPid({newBrowserCDPSession:async()=>({send:async()=>({processInfo:[{type:'browser',id:424242}]}),detach:async()=>{}})},60_000);"+
-    "console.log('PID:'+String(pid));"
-  );
-  assert.equal(settled.status,0,`expected prompt exit 0, got status=${settled.status} signal=${settled.signal} stderr=${settled.stderr}`);
-  assert.equal(settled.stdout.trim(),'PID:424242');
-  assert.equal(settled.stderr,'');
+    "const timedOut=await readBrowserPid({newBrowserCDPSession:()=>new Promise(()=>{})},80);"+
+    "const settled=await readBrowserPid({newBrowserCDPSession:async()=>({send:async()=>({processInfo:[{type:'browser',id:424242}]}),detach:async()=>{}})},120_000);"+
+    "console.log(String(timedOut)+','+String(settled));";
+  const result=spawnSync(process.execPath,['--import','tsx','--input-type=module','-e',code],
+    {cwd:root,encoding:'utf8',timeout:30_000});
+  assert.equal(result.status,0,`expected prompt exit 0, got status=${result.status} signal=${result.signal} stderr=${result.stderr}`);
+  assert.equal(result.stdout.trim(),'undefined,424242');
+  const lines=result.stderr.split('\n').filter(Boolean);
+  assert.equal(lines.length,1,`expected one stderr line, got ${JSON.stringify(lines)}`);
+  assert.match(lines[0],/newBrowserCDPSession timeout/);
 });
