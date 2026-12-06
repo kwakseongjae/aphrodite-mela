@@ -1318,11 +1318,11 @@ function auditEventHelperBody(
   const fail = (node: ts.Node, reason: string): never => {
     throw new Error(`${file}:${lineOf(sf, node)}: fail-closed extractor cannot read ${reason}: ${node.getText(sf).slice(0, 120)}`);
   };
-  if (!fn.body) fail(fn, 'allowlisted helper without body');
+  if (!fn.body) return fail(fn, 'allowlisted helper without body');
   let paramName: string | null = null;
   if (paramIndex < fn.parameters.length) {
     const p = fn.parameters[paramIndex];
-    if (!ts.isIdentifier(p.name)) fail(p, 'destructured event parameter in allowlisted helper');
+    if (!ts.isIdentifier(p.name)) return fail(p, 'destructured event parameter in allowlisted helper');
     paramName = p.name.text;
   }
   const allowedProps = new Set(opts.allowedProps ?? []);
