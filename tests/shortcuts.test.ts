@@ -124,23 +124,26 @@ const UNSCANNED_HANDLERS: Record<string, string> = {};
 
 /**
  * Every function or method that may receive the event parameter inside a scanned keyboard
- * listener, with its reason. Any other call passing the event parameter fails closed.
+ * listener, bound to `${file}:${callee}` with its reason. Every entry's implementation or
+ * WeakMap/WeakSet declaration is verified by the extractor's AST audits below; any other
+ * call passing the event parameter fails closed.
  */
 const ALLOWED_EVENT_CALLS: Record<string, string> = {
-  who: 'Records human vs agent dispatch provenance for undo/ledger (src/main.ts); never inspects key/code',
-  dispatchOf: 'Reads human vs agent dispatch provenance from WeakMap (src/agent/dispatch.ts); never inspects key/code',
-  composingKey: 'Checks IME composition state (isComposing || keyCode === 229) in src/ui/press.ts; never branches on shortcut keys',
-  keyName: 'Normalizes Enter/Space/Arrow/Escape in src/ui/press.ts; recognized by the extractor as a key accessor',
-  stop: 'Local helper calling e.preventDefault() and e.stopImmediatePropagation() in src/ui/press.ts; verified verbatim',
-  'fresh.add': 'WeakSet tracking non-repeat keydowns by event object identity in src/ui/press.ts',
-  'fresh.has': 'WeakSet membership check by event object identity in src/ui/press.ts',
-  'releases.set': 'WeakMap mapping keyup event identity to keydown origin in src/ui/press.ts',
-  'releases.get': 'WeakMap lookup by event object identity in src/ui/press.ts',
-  'releases.has': 'WeakMap membership check by event object identity in src/ui/press.ts',
-  'keyboardClicks.set': 'WeakMap attaching originating KeyboardEvent to synthetic click in src/ui/press.ts',
-  'actions.escape': 'Routes an already-matched Escape key in src/ui/press.ts',
-  'actions.paletteArrow': 'Routes already-matched ArrowUp/ArrowDown in src/ui/press.ts',
-  commit: 'Passes event for dispatch provenance inside already-matched Alt+Arrow layer move in src/editor/layer-reorder.ts',
+  'src/main.ts:who': 'Records human vs agent dispatch provenance for undo/ledger (src/main.ts); body audited for zero key/code/modifier reads',
+  'src/main.ts:dispatchOf': 'Reads human vs agent dispatch provenance from WeakMap (src/agent/dispatch.ts); body audited for zero key/code/modifier reads',
+  'src/ui/press.ts:dispatchOf': 'Reads human vs agent dispatch provenance from WeakMap (src/agent/dispatch.ts); body audited for zero key/code/modifier reads',
+  'src/ui/press.ts:composingKey': 'Checks IME composition state (isComposing || keyCode === 229) in src/ui/press.ts; body audited',
+  'src/ui/press.ts:keyName': 'Normalizes Enter/Space/Arrow/Escape in src/ui/press.ts; recognized as key accessor and body audited',
+  'src/ui/press.ts:stop': 'Local helper calling e.preventDefault() and e.stopImmediatePropagation() in src/ui/press.ts; body audited',
+  'src/ui/press.ts:fresh.add': 'WeakSet tracking non-repeat keydowns by event object identity in src/ui/press.ts; declaration verified',
+  'src/ui/press.ts:fresh.has': 'WeakSet membership check by event object identity in src/ui/press.ts; declaration verified',
+  'src/ui/press.ts:releases.set': 'WeakMap mapping keyup event identity to keydown origin in src/ui/press.ts; declaration verified',
+  'src/ui/press.ts:releases.get': 'WeakMap lookup by event object identity in src/ui/press.ts; declaration verified',
+  'src/ui/press.ts:releases.has': 'WeakMap membership check by event object identity in src/ui/press.ts; declaration verified',
+  'src/ui/press.ts:keyboardClicks.set': 'WeakMap attaching originating KeyboardEvent to synthetic click in src/ui/press.ts; declaration verified',
+  'src/ui/press.ts:actions.escape': 'Routes an already-matched Escape key in src/ui/press.ts; main.ts callback audited for zero key/modifier reads',
+  'src/ui/press.ts:actions.paletteArrow': 'Routes already-matched ArrowUp/ArrowDown in src/ui/press.ts; main.ts callback audited for zero key/modifier reads',
+  'src/editor/layer-reorder.ts:commit': 'Passes event for dispatch provenance inside already-matched Alt+Arrow layer move; main.ts layerCommit audited',
 };
 
 /** Safe non-key metadata properties on the event parameter (cannot branch on which key was pressed). */
@@ -567,6 +570,20 @@ function extractFromHandlerBody(
         markKeyIdExpr(n.arguments[0]);
       }
 
+      // Forbid global window.event / globalThis.event / self.event (dot or bracket access) anywhere in a scanned handler.
+      if (ts.isPropertyAccessExpression(n) && n.name.text === 'event') {
+        const recv = unwrap(n.expression);
+        if (ts.isIdentifier(recv) && (recv.text === 'window' || recv.text === 'globalThis' || recv.text === 'self')) {
+          fail(n, `global ${recv.text}.event access inside keyboard handler`);
+        }
+      }
+      if (ts.isElementAccessExpression(n) && stringLikeText(n.argumentExpression) === 'event') {
+        const recv = unwrap(n.expression);
+        if (ts.isIdentifier(recv) && (recv.text === 'window' || recv.text === 'globalThis' || recv.text === 'self')) {
+          fail(n, `global ${recv.text}['event'] access inside keyboard handler`);
+        }
+      }
+
       if (ts.isIdentifier(n)) {
         const p = n.parent;
         // Skip property names (obj.e), binding declaration names (const k = ...), and shadowed inner params.
@@ -575,6 +592,11 @@ function extractFromHandlerBody(
         if (ts.isVariableDeclaration(p) && p.name === n) return;
         if (ts.isParameter(p) && p.name === n) return;
         if (isShadowed(n, n.text)) return;
+
+        // 0. Global `event` identifier (when the handler's own parameter is not named `event`).
+        if (n.text === 'event' && param !== 'event') {
+          fail(n, 'global event access inside keyboard handler');
+        }
 
         // 1. The event parameter itself (e / ev / event).
         if (n.text === param) {
@@ -587,11 +609,12 @@ function extractFromHandlerBody(
           }
           if (ts.isCallExpression(p) && p.arguments.includes(n)) {
             const callee = p.expression.getText(sf);
+            const scopedCallee = `${file}:${callee}`;
             if (callee === 'keyName') {
-              if (recognized.has(p)) return;
+              if (scopedCallee in ALLOWED_EVENT_CALLS && recognized.has(p)) return;
               fail(p, `unrecognized keyName(${param}) call`);
             }
-            if (callee in ALLOWED_EVENT_CALLS) {
+            if (scopedCallee in ALLOWED_EVENT_CALLS) {
               if ((callee === 'actions.escape' || callee === 'actions.paletteArrow' || callee === 'commit') && !inMatched) {
                 fail(p, `event call ${callee}(...) outside matched key body`);
               }
@@ -1278,10 +1301,210 @@ function findKeyListeners(file: string, source: string): KeyListener[] {
   return found;
 }
 
+/** Audits an allowlisted helper function's AST body to prove its event parameter (and global event) never reads key/code/modifiers. */
+function auditEventHelperBody(
+  file: string,
+  sf: ts.SourceFile,
+  fn: ts.FunctionLikeDeclarationBase,
+  paramIndex: number,
+  opts: {allowedProps?: readonly string[]; allowedMethods?: readonly string[]; allowedCalls?: readonly string[]} = {},
+): void {
+  const fail = (node: ts.Node, reason: string): never => {
+    throw new Error(`${file}:${lineOf(sf, node)}: fail-closed extractor cannot read ${reason}: ${node.getText(sf).slice(0, 120)}`);
+  };
+  if (!fn.body) fail(fn, 'allowlisted helper without body');
+  let paramName: string | null = null;
+  if (paramIndex < fn.parameters.length) {
+    const p = fn.parameters[paramIndex];
+    if (!ts.isIdentifier(p.name)) fail(p, 'destructured event parameter in allowlisted helper');
+    paramName = p.name.text;
+  }
+  const allowedProps = new Set(opts.allowedProps ?? []);
+  const allowedMethods = new Set(opts.allowedMethods ?? []);
+  const allowedCalls = new Set(opts.allowedCalls ?? []);
+
+  const isShadowed = (n: ts.Node, name: string): boolean => {
+    let cur: ts.Node | undefined = n.parent;
+    while (cur && cur !== fn) {
+      if (ts.isFunctionLike(cur) && cur.parameters.some(p => ts.isIdentifier(p.name) && p.name.text === name)) return true;
+      cur = cur.parent;
+    }
+    return false;
+  };
+
+  const walk = (n: ts.Node) => {
+    if (ts.isTypeNode(n)) return;
+    if (ts.isPropertyAccessExpression(n) && n.name.text === 'event') {
+      const recv = unwrap(n.expression);
+      if (ts.isIdentifier(recv) && (recv.text === 'window' || recv.text === 'globalThis' || recv.text === 'self')) {
+        fail(n, `global ${recv.text}.event access inside allowlisted helper`);
+      }
+    }
+    if (ts.isElementAccessExpression(n) && stringLikeText(n.argumentExpression) === 'event') {
+      const recv = unwrap(n.expression);
+      if (ts.isIdentifier(recv) && (recv.text === 'window' || recv.text === 'globalThis' || recv.text === 'self')) {
+        fail(n, `global ${recv.text}['event'] access inside allowlisted helper`);
+      }
+    }
+    if (ts.isIdentifier(n)) {
+      const p = n.parent;
+      if (ts.isPropertyAccessExpression(p) && p.name === n) return;
+      if (ts.isPropertyAssignment(p) && p.name === n) return;
+      if (ts.isVariableDeclaration(p) && p.name === n) return;
+      if (ts.isParameter(p) && p.name === n) return;
+      if (ts.isFunctionDeclaration(p) && p.name === n) return;
+      if (isShadowed(n, n.text)) return;
+
+      if (n.text === 'event' && paramName !== 'event') {
+        fail(n, 'global event access inside allowlisted helper');
+      }
+      if (paramName && n.text === paramName) {
+        if (ts.isPropertyAccessExpression(p) && !p.questionDotToken && p.expression === n) {
+          const prop = p.name.text;
+          if (allowedProps.has(prop)) return;
+          if (allowedMethods.has(prop) && ts.isCallExpression(p.parent) && p.parent.expression === p && p.parent.arguments.length === 0) return;
+          fail(p, `disallowed event property ${paramName}.${prop} in allowlisted helper`);
+        }
+        if (ts.isCallExpression(p) && p.arguments.includes(n)) {
+          const callee = p.expression.getText(sf);
+          if (allowedCalls.has(callee)) return;
+          fail(p, `disallowed event call ${callee}(...) in allowlisted helper`);
+        }
+        fail(p, `disallowed use of event parameter ${paramName} in allowlisted helper`);
+      }
+    }
+    ts.forEachChild(n, walk);
+  };
+  walk(fn.body);
+}
+
+function findFnDecls(sf: ts.SourceFile): Map<string, ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression> {
+  const decls = new Map<string, ts.FunctionDeclaration | ts.ArrowFunction | ts.FunctionExpression>();
+  const visit = (n: ts.Node) => {
+    if (ts.isFunctionDeclaration(n) && n.name && n.body) decls.set(n.name.text, n);
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.initializer && (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))) {
+      decls.set(n.name.text, n.initializer);
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  return decls;
+}
+
+function assertWeakCollectionDecl(file: string, sf: ts.SourceFile, name: string, ctor: 'WeakMap' | 'WeakSet'): void {
+  let ok = false;
+  const visit = (n: ts.Node) => {
+    if (ts.isVariableDeclaration(n) && ts.isIdentifier(n.name) && n.name.text === name && n.initializer) {
+      const init = unwrap(n.initializer);
+      if (ts.isNewExpression(init) && ts.isIdentifier(init.expression) && init.expression.text === ctor) ok = true;
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  if (!ok) throw new Error(`${file}:1: fail-closed extractor cannot verify ${name} is a ${ctor}`);
+}
+
+/** Audits dispatchOf(e) and personAt(e) in src/agent/dispatch.ts to verify neither reads key/code/modifiers. */
+function auditDispatchSource(dispatchTs: string): void {
+  const file = 'src/agent/dispatch.ts';
+  const sf = ts.createSourceFile(file, dispatchTs, ts.ScriptTarget.Latest, true);
+  const decls = findFnDecls(sf);
+  const dispatchOfFn = decls.get('dispatchOf');
+  const personAtFn = decls.get('personAt');
+  assert.ok(dispatchOfFn, `${file}: dispatchOf declaration not found`);
+  assert.ok(personAtFn, `${file}: personAt declaration not found`);
+  assertWeakCollectionDecl(file, sf, 'carried', 'WeakMap');
+  assertWeakCollectionDecl(file, sf, 'savesTyping', 'WeakSet');
+  auditEventHelperBody(file, sf, dispatchOfFn, 0, {
+    allowedProps: ['isTrusted'],
+    allowedCalls: ['carried.get', 'personAt', 'savesTyping.has'],
+  });
+  auditEventHelperBody(file, sf, personAtFn, 0, {allowedProps: ['isTrusted']});
+}
+
+/** Audits every allowlisted helper wired in src/main.ts: who(e), layerCommit, and installPress callbacks. */
+function auditMainHelpers(sf: ts.SourceFile): void {
+  const file = 'src/main.ts';
+  const decls = findFnDecls(sf);
+  const whoFn = decls.get('who');
+  assert.ok(whoFn, `${file}: who() declaration not found`);
+  auditEventHelperBody(file, sf, whoFn, 0, {allowedCalls: ['dispatchOf']});
+
+  // Verify every mountLayerReorder(..., commit, ...) callback in src/main.ts.
+  let checkedLayerCommit = false;
+  let checkedEscape = false;
+  let checkedPaletteArrow = false;
+  const resolveCallback = (expr: ts.Expression): ts.FunctionLikeDeclarationBase => {
+    const e = unwrap(expr);
+    if (ts.isArrowFunction(e) || ts.isFunctionExpression(e)) return e;
+    if (ts.isIdentifier(e) && decls.has(e.text)) return decls.get(e.text)!;
+    throw new Error(`${file}:${lineOf(sf, expr)}: fail-closed extractor cannot resolve allowlisted callback: ${expr.getText(sf)}`);
+  };
+  const visit = (n: ts.Node) => {
+    if (ts.isCallExpression(n) && ts.isIdentifier(n.expression)) {
+      if (n.expression.text === 'mountLayerReorder' && n.arguments.length >= 3) {
+        const cb = resolveCallback(n.arguments[2]);
+        auditEventHelperBody(file, sf, cb, 1, {allowedCalls: ['who']});
+        checkedLayerCommit = true;
+      }
+      if (n.expression.text === 'installPress' && n.arguments.length >= 1 && ts.isObjectLiteralExpression(n.arguments[0])) {
+        for (const prop of n.arguments[0].properties) {
+          if (ts.isPropertyAssignment(prop) && ts.isIdentifier(prop.name)) {
+            if (prop.name.text === 'escape') {
+              auditEventHelperBody(file, sf, resolveCallback(prop.initializer), 1);
+              checkedEscape = true;
+            } else if (prop.name.text === 'paletteArrow') {
+              auditEventHelperBody(file, sf, resolveCallback(prop.initializer), 1);
+              checkedPaletteArrow = true;
+            }
+          }
+        }
+      }
+    }
+    ts.forEachChild(n, visit);
+  };
+  visit(sf);
+  assert.ok(checkedLayerCommit, `${file}: mountLayerReorder commit callback must be audited`);
+  assert.ok(checkedEscape, `${file}: installPress escape callback must be audited`);
+  assert.ok(checkedPaletteArrow, `${file}: installPress paletteArrow callback must be audited`);
+}
+
+/** Audits every allowlisted helper and WeakSet/WeakMap in src/ui/press.ts. */
+function auditPressHelpers(sf: ts.SourceFile): void {
+  const file = 'src/ui/press.ts';
+  const decls = findFnDecls(sf);
+  const stopFn = decls.get('stop');
+  const composingFn = decls.get('composingKey');
+  const keyNameFn = decls.get('keyName');
+  assert.ok(stopFn, `${file}: stop() declaration not found`);
+  assert.ok(composingFn, `${file}: composingKey() declaration not found`);
+  assert.ok(keyNameFn, `${file}: keyName() declaration not found`);
+
+  auditEventHelperBody(file, sf, stopFn, 0, {allowedMethods: ['preventDefault', 'stopImmediatePropagation']});
+
+  // composingKey(e) may ONLY check e.isComposing || e.keyCode === 229.
+  if (!composingFn.body || !ts.isBlock(composingFn.body) || composingFn.body.statements.length !== 1 || !ts.isReturnStatement(composingFn.body.statements[0]) || !composingFn.body.statements[0].expression) {
+    throw new Error(`${file}:${lineOf(sf, composingFn)}: fail-closed extractor cannot read composingKey() body`);
+  }
+  auditEventHelperBody(file, sf, composingFn, 0, {allowedProps: ['isComposing', 'keyCode']});
+  const retText = composingFn.body.statements[0].expression.getText(sf).replace(/\s+/g, '');
+  if (retText !== 'e.isComposing||e.keyCode===229') {
+    throw new Error(`${file}:${lineOf(sf, composingFn)}: fail-closed extractor cannot read composingKey() expression: ${retText}`);
+  }
+
+  // keyName(e) may ONLY read e.code, e.key, e.keyCode and make no calls or modifier reads.
+  auditEventHelperBody(file, sf, keyNameFn, 0, {allowedProps: ['code', 'key', 'keyCode']});
+
+  assertWeakCollectionDecl(file, sf, 'fresh', 'WeakSet');
+  assertWeakCollectionDecl(file, sf, 'releases', 'WeakMap');
+  assertWeakCollectionDecl(file, sf, 'keyboardClicks', 'WeakMap');
+}
+
 /** Extracts bindings from every keyboard listener in `mainTs` with fail-closed AST checks. */
 export function extractMainKeydownBindings(mainTs: string, dockKeys: readonly string[]): Set<string> {
   const listeners = findKeyListeners('src/main.ts', mainTs);
   assert.equal(listeners.length, 3, `src/main.ts must have exactly 3 keyboard listeners (shelf drag cancel + human-lease + main shortcuts), found ${listeners.length}`);
+  auditMainHelpers(listeners[0].sf);
   const out = new Set<string>();
   for (const l of listeners) {
     if (l.handlerName === 'cancel') {
@@ -1306,6 +1529,7 @@ export function extractPressKeyBindings(pressTs: string): Set<string> {
   assert.ok(pressTs.includes('function stop(e:Event){e.preventDefault();e.stopImmediatePropagation();}'), 'src/ui/press.ts stop() helper only suppresses default/propagation');
   const listeners = findKeyListeners('src/ui/press.ts', pressTs);
   assert.equal(listeners.length, 4, `src/ui/press.ts must have 4 keyboard listeners (held down/up + route down/up), found ${listeners.length}`);
+  auditPressHelpers(listeners[0].sf);
   const out = new Set<string>();
   for (const l of listeners) {
     const id = `src/ui/press.ts:${l.line}`;
@@ -1349,6 +1573,8 @@ export function extractAllKeydownBindings(dockKeys: readonly string[], root = sr
   for (const [key, entry] of Object.entries(DYNAMIC_EVENT_LISTENERS)) {
     assert.ok(entry.reason.trim().length >= 10, `DYNAMIC_EVENT_LISTENERS['${key}'] must carry a reason`);
   }
+  const dispatchPath = join(root, 'agent/dispatch.ts');
+  if (existsSync(dispatchPath)) auditDispatchSource(readFileSync(dispatchPath, 'utf8'));
 
   for (const rel of allSrcFiles(root)) {
     const src = readFileSync(join(root, rel), 'utf8');
