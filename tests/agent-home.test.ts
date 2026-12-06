@@ -627,3 +627,42 @@ test('the second-line refusals inside hub-delete, hub-delete-confirm, ws-delete 
   await page.locator('#modal-root [data-action="ws-delete-confirm"]').click();
   assert.equal(await countWorkspaces(), workspacesBefore - 1, 'trusted person ws-delete-confirm removes workspace');
 });
+
+test('notices for agent create, rename, archive and restore stay visible above the allow dialog, survive its opening, and remain after it closes (C)', async () => {
+  const {page} = rig;
+  const toastTexts = () => page.evaluate(() => [...document.querySelectorAll('#toast .ui-toast-text')].map(el => el.textContent?.trim() ?? ''));
+
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+  // 1. Create a board BEFORE an allow dialog opens -> notice is NOT wiped when the allow dialog opens.
+  const pre = await runAgent('board', {name: 'Pre-Dialog Board'}, 'mcp');
+  assert.equal(pre.ok, true, JSON.stringify(pre));
+  assert.ok((await toastTexts()).some(t => /Pre-Dialog Board/.test(t)), 'create notice shown before allow dialog');
+
+  const asked = await page.evaluate(() => (window as any).aphroditeAgent.run('connect', {}, 'other-agent', 'loopback'));
+  assert.equal(asked.status, 'asked');
+  await page.locator('.ask-modal').waitFor();
+  assert.ok((await toastTexts()).some(t => /Pre-Dialog Board/.test(t)), 'notice raised before allow dialog is not wiped when it opens');
+
+  // 2. While the allow dialog is open, create, rename, archive and restore all show notices above the dialog.
+  const during = await runAgent('board', {name: 'During Dialog'}, 'mcp');
+  assert.equal(during.ok, true, JSON.stringify(during));
+  assert.ok((await toastTexts()).some(t => /During Dialog/.test(t)), 'create notice shows while allow dialog is open');
+
+  const renamed = await runAgent('rename', {project_id: during.project_id, name: 'During Renamed', reason: 'Update title.', base_revision: during.revision}, 'mcp');
+  assert.equal(renamed.ok, true, JSON.stringify(renamed));
+  assert.ok((await toastTexts()).some(t => /During Renamed/.test(t)), 'rename notice shows while allow dialog is open');
+
+  const archived = await runAgent('archive', {project_id: during.project_id}, 'mcp');
+  assert.equal(archived.ok, true, JSON.stringify(archived));
+  assert.ok((await toastTexts()).some(t => /archived.*During Renamed/i.test(t)), 'archive notice shows while allow dialog is open');
+
+  const restored = await runAgent('restore', {project_id: during.project_id}, 'mcp');
+  assert.equal(restored.ok, true, JSON.stringify(restored));
+  assert.ok((await toastTexts()).some(t => /restored.*During Renamed/i.test(t)), 'restore notice shows while allow dialog is open');
+
+  // 3. When the allow dialog closes, the notice raised during the dialog is still there.
+  await page.locator('.ask-modal [data-action="ask-decline"]').click();
+  await page.locator('.ask-modal').waitFor({state: 'detached'});
+  const afterClose = await toastTexts();
+  assert.ok(afterClose.some(t => /restored.*During Renamed/i.test(t)), `notice raised during allow dialog must still be visible after it closes: ${JSON.stringify(afterClose)}`);
+});
