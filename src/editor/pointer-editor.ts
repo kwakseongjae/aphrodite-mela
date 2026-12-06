@@ -6,7 +6,7 @@ import {nearestGuide,edgeVelocity} from './assists';
 import './pointer-editor.css';
 /** `commit` is handed the event that finished the gesture, so the editor can tell whose hands it was; what it returns when the gesture
  *  landed is handed back with the line that says so, so that line can offer to take back that gesture. */
-type Options<C>={onPosition?:(fn:(()=>void)|undefined)=>void;canvas:HTMLElement;blocks:Block[];selected:string;select:(id:string)=>void;commit:(c:EditorCommand,e:Event)=>C;announce:(s:string,done?:C)=>void;ko?:boolean;report?:(event:{outcome:'cancelled'|'no-op'|'rejected';gesture:string})=>void};
+type Options<C>={onPosition?:(fn:(()=>void)|undefined)=>void;canvas:HTMLElement;blocks:Block[];selected:string;select:(id:string)=>void;commit:(c:EditorCommand,e:Event)=>C;announce:(s:string,done?:C)=>void;ko?:boolean};
 export function mountPointerEditor<C>(o:Options<C>):()=>void {
   const abort=new AbortController(),signal=abort.signal,canvas=o.canvas;
   canvas.classList.add('editor-design');
@@ -141,7 +141,7 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
       if(!active)return;active=false;cancelAnimationFrame(frame);gesture.abort();shield.remove();restoreStyle();restore=undefined;
       if(overlay.hasPointerCapture(e.pointerId))overlay.releasePointerCapture(e.pointerId);
       if(cancel||!moved||!ev){
-        o.report?.({outcome:cancel?'cancelled':'no-op',gesture:handle!});position();if(cancel)say('취소됨 · 변경 사항 없음',true);else hud.hidden=true;
+        position();if(cancel)say('취소됨 · 변경 사항 없음',true);else hud.hidden=true;
         // The press was a click, and it lands on whatever section is under it.
         const under=cancel?undefined:document.elementsFromPoint(last.x,last.y).map(hit=>hit.closest<HTMLElement>('[data-block-id]')).find(w=>!!w&&canvas.contains(w));
         if(under&&under.dataset.blockId!==block!.id)o.select(under.dataset.blockId!);
@@ -153,7 +153,7 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
         if(done)o.announce(o.ko?`크기를 ${next.width} × ${next.height}px로 바꿨어요.`:`The size was changed to ${next.width} × ${next.height} px.`,done);else o.announce('변경 사항 없음 · 기존 크기 유지');
       }else{
         const r=canvas.getBoundingClientRect();
-        if(last.x<r.left||last.x>r.right||last.y<r.top||last.y>r.bottom){o.report?.({outcome:'rejected',gesture:'move'});position();say('캔버스 밖입니다 · 이동 취소',true);return;}
+        if(last.x<r.left||last.x>r.right||last.y<r.top||last.y>r.bottom){position();say('캔버스 밖입니다 · 이동 취소',true);return;}
         const t=o.blocks.find(b=>b.id===target?.dataset.blockId),parentId=t?.kind==='frame'?t.id:t?.parentId;
         const parent=o.blocks.find(b=>b.id===parentId);
         let x:number|undefined,y:number|undefined;
