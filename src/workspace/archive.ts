@@ -177,7 +177,6 @@ export function createArchive(host: ArchiveHost) {
   /** The `reference-*` and `taste-*` actions. Returns false for anything that is not ours. */
   async function handle(action: string, el: HTMLElement, pickFile: (accept: string, run: (file: File) => Promise<void>) => void, onPromote: (src: string) => void): Promise<boolean> {
     switch(action){
-          case 'taste': await tasteModal(); break;
           case 'taste-consent': await setTasteConsent((el.dataset.consent as TasteConsent)??'off'); break;
           case 'taste-forget': await setTasteConsent('off'); break;
           case 'reference-scope': referenceScope=(el.dataset.scope as ReferenceScope)??'all'; host.refreshPanel(); break;
@@ -257,7 +256,6 @@ export function createArchive(host: ArchiveHost) {
     /** The parsed taste file, for ordering the three directions. */
     taste: () => tasteFile,
     readTaste,
-    openTasteSheet: tasteModal,
     /** One receipt per field per run: the count that matters is how many runs, not how many keys. */
     firstEditOf: (blockId: string, field: string) => {
       const key = `${blockId}:${field}`;

@@ -1529,7 +1529,7 @@ const commandsForScheme = scheme => [
     field('explorer-kind'), field('explorer-variant'), field('inspection-width'),
   ]),
   chrome('chrome.library', 'Browse pictures and references', '사진·레퍼런스 둘러보기', [
-    action('asset-category'), action('local-scope'), action('local-refresh'), action('reference-scope'), action('taste'),
+    action('asset-category'), action('local-scope'), action('local-refresh'), action('reference-scope'),
   ]),
   chrome('chrome.vault', 'Read a file from the project’s files', '프로젝트 파일 읽기', [
     action('vault-read'),

@@ -3,15 +3,13 @@ import {icon,checkMark} from '../design/icon';
 import type {Language} from '../i18n';
 import {themeChoices,type ThemeChoice} from '../theme';
 import {words} from '../ui/words';
+import {shortcutLabel} from './shortcuts';
 
 export type HelpItem={id:string;action?:string;href?:string;en:string;ko:string;keys?:string};
 
 export const helpItems:readonly (HelpItem|'separator')[]=[
-  {id:'commands',action:'commands',...words['help.quick'],keys:'⌘K /'},
-  {id:'tour-start',action:'tour-start',...words['help.editorTour']},
-  {id:'agent',action:'agent',...words['qa.agent']},
-  {id:'agent-connect',action:'agent-connect',...words['help.agentConnection']},
-  {id:'taste',action:'taste',...words['help.taste']},
+  {id:'commands',action:'commands',...words['help.quick'],keys:shortcutLabel('commands')},
+  {id:'shortcuts',action:'shortcuts',...words['help.shortcuts'],keys:shortcutLabel('shortcuts')},
   'separator',
   {id:'brand-kit',action:'brand-kit',...words['help.aphroditeBrandKit']},
   {id:'release-notes',href:'https://github.com/kwakseongjae/aphrodite-mela/releases',...words['help.releaseNotes']},
@@ -21,15 +19,15 @@ export const helpItems:readonly (HelpItem|'separator')[]=[
 ];
 
 /**
- * What the home screen's menu leaves out, and why. The command palette and the editor tour need a
- * canvas. The assembly console describes the page you are editing, which on home is whichever project
- * happens to be in memory — worse than useless. The agent connection and the interface language each
- * have their own control in the top row already, and an entry that duplicates a visible control is
- * one more thing to read. What is left are the three that work the same from either screen.
+ * What the home screen's menu leaves out, and why. Quick actions and the shortcuts sheet are for
+ * the board (home's single key is noted at the foot of the sheet), and the interface language has
+ * its own control in home's top row. What is left are the three rows that work the same on either screen.
  */
-export const homeOnly=['commands','tour-start','agent-connect','agent','language-settings'];
+export const homeOnly=['commands','shortcuts','language-settings'];
 export const homeHelpItems:readonly (HelpItem|'separator')[]=
-  helpItems.filter(item=>item==='separator'||!homeOnly.includes(item.id));
+  helpItems
+    .filter(item=>item==='separator'||!homeOnly.includes(item.id))
+    .filter((item,i,all)=>item!=='separator'||(i>0&&i<all.length-1&&all[i+1]!=='separator'));
 
 function helpRow(item:HelpItem,ko:boolean):string{
   const label=esc(ko?item.ko:item.en);

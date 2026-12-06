@@ -108,10 +108,7 @@ export const words={
   'welcome.agentTitle':pair("Agents put pages on the board","에이전트가 보드에 페이지를 올려요"),
   'help.reportAnIssue':pair("Report an issue","문제 신고"),
   'help.releaseNotes':pair("Release notes","릴리스 노트"),
-  'help.aphroditeBrandKit':pair("Aphrodite Brand Kit","아프로디테 브랜드 키트"),
-  'help.taste':pair("What Aphrodite remembers about your taste","취향에 대해 기억하는 것"),
-  'help.agentConnection':pair("Agent connection","에이전트 연결"),
-  'help.editorTour':pair("Editor tour","에디터 둘러보기"),
+  'help.aphroditeBrandKit':pair("Brand kit","브랜드 키트"),
   // 빠른 실행: the window
   'quick.name':pair('Quick actions','빠른 실행'),
   'quick.field':pair('What do you want to do? Type an action or a page name.','무엇을 실행할까요? 기능이나 페이지 이름을 적어 보세요.'),
