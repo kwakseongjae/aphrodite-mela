@@ -914,7 +914,7 @@ test('D3: editor Escape in the sheet explains both putting the card away and lea
   assert.equal(words['keys.cardHide'].ko, '카드를 치우거나 페이지에서 나오기');
 });
 
-test('D4: no catalogue or main.ts UI sentence spells a keyboard shortcut itself, and filled sentences read cleanly', () => {
+test('D4: no catalogue or person-visible src string spells a keyboard shortcut itself, and filled sentences read cleanly', () => {
   const geometryLabels = new Set(['item.width', 'item.height', 'item.x', 'item.y']);
   const offenders: string[] = [];
   for (const [key, entry] of Object.entries(words)) {
@@ -922,26 +922,74 @@ test('D4: no catalogue or main.ts UI sentence spells a keyboard shortcut itself,
     for (const lang of ['en', 'ko'] as const) {
       const text = entry[lang];
       if (/[⌘⇧⌥⌃↵↑↓←→]/.test(text)) offenders.push(`${key}.${lang}: modifier/arrow symbol`);
-      if (/\b(?:Esc|Escape|Enter|Space|Tab)\b/.test(text)) offenders.push(`${key}.${lang}: named key`);
+      if (/\b(?:Esc|Escape|Enter|Space|Tab|Ctrl|Cmd|Option)\b|Shift\+/.test(text)) offenders.push(`${key}.${lang}: named key or modifier`);
       if (/(?:^|[\s·(])(?:[VHFRGAP])(?:\s+(?:to|select|hand|add|new|reference|Get|preview)|[로을를은는]\s|\s+(?:선택|손|컴포넌트|새|레퍼런스|미리))/.test(text)) {
         offenders.push(`${key}.${lang}: single-letter shortcut`);
       }
     }
   }
-  // Sentences outside the catalogue (src/main.ts UI strings) must not spell keys by hand either.
-  const mainSrc = readSrc('main.ts');
-  const mainSf = ts.createSourceFile('src/main.ts', mainSrc, ts.ScriptTarget.Latest, true);
-  const scanUiStrings = (n: ts.Node) => {
-    if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) {
-      const text = n.text;
-      if (/[⌘⇧⌥]/.test(text) || /\bPress [A-Z]\b/.test(text) || /(?:^|[\s.])A를 눌러/.test(text)) {
-        offenders.push(`src/main.ts:${lineOf(mainSf, n)}: hardcoded shortcut in UI string (${text.slice(0, 60)})`);
-      }
-    }
-    ts.forEachChild(n, scanUiStrings);
+
+  // Every person-visible string across src/ (excluding shortcuts.ts, words.ts already checked above, and text addressed to agents)
+  // must not spell a key symbol, named key, modifier, or "Press X" / "X를 눌러" outside shortcuts.ts.
+  const AGENT_TEXT_FILES: Record<string, string> = {
+    'agent/playbook.mjs': 'Playbook instructions addressed to connected agents, not person-visible UI',
+    'agent/commands.mjs': 'Agent/MCP command catalogue descriptions addressed to agents, not person-visible UI',
   };
-  scanUiStrings(mainSf);
-  assert.deepEqual(offenders, [], 'UI sentences in words.ts and main.ts must fill shortcuts from shortcuts.ts');
+  const NON_KEY_PROSE: Record<string, string> = {
+    'design/fonts.ts:Space Grotesk': 'Typeface name in font registry, not a keyboard shortcut',
+  };
+  const HARDCODED_KEY_RE = /[⌘⇧⌥]|\b(?:Esc|Enter|Space|Tab|Ctrl|Cmd|Option)\b|Shift\+|\bPress [A-Z]\b|(?:^|[\s.])[A-Z]를 눌러/;
+  const isCodeKeyToken = (n: ts.Node, text: string): boolean => {
+    if (!/^(?:Enter|Space|Tab|Escape)$/.test(text)) return false;
+    const p = n.parent;
+    if (ts.isBinaryExpression(p) && (p.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken || p.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken)) return true;
+    if (ts.isCaseClause(p)) return true;
+    if (ts.isReturnStatement(p)) {
+      let cur: ts.Node | undefined = p.parent;
+      while (cur && !ts.isFunctionDeclaration(cur)) cur = cur.parent;
+      if (cur && ts.isFunctionDeclaration(cur) && cur.name?.text === 'keyName') return true;
+    }
+    return false;
+  };
+  const scanUiStrings = (rel: string, source: string): string[] => {
+    const hits: string[] = [];
+    const sf = ts.createSourceFile(`src/${rel}`, source, ts.ScriptTarget.Latest, true);
+    const visit = (n: ts.Node) => {
+      if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) {
+        if (ts.isImportDeclaration(n.parent) || ts.isExportDeclaration(n.parent)) return;
+        const text = n.text;
+        if (HARDCODED_KEY_RE.test(text) && !isCodeKeyToken(n, text) && !(`${rel}:${text}` in NON_KEY_PROSE)) {
+          hits.push(`src/${rel}:${lineOf(sf, n)}: hardcoded shortcut in UI string (${text.slice(0, 60)})`);
+        }
+      }
+      ts.forEachChild(n, visit);
+    };
+    visit(sf);
+    return hits;
+  };
+  for (const rel of allSrcFiles()) {
+    if (rel === 'editor/shortcuts.ts' || rel === 'ui/words.ts' || rel in AGENT_TEXT_FILES) continue;
+    offenders.push(...scanUiStrings(rel, readSrc(rel)));
+  }
+  assert.deepEqual(offenders, [], 'UI sentences in words.ts and person-visible src/ strings must fill shortcuts from shortcuts.ts');
+
+  // Self-checks: scanner catches symbols, named keys, modifiers, and single-letter hints in any src file, while leaving key comparisons alone.
+  for (const [label, sample] of [
+    ['symbol ⌘', "toast('Press ⌘J to run');"],
+    ['named Esc', "say('Esc 취소');"],
+    ['named Enter', "toast('Hit Enter to apply');"],
+    ['named Space', "toast('Hold Space to pan');"],
+    ['named Tab', "toast('Use Tab to move');"],
+    ['Ctrl', "toast('Ctrl+K opens palette');"],
+    ['Cmd', "toast('Cmd+K opens palette');"],
+    ['Shift+', "toast('Shift+1 fits all');"],
+    ['Option', "toast('Hold Option to unsnap');"],
+    ['Press A', "toast('Press A to add');"],
+    ['A를 눌러', "toast('A를 눌러 추가');"],
+  ] as const) {
+    assert.equal(scanUiStrings('editor/sample.ts', sample).length, 1, `D4 scanner catches ${label}`);
+  }
+  assert.deepEqual(scanUiStrings('editor/sample.ts', "if (e.key === 'Enter' || e.code === 'Space') return;"), [], 'D4 scanner ignores bare key comparison tokens');
 
   // Rendered outputs still carry the real keys from shortcuts.ts.
   for (const lang of ['en', 'ko'] as const) {
@@ -958,6 +1006,7 @@ test('D4: no catalogue or main.ts UI sentence spells a keyboard shortcut itself,
   }
 
   // frame-form toast mentions pressing A only when hasSectionPage(project) holds.
+  const mainSrc = readSrc('main.ts');
   assert.match(mainSrc, /if\(form\.id==='frame-form'\)[^\n]*hasSectionPage\(project\)/, 'frame-form gates the Press A hint on hasSectionPage(project)');
   assert.doesNotMatch(mainSrc, /Help \(\?\) → Agent connection|도움말\(\?\) → 에이전트 연결/, 'askModal does not point at removed Help (?) → Agent connection');
 });
