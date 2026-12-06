@@ -43,11 +43,43 @@ test('reloading after reading an unreadable store only warns if this window has 
 test('Space held before the request, including its native button click on release, never allows',async()=>{
   const {page}=rig;
   await page.keyboard.down('Space');await scene('request');await page.waitForTimeout(10);
-  assert.equal(await focused(),'ask-allow');
+  assert.equal(await focused(),'ask-decline');
   await page.keyboard.down('Space');await page.keyboard.up('Space');
   assert.equal(await page.locator('.ask-modal').count(),1);
   await page.keyboard.down('Space');assert.equal(await page.locator('.ask-modal').count(),1);
   await page.keyboard.up('Space');assert.equal(await page.locator('.ask-modal').count(),0);
+});
+test('a stray Enter on the allow dialog never allows, focus recovery stays off Allow, and an allowed agent cannot open Agent connection',async()=>{
+  const {page}=rig;
+  await scene('request');await page.waitForTimeout(10);
+  assert.equal(await focused(),'ask-decline');
+  await page.keyboard.press('Enter');
+  assert.equal(await page.locator('.ask-modal').count(),0);
+  assert.equal((await scene('request') as {status:string}).status,'declined');
+  // A fresh agent asks; focus recovery from outside the dialog lands on Not now, never Allow.
+  await page.evaluate(()=>window.aphroditeAgent.run('connect',{},'codex'));
+  await page.locator('.ask-modal').waitFor();
+  assert.equal(await focused(),'ask-decline');
+  await page.evaluate(()=>{
+    const probe=document.createElement('button');probe.id='focus-probe';document.body.append(probe);
+    probe.dispatchEvent(new FocusEvent('focusin',{bubbles:true}));probe.remove();
+  });
+  assert.equal(await focused(),'ask-decline');
+  await page.keyboard.press('Escape');
+  // Even an allowed agent is refused Agent connection on every surface and transport shape.
+  await scene('mark');
+  for(const surface of ['loopback','mcp','inApp']){
+    for(const [kind,payload] of [
+      ['act',{action:'agent-connect'}],
+      ['command',{query:'에이전트 연결'}],
+      ['ui',{action:'act',name:'agent-connect'}],
+      ['ui',{action:'command',query:'에이전트 연결'}],
+    ] as const){
+      const got=await page.evaluate(([k,p,s])=>(window as any).aphroditeAgent.run(k,p,'claude-code',s),[kind,payload,surface] as const);
+      assert.equal(got.status,403,`${surface} ${kind}: ${JSON.stringify(got)}`);
+    }
+  }
+  assert.equal(await page.locator('.connect-switch').count(),0);
 });
 test('Enter on Draw again never redoes an approval on the palette exposed by redraw',async()=>{
   const {page}=rig;
@@ -91,7 +123,7 @@ test('an edit request waits behind the sheet and Tab skips Copy inside its colla
   const {page}=rig;await scene('sheet');await scene('request');await page.waitForTimeout(20);
   assert.equal(await page.locator('.ask-modal').count(),0);assert.equal(await focused(),'fatal-redraw');
   await page.locator('.fatal-scrim summary').focus();await page.keyboard.press('Tab');assert.equal(await focused(),'fatal-close');
-  await page.keyboard.press('Escape');await page.waitForTimeout(10);assert.equal(await focused(),'ask-allow');
+  await page.keyboard.press('Escape');await page.waitForTimeout(10);assert.equal(await focused(),'ask-decline');
 });
 test('forward Tab from the collapsed sheet summary skips the hidden Copy button',async()=>{
   const {page}=rig;await scene('sheet');await page.locator('.fatal-scrim summary').focus();await page.keyboard.press('Tab');
@@ -99,15 +131,15 @@ test('forward Tab from the collapsed sheet summary skips the hidden Copy button'
 });
 test('the deferred request focus cannot steal the keys from a later sheet',async()=>{
   const {page}=rig;await page.evaluate('scene.request();scene.sheet()');await page.waitForTimeout(20);
-  assert.equal(await focused(),'fatal-redraw');await page.keyboard.press('Escape');assert.equal(await focused(),'ask-allow');
+  assert.equal(await focused(),'fatal-redraw');await page.keyboard.press('Escape');assert.equal(await focused(),'ask-decline');
 });
 test('a late font dialog keeps the edit request focused until the person answers',async()=>{
   const {page}=rig;await scene('request');
-  assert.equal(await focused(),'ask-allow');
+  assert.equal(await focused(),'ask-decline');
   await page.locator('#app [data-action="font-picker"]').evaluate(el=>(el as HTMLElement).click());
   const search=page.locator('#font-search');
   await search.waitFor({state:'attached'});
-  assert.equal(await focused(),'ask-allow');
+  assert.equal(await focused(),'ask-decline');
   await page.keyboard.press('Enter');
   assert.equal(await page.locator('.ask-dialog').count(),0);
   assert.ok(await search.evaluate(el=>el===document.activeElement));
@@ -116,7 +148,7 @@ test('Escape released on a sheet leaves the next request a fresh Escape',async()
   const {page}=rig;await scene('sheet');await page.keyboard.down('Escape');
   assert.equal(await page.locator('.fatal-scrim').count(),0);
   await page.keyboard.up('Escape');await scene('request');await page.waitForTimeout(10);
-  assert.equal(await focused(),'ask-allow');await page.keyboard.press('Escape');assert.equal(await page.locator('.ask-modal').count(),0);
+  assert.equal(await focused(),'ask-decline');await page.keyboard.press('Escape');assert.equal(await page.locator('.ask-modal').count(),0);
 });
 test('Escape closes the open connection popover and returns to its summary',async()=>{
   const {page}=rig;await scene('mark');const summary=page.locator('.connect-mark button').first();await summary.focus();await page.keyboard.press('Enter');
@@ -184,6 +216,7 @@ test('dialog Tab wraps in both directions and Escape restores its opener',async(
 test('untrusted key events cannot answer a request, and changing focus cancels a trusted press',async()=>{
   const {page}=rig;await scene('request');await page.waitForTimeout(10);
   const allow=page.locator('[data-action="ask-allow"]');
+  await allow.focus();
   await allow.evaluate(el=>{for(const type of ['keydown','keyup'])el.dispatchEvent(new KeyboardEvent(type,{key:'Enter',code:'Enter',bubbles:true,cancelable:true}));});
   assert.equal(await allow.count(),1);await page.keyboard.down('Enter');
   await page.locator('[data-action="ask-decline"]').focus();await allow.focus();await page.keyboard.up('Enter');
@@ -232,7 +265,8 @@ test('the standalone page and editor show the allowed scope after an agent write
   assert.deepEqual(await page.locator('[data-connect-who]').allTextContents(),[allowed,allowed]);
 });
 test('a repeated key on Allow stays inert until a new press',async()=>{
-  const {page}=rig;await scene('request');await page.waitForTimeout(10);assert.equal(await focused(),'ask-allow');
+  const {page}=rig;await scene('request');await page.waitForTimeout(10);assert.equal(await focused(),'ask-decline');
+  await page.locator('[data-action="ask-allow"]').focus();
   await page.keyboard.down('Enter');await page.keyboard.down('Enter');await page.keyboard.up('Enter');
   assert.equal(await page.locator('.ask-modal').count(),1);
   await page.keyboard.press('Enter');assert.equal(await page.locator('.ask-modal').count(),0);

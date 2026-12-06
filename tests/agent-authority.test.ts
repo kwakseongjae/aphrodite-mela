@@ -137,6 +137,7 @@ test('connected mode lets in the names the person allowed, and no one else',()=>
 });
 
 test('no agent command can change who may edit, in any mode',()=>{
+  assert.ok((doorActions as readonly string[]).includes('agent-connect'),'opening Agent connection is a door action');
   const states:Authority[]=[at('design'),{mode:'connected',holder:null,now:NOW,allowed:['claude-code']},{mode:'connected',holder:null,now:NOW,allowed:[ANYONE]}];
   for(const action of doorActions){
     assert.equal(gateFor({kind:'act',action}),DOOR_KIND,action);

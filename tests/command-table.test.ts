@@ -82,7 +82,7 @@ test('what only the person may do is reachable only from the screen, by the pers
     assert.equal('command' in parseAgentCommand(row.id,{}),false);
   }
   for(const name of ['approve','approve-export'])assert.ok(commandById['human.approve'].controls.some(c=>c.kind==='action'&&c.name===name),name);
-  for(const name of ['ask-allow','ask-decline','agent-connect-toggle','agent-disconnect','agent-forget'])assert.ok(commandById['human.door'].controls.some(c=>c.kind==='action'&&c.name===name),name);
+  for(const name of ['ask-allow','ask-decline','agent-connect','agent-connect-toggle','agent-disconnect','agent-forget'])assert.ok(commandById['human.door'].controls.some(c=>c.kind==='action'&&c.name===name),name);
 });
 
 test('Recheck Opus 8 and Astra 8 protect ask and active preview through direct action, MCP action and palette',()=>{
@@ -116,7 +116,7 @@ test('the interface around the design is offered to no agent surface',()=>{
 });
 
 test('a screen action only the person does is found by its name, and the chrome an agent may still act is not',()=>{
-  for(const [action,row] of [['page-view-edit','edit.page-view-edit'],['download-page-html','outside.export-page'],['download-board-file','outside.export-page'],['import-project','outside.import'],[' Import-Project ','outside.import'],['fatal-copy','outside.copy-diagnostics'],['fatal-redraw','human.render-failed'],['fatal-close','human.render-failed']])assert.equal(personOnlyRow(action),row,action);
+  for(const [action,row] of [['agent-connect','human.door'],['page-view-edit','edit.page-view-edit'],['download-page-html','outside.export-page'],['download-board-file','outside.export-page'],['import-project','outside.import'],[' Import-Project ','outside.import'],['fatal-copy','outside.copy-diagnostics'],['fatal-redraw','human.render-failed'],['fatal-close','human.render-failed']])assert.equal(personOnlyRow(action),row,action);
   for(const action of ['zoom-fit','page-view','export','download-bundle','page',undefined,42])assert.equal(personOnlyRow(action),undefined,String(action));
   for(const row of ['edit.import-html','edit.page-view-edit','outside.export-page','outside.import'])assert.deepEqual(commandById[row].surfaces,{ui:true,mcp:false,loopback:false,inApp:false},row);
 });
