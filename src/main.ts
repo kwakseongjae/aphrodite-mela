@@ -2661,7 +2661,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     const staticAction=kind==='act'&&typeof raw.action==='string'?raw.action:kind==='ui'&&raw.action==='act'&&typeof raw.name==='string'?raw.name:undefined;
     if(staticAction){
       const staticGate=isHumanOnlyAction(staticAction)?HUMAN_ONLY_KIND:isDoorAction(staticAction)?DOOR_KIND:undefined;
-      if(staticGate){const v=judge(staticGate,who,currentAuthority(),uiLanguage);if(!v.allow)return {error:v.error,status:v.status};}
+      if(staticGate){const v=judge(staticGate,who,currentAuthority());if(!v.allow)return {error:v.error,status:v.status};}
       const staticTheirs=personOnlyRow(staticAction);
       if(staticTheirs)return personOnlyReply(staticAction.trim().toLowerCase(),staticTheirs);
       const staticShortcut=agentControlRefusal(staticAction);
@@ -2672,7 +2672,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
       :kind==='ui'?(raw.action==='command'?'command':raw.action==='act'?'act':'ui')
       :kind;
     if(gradeOfKind(preGate)!==undefined){
-      const pre=judge(preGate,who,currentAuthority(),uiLanguage);
+      const pre=judge(preGate,who,currentAuthority());
       if(!pre.allow&&(pre.status===403||pre.status===423))return {error:pre.error,status:pre.status};
     }
   }
@@ -2689,11 +2689,11 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   if(theirs)return personOnlyReply(control!.action,theirs);
   const shortcut=gate===HUMAN_ONLY_KIND||gate===DOOR_KIND?undefined:agentControlRefusal(control?.action);
   if(shortcut)return {error:shortcut,status:403};
-  const verdict=judge(gate,who,currentAuthority(),uiLanguage);
+  const verdict=judge(gate,who,currentAuthority());
   if(!verdict.allow)return {error:verdict.error,status:verdict.status};
   // While a close or a restart is under way, by the closer's own word (0.3-R fix 3 #16, fix 4 #2).
   if(closer.busy()&&isWrite(gate))return {error:'Aphrodite is saving to close or restart, so nothing was changed. Try again once it is open.',status:423};
-  if(c.kind==='command'&&control?.off)return {error:control.off[uiLanguage],status:409};
+  if(c.kind==='command'&&control?.off)return {error:control.off.en,status:409};
   // Keep the person's pending request open while allowing independent board edits.
   if(askShown()&&(c.kind==='act'||c.kind==='command'))return {error:'a request to edit is waiting for the person\'s answer. Wait for them; edits through apply still work.',status:409};
   lease=verdict.hold;
@@ -2900,7 +2900,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         if('error' in parsed)return {error:parsed.error,status:400};
         d.reason=parsed.batch.reason;
         d.baseRevision=parsed.batch.baseRevision;
-        return await applyBatch(parsed.batch,d,surface,()=>{if(closer.busy())return {error:'Aphrodite is saving to close or restart, so nothing was placed. Try again once it is open.',status:423};const again=judge(gate,who,currentAuthority(),uiLanguage);return again.allow?undefined:{error:again.error,status:again.status};});
+        return await applyBatch(parsed.batch,d,surface,()=>{if(closer.busy())return {error:'Aphrodite is saving to close or restart, so nothing was placed. Try again once it is open.',status:423};const again=judge(gate,who,currentAuthority());return again.allow?undefined:{error:again.error,status:again.status};});
       }
       case 'board':{
         if(halfPairIn(c.name))return {error:'board name holds half of a surrogate pair, so it cannot be saved.',status:400};
@@ -2941,13 +2941,13 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
       }
       case 'archive':case 'restore':{
         if(c.kind==='archive'&&screen==='editor'&&c.projectId===project.id){
-          return {error:word('agent.archiveOpenRefused',uiLanguage),status:409};
+          return {error:word('agent.archiveOpenRefused','en'),status:409};
         }
         const entry=library.entries.find(e=>e.project.id===c.projectId);
         if(!entry)return {error:`no board ${c.projectId}. Call aphrodite_find${c.kind==='restore'?' with include_archived: true':''} to list boards.`,status:404};
         const want=c.kind==='archive',boardName=wholeText(entry.project.name);
         if(entry.archived===want){
-          return {error:word(want?'agent.alreadyArchived':'agent.notArchived',uiLanguage,{board:boardName}),status:409};
+          return {error:word(want?'agent.alreadyArchived':'agent.notArchived','en',{board:boardName}),status:409};
         }
         saveLibrary({...library,entries:library.entries.map(e=>e.project.id===c.projectId?{...e,archived:want}:e)});
         if(screen==='home')hubRefresh(d);

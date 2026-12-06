@@ -537,11 +537,11 @@ test('renaming another board leaves the open board count alone, syncs Home proje
   assert.match(await latestToast(), /Claude Code.*가을 시안.*[가-힣]/, 'Korean notice names agent and board');
   const koRestoreActive = await runAgent('restore', {project_id: koCreated.project_id});
   assert.equal(koRestoreActive.status, 409);
-  assert.doesNotMatch(koRestoreActive.error, /[가-힣]/, `notArchived to agent stays English in Korean UI: ${koRestoreActive.error}`);
+  assert.match(koRestoreActive.error, /is already active, not archived/, `notArchived to agent stays English in Korean UI: ${koRestoreActive.error}`);
   assert.equal((await runAgent('archive', {project_id: koCreated.project_id})).ok, true);
   const koArchiveAgain = await runAgent('archive', {project_id: koCreated.project_id});
   assert.equal(koArchiveAgain.status, 409);
-  assert.doesNotMatch(koArchiveAgain.error, /[가-힣]/, `alreadyArchived to agent stays English in Korean UI: ${koArchiveAgain.error}`);
+  assert.match(koArchiveAgain.error, /is already archived/, `alreadyArchived to agent stays English in Korean UI: ${koArchiveAgain.error}`);
 });
 
 test('an agent cannot open the sample over an open board in the editor, but can from Home and the person still can from Welcome (O6)', async () => {

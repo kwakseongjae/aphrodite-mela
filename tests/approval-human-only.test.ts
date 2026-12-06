@@ -159,7 +159,7 @@ test('runAgentCommand judges what a command reaches before anything runs',()=>{
   const start=main.indexOf('async function runAgentCommand');
   assert.ok(start>0);
   const head=main.slice(start,main.indexOf('switch(c.kind)',start));
-  const gateAt=head.indexOf('gateFor(c,control?.action)'),judgeAt=head.indexOf('judge(gate,who,currentAuthority(),uiLanguage)');
+  const gateAt=head.indexOf('gateFor(c,control?.action)'),judgeAt=head.indexOf('judge(gate,who,currentAuthority())');
   assert.ok(gateAt>0&&judgeAt>gateAt);
 });
 

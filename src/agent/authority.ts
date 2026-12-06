@@ -165,7 +165,7 @@ export function connectionState(mode: Mode): {connection: Mode; writes: 'on' | '
   return {connection: mode, writes: mode === 'design' ? 'off' : 'on'};
 }
 
-export function judge(kind: string, caller: string, a: Authority, language: 'en' | 'ko' = 'en'): Verdict {
+export function judge(kind: string, caller: string, a: Authority): Verdict {
   // A connected writer still cannot make the person’s decisions.
   if (kind === HUMAN_ONLY_KIND) return {allow: false, status: 403, error: HUMAN_ONLY_ERROR};
   if (kind === DOOR_KIND) return {allow: false, status: 403, error: DOOR_ERROR};
@@ -176,7 +176,7 @@ export function judge(kind: string, caller: string, a: Authority, language: 'en'
     if (readNeedsAllowed(kind)) {
       const who = normalizeCaller(caller);
       if (a.mode === 'design' || !mayWrite(who, a.allowed)) {
-        return {allow: false, status: 423, error: word('agent.readNeedsConnection', language)};
+        return {allow: false, status: 423, error: word('agent.readNeedsConnection', 'en')};
       }
     }
     return {allow: true, hold: a.holder};
