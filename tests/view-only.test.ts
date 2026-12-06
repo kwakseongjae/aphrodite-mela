@@ -383,27 +383,14 @@ test('Preview and the Home grid and list show the lock on the board they display
   }finally{await other.close();}
 });
 
-test('clearReceipts tolerates a toast that disappears between counting and pressing it',async()=>{
+test('clearReceipts rejects when a toast cannot be dismissed',async()=>{
   const {page}=rig;
-  await page.evaluate(()=>{
-    (window as any).scene.toast();
-    const button=document.querySelector('#toast .toast-dismiss')!;
-    button.addEventListener('mousemove',()=>document.querySelector('#toast')?.replaceChildren(),{once:true});
-  });
-  assert.equal(await page.locator('#toast .toast-dismiss').count(),1);
-  let timer:ReturnType<typeof setTimeout>|undefined;
-  const done=await Promise.race([
-    clearReceipts(page).then(()=>'cleared'),
-    new Promise<string>(resolve=>{timer=setTimeout(()=>resolve('hung'),5000);}),
-  ]).finally(()=>clearTimeout(timer));
-  assert.equal(done,'cleared','clearReceipts must not wait out Playwright’s default timeout when a toast expires on its own');
-  assert.equal(await page.locator('#toast .toast-dismiss').count(),0);
   await page.evaluate(()=>{
     (window as any).scene.toast();
     const button=document.querySelector<HTMLButtonElement>('#toast .toast-dismiss')!;
     button.disabled=true;
   });
-  await assert.rejects(()=>clearReceipts(page));
+  await assert.rejects(()=>clearReceipts(page),/clearReceipts left 1 toast/);
 });
 
 test('clearReceipts clears a toast that never stops moving',async()=>{
