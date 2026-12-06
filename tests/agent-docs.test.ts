@@ -2,6 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {commands, commandById, loopbackRoutes, mcpTools, type Row} from '../src/agent/commands.mjs';
+import {syncAgentChannel, syncMcpReadme} from '../src/agent/docs.mjs';
 import {guideFor, toolList} from '../src/agent/guide';
 import {opKinds} from '../src/agent/ops';
 
@@ -78,4 +79,9 @@ test('docs/AGENT-CHANNEL.md lists every row with its name, description and input
     assert.ok(entry.includes(desc), `AGENT-CHANNEL.md row ${row.id} must include description "${desc}"`);
     for (const key of inputKeys(row)) assert.ok(entry.includes(key), `AGENT-CHANNEL.md row ${row.id} must list input key "${key}"`);
   }
+});
+
+test('generated sections in mcp/aphrodite-mcp/README.md and docs/AGENT-CHANNEL.md match src/agent/docs.mjs byte for byte', () => {
+  assert.equal(readme(), syncMcpReadme(readme()), 'mcp/aphrodite-mcp/README.md drifted — run: node scripts/generate-agent-docs.mjs');
+  assert.equal(channel(), syncAgentChannel(channel()), 'docs/AGENT-CHANNEL.md drifted — run: node scripts/generate-agent-docs.mjs');
 });

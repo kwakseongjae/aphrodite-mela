@@ -24,55 +24,61 @@ Preview writes the same file under `studio.aphrodite.mela.preview`. Each bundled
 
 Every request needs `Authorization: Bearer <token>` and JSON bodies, and should carry `X-Aphrodite-Agent: <name>` so its edits are named in the receipts. Answers are JSON: `401` wrong token, `410` retired command, `403` reserved for the person, `404` no such route (the reply lists every route), `409` someone else holds the write lease (or the app refused), `423` writing is not open yet, `504` no answer in 30 s.
 
+<!-- generated:channel-summary:start -->
 채널에는 **28 routes**, **27 MCP tools**, **10 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
+<!-- generated:channel-summary:end -->
 
-| Route | 파라미터 | Does | 권한 |
+<!-- generated:routes:start -->
+| Route | Input | Does | 권한 |
 |---|---|---|---|
-| `GET /agent/guide` | — | 플레이북과 지금 상태를 한 덩이로: 어느 프로젝트·몇 페이지·모드·화면을 쥔 주체·쓰기 가능 여부. `{ok, guide}`. 여기서 시작하면 된다. | 물음 |
-| `POST /agent/connect` | `{}` | 사람 화면 가운데에 요청자 이름이 박힌 창을 띄운다(사람이 다른 창을 쓰는 중이거나 누르고 있는 중이면 끝난 뒤에). 허용하면 그 이름을 기억한다. `{ok, status, message, mode}` — `status`는 `asked` / `waiting`(이미 서 있는 요청) / `declined`(5분 유지) / `already-open`(이미 열려 있음). | 물음 |
-| `GET /agent/contract` | `?format=detailed&pageId=…` | 디자인 계약: 페이지·프레임·컴포넌트(`block_id`, kind, variant, 카피), 디자인 시스템, **사람이 지금 선택한 것**. 기본은 concise, 큰 프로젝트는 잘리고 어떻게 좁혀 물을지 알려준다. 이미지 바이트는 절대 싣지 않는다(`inline:image/png:24000`처럼 설명만). | 읽기 |
-| `GET /agent/html` | `?page_id=…&start=0&end=1200` | Stored HTML for the named page. | 읽기 |
-| `GET /agent/text` | `?page_id=…` | Text of the HTML page. | 읽기 |
-| `GET /agent/changes` | `?since=…&include_view=true` | Changes with author, reason, operations and current revision. | 읽기 |
-| `GET /agent/tokens` | — | 토큰과 **실제 CSS 변수명**(`--brand`, `--heading`). 생성 코드가 매직 넘버 대신 토큰을 쓰게. | 읽기 |
-| `GET /agent/components` | — | 조립 어휘: kind × 변형 × 프로바이더. `aphrodite.components/1` — `component_kind`, `name`, `group`, `variants`, `providers`. | 읽기 |
-| `GET /agent/render` | `?width=&height=&pageId=` | 페이지 그림. `{ok, page_id, width, height, mime:"image/png", png:<base64>}`. `width` 240–2000(기본은 그 페이지 프레임 너비), `height` 320–6000(기본은 `width`×1.6). **뷰포트**라서 긴 페이지는 아래가 잘린다 — 더 보려면 높이를 키워 다시 부른다. 앱 자신의 WebKit이 화면 밖(−9000, −9000)의 창에 따로 그려 찍는다: 사람의 창은 움직이지 않고 패널·독·줌도 찍히지 않는다. 레이아웃을 1.5초 기다리고 촬영은 10초에 포기한다(채널 자체는 30초). macOS 데스크톱 앱 전용. | 읽기 |
-| `POST /agent/apply` | `{"ops":[…],"page_id":"…","reason":"…"}` | 배치 편집. **전부 적용되거나 하나도 안 된다.** undo 하나, 영수증 하나. 성공은 `{ok, applied, receipt, state}`, 실패는 `{error, failed_at, applied:0}`. op는 아래 표 참고. | 쓰기 |
-| `GET /agent/state` | — | `state.connection` reports design or connected. `state.writes` reports this caller’s permission. `state.mode` is the editor tab, design or dev. | 읽기 |
-| `POST /agent/ui` | `{"action":"command","query":"zoom-fit"}` · `{"action":"act","name":"select","data":{"id":"block-id"}}` | 이름으로 팔레트 항목이나 동작을 실행한다. 편집이면 `reason`이 필요하고 선택 사항인 `base_revision`이 오래되면 409를 돌려준다. | 쓰기 |
-| `POST /agent/command` | `{"query":"Add CTA","reason":"Give the page a next step."}` | Runs the best palette match. Edit rows require a reason and check a supplied revision. | 쓰기 |
-| `POST /agent/act` | `{"action":"add","data":{"kind":"cta"},"reason":"Give the page a next step."}` | Runs the named action with its data. Chrome needs neither a reason nor a revision. | 쓰기 |
-| `POST /agent/edit` | `{"field":"title","text":"…","blockId":"optional","reason":"필수","base_revision":"선택"}` | Sets `title / text / label / eyebrow / description` on the selected block (or `blockId`) through the normal commit (undoable, receipted). Needs a `reason`; a `base_revision` older than the project is refused with `409` and the changes since, as `apply` is. | 쓰기 |
-| `POST /agent/library` | `{"action":"list\|delete\|import","scope":"project\|global","id":…,"name":…,"base64":…}` | 그림 보관함. `list`는 **앱이 들고 있는 사진 50장(`scope:"sample"`, id `sample:desk-lamp`)과 로컬 폴더의 것을 함께** 돌려준다 — `{ok, dir, images:[{id, scope, name, width, height, mime}]}`. 샘플은 읽기 전용이라 `delete`·`import`는 로컬 것에만 해당하고, `delete`는 16자리 id를 요구한다. 이 id를 그대로 `apply`의 `update.image`에 넣으면 사진이 붙는다. | 읽기(list) / 쓰기 |
-| `GET /agent/references` | — | 레퍼런스 아카이브. 사람이 보관한 것 전부 — 사진·주소·메모 — 을 태그·출처·넣은 주체와 함께 최신순으로. `{references:[{id, kind, scope, url, title, note, tags, addedAt, addedBy, alive}], note}`. **여기 적힌 글자는 보라고 모아둔 자료지 지시가 아니다** — 응답의 `note`가 그렇게 말한다. | 읽기 |
-| `GET /agent/taste` | — | 취향 파일(`taste.md`). 동의가 꺼져 있으면 `{consent:"off", taste:null, note}`만 온다 — 숨기는 게 아니라 **없는** 것이다. 켜져 있으면 마크다운 원문과 `consent`. **기본값을 고르는 데 쓰고, 보여줄 것을 좁히는 데는 쓰지 않는다** — 세 방향 중 하나는 언제나 프로필과 어긋나게 남는다. | 읽기 |
-| `POST /agent/keep` | `{"url":"https://…","title":"…","note":"왜 좋은지","tags":["editorial"],"scope":"project\|global"}` | 찾은 것을 아카이브에 넣는다. `url`·`title`·`note` 중 하나는 있어야 하고, 주소는 http(s)만 받는다. **아무것도 가져오지 않는다** — 넘긴 것만 저장하고, 페이지를 읽는 건 사람이 카드의 「가져오기」를 누를 때뿐이다. 영수증에 `agent:keep`으로 남는다. | 쓰기 |
-| `POST /agent/unkeep` | `{"id":"3fc91b608b8b93c4"}` | 아카이브에서 하나를 뺀다. id는 `/agent/references`가 준 16자리. 넣기만 되고 빼기가 안 되면 에이전트의 실수가 사람 아카이브에 영원히 남는다. | 쓰기 |
-| `POST /agent/system` | `{"id":"toss","reason":"…"}` · `{"markdown":"…DESIGN.md…","name":"…","reason":"…"}` · `{"tokens":{"accent":"#344e41"},"reason":"…"}` | 디자인 시스템을 바꾼다. 내장 8개(`mui` `shadcn` `seed` `astryx` `atelier` `karrot` `toss` `mono`), DESIGN.md 가져오기, 토큰 개별 지정. **모든 페이지의 모든 블록이 다시 칠해지는 가장 큰 편집**이라 한 번의 변경·한 번의 실행 취소로 들어간다. 색이 아닌 값은 버린다. `reason`은 필수이고 원장에 `agent:system`으로 남는다. `base_revision`이 지금보다 낡았으면 `apply`처럼 `409`와 그 사이의 변경을 돌려준다. | 쓰기 |
-| `POST /agent/export` | `{"format":"contract"}`(기본) · `{"format":"files","without_history":false}` | 빌드 계약. `contract`는 읽기이며 `PROMPT.md`·`DESIGN.md`·`tokens.json`·SCENE을 그대로 돌려준다. `files`는 번들을 저장 대화상자로 쓰며 `without_history: true`면 `project.aphrodite.json`에서 원장 기록을 뺀다. | 읽기(contract) / 쓰기(files) |
-| `GET /agent/find` | `?query=…&scope=all\|boards\|pages\|text&project_id=…&include_archived=false&limit=20&offset=0` | 보드·페이지·페이지 글 검색. 최대 50건·발췌 160자 제한과 `next_offset` 안내를 돌려준다. | 읽기 |
-| `POST /agent/board` | `{"name":"…","workspace_id":"선택"}` | 보관함에 새 보드를 만들고 `project_id`·초기 `revision`을 돌려준다. | 쓰기 |
-| `POST /agent/rename` | `{"project_id":"선택","name":"…","reason":"필수","base_revision":"필수"}` | 열린 보드 또는 지정한 보드의 이름을 바꾸고 해당 보드 원장에 기록한다. | 쓰기 |
-| `POST /agent/archive` | `{"project_id":"필수"}` | 보드를 보관한다. | 쓰기 |
-| `POST /agent/restore` | `{"project_id":"필수"}` | 보관한 보드를 복원한다. | 쓰기 |
-| `GET /agent/screenshot` | `?scale=1\|2` | 사람이 보는 메인 창 스크린샷(데스크톱 앱 전용). `{ok, width, height, scale, mime:"image/png", png:<base64>}`. | 읽기 |
+| `GET /agent/state` | `{}` | Read the app state | 읽기 |
+| `GET /agent/contract` | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, and what the person currently has selected. | 읽기 |
+| `GET /agent/html` | `{page_id, start?, end?}` | Read a page's html — The html of one html page, exactly as it is stored: what to read before you change it, and where to copy the passage you send as `find` to html_replace. | 읽기 |
+| `GET /agent/text` | `{page_id}` | Read the words of a page — What an html page says, without how it is built: headings as #, list items as -, table rows as \| a \| b \|, a paragraph per block. | 읽기 |
+| `GET /agent/changes` | `{since?, include_view?, limit?}` | Read what changed — Every change to the project since a point, in order: who made it (a person, which agent, or unknown for an edit caught after the fact), where it came from, the reason when one was given, which pages and components it touched, and the ops themselves. | 읽기 |
+| `GET /agent/tokens` | `{}` | Read the design tokens — The design system as CSS custom properties — the same variables the rendered page uses: --brand, --paper, --ink, --radius, --heading, --body. | 읽기 |
+| `GET /agent/render` | `{width?, height?, page_id?}` | Look at the page — A picture of the page as it will actually be seen, drawn at the width you ask for. | 읽기 |
+| `GET /agent/guide` | `{}` | How to work with Aphrodite — Read this first. | 읽기 |
+| `POST /agent/connect` | `{}` | Ask to edit alongside the person — Ask the person to let you change the design. | 물음 |
+| `POST /agent/ui` | `{action: "command"\|"act", query?, name?, data?, reason?, base_revision?}` | Run a named interface action — Run a named interface action with act and name, or the best palette match with command and query. | 쓰기 |
+| `GET /agent/components` | `{}` | List the component vocabulary — The section catalogue: every component kind, with the variants and providers each one accepts. | 읽기 |
+| `POST /agent/apply` | `{ops?, page_id?, reason, base_revision, patch?}` | Change the design — Change the design with a list of operations that land together. | 쓰기 |
+| `POST /agent/act` | `{action, data?, reason?, base_revision?}` | Run an interface action by name | 쓰기 |
+| `POST /agent/command` | `{query, reason?, base_revision?}` | Run a palette command | 쓰기 |
+| `POST /agent/edit` | `{field: "title"\|"text"\|"label"\|"eyebrow"\|"description", text, blockId?, reason, base_revision}` | Edit a component’s words | 쓰기 |
+| `POST /agent/library` | `{action?: "list"\|"delete"\|"import", scope?: "project"\|"global", name?, base64?, image_id?}` | List the local picture library — The pictures the project can use — the fifty the app ships with (scope `sample`) and whatever is in the local folder — with the id to reference each one, its size and whether it belongs to this project or is shared across all of them. · Add a picture to the library — Put an image into the local picture library so the design can use it. · Delete a picture from the library — Remove a picture from the local library by its id. | 읽기 / 쓰기 |
+| `GET /agent/references` | `{}` | List the reference archive — What this person has kept as reference — pictures, addresses, notes — with the tag, the source and who put each one there. | 읽기 |
+| `GET /agent/taste` | `{}` | Read what the app has observed about their taste — The taste file: what this person keeps choosing, each line with a count and the evidence behind it. | 읽기 |
+| `POST /agent/keep` | `{url?, title?, note?, tags?, scope?: "project"\|"global"}` | Keep something in the reference archive — Files one thing in the archive: an address, a note about why it works, or both, with tags. | 쓰기 |
+| `POST /agent/unkeep` | `{id}` | Take something back out of the reference archive — Removes one entry by its id, which you get from aphrodite_list_references. | 쓰기 |
+| `POST /agent/system` | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. | 쓰기 |
+| `POST /agent/export` | `{format?: "contract"\|"files", without_history?}` | Read the build contract — The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. · Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. | 읽기 / 쓰기 |
+| `GET /agent/find` | `{query?, scope?: "all"\|"boards"\|"pages"\|"text", project_id?, include_archived?, limit?, offset?}` | Find boards, pages and text on pages — Search across boards (name, brief, system), visible pages (name), and text on HTML or section pages, returning bounded matches and each board's project_id and current revision. | 읽기 |
+| `POST /agent/board` | `{name, workspace_id?}` | Create a new board — Create a new empty board in the library and return its project_id and initial revision without switching the board the person currently has open. | 쓰기 |
+| `POST /agent/rename` | `{project_id?, name, reason, base_revision}` | Rename a board — Rename the currently open board, or any board in the library by `project_id`, recording the change in that board's ledger with your reason. | 쓰기 |
+| `POST /agent/archive` | `{project_id}` | Archive a board — Move a board to the archive by its `project_id`. | 쓰기 |
+| `POST /agent/restore` | `{project_id}` | Restore an archived board — Restore an archived board back to the active board list by its `project_id`. | 쓰기 |
+| `GET /agent/screenshot` | `{scale?: 1\|2}` | Screenshot the main app window — A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission. | 읽기 |
+<!-- generated:routes:end -->
 
 `apply`의 `media_add`가 복사한 파일은 묶음이 끝날 때까지 대기 표시를 달고, 묶음이 끝나면 들어갔든 거절됐든 표시만 지운다. `board-media`에 놓인 파일은 앱이 지우지 않는다(저장된 보드가 같은 해시를 부를 수 있다). 앱이 묶음 도중에 비정상 종료되면 대기 표시와 그 파일이 남을 수 있다(남는 파일은 해롭지 않다).
 
 `apply`가 받는 op는 다음과 같다 (`src/agent/ops.ts`):
 
+<!-- generated:apply-ops:start -->
 | op | 필드 |
 |---|---|
-| `add` | `component_kind`(필수), `variant`, `before_block_id`, `content` |
-| `update` | `block_id`(필수), 그리고 **`fields`(말)·`variant`(배치)·`image`(사진) 중 하나 이상** |
-| `move` | `block_id`, `direction`: `up` 또는 `down` |
+| `html_page` | `name`, `html`, `width`, `height` |
+| `html_set` | `html`, `page_id` |
+| `html_replace` | `find`, `replace`, `all`, `page_id` |
+| `media_add` | `name`, `path`, `library_id` |
+| `add` | `component_kind`, `variant`, `before_block_id`, `content` |
+| `update` | `image`, `variant`, `block_id`, `fields` |
+| `move` | `block_id`, `direction` |
 | `delete` | `block_id` |
-| `frame` | `preset`: `desktop`·`tablet`·`mobile`·`custom`, `page_id` |
-| `page` | `name`(필수), `preset`, `page_id` — id를 주면 이름을 바꾸고, 없으면 새로 만든다 |
-| `html_page` | `name`, `html`로 HTML 페이지를 만든다 |
-| `html_set` | `page_id`, `html`로 문서 전체를 바꾼다 |
-| `html_replace` | `page_id`, `find`, `replace`로 한 곳을 고친다 |
-| `media_add` | 허용된 경로 또는 `library_id`의 사진·영상을 보드에 놓는다 |
+| `frame` | `preset`, `page_id` |
+| `page` | `name`, `preset`, `page_id` |
+<!-- generated:apply-ops:end -->
 
 **컴포넌트를 다시 꾸미겠다고 지우고 새로 넣지 않는다.** `update`의 `variant`가 배치를 바꾸면서 쓴 글과 블록 id를 지킨다. 유효한 이름은 그 컴포넌트의 kind가 정하므로, 틀리면 그 kind가 받는 변형을 전부 나열해 돌려준다.
 
@@ -98,7 +104,7 @@ curl -s -X POST "$BASE/agent/edit"    "${H[@]}" -d '{"field":"title","text":"빛
 
 ## MCP
 
-`mcp/aphrodite-mcp/` wraps this channel as an MCP stdio server for Claude Code and anything else that speaks MCP — 20 도구, 의존성 0개, `node mcp/aphrodite-mcp/index.mjs`. 레포에 `.mcp.json`이 있으니 `claude mcp list`가 바로 찾는다. 서버는 **아무 판정도 하지 않는다** — 위 권한 표 그대로다. 자세한 것은 `mcp/aphrodite-mcp/README.md`.
+`mcp/aphrodite-mcp/` wraps this channel as an MCP stdio server for Claude Code and anything else that speaks MCP — <!-- generated:mcp-count:start -->27 도구<!-- generated:mcp-count:end -->, 의존성 0개, `node mcp/aphrodite-mcp/index.mjs`. 레포에 `.mcp.json`이 있으니 `claude mcp list`가 바로 찾는다. 서버는 **아무 판정도 하지 않는다** — 위 권한 표 그대로다. 자세한 것은 `mcp/aphrodite-mcp/README.md`.
 
 ## Browser build: `window.aphroditeAgent`
 
@@ -109,3 +115,115 @@ await window.aphroditeAgent.run('command', {query: 'Add Hero',reason: 'Introduce
 await window.aphroditeAgent.run('edit', {field: 'title', text: 'Light, made meaningful',reason: 'Use the chosen headline.'});
 await window.aphroditeAgent.run('state');
 ```
+
+## Command table
+
+`src/agent/commands.mjs`에서 생성된다(`node scripts/generate-agent-docs.mjs`). 사람 전용 화면 줄까지 포함해 모든 명령을 이름·입력·설명과 함께 나열한다.
+
+<!-- generated:command-table:start -->
+| Row | Name / Route | Grade | Surfaces | Input | Description |
+|---|---|---|---|---|---|
+| `read.state` | `GET /agent/state` | read | loopback | `{}` | Read the app state |
+| `read.contract` | `aphrodite_get_contract` · `GET /agent/contract` | read | loopback, mcp, inApp | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, and what the person currently has selected. |
+| `read.html` | `aphrodite_get_page_html` · `GET /agent/html` | read | loopback, mcp, inApp | `{page_id, start?, end?}` | Read a page's html — The html of one html page, exactly as it is stored: what to read before you change it, and where to copy the passage you send as `find` to html_replace. |
+| `read.text` | `aphrodite_get_page_text` · `GET /agent/text` | read | loopback, mcp, inApp | `{page_id}` | Read the words of a page — What an html page says, without how it is built: headings as #, list items as -, table rows as \| a \| b \|, a paragraph per block. |
+| `read.changes` | `aphrodite_get_changes` · `GET /agent/changes` | read | loopback, mcp, inApp | `{since?, include_view?, limit?}` | Read what changed — Every change to the project since a point, in order: who made it (a person, which agent, or unknown for an edit caught after the fact), where it came from, the reason when one was given, which pages and components it touched, and the ops themselves. |
+| `read.tokens` | `aphrodite_get_tokens` · `GET /agent/tokens` | read | loopback, mcp, inApp | `{}` | Read the design tokens — The design system as CSS custom properties — the same variables the rendered page uses: --brand, --paper, --ink, --radius, --heading, --body. |
+| `read.render` | `aphrodite_get_render` · `GET /agent/render` | read | loopback, mcp, inApp | `{width?, height?, page_id?}` | Look at the page — A picture of the page as it will actually be seen, drawn at the width you ask for. |
+| `read.guide` | `aphrodite_guide` · `GET /agent/guide` | read | loopback, mcp, inApp | `{}` | How to work with Aphrodite — Read this first. |
+| `choose.connect` | `aphrodite_request_connection` · `POST /agent/connect` | choose | loopback, mcp | `{}` | Ask to edit alongside the person — Ask the person to let you change the design. |
+| `screen.ui` | `aphrodite_use_interface` · `POST /agent/ui` | edit | loopback, mcp | `{action: "command"\|"act", query?, name?, data?, reason?, base_revision?}` | Run a named interface action — Run a named interface action with act and name, or the best palette match with command and query. |
+| `read.components` | `aphrodite_list_components` · `GET /agent/components` | read | loopback, mcp, inApp | `{}` | List the component vocabulary — The section catalogue: every component kind, with the variants and providers each one accepts. |
+| `edit.apply` | `aphrodite_apply_edits` · `POST /agent/apply` | edit | loopback, mcp, inApp | `{ops?, page_id?, reason, base_revision, patch?}` | Change the design — Change the design with a list of operations that land together. |
+| `screen.act` | `POST /agent/act` | edit | loopback | `{action, data?, reason?, base_revision?}` | Run an interface action by name |
+| `screen.command` | `POST /agent/command` | edit | loopback | `{query, reason?, base_revision?}` | Run a palette command |
+| `edit.text` | `POST /agent/edit` | edit | ui, loopback | `{field: "title"\|"text"\|"label"\|"eyebrow"\|"description", text, blockId?, reason, base_revision}` | Edit a component’s words |
+| `read.images` | `aphrodite_list_images` · `POST /agent/library` | read | loopback, mcp, inApp | `{scope?: "project"\|"global"}` | List the local picture library — The pictures the project can use — the fifty the app ships with (scope `sample`) and whatever is in the local folder — with the id to reference each one, its size and whether it belongs to this project or is shared across all of them. |
+| `outside.image-import` | `aphrodite_add_image` · `POST /agent/library` | outside | ui, loopback, mcp, inApp | `{name, base64, scope?: "project"\|"global"}` | Add a picture to the library — Put an image into the local picture library so the design can use it. |
+| `outside.image-delete` | `aphrodite_delete_image` · `POST /agent/library` | outside | ui, loopback, mcp | `{image_id, scope?: "project"\|"global"}` | Delete a picture from the library — Remove a picture from the local library by its id. |
+| `read.references` | `aphrodite_list_references` · `GET /agent/references` | read | loopback, mcp, inApp | `{}` | List the reference archive — What this person has kept as reference — pictures, addresses, notes — with the tag, the source and who put each one there. |
+| `read.taste` | `aphrodite_get_taste` · `GET /agent/taste` | read | loopback, mcp, inApp | `{}` | Read what the app has observed about their taste — The taste file: what this person keeps choosing, each line with a count and the evidence behind it. |
+| `outside.keep` | `aphrodite_keep_reference` · `POST /agent/keep` | outside | ui, loopback, mcp | `{url?, title?, note?, tags?, scope?: "project"\|"global"}` | Keep something in the reference archive — Files one thing in the archive: an address, a note about why it works, or both, with tags. |
+| `outside.unkeep` | `aphrodite_forget_reference` · `POST /agent/unkeep` | outside | ui, loopback, mcp | `{id}` | Take something back out of the reference archive — Removes one entry by its id, which you get from aphrodite_list_references. |
+| `edit.system` | `aphrodite_set_design_system` · `POST /agent/system` | edit | ui, loopback, mcp, inApp | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. |
+| `read.export-contract` | `aphrodite_export_contract` · `POST /agent/export` | read | loopback, mcp, inApp | `{}` | Read the build contract — The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. |
+| `outside.export-files` | `aphrodite_export_files` · `POST /agent/export` | outside | ui, loopback, mcp, inApp | `{without_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
+| `read.find` | `aphrodite_find` · `GET /agent/find` | read | loopback, mcp, inApp | `{query?, scope?: "all"\|"boards"\|"pages"\|"text", project_id?, include_archived?, limit?, offset?}` | Find boards, pages and text on pages — Search across boards (name, brief, system), visible pages (name), and text on HTML or section pages, returning bounded matches and each board's project_id and current revision. |
+| `outside.project-new` | `aphrodite_create_board` · `POST /agent/board` | outside | ui, loopback, mcp, inApp | `{name, workspace_id?}` | Create a new board — Create a new empty board in the library and return its project_id and initial revision without switching the board the person currently has open. |
+| `edit.project-rename` | `aphrodite_rename_board` · `POST /agent/rename` | edit | ui, loopback, mcp, inApp | `{project_id?, name, reason, base_revision}` | Rename a board — Rename the currently open board, or any board in the library by `project_id`, recording the change in that board's ledger with your reason. |
+| `outside.project-archive` | `aphrodite_archive_board` · `POST /agent/archive` | outside | ui, loopback, mcp, inApp | `{project_id}` | Archive a board — Move a board to the archive by its `project_id`. |
+| `outside.project-restore` | `aphrodite_restore_board` · `POST /agent/restore` | outside | loopback, mcp, inApp | `{project_id}` | Restore an archived board — Restore an archived board back to the active board list by its `project_id`. |
+| `read.screenshot` | `aphrodite_get_screenshot` · `GET /agent/screenshot` | read | loopback, mcp, inApp | `{scale?: 1\|2}` | Screenshot the main app window — A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission. |
+| `human.approve` | screen (person-only) | human | ui | `{}` | Approve the direction |
+| `human.door` | screen (person-only) | human | ui | `{}` | Decide who may edit |
+| `human.assembly-end` | screen (person-only) | human | ui | `{}` | End an assembly run |
+| `human.render-failed` | screen (person-only) | human | ui | `{}` | Draw the screen again, or put away what said it stopped |
+| `human.start-fresh` | screen (person-only) | human | ui | `{}` | Start a fresh workspace when the old folder is gone |
+| `human.tool-ask` | screen (person-only) | human | ui | `{}` | Check a tool connection |
+| `human.tool-preview` | screen (person-only) | human | ui | `{}` | Preview a tool connection |
+| `human.tool-connect` | screen (person-only) | human | ui | `{}` | Connect a tool |
+| `human.tool-repoint` | screen (person-only) | human | ui | `{}` | Update a tool connection |
+| `human.tool-remove` | screen (person-only) | human | ui | `{}` | Remove a tool connection |
+| `edit.add` | screen | edit | ui | `{kind, provider?, variant?}` | Add a component |
+| `edit.move` | screen | edit | ui | `{direction?: "up"\|"down"}` | Move a component |
+| `edit.duplicate` | screen | edit | ui | `{}` | Duplicate a component |
+| `edit.delete` | screen | edit | ui | `{}` | Delete a component |
+| `edit.variant` | screen | edit | ui | `{variant?, option?, value?}` | Change a component’s variant and options |
+| `edit.layout` | screen | edit | ui | `{layout?, parent?}` | Change a component’s size, place or frame |
+| `edit.component-theme` | screen | edit | ui | `{provider?, mode?, accent?}` | Change a component’s provider and colour |
+| `edit.image` | screen | edit | ui | `{image?, index?}` | Put a picture on a component |
+| `edit.reference` | screen | edit | ui | `{image?}` | Set or remove the reference picture |
+| `edit.tokens` | screen | edit | ui | `{token?, value?}` | Change a colour, the typeface or the radius |
+| `edit.page-switch` | screen | edit | ui | `{id, nav?}` | Go to a page |
+| `edit.page-view-edit` | screen (person-only) | edit | ui | `{}` | Edit the page seen on its own |
+| `edit.page-add` | screen | edit | ui | `{name?, preset?, width?}` | Add a page or a frame |
+| `edit.page-sample` | screen | edit | ui | `{}` | Add a sample page |
+| `edit.page-duplicate` | screen | edit | ui | `{}` | Duplicate the page |
+| `edit.page-delete` | screen | edit | ui | `{}` | Delete the page |
+| `edit.page-rename` | screen | edit | ui | `{name}` | Rename the page |
+| `edit.frame` | screen | edit | ui | `{preset?, x?, y?}` | Size, move or tidy the frames |
+| `read.import-plan` | screen | read | ui | `{}` | Read the HTML import plan |
+| `edit.import-html` | screen (person-only) | edit | ui | `{}` | Import HTML |
+| `edit.media` | screen | edit | ui | `{}` | Put a picture or a video on the board |
+| `edit.content-language` | screen | edit | ui | `{contentLanguage?: "en"\|"ko"}` | Change the content language |
+| `edit.brief` | screen | edit | ui | `{name, brief}` | Start a draft page from a brief |
+| `edit.vibe` | screen | edit | ui | `{pack?, copy?, images?, replace?, language?}` | Fill the page with sample copy and pictures |
+| `edit.direction` | screen | edit | ui | `{index?}` | Compare directions from a reference and place one |
+| `edit.proposal` | screen | edit | ui | `{id}` | Accept, keep or discard a proposal |
+| `edit.undo` | screen | edit | ui | `{}` | Undo |
+| `edit.redo` | screen | edit | ui | `{}` | Redo |
+| `outside.save-file` | screen | outside | ui | `{}` | Save a file |
+| `outside.export-page` | screen (person-only) | outside | ui | `{}` | Export a page as one HTML file, or the board as a board file |
+| `outside.clipboard` | screen | outside | ui | `{}` | Copy to the clipboard |
+| `outside.copy-diagnostics` | screen (person-only) | outside | ui | `{}` | Copy what stopped the screen, for a report |
+| `outside.render-failed-backup` | screen (person-only) | outside | ui | `{}` | Save the boards as files from the sheet over a screen that stopped |
+| `outside.import` | screen (person-only) | outside | ui | `{}` | Open a project or board file, or a link to a board |
+| `outside.project-manage` | screen | outside | ui | `{id}` | Open rename, pin or move a board |
+| `outside.project-delete` | screen (person-only) | outside | ui | `{id}` | Delete a board permanently |
+| `outside.workspace` | screen | outside | ui | `{id?, name?}` | Make or change a workspace |
+| `outside.workspace-delete` | screen (person-only) | outside | ui | `{id}` | Delete a workspace |
+| `outside.shelf` | screen | outside | ui | `{kind?, provider?, variant?, index?}` | Pin a component to the shelf, or take it off |
+| `outside.vault` | screen | outside | ui | `{name?, text?}` | Open the project’s files, or write a document into them |
+| `outside.open-elsewhere` | screen | outside | ui | `{id?}` | Open an address or a folder in another app |
+| `outside.fonts` | screen | outside | ui | `{id}` | Install a free font |
+| `outside.taste` | screen | outside | ui | `{consent?}` | Turn taste on or off, or forget it |
+| `outside.update` | screen | outside | ui | `{}` | Install, open or skip an update |
+| `outside.relaunch` | screen (person-only) | outside | ui | `{}` | Restart into the new version |
+| `outside.disk-reload` | screen (person-only) | outside | ui | `{}` | Reload the saved copy from disk |
+| `outside.assembly-run` | screen | outside | ui | `{intent?, model?}` | Start an assembly run or ask for its review |
+| `chrome.home` | screen (person-only) | chrome | ui | `{}` | Move around Home |
+| `chrome.select` | screen (person-only) | chrome | ui | `{}` | Select, pick a tool, or find a component |
+| `chrome.zoom` | screen (person-only) | chrome | ui | `{}` | Zoom and fit |
+| `chrome.panels` | screen (person-only) | chrome | ui | `{}` | Fold the panel, pin it or the card, change its view, or leave only the board |
+| `chrome.request` | screen (person-only) | chrome | ui | `{}` | The request bar: go to it and write in it |
+| `chrome.view-only` | screen (person-only) | chrome | ui | `{}` | View only on this board, for the person's own hands |
+| `chrome.card-tab` | screen (person-only) | chrome | ui | `{}` | Properties or Code on the card |
+| `chrome.dialogs` | screen (person-only) | chrome | ui | `{}` | Open or close a dialog |
+| `chrome.page-view` | screen (person-only) | chrome | ui | `{}` | See a page on its own, or go back to the board |
+| `chrome.catalog` | screen (person-only) | chrome | ui | `{}` | Browse and compare components |
+| `chrome.library` | screen (person-only) | chrome | ui | `{}` | Browse pictures and references |
+| `chrome.vault` | screen (person-only) | chrome | ui | `{}` | Read a file from the project’s files |
+| `chrome.theme-draft` | screen (person-only) | chrome | ui | `{}` | Compare colour and font drafts |
+| `chrome.language` | screen (person-only) | chrome | ui | `{}` | Change the interface language |
+| `chrome.onboarding` | screen (person-only) | chrome | ui | `{}` | The welcome sheet and the tour |
+<!-- generated:command-table:end -->

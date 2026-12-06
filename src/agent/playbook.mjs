@@ -1,4 +1,5 @@
-import {filePickerNotice, mcpTools} from './commands.mjs';
+import {filePickerNotice} from './commands.mjs';
+import {renderGuideTools} from './docs.mjs';
 
 /** The unchanging part: what this is and how to work with it. */
 export const playbook = [
@@ -40,10 +41,7 @@ export const playbook = [
 ].join('\n');
 
 /**
- * Every tool, by name and what it is for, generated from the command table (commands.mjs) so the
- * guide can never name a tool that does not exist or leave out one that does.
+ * Every tool and command row, with name, description and input, generated from the command table
+ * (commands.mjs) so the guide can never drift from what the app exposes.
  */
-export const toolList = [
-  '## Tools',
-  ...mcpTools().map(tool => `- \`${tool.name}\` — ${tool.title}`),
-].join('\n');
+export const toolList = renderGuideTools();
