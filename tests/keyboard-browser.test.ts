@@ -108,6 +108,32 @@ test('keyboardBrowser teardown waits for a slow close after disconnect without l
   }
 });
 
+test('keyboardBrowser teardown logs once and kills when a disconnected browser stays alive past the exit bound',async()=>{
+  const rig=await keyboardBrowser();
+  const pid=await readBrowserPid(rig.browser);
+  assert.ok(pid&&pid>1,'Chromium reports its browser pid');
+  const realClose=rig.browser.close.bind(rig.browser);
+  const realIsConnected=rig.browser.isConnected.bind(rig.browser);
+  try{
+    disableDriverKill(rig.browser);
+    rig.browser.isConnected=()=>false;
+    rig.browser.close=()=>new Promise(()=>{});
+    let outcome='';
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(100,250),5_000);});
+    assert.equal(outcome,'done','teardown hung when a disconnected process stayed alive past the exit bound');
+    assert.equal(stderr.length,1,`expected one stderr line on late kill, got ${JSON.stringify(stderr)}`);
+    assert.match(stderr[0],/browser\.close/);
+    assert.match(stderr[0],/killing chromium/);
+    assert.ok(stderr[0].includes(String(pid)),`expected stderr to name pid ${pid}: ${stderr[0]}`);
+    assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
+  }finally{
+    rig.browser.close=realClose;
+    rig.browser.isConnected=realIsConnected;
+    if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+    await waitForProcessExit(pid,2000);
+  }
+});
+
 test('keyboardBrowser teardown finishes within its bound when context.close hangs',async()=>{
   const rig=await keyboardBrowser();
   const pid=await readBrowserPid(rig.browser);
