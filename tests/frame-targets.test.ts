@@ -6,7 +6,7 @@ import {tmpdir} from 'node:os';
 import {keyboardBrowser} from './support/keyboard-browser';
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
-after(async()=>{await rig?.browser.close();});
+after(async()=>{await rig?.close();});
 beforeEach(async()=>{
   const {page}=rig;await page.goto('http://localhost/');await page.evaluate(()=>localStorage.clear());
   await page.reload();await page.locator('[data-action="welcome-sample"]').click();

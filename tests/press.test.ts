@@ -6,7 +6,7 @@ import {commands} from '../src/agent/commands.mjs';
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
-after(async()=>{await rig?.browser.close();});
+after(async()=>{await rig?.close();});
 const scene=(command:string)=>rig.page.evaluate('scene.'+command+'()');
 const focused=()=>rig.page.evaluate(()=> (document.activeElement as HTMLElement)?.dataset.action);
 /** 0.3-N4: renaming the board is the first row of the menu on its name. */
