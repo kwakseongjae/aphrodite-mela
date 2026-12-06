@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {keyboardBrowser,killBrowserProcess} from './support/keyboard-browser';
+import {keyboardBrowser,killBrowserProcess,readBrowserPid} from './support/keyboard-browser';
 
 async function browserPid(browser:Awaited<ReturnType<typeof keyboardBrowser>>['browser']){
   const cdp=await browser.newBrowserCDPSession();
@@ -158,4 +158,38 @@ test('keyboardBrowser teardown skips killing when browser.close rejects after di
     if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
     await waitForProcessExit(pid,2000);
   }
+});
+
+test('readBrowserPid bounds newBrowserCDPSession and SystemInfo.getProcessInfo and reports failures once on stderr',async()=>{
+  let detached=false;
+  const cases=[
+    {
+      name:'newBrowserCDPSession hangs',
+      browser:{newBrowserCDPSession:()=>new Promise(()=>{})},
+    },
+    {
+      name:'SystemInfo.getProcessInfo hangs',
+      browser:{
+        newBrowserCDPSession:async()=>({
+          send:()=>new Promise(()=>{}),
+          detach:async()=>{detached=true;},
+        }),
+      },
+    },
+    {
+      name:'newBrowserCDPSession rejects',
+      browser:{newBrowserCDPSession:async()=>{throw new Error('cdp refused');}},
+    },
+  ];
+  for(const item of cases){
+    let result:number|undefined=-1;
+    let outcome='';
+    const stderr=await captureStderr(async()=>{
+      outcome=await within(readBrowserPid(item.browser as never,100).then(pid=>{result=pid;}),600);
+    });
+    assert.equal(outcome,'done',`readBrowserPid hung when ${item.name}`);
+    assert.equal(result,undefined,`readBrowserPid should return undefined when ${item.name}`);
+    assert.equal(stderr.length,1,`expected one stderr line when ${item.name}, got ${JSON.stringify(stderr)}`);
+  }
+  assert.equal(detached,true,'cdp session is detached after SystemInfo.getProcessInfo times out');
 });

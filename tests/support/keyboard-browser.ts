@@ -15,7 +15,7 @@ async function bounded<T>(task:Promise<T>,ms:number):Promise<BoundedResult<T>>{
   }finally{clearTimeout(timer);}
 }
 
-async function readBrowserPid(browser:Browser){
+export async function readBrowserPid(browser:Browser,_timeoutMs=3_000){
   try{
     const cdp=await browser.newBrowserCDPSession();
     try{
