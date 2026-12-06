@@ -339,3 +339,94 @@ test('an agent creates, finds, renames, archives and restores boards by name whi
   }
   assert.equal((await runAgent('find', {query: 'Winter Campaign'})).matches.length, 1, 'board was not deleted');
 });
+
+test('every edit row and surface checks the door (423) before arguments (400) before stale revision (409), including act/command/ui undo (M7, O5)', async () => {
+  const {commands} = await import('../src/agent/commands.mjs');
+  const editRouted = commands.filter(r => r.grade === 'edit' && r.route).map(r => r.id).sort();
+
+  await rig.page.evaluate('scene.mark()');
+  const contract = await runAgent('contract');
+  const pageId = contract.active_page_id as string;
+  const heroId = contract.pages.find((p: any) => p.page_id === pageId).blocks.find((b: any) => b.kind === 'hero').block_id as string;
+  // Make one initial edit so Undo has a recorded step to undo (O5).
+  const seed = await runAgent('edit', {blockId: heroId, field: 'title', text: 'Seed title', reason: 'Seed an undoable change.', base_revision: contract.revision});
+  assert.equal(seed.ok, true, JSON.stringify(seed));
+
+  const cases: Array<{rowId: string; kind: string; payload: (rev?: string) => Record<string, unknown>}> = [
+    {rowId: 'edit.apply', kind: 'apply', payload: rev => ({page_id: pageId, ops: [{op: 'update', block_id: heroId, fields: {title: 'Apply title'}}], reason: 'Apply edit.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'edit.text', kind: 'edit', payload: rev => ({blockId: heroId, field: 'title', text: 'Text edit', reason: 'Text edit.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'edit.system', kind: 'system', payload: rev => ({id: 'mono', reason: 'Switch system.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'edit.project-rename', kind: 'rename', payload: rev => ({name: 'Renamed board', reason: 'Rename board.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'screen.act', kind: 'act', payload: rev => ({action: 'undo', reason: 'Undo via act.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'screen.command', kind: 'command', payload: rev => ({query: 'Undo', reason: 'Undo via command.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'screen.ui', kind: 'ui', payload: rev => ({action: 'act', name: 'undo', reason: 'Undo via ui act.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'screen.ui', kind: 'ui', payload: rev => ({action: 'command', query: 'Undo', reason: 'Undo via ui command.', ...(rev ? {base_revision: rev} : {})})},
+  ];
+  assert.deepEqual([...new Set(cases.map(c => c.rowId))].sort(), editRouted, 'table-driven check covers every routed edit row');
+
+  for (const surface of ['loopback', 'mcp', 'inApp']) {
+    for (const c of cases) {
+      // 1. Disconnected without base_revision -> 423 (never 400).
+      await rig.page.evaluate('scene.resetDoor([], false)');
+      const closed = await runAgent(c.kind, c.payload(), surface);
+      assert.equal(closed.status, 423, `${c.rowId}/${c.kind} on ${surface} closed must be 423, got ${JSON.stringify(closed)}`);
+
+      // 2. Connected without base_revision -> 400 naming base_revision, seq unchanged.
+      await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+      const before = await runAgent('state', {}, surface);
+      const noRev = await runAgent(c.kind, c.payload(), surface);
+      assert.equal(noRev.status, 400, `${c.rowId}/${c.kind} on ${surface} without base_revision must be 400, got ${JSON.stringify(noRev)}`);
+      assert.match(noRev.error ?? '', /base_revision/, `${c.rowId}/${c.kind}: ${noRev.error}`);
+      assert.equal((await runAgent('state', {}, surface)).seq, before.seq, `${c.rowId}/${c.kind} without base_revision changed nothing`);
+
+      // 3. Connected with stale base_revision -> 409 stale, seq unchanged.
+      const stale = await runAgent(c.kind, c.payload('r2:stale'), surface);
+      assert.equal(stale.status, 409, `${c.rowId}/${c.kind} on ${surface} stale must be 409, got ${JSON.stringify(stale)}`);
+      assert.equal(stale.stale, true);
+      assert.equal((await runAgent('state', {}, surface)).seq, before.seq);
+    }
+  }
+
+  // 4. Connected with current base_revision: act undo actually runs and records an undo.
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const live = await runAgent('state');
+  const undone = await runAgent('act', {action: 'undo', reason: 'Undo seed edit.', base_revision: live.revision});
+  assert.equal(undone.ok, true, JSON.stringify(undone));
+  assert.equal((await runAgent('state')).seq, live.seq + 1);
+});
+
+test('on Home with the door closed, command returns 423 regardless of hidden HTML or section board while static person-only act stays 403 (M1)', async () => {
+  // Prepare both a section-page hidden board and an HTML-page hidden board.
+  for (const kind of ['section', 'html'] as const) {
+    await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+    if (kind === 'html') {
+      const rev = (await runAgent('state')).revision;
+      const made = await runAgent('apply', {reason: 'Add html page.', base_revision: rev, ops: [{op: 'html_page', name: 'HTML Page', html: '<p>Hello</p>'}]});
+      assert.equal(made.ok, true, JSON.stringify(made));
+      const rev2 = (await runAgent('state')).revision;
+      const switched = await runAgent('act', {action: 'page', data: {id: made.created_pages[0].page_id}, reason: 'Open html page.', base_revision: rev2});
+      assert.equal(switched.ok, true, JSON.stringify(switched));
+    }
+    // Go to Home with door closed.
+    await rig.page.evaluate('scene.resetDoor([], true)');
+    for (const query of ['save', 'view', 'Save the picked page as HTML', 'View only']) {
+      for (const [cmdKind, payload] of [['command', {query}], ['ui', {action: 'command', query}]] as const) {
+        const res = await runAgent(cmdKind, payload);
+        assert.equal(res.status, 423, `Home closed (${kind} hidden) ${cmdKind} "${query}" must be 423, got ${JSON.stringify(res)}`);
+      }
+    }
+    // Statically named person-only actions still report 403 on Home even with door closed.
+    for (const action of ['approve', 'agent-connect', 'view-only', 'hub-delete', 'download-page-html']) {
+      assert.equal((await runAgent('act', {action})).status, 403, `Home closed static act ${action}`);
+      assert.equal((await runAgent('ui', {action: 'act', name: action})).status, 403, `Home closed static ui ${action}`);
+    }
+    // Connected on Home: command never resolves against the hidden board's palette (returns Home hint, not 403).
+    await rig.page.evaluate("scene.resetDoor(['claude-code'], true)");
+    for (const query of ['save', 'view', 'Save the picked page as HTML', 'View only']) {
+      const res = await runAgent('command', {query});
+      assert.equal(res.screen, 'home', `Home open (${kind} hidden) command "${query}": ${JSON.stringify(res)}`);
+      assert.equal(res.visible, false);
+      assert.notEqual(res.status, 403, `Home open must not consult hidden board palette for "${query}"`);
+    }
+  }
+});
