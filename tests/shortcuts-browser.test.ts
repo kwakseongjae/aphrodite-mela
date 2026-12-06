@@ -153,7 +153,7 @@ test('the editor help menu has the 9 rows in order, opens the sheet on ⌘/, and
   ]);
 });
 
-test('stored assembly runs in localStorage are neither read nor deleted', async () => {
+test('stored assembly runs in localStorage are never read (by getItem or key) or deleted across boot, Home, Archive, and a board', async () => {
   const {page} = rig;
   await page.evaluate('scene.edit()');
   const projectId = await page.evaluate(() => JSON.parse(localStorage.getItem('aphrodite-project-library-v1')!).entries[0].project.id as string);
@@ -176,26 +176,76 @@ test('stored assembly runs in localStorage are neither read nor deleted', async 
     localStorage.setItem('aphrodite-assembly-latest', raw);
     localStorage.setItem('aphrodite-assembly-run:run-kept-1', raw);
   }, legacyRun);
-  await page.reload();
-  await page.evaluate('scene.board()');
-  await page.evaluate('scene.edit()');
-  const after = await page.evaluate(async () => ({
-    latest: localStorage.getItem('aphrodite-assembly-latest'),
-    run: localStorage.getItem('aphrodite-assembly-run:run-kept-1'),
-    receipts: (await (window as unknown as {aphroditeAgent: {run: (k: string) => Promise<{receipts: unknown[]}>}}).aphroditeAgent.run('state')).receipts,
-  }));
-  assert.equal(after.latest, legacyRun, 'aphrodite-assembly-latest is untouched (neither resumed nor deleted)');
-  assert.equal(after.run, legacyRun, 'aphrodite-assembly-run:* is untouched');
-  assert.deepEqual(after.receipts, [], 'no stored assembly run is loaded into memory');
+  const watchPage = await page.context().newPage();
+  await watchPage.setViewportSize({width: 1440, height: 900});
+  await watchPage.addInitScript(`(() => {
+    const reads = [];
+    const origGet = Storage.prototype.getItem;
+    const origKey = Storage.prototype.key;
+    Storage.prototype.getItem = function (k) {
+      if (String(k).startsWith('aphrodite-assembly-')) reads.push('getItem:' + k);
+      return origGet.call(this, k);
+    };
+    Storage.prototype.key = function (i) {
+      const k = origKey.call(this, i);
+      if (k && k.startsWith('aphrodite-assembly-')) reads.push('key:' + k);
+      return k;
+    };
+    window.__assemblyWatch = { reads, readRaw: k => origGet.call(localStorage, k) };
+  })();`);
+  try {
+    // Boot app with stored runs present, visit Home, open a board, open Assets/Archive.
+    await watchPage.goto('http://localhost/');
+    await watchPage.evaluate('scene.home()');
+    await watchPage.locator('.folio-home, .ui-home').first().waitFor();
+    await watchPage.evaluate('scene.board()');
+    await watchPage.evaluate('scene.edit()');
+    await watchPage.evaluate("scene.view('assets')");
+    await watchPage.keyboard.press('Meta+k');
+    await watchPage.locator('#command-search').waitFor();
+    await watchPage.locator('#command-search').fill('Archive');
+    await watchPage.locator('#command-list .ui-quick-row[data-action="tab"][data-tab="archive"].is-active').waitFor();
+    await watchPage.keyboard.press('Enter');
 
-  const taste = await page.evaluate(() =>
-    (window as unknown as {aphroditeAgent: {run: (k: string) => Promise<{consent: string; taste: unknown; note: string}>}}).aphroditeAgent.run('taste'),
-  );
-  assert.deepEqual(taste, {
-    consent: 'off',
-    taste: null,
-    note: 'This person has not turned taste on. There is nothing recorded — write in your own judgement, and do not ask them to turn it on.',
-  }, 'agent taste read answers off in the browser bridge too');
+    const after = await watchPage.evaluate(async () => {
+      const w = (window as unknown as {__assemblyWatch: {reads: string[]; readRaw: (k: string) => string | null}}).__assemblyWatch;
+      const readsBeforeSelfCheck = [...w.reads];
+      // Self-check: a prefix scan using key() and getItem() is caught by the instrumentation.
+      const scanned: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && k.startsWith('aphrodite-assembly-')) scanned.push(k);
+      }
+      localStorage.getItem('aphrodite-assembly-latest');
+      const readsAfterSelfCheck = [...w.reads];
+      return {
+        readsBeforeSelfCheck,
+        readsAfterSelfCheck,
+        scanned: scanned.sort(),
+        latest: w.readRaw('aphrodite-assembly-latest'),
+        run: w.readRaw('aphrodite-assembly-run:run-kept-1'),
+        receipts: (await (window as unknown as {aphroditeAgent: {run: (k: string) => Promise<{receipts: unknown[]}>}}).aphroditeAgent.run('state')).receipts,
+      };
+    });
+    assert.deepEqual(after.readsBeforeSelfCheck, [], 'starting the app, opening Home, the archive, and a board performs zero reads of aphrodite-assembly-*');
+    assert.deepEqual(after.scanned, ['aphrodite-assembly-latest', 'aphrodite-assembly-run:run-kept-1'], 'instrumentation self-check sees both keys');
+    assert.ok(after.readsAfterSelfCheck.includes('getItem:aphrodite-assembly-latest'), 'instrumentation catches getItem');
+    assert.ok(after.readsAfterSelfCheck.includes('key:aphrodite-assembly-run:run-kept-1'), 'instrumentation catches key() prefix scan');
+    assert.equal(after.latest, legacyRun, 'aphrodite-assembly-latest is untouched (neither resumed nor deleted)');
+    assert.equal(after.run, legacyRun, 'aphrodite-assembly-run:* is untouched');
+    assert.deepEqual(after.receipts, [], 'no stored assembly run is loaded into memory');
+
+    const taste = await watchPage.evaluate(() =>
+      (window as unknown as {aphroditeAgent: {run: (k: string) => Promise<{consent: string; taste: unknown; note: string}>}}).aphroditeAgent.run('taste'),
+    );
+    assert.deepEqual(taste, {
+      consent: 'off',
+      taste: null,
+      note: 'This person has not turned taste on. There is nothing recorded — write in your own judgement, and do not ask them to turn it on.',
+    }, 'agent taste read answers off in the browser bridge too');
+  } finally {
+    await watchPage.close();
+  }
 });
 
 test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens the sheet; the sheet fits and scrolls in 1280×720 and 1024×640 windows', async () => {

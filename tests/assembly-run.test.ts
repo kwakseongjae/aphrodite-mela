@@ -26,7 +26,7 @@ function readSourceTree(dir: string): Record<string, string> {
 
 function filesReadingAssemblyStorage(tree: Record<string, string>): string[] {
   return Object.entries(tree)
-    .filter(([, text]) => /aphrodite-assembly-(?:latest|run:)/.test(text))
+    .filter(([, text]) => /aphrodite-assembly-/.test(text))
     .map(([file]) => file)
     .sort();
 }
@@ -68,8 +68,8 @@ test('a receipt names the html pages a change made or rewrote, without their htm
 test('nothing in src reads stored assembly runs, dead run helpers are gone, and agentState keeps receipts empty', () => {
   const tree = readSourceTree(srcRoot);
   assert.deepEqual(filesReadingAssemblyStorage(tree), [], 'no source file reads aphrodite-assembly-latest or aphrodite-assembly-run:*');
-  // Self-check: re-introducing a localStorage run scan in workspace/archive.ts goes red immediately.
-  const readded = {...tree, 'workspace/archive.ts': `${tree['workspace/archive.ts']}\nlocalStorage.getItem('aphrodite-assembly-run:x');`};
+  // Self-check: re-introducing a localStorage run scan (including a prefix scan) in workspace/archive.ts goes red immediately.
+  const readded = {...tree, 'workspace/archive.ts': `${tree['workspace/archive.ts']}\nfor (let i = 0; i < localStorage.length; i++) if (localStorage.key(i)?.startsWith('aphrodite-assembly-')) break;`};
   assert.deepEqual(filesReadingAssemblyStorage(readded), ['workspace/archive.ts']);
 
   const main = tree['main.ts'];
