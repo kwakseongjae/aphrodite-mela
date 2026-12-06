@@ -6,6 +6,7 @@ import {build} from 'esbuild';
 import ts from 'typescript';
 import {commands, commandById} from '../src/agent/commands.mjs';
 import {dockTools} from '../src/editor/dock';
+import {shortcuts, shortcutKeys, shortcutLabel, shortcutsBodyHtml, type ShortcutEntry} from '../src/editor/shortcuts';
 
 /**
  * 0.3-N7b: mechanical checks for the single shortcuts table, the built bundle's freedom from
@@ -155,15 +156,11 @@ export function extractAuxiliaryBindings(): Set<string> {
   return out;
 }
 
-test('the single shortcuts table exists and matches every handled key in both directions', async () => {
+test('the single shortcuts table exists and matches every handled key in both directions', () => {
   const path = new URL('../src/editor/shortcuts.ts', import.meta.url);
   assert.ok(existsSync(path), 'src/editor/shortcuts.ts must exist as the single shortcuts table');
-  const modPath = '../src/editor/shortcuts';
-  const mod = await import(modPath);
   const tableBindings = new Set<string>(
-    mod.shortcuts.map((s: {binding: {scope: string; key: string; mod?: boolean; shift?: boolean; alt?: boolean}}) =>
-      sig(s.binding.scope, s.binding.key, s.binding),
-    ),
+    (shortcuts as readonly ShortcutEntry[]).map(s => sig(s.binding.scope, s.binding.key, s.binding)),
   );
   const handled = new Set<string>([
     ...extractMainKeydownBindings(readSrc('main.ts'), dockTools.map(t => t.key)),
@@ -193,19 +190,17 @@ test('the single shortcuts table exists and matches every handled key in both di
   assert.deepEqual([...bogusTable].filter(k => !handled.has(k)), ['editor:Mod+J'], 'mechanical check catches a stale table entry');
 });
 
-test('the shortcuts sheet renders ⌘/ for itself, 4 groups in both languages, no search input, and no hardcoded keys in consumers', async () => {
+test('the shortcuts sheet renders ⌘/ for itself, 4 groups in both languages, no search input, and no hardcoded keys in consumers', () => {
   const path = new URL('../src/editor/shortcuts.ts', import.meta.url);
   assert.ok(existsSync(path), 'src/editor/shortcuts.ts must exist');
-  const modPath = '../src/editor/shortcuts';
-  const mod = await import(modPath);
 
-  assert.equal(mod.shortcutLabel('shortcuts'), '⌘/');
-  assert.equal(mod.shortcutKeys('shortcuts'), '⌘ /');
-  assert.equal(mod.shortcutLabel('commands'), '⌘K');
-  assert.equal(mod.shortcutKeys('commands'), '⌘ K');
+  assert.equal(shortcutLabel('shortcuts'), '⌘/');
+  assert.equal(shortcutKeys('shortcuts'), '⌘ /');
+  assert.equal(shortcutLabel('commands'), '⌘K');
+  assert.equal(shortcutKeys('commands'), '⌘ K');
 
   for (const lang of ['ko', 'en'] as const) {
-    const html: string = mod.shortcutsBodyHtml(lang);
+    const html: string = shortcutsBodyHtml(lang);
     assert.doesNotMatch(html, /<input\b/i, 'the sheet has no search field');
     assert.doesNotMatch(html, /\btitle="/i, 'no browser-default tooltip attribute');
     assert.equal((html.match(/<section class="ui-keys-group">/g) ?? []).length, 4, 'four groups');

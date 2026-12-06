@@ -191,39 +191,28 @@ check('a deliberate drag on a handle still resizes', async () => {
   assert.deepEqual(changes.map(c => c.source), ['pointer:resize']);
 });
 
-/* Review 0.3-1b: the assembly bar names the selected node and enables Pin selected frame for a frame.
-   render() drew it; selecting in place left it stale.
-   This tests the refresh path only. The bar is NOT on screen in the editor today: render() places it
-   after a `.workflow` element that no longer exists, so the person never sees it (mounting it again
-   belongs to the 0.3-F UI renewal). The check inserts an empty slot itself and watches it refresh. */
-check('the assembly bar follows the selection without a change being recorded', async () => {
-  // The person's own press: since 0.3-2b a click no one vouches for opens things but changes nothing.
+/* 0.3-N7b: the assembly bar and pin-frame are removed; verify selection switching between a layout frame and a section
+   (by click and by keyboard Enter) updates app state attributes cleanly without recording a ledger change. */
+check('switching selection between a frame and a section updates state without recording a change, and no assembly bar exists', async () => {
   await personPresses('add', {kind: 'frame'});
   await sleep(600);
   const frame = await selectedId();
   assert.equal(await evaluate(`document.querySelector('[data-block-id="${frame}"]')?.dataset.kind`), 'frame', 'a layout frame was added and selected');
-  await evaluate(`(() => { document.querySelector('.workbench').insertAdjacentHTML('afterbegin', '<section class="assembly-bar"></section>'); return true; })()`);
-  await evaluate(`document.querySelector('[data-block-id="${frame}"]').focus(), true`);
-  await send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-  await send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
-  await sleep(200);
-  const barText = () => evaluate(`document.querySelector('.assembly-bar').textContent`);
-  const pin = () => evaluate(`(() => { const b = document.querySelector('.assembly-bar [data-action="pin-frame"]'); return b ? !b.disabled : null; })()`);
-  assert.equal(await pin(), true, 'Pin selected frame is on for the frame');
-  const onFrame = await barText();
+  assert.equal(await evaluate(`document.querySelector('.assembly-bar') === null`), true, 'no assembly bar is mounted');
+  assert.equal(await evaluate(`document.querySelector('[data-action="pin-frame"]') === null`), true, 'pin-frame is gone');
   const before = await ledgerSeq();
   const [first] = await blocks();
   await click(await inside(first));
   assert.equal(await selectedId(), first);
-  assert.equal(await pin(), false, 'and off once a section that is not a frame is selected');
-  assert.notEqual(await barText(), onFrame, 'the bar names the newly selected node');
+  assert.equal(await evaluate(`document.querySelector('#app')?.dataset.selectedId`), first);
+  assert.notEqual(await evaluate(`document.querySelector('#app')?.dataset.selectedKind`), 'frame');
   await evaluate(`document.querySelector('[data-block-id="${frame}"]').focus(), true`);
   await send('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
   await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
   await sleep(300);
   assert.equal(await selectedId(), frame);
-  assert.equal(await pin(), true, 'and on again for the frame');
-  assert.equal(await barText(), onFrame);
+  assert.equal(await evaluate(`document.querySelector('#app')?.dataset.selectedId`), frame);
+  assert.equal(await evaluate(`document.querySelector('#app')?.dataset.selectedKind`), 'frame');
   assert.equal(await ledgerSeq(), before, 'selecting recorded nothing');
 });
 
