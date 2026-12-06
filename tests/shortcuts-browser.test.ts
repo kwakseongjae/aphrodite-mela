@@ -61,10 +61,46 @@ test('bare ? and / open nothing on the board, / stays in the request bar, and / 
   await page.locator('#command-search').waitFor();
   await page.keyboard.press('Escape');
 
-  // Home's / still focuses #project-search.
+  // Home's / still focuses #project-search, while ⌘/ on Home focuses nothing and opens nothing.
   await page.evaluate('scene.home()');
+  await page.evaluate(() => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', {key: '/', code: 'Slash', metaKey: true, bubbles: true, cancelable: true}));
+  });
+  assert.notEqual(await page.evaluate(() => document.activeElement?.id), 'project-search', '⌘/ on Home does not focus search');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0, '⌘/ on Home opens no dialog');
   await page.keyboard.press('/');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'project-search');
+});
+
+test('European layouts zoom out on ⌘− (key:"-", code:"Slash") and open the sheet on ⌘⇧7 (key:"/", code:"Digit7"), while ⇧⌘/ opens nothing', async () => {
+  const {page} = rig;
+  const readZoom = () => page.evaluate(() => Number((document.getElementById('app')?.dataset.camera ?? '0,0,1').split(',')[2]));
+  const sendKey = (init: KeyboardEventInit) => page.evaluate(ev => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, cancelable: true, ...ev}));
+  }, init);
+
+  // European ⌘− arrives as key:'-', code:'Slash': must zoom out and open nothing.
+  const zoomBefore = await readZoom();
+  await sendKey({key: '-', code: 'Slash', metaKey: true});
+  assert.equal(await page.locator('#modal-root .modal').count(), 0, '⌘− on European layout opens no sheet');
+  assert.ok((await readZoom()) < zoomBefore, '⌘− on European layout zooms out');
+
+  // US ⇧⌘/ arrives as key:'?', code:'Slash', shiftKey:true: must open nothing.
+  await sendKey({key: '?', code: 'Slash', shiftKey: true, metaKey: true});
+  assert.equal(await page.locator('#modal-root .modal').count(), 0, '⇧⌘/ opens nothing');
+
+  // German ⌘⇧7 arrives as key:'/', code:'Digit7', shiftKey:true: must open and close the sheet.
+  await sendKey({key: '/', code: 'Digit7', shiftKey: true, metaKey: true});
+  await page.locator('#modal-root .ui-keys-modal').waitFor();
+  assert.equal(await page.locator('#modal-root .ui-keys-modal').count(), 1, 'German ⌘⇧7 opens the sheet');
+  await sendKey({key: '/', code: 'Digit7', shiftKey: true, metaKey: true});
+  assert.equal(await page.locator('#modal-root .modal').count(), 0, 'German ⌘⇧7 closes the sheet');
+
+  // IME / dead key with code:'Slash' and non-single-char key still opens the sheet.
+  await sendKey({key: 'Dead', code: 'Slash', metaKey: true});
+  await page.locator('#modal-root .ui-keys-modal').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#modal-root .modal').count(), 0);
 });
 
 test('the editor help menu has the 9 rows in order, opens the sheet on ⌘/, and Home has 3 rows', async () => {
