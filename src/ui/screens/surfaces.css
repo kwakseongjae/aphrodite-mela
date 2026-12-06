@@ -13,6 +13,7 @@
 /* The toast stack (#toast in index.html, src/design/toasts.ts): above the dock on the board, low on home. */
 .ui-toast-stack { position: fixed; left: 50%; bottom: var(--ui-space-5); transform: translateX(-50%); z-index: 100; display: grid; justify-items: center; gap: var(--ui-space-2); max-width: calc(var(--ui-control-lg) * 13); pointer-events: none; font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); word-break: keep-all; }
 .ui-toast-stack[data-screen="editor"] { bottom: calc(var(--ui-space-7) * 2); }
+.ui-toast-stack[data-over-ask="true"] { top: var(--ui-space-4); bottom: auto; }
 .ui-toast-stack > .ui-toast { appearance: none; margin: 0; border: 0; font: inherit; text-align: left; cursor: default; pointer-events: auto; max-width: 100%; height: auto; min-height: var(--ui-control-lg); padding: var(--ui-space-2) var(--ui-space-4); animation: ui-toast-in var(--ui-dur) var(--ui-ease); }
 .ui-toast-stack > .ui-toast.ui-toast-undo { padding-right: var(--ui-space-2); }
 .ui-toast-text { min-width: 0; }

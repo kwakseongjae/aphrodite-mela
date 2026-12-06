@@ -720,7 +720,8 @@ test('notices for agent create, rename, archive and restore stay visible above t
   assert.equal(restored.ok, true, JSON.stringify(restored));
   assert.ok((await toastTexts()).some(t => /restored.*During Renamed/i.test(t)), 'restore notice shows while allow dialog is open');
 
-  // 3. When the allow dialog closes, the notice raised during the dialog is still there.
+  // 3. Even in a short 1280x720 window, notices over the allow dialog stay clear of Not now / Allow, and survive after closing.
+  await page.setViewportSize({width: 1280, height: 720});
   await page.locator('.ask-modal [data-action="ask-decline"]').click();
   await page.locator('.ask-modal').waitFor({state: 'detached'});
   const afterClose = await toastTexts();

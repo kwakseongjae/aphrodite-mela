@@ -540,6 +540,7 @@ function paintToasts(){
   const chip=pressed?.closest<HTMLElement>('[data-toast]');
   toastRoot.innerHTML=toastHtml(toasts,{undo:undoToken(),ko:uiLanguage==='ko'});
   toastRoot.dataset.screen=screen;
+  toastRoot.dataset.overAsk=askOpen()?'true':'';
   if(chip){
     const kept=toastRoot.querySelector<HTMLElement>(`[data-toast="${CSS.escape(chip.dataset.toast!)}"] ${pressed?.matches('.toast-undo')?'.toast-undo':'.toast-dismiss'}`);
     if(kept&&!fatalUp())kept.focus();
