@@ -348,6 +348,187 @@ function extractFromHandlerBody(
     return hit;
   }
 
+  function mentionsScopeInAst(node: ts.Node): boolean {
+    let hit = false;
+    const walk = (n: ts.Node) => {
+      if (hit || ts.isTypeNode(n)) return;
+      if (ts.isIdentifier(n) && n.text === 'screen') {
+        const p = n.parent;
+        if (!(ts.isPropertyAccessExpression(p) && p.name === n) && !(ts.isPropertyAssignment(p) && p.name === n)) {
+          hit = true;
+          return;
+        }
+      }
+      if (isNonOptionalProp(n, 'kind') && ts.isIdentifier(n.expression) && n.expression.text === 'surface') {
+        hit = true;
+        return;
+      }
+      ts.forEachChild(n, walk);
+    };
+    walk(node);
+    return hit;
+  }
+
+  function isScopeTarget(expr: ts.Expression): 'screen' | 'surface.kind' | null {
+    const e = unwrap(expr);
+    if (ts.isIdentifier(e) && e.text === 'screen') return 'screen';
+    if (isNonOptionalProp(e, 'kind') && ts.isIdentifier(e.expression) && e.expression.text === 'surface') return 'surface.kind';
+    return null;
+  }
+
+  function parseScopeAtom(expr: ts.Expression, negated = false): 'home' | 'editor' | 'sheet' {
+    const e = unwrap(expr);
+    if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) {
+      return parseScopeAtom(e.operand, !negated);
+    }
+    if (ts.isBinaryExpression(e) && (e.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken || e.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken)) {
+      const isNeq = e.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken;
+      const effectivePositive = negated === isNeq;
+      const lt = isScopeTarget(e.left), rt = isScopeTarget(e.right);
+      let target: 'screen' | 'surface.kind' | null = null;
+      let lit: string | null = null;
+      if (lt && ts.isStringLiteral(unwrap(e.right))) { target = lt; lit = (unwrap(e.right) as ts.StringLiteral).text; }
+      else if (rt && ts.isStringLiteral(unwrap(e.left))) { target = rt; lit = (unwrap(e.left) as ts.StringLiteral).text; }
+      if (target && lit !== null) {
+        if (!effectivePositive) fail(e, `negated ${target} scope check`);
+        if (target === 'screen' && (lit === 'home' || lit === 'editor')) return lit;
+        if (target === 'surface.kind' && lit === 'sheet') return 'sheet';
+        fail(e, `unrecognized ${target} scope value '${lit}'`);
+      }
+    }
+    return fail(e, 'unrecognized screen/surface scope expression');
+  }
+
+  type ModAtom = {kind: 'mod' | 'meta' | 'ctrl' | 'shift' | 'alt'; positive: boolean; nodes: ts.Node[]};
+
+  function parseModAtom(expr: ts.Expression, s: State, negated = false): ModAtom {
+    const e = unwrap(expr);
+    if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) {
+      return parseModAtom(e.operand, s, !negated);
+    }
+    if (ts.isBinaryExpression(e)) {
+      const op = e.operatorToken.kind;
+      if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsEqualsToken) {
+        const isNeq = op === ts.SyntaxKind.ExclamationEqualsEqualsToken;
+        const l = unwrap(e.left), r = unwrap(e.right);
+        const lBool = l.kind === ts.SyntaxKind.TrueKeyword || l.kind === ts.SyntaxKind.FalseKeyword;
+        const rBool = r.kind === ts.SyntaxKind.TrueKeyword || r.kind === ts.SyntaxKind.FalseKeyword;
+        if (lBool !== rBool) {
+          const isTrue = (lBool ? l : r).kind === ts.SyntaxKind.TrueKeyword;
+          const other = lBool ? r : l;
+          const flip = isTrue === isNeq;
+          return parseModAtom(other, s, flip ? !negated : negated);
+        }
+        fail(e, 'unrecognized modifier comparison');
+      }
+      if (op === ts.SyntaxKind.BarBarToken) {
+        const l = parseModAtom(e.left, s, false), r = parseModAtom(e.right, s, false);
+        if (((l.kind === 'meta' && r.kind === 'ctrl') || (l.kind === 'ctrl' && r.kind === 'meta')) && l.positive && r.positive) {
+          return {kind: 'mod', positive: !negated, nodes: [...l.nodes, ...r.nodes]};
+        }
+        fail(e, 'unrecognized modifier disjunction');
+      }
+      if (op === ts.SyntaxKind.AmpersandAmpersandToken) {
+        const l = parseModAtom(e.left, s, false), r = parseModAtom(e.right, s, false);
+        if (((l.kind === 'meta' && r.kind === 'ctrl') || (l.kind === 'ctrl' && r.kind === 'meta')) && !l.positive && !r.positive) {
+          return {kind: 'mod', positive: negated, nodes: [...l.nodes, ...r.nodes]};
+        }
+        fail(e, 'unrecognized modifier conjunction');
+      }
+      fail(e, 'unrecognized binary expression on modifier');
+    }
+    const mp = isParamProp(e, ['metaKey', 'ctrlKey', 'shiftKey', 'altKey']);
+    if (mp) {
+      const kind = mp.name.text === 'metaKey' ? 'meta' : mp.name.text === 'ctrlKey' ? 'ctrl' : mp.name.text === 'shiftKey' ? 'shift' : 'alt';
+      return {kind, positive: !negated, nodes: [mp]};
+    }
+    if (ts.isIdentifier(e) && s.modAliases.has(e.text)) {
+      return {kind: 'mod', positive: !negated, nodes: [e]};
+    }
+    return fail(e, 'unrecognized modifier expression');
+  }
+
+  function splitConjuncts(expr: ts.Expression, negated = false): {expr: ts.Expression; negated: boolean}[] {
+    const e = unwrap(expr);
+    if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) {
+      return splitConjuncts(e.operand, !negated);
+    }
+    if (!negated && ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+      return [...splitConjuncts(e.left, false), ...splitConjuncts(e.right, false)];
+    }
+    if (negated && ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
+      return [...splitConjuncts(e.left, true), ...splitConjuncts(e.right, true)];
+    }
+    return [{expr: e, negated}];
+  }
+
+  function applyModAtoms(atoms: {atom: ModAtom; node: ts.Node}[], ctx: State): void {
+    let modState: boolean | undefined;
+    let metaState: boolean | undefined;
+    let ctrlState: boolean | undefined;
+    let shiftState: boolean | undefined;
+    let altState: boolean | undefined;
+    let modNode: ts.Node | undefined;
+    const setOnce = (cur: boolean | undefined, next: boolean, node: ts.Node, label: string): boolean => {
+      if (cur !== undefined && cur !== next) fail(node, `contradictory ${label} checks`);
+      return next;
+    };
+    for (const {atom, node} of atoms) {
+      if (atom.kind === 'mod') { modState = setOnce(modState, atom.positive, node, 'mod'); modNode = node; }
+      else if (atom.kind === 'meta') { metaState = setOnce(metaState, atom.positive, node, 'metaKey'); modNode = node; }
+      else if (atom.kind === 'ctrl') { ctrlState = setOnce(ctrlState, atom.positive, node, 'ctrlKey'); modNode = node; }
+      else if (atom.kind === 'shift') shiftState = setOnce(shiftState, atom.positive, node, 'shiftKey');
+      else if (atom.kind === 'alt') altState = setOnce(altState, atom.positive, node, 'altKey');
+      for (const n of atom.nodes) recognized.add(n);
+    }
+    if (metaState !== undefined || ctrlState !== undefined) {
+      if (metaState === false && ctrlState === false) {
+        modState = setOnce(modState, false, modNode!, 'mod');
+      } else {
+        fail(modNode!, 'partial or unrecognized metaKey/ctrlKey modifier check');
+      }
+    }
+    if (modState === true) ctx.mod = true;
+    else if (modState === false && ctx.mod) fail(modNode!, 'negated mod check inside positive mod branch');
+    if (shiftState === true) ctx.shift = true;
+    else if (shiftState === false && ctx.shift) fail(atoms.find(a => a.atom.kind === 'shift')!.node, 'negated shiftKey inside positive shift branch');
+    if (altState === true) ctx.alt = true;
+    else if (altState === false && ctx.alt) fail(atoms.find(a => a.atom.kind === 'alt')!.node, 'negated altKey inside positive alt branch');
+  }
+
+  /** Audits modifiers nested inside a key disjunction: only negated modifier exclusions (e.g. !e.altKey, !e.shiftKey) are allowed. */
+  function auditNestedModsInKeyExpr(expr: ts.Expression, s: State): void {
+    const e = unwrap(expr);
+    if (mentionsScopeInAst(e)) fail(e, 'screen/surface scope inside key expression');
+    if (!mentionsModInAst(e, s)) return;
+    if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
+      auditNestedModsInKeyExpr(e.left, s);
+      auditNestedModsInKeyExpr(e.right, s);
+      return;
+    }
+    if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
+      const terms = splitConjuncts(e, false);
+      const nestedAtoms: {atom: ModAtom; node: ts.Node}[] = [];
+      for (const term of terms) {
+        if (mentionsScopeInAst(term.expr)) fail(term.expr, 'screen/surface scope inside key expression');
+        if (mentionsModInAst(term.expr, s) && !mentionsKeyInAst(term.expr, s)) {
+          const atom = parseModAtom(term.expr, s, term.negated);
+          if (atom.positive) fail(term.expr, 'positive modifier nested inside key disjunction');
+          nestedAtoms.push({atom, node: term.expr});
+        } else if (mentionsModInAst(term.expr, s)) {
+          auditNestedModsInKeyExpr(term.expr, s);
+        }
+      }
+      const scratch = cloneState(s);
+      scratch.mod = false;
+      scratch.shift = false;
+      scratch.alt = false;
+      applyModAtoms(nestedAtoms, scratch);
+      return;
+    }
+    fail(e, 'unrecognized modifier nested inside key expression');
+  }
+
   /** Marks modifier property reads and modAliases inside an analyzed condition AST node as recognized. */
   function markModReads(node: ts.Node, s: State): void {
     const walk = (n: ts.Node) => {
@@ -535,29 +716,12 @@ function extractFromHandlerBody(
     return false;
   }
 
-  /**
-   * Validates that a negated early-return guard (`if (...) return;`) genuinely narrows the
-   * remaining statements to the extracted keys (e.g. `!e.altKey || !['ArrowUp','ArrowDown'].includes(e.key)`
-   * or `e.key !== 'k' && e.key !== 'z'`), rejecting unsound mixtures like `mod && e.key !== 'k'`.
-   */
-  function isValidNegatedNarrowingGuard(expr: ts.Expression, s: State): boolean {
+  /** True if `expr` is a pure negated key check (no modifiers or scope), e.g. `e.key !== 'a' && e.key !== 'b'`, `!(e.key === 'a')`, `!['a'].includes(e.key)`. */
+  function isPureNegatedKeyExpr(expr: ts.Expression, s: State): boolean {
     const e = unwrap(expr);
-    if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
-      // Every branch of `||` can either be a negated modifier guard or a negated key guard.
-      const branchOk = (b: ts.Expression): boolean => {
-        const u = unwrap(b);
-        if (ts.isBinaryExpression(u) && u.operatorToken.kind === ts.SyntaxKind.BarBarToken) return branchOk(u.left) && branchOk(u.right);
-        if (ts.isPrefixUnaryExpression(u) && u.operator === ts.SyntaxKind.ExclamationToken) {
-          if (isParamProp(u.operand, ['metaKey', 'ctrlKey', 'shiftKey', 'altKey'])) return true;
-          return isValidNegatedNarrowingGuard(u, s);
-        }
-        return isValidNegatedNarrowingGuard(u, s);
-      };
-      return branchOk(e.left) && branchOk(e.right);
-    }
+    if (mentionsModInAst(e, s) || mentionsScopeInAst(e)) return false;
     if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.AmpersandAmpersandToken) {
-      // `e.key !== 'a' && e.key !== 'b'` is sound ONLY if both sides are pure negated key checks (no modifiers).
-      return !mentionsModInAst(e, s) && isValidNegatedNarrowingGuard(e.left, s) && isValidNegatedNarrowingGuard(e.right, s);
+      return isPureNegatedKeyExpr(e.left, s) && isPureNegatedKeyExpr(e.right, s);
     }
     if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken) {
       return matchKeyAccessor(e.left, s, false) !== null || matchKeyAccessor(e.right, s, false) !== null;
@@ -574,23 +738,80 @@ function extractFromHandlerBody(
     return false;
   }
 
-  function analyzeMods(cond: ts.Expression, base: State): State {
-    const condText = cond.getText(sf);
+  function isPositiveKeyExpr(expr: ts.Expression, s: State): boolean {
+    const e = unwrap(expr);
+    if (mentionsModInAst(e, s) || mentionsScopeInAst(e)) return false;
+    if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.BarBarToken) {
+      return isPositiveKeyExpr(e.left, s) && isPositiveKeyExpr(e.right, s);
+    }
+    if (ts.isBinaryExpression(e) && e.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken) {
+      return matchKeyAccessor(e.left, s, false) !== null || matchKeyAccessor(e.right, s, false) !== null;
+    }
+    if (ts.isCallExpression(e) && isNonOptionalProp(e.expression, 'includes') && e.arguments.length === 1) {
+      return matchKeyAccessor(e.arguments[0], s, false) !== null;
+    }
+    return false;
+  }
+
+  /**
+   * Analyzes a negated early-return guard (`if (...) return;`) via De Morgan on `!cond`.
+   * Returns `{ctx, keys}` when the guard genuinely narrows the remaining statements; returns `null`
+   * if it is not a negated narrowing guard (and fails closed if its modifier/scope clause is invalid).
+   */
+  function analyzeNegatedNarrowingGuard(expr: ts.Expression, base: State): {ctx: State; keys: string[]} | null {
+    const terms = splitConjuncts(expr, true);
+    let sawKeyTerm = false;
+    for (const term of terms) {
+      if (mentionsKeyInAst(term.expr, base)) {
+        const ok = term.negated ? isPureNegatedKeyExpr(term.expr, base) : isPositiveKeyExpr(term.expr, base);
+        if (!ok) return null;
+        sawKeyTerm = true;
+      }
+    }
+    if (!sawKeyTerm) return null;
     const ctx = cloneState(base);
-    if (/\bscreen\s*===\s*['"]home['"]/.test(condText)) ctx.scope = 'home';
-    else if (/\bscreen\s*===\s*['"]editor['"]/.test(condText)) ctx.scope = 'editor';
-    else if (/surface\.kind\s*===\s*['"]sheet['"]/.test(condText)) ctx.scope = 'sheet';
-    const modAliasPos = base.modAliases.size ? new RegExp(`\\b(?:${[...base.modAliases].join('|')})\\b`).test(condText) : false;
-    const modPos = modAliasPos || new RegExp(`\\b${param}\\.(?:metaKey|ctrlKey)\\b`).test(condText);
-    const modNeg = new RegExp(`!${param}\\.metaKey\\s*&&\\s*!${param}\\.ctrlKey`).test(condText);
-    if (modPos && !modNeg) ctx.mod = true;
-    const shiftPos = new RegExp(`\\b${param}\\.shiftKey\\b`).test(condText);
-    const shiftNeg = new RegExp(`!${param}\\.shiftKey\\b`).test(condText);
-    if (shiftPos && !shiftNeg) ctx.shift = true;
-    const altPos = new RegExp(`\\b${param}\\.altKey\\b`).test(condText);
-    const altNeg = new RegExp(`!${param}\\.altKey\\b`).test(condText);
-    if (altPos && !altNeg) ctx.alt = true;
-    markModReads(cond, base);
+    const modAtoms: {atom: ModAtom; node: ts.Node}[] = [];
+    const keys: string[] = [];
+    for (const term of terms) {
+      if (mentionsKeyInAst(term.expr, base)) {
+        const res = extractKeysFromExpr(term.expr, base, {allowNegatedKey: term.negated});
+        keys.push(...res.keys);
+      } else if (mentionsScopeInAst(term.expr)) {
+        const nextScope = parseScopeAtom(term.expr, term.negated);
+        if (ctx.scope !== base.scope && ctx.scope !== nextScope) fail(term.expr, 'contradictory scope checks in narrowing guard');
+        ctx.scope = nextScope;
+      } else if (mentionsModInAst(term.expr, base)) {
+        modAtoms.push({atom: parseModAtom(term.expr, base, term.negated), node: term.expr});
+      }
+    }
+    applyModAtoms(modAtoms, ctx);
+    return {ctx, keys};
+  }
+
+  function analyzeMods(cond: ts.Expression, base: State): State {
+    const ctx = cloneState(base);
+    const terms = splitConjuncts(cond, false);
+    const modAtoms: {atom: ModAtom; node: ts.Node}[] = [];
+    let scopeSet = false;
+    for (const term of terms) {
+      const hasKey = mentionsKeyInAst(term.expr, base);
+      const hasMod = mentionsModInAst(term.expr, base);
+      const hasScope = mentionsScopeInAst(term.expr);
+      if (hasScope && !hasKey && !hasMod) {
+        const nextScope = parseScopeAtom(term.expr, term.negated);
+        if (scopeSet && ctx.scope !== nextScope) fail(term.expr, 'contradictory screen/surface scope checks');
+        ctx.scope = nextScope;
+        scopeSet = true;
+      } else if (hasScope) {
+        fail(term.expr, 'screen/surface scope mixed into compound expression');
+      } else if (hasMod && !hasKey) {
+        modAtoms.push({atom: parseModAtom(term.expr, base, term.negated), node: term.expr});
+      } else if (hasMod && hasKey) {
+        if (term.negated) fail(term.expr, 'negated compound key/modifier expression');
+        auditNestedModsInKeyExpr(term.expr, base);
+      }
+    }
+    applyModAtoms(modAtoms, ctx);
     return ctx;
   }
 
@@ -786,30 +1007,34 @@ function extractFromHandlerBody(
       }
 
       // Negated early-return filter guard, e.g.: `if (!e.altKey || !['ArrowUp','ArrowDown'].includes(e.key)) return;`
-      if (isSingleReturn(stmt.thenStatement) && !stmt.elseStatement && mentionsKeyInAst(stmt.expression, base) && isValidNegatedNarrowingGuard(stmt.expression, base)) {
-        const {keys} = extractKeysFromExpr(stmt.expression, base, {allowNegatedKey: true});
-        if (!keys.length) fail(stmt, 'negated key guard without extractable keys');
-        markModReads(stmt.expression, base);
-        auditEventUses(stmt.expression, base, false);
-        const alt = new RegExp(`!${param}\\.altKey\\b`).test(condText);
-        const mod = new RegExp(`!${param}\\.metaKey\\b|!${param}\\.ctrlKey\\b`).test(condText);
-        const shift = new RegExp(`!${param}\\.shiftKey\\b`).test(condText);
-        for (const k of keys) {
-          out.add(sig(base.scope, k, {mod: base.mod || mod, shift: base.shift || shift, alt: base.alt || alt}));
-          base.narrowedKeys.add(k);
+      if (isSingleReturn(stmt.thenStatement) && !stmt.elseStatement && mentionsKeyInAst(stmt.expression, base)) {
+        const narrowed = analyzeNegatedNarrowingGuard(stmt.expression, base);
+        if (narrowed) {
+          if (!narrowed.keys.length) fail(stmt, 'negated key guard without extractable keys');
+          auditEventUses(stmt.expression, base, false);
+          for (const k of narrowed.keys) {
+            out.add(sig(narrowed.ctx.scope, k, {mod: narrowed.ctx.mod, shift: narrowed.ctx.shift, alt: narrowed.ctx.alt}));
+            base.narrowedKeys.add(k);
+          }
+          return;
         }
-        return;
       }
 
       // Fatal sheet suppressor in src/ui/press.ts: blocks all keys on the fatal sheet except Mod+C (`stop(e);`).
       const thenText = stmt.thenStatement.getText(sf);
-      if (opts.allowSheetSuppressor && !stmt.elseStatement && thenText === 'stop(e);' && /surface\.kind\s*===\s*['"]sheet['"]/.test(condText)) {
-        const ctx = analyzeMods(stmt.expression, base);
-        const {keys} = extractKeysFromExpr(stmt.expression, base, {allowNegatedKey: true});
-        auditEventUses(stmt.expression, base, false);
-        for (const k of keys) out.add(sig(ctx.scope, k, {mod: ctx.mod, shift: ctx.shift, alt: ctx.alt}));
-        walkMatchedBody(stmt.thenStatement, new Set(keys), ctx, false);
-        return;
+      if (opts.allowSheetSuppressor && !stmt.elseStatement && thenText === 'stop(e);') {
+        const terms = splitConjuncts(stmt.expression, false);
+        const scopeTerms = terms.filter(t => mentionsScopeInAst(t.expr) && !mentionsKeyInAst(t.expr, base) && !mentionsModInAst(t.expr, base));
+        const negatedKeyTerms = terms.filter(t => t.negated && mentionsKeyInAst(t.expr, base));
+        if (scopeTerms.length === 1 && parseScopeAtom(scopeTerms[0].expr, scopeTerms[0].negated) === 'sheet' && negatedKeyTerms.length === 1 && terms.length === 2) {
+          const inner = negatedKeyTerms[0].expr;
+          const ctx = analyzeMods(inner, {...base, scope: 'sheet'});
+          const {keys} = extractKeysFromExpr(inner, base);
+          auditEventUses(stmt.expression, base, false);
+          for (const k of keys) out.add(sig(ctx.scope, k, {mod: ctx.mod, shift: ctx.shift, alt: ctx.alt}));
+          walkMatchedBody(stmt.thenStatement, new Set(keys), ctx, false);
+          return;
+        }
       }
 
       const ctx = analyzeMods(stmt.expression, base);
