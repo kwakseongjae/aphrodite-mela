@@ -70,7 +70,7 @@ check('the request reaches the person with its name on it, in the middle of the 
   const text = await dialog();
   assert.match(text, /claude-code/, 'the request is on their screen once the welcome closes');
   // The person reads which program it is and where it runs; the raw name it sent stays, small, in code type.
-  assert.match(await evaluate(`document.querySelector('#modal-root .ask-modal #modal-title').textContent`), /^Claude Code/, 'the heading names the program');
+  assert.match(await evaluate(`document.querySelector('#modal-root .ask-modal #ask-modal-title').textContent`), /^Claude Code/, 'the heading names the program');
   assert.match(text, /터미널|terminal/, 'and where it runs');
   assert.match(text, /MCP/);
   assert.match(text, /새로 켜지는 것은 없습니다|starts nothing new/, 'allowing launches nothing');

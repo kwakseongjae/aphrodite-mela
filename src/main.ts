@@ -852,6 +852,7 @@ function syncStateAttributes(){
   const panel=framed?(bare?'bare':panels.left==='open'?'open':'folded'):'hidden';
   const card=framed?cardState():'hidden';
   const panelVisible=panel==='open'||panel==='folded'&&!!app.querySelector('.studio.is-peek');
+  const topModal=modalRoot.querySelector(':scope > :last-child .modal');
   const state:Record<string,string>={
     screen,language:uiLanguage,saved:String(saves.saved),storage:nativeDesktop?'disk':'browser',
     /* So the folder-missing state is answerable without a screenshot: a gate, or an agent asked why
@@ -862,7 +863,7 @@ function syncStateAttributes(){
     system:screen==='editor'?project.system.name:'',accent:screen==='editor'?project.system.accent:'',
     approval:screen==='editor'?(isApproved(project)?'approved':'draft'):'',
     viewport:device==='mobile'?'mobile':'desktop',
-    modal:modalRoot.querySelector('#modal-title')?.textContent?.trim()??modalRoot.querySelector('.modal[aria-label]')?.getAttribute('aria-label')??'',
+    modal:topModal?.querySelector('.ui-modal-title')?.textContent?.trim()??topModal?.getAttribute('aria-label')??'',
     undo:screen==='editor'?String(edits.undo.length):'',redo:screen==='editor'?String(edits.redo.length):'',cardTab:screen==='editor'&&shownPage(project).media?'props':cardTab,viewOnly:screen==='editor'?String(viewOnlyNow()):'',
     pageView:pageView?.page??'',pagePicked:screen==='editor'?pagePicked:'',
   };
@@ -1490,7 +1491,7 @@ function focusModal(){
   focusOnSurface(first??modal);
 }
 /** A dialog in the system's frame: confirm (420) for a yes-or-no, the usual 560, and wide (960) for two columns side by side. `lead` sits above the title. */
-function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick' = false, lead = '') {
+function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick' = false, lead = '', titleId = 'modal-title') {
   dismissMenus();
   comparisonObserver?.disconnect(); comparisonObserver = null;
   if (!modalRoot.children.length) rememberFocus('dialog');
@@ -1499,7 +1500,7 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
      The person's own keys or clicks (⌘K, say) still take the screen; the request comes back when they close it. */
   const ask=askOpen()&&(window.event as Event|undefined)?.isTrusted!==true?modalRoot.querySelector('.ask-modal')?.closest('.modal-backdrop'):null;
   // 빠른 실행 has no title and no description: its field is the header, and the title only names the dialog.
-  const markup = wide==='quick'?`<div class="modal-backdrop ui-scrim ui-quick-scrim"${ask?' inert':''}><section class="modal ui-modal ui-quick" role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(title)}">${body}</section></div>`:`<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ${wide === 'confirm' ? '' : wide ? 'ui-modal-xl wide' : 'ui-modal-md'}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="modal-title"><header class="modal-heading ui-modal-head"><div class="ui-modal-heading">${lead}<h2 id="modal-title" class="ui-modal-title">${title}</h2>${subtitle ? `<p class="ui-modal-text">${subtitle}</p>` : ''}</div><button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${control('Close dialog')}" data-tip="${control('Close dialog')}">${icon('x', 'ui-icon')}</button></header><div class="modal-content ui-modal-body">${body}</div></section></div>`;
+  const markup = wide==='quick'?`<div class="modal-backdrop ui-scrim ui-quick-scrim"${ask?' inert':''}><section class="modal ui-modal ui-quick" role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(title)}">${body}</section></div>`:`<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ${wide === 'confirm' ? '' : wide ? 'ui-modal-xl wide' : 'ui-modal-md'}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="${esc(titleId)}"><header class="modal-heading ui-modal-head"><div class="ui-modal-heading">${lead}<h2 id="${esc(titleId)}" class="ui-modal-title">${title}</h2>${subtitle ? `<p class="ui-modal-text">${subtitle}</p>` : ''}</div><button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${control('Close dialog')}" data-tip="${control('Close dialog')}">${icon('x', 'ui-icon')}</button></header><div class="modal-content ui-modal-body">${body}</div></section></div>`;
   if(ask){
     // Keep the request and its focused control mounted. The covered dialog cannot take focus.
     ask.previousElementSibling?.remove();
@@ -1555,7 +1556,7 @@ function askModal(by:string,id:string){
     `<div class="ask-dialog" data-ask-id="${esc(id)}" data-ask-by="${esc(by)}"><div class="ask-box"><p class="ask-box-title">${ui('If you allow it','허용하면')}</p><ul class="ask-points"><li>${icon('wand-sparkles','ui-icon ui-icon-sm')}<span>${ui('It may change your pages, and every change is recorded with its reason.','페이지를 고치고, 모든 변경은 이유와 함께 기록됩니다.')}</span></li><li>${icon('history','ui-icon ui-icon-sm')}<span>${ui('⌘Z undoes any of it. You keep the screen.','무엇이든 ⌘Z로 되돌립니다. 화면은 그대로 쓰시면 됩니다.')}</span></li><li>${icon('settings','ui-icon ui-icon-sm')}<span>${ui('You will not be asked again · Disconnect it in Help (?) → Agent connection','다음부터는 묻지 않습니다 · 도움말(?) → 에이전트 연결에서 끊을 수 있습니다')}</span></li></ul></div><p class="ask-note">${ui('Allowing starts nothing new: the connection exists only on this Mac, while Aphrodite is open.','허용해도 새로 켜지는 것은 없습니다. 이 연결은 Aphrodite가 열려 있는 동안 이 Mac 안에서만 열려 있습니다.')}</p>`+
     `<p class="ask-raw">${ui('Connection name','연결 이름')}: <code class="ask-name">${esc(by)}</code>${who.known?'':` (${ui('unknown program','알 수 없는 프로그램')})`}</p>`+
     `<div class="ask-actions ui-modal-foot ui-modal-foot-plain"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="ask-decline">${ui('Not now','나중에')}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="ask-allow">${ui('Allow','허용')}</button></div></div>`,false,
-    `<div class="ask-who">${callerMarkHtml(by)}<span><strong class="ask-who-name">${n}</strong><small class="ask-who-via">${via}</small></span></div>`);
+    `<div class="ask-who">${callerMarkHtml(by)}<span><strong class="ask-who-name">${n}</strong><small class="ask-who-via">${via}</small></span></div>`,'ask-modal-title');
   modalRoot.querySelector('.modal')?.classList.add('ask-modal');
   // Toasts sit above dialogs; one left over from a moment ago covered Not now in a short window. Notices stay.
   toasts=toasts.filter(t=>t.notice);paintToasts();
