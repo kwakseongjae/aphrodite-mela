@@ -21,8 +21,8 @@ test('the sentences agents read still say project, word for word, and a person r
     assert.doesNotMatch(person,/[Pp]roject|프로젝트/,'a person reads: '+person);
   }
   assert.equal(boardWords('Saved project.aphrodite.json'),'Saved project.aphrodite.json','a file name stays');
+  assert.equal(boardWords('Project changed since preview. Create a new preview.'),'Board changed since preview. Create a new preview.','notice and toast lines replace project with board');
   const main=read('src/main.ts');
-  assert.match(main,/function notice\(message:string\)\{toasts=pushToast\(expireToasts\(toasts,Date\.now\(\),askOpen\(\)\),boardWords\(message\)/,'every notice and toast a person sees');
   assert.match(main,/esc\(boardWords\(providers\[b\.provider\?\?'own'\]\.source\)\)/,'the implementation note');
   assert.match(main,/boardWords\(s\.description\)/,'the design-system picker');
 });

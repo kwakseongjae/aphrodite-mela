@@ -333,6 +333,8 @@ export const words={
   'agent.noticeRenamed':pair('{agent} renamed “{from}” to “{board}”.','{agent}이(가) “{from}” 보드 이름을 “{board}”(으)로 바꿨어요.'),
   'agent.noticeArchived':pair('{agent} archived board “{board}”.','{agent}이(가) “{board}” 보드를 보관했어요.'),
   'agent.noticeRestored':pair('{agent} restored board “{board}”.','{agent}이(가) “{board}” 보드를 복원했어요.'),
+  'agent.noticeMoreOne':pair('Agents changed boards 1 more time.','에이전트가 보드를 1번 더 바꿨어요.'),
+  'agent.noticeMore':pair('Agents changed boards {count} more times.','에이전트가 보드를 {count}번 더 바꿨어요.'),
 } as const satisfies Record<string,Word>;
 export type WordKey=keyof typeof words;
 

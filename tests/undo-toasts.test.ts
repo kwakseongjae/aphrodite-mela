@@ -6,7 +6,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {initialProject,isApproved,systems,canonicalSystem,currentPage,catalog,makeBlock,type Project} from '../src/model';
-import {pushToast,expireToasts,toastHtml,settleUndo,type Toast} from '../src/design/toasts';
+import {pushToast,expireToasts,toastHtml,settleUndo,emptyNoticeQueue,addPersonToast,addNotice,type Toast} from '../src/design/toasts';
 import {stepForScreen,HumanOnlyStep,StepDoesNotFit} from '../src/ledger/session';
 import {ensureSpace,tidyFrames} from '../src/editor/space';
 import {visiblePages} from '../src/editor/starter';
@@ -25,7 +25,7 @@ type Screen=Record<string,unknown>&{project:Project;toasts:Toast[];edits:{undo:u
   action:(el:unknown,d:unknown,trusted?:boolean)=>Promise<void>;undoToken:()=>string;commit:(change:()=>void,d:unknown,row:string)=>unknown};
 const person=()=>personAt({isTrusted:true})!;
 function editor(project:Project,starts:string[]=[],extra:Record<string,unknown>={}):Screen{
-  const screen:Record<string,unknown>={...editorActions(project),toasts:[],toastId:0,editSession:1,askOpen:()=>false,boardWords:(s:string)=>s,paintToasts:noop,pushToast,expireToasts,
+  const screen:Record<string,unknown>={...editorActions(project),toasts:[],noticeQueue:emptyNoticeQueue(),toastId:0,editSession:1,askOpen:()=>false,boardWords:(s:string)=>s,paintToasts:noop,pushToast,expireToasts,addPersonToast,addNotice,
     ui:(en:string)=>en,uiLanguage:'en',stepForScreen,HumanOnlyStep,StepDoesNotFit,stepRefusals:new Map(),closeModal:noop,fitAll:noop,fitFrame:noop,who:()=>person(),...extra};
   editorCalls(['function commit(','function toast(','function notice(','function undoToken(','function undoable(','function history(','async function action(',...starts],screen);
   return screen as Screen;

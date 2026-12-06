@@ -6,7 +6,14 @@
  * before it. These stack, the same message twice becomes one line with a count, and the oldest gives
  * way when there are too many to read.
  */
-export type Toast = {id: number; message: string; count: number; at: number; undo?: string; notice?: boolean};
+export type NoticeKind = 'agent' | 'system';
+export type Toast = {id: number; message: string; count: number; at: number; undo?: string; notice?: boolean; kind?: 'toast' | NoticeKind; moreCount?: number};
+export type WaitingNotice = {message: string; kind: NoticeKind; moreCount?: number};
+export type NoticeQueue = {system: string[]; agent: WaitingNotice[]; overflow: number};
+
+export function emptyNoticeQueue(): NoticeQueue {
+  return {system: [], agent: [], overflow: 0};
+}
 
 /** Long enough to read a sentence, short enough not to sit over the work. */
 export const TOAST_LIFE = 4_200;
@@ -19,6 +26,158 @@ export function toastLife(message: string, undo = false): number {
 }
 /** More than this and nobody reads any of them. */
 export const TOAST_MAX = 3;
+
+function enqueueNotice(queue: NoticeQueue, message: string, kind: NoticeKind): NoticeQueue {
+  const text = message.trim();
+  if (!text) return queue;
+  if (kind === 'system') return {...queue, system: [...queue.system, text]};
+  if (queue.agent.length < TOAST_MAX) return {...queue, agent: [...queue.agent, {message: text, kind: 'agent'}]};
+  return {...queue, overflow: queue.overflow + 1};
+}
+
+function returnToWait(queue: NoticeQueue, item: Toast): NoticeQueue {
+  if (item.kind === 'agent') {
+    if (item.moreCount) return {...queue, overflow: queue.overflow + item.moreCount};
+    const nextAgent: WaitingNotice[] = [{message: item.message, kind: 'agent'}, ...queue.agent];
+    let overflow = queue.overflow;
+    while (nextAgent.length > TOAST_MAX) {
+      const folded = nextAgent.pop()!;
+      overflow += folded.moreCount ?? 1;
+    }
+    return {...queue, agent: nextAgent, overflow};
+  }
+  return {...queue, system: [item.message, ...queue.system]};
+}
+
+function findLastIndex<T>(list: readonly T[], match: (item: T) => boolean): number {
+  for (let i = list.length - 1; i >= 0; i--) if (match(list[i])) return i;
+  return -1;
+}
+
+/** Moves every visible notice back to wait and clears the screen while the allow dialog is open. */
+export function pauseForAsk(list: readonly Toast[], queue: NoticeQueue): {toasts: Toast[]; queue: NoticeQueue} {
+  let nextQueue = queue;
+  for (let i = list.length - 1; i >= 0; i--) {
+    if (list[i].notice) nextQueue = returnToWait(nextQueue, list[i]);
+  }
+  return {toasts: [], queue: nextQueue};
+}
+
+/** Adds a person toast; if all three lines hold notices, the newest agent notice returns to wait and shows in full later. */
+export function addPersonToast(
+  list: readonly Toast[],
+  queue: NoticeQueue,
+  message: string,
+  now: number,
+  nextId: number,
+  o: {undo?: string} = {},
+): {toasts: Toast[]; queue: NoticeQueue} {
+  const text = message.trim();
+  let next = expireToasts(list, now);
+  if (!text) return {toasts: next, queue};
+  const existing = next.findIndex(t => !t.notice && t.message === text);
+  if (existing >= 0) {
+    const {undo: _old, ...kept} = next[existing];
+    const bumped: Toast = {...kept, count: next[existing].count + 1, at: now, ...(o.undo ? {undo: o.undo} : {})};
+    return {toasts: [...next.slice(0, existing), ...next.slice(existing + 1), bumped], queue};
+  }
+  next = [...next, {id: nextId, message: text, count: 1, at: now, kind: 'toast', ...(o.undo ? {undo: o.undo} : {})}];
+  let nextQueue = queue;
+  while (next.length > TOAST_MAX) {
+    const agentAt = findLastIndex(next, t => t.kind === 'agent');
+    if (agentAt >= 0) {
+      const [bumped] = next.splice(agentAt, 1);
+      nextQueue = returnToWait(nextQueue, bumped);
+      continue;
+    }
+    const toastAt = next.findIndex(t => !t.notice);
+    next.splice(toastAt >= 0 ? toastAt : 0, 1);
+  }
+  return {toasts: next, queue: nextQueue};
+}
+
+/** Adds an agent or system/save-failure notice: waits behind the allow dialog and never pushes out a person toast (or a system notice). */
+export function addNotice(
+  list: readonly Toast[],
+  queue: NoticeQueue,
+  message: string,
+  kind: NoticeKind,
+  now: number,
+  nextId: number,
+  paused: boolean,
+): {toasts: Toast[]; queue: NoticeQueue} {
+  const text = message.trim();
+  if (!text) return {toasts: [...list], queue};
+  if (paused) {
+    const held = pauseForAsk(list, queue);
+    return {toasts: held.toasts, queue: enqueueNotice(held.queue, text, kind)};
+  }
+  let next = expireToasts(list, now);
+  let nextQueue = queue;
+  if (kind === 'system') {
+    const existing = next.findIndex(t => t.kind === 'system' && t.message === text);
+    if (existing >= 0) {
+      const bumped: Toast = {...next[existing], count: next[existing].count + 1, at: now};
+      return {toasts: [...next.slice(0, existing), ...next.slice(existing + 1), bumped], queue: nextQueue};
+    }
+    if (next.length < TOAST_MAX) {
+      return {toasts: [...next, {id: nextId, message: text, count: 1, at: now, notice: true, kind: 'system'}], queue: nextQueue};
+    }
+    const agentAt = findLastIndex(next, t => t.kind === 'agent');
+    if (agentAt >= 0) {
+      const [bumped] = next.splice(agentAt, 1);
+      nextQueue = returnToWait(nextQueue, bumped);
+      return {toasts: [...next, {id: nextId, message: text, count: 1, at: now, notice: true, kind: 'system'}], queue: nextQueue};
+    }
+    const toastAt = next.findIndex(t => !t.notice);
+    if (toastAt >= 0) {
+      next.splice(toastAt, 1);
+      return {toasts: [...next, {id: nextId, message: text, count: 1, at: now, notice: true, kind: 'system'}], queue: nextQueue};
+    }
+    return {toasts: next, queue: enqueueNotice(nextQueue, text, 'system')};
+  }
+  if (!nextQueue.system.length && !nextQueue.agent.length && nextQueue.overflow === 0) {
+    const existing = next.findIndex(t => t.kind === 'agent' && !t.moreCount && t.message === text);
+    if (existing >= 0) {
+      const bumped: Toast = {...next[existing], count: next[existing].count + 1, at: now};
+      return {toasts: [...next.slice(0, existing), ...next.slice(existing + 1), bumped], queue: nextQueue};
+    }
+    if (next.length < TOAST_MAX) {
+      return {toasts: [...next, {id: nextId, message: text, count: 1, at: now, notice: true, kind: 'agent'}], queue: nextQueue};
+    }
+  }
+  return {toasts: next, queue: enqueueNotice(nextQueue, text, 'agent')};
+}
+
+/** Promotes waiting notices into free lines with a fresh life when the allow dialog is not open. */
+export function flushNotices(
+  list: readonly Toast[],
+  queue: NoticeQueue,
+  now: number,
+  allocId: () => number,
+  formatMore: (count: number) => string,
+  paused: boolean,
+): {toasts: Toast[]; queue: NoticeQueue} {
+  if (paused) return pauseForAsk(list, queue);
+  const next = expireToasts(list, now);
+  const system = [...queue.system];
+  const agent = [...queue.agent];
+  let overflow = queue.overflow;
+  while (next.length < TOAST_MAX) {
+    if (system.length) {
+      const message = system.shift()!;
+      next.push({id: allocId(), message, count: 1, at: now, notice: true, kind: 'system'});
+    } else if (agent.length) {
+      const item = agent.shift()!;
+      next.push({id: allocId(), message: item.message, count: 1, at: now, notice: true, kind: 'agent', ...(item.moreCount ? {moreCount: item.moreCount} : {})});
+    } else if (overflow > 0) {
+      const count = overflow;
+      overflow = 0;
+      next.push({id: allocId(), message: formatMore(count), count: 1, at: now, notice: true, kind: 'agent', moreCount: count});
+    } else break;
+  }
+  return {toasts: next, queue: {system, agent, overflow}};
+}
 
 /**
  * Adds a message. Repeating what is already on screen bumps a count instead of pushing a duplicate —
