@@ -627,6 +627,9 @@ test('named edits require reasons, check revisions and leave chrome free of edit
   ] as const){
     const before=await agentCall('state'), reason='Give the page a next step';
     assert.match((await agentCall(kind,edit)).error??'',/reason/);
+    const noRev=await agentCall(kind,{...edit,reason});
+    assert.equal(noRev.status,400,`${kind} without base_revision must be refused`);
+    assert.match(noRev.error??'',/base_revision.*(?:aphrodite_get_contract|aphrodite_get_changes)/);
     const stale=await agentCall(kind,{...edit,reason,base_revision:'old'});
     assert.equal(stale.status,409);
     assert.equal(stale.revision,before.revision);
@@ -635,6 +638,19 @@ test('named edits require reasons, check revisions and leave chrome free of edit
     assert.equal((await agentCall(kind,{...edit,reason,base_revision:before.revision})).ok,true);
     const [change]=(await agentCall('changes',{since:before.seq})).changes;
     assert.deepEqual([change.author.name,change.reason],['claude-code',reason]);
+  }
+  // Literal selection target works with base_revision and is refused without it, across surfaces.
+  const contract=await agentCall('contract');
+  const hero=contract.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
+  await agentCall('act',{action:'select',data:{id:hero}});
+  for(const surface of ['loopback','mcp','inApp']){
+    const before=await agentCall('state',{},surface);
+    const refused=await agentCall('apply',{reason:'Change selected hero',ops:[{op:'update',block_id:'selection',fields:{eyebrow:'NO REV'}}]},surface);
+    assert.equal(refused.status,400,surface);
+    assert.match(refused.error??'',/base_revision.*(?:aphrodite_get_contract|aphrodite_get_changes)/,surface);
+    assert.equal((await agentCall('state',{},surface)).seq,before.seq);
+    const applied=await agentCall('apply',{reason:'Change selected hero on '+surface,base_revision:before.revision,ops:[{op:'update',block_id:'selection',fields:{eyebrow:'SET '+surface}}]},surface);
+    assert.equal(applied.ok,true,surface+': '+(applied.error??''));
   }
 });
 

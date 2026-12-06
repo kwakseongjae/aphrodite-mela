@@ -12,6 +12,8 @@ import {initialProject, fingerprint, approvalPrint, type Project} from '../src/m
 import {ensureSpace} from '../src/editor/space.ts';
 import {changesSince, record, emptyLedger, readLedger, type Author} from '../src/ledger/ledger.ts';
 import {begin, end, newHistory} from '../src/ledger/session.ts';
+import {parseBatch} from '../src/agent/ops.ts';
+import {parseAgentCommand} from '../src/agent/bridge.ts';
 
 const bot: Author = {kind: 'agent', name: 'Claude Code'};
 const rev = (p: Project) => { const f = (model as unknown as Record<string, unknown>).agentRevision; assert.equal(typeof f, 'function', 'model.ts exports agentRevision'); return (f as (p: Project) => string)(p); };
@@ -91,4 +93,34 @@ test('edit and system read the revision again once the commit has saved what the
   // person typed and holds the 409 and the board unchanged (0.3-R fix 1 #12); this pins only where the check sits.
   const tools = readFileSync(new URL('../scripts/verify-agent-tools.mjs', import.meta.url), 'utf8');
   assert.match(tools, /edit and system sent with the revision read before the person typed are refused with a 409/);
+});
+
+const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length;
+
+test('every named edit parser refuses a call without base_revision in one sentence that says where to read it', () => {
+  for (const [label, got] of [
+    ['apply ops', parseBatch({reason: 'Update copy.', page_id: 'p1', ops: [{op: 'add', component_kind: 'hero'}]})],
+    ['apply selection', parseBatch({reason: 'Update selected block.', ops: [{op: 'update', block_id: 'selection', fields: {title: 'New'}}]})],
+    ['apply patch', parseBatch({reason: 'Rename board.', patch: [{op: 'set', on: 'project', field: 'name', value: 'Next'}]})],
+    ['edit selection', parseAgentCommand('edit', {field: 'title', text: 'New', reason: 'Update copy.'})],
+    ['edit blockId', parseAgentCommand('edit', {blockId: 'b1', field: 'title', text: 'New', reason: 'Update copy.'})],
+    ['system', parseAgentCommand('system', {id: 'toss', reason: 'Use Toss.'})],
+  ] as const) {
+    assert.ok('error' in got, `${label} must refuse when base_revision is omitted`);
+    assert.equal(oneSentence(got.error), 1, `${label} refusal must be one sentence: ${got.error}`);
+    assert.match(got.error, /base_revision/, label);
+    assert.match(got.error, /aphrodite_get_contract|aphrodite_get_changes/, `${label} must say where to read the revision`);
+  }
+});
+
+test('the literal selection target stays and requires base_revision like any other edit', () => {
+  const withoutRev = parseBatch({reason: 'Update selection.', ops: [{op: 'update', block_id: 'selection', fields: {title: 'Hi'}}]});
+  assert.ok('error' in withoutRev);
+  assert.match(withoutRev.error, /base_revision/);
+  const withRev = parseBatch({reason: 'Update selection.', base_revision: 'r2:1:2:3', ops: [{op: 'update', block_id: 'selection', fields: {title: 'Hi'}}]});
+  assert.ok('batch' in withRev, 'error' in withRev ? withRev.error : '');
+  const withRevAndPage = parseBatch({reason: 'Update selection.', base_revision: 'r2:1:2:3', page_id: 'p1', ops: [{op: 'update', block_id: 'selection', fields: {title: 'Hi'}}]});
+  assert.ok('batch' in withRevAndPage, 'error' in withRevAndPage ? withRevAndPage.error : '');
+  const editSelection = parseAgentCommand('edit', {field: 'title', text: 'Hi', reason: 'Update selection.', base_revision: 'r2:1:2:3'});
+  assert.ok('command' in editSelection, 'error' in editSelection ? editSelection.error : '');
 });

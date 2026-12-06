@@ -50,6 +50,7 @@ test('every edit an agent makes by name needs a reason and checks the revision; 
     assert.equal(row.reason,'required',`${row.id} needs a reason`);
     assert.equal(row.revision,'checked',`${row.id} checks the revision`);
     assert.ok((row.input.required as string[]|undefined)?.includes('reason'),`${row.id}'s schema says the reason is required`);
+    assert.ok((row.input.required as string[]|undefined)?.includes('base_revision'),`${row.id}'s schema says base_revision is required`);
     assert.ok((row.input.properties as Record<string,unknown>).base_revision,`${row.id}'s schema takes base_revision`);
     assert.equal(row.ledger!.sources.filter(s=>s.startsWith('agent:')).length,1,`${row.id} names the one source an agent's call writes`);
   }
