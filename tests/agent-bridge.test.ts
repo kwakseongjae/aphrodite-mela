@@ -14,7 +14,7 @@ test('parseAgentCommand validates every kind and rejects junk',()=>{
     assert.deepEqual(parseAgentCommand('ui',{action:kind}),gone);
   }
   assert.deepEqual(parseAgentCommand('command',{query:' 버튼 추가 '}),{command:{kind:'command',query:'버튼 추가'}});
-  assert.deepEqual(parseAgentCommand('edit',{field:'title',text:'Hello',reason:' Why. '}),{command:{kind:'edit',field:'title',text:'Hello',reason:'Why.'}});
+  assert.deepEqual(parseAgentCommand('edit',{field:'title',text:'Hello',reason:' Why. ',base_revision:'1:a:b'}),{command:{kind:'edit',field:'title',text:'Hello',reason:'Why.',baseRevision:'1:a:b'}});
   assert.deepEqual(parseAgentCommand('edit',{field:'text',text:'x',blockId:'abc-1',reason:'Why.',base_revision:'1:a:b'}),{command:{kind:'edit',field:'text',text:'x',blockId:'abc-1',reason:'Why.',baseRevision:'1:a:b'}});
   assert.match((parseAgentCommand('edit',{field:'image',text:'x'}) as {error:string}).error,/field/);
   assert.match((parseAgentCommand('dance',{}) as {error:string}).error,/unknown command kind/);

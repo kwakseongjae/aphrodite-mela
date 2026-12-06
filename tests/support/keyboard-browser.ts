@@ -23,7 +23,7 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       mark:()=>{setAllowed([ANYONE]);refreshConnection();},
       connections:()=>agentConnectModal(),
       titleEdit:(title)=>{const block=currentPage(project).blocks[0];return window.aphroditeAgent.run('edit',
-        {blockId:block.id,field:'title',text:title??block.title,reason:'Set the block title'},'claude-code');},
+        {blockId:block.id,field:'title',text:title??block.title,reason:'Set the block title',base_revision:agentRevision(project)},'claude-code');},
       wrote:()=>bumpConnect('claude-code'),
       page:()=>openPageView(project.activePageId),
       disk:(data=null)=>{window.__TAURI_INTERNALS__={invoke:async cmd=>{
@@ -40,7 +40,7 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       waitForCardNudge,
       dispatchBoard:async(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();
-        await waitForCardNudge();return {blockId:selected,pageId:project.activePageId};},
+        await waitForCardNudge();return {blockId:selected,pageId:project.activePageId,revision:agentRevision(project)};},
       onePage:()=>{project.pages=[currentPage(project)];render();},
       item:(kind,html='<p>Page</p>')=>{
         const p=currentPage(project);

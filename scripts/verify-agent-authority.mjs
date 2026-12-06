@@ -17,6 +17,7 @@ const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 /** `edit` needs a reason since 0.3-2b; what is checked here is the door, not the reason. */
 const WHY = 'verify-agent-authority: checking who may write.';
+const rev = async (who = 'claude-code') => (await agent('state', {}, who)).revision ?? 'r2:1:2:3';
 
 check('reading works with nobody at the door', async () => {
   const state = await agent('state');
@@ -25,7 +26,7 @@ check('reading works with nobody at the door', async () => {
 });
 
 check('writing is refused with 423 and told how to proceed', async () => {
-  const refused = await agent('edit', {reason: WHY, field: 'title', text: 'x'});
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'x'});
   assert.equal(refused.status, 423, JSON.stringify(refused));
   assert.match(refused.error, /Connected mode/);
 });
@@ -95,14 +96,14 @@ check('the person allows it with one click, and the agent may write', async () =
   await press('ask-allow');
   assert.equal(await dialog(), '', 'the request is answered and gone');
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), true, 'connected mode is on');
-  const allowed = await agent('edit', {reason: WHY, field: 'title', text: 'Asked and allowed'});
+  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'Asked and allowed'});
   assert.equal(allowed.status, undefined, JSON.stringify(allowed));
   // 0.3-G2b fix 1: the person opens the mark and presses its own Disconnect, as they would.
   await pressOn('.connect-mark > button');
   assert.equal(await evaluate(`!!document.querySelector('.ui-pop[data-pop-menu="connection"]')`), true, 'the mark opens under the person\'s press');
   await pressOn('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]');
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false, 'Disconnect on the mark closed the door');
-  assert.equal((await agent('edit', {reason: WHY, field: 'title', text: 'After the door closed'})).status, 423, 'and the agent can no longer write');
+  assert.equal((await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'After the door closed'})).status, 423, 'and the agent can no longer write');
   await sleep(200);
 });
 
@@ -198,7 +199,7 @@ check('while a request is open, nothing but the person answers or closes it', as
   assert.equal((await agent('command', {query: 'commands'}, 'claude-code')).status, 409);
   assert.equal((await agent('ui', {action: 'act', name: 'commands'}, 'claude-code')).status, 409);
   // Its edits are not dialogs, so they go on — and leave the request where it is.
-  const edit = await agent('apply', {reason: 'still working', ops: []}, 'claude-code');
+  const edit = await agent('apply', {reason: 'still working', base_revision: await rev(), ops: []}, 'claude-code');
   assert.notEqual(edit.status, 409, JSON.stringify(edit));
   await sleep(150);
   assert.match(await dialog(), /kiro/, 'the request is still on screen');
@@ -223,7 +224,7 @@ check('the person declines, and the agent is told to stop asking', async () => {
   const refused = await agent('connect', {}, 'gemini');
   assert.equal(refused.status, 'declined');
   assert.match(refused.message, /Do not ask again/);
-  const write = await agent('edit', {reason: WHY, field: 'title', text: 'x'}, 'gemini');
+  const write = await agent('edit', {reason: WHY, base_revision: await rev('gemini'), field: 'title', text: 'x'}, 'gemini');
   assert.equal(write.status, 423, 'and the door is still shut');
 });
 
@@ -241,27 +242,27 @@ check('the person turns it on, and the banner says so', async () => {
 });
 
 check('now the agent may write, and the write is not refused by the rule', async () => {
-  const allowed = await agent('edit', {reason: WHY, field: 'title', text: 'Hello from the agent'});
+  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'Hello from the agent'});
   assert.equal(allowed.status, undefined, `the permission rule let it through: ${JSON.stringify(allowed)}`);
 });
 
 check('the person types, and takes the screen back', async () => {
   await personTypes('a');
   await sleep(60);
-  const refused = await agent('edit', {reason: WHY, field: 'title', text: 'while you were typing'});
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'while you were typing'});
   assert.equal(refused.status, 409, JSON.stringify(refused));
   assert.match(refused.error, /the person is using the screen/);
 });
 
 check('a few quiet seconds and the agent may write again', async () => {
   await sleep(5_400);
-  const allowed = await agent('edit', {reason: WHY, field: 'title', text: 'back to work'});
+  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'back to work'});
   assert.equal(allowed.status, undefined, `expected the hold to have expired: ${JSON.stringify(allowed)}`);
 });
 
 check('a second agent is refused by name while the first holds it', async () => {
-  await agent('edit', {reason: WHY, field: 'title', text: 'mine'}, 'claude-code');
-  const refused = await agent('edit', {reason: WHY, field: 'title', text: 'mine too'}, 'astra');
+  await agent('edit', {reason: WHY, base_revision: await rev('claude-code'), field: 'title', text: 'mine'}, 'claude-code');
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev('astra'), field: 'title', text: 'mine too'}, 'astra');
   assert.equal(refused.status, 409, JSON.stringify(refused));
   assert.match(refused.error, /claude-code/);
 });
@@ -270,7 +271,7 @@ check('disconnecting closes the door again', async () => {
   await personPresses('agent-disconnect');
   await sleep(120);
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false);
-  const refused = await agent('edit', {reason: WHY, field: 'title', text: 'x'});
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), field: 'title', text: 'x'});
   assert.equal(refused.status, 423);
 });
 
@@ -295,7 +296,7 @@ check('the person allows an agent by name, and a restart remembers it', async ()
   assert.equal(await writes('claude-code'), 'on', 'still let in after the restart');
   const again = await agent('connect', {}, 'claude-code');
   assert.equal(again.status, 'already-open', 'and it is not asked again');
-  const write = await agent('edit', {reason: WHY, field: 'title', text: 'remembered'}, 'claude-code');
+  const write = await agent('edit', {reason: WHY, base_revision: await rev('claude-code'), field: 'title', text: 'remembered'}, 'claude-code');
   assert.notEqual(write.status, 423, JSON.stringify(write));
   assert.equal(await evaluate(`document.querySelector('.connect-mark > button')?.textContent ?? ''`).then(t => t.includes('Claude Code')), true, 'the mark itself, not only what opens under it, names who is let in, as a person knows it');
   await personPresses('agent-connect');
@@ -308,7 +309,7 @@ check('the person allows an agent by name, and a restart remembers it', async ()
 
 check('a different name is still asked, and cannot write meanwhile', async () => {
   assert.equal(await writes('astra'), 'off');
-  const refused = await agent('edit', {reason: WHY, field: 'title', text: 'x'}, 'astra');
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev('astra'), field: 'title', text: 'x'}, 'astra');
   assert.equal(refused.status, 423, JSON.stringify(refused));
   assert.match(refused.error, /writing is off for astra/);
   const asked = await agent('connect', {}, 'astra');
@@ -423,7 +424,7 @@ const personUndo = async (shift = false) => {
 const brief = async () => (await agent('contract', {format: 'detailed'}, 'claude-code')).project.brief;
 const setBrief = async text => {
   await sleep(5_200); // the person's last press holds the screen for a moment
-  const r = await agent('apply', {reason: WHY, patch: [{op: 'set', on: 'project', field: 'brief', value: text}]}, 'claude-code');
+  const r = await agent('apply', {reason: WHY, base_revision: await rev('claude-code'), patch: [{op: 'set', on: 'project', field: 'brief', value: text}]}, 'claude-code');
   assert.ok(r.ok, JSON.stringify(r).slice(0, 300));
   return r;
 };
@@ -473,14 +474,14 @@ check('Codex route 2: the person\'s own ⌘Z brings the approval back; an agent\
   assert.equal(await brief(), originalBrief);
   assert.equal(await approval(), 'approved', 'their own undo is theirs to bring an approval back with');
   await setBrief('Changed by the agent again');
-  const undone = await agent('act', {action: 'undo', reason: WHY}, 'claude-code');
+  const undone = await agent('act', {action: 'undo', reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
   assert.ok(!undone.error, `an agent may take back an edit on an approved board: ${JSON.stringify(undone).slice(0, 200)}`);
   assert.equal(await brief(), originalBrief, 'the content came back');
   assert.equal(await approval(), 'draft', 'the approval did not');
-  await agent('command', {query: 'Redo', reason: WHY}, 'claude-code');
+  await agent('command', {query: 'Redo', reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
   await sleep(200);
   assert.equal(await brief(), 'Changed by the agent again', 'its redo');
-  await agent('command', {query: 'Undo', reason: WHY}, 'claude-code');
+  await agent('command', {query: 'Undo', reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
   await sleep(200);
   assert.equal(await brief(), originalBrief);
   assert.equal(await approval(), 'draft', 'and its undo after the redo, content only');

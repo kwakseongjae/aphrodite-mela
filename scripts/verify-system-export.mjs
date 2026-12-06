@@ -28,14 +28,15 @@ check('a project is open and the person opens the door', async () => {
 });
 
 check('the design system is refused when it names nothing real', async () => {
-  const out = await agent('system', {reason: WHY, id: 'not-a-system'});
+  const {revision} = await agent('state');
+  const out = await agent('system', {reason: WHY, base_revision: revision, id: 'not-a-system'});
   assert.match(out.error ?? '', /no built-in system/);
   assert.match(out.error ?? '', /toss/, 'the refusal lists what there is');
 });
 
 check('an agent can swap the whole design system in one change', async () => {
   const before = await agent('state');
-  const out = await agent('system', {reason: WHY, id: 'toss'});
+  const out = await agent('system', {reason: WHY, base_revision: before.revision, id: 'toss'});
   assert.equal(out.error, undefined, JSON.stringify(out));
   assert.equal(out.system.id, 'toss');
   await sleep(300);
@@ -59,13 +60,15 @@ check('it is one undo, not one per block', async () => {
 /* Half a palette is not a palette, so one bad value refuses the whole change — but the refusal has
    to name the field, or the caller is left guessing which of nine it was. */
 check('a token that is not a colour is refused by name', async () => {
-  const out = await agent('system', {reason: WHY, tokens: {accent: '#112233', foreground: 'javascript:alert(1)'}});
+  const {revision} = await agent('state');
+  const out = await agent('system', {reason: WHY, base_revision: revision, tokens: {accent: '#112233', foreground: 'javascript:alert(1)'}});
   assert.match(out.error ?? '', /"foreground"/, `the refusal should name the field: ${out.error}`);
   assert.match(out.error ?? '', /hex colour/);
 });
 
 check('a palette that is entirely colours lands', async () => {
-  const out = await agent('system', {reason: WHY, tokens: {accent: '#112233', foreground: '#101010'}});
+  const {revision} = await agent('state');
+  const out = await agent('system', {reason: WHY, base_revision: revision, tokens: {accent: '#112233', foreground: '#101010'}});
   assert.equal(out.error, undefined, JSON.stringify(out));
   assert.equal(out.system.accent, '#112233');
   assert.equal(out.system.foreground, '#101010');

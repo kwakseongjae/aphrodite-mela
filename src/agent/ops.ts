@@ -9,7 +9,7 @@
  * real action table. The tool surface is a projection of the UI, never a superset of it.
  */
 import {editableFields, type EditableField} from './bridge';
-import {unknownValue, missingField} from './errors';
+import {unknownValue, missingField, MISSING_BASE_REVISION} from './errors';
 import {componentKinds} from './contract';
 import {patternVariants} from '../patterns';
 import {framePresets, type FramePreset} from '../editor/space';
@@ -376,25 +376,24 @@ function parsePatchOne(raw: unknown, index: number): {op: PatchOp} | {error: str
   }
 }
 
-export type Batch = {ops: Op[]; patch: PatchOp[]; pageId?: string; reason: string; baseRevision?: string};
+export type Batch = {ops: Op[]; patch: PatchOp[]; pageId?: string; reason: string; baseRevision: string};
 
 /**
  * Validates everything `aphrodite_apply_edits` was sent, before a single thing is changed: the ops,
  * the patch, the reason, and the revision the agent last read.
  */
 /**
- * What a batch sent with base_revision leaves to where the person is looking (0.3-R fix 1 #6), or undefined. The revision
- * does not move when the person opens another page or selects another component, so an op that works on "the page open"
- * or on "selection" could land somewhere the agent never read: with a revision, it names its page (page_id) and its
- * component (block_id). A page the batch makes names itself for the ops after it.
+ * What a batch leaves to where the person is looking (0.3-R fix 1 #6), or undefined. The revision
+ * does not move when the person opens another page, so an op that works on "the page open" (except
+ * the explicit literal "selection" target, which carries base_revision like any other edit) names
+ * its page (page_id). A page the batch makes names itself for the ops after it.
  */
 function leansOnView(ops: Op[], pageId: string | undefined): string | undefined {
   let made = false;
   for (const [i, op] of ops.entries()) {
-    // A page the batch makes is its page from there on; the selection is never one it read (fix 2 #6: the whole batch is looked at).
     if (op.op === 'page' && op.page_id === undefined) { made = true; continue; }
-    if ('block_id' in op && op.block_id === SELECTION) return `ops[${i}].block_id is "${SELECTION}". A batch sent with base_revision names its component: use the block_id from aphrodite_get_contract.`;
-    if (!pageId && !made && (['add', 'update', 'move', 'delete'].includes(op.op) || (op.op === 'frame' && op.page_id === undefined))) return `ops[${i}] works on the page open, which can change without the revision changing. A batch sent with base_revision names its page: add "page_id" from aphrodite_get_contract.`;
+    if ('block_id' in op && op.block_id === SELECTION) continue;
+    if (!pageId && !made && (['add', 'update', 'move', 'delete'].includes(op.op) || (op.op === 'frame' && op.page_id === undefined))) return `ops[${i}] works on the page open, which can change without the revision changing. Name the page: add "page_id" from aphrodite_get_contract.`;
   }
   return undefined;
 }
@@ -404,11 +403,10 @@ export function parseBatch(payload: unknown): {batch: Batch} | {error: string} {
   const reason = typeof p.reason === 'string' ? p.reason.trim() : '';
   if (!reason) return {error: missingField('reason', '"reason": "The first line now says what the shop sells, as the brief asks."') + ' The reason is shown to the person beside the change, so write it for them: one sentence on why.'};
   if (reason.length > MAX_REASON) return {error: `reason is ${reason.length} characters; keep it under ${MAX_REASON}.`};
-  let baseRevision: string | undefined;
-  if (p.base_revision !== undefined) {
-    baseRevision = str(p.base_revision, 100);
-    if (!baseRevision) return {error: 'base_revision must be the revision string from aphrodite_get_contract or aphrodite_get_changes.'};
-  }
+  const rawRevision = p.base_revision ?? p.baseRevision;
+  if (rawRevision === undefined || rawRevision === null) return {error: MISSING_BASE_REVISION};
+  const baseRevision = str(rawRevision, 100);
+  if (!baseRevision) return {error: 'base_revision must be the revision string from aphrodite_get_contract or aphrodite_get_changes.'};
   // Either half sent in any other shape refuses the whole batch, before anything is read of the other (0.3-R): one half is never run alone.
   if (p.patch !== undefined && !Array.isArray(p.patch)) return {error: 'patch must be a list of ops, as aphrodite_get_changes returns them.'};
   if (p.ops !== undefined && !Array.isArray(p.ops)) return {error: 'ops must be a list of operations: "ops": [{"op": "add", "component_kind": "hero"}].'};
@@ -423,7 +421,8 @@ export function parseBatch(payload: unknown): {batch: Batch} | {error: string} {
     ops = hasOps ? parsed.ops : [];
     pageId = parsed.pageId;
   }
-  if (baseRevision) { const unnamed = leansOnView(ops, pageId); if (unnamed) return {error: unnamed}; }
+  const unnamed = leansOnView(ops, pageId);
+  if (unnamed) return {error: unnamed};
   const patch: PatchOp[] = [];
   if (hasPatch) {
     const list = p.patch as unknown[];
@@ -439,5 +438,5 @@ export function parseBatch(payload: unknown): {batch: Batch} | {error: string} {
     }
     if (!patch.length && !ops.length) return {error: 'patch only clears the approval. Approving a direction, and taking it back, is the person\'s decision, and no tool here can make it.'};
   }
-  return {batch: {ops, patch, ...(pageId ? {pageId} : {}), reason, ...(baseRevision ? {baseRevision} : {})}};
+  return {batch: {ops, patch, ...(pageId ? {pageId} : {}), reason, baseRevision}};
 }

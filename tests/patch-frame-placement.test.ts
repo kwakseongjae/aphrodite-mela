@@ -12,7 +12,7 @@ test('one agent patch replaces the only shown frame at the origin and places its
   editorCalls(['function commit('],board);
   const {commit}=board as typeof board & {commit:Function};
   function apply(input:Record<string,unknown>){
-    const parsed=parseBatch({reason:d.reason,...input});
+    const parsed=parseBatch({reason:d.reason,base_revision:'r2:1:2:3',...input});
     if('error' in parsed)throw new Error(parsed.error);
     commit(()=>{
       const old=board.project,result=runBatch(old,parsed.batch,'');
@@ -38,7 +38,7 @@ test('one agent patch replaces the only shown frame at the origin and places its
 test('a patch that clears space places its first shown frame at the origin in the recorded change',()=>{
   const board=editorBoard(newBoard('Board')),d=agentDispatch('test','mcp',{reason:'Start a fresh layout'});
   editorCalls(['function commit('],board);
-  const parsed=parseBatch({reason:d.reason,patch:[
+  const parsed=parseBatch({reason:d.reason,base_revision:'r2:1:2:3',patch:[
     {op:'set',on:'project',field:'space',unset:true},
     {op:'insert_page',index:1,page:{id:'brief',name:'Brief',blocks:[]}}]});
   if('error' in parsed)throw new Error(parsed.error);

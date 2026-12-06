@@ -87,7 +87,7 @@ test('a passage of the same length and the same 32-bit hash is still not the pas
   assert.equal(shortHash('vr3MPM6%G-'), shortHash('@$IU-)=51c'), 'the collision the review found');
   assert.throws(() => applyText('@$IU-)=51c', [{at: 0, remove_length: 10, remove_hash: passageHash('vr3MPM6%G-'), insert: 'CHANGED'}]), /no longer what passage 0 took out/);
   assert.equal(applyText('vr3MPM6%G-', [{at: 0, remove_length: 10, remove_hash: passageHash('vr3MPM6%G-'), insert: 'CHANGED'}]), 'CHANGED');
-  assert.ok('error' in parseBatch({reason: 'r', patch: [{op: 'text', on: 'page', page_id: 'free-1', field: 'html', hunks: [{at: 0, remove_length: 10, remove_hash: shortHash('vr3MPM6%G-'), insert: 'x'}]}]}), 'the old eight-digit form is refused');
+  assert.ok('error' in parseBatch({reason: 'r', base_revision: 'r2:1:2:3', patch: [{op: 'text', on: 'page', page_id: 'free-1', field: 'html', hunks: [{at: 0, remove_length: 10, remove_hash: shortHash('vr3MPM6%G-'), insert: 'x'}]}]}), 'the old eight-digit form is refused');
 });
 
 test('a hunk that no longer fits is refused, and nothing is applied', () => {
@@ -202,7 +202,7 @@ test('an agent can send a recorded text change back as a patch, in either form',
   const before = begin(p, history);
   p.pages[1].html = editParagraph(p.pages[1].html!, 4, 'x');
   const change = end(p, before, {author: PERSON, source: 'editor:change'}, history)!;
-  const parsed = parseBatch({reason: 'Replay the person\'s edit on the copy.', patch: json(change.ops)});
+  const parsed = parseBatch({reason: 'Replay the person\'s edit on the copy.', base_revision: 'r2:1:2:3', patch: json(change.ops)});
   assert.ok('batch' in parsed, 'error' in parsed ? parsed.error : '');
   if (!('batch' in parsed)) return;
   const replayed = runBatch(json(before), parsed.batch, '');
@@ -217,5 +217,5 @@ test('an agent can send a recorded text change back as a patch, in either form',
     {op: 'text', on: 'page', page_id: 'free-1', field: 'html', hunks: [{at: -1, remove: '', insert: 'x'}]},
     {op: 'text', on: 'page', page_id: 'free-1', field: 'html', hunks: [{at: 0, insert: 'x'}]},
     {op: 'text', on: 'page', page_id: 'free-1', field: 'html', hunks: [{at: 0, remove_length: 2, remove_hash: 'nothex!!', insert: 'x'}]},
-  ]) assert.ok('error' in parseBatch({reason: 'r', patch: [bad]}), JSON.stringify(bad));
+  ]) assert.ok('error' in parseBatch({reason: 'r', base_revision: 'r2:1:2:3', patch: [bad]}), JSON.stringify(bad));
 });

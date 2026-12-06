@@ -16,7 +16,7 @@ import {emptyLedger, designOf, LEDGER_RESERVE, LEDGER_BUDGET} from '../src/ledge
 const PERSON = {kind: 'person' as const, name: 'you'};
 const AGENT = {kind: 'agent' as const, name: 'a'.repeat(100)};
 const DESIGN_ROOM = MAX_PROJECT - LEDGER_RESERVE;
-const batch = (payload: Record<string, unknown>): Batch => { const parsed = parseBatch(payload); if ('error' in parsed) throw new Error(parsed.error); return parsed.batch; };
+const batch = (payload: Record<string, unknown>): Batch => { const parsed = parseBatch({base_revision: 'r2:1:2:3', ...payload}); if ('error' in parsed) throw new Error(parsed.error); return parsed.batch; };
 const designLength = (p: Project) => JSON.stringify(designOf(p)).length;
 
 /** Nine full html pages and one small one, with a history already at its budget. */

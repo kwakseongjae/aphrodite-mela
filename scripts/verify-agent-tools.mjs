@@ -55,11 +55,13 @@ check('the vocabulary lists the kinds an agent may add', async () => {
 
 /** Every batch carries a reason now; it is shown to the person beside the change. */
 const WHY = 'verify-agent-tools: checking the batch edit path.';
+const rev = async () => (await agent('changes', {limit: 1})).revision;
+const activePage = async () => (await agent('contract')).pages.find(p => p.active).page_id;
 
 let beforeCount = 0;
 check('one call adds three components', async () => {
   beforeCount = await blockCount();
-  const result = await agent('apply', {reason: WHY, ops: [
+  const result = await agent('apply', {reason: WHY, base_revision: await rev(), page_id: await activePage(), ops: [
     {op: 'add', component_kind: 'hero', variant: 'stacked', content: {title: '빛으로 완성하는 공간'}},
     {op: 'add', component_kind: 'features'},
     {op: 'add', component_kind: 'cta', content: {label: '자세히 보기'}},
@@ -70,7 +72,7 @@ check('one call adds three components', async () => {
 });
 
 check('the receipt says what changed', async () => {
-  const result = await agent('apply', {reason: WHY, ops: [{op: 'update', block_id: 'selection', fields: {label: '지금 보기'}}]});
+  const result = await agent('apply', {reason: WHY, base_revision: await rev(), ops: [{op: 'update', block_id: 'selection', fields: {label: '지금 보기'}}]});
   assert.equal(result.ok, true, JSON.stringify(result));
   assert.ok(result.receipt, 'a receipt came back');
   assert.equal(result.receipt.changedNodes.length, 1, 'exactly one component changed');
@@ -79,7 +81,7 @@ check('the receipt says what changed', async () => {
 
 check('a batch without a reason is refused and nothing lands', async () => {
   const before = await blockCount();
-  const result = await agent('apply', {ops: [{op: 'add', component_kind: 'cta'}]});
+  const result = await agent('apply', {base_revision: await rev(), page_id: await activePage(), ops: [{op: 'add', component_kind: 'cta'}]});
   assert.match(result.error ?? '', /reason/, JSON.stringify(result));
   assert.equal(await blockCount(), before);
 });
@@ -105,7 +107,7 @@ check('the batch is one undo step, not three', async () => {
 });
 
 check('the undo just pressed was a person, so the screen is theirs for a moment', async () => {
-  const refused = await agent('apply', {reason: WHY, ops: [{op: 'add', component_kind: 'hero'}]});
+  const refused = await agent('apply', {reason: WHY, base_revision: await rev(), page_id: await activePage(), ops: [{op: 'add', component_kind: 'hero'}]});
   assert.equal(refused.status, 409, JSON.stringify(refused));
   assert.match(refused.error, /the person is using the screen/);
   await sleep(5_200); // their hold expires in five seconds; the rest of the run needs the lease back
@@ -113,7 +115,7 @@ check('the undo just pressed was a person, so the screen is theirs for a moment'
 
 check('a batch with a bad operation changes nothing at all', async () => {
   const before = await blockCount();
-  const result = await agent('apply', {reason: WHY, ops: [
+  const result = await agent('apply', {reason: WHY, base_revision: await rev(), page_id: await activePage(), ops: [
     {op: 'add', component_kind: 'hero'},
     {op: 'add', component_kind: 'testimonial'},
     {op: 'delete', block_id: 'no-such-block'},
@@ -125,7 +127,7 @@ check('a batch with a bad operation changes nothing at all', async () => {
 });
 
 check('an unknown component kind is refused with the real ones listed', async () => {
-  const result = await agent('apply', {reason: WHY, ops: [{op: 'add', component_kind: 'hero-large'}]});
+  const result = await agent('apply', {reason: WHY, base_revision: await rev(), page_id: await activePage(), ops: [{op: 'add', component_kind: 'hero-large'}]});
   assert.match(result.error, /unknown ops\[0\]\.component_kind "hero-large"/);
   assert.match(result.error, /Closest match: "hero"/);
 });
@@ -140,7 +142,8 @@ check('an agent cannot put the approval back with redo, nor take it away with un
   await sleep(250);
   assert.equal(await approval(), 'draft', 'and took it back with ⌘Z');
   await sleep(5_200);
-  for (const [kind, payload] of [['act', {action: 'redo', reason: WHY}], ['command', {query: 'Redo', reason: WHY}], ['ui', {action: 'act', name: 'redo', reason: WHY}]]) {
+  const r0 = await rev();
+  for (const [kind, payload] of [['act', {action: 'redo', reason: WHY, base_revision: r0}], ['command', {query: 'Redo', reason: WHY, base_revision: r0}], ['ui', {action: 'act', name: 'redo', reason: WHY, base_revision: r0}]]) {
     const refused = await agent(kind, payload);
     assert.equal(refused.status, 403, `${kind}: ${JSON.stringify(refused)}`);
     assert.match(refused.error, /person's decision/);
@@ -148,7 +151,7 @@ check('an agent cannot put the approval back with redo, nor take it away with un
   }
   await agent('act', {action: 'commands'});
   await sleep(150);
-  const clicked = await agent('ui', {action: 'command', query: 'Redo', reason: WHY});
+  const clicked = await agent('ui', {action: 'command', query: 'Redo', reason: WHY, base_revision: await rev()});
   assert.equal(clicked.status, 403, `the palette's named Redo: ${JSON.stringify(clicked)}`);
   assert.equal(await approval(), 'draft');
   await agent('act', {action: 'close-modal'});
@@ -156,7 +159,7 @@ check('an agent cannot put the approval back with redo, nor take it away with un
   await sleep(250);
   assert.equal(await approval(), 'approved', "the person's own ⌘⇧Z puts it back");
   await sleep(5_200);
-  const undone = await agent('act', {action: 'undo', reason: WHY});
+  const undone = await agent('act', {action: 'undo', reason: WHY, base_revision: await rev()});
   assert.equal(undone.status, 403, JSON.stringify(undone));
   assert.equal(await approval(), 'approved');
 });
@@ -167,7 +170,7 @@ check('Codex route 1: a patch that puts the brief back after a change leaves the
   assert.equal(await approval(), 'approved', 'the person approved it above');
   const was = (await agent('contract', {format: 'detailed'})).project.brief;
   for (const value of ['A brief the agent tried', was]) {
-    const r = await agent('apply', {reason: WHY, patch: [{op: 'set', on: 'project', field: 'brief', value}]});
+    const r = await agent('apply', {reason: WHY, base_revision: await rev(), patch: [{op: 'set', on: 'project', field: 'brief', value}]});
     assert.ok(r.ok, JSON.stringify(r).slice(0, 300));
     assert.equal(await approval(), 'draft', `after the brief became ${JSON.stringify(value)}`);
   }
@@ -244,7 +247,7 @@ check('a revision read before the person resized a frame is refused (409, nothin
 check('edit and system sent with the revision read before the person typed are refused with a 409, and the board keeps what they typed', async () => {
   await send('Emulation.clearDeviceMetricsOverride');
   await sleep(5_200);
-  const added = await agent('apply', {reason: WHY, ops: [{op: 'add', component_kind: 'hero'}]});
+  const added = await agent('apply', {reason: WHY, base_revision: await rev(), page_id: await activePage(), ops: [{op: 'add', component_kind: 'hero'}]});
   assert.ok(added.ok, JSON.stringify(added).slice(0, 200));
   const block = added.receipt.changedNodes[0]?.id;
   assert.ok(block, 'a block to edit');
@@ -268,12 +271,13 @@ check('edit and system sent with the revision read before the person typed are r
 
 /* 0.3-R ③: the desktop cannot save half of a surrogate pair on its own, and a refused write holds up every write after it. */
 check('an agent\'s text holding half of a surrogate pair is refused on its value, wherever it is, and nothing changes', async () => {
-  const {seq} = await agent('changes', {limit: 1});
+  const {seq, revision: r1} = await agent('changes', {limit: 1});
+  const pid = await activePage();
   for (const [kind, payload] of [
-    ['apply', {reason: WHY, patch: [{op: 'set', on: 'project', field: 'brief', value: 'a \ud800 b'}]}],
-    ['apply', {reason: 'Why \udc00', ops: [{op: 'add', component_kind: 'hero'}]}],
-    ['edit', {reason: WHY, field: 'title', text: 'x\ud83d'}],
-    ['system', {reason: WHY, tokens: {accent: '#123456'}, name: 'Half \ud800'}],
+    ['apply', {reason: WHY, base_revision: r1, patch: [{op: 'set', on: 'project', field: 'brief', value: 'a \ud800 b'}]}],
+    ['apply', {reason: 'Why \udc00', base_revision: r1, page_id: pid, ops: [{op: 'add', component_kind: 'hero'}]}],
+    ['edit', {reason: WHY, base_revision: r1, field: 'title', text: 'x\ud83d'}],
+    ['system', {reason: WHY, base_revision: r1, tokens: {accent: '#123456'}, name: 'Half \ud800'}],
   ]) {
     const r = await agent(kind, payload);
     assert.equal(r.status, 400, `${kind}: ${JSON.stringify(r).slice(0, 200)}`);
@@ -287,7 +291,7 @@ check('reading needs no door, writing does', async () => {
   await sleep(200);
   const contract = await agent('contract');
   assert.equal(contract.schema, 'aphrodite.contract/1', 'the contract still reads');
-  const refused = await agent('apply', {reason: WHY, ops: [{op: 'add', component_kind: 'hero'}]});
+  const refused = await agent('apply', {reason: WHY, base_revision: contract.revision, page_id: contract.pages.find(p => p.active).page_id, ops: [{op: 'add', component_kind: 'hero'}]});
   assert.equal(refused.status, 423, JSON.stringify(refused));
 });
 

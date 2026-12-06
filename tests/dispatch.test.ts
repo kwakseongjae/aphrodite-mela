@@ -277,13 +277,14 @@ test('agent routes and named controls dispatch no DOM events and click no contro
     await page.goto('http://localhost/');
     await observeDispatch(page);
     async function run(label:string,kind:string,payload:object,home=false){
-      const ids=await page.evaluate<{blockId:string;pageId:string}>('scene.dispatchBoard('+home+')');
+      const ids=await page.evaluate<{blockId:string;pageId:string;revision:string}>('scene.dispatchBoard('+home+')');
       if(kind==='act'&&'action' in payload){
         const data='data' in payload?payload.data as Record<string,string>:{};
         payload={...payload,data:{id:payload.action==='page'?ids.pageId:ids.blockId,nav:'fit',...data}};
       }
       if(kind==='edit')payload={...payload,blockId:ids.blockId};
       if(kind==='html'||kind==='text')payload={...payload,page_id:ids.pageId};
+      if('base_revision' in payload)payload={...payload,base_revision:ids.revision};
       const {result,calls}=await page.evaluate<{result:{error?:string;ok?:boolean};calls:string[]}>(`window.observeCommand(${JSON.stringify(kind)},${JSON.stringify(payload)})`);
       assert.deepEqual(calls,[],label);
       assert.doesNotMatch(result.error??'',/cannot send a DOM event|writing is off|person is using the screen/,label);
@@ -294,11 +295,11 @@ test('agent routes and named controls dispatch no DOM events and click no contro
     // Exercise each route sample, then the names reachable via act, including chrome and Home.
     // Form-, field- and gesture-only controls have no action name an agent can send.
     for(const row of commands){
-      if(row.route)await run(row.id,row.route.path.slice('/agent/'.length),{...row.example,reason:'Exercise the named route'});
+      if(row.route)await run(row.id,row.route.path.slice('/agent/'.length),{...row.example,reason:'Exercise the named route',...(row.grade==='edit'?{base_revision:'live'}:{})});
       for(const c of row.controls){
         if(c.kind!=='action'||personOnlyRow(c.name))continue;
         const data={kind:'cta',tab:'layers',side:'right',...c.data};
-        await run(row.id+' / '+c.name,'act',{action:c.name,data,reason:'Exercise the named control'},actionScreen(c.name)==='home');
+        await run(row.id+' / '+c.name,'act',{action:c.name,data,reason:'Exercise the named control',...(row.grade==='edit'?{base_revision:'live'}:{})},actionScreen(c.name)==='home');
       }
     }
     await page.evaluate('scene.dispatchBoard(false)');

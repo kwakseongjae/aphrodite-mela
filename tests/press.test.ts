@@ -57,7 +57,7 @@ test('a stray Enter on the allow dialog never allows, focus recovery stays off A
   assert.equal(await page.locator('.ask-modal').count(),0);
   assert.equal((await scene('request') as {status:string}).status,'declined');
   // A fresh agent asks; focus recovery from outside the dialog lands on Not now, never Allow.
-  await page.evaluate(()=>window.aphroditeAgent.run('connect',{},'codex'));
+  await page.evaluate(()=>(window as any).aphroditeAgent.run('connect',{},'codex'));
   await page.locator('.ask-modal').waitFor();
   assert.equal(await focused(),'ask-decline');
   await page.evaluate(()=>{
@@ -515,18 +515,20 @@ test('batches, system changes and undo count once per recorded change',async()=>
   const {page}=rig;
   await scene('mark');
   const run=async(kind:string,payload:object,count:number)=>{
-    const reply=await page.evaluate<{error?:string}>(`window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify(payload)},'claude-code')`);
+    const rev=await page.evaluate<string>("window.aphroditeAgent.run('state').then(r=>r.revision)");
+    const reply=await page.evaluate<{error?:string}>(`window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify({...payload,base_revision:rev})},'claude-code')`);
     assert.equal(reply.error,undefined);
     assert.equal(await page.evaluate("window.aphroditeAgent.run('state').then(r=>r.seq)"),count);
     assert.equal((await connectedMark()).count,String(count));
   };
   const refused=await page.evaluate<{status:number;error:string}>(`window.aphroditeAgent.run('apply',{
-    reason:'Rename the selected block',base_revision:'r2:1:2:3',ops:[{op:'update',block_id:'selection',fields:{title:'New title'}}]
+    reason:'Rename the selected block',ops:[{op:'update',block_id:'selection',fields:{title:'New title'}}]
   },'claude-code')`);
   assert.equal(refused.status,400);
-  assert.match(refused.error,/selection/);
+  assert.match(refused.error,/base_revision/);
   assert.deepEqual(await connectedMark(),{allowed:'any agent',count:'0',logo:null});
-  const batch={ops:[{op:'add',component_kind:'cta'}],reason:'Add a call to action'};
+  const pageId=await page.evaluate<string>("window.aphroditeAgent.run('contract').then(r=>r.pages.find(p=>p.active).page_id)");
+  const batch={page_id:pageId,ops:[{op:'add',component_kind:'cta'}],reason:'Add a call to action'};
   await run('apply',batch,1);
   await run('system',{id:'mono',reason:'Use the mono system'},2);
   await run('system',{id:'mono',reason:'Keep the mono system'},2);
@@ -567,7 +569,8 @@ test('a command waiting for a picture credits only the connection it started und
     await route.fulfill({path:'public/assets/demo-reference.jpg',contentType:'image/jpeg'});
   },{times:1});
   const requested=page.waitForRequest(sample,{timeout:10_000});
-  const edit=page.evaluate<{ok:boolean;seq:number}>(`window.aphroditeAgent.run('act',{action:'demo-reference',reason:'Use the sample reference'},'claude-code')`);
+  const rev=await page.evaluate<string>("window.aphroditeAgent.run('state').then(r=>r.revision)");
+  const edit=page.evaluate<{ok:boolean;seq:number}>(`window.aphroditeAgent.run('act',{action:'demo-reference',reason:'Use the sample reference',base_revision:${JSON.stringify(rev)}},'claude-code')`);
   try{await requested;await reconnect();}finally{release();}
   const reply=await edit;
   assert.equal(reply.ok,true);
@@ -663,7 +666,8 @@ test('the demo performs its five documented actions and records its three edits'
   const lines=[...demo.matchAll(/^curl -s -X POST "\$BASE\/agent\/(\w+)".* -d '(.*)'$/gm)];
   assert.equal(lines.length,5);
   for(const [,kind,raw] of lines){
-    const payload=JSON.parse(raw.replace(`'"$HERO"'`,hero));
+    const rev=(await agentCall('state')).revision;
+    const payload=JSON.parse(raw.replace(`'"$HERO"'`,hero).replace(`'"$REV"'`,rev));
     const reply=await agentCall(kind,payload);
     assert.equal(reply.ok,true,reply.error);
     if(payload.action==='select')assert.equal((await agentCall('contract')).selection.block_id,hero);
@@ -698,7 +702,7 @@ test('named project patches leave open forms untouched and record a single agent
     const old=await input.inputValue(), next=field==='name'?'A renamed board':old==='en'?'ko':'en';
     const before=await agentCall('state');
     const reason='Use the agreed '+field;
-    const reply=await agentCall('apply',{reason,patch:[{op:'set',on:'project',field,value:next}]});
+    const reply=await agentCall('apply',{reason,base_revision:before.revision,patch:[{op:'set',on:'project',field,value:next}]});
     assert.equal(reply.ok,true,reply.error);
     assert.equal(await input.inputValue(),old);
     const changes=(await agentCall('changes',{since:before.seq})).changes;
@@ -749,7 +753,8 @@ test('a personal file import clicks its file input',async()=>{
 test('retrying Get Vibe validates and submits the redrawn form with replacement checked',async()=>{
   const {page}=rig;
   await scene('mark');
-  assert.equal((await agentCall('act',{action:'autofill',reason:'Review sample copy'})).ok,true);
+  const rev=(await agentCall('state')).revision;
+  assert.equal((await agentCall('act',{action:'autofill',reason:'Review sample copy',base_revision:rev})).ok,true);
   await page.locator('#vibe-form input[name="images"]').uncheck();
   await page.locator('#vibe-form [type="submit"]').click();
   const retry=page.locator('[data-action="vibe-retry-replace"]');
@@ -814,7 +819,7 @@ test('the person edits beside an allowed agent and disconnects it from the same 
   const mark=page.locator('.connect-mark');
   assert.match(await mark.innerText(),/Claude Code/i);
   const before=await agentCall('state');
-  const add={action:'add',data:{kind:'cta'},reason:'Offer a next step'};
+  const add={action:'add',data:{kind:'cta'},reason:'Offer a next step',base_revision:before.revision};
   assert.equal((await agentCall('act',add)).ok,true);
   await page.keyboard.press('Control+z');
   const changes=(await agentCall('changes',{since:before.seq})).changes;
@@ -828,14 +833,16 @@ test('the person edits beside an allowed agent and disconnects it from the same 
 
 test('picking another page by name preserves the target of a concurrent batch',async()=>{
   await scene('mark');
-  const made=await agentCall('apply',{ops:[{op:'page',name:'Second page'}],reason:'Give the board a second frame'});
+  const rev0=(await agentCall('state')).revision;
+  const made=await agentCall('apply',{ops:[{op:'page',name:'Second page'}],reason:'Give the board a second frame',base_revision:rev0});
   assert.equal(made.ok,true,made.error);
   const pages=(await agentCall('contract')).pages;
   const here=pages.find(p=>p.active)!, other=pages.find(p=>!p.active)!;
   assert.ok(other);
-  const [batch,picked]=await Promise.all([
-    agentCall('apply',{ops:[{op:'add',component_kind:'cta'}],reason:'Add to the open page'}),
-    agentCall('act',{action:'page',data:{id:other.page_id},reason:'Inspect the other page'}),
+  const rev1=(await agentCall('state')).revision;
+  const [picked,batch]=await Promise.all([
+    agentCall('act',{action:'page',data:{id:other.page_id},reason:'Inspect the other page',base_revision:rev1}),
+    agentCall('apply',{page_id:here.page_id,ops:[{op:'add',component_kind:'cta'}],reason:'Add to the open page',base_revision:rev1}),
   ]);
   assert.equal(batch.ok,true,batch.error);assert.equal(picked.ok,true,picked.error);
   const after=(await agentCall('contract')).pages;
@@ -848,10 +855,11 @@ test('a named redo cannot restore approval and the person can still redo their a
   await page.locator('[data-action="approve"]').focus();await page.keyboard.press('Enter');
   assert.equal(await scene('approved'),true);
   await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);
+  const rev=(await agentCall('state')).revision;
   for(const [kind,payload] of [
     ['act',{action:'redo'}],['command',{query:'Redo'}],['ui',{action:'act',name:'redo'}],['ui',{action:'command',query:'Redo'}],
   ] as const){
-    assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step'})).status,403);
+    assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step',base_revision:rev})).status,403);
     assert.equal(await scene('approved'),false);
   }
   await page.keyboard.press('Control+Shift+z');assert.equal(await scene('approved'),true);

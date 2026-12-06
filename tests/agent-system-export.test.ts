@@ -11,12 +11,12 @@ test('changing the design system and exporting are both writes',()=>{
 });
 
 test('system takes a built-in id, a DESIGN.md, or loose tokens — but not nothing',()=>{
-  const empty=parseAgentCommand('system',{reason:'Why.'});
+  const empty=parseAgentCommand('system',{reason:'Why.',base_revision:'1:a:b'});
   assert.ok('error' in empty);
   assert.match(empty.error,/needs/);
-  assert.ok('command' in parseAgentCommand('system',{id:'toss',reason:'Why.'}));
-  assert.ok('command' in parseAgentCommand('system',{markdown:'# Brand\n\naccent: #ff0000',reason:'Why.'}));
-  assert.ok('command' in parseAgentCommand('system',{tokens:{accent:'#ff0000'},reason:'Why.'}));
+  assert.ok('command' in parseAgentCommand('system',{id:'toss',reason:'Why.',base_revision:'1:a:b'}));
+  assert.ok('command' in parseAgentCommand('system',{markdown:'# Brand\n\naccent: #ff0000',reason:'Why.',base_revision:'1:a:b'}));
+  assert.ok('command' in parseAgentCommand('system',{tokens:{accent:'#ff0000'},reason:'Why.',base_revision:'1:a:b'}));
 });
 
 /* 0.3-2b: repainting the whole project is an edit like any other, so it says why and what it read. */

@@ -59,7 +59,7 @@ import {semanticTokens,resolveTokens,type SemanticToken} from './design/tokens';
 import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
 import {isWrite,judge,gateFor,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
-import {unknownValue} from './agent/errors';
+import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
 import {actionRow,commandById,filePickerNotice,personOnlyRow,personRefusal} from './agent/commands.mjs';
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
@@ -2720,6 +2720,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         if(row.grade==='edit'){
           d.namedEdit=true;
           const why=reasonOf(c.reason,true);if('error' in why)return {...why,status:400};
+          if(!d.baseRevision)return {error:MISSING_BASE_REVISION,status:400};
           const stale=staleSince(d.baseRevision,'edit');if(stale)return stale;
         }else delete d.baseRevision;
         await actViaButton(control.action,control.data??{},d);

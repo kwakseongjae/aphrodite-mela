@@ -52,7 +52,7 @@ test('a page or block an agent inserts with a property no page or block has is r
     [[{op: 'insert_page', index: 1, page: {id: 'extra', name: 'X', blocks: [{...page.blocks[0], id: 'nb2', hidden: true}]}}], 'hidden'],
     [[{op: 'set', on: 'page', page_id: page.id, field: 'sneaky', value: 1}], 'sneaky'],
   ] as const) {
-    const got = parseBatch({reason: REASON, patch});
+    const got = parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch});
     assert.ok('error' in got, JSON.stringify(patch));
     assert.match((got as {error: string}).error, new RegExp(name));
   }
@@ -155,16 +155,16 @@ test('a stale fingerprint dropped where a library is read or a board saved is re
 test('a recorded edit replayed with the clearing it carried lands; the clearing alone, or an approval written, is still refused', () => {
   const page = initialProject().pages[0].id;
   const unset = {op: 'set', on: 'project', field: 'approvedFingerprint', unset: true};
-  const withEdit = parseBatch({reason: REASON, patch: [unset, {op: 'set', on: 'page', page_id: page, field: 'name', value: 'Renamed'}]});
+  const withEdit = parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [unset, {op: 'set', on: 'page', page_id: page, field: 'name', value: 'Renamed'}]});
   assert.ok('batch' in withEdit, JSON.stringify(withEdit));
   if ('batch' in withEdit) assert.ok(!withEdit.batch.patch.some(op => op.op === 'set' && op.field === 'approvedFingerprint'), 'the clearing is left to the edit, which makes it');
-  assert.ok('error' in parseBatch({reason: REASON, patch: [unset]}), 'alone it would take an approval away');
-  assert.ok('error' in parseBatch({reason: REASON, patch: [{op: 'set', on: 'project', field: 'approvedFingerprint', value: 'x'}, {op: 'set', on: 'page', page_id: page, field: 'name', value: 'R'}]}), 'a value is an approval written');
+  assert.ok('error' in parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [unset]}), 'alone it would take an approval away');
+  assert.ok('error' in parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [{op: 'set', on: 'project', field: 'approvedFingerprint', value: 'x'}, {op: 'set', on: 'page', page_id: page, field: 'name', value: 'R'}]}), 'a value is an approval written');
 });
 
 test('a patch of two clearings and nothing else is refused, not taken as an empty batch', () => {
   const unset = {op: 'set', on: 'project', field: 'approvedFingerprint', unset: true};
-  assert.ok('error' in parseBatch({reason: REASON, patch: [unset, {...unset}]}));
+  assert.ok('error' in parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [unset, {...unset}]}));
 });
 
 /* 10: every write into the disk's line is held to what the desktop can save. */
@@ -201,10 +201,9 @@ test('text cut to a length never ends on half a pair', () => {
 import {parseAgentCommand} from '../src/agent/bridge.ts';
 import {mcpTools} from '../src/agent/commands.mjs';
 const REV = 'r2:1:2:3';
-test('a batch sent with base_revision names its page for the ops that work on one, and a component by id, not the selection', () => {
+test('a batch requires base_revision, names its page for non-selection ops, and keeps selection with base_revision', () => {
   for (const [ops, what] of [
     [[{op: 'add', component_kind: 'hero'}], /page_id/],
-    [[{op: 'update', block_id: 'selection', fields: {title: 'x'}}], /selection/],
     [[{op: 'frame', preset: 'mobile'}], /page_id/],
   ] as const) {
     const got = parseBatch({reason: REASON, base_revision: REV, ops});
@@ -213,13 +212,15 @@ test('a batch sent with base_revision names its page for the ops that work on on
   }
   assert.ok('batch' in parseBatch({reason: REASON, base_revision: REV, page_id: 'p1', ops: [{op: 'add', component_kind: 'hero'}]}), 'with the page named it goes');
   assert.ok('batch' in parseBatch({reason: REASON, base_revision: REV, ops: [{op: 'page', name: 'New'}, {op: 'add', component_kind: 'hero'}]}), 'a page it makes is named by the making');
-  assert.ok('batch' in parseBatch({reason: REASON, ops: [{op: 'add', component_kind: 'hero'}]}), 'without base_revision nothing changes: it is not checked, as the tools say');
-  const edit = parseAgentCommand('edit', {reason: REASON, base_revision: REV, field: 'title', text: 'x'});
-  assert.ok('error' in edit && /blockId/.test(edit.error), 'edit with a revision names its block');
+  assert.ok('batch' in parseBatch({reason: REASON, base_revision: REV, ops: [{op: 'update', block_id: 'selection', fields: {title: 'x'}}]}), 'selection stays and carries base_revision');
+  assert.ok('error' in parseBatch({reason: REASON, ops: [{op: 'add', component_kind: 'hero'}]}), 'without base_revision it is refused');
+  assert.ok('error' in parseBatch({reason: REASON, ops: [{op: 'update', block_id: 'selection', fields: {title: 'x'}}]}), 'selection without base_revision is refused');
+  assert.ok('command' in parseAgentCommand('edit', {reason: REASON, base_revision: REV, field: 'title', text: 'x'}), 'edit targeting selection stays with base_revision');
+  assert.ok('error' in parseAgentCommand('edit', {reason: REASON, field: 'title', text: 'x'}), 'edit without base_revision is refused');
 });
-test('the tools say a write without base_revision is not checked', () => {
+test('the edit tools declare base_revision as required', () => {
   for (const name of ['aphrodite_apply_edits', 'aphrodite_set_design_system']) {
     const tool = mcpTools().find(t => t.name === name)!;
-    assert.match(JSON.stringify(tool), /without base_revision[^"]*not checked/i, name);
+    assert.ok((tool.inputSchema.required as string[] | undefined)?.includes('base_revision'), name);
   }
 });

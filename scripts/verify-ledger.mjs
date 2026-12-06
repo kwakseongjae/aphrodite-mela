@@ -202,7 +202,7 @@ check('edit and system without a reason change nothing and say why', async () =>
 
 check('edit and system written against an older revision are refused with what changed since', async () => {
   const old = await revision();
-  await agentOn('loopback', 'apply', {reason: WHY, ops: [{op: 'add', component_kind: 'cta'}]});
+  await agentOn('loopback', 'apply', {reason: WHY, base_revision: old, page_id: (await read('contract', {})).pages.find(p => p.active && !p.kind).page_id, ops: [{op: 'add', component_kind: 'cta'}]});
   await sleep(300);
   for (const [kind, payload] of [['edit', {field: 'title', text: 'Stale', blockId: await blockOf('hero')}], ['system', {id: 'astryx'}]]) {
     const before = await seq();

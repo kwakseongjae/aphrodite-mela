@@ -43,9 +43,9 @@ const DESTRUCTIVE = {readOnlyHint: false, destructiveHint: true, idempotentHint:
 const NOTHING = {type: 'object', properties: {}, additionalProperties: false};
 /** What an edit that is `reason: 'required'` and `revision: 'checked'` takes besides its own input. */
 const REASON = {type: 'string', maxLength: 500, description: 'Required. One sentence for the person on why you are making this change. It is shown beside the change.'};
-const BASE_REVISION = {type: 'string', description: 'The revision you last read (aphrodite_get_changes or aphrodite_get_contract). It names this board, its design and its frames: if any has changed since, nothing is changed and the reply lists what changed. A write sent without base_revision is not checked against what changed since: read first, and send the revision you read. With it, name the page (page_id) and each component (block_id) rather than leaning on the page open or the selection.'};
+const BASE_REVISION = {type: 'string', description: 'Required. The revision you last read (aphrodite_get_changes or aphrodite_get_contract). It names this board, its design and its frames: if any has changed since, nothing is changed and the reply lists what changed.'};
 const INTERFACE_REASON = {type: 'string', maxLength: 500, description: 'Required for edit actions. One sentence for the person on why.'};
-const INTERFACE_REVISION = {type: 'string', description: 'Optional for edits. A stale revision returns 409 and the changes since.'};
+const INTERFACE_REVISION = {type: 'string', description: 'Required for edit actions. The revision you last read from aphrodite_get_contract or aphrodite_get_changes; a stale revision returns 409 and the changes since.'};
 const UI = {ui: true, mcp: false, loopback: false, inApp: false};
 const LOOPBACK = {ui: false, mcp: false, loopback: true, inApp: false};
 const MCP = {ui: false, mcp: true, loopback: true, inApp: false};
@@ -383,7 +383,7 @@ const commandsForScheme = scheme => [
       title: 'Run a named interface action',
       description: [
         'Run a named interface action with act and name, or the best palette match with command and query.',
-        'Edits require a reason. Send the base_revision you read to refuse a stale edit. Interface navigation needs neither.',
+        'Edits require a reason and base_revision. A stale revision returns 409 and the changes since. Interface navigation needs neither.',
         'Use an open connection. The person keeps editing alongside you and approves directions themselves.',
         filePickerNotice,
         'Example: {"action":"act","name":"zoom-fit"}',
@@ -449,7 +449,7 @@ const commandsForScheme = scheme => [
               variant: {type: 'string', description: 'add/update: a variant that kind accepts. On update it changes the layout and keeps the words — you do not delete and re-add to restyle a component.'},
               before_block_id: {type: 'string', description: 'add: place it before this component instead of at the end.'},
               content: {type: 'object', description: 'add: initial copy — title, text, label, eyebrow, description.'},
-              block_id: {type: 'string', description: 'update/move/delete: which component, or "selection" in a call without base_revision.'},
+              block_id: {type: 'string', description: 'update/move/delete: which component, or "selection" for whatever the person currently has selected (carries base_revision like any other edit).'},
               fields: {type: 'object', description: 'update: the copy to set — title, text, label, eyebrow, description. Optional when you are only changing the variant.'},
               direction: {type: 'string', enum: ['up', 'down'], description: 'move: which way in the page order.'},
               preset: {type: 'string', enum: ['desktop', 'tablet', 'mobile', 'custom'], description: 'frame/page: the size to give the page.'},
@@ -460,10 +460,10 @@ const commandsForScheme = scheme => [
         },
         page_id: {type: 'string', description: 'The page to edit. Defaults to the one the person is on.'},
         reason: {type: 'string', maxLength: 500, description: 'Required. One sentence for the person on why you are making this change. It is shown beside the change.'},
-        base_revision: {type: 'string', description: 'The revision you last read (aphrodite_get_changes or aphrodite_get_contract). It names this board, its design and its frames: if any has changed since, nothing is applied and the reply lists what changed. A write sent without base_revision is not checked against what changed since: read first, and send the revision you read. With it, name the page (page_id) and each component (block_id) rather than leaning on the page open or the selection.'},
+        base_revision: {type: 'string', description: 'Required. The revision you last read (aphrodite_get_changes or aphrodite_get_contract). It names this board, its design and its frames: if any has changed since, nothing is applied and the reply lists what changed. Name the page (page_id) for non-selection section ops.'},
         patch: {type: 'array', maxItems: 400, items: {type: 'object'}, description: 'Ops exactly as aphrodite_get_changes returns them, to replay a change. Applied after ops. Cannot approve anything.'},
       },
-      required: ['reason'],
+      required: ['reason', 'base_revision'],
       additionalProperties: false,
     },
     reason: 'required',
@@ -477,7 +477,7 @@ const commandsForScheme = scheme => [
     reads: {what: 'a picture or a video on this Mac, at the path media_add names, copied onto the board', field: 'ops[].path', surfaces: ['loopback', 'mcp']},
     controls: [],
     route: {method: 'POST', path: '/agent/apply'},
-    example: {reason: 'The brief asks for a calmer first screen.', ops: [{op: 'delete', block_id: 'selection'}]},
+    example: {reason: 'The brief asks for a calmer first screen.', base_revision: 'r2:1:2:3', ops: [{op: 'delete', block_id: 'selection'}]},
     mcp: {
       order: 16,
       name: 'aphrodite_apply_edits',
@@ -487,11 +487,11 @@ const commandsForScheme = scheme => [
         'Put a screenshot or a video on the board with `media_add` (`path` on this Mac, or `library_id`); it is placed beside the pages, and a page shows it as <img src="media:<sha256>"> once you read its hash from aphrodite_get_contract.',
         'On a section page made before html: add, update, move, delete a component, resize a page frame, or make and name a section page (`page`). update carries words (`fields`), layout (`variant`) and pictures (`image`) — you never delete and re-add a component to restyle it.',
         '',
-        'Every call needs a `reason`: one sentence, for the person, on why. It is shown beside the change and kept with it. Send `base_revision` (the revision from aphrodite_get_changes or aphrodite_get_contract) so a batch written against an older state is refused with what changed, instead of writing over the person\'s work.',
+        'Every call needs a `reason` (one sentence, for the person, on why) and `base_revision` (the revision from aphrodite_get_changes or aphrodite_get_contract) so a batch written against an older state is refused with what changed, instead of writing over the person\'s work.',
         'Ops from aphrodite_get_changes can be sent back as `patch` to replay a change; use `ops` for anything you are deciding yourself.',
         '',
         'Send everything one change needs in a single call. The whole list lands as one undo step and one receipt, so the person can take back your work in one press — and if any operation is wrong, none of them are applied and the reply says which one failed.',
-        'Target a component by block_id from aphrodite_get_contract, or, in a call without base_revision, by the literal "selection" for whatever the person has selected.',
+        'Target a component by block_id from aphrodite_get_contract, or by the literal "selection" for whatever the person has selected (with base_revision, like any other edit).',
         'It cannot approve a direction: that decision stays a human one and no tool here can make it.',
         'Editing needs the person to have opened the door (Connected mode). If it is closed you get a 423 and a sentence to pass on to them; do not retry in a loop.',
         'A 423 saying Aphrodite closes or restarts means nothing was changed: try again shortly. A 403 for a file the board came without means only the person can put it on the board: ask them to.',
@@ -527,7 +527,7 @@ const commandsForScheme = scheme => [
     surfaces: LOOPBACK,
     controls: [],
     route: {method: 'POST', path: '/agent/act'},
-    example: {action: 'add', data: {kind: 'cta'}, reason: 'Give the page a next step.'},
+    example: {action: 'add', data: {kind: 'cta'}, reason: 'Give the page a next step.', base_revision: 'r2:1:2:3'},
   },
   {
     id: 'screen.command',
@@ -542,7 +542,7 @@ const commandsForScheme = scheme => [
     surfaces: LOOPBACK,
     controls: [],
     route: {method: 'POST', path: '/agent/command'},
-    example: {query: 'hero 추가'},
+    example: {query: 'hero 추가', reason: 'Add a hero section.', base_revision: 'r2:1:2:3'},
   },
   {
     /* One field on one component: the inspector's text fields, and the loopback `edit` route. */
@@ -559,7 +559,7 @@ const commandsForScheme = scheme => [
         reason: REASON,
         base_revision: BASE_REVISION,
       },
-      required: ['field', 'text', 'reason'],
+      required: ['field', 'text', 'reason', 'base_revision'],
       additionalProperties: false,
     },
     reason: 'required',
@@ -569,7 +569,7 @@ const commandsForScheme = scheme => [
     surfaces: UI_LOOPBACK,
     controls: [field('data-field')],
     route: {method: 'POST', path: '/agent/edit'},
-    example: {field: 'title', text: 'Hello', reason: 'The brief names the shop in its first line.'},
+    example: {field: 'title', text: 'Hello', reason: 'The brief names the shop in its first line.', base_revision: 'r2:1:2:3'},
   },
   {
     id: 'read.images',
@@ -812,7 +812,7 @@ const commandsForScheme = scheme => [
         reason: REASON,
         base_revision: BASE_REVISION,
       },
-      required: ['reason'],
+      required: ['reason', 'base_revision'],
       additionalProperties: false,
     },
     reason: 'required',
@@ -822,7 +822,7 @@ const commandsForScheme = scheme => [
     surfaces: BOTH_PANEL,
     controls: [action('systems'), action('choose-system'), filePicker('import-md'), action('apply-omd'), action('proposal-apply')],
     route: {method: 'POST', path: '/agent/system'},
-    example: {id: 'toss', reason: 'The person asked for the Toss look.'},
+    example: {id: 'toss', reason: 'The person asked for the Toss look.', base_revision: 'r2:1:2:3'},
     mcp: {
       order: 13,
       name: 'aphrodite_set_design_system',
@@ -831,7 +831,7 @@ const commandsForScheme = scheme => [
         'Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`.',
         '',
         'This is the largest single edit there is — every block on every page repaints — and it lands as one change with one undo. Read aphrodite_get_contract first so you know what you are replacing.',
-        'Every call needs a `reason`: one sentence, for the person, on why. It is shown beside the change and kept with it. Send `base_revision` (the revision from aphrodite_get_changes or aphrodite_get_contract) so a call written against an older state is refused with what changed, instead of repainting over the person\'s work.',
+        'Every call needs a `reason` (one sentence, for the person, on why) and `base_revision` (the revision from aphrodite_get_changes or aphrodite_get_contract) so a call written against an older state is refused with what changed, instead of repainting over the person\'s work.',
         'Anything in `tokens` that is not a real colour is dropped rather than trusted.',
         'Changing the design needs the door open.',
         '',

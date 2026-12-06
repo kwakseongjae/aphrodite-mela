@@ -543,7 +543,7 @@ check('an agent’s media_add in the browser build is refused with the reason, a
   const got = await agent('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'media_add', path: '/tmp/x.png'}]});
   assert.match(got.error ?? '', /browser build cannot read files/);
   // A model in the app may not name a path at all; it is told to name a library picture instead.
-  const inApp = await evaluate(`window.aphroditeAgent.run('apply', ${JSON.stringify({reason: WHY, ops: [{op: 'media_add', path: '/tmp/x.png'}]})}, 'claude-code', 'inApp')`);
+  const inApp = await evaluate(`window.aphroditeAgent.run('apply', ${JSON.stringify({reason: WHY, base_revision: await revision(), ops: [{op: 'media_add', path: '/tmp/x.png'}]})}, 'claude-code', 'inApp')`);
   assert.match(inApp.error ?? '', /only for an agent running on this Mac.*library_id/);
   assert.equal(await seq(), before);
 });
@@ -716,8 +716,9 @@ check('a batch without page_id lands on the page open when it arrived, though an
   const section = pages.find(p => p.block_count > 0).page_id, other = pages.find(p => p.page_id !== section).page_id;
   await personPresses('page', {id: section}); await sleep(5_200); // the person's press holds the screen for five seconds
   assert.equal(await active(), section);
-  const got = await evaluate(`(async () => { const answer = window.aphroditeAgent.run('apply', {reason: ${JSON.stringify(WHY)}, ops: [{op: 'add', component_kind: 'cta'}]}, 'claude-code');
-    const picked = window.aphroditeAgent.run('act', {action: 'page', data: {id: ${JSON.stringify(other)}}, reason: ${JSON.stringify(WHY)}}, 'claude-code');
+  const rev = await revision();
+  const got = await evaluate(`(async () => { const picked = window.aphroditeAgent.run('act', {action: 'page', data: {id: ${JSON.stringify(other)}}, reason: ${JSON.stringify(WHY)}, base_revision: ${JSON.stringify(rev)}}, 'claude-code');
+    const answer = window.aphroditeAgent.run('apply', {reason: ${JSON.stringify(WHY)}, base_revision: ${JSON.stringify(rev)}, page_id: ${JSON.stringify(section)}, ops: [{op: 'add', component_kind: 'cta'}]}, 'claude-code');
     return [await answer, await picked]; })()`).then(([batch, picked]) => (assert.ok(picked.ok !== false && !picked.error, JSON.stringify(picked)), batch));
   assert.ok(got.ok, JSON.stringify(got).slice(0, 300));
   const added = got.receipt.changedNodes.find(n => n.fields.includes('added'))?.id;
@@ -731,7 +732,10 @@ check('an agent’s receipt holds only its own change, not the words the person 
   const since = (await agent('changes', {limit: 1})).seq;
   const id = await typeIntoTitle(' 사람이 치는 중');
   await sleep(5_200);
-  const got = await agent('apply', {reason: WHY, ops: [{op: 'add', component_kind: 'cta'}]});
+  const page_id = await evaluate(`document.querySelector('[data-block-id="${id}"]')?.closest('[data-page-id]')?.dataset.pageId`);
+  const stale = await agent('apply', {reason: WHY, base_revision: await revision(), page_id, ops: [{op: 'add', component_kind: 'cta'}]});
+  assert.equal(stale.status, 409, JSON.stringify(stale).slice(0, 300));
+  const got = await agent('apply', {reason: WHY, base_revision: stale.revision, page_id, ops: [{op: 'add', component_kind: 'cta'}]});
   assert.ok(got.ok, JSON.stringify(got).slice(0, 300));
   assert.deepEqual(got.receipt.changedNodes.filter(n => n.id === id), [], `the receipt names the person’s block: ${JSON.stringify(got.receipt.changedNodes).slice(0, 300)}`);
   assert.match(await titleOf(id) ?? '', / 사람이 치는 중$/, 'the person’s words are kept');

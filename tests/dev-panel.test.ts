@@ -192,7 +192,7 @@ test('the property and Dev panels inspect the shown page and clear page details 
   const {commit,inspectorPanelHtml}=screen as typeof screen & {commit:Function;inspectorPanelHtml:()=>string};
   commit(()=>project.pages.push({id:'brief',name:'Launch brief',blocks:[]}),personAt({isTrusted:true}),'edit.page-add');
   const agent=agentDispatch('test','mcp',{reason:'Add a button to the brief'});
-  const parsed=parseBatch({reason:agent.reason,page_id:'brief',ops:[{op:'add',component_kind:'button',content:{title:'Shown component'}}]});
+  const parsed=parseBatch({reason:agent.reason,base_revision:'r2:1:2:3',page_id:'brief',ops:[{op:'add',component_kind:'button',content:{title:'Shown component'}}]});
   if('error' in parsed)throw new Error(parsed.error);
   commit(()=>{
     const result=runBatch(screen.project,parsed.batch,screen.selected);

@@ -52,10 +52,14 @@ BASE=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["base"
 TOKEN=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
 H=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'X-Aphrodite-Agent: astra')
 HERO=$(curl -s "$BASE/agent/contract" "${H[@]}" | python3 -c 'import json,sys; p=next(p for p in json.load(sys.stdin)["pages"] if p["active"]);print(next(b["block_id"] for b in p["blocks"] if b["kind"]=="hero"))')
-curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"Add Features","reason":"Show what makes the collection distinct."}'
-curl -s -X POST "$BASE/agent/act" "${H[@]}" -d '{"action":"add","data":{"kind":"cta"},"reason":"Give the visitor a next step."}'
+rev(){ curl -s "$BASE/agent/state" "${H[@]}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])'; }
+REV=$(rev)
+curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"Add Features","reason":"Show what makes the collection distinct.","base_revision":"'"$REV"'"}'
+REV=$(rev)
+curl -s -X POST "$BASE/agent/act" "${H[@]}" -d '{"action":"add","data":{"kind":"cta"},"reason":"Give the visitor a next step.","base_revision":"'"$REV"'"}'
 curl -s -X POST "$BASE/agent/act" "${H[@]}" -d '{"action":"select","data":{"id":"'"$HERO"'"}}'
-curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"ops":[{"op":"update","block_id":"selection","fields":{"eyebrow":"A NEW PERSPECTIVE ON LIGHT"}}],"reason":"Name the direction the presenter chose."}'
+REV=$(rev)
+curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"ops":[{"op":"update","block_id":"selection","fields":{"eyebrow":"A NEW PERSPECTIVE ON LIGHT"}}],"reason":"Name the direction the presenter chose.","base_revision":"'"$REV"'"}'
 curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"zoom-fit"}'
 ```
 
