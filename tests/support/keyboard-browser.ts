@@ -41,6 +41,10 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       dispatchBoard:async(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();
         await waitForCardNudge();return {blockId:selected,pageId:project.activePageId,revision:agentRevision(project)};},
+      resetDoor:(names=[],home=false)=>{closeModal();askState=null;lease=null;setAllowed(names);refreshConnection();
+        if(home){screen='home';render();}else if(screen!=='editor'){openProject(project);selectBlock(currentPage(project).blocks[0].id);}
+        return {blockId:selected,pageId:project.activePageId,projectId:project.id,revision:agentRevision(project)};},
+      palettePersonOnly:()=>commandTable(paletteContext()).filter(c=>personOnlyRow(c.action)).map(c=>({id:c.id,action:c.action,query:c.label.en})),
       onePage:()=>{project.pages=[currentPage(project)];render();},
       item:(kind,html='<p>Page</p>')=>{
         const p=currentPage(project);
