@@ -1,6 +1,7 @@
 import {agentRevision, type Project} from '../model';
 import {pageText} from '../free-page';
 import {isStarterPage} from '../editor/starter';
+import {clip, wholeText} from '../text';
 import type {Library, ProjectEntry} from '../workspace/library';
 import {DEFAULT_WORKSPACE_ID} from '../workspace/workspaces';
 import {editableFields} from './bridge';
@@ -77,48 +78,52 @@ export type FindResult = {
   note: string;
 };
 
-/** Bounded snippet centered around the first match, never longer than FIND_MAX_SNIPPET characters. */
+const isLowSurrogate = (code: number) => code >= 0xdc00 && code <= 0xdfff;
+
+/** Bounded snippet centered around the first match, clipped on whole code points and never longer than FIND_MAX_SNIPPET units. */
 function snippetAround(raw: string, needle: string, max = FIND_MAX_SNIPPET): string {
-  const clean = raw.replace(/\s+/g, ' ').trim();
+  const clean = wholeText(raw.normalize('NFC')).replace(/\s+/g, ' ').trim();
   if (clean.length <= max) return clean;
-  if (!needle) return clean.slice(0, max - 1) + '…';
+  if (!needle) return clip(clean, max - 1) + '…';
   const at = clean.toLowerCase().indexOf(needle);
-  if (at < 0) return clean.slice(0, max - 1) + '…';
-  const lead = Math.max(0, at - Math.floor((max - needle.length) / 2));
+  if (at < 0) return clip(clean, max - 1) + '…';
+  let lead = Math.max(0, at - Math.floor(Math.max(0, max - needle.length) / 2));
+  if (lead > 0 && isLowSurrogate(clean.charCodeAt(lead))) lead += 1;
   const prefix = lead > 0 ? '…' : '';
   const tailBudget = max - prefix.length;
-  const end = lead + tailBudget;
-  if (end >= clean.length) return prefix + clean.slice(Math.max(0, clean.length - tailBudget));
-  return prefix + clean.slice(lead, end - 1) + '…';
+  if (lead + tailBudget >= clean.length) {
+    let start = Math.max(0, clean.length - tailBudget);
+    if (start > 0 && isLowSurrogate(clean.charCodeAt(start))) start += 1;
+    return (start > 0 ? '…' : '') + clean.slice(start);
+  }
+  return prefix + clip(clean.slice(lead), Math.max(0, tailBudget - 1)) + '…';
 }
 
 function boardMatches(entry: ProjectEntry, needle: string): boolean {
   if (!needle) return true;
   const p = entry.project;
-  return [p.name, p.brief ?? '', p.system.name, p.system.id].some(s => s.toLowerCase().includes(needle));
+  return [p.name, p.brief ?? '', p.system.name, p.system.id].some(s => s.normalize('NFC').toLowerCase().includes(needle));
 }
 
 function pushTextHits(
   entry: ProjectEntry,
   page: Project['pages'][number],
   needle: string,
-  out: FindMatch[],
-  cap: number,
+  push: (hit: FindMatch) => boolean,
 ): boolean {
   if (!needle) return false;
   if (page.kind === 'html') {
     const words = pageText(page.html ?? '');
-    if (words.toLowerCase().includes(needle)) {
-      out.push({
+    if (words.normalize('NFC').toLowerCase().includes(needle)) {
+      return push({
         kind: 'text',
         project_id: entry.project.id,
-        project_name: entry.project.name,
+        project_name: wholeText(entry.project.name),
         page_id: page.id,
-        page_name: page.name,
+        page_name: wholeText(page.name),
         snippet: snippetAround(words, needle),
         archived: entry.archived,
       });
-      return out.length >= cap;
     }
     return false;
   }
@@ -126,20 +131,19 @@ function pushTextHits(
   for (const block of page.blocks) {
     for (const field of editableFields) {
       const value = (block as unknown as Record<string, unknown>)[field];
-      if (typeof value === 'string' && value.toLowerCase().includes(needle)) {
-        out.push({
+      if (typeof value === 'string' && value.normalize('NFC').toLowerCase().includes(needle)) {
+        if (push({
           kind: 'text',
           project_id: entry.project.id,
-          project_name: entry.project.name,
+          project_name: wholeText(entry.project.name),
           page_id: page.id,
-          page_name: page.name,
+          page_name: wholeText(page.name),
           block_id: block.id,
           block_kind: block.kind,
           field,
           snippet: snippetAround(value, needle),
           archived: entry.archived,
-        });
-        if (out.length >= cap) return true;
+        })) return true;
       }
     }
   }
@@ -150,7 +154,7 @@ function pushTextHits(
  * Search boards, pages and text on pages across the library with explicit bounds and pagination.
  */
 export function findInLibrary(library: Library, options: FindOptions = {}): FindResult {
-  const query = (options.query ?? '').trim();
+  const query = wholeText((options.query ?? '').normalize('NFC').trim());
   const needle = query.toLowerCase();
   const scope: FindScope = options.scope ?? 'all';
   const includeArchived = Boolean(options.includeArchived);
@@ -182,7 +186,7 @@ export function findInLibrary(library: Library, options: FindOptions = {}): Find
       if (push({
         kind: 'board',
         project_id: p.id,
-        name: p.name,
+        name: wholeText(p.name),
         workspace_id: entry.workspaceId ?? DEFAULT_WORKSPACE_ID,
         archived: entry.archived,
         pinned: entry.pinned,
@@ -196,22 +200,19 @@ export function findInLibrary(library: Library, options: FindOptions = {}): Find
     if (wantPages || wantText) {
       for (const page of entry.project.pages) {
         if (isStarterPage(entry.project, page)) continue;
-        if (wantPages && (!needle || page.name.toLowerCase().includes(needle))) {
+        if (wantPages && (!needle || page.name.normalize('NFC').toLowerCase().includes(needle))) {
           if (push({
             kind: 'page',
             project_id: entry.project.id,
-            project_name: entry.project.name,
+            project_name: wholeText(entry.project.name),
             page_id: page.id,
-            name: page.name,
+            name: wholeText(page.name),
             page_kind: page.kind ?? 'sections',
             archived: entry.archived,
           })) break scan;
         }
         if (wantText && needle) {
-          if (pushTextHits(entry, page, needle, all, FIND_MAX_SCAN_MATCHES)) {
-            capped = true;
-            break scan;
-          }
+          if (pushTextHits(entry, page, needle, push)) break scan;
         }
       }
     }

@@ -1,6 +1,7 @@
 /** Parse agent calls from all transports before judging or executing them. */
 import {missingField, MISSING_BASE_REVISION} from './errors';
 import {MAX_REASON} from '../ledger/types';
+import {clip} from '../text';
 
 export type AgentCommand=
   |{kind:'state'}
@@ -156,7 +157,7 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       if(url&&!/^https?:\/\//i.test(url))return {error:'keep needs an http or https "url", or no url at all'};
       if(!url&&!title&&!note)return {error:'keep needs a "url", a "title" or a "note" — something to keep'};
       const rawTags=Array.isArray(p.tags)?p.tags:[];
-      const tags=rawTags.filter((t):t is string=>typeof t==='string').map(t=>t.trim().slice(0,40)).filter(Boolean).slice(0,12);
+      const tags=rawTags.filter((t):t is string=>typeof t==='string').map(t=>clip(t.trim(),40)).filter(Boolean).slice(0,12);
       const scope=p.scope==='global'?'global' as const:'project' as const;
       return {command:{kind:'keep',url,title,note,tags,scope}};
     }

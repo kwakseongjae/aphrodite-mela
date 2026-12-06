@@ -52,7 +52,7 @@ import {readUiLanguage,detectUiLanguage,saveUiLanguage,isLanguage,setContentLang
 import {verifyReference,referenceIssue,referenceSources} from './design/bridge';
 import './design/studio.css';
 import {readLibrary,upsertProject,cloneProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,type LibraryLimit} from './workspace/library';
-import {clip,halfPairIn} from './text';
+import {clip,halfPairIn,wholeText} from './text';
 import {readWorkspaces,writeWorkspaces,createWorkspace,renameWorkspace,setWorkspaceAvatar,setActiveWorkspace,deleteWorkspace,avatarStyle,avatarContent,DEFAULT_WORKSPACE_ID,WORKSPACE_COLORS,type Workspace,type WorkspaceAvatar,type WorkspaceBook} from './workspace/workspaces';
 import {workspaceFormHtml} from './workspace/workspace-ui';
 import {semanticTokens,resolveTokens,type SemanticToken} from './design/tokens';
@@ -2910,7 +2910,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         if(entry.archived!==want)saveLibrary({...library,entries:library.entries.map(e=>e.project.id===c.projectId?{...e,archived:want}:e)});
         if(screen==='home')hubRefresh(d);
         recordRun(`agent:${c.kind}`,{projectId:entry.project.id,archived:want},d);
-        return {ok:true,project_id:entry.project.id,name:entry.project.name,archived:want,revision:agentRevision(entry.project),author:d.author};
+        return {ok:true,project_id:entry.project.id,name:wholeText(entry.project.name),archived:want,revision:agentRevision(entry.project),author:d.author};
       }
     }
   }catch(error){return d.outcome??{error:error instanceof Error?error.message:String(error)};}
