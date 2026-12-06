@@ -417,7 +417,7 @@ test('the rail blocks menu shows Get Vibe with its quiet second line in both lan
   for (const [lang, expectedSub] of [['ko', '샘플 문구와 그림 채우기'], ['en', 'Fill sample copy and images']] as const) {
     await page.evaluate(l => { localStorage.setItem('aphrodite-ui-language', l); }, lang);
     await page.reload();
-    await page.evaluate('scene.edit()');
+    await page.evaluate('scene.board()');
     await page.locator('.ui-rail [data-pop="rail-block"]').click();
     const menu = page.locator('.ui-pop[data-pop-menu="rail-block"]');
     await menu.waitFor();

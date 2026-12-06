@@ -65,8 +65,8 @@ export function cardToolsHtml(language:Language,pinned:boolean,more:boolean){
 /** Board only: the one line that says how to come back, and 보기 전용 when it is on, which is never out of sight (plan §20.4 rule 3). */
 export function bareHintHtml(language:Language,viewOnly=false){return `<div class="ui-bare-hint" role="status">${viewOnly?`<span class="ui-bare-lock view-only-mark" data-tip="${t('lock.says',language)}">${icon('lock-keyhole','ui-icon ui-icon-sm')}${t('lock.name',language)}</span><span class="ui-cluster-sep" aria-hidden="true"></span>`:''}<span>${t('bare.hint',language)}</span>${keyCaps(shortcutKeys('board-only'))}</div>`;}
 
-/** A row of a menu: icon, name, keys; a check for the current one of a choice; danger in red after a line. */
-export type PopRow={action?:string;data?:Record<string,string>;icon?:string;name:W;keys?:string;check?:boolean;danger?:boolean;sub?:string;why?:W;off?:W}|'sep'|{label:W}|{note:W};
+/** A row of a menu: icon, name (and optional quiet second line), keys; a check for the current one of a choice; danger in red after a line. */
+export type PopRow={action?:string;data?:Record<string,string>;icon?:string;name:W;desc?:W;keys?:string;check?:boolean;danger?:boolean;sub?:string;why?:W;off?:W}|'sep'|{label:W}|{note:W};
 export function popRowsHtml(rows:readonly PopRow[],language:Language){
   return rows.map(r=>{
     if(r==='sep')return '<div class="ui-menu-sep" role="separator"></div>';
@@ -75,7 +75,8 @@ export function popRowsHtml(rows:readonly PopRow[],language:Language){
     const data=Object.entries(r.data??{}).map(([k,v])=>` data-${k}="${esc(v)}"`).join('');
     const role=r.check!==undefined?`menuitemcheckbox" aria-checked="${r.check}`:'menuitem';
     const lead=r.icon?icon(r.icon,'ui-icon ui-icon-sm'):'',checkable=r.check!==undefined;
-    return `<button type="button" class="ui-menu-item${checkable?' ui-checkable':''}${r.danger?' is-danger':''}" role="${role}"${r.action?` data-action="${esc(r.action)}"`:''}${r.sub?` data-sub="${esc(r.sub)}" aria-haspopup="menu"`:''}${data}${r.off?` aria-disabled="true" data-why="${t(r.off,language)}"`:''}>${lead}<span>${t(r.name,language)}</span>${r.keys?keyCaps(r.keys):''}${r.sub?icon('chevron-right','ui-icon ui-icon-sm'):''}${r.check?checkMark():''}</button>${r.why?`<p class="ui-menu-note">${t(r.why,language)}</p>`:''}`;
+    const text=r.desc?`<span class="ui-menu-text"><span class="ui-menu-name">${t(r.name,language)}</span><span class="ui-menu-sub">${t(r.desc,language)}</span></span>`:`<span>${t(r.name,language)}</span>`;
+    return `<button type="button" class="ui-menu-item${checkable?' ui-checkable':''}${r.danger?' is-danger':''}" role="${role}"${r.action?` data-action="${esc(r.action)}"`:''}${r.sub?` data-sub="${esc(r.sub)}" aria-haspopup="menu"`:''}${data}${r.off?` aria-disabled="true" data-why="${t(r.off,language)}"`:''}>${lead}${text}${r.keys?keyCaps(r.keys):''}${r.sub?icon('chevron-right','ui-icon ui-icon-sm'):''}${r.check?checkMark():''}</button>${r.why?`<p class="ui-menu-note">${t(r.why,language)}</p>`:''}`;
   }).join('');
 }
 
@@ -86,7 +87,7 @@ export function frameMenus(s:MenuState,themeRowsHtml:string):Record<string,strin
   return {
     'rail-new':rows([{label:'pop.newWidth'},{icon:'monitor',name:'pop.desktop',action:'new-frame-preset',data:{preset:'desktop'}},{icon:'tablet',name:'pop.tablet',action:'new-frame-preset',data:{preset:'tablet'}},{icon:'smartphone',name:'pop.mobile',action:'new-frame-preset',data:{preset:'mobile'}},'sep',{icon:'pencil',name:'pop.named',action:'new-frame',keys:shortcutKeys('new-frame')}]),
     'rail-file':rows([{icon:'image',name:'pop.media',action:'pick-media'},{icon:'file-code-2',name:'pop.html',action:'pick-html'},'sep',{note:'pop.dropNote'}]),
-    'rail-block':rows([{icon:'blocks',name:'pop.chooseBlock',action:'component-explorer',keys:shortcutKeys('add-component')},{icon:'image-plus',name:'qa.reference',action:'reference',keys:shortcutKeys('reference')},{icon:'sparkles',name:'qa.autofill',action:'autofill',keys:shortcutKeys('vibe')}]),
+    'rail-block':rows([{icon:'blocks',name:'pop.chooseBlock',action:'component-explorer',keys:shortcutKeys('add-component')},{icon:'image-plus',name:'qa.reference',action:'reference',keys:shortcutKeys('reference')},{icon:'sparkles',name:'qa.autofill',desc:'sub.autofill',action:'autofill',keys:shortcutKeys('vibe')}]),
     'rail-more':rows([{icon:'columns-3',name:'qa.tidy-frames',action:'tidy-frames'},{icon:'play',name:'frame.preview',action:'preview',keys:shortcutKeys('preview')},'sep',{icon:'panel-left',name:s.panelOpen?'frame.panelClose':'frame.panelOpen',action:'panels-all',keys:shortcutKeys('panels-all')},{icon:'maximize',name:'pop.boardOnly',action:'board-only',keys:shortcutKeys('board-only')},{icon:'sun',name:'pop.theme',sub:'theme'},'sep',{icon:'compass',name:'qa.tour',action:'tour-start'}]),
     theme:`<div data-theme-menu data-pop-stay>${themeRowsHtml}</div>`,
     board:rows([{icon:'pencil',name:'pop.rename',action:'project'},{check:s.viewOnly,icon:'lock-keyhole',name:'lock.name',action:'view-only',why:'lock.says'},'sep',{icon:'download',name:'qa.save',action:'save-project'},{icon:'house',name:'qa.home',action:'home'}]),
