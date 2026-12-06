@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {createSkillBook,explainSkillError,skillReasonText,type Code,type SkillDisk,type DiskSkill} from '../src/skills/book';
+import {createSkillBook,explainSkillError,skillReasonText,type SkillDisk,type DiskSkill} from '../src/skills/book';
 import {agentDispatch,personAt} from '../src/agent/dispatch';
 
 const person=personAt({isTrusted:true})!;
@@ -192,7 +192,7 @@ test('reading a selected name passes the saved copy identity through to the file
 
 test('a cut-off staging folder explains that installation stopped and stays off the agent list',async()=>{
   const {book,rows}=fixture();
-  const reason={code:'stage_incomplete' as Code,file:'SKILL.md'};
+  const reason={code:'stage_incomplete' as const,file:'SKILL.md'};
   const explained=explainSkillError([reason]);
   assert.equal(explained.code,'stage_incomplete');
   const message=skillReasonText(reason);

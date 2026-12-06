@@ -167,20 +167,27 @@ pub(super) fn write(dir: &File, name: &str, bytes: &[u8]) -> Result<File> {
     let mut fd: File = fs::openat(dir, name, flags, Mode::from_raw_mode(0o600))
         .map_err(|e| os(e, name))?
         .into();
-    #[cfg(test)]
-    {
-        let mut hook = WRITE_HOOK.with(|h| h.borrow_mut().take());
-        if let Some(mut f) = hook.take() {
-            let res = f(dir, name, &mut fd, bytes);
-            WRITE_HOOK.with(|h| *h.borrow_mut() = Some(f));
-            if let Some(res) = res {
-                res?;
-                return Ok(fd);
+    let result = (|| -> Result<()> {
+        #[cfg(test)]
+        {
+            let mut hook = WRITE_HOOK.with(|h| h.borrow_mut().take());
+            if let Some(mut f) = hook.take() {
+                let res = f(dir, name, &mut fd, bytes);
+                WRITE_HOOK.with(|h| *h.borrow_mut() = Some(f));
+                if let Some(res) = res {
+                    return res;
+                }
             }
         }
+        fd.write_all(bytes).map_err(io(name))?;
+        sync(&fd)
+    })();
+    if let Err(err) = result {
+        if let Ok(id) = copy_id(&fd, name) {
+            let _ = unlink_same(dir, name, false, &id);
+        }
+        return Err(err);
     }
-    fd.write_all(bytes).map_err(io(name))?;
-    sync(&fd)?;
     Ok(fd)
 }
 pub(super) fn read(dir: &File, name: &str, limit: usize) -> Result<Vec<u8>> {
@@ -243,6 +250,13 @@ pub(super) fn unlink(dir: &File, name: &str, directory: bool) -> Result<()> {
         },
     )
     .map_err(|e| os(e, name))
+}
+pub(super) fn unlink_same(root: &File, name: &str, directory: bool, expected: &str) -> Result<()> {
+    let current = open(root, name, directory)?;
+    if copy_id(&current, name)? != expected {
+        return fail("stage_unverified", name);
+    }
+    unlink(root, name, directory)
 }
 pub(super) fn parent(dir: &File, path: &str, create: bool) -> Result<File> {
     let mut current = dir.try_clone().map_err(io(path))?;

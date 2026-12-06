@@ -31,6 +31,7 @@ export const words={
   'skill.symlink':pair("This path contains a symbolic link.","이 경로에 심볼릭 링크가 있어요."),
   'skill.owner':pair("This path belongs to another account.","이 경로는 다른 사용자 계정의 소유예요."),
   'skill.stage_unverified':pair("Aphrodite could not verify ownership of this temporary item. You can inspect it in Finder.","임시 항목의 소유를 확인할 수 없어 그대로 두었어요. Finder에서 확인할 수 있어요."),
+  'skill.stage_incomplete':pair("An interrupted installation left this folder unfinished. Check it and delete it in Finder.","설치가 중간에 멈춘 폴더예요. 확인한 뒤 Finder에서 지워 주세요."),
   'skill.remove_pending':pair("An interrupted removal left this folder in place. You can inspect it in Finder.","지우기가 중단되어 이 폴더를 보관했어요. Finder에서 확인할 수 있어요."),
   'skill.renamed':pair("GitHub redirected this renamed repository. The catalogue needs its new repository name.","이름이 바뀐 저장소로 GitHub가 안내했어요. 카탈로그에 새 저장소 이름이 필요해요."),
   'skill.deadline':pair("The skill installation exceeded its time limit.","스킬을 받는 제한 시간이 지났어요."),
