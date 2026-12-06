@@ -152,7 +152,7 @@ check('a sample project is open and the door is open to agents', async () => {
   await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
   await personClicks('welcome-sample');
   await waitFor(() => evaluate('!!document.querySelector(".space-frame.active [data-block-id]")'), 'the sample canvas');
-  await personClicks('agent-connect');
+  await personPresses('agent-connect');
   await personPresses('agent-connect-toggle');
   await sleep(250);
   await closeDialogs();

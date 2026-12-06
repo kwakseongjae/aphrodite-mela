@@ -60,7 +60,7 @@ export const HUMAN_ONLY_ERROR =
  * and answering a request all change that list or answer for them, so no agent command may run one —
  * not even an agent that is already allowed, which could otherwise let a second one in.
  */
-export const doorActions = ['ask-allow', 'ask-decline', 'agent-connect-toggle', 'agent-disconnect', 'agent-forget'] as const;
+export const doorActions = ['ask-allow', 'ask-decline', 'agent-connect', 'agent-connect-toggle', 'agent-disconnect', 'agent-forget'] as const;
 /** The gate's name for "this command would change who may edit". Like HUMAN_ONLY_KIND, never a command kind. */
 export const DOOR_KIND = 'door';
 export const DOOR_ERROR =

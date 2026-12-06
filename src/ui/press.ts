@@ -131,7 +131,7 @@ export function installPress(actions:Actions){
     if(!(el instanceof HTMLElement))return;
     if(surface.root.contains(el))lastFocus.set(surface.root,el);
     else if(['sheet','ask','dialog','palette','page'].includes(surface.kind)&&!restoreFocus()){
-      const first=surface.root.querySelector<HTMLElement>('[data-action="fatal-redraw"],[data-action="ask-allow"],[data-first-focus]');
+      const first=surface.root.querySelector<HTMLElement>('[data-action="fatal-redraw"],[data-action="ask-decline"],[data-first-focus]');
       focusOnSurface(first)||focusOnSurface(surface.root);
     }
   },true);

@@ -1477,7 +1477,7 @@ function inspectorHtml(page:Page) {
 }
 function focusModal(){
   if(fatalUp())return;
-  if(askOpen()){focusOnSurface(modalRoot.querySelector<HTMLElement>('.ask-modal [data-action="ask-allow"]'));return;}
+  if(askOpen()){focusOnSurface(modalRoot.querySelector<HTMLElement>('.ask-modal [data-action="ask-decline"]'));return;}
   const modal=modalRoot.querySelector<HTMLElement>('.modal'),body=modalRoot.querySelector<HTMLElement>('.modal-content');
   if(!modal||!body)return;
   // A dialog that opened without a press names what it starts on: the choice that loses nothing (src/ui/notices.ts).

@@ -897,7 +897,7 @@ const commandsForScheme = scheme => [
     ...plain,
     author: 'person-only',
     surfaces: UI,
-    controls: [action('ask-allow'), action('ask-decline'), action('agent-connect-toggle'), action('agent-disconnect'), action('agent-forget')],
+    controls: [action('ask-allow'), action('ask-decline'), action('agent-connect'), action('agent-connect-toggle'), action('agent-disconnect'), action('agent-forget')],
   },
   {
     id: 'human.assembly-end',
@@ -1515,7 +1515,7 @@ const commandsForScheme = scheme => [
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
     action('commands'), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'), action('agent'),
-    action('agent-connect'), action('design-md'), action('project'), action('omd-issue'), action('preview'), action('notice-open'),
+    action('design-md'), action('project'), action('omd-issue'), action('preview'), action('notice-open'),
   ]),
   chrome('chrome.page-view', 'See a page on its own, or go back to the board', '페이지만 보기·보드로 돌아가기', [
     action('page-view'), action('page-view-close'),
