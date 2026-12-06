@@ -523,6 +523,114 @@ test('D2 & D3: fail-closed extractor matches every handled key against the table
   assert.deepEqual([...bogusTable].filter(k => !handled.has(k)), ['editor:Mod+J'], 'catches a stale table entry');
 });
 
+test('D2b: fail-closed extractor catches or rejects all eleven evasion shapes', () => {
+  const mainSrc = readSrc('main.ts');
+  const pressSrc = readSrc('ui/press.ts');
+  const dockKeys = dockTools.map(t => t.key);
+  const injectMain = (snippet: string) => mainSrc.replace(
+    "document.addEventListener('keydown', e => {",
+    `document.addEventListener('keydown', e => {\n  ${snippet}`,
+  );
+  const failClosed = /src\/main\.ts:\d+: fail-closed extractor cannot read/;
+
+  // 1. Key held in a variable declared at the top.
+  assert.throws(
+    () => extractMainKeydownBindings(injectMain("const isJ = e.key === 'j'; if (isJ) { e.preventDefault(); return; }"), dockKeys),
+    failClosed,
+    'shape 1: variable holding key comparison fails closed',
+  );
+
+  // 2. Destructured const {key} = e.
+  assert.throws(
+    () => extractMainKeydownBindings(injectMain("const {key} = e; if (key === 'j') { e.preventDefault(); return; }"), dockKeys),
+    failClosed,
+    'shape 2: destructured {key} = e fails closed',
+  );
+
+  // 3. Alias declared inside a block.
+  const blockAlias = extractMainKeydownBindings(
+    injectMain("if (screen === 'editor') { const k = e.key; if (k === 'j') { e.preventDefault(); return; } }"),
+    dockKeys,
+  );
+  assert.ok(blockAlias.has('editor:J'), 'shape 3: alias declared inside a block is resolved and extracts editor:J');
+
+  // 4. Handler body inside try (and loops).
+  assert.throws(
+    () => extractMainKeydownBindings(injectMain("try { if (e.key === 'j') { e.preventDefault(); return; } } catch {}"), dockKeys),
+    failClosed,
+    'shape 4: try statement in handler fails closed',
+  );
+  assert.throws(
+    () => extractMainKeydownBindings(injectMain("for (const ch of ['j']) { if (e.key === ch) return; }"), dockKeys),
+    failClosed,
+    'shape 4b: loop statement in handler fails closed',
+  );
+
+  // 5. An if whose condition equals an exact guard and whose body returns with a hidden if inside.
+  assert.throws(
+    () => extractMainKeydownBindings(
+      mainSrc.replace('if(fatalUp())return;', "if(fatalUp()){ if(e.key==='j') return; return; }"),
+      dockKeys,
+    ),
+    failClosed,
+    'shape 5: if inside an exact guard body fails closed',
+  );
+
+  // 6. The block for a board that is closing (if (leaving) { ... }).
+  const leavingExtra = extractMainKeydownBindings(
+    mainSrc.replace('if(!modalRoot.children.length&&!pageView)return;}', "if(k==='j'){e.preventDefault();return;}if(!modalRoot.children.length&&!pageView)return;}"),
+    dockKeys,
+  );
+  assert.ok(leavingExtra.has('editor:J'), 'shape 6: closing-board block (leaving) is scanned and catches editor:J');
+
+  // 7. A modifier branch inside the body of an if that already matched a key (⇧⌘K inside ⌘K).
+  assert.throws(
+    () => extractMainKeydownBindings(
+      mainSrc.replace(
+        "if(modalRoot.querySelector('#command-search'))closeModal();else commandsModal();",
+        "if(e.shiftKey){closeModal();return;}if(modalRoot.querySelector('#command-search'))closeModal();else commandsModal();",
+      ),
+      dockKeys,
+    ),
+    failClosed,
+    'shape 7: modifier branch inside matched key body (⇧⌘K inside ⌘K) fails closed',
+  );
+
+  // 8. window.onkeydown = ...
+  assert.throws(
+    () => extractMainKeydownBindings(`${mainSrc}\nwindow.onkeydown = e => { if (e.key === 'j') e.preventDefault(); };`, dockKeys),
+    /keydown|listener|2/i,
+    'shape 8: window.onkeydown= is found by listener finder',
+  );
+
+  // 9. addEventListener(`keydown`, ...) with a template literal.
+  assert.throws(
+    () => extractMainKeydownBindings(`${mainSrc}\ndocument.addEventListener(\`keydown\`, e => { if (e.key === 'j') e.preventDefault(); });`, dockKeys),
+    /keydown|listener|2/i,
+    'shape 9: template-literal addEventListener(`keydown`, ...) is found by listener finder',
+  );
+
+  // 10. keyup (and keypress) listeners.
+  assert.throws(
+    () => extractMainKeydownBindings(`${mainSrc}\nwindow.addEventListener('keyup', e => { if (e.key === 'j') e.preventDefault(); });`, dockKeys),
+    /listener|2/i,
+    'shape 10a: keyup listener is found by listener finder',
+  );
+  assert.throws(
+    () => extractMainKeydownBindings(`${mainSrc}\nwindow.addEventListener('keypress', e => { if (e.key === 'j') e.preventDefault(); });`, dockKeys),
+    /listener|2/i,
+    'shape 10b: keypress listener is found by listener finder',
+  );
+
+  // 11. The first handler in src/ui/press.ts.
+  const mutatedPress = pressSrc.replace(
+    "if(key==='Enter'||key===' '){",
+    "if(key==='j')return;\n    if(key==='Enter'||key===' '){",
+  );
+  const pressBindings = extractPressKeyBindings(mutatedPress);
+  assert.ok(pressBindings.has('menu:J'), 'shape 11: first handler in src/ui/press.ts is scanned and catches menu:J');
+});
+
 test('D3: editor Escape in the sheet explains both putting the card away and leaving a page', () => {
   assert.equal(words['keys.cardHide'].en, 'Put the card away or leave a page');
   assert.equal(words['keys.cardHide'].ko, '카드를 치우거나 페이지에서 나오기');
