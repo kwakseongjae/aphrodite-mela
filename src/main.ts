@@ -2454,7 +2454,7 @@ function positionTour(reanchorOnly=false){
   const card=tourRoot.querySelector<HTMLElement>('.tour-card')!;
   const w=card.offsetWidth,h=card.offsetHeight,gap=14;
   let left=innerWidth/2-w/2,top=innerHeight/2-h/2;
-  if(at){const {target,r}=at;target.classList.add('tour-target');left=r.left+r.width/2-w/2;top=r.top-h-gap;
+  if(at){const {target,r}=at;target.classList.add('tour-target');const panel=step.placement==='top'?target.closest<HTMLElement>('.ui-frame-bottom,.ui-bar'):null;left=r.left+r.width/2-w/2;top=(panel?panel.getBoundingClientRect().top:r.top)-h-gap;
   if(step.placement==='bottom')top=r.bottom+gap;
   else if(step.placement==='left'){left=r.left-w-gap;top=r.top+24;}
   else if(step.placement==='right'){left=r.right+gap;top=r.top+24;}

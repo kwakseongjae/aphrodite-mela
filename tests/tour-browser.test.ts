@@ -70,6 +70,7 @@ test('the last tour card clears the request bar panel with the standard gap in b
     const next=card.locator('[data-action="tour-next"]');
     while(await next.count())await next.click();
     assert.equal(await page.locator('#app').getAttribute('data-tour'),'agent');
+    await card.evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished));});
     const geom=await page.evaluate(([w,h])=>{
       const c=document.querySelector<HTMLElement>('.tour-card')!.getBoundingClientRect();
       const bar=document.querySelector<HTMLElement>('.ui-bar')!.getBoundingClientRect();
