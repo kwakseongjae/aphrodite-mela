@@ -25,7 +25,7 @@ const tree:Record<string,string>=Object.fromEntries(sources(src).map(path=>[path
 
 /** Tauri commands that reach outside the app's own state: another app, the network, or files. */
 const EXTERNAL_COMMANDS=[
-  'open_external','open_link','update_check','update_download','update_notes','update_open','update_reveal','fonts_install',
+  'open_external','open_link','update_check','update_download','update_notes','update_open','fonts_install',
   'image_library_delete','image_library_import','image_library_reveal','references_add','references_delete','references_fetch',
   'taste_write','taste_forget','vault_document','vault_sync','workspace_write',
   // A board file the person opened from Finder, read by the path macOS gave (0.3-P3): never a path from the page or a link.
@@ -56,10 +56,11 @@ const INTERNAL_COMMANDS=[
  */
 const FILE_READS=['board_media_import'];
 // The shell's person-only import receives names from an OS picker or hand-over, and reads only in that grant.
+const GRANTED_FILES=['html_import_pick','html_import_take','html_import_read','html_import_media','html_import_finish',
+  'html_project_pick','html_project_describe','html_project_check','html_project_inspect','html_project_publish'];
 // Each external tool command has one typed caller. Mutations use the existing human row
 // and main-window credential; connect-camps.test exercises all three agent transports.
 const TOOL_COMMANDS=['connect_selected','connect_reconnect','connect_disconnect','connect_inspect','connect_version','connect_limits'];
-const GRANTED_FILES=['html_import_pick','html_import_take','html_import_read','html_import_media','html_import_finish'];
 const EFFECT=new RegExp([
   `\\binvoke(?:<[^\\n]*?>)?\\('(?:${EXTERNAL_COMMANDS.join('|')})'`,
   'navigator\\.clipboard\\.write',

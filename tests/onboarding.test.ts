@@ -36,6 +36,14 @@ test('the sample project parses, has a desktop and a mobile frame, and keeps the
   assert.notEqual(sampleProject('en').id,sampleProject('en').id,'fresh id each time');
 });
 
+test('the dock tour names no mode and no mode key, and says where the code went (0.3-N4)',()=>{
+  for(const language of ['en','ko'] as const)for(const sections of [true,false]){
+    const step=tourSteps(language,sections).find(s=>s.id==='dock')!;
+    assert.doesNotMatch(step.body,/\(\d\)|모드|[Mm]ode\b|디자인\(|Design \(|개발|Dev\b/,language);
+    assert.match(step.body,language==='ko'?/코드 탭/:/Code tab/);
+  }
+});
+
 test('the tour has five anchored steps and the last card says start',()=>{
   const steps=tourSteps('en');
   assert.equal(steps.length,5);
@@ -49,10 +57,11 @@ test('the first-run tour counts visible targets and names the shortcuts a new bo
   for(const uiLanguage of ['en','ko'] as const){
     const project=newBoard('First board'),app={dataset:{tour:''}},tourRoot={hidden:true,innerHTML:'',querySelector:()=>({style:{},offsetWidth:320,offsetHeight:140})};
     let searchVisible=true;
-    const targets=new Set(['.dock','.panel-search','.dock-modes']);
+    const connect='.board-empty [data-action="agent-connect"]';
+    const targets=new Set(['.ui-rail','.ui-rail [data-action="commands"]',connect]);
     const document={querySelectorAll:()=>[],querySelector:(selector:string)=>{
       const visible=targets.has(selector),width=visible?100:0;
-      return {classList:{add:noop},checkVisibility:()=>true,closest:()=>selector==='.panel-search'&&!searchVisible?{getBoundingClientRect:()=>({left:0,right:0,top:0,bottom:800})}:null,
+      return {classList:{add:noop},checkVisibility:()=>true,closest:()=>selector==='.ui-rail [data-action="commands"]'&&!searchVisible?{getBoundingClientRect:()=>({left:0,right:0,top:0,bottom:800})}:null,
         getBoundingClientRect:()=>({left:20,top:30,right:20+width,bottom:30+width,width,height:width})};
     }};
     const screen={...editorActions(project),app,document,uiLanguage,tourRoot,tourSteps,tourCardHtml,hasSectionPage,
@@ -73,5 +82,7 @@ test('the first-run tour counts visible targets and names the shortcuts a new bo
     searchVisible=true;startTour();assert.match(tourRoot.innerHTML,/1 \/ 3/);
     searchVisible=false;await next();assert.equal(app.dataset.tour,'search','its step stays, its target folded away');assert.match(tourRoot.innerHTML,/2 \/ 3/);
     await next();assert.equal(app.dataset.tour,'agent');assert.match(tourRoot.innerHTML,/3 \/ 3/);
+    targets.delete(connect);searchVisible=true;startTour();assert.match(tourRoot.innerHTML,/1 \/ 2/);
+    await next();assert.equal(app.dataset.tour,'search');assert.doesNotMatch(tourRoot.innerHTML,/data-action="tour-next"/);
   }
 });

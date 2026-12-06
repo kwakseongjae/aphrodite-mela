@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseAgentCommand,isHumanHatch,bridgeExamples,libraryActions} from '../src/agent/bridge';
+import {parseAgentCommand,bridgeExamples,libraryActions} from '../src/agent/bridge';
 
 test('parseAgentCommand validates every kind and rejects junk',()=>{
   assert.deepEqual(parseAgentCommand('state',null),{command:{kind:'state'}});
@@ -8,22 +8,16 @@ test('parseAgentCommand validates every kind and rejects junk',()=>{
   assert.match((parseAgentCommand('act',{action:'Add Thing'}) as {error:string}).error,/kebab-case/);
   assert.match((parseAgentCommand('act',{action:'add',data:{'bad key':'x'}}) as {error:string}).error,/bad data key/);
   for(const key of ['action','Action','ACTION'])assert.match((parseAgentCommand('act',{action:'preview',data:{[key]:'ask-allow'}}) as {error:string}).error,/may not name an action/,'data cannot swap in an action the gate never judged');
-  assert.deepEqual(parseAgentCommand('click',{selector:'[data-action="page"]'}),{command:{kind:'click',selector:'[data-action="page"]'}});
-  assert.match((parseAgentCommand('click',{selector:'<script>'}) as {error:string}).error,/selector/);
-  assert.deepEqual(parseAgentCommand('type',{selector:'[data-field=title]',text:'hi',submit:true}),{command:{kind:'type',selector:'[data-field=title]',text:'hi',submit:true}});
-  assert.deepEqual(parseAgentCommand('key',{key:'1',shift:true}),{command:{kind:'key',key:'1',code:undefined,meta:false,shift:true,ctrl:false,alt:false}});
+  for(const kind of ['click','type','key','end']){
+    const gone={error:'This command no longer exists, so use command or act instead.'};
+    assert.deepEqual(parseAgentCommand(kind,{}),gone);
+    assert.deepEqual(parseAgentCommand('ui',{action:kind}),gone);
+  }
   assert.deepEqual(parseAgentCommand('command',{query:' 버튼 추가 '}),{command:{kind:'command',query:'버튼 추가'}});
   assert.deepEqual(parseAgentCommand('edit',{field:'title',text:'Hello',reason:' Why. '}),{command:{kind:'edit',field:'title',text:'Hello',reason:'Why.'}});
   assert.deepEqual(parseAgentCommand('edit',{field:'text',text:'x',blockId:'abc-1',reason:'Why.',base_revision:'1:a:b'}),{command:{kind:'edit',field:'text',text:'x',blockId:'abc-1',reason:'Why.',baseRevision:'1:a:b'}});
   assert.match((parseAgentCommand('edit',{field:'image',text:'x'}) as {error:string}).error,/field/);
   assert.match((parseAgentCommand('dance',{}) as {error:string}).error,/unknown command kind/);
-});
-
-test('the only human key while locked is ⌘⇧A',()=>{
-  assert.equal(isHumanHatch({key:'a',code:'KeyA',metaKey:true,shiftKey:true}),true);
-  assert.equal(isHumanHatch({key:'A',metaKey:true,shiftKey:true}),true);
-  assert.equal(isHumanHatch({key:'a',code:'KeyA',metaKey:true,shiftKey:false}),false);
-  assert.equal(isHumanHatch({key:'Escape',code:'Escape',metaKey:false,shiftKey:false}),false);
 });
 
 /* The agent console printed these lines with the live token inside them, so any demo, stream or
@@ -37,7 +31,7 @@ test('bridge examples reach the channel without ever printing the token',()=>{
   assert.match(text,/agent-endpoint\.json/,'it says where the token lives');
   assert.match(text,/Bearer \$T/,'the shell reads the token at run time');
   assert.match(text,/\$B\/agent\/state/);
-  assert.match(text,/\/agent\/end/);
+  assert.doesNotMatch(text,/\/agent\/(end|click|type|key)\b/);
 });
 
 test('library commands validate the action, the scope and the payload',()=>{

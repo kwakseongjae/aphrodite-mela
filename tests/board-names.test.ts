@@ -23,8 +23,9 @@ test('the screen calls a board\'s kept files the Board library and its .aphrodit
 test('the palette offers Save a backup file, and its old name still finds it',()=>{
   const table=commandTable({hasSelection:false,canUndo:false,canRedo:false,approved:false,viewport:'desktop'});
   const save=table.find(c=>c.action==='save-project')!;
-  assert.equal(save.en,'Save a backup file (.aphrodite.json)');
-  assert.equal(save.ko,'백업 파일로 저장 (.aphrodite.json)');
+  assert.equal(save.en,'Save a backup file');
+  assert.equal(save.ko,'백업 파일로 저장');
+  for(const old of ['Save a backup file (.aphrodite.json)','백업 파일로 저장 (.aphrodite.json)'])assert.equal(filterCommands(table,old,old.startsWith('S')?'en':'ko')[0]?.action,'save-project',old);
   for(const [query,language] of [['backup','en'],['백업 파일','ko'],['Save project file','en'],['프로젝트 파일 저장','ko']] as const)
     assert.equal(filterCommands(table,query,language)[0]?.action,'save-project',query);
 });

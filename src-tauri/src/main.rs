@@ -101,7 +101,6 @@ fn main() {
             update::update_check,
             update::update_download,
             update::update_open,
-            update::update_reveal,
             update::update_notes,
             update::open_external,
             update::open_link,
@@ -122,6 +121,11 @@ fn main() {
             import::html_import_read,
             import::html_import_media,
             import::html_import_finish,
+            import::html_project_pick,
+            import::html_project_describe,
+            import::html_project_check,
+            import::html_project_inspect,
+            import::html_project_publish,
             opened::opened_take,
             opened::opened_file_read
         ])

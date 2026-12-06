@@ -19,7 +19,7 @@ function argument(n: values.Node): string | undefined {
   if (inner.type === 'word' && !/[\s"'()]/.test(inner.value.replace(/\\(?:[\da-f]{1,6}\s?|.)/gi, ''))) return unescapeCss(inner.value);
 }
 
-async function rewriteUrls(value: string, dir: string | null, refs: References): Promise<string> {
+async function rewriteUrls(value: string, dir: string | null, refs: References, font = false): Promise<string> {
   const urls: values.Node[] = [];
   const significant = (n: values.Node) => n.type !== 'space' && n.type !== 'comment';
   function candidate(group: values.Node[]) {
@@ -59,7 +59,7 @@ async function rewriteUrls(value: string, dir: string | null, refs: References):
   visit(values(value).nodes);
   let result = '', at = 0;
   for (const node of urls) {
-    const url = argument(node)!, placed = await refs.media(url, dir);
+    const url = argument(node)!, placed = await refs.media(url, dir, font ? 'font' : 'other');
     if (placed === url) continue;
     result += value.slice(at, node.sourceIndex) + 'url("' + placed.replace(/["\\\r\n\f]/g, c => '%' + c.charCodeAt(0).toString(16)) + '")';
     at = node.sourceEndIndex;
@@ -120,15 +120,19 @@ async function sheetText(source: string, dir: string | null, refs: References, e
   root.walk(n => { if (n.type === 'decl' || n.type === 'atrule') nodes.push(n); });
   let imports = 0;
   for (const node of nodes) {
-    if (node.type === 'decl') { node.value = await rewriteUrls(node.value, dir, refs); continue; }
+    if (node.type === 'decl') { node.value = await rewriteUrls(node.value, dir, refs, node.parent?.type === 'atrule' && (node.parent as AtRule).name.toLowerCase() === 'font-face' && node.prop.toLowerCase() === 'src'); continue; }
     if (['charset', 'namespace'].includes(node.name.toLowerCase())) continue;
     if (node.name.toLowerCase() !== 'import') { node.params = await rewriteUrls(node.params, dir, refs); continue; }
     const first = values(node.params).nodes.find(n => n.type !== 'space' && n.type !== 'comment');
     const url = first && argument(first);
     if (url === undefined || !first) continue;
-    if (!leading.has(node)) { refs.skip(url, 'css_import_position'); continue; }
-    if (++imports > IMPORTS_PER_SHEET) { refs.skip(url, 'css_import_limit'); continue; }
-    const to = refs.locate(url, dir);
+    const refusal = !leading.has(node) ? 'css_import_position' : ++imports > IMPORTS_PER_SHEET ? 'css_import_limit' : undefined;
+    if (refusal) {
+      refs.noteNetwork(url, dir, 'stylesheet');
+      refs.skip(url, refusal);
+      continue;
+    }
+    const to = refs.locate(url, dir, 'stylesheet');
     if (!to) { if (portable(url) !== url) node.params = '"#"'; continue; }
     if (chain.includes(to.name)) { refs.skip(url, 'css_cycle'); continue; }
     if (chain.length >= IMPORT_DEPTH + 1) { refs.skip(url, 'css_depth'); continue; }

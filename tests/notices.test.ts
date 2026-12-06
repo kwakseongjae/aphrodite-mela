@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync,statSync} from 'node:fs';
 import {join} from 'node:path';
-import {NOTICE_PLACES,troubleKind,troubleDialog,troubleMarkHtml,connectMarkHtml,renderFailedHtml,noticeCardHtml,type Trouble} from '../src/ui/notices';
+import {NOTICE_PLACES,troubleKind,troubleDialog,troubleMarkHtml,connectMarkHtml,connectionMenuHtml,renderFailedHtml,noticeCardHtml,type Trouble} from '../src/ui/notices';
 
 /**
  * 0.3-G2b: a notice has four places and no fifth. A short notice (toast) says a thing is done or refused; a card
@@ -98,10 +98,11 @@ test('the mark that reopens a dialog is a button the person presses, and there i
 });
 
 test('the connected mark keeps disconnecting the person\'s own door, by the same name',()=>{
-  const html=connectMarkHtml({writes:2,allowed:'Claude Code',channel:'127.0.0.1:4410'},false);
+  const facts={writes:2,allowed:'Claude Code',channel:'127.0.0.1:4410'};
+  const html=connectMarkHtml(facts,false)+connectionMenuHtml(facts,false);
   assert.deepEqual(actionsOf(html),['agent-disconnect']);
   assert.match(html,/data-connect-writes[^>]*>2</);
-  assert.match(html,/<summary[\s\S]*Claude Code[\s\S]*<\/summary>/,'who is let in is on the mark itself, not only behind it');
+  assert.match(html,/<button[^>]+data-pop="connection"[\s\S]*Claude Code[\s\S]*<\/button>/,'who is let in is on the mark itself, not only behind it');
   assert.match(html,/⌘Z/,'it says how to take an agent\'s change back');
 });
 
@@ -144,8 +145,12 @@ test('a mark stays where it can be seen when the panel it sits in is folded',asy
   assert.equal((folded.match(/data-action="notice-open"/g)??[]).length,1,'drawn once');
   assert.match(outsideSide(folded),/notice-open/,'with the side list folded it is drawn outside it');
   const main=readFileSync('src/main.ts','utf8');
-  assert.match(main.slice(main.indexOf('function toggleHomeSidebar(){'),main.indexOf('function toggleHomeSidebar(){')+1500),/classList\.(add|toggle)\('ui-home-marks-float'/,'folding the side list in place takes the marks with it');
-  assert.match(main,/panels\.right==='collapsed'\?`<div class="board-actions board-marks"><span class="ui-notice-marks" data-notice-marks>/,'with the inspector folded the marks sit over the board, where Preview sits on a board of pages');
+  assert.match(main.slice(main.indexOf('function toggleHomeSidebar('),main.indexOf('function toggleHomeSidebar(')+1500),/classList\.(add|toggle)\('ui-home-marks-float'/,'folding the side list in place takes the marks with it');
+  // 0.3-N4: on a board the marks sit in the top right cluster, which no fold takes away; only 보드만 보기 leaves the board alone.
+  const {clusterRightHtml}=await import('../src/editor/frame');
+  assert.match(clusterRightHtml({language:'ko',panelOpen:false,boardName:'B',saveBadge:'',viewOnly:false,marks:mark,zoom:100,sections:true,empty:false,emptyWhy:'',view:'chat',panelPin:false,cardPin:false}),/data-notice-marks>[^]*notice-open/);
+  assert.match(main,/\$\{clusterRightHtml\(fs\)\}/,'the cluster is drawn whether the panel is open or folded');
+  assert.doesNotMatch(main,/<aside[^`]*\$\{clusterRightHtml/,'and never inside a panel');
 });
 
 /* Astra high 2: what the render-failed sheet offers is the person's: an agent can neither copy its details to the
@@ -180,7 +185,7 @@ test('a toast offers Undo only for the change it reports, and checks it again af
   assert.match(main,/function commit\([^]*?\n  return recorded;\n\}/,'commit hands back what it recorded');
   assert.equal((main.match(/undoable\(/g)??[]).length-1,(main.match(/undoable\([^;]*,(done|moved)\)/g)??[]).length,'every Undo toast names the change it reports');
   assert.match(main,/function persist\(edit=true\) \{ if\(screen!=='editor'\)return;\n  if\(toasts\.some\(t=>t\.undo\)\)\{toasts=settleUndo\(toasts,undoToken\(\)\);paintToasts\(\);\}/,'another change or a step takes a stale Undo off its toast for good');
-  assert.match(main,/function history\([^)]*expect\?:string\) \{\n[^\n]*\n[^\n]*\n  saveTyping\(\);\n  if\(expect!==undefined&&expect!==undoToken\(\)\)/,'typing is saved before the check, and the check is the step\'s own');
+  assert.match(main,/function history\([^)]*expect\?:string\) \{\n[^\n]*\n[^\n]*\n  if\(heldBack\([^\n]+return;\n  saveTyping\(\);\n  if\(expect!==undefined&&expect!==undoToken\(\)\)/,'typing is saved before the check, and the check is the step\'s own');
   assert.match(main,/case 'undo': history\('undo',d,el\.dataset\.undoFor\);/,'the toast\'s change goes to the step');
 });
 
@@ -253,7 +258,7 @@ test('the marks ride on the page seen on its own, every copy counts writes, and 
   assert.match(bar,/<span class="ui-notice-marks" data-notice-marks>\$\{marksHtml\(\)\}<\/span><button type="button" class="page-view-edit/,'beside Edit in the app');
   const bump=main.slice(main.indexOf('function bumpConnect('),main.indexOf('let tokensOpen'));
   assert.doesNotMatch(bump,/app\.querySelector/,'a write is counted on every mark, the page view\'s too');
-  assert.match(main,/document\.addEventListener\('toggle',e=>\{const d=e\.target;if\(!\(d instanceof HTMLDetailsElement\)\|\|!d\.matches\('\.notice-mark-connect'\)\|\|!d\.open\)return;placeMarkPopover\(d\);\},true\);/);
+  assert.match(main,/registerPop\('connection',\(\)=>connectMarkNow\(true\)\)/);
   const css=readFileSync('src/ui/screens/shell.css','utf8');
   assert.match(css,/\.ui-popover\.notice-pop\.is-placed \{ position: fixed;/);
 });
@@ -268,10 +273,10 @@ test('no notice is drawn outside its four places',()=>{
     for(const m of src.matchAll(/class="((?:[^"]*\s)?ui-strip(?:\s[^"]*)?)"/g))strips.push(file+': '+m[1]);
     if(/role="alert"/.test(src)&&!file.endsWith('src/ui/notices.ts'))alerts.push(file);
   }
-  assert.deepEqual(strips,['src/main.ts: agent-banner ui-strip ui-strip-agent'],'agent mode keeps its strip until it goes; nothing else draws one');
+  assert.deepEqual(strips,[]);
   assert.deepEqual(alerts,[],'an alert is a dialog or the sheet, drawn by src/ui/notices.ts');
   const main=readFileSync('src/main.ts','utf8');
-  assert.match(main,/function bannersHtml\(\)\{return agentBannerHtml\(\);\}/,'the slot over the screen holds agent mode and nothing else');
+  assert.doesNotMatch(main,/agentBannerHtml|agent-shield/);
   assert.doesNotMatch(main,/className='fatal-error'/,'the red box is gone');
 });
 
@@ -345,7 +350,7 @@ test('the sheet saves and copies before the app\'s state is read, with actions a
   const {personAt,agentDispatch,refusal}=await import('../src/agent/dispatch');
   const {humanOnlyBlocked,isDoorAction}=await import('../src/agent/authority');
   const saved:[string,string][]=[];const copied:string[]=[];const pre={textContent:'TypeError: x'};
-  const screen:Record<string,unknown>={humanOnlyBlocked,isDoorAction,refusal,editorMode:'agent',delegation:{scope:{}},isBlockedWhileDelegated:()=>true,NOBODY:{author:{kind:'unknown',name:''},surface:'ui'},JSON,
+  const screen:Record<string,unknown>={humanOnlyBlocked,isDoorAction,refusal,NOBODY:{author:{kind:'unknown',name:''},surface:'ui'},JSON,
     currentPage:()=>{throw new Error('the open page cannot be read');},project:{id:'p',name:'Live'},fileName:(_p:unknown,n:string)=>n,liveLibrary:()=>({version:1,entries:['live']}),
     saveFile:async(n:string,text:string)=>{saved.push([n,text]);return true;},navigator:{clipboard:{writeText:async(t:string)=>{copied.push(t);}}},
     document:{querySelector:(q:string)=>q==='[data-fatal-detail]'?pre:null},toast:()=>{},ui:(en:string)=>en};
@@ -357,7 +362,7 @@ test('the sheet saves and copies before the app\'s state is read, with actions a
   for(const a of ['fatal-backup','fatal-backup-all','fatal-copy'])await action(press(a),personAt({isTrusted:true}),true);
   assert.deepEqual(saved.map(x=>x[0]),['aphrodite.json','aphrodite-workspace.json']);
   assert.deepEqual(JSON.parse(saved[1][1]).entries,['live'],'every board as it is now');
-  assert.deepEqual(copied,['TypeError: x'],'and all of it while an agent holds the screen: the sheet is the person\'s');
+  assert.deepEqual(copied,['TypeError: x'],'the sheet is the person\'s');
 });
 
 /* Astra recheck 9 and 11: while the render-failed sheet is up it owns the keyboard and the pointer, in both phases, and a
@@ -400,7 +405,7 @@ test('the dialogs scope what they claim, and Space and a resized window leave th
   }
   const main=readFileSync('src/main.ts','utf8');
   assert.match(main,/troubleDialog\(t,screen==='home'\?'home':pageView\?'page':'editor'/);
-  assert.match(main,/window\.addEventListener\('resize',\(\)=>document\.querySelectorAll<HTMLDetailsElement>\('details\.connect-mark\[open\]'\)\.forEach\(placeMarkPopover\)\);/);
+  assert.match(main,/registerPop\('connection',\(\)=>connectMarkNow\(true\)\)/);
 });
 
 /* The browser build has no disk line or missing folder: a refused save there says so in its toast and opens no dialog over
@@ -434,7 +439,7 @@ test('a placed mark popover keeps its whole content on its surface, on Home as i
     assert.equal(value(all,chain,'bottom'),'auto',host+': placed, only its top is set');
     assert.equal(value(all,chain,'position'),'fixed',host);
   }
-  assert.match(value(all,[el(['ui-home-marks']),el(['ui-notice-mark','notice-mark-connect','connect-mark']),pop(false)],'bottom')??'',/100%/,'unplaced on Home, it still opens upward');
+  assert.doesNotMatch(readFileSync('src/ui/screens/shell.css','utf8'),/notice-pop:not\(\.is-placed\)/,'only the shared popover positions the mark');
 });
 
 /* The connected mark's logo is the agent whose change it last counted, kept with the count: a mark drawn afresh (the page
@@ -443,7 +448,7 @@ test('a placed mark popover keeps its whole content on its surface, on Home as i
 test('every connected mark shows the logo of the agent whose change it counted, however it was drawn',async()=>{
   const {editorCalls,noop}=await import('./support/editor-calls');
   const painted:string[]=[];
-  const screen:Record<string,unknown>={agentMode:()=>'connected',agentEndpoint:undefined,nativeDesktop:false,ui:(en:string)=>en,HUMAN:'human',lease:null,connectWrites:0,connectWriter:'',
+  const screen:Record<string,unknown>={connectionMode:()=>'connected',agentEndpoint:undefined,nativeDesktop:false,ui:(en:string)=>en,HUMAN:'human',lease:null,connectWrites:0,connectWriter:'',
     callerMarkHtml:(who:string)=>'<logo '+who+'>',allowedText:()=>'any agent',uiLanguage:'en',connectMarkHtml:(s:{holderMark:string})=>'mark['+s.holderMark+']',
     document:{querySelectorAll:(q:string)=>q==='[data-connect-writes]'?[{}]:q==='[data-connect-mark]'?[{set innerHTML(v:string){painted.push(v);}}]:[]},hydrateIconsIn:noop,render:noop,String};
   editorCalls(['function bumpConnect(','function connectMarkNow('],screen);

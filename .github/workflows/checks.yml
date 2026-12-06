@@ -83,6 +83,5 @@ jobs:
       - name: Build the Vision sidecar for Cargo
         run: node scripts/build-vision.mjs
 
-      - name: Run Rust tests
-        working-directory: src-tauri
-        run: cargo test
+      - name: Run Rust tests with the TypeScript import planner
+        run: npm run test:desktop

@@ -57,14 +57,6 @@ for(const path of sources(src)){
   for(const m of text.matchAll(/dataset\.action\s*=\s*'([a-z][a-z0-9-]*)'/g))add(m[1]);
 }
 
-/**
- * Palette entries whose action no dispatcher answers to: choosing them does nothing. They are wrong
- * today (0.3-2 step 1 reports them and changes no behaviour). Fixing one means taking it off this list.
- */
-const DEAD_PALETTE=['delete','desktop','duplicate','mobile'];
-/** Handlers nothing on screen emits: reachable only through an agent's `act`. Listed so a new one is noticed. */
-const HIDDEN_HANDLERS=['about','apply-asset','assemble-focus','update-reveal'];
-
 test('every data-action a dispatcher answers to is some row’s control, and every row’s action has a handler',()=>{
   for(const name of handled)assert.ok(actionControls.has(name),`case '${name}' is in no row of src/agent/commands.mjs`);
   for(const {row,control} of named('action'))assert.ok(handled.has(control.name),`${row} names the action "${control.name}", which no dispatcher handles`);
@@ -72,40 +64,40 @@ test('every data-action a dispatcher answers to is some row’s control, and eve
 
 test('every data-action the markup emits is some row’s control',()=>{
   assert.ok(emitted.size>100,`found ${emitted.size} emitted actions`);
-  for(const [name,where] of emitted)if(!DEAD_PALETTE.includes(name))assert.ok(actionControls.has(name),`${where} emits "${name}", which is in no row`);
+  for(const [name,where] of emitted)assert.ok(actionControls.has(name),`${where} emits "${name}", which is in no row`);
 });
 
 test('what is emitted but never handled, and handled but never shown, are exactly the known lists',()=>{
-  assert.deepEqual([...emitted.keys()].filter(n=>!handled.has(n)).sort(),DEAD_PALETTE);
-  assert.deepEqual([...handled].filter(n=>!emitted.has(n)).sort(),HIDDEN_HANDLERS);
+  assert.deepEqual([...emitted.keys()].filter(n=>!handled.has(n)).sort(),[]);
+  assert.deepEqual([...handled].filter(n=>!emitted.has(n)).sort(),[]);
 });
 
 test('every command-palette entry is some row’s control',()=>{
   const palette=commandTable({hasSelection:true,canUndo:true,canRedo:true,approved:false,viewport:'desktop',pages:[{id:'a',name:'A',active:false},{id:'b',name:'B',active:true}]});
   for(const entry of palette){
-    if(DEAD_PALETTE.includes(entry.action))continue;
     assert.ok(actionControls.has(entry.action),`palette "${entry.id}" runs "${entry.action}", which is in no row`);
-    if(entry.action==='editor-mode')assert.ok(named('action').some(x=>x.control.name==='editor-mode'&&x.control.data?.mode===entry.data?.mode),`editor-mode ${entry.data?.mode} is a row's control`);
+    if(entry.action==='card-tab')assert.ok(named('action').some(x=>x.control.name==='card-tab'&&x.control.data?.tab===entry.data?.tab),`card-tab ${entry.data?.tab} is a row's control`);
+    assert.notEqual(entry.action,'editor-mode','no palette row switches a mode');
   }
 });
 
-test('the editor modes are split between rows by the mode they name',()=>{
-  const modes=named('action').filter(x=>x.control.name==='editor-mode').map(x=>`${x.control.data?.mode}:${x.row}`).sort();
-  assert.deepEqual(modes,['agent:human.agent-mode','design:chrome.editor-mode','dev:chrome.editor-mode']);
+/* 0.3-N4: no modes (plan §20.4 rule 1). The card's two tabs are one chrome row, told apart by the tab they name. */
+test('no row offers a mode, and the card tabs are one row told apart by their tab',()=>{
+  assert.deepEqual(named('action').filter(x=>x.control.name==='editor-mode'),[]);
+  const tabs=named('action').filter(x=>x.control.name==='card-tab').map(x=>`${x.control.data?.tab}:${x.row}`).sort();
+  assert.deepEqual(tabs,['code:chrome.card-tab','props:chrome.card-tab']);
 });
 
 /* ---- Inspector fields: the change and input handlers, and the space's frame presets ---- */
 const kebab=(s:string)=>s.replace(/[A-Z]/g,c=>`-${c.toLowerCase()}`);
 const changeBody=between(main,"document.addEventListener('change'","document.addEventListener('submit'");
 const inputBody=between(main,"document.addEventListener('input'","document.addEventListener('change'");
-const spaceBody=between(main,"space.addEventListener('change'","document.addEventListener('keydown'");
 const fields=new Set<string>();
 for(const body of [changeBody,inputBody]){
   for(const m of body.matchAll(/\bid\s*===\s*'([a-z][a-z0-9-]*)'/g))fields.add(m[1]);
   for(const m of body.matchAll(/\[((?:'[a-z0-9-]+',?\s*)+)\]\.includes\(target\.id\)/g))for(const id of m[1].matchAll(/'([a-z0-9-]+)'/g))fields.add(id[1]);
   for(const m of body.matchAll(/target\.dataset\.([a-zA-Z]+)/g))fields.add(`data-${kebab(m[1])}`);
 }
-for(const m of spaceBody.matchAll(/select\[(data-[a-z-]+)\]/g))fields.add(m[1]);
 
 test('every inspector field the handlers read is some row’s control, and every row’s field is read',()=>{
   assert.ok(fields.size>=20,`found ${fields.size} fields`);
@@ -120,7 +112,7 @@ for(const m of submitBody.matchAll(/form\.id\s*===\s*'([a-z][a-z0-9-]*)'/g))form
 for(const m of submitBody.matchAll(/\[((?:'[a-z0-9-]+',?\s*)+)\]\.includes\(form\.id\)/g))for(const id of m[1].matchAll(/'([a-z0-9-]+)'/g))forms.add(id[1]);
 
 test('every form the submit handler answers to is some row’s control, and every row’s form is answered',()=>{
-  assert.ok(forms.size>=15,`found ${forms.size} forms`);
+  assert.ok(forms.size>=14,`found ${forms.size} forms`);
   for(const id of forms)assert.ok(formControls.has(id),`the form "${id}" is in no row`);
   for(const id of formControls)assert.ok(forms.has(id),`a row names the form "${id}", which the submit handler does not answer`);
 });
@@ -140,7 +132,7 @@ const gestureMarkers:Record<string,string>={
 
 test('every edit committed outside a dispatcher is a gesture some row names',()=>{
   const covered=[
-    actionBody,changeBody,submitBody,spaceBody,
+    actionBody,changeBody,submitBody,
     between(main,'function applyBatch(','(window as unknown as {aphroditeAgent'),
   ];
   const lines=main.split('\n');
@@ -175,4 +167,11 @@ test('a control that runs two rows is one the interface tells apart',()=>{
     'action:apply-sample:{} edit.image edit.reference',
     'form:language-settings-form edit.content-language chrome.language',
   ]);
+});
+
+test('retired controls have no handler, markup, form or palette caller',()=>{
+  for(const name of ['duplicate','delete','desktop','mobile','about','apply-asset','assemble-focus','update-reveal','fill-form']){
+    assert.ok(!handled.has(name)&&!emitted.has(name)&&!forms.has(name),name);
+    assert.ok(!actionControls.has(name)&&!formControls.has(name),name);
+  }
 });

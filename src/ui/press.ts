@@ -2,7 +2,7 @@
 import {dispatchOf,send} from '../agent/dispatch';
 
 const controls='button,input:not([type="hidden"]),textarea,select,a[href],summary,[tabindex],[contenteditable="true"]';
-const popovers='details[open]:is(.connect-mark,.menu-select,.help-fab,.folio-ws,.folio-more,.folio-lang,.folio-theme,.folio-help,.top-lang),.dock-slot:has(.dock-menu),.tour-card';
+const popovers='details[open]:is(.menu-select,.folio-ws,.folio-more,.folio-lang,.folio-theme,.folio-help,.top-lang),.ui-pop,.tour-card';
 type Kind='sheet'|'dialog'|'ask'|'palette'|'popover'|'toast'|'page'|'editor';
 type Surface={kind:Kind;root:HTMLElement};
 type Origin={root:HTMLElement;focus:Element|null;control:HTMLElement|null;cancelled?:boolean};
@@ -27,6 +27,8 @@ export function topSurface(includeUnfocusedPopover=false):Surface{
   const modal=document.querySelector<HTMLElement>('#modal-root > :last-child .modal');
   const page=document.querySelector<HTMLElement>('#page-view-root .page-view');
   const root=modal??page??document.body;
+  const pageMenu=page?.querySelector('[data-pop="connection"][aria-expanded="true"]')&&document.querySelector<HTMLElement>('.ui-pop[data-pop-menu="connection"]');
+  if(!modal&&pageMenu&&(includeUnfocusedPopover||pageMenu.contains(document.activeElement)))return {kind:'popover',root:pageMenu};
   // A person's fresh Escape can dismiss a mouse-opened menu even when the click left focus elsewhere.
   if(includeUnfocusedPopover){
     const open=[...root.querySelectorAll<HTMLElement>(popovers)].reverse().find(visible);
@@ -58,7 +60,7 @@ export function restoreFocus(preferred?:HTMLElement|null){
 }
 
 function cycle(root:HTMLElement,back:boolean){
-  const items=[...root.querySelectorAll<HTMLElement>(controls)].filter(el=>!el.matches('[tabindex="-1"]')&&visible(el));
+  const items=[...root.querySelectorAll<HTMLElement>(controls)].filter(el=>(root.matches('.ui-pop')||!el.matches('[tabindex="-1"]'))&&visible(el));
   const i=items.indexOf(document.activeElement as HTMLElement);
   const next=i<0?(back?items.length-1:0):(i+(back?-1:1)+items.length)%items.length;
   items[next]?.focus();
@@ -95,9 +97,10 @@ type Actions={
   escape:(surface:Surface,e:KeyboardEvent)=>void;
   paletteArrow:(key:'ArrowDown'|'ArrowUp',e:KeyboardEvent)=>void;
   releaseSpace:()=>void;
+  flushPaletteQuery:()=>void;
 };
 
-/** Install before the delegated-input gate. Observe releases on window, then route at document capture only if the gate admits the key. */
+/** Observe releases on window before routing a fresh press at document capture. */
 export function installPress(actions:Actions){
   const held=new Map<string,Origin|null>();
   const releases=new WeakMap<KeyboardEvent,Origin|null>();
@@ -137,11 +140,12 @@ export function installPress(actions:Actions){
   },true);
 
   function route(e:KeyboardEvent){
-    // The delegated-input gate has already run. Leave the IME its native default and skip app shortcuts.
+    // Leave the IME its native default and skip app shortcuts.
     if(composingKey(e)){e.stopImmediatePropagation();return;}
     const key=keyName(e),down=e.type==='keydown',surface=topSurface(key==='Escape'&&fresh.has(e));
     const inside=surface.root.contains(document.activeElement);
     if(key==='Enter'||key===' '){
+      if(key==='Enter'&&surface.kind==='palette'&&document.activeElement?.id==='command-search')actions.flushPaletteQuery();
       const control=buttonFor(surface,key);
       const origin=down?held.get(e.code||e.key):releases.get(e);
       const stale=!down&&(!origin||origin.cancelled||origin.root!==surface.root||origin.focus!==document.activeElement);
@@ -162,9 +166,7 @@ export function installPress(actions:Actions){
       // The editor also uses Escape to cancel an active pointer gesture.
       if(surface.kind==='editor')return;
       stop(e);
-      const agentMayDismiss=surface.kind!=='ask'&&surface.kind!=='sheet'&&!surface.root.matches('.tour-card')&&
-        dispatchOf(e)?.author.kind==='agent';
-      if(down&&(fresh.has(e)||agentMayDismiss)&&(surface.kind!=='ask'||inside))actions.escape(surface,e);
+      if(down&&fresh.has(e)&&(surface.kind!=='ask'||inside))actions.escape(surface,e);
       return;
     }
     if(key==='Tab'){

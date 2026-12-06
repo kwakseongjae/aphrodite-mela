@@ -1,6 +1,6 @@
 import {invoke} from '@tauri-apps/api/core';
 import {refusal, type Dispatch} from '../agent/dispatch';
-import {connectWords} from '../ui/words';
+import {word} from '../ui/words';
 
 export type ConnectTool = 'claude_code'|'codex'|'grok_build'|'antigravity'|'gemini_cli'|'claude_desktop';
 type Language = 'ko'|'en';
@@ -60,11 +60,11 @@ export async function disconnectTool(d: Dispatch|undefined, tool: ConnectTool) {
 export function outcomeText(result: ConnectionOutcome, language: Language) {
   const message = result.state === 'failed' && (result.code === 'cli_timeout' || result.code === 'backup_unavailable')
     ? result.code : result.state;
-  return connectWords[message][language] + (result.needsRestart ? ' ' + connectWords.restart[language] : '');
+  return word(`connect.${message}`, language) + (result.needsRestart ? ' ' + word('connect.restart', language) : '');
 }
 
 export async function otherToolPrompt(language: Language, getPath = () => invoke<string>('connect_prompt_path')) {
   const path = await getPath();
   const quoted = /^[A-Za-z0-9/_.-]+$/.test(path) ? path : "'" + path.replaceAll("'", "'\"'\"'") + "'";
-  return connectWords.prompt[language].replace('{path}', () => quoted);
+  return word('connect.prompt', language, {path: quoted});
 }

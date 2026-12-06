@@ -27,7 +27,7 @@ test('catalog cards expose data-kind and the index is grouped by catalog heading
  for(const heading of ['Layout','Navigation','Input','Feedback','Content & data','App recipes']){
   assert.ok(html.includes(`<h4 class="catalog-index-group">${heading}</h4>`),heading);
  }
- assert.ok(html.includes('title="Implementations · options (implementations × variations)"'));
+ assert.ok(html.includes('data-tip="Implementations · options (implementations × variations)"'));
  const input=catalogView(p,'button','outline','Input',en=>en,()=>'x');
  assert.ok(input.includes('<h4 class="catalog-index-group">Input</h4>'));
  assert.ok(!input.includes('<h4 class="catalog-index-group">Layout</h4>'));

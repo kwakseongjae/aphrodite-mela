@@ -6,17 +6,17 @@ import {tourSteps} from '../src/workspace/onboarding';
 
 /* 0.3-L4 ②: the surfaces drawn outside main.ts are made of the parts, their layout is a screen sheet under src/ui, and the old rules are gone. */
 const parts:Record<string,string[]>={
-  dock:['ui-toolbar','ui-toolbar-float','ui-icon-btn','ui-seg','ui-seg-item','ui-toolbar-sep'],
-  dockPointer:['ui-menu','ui-menu-item','ui-menu-key'],
+  rail:['ui-rail','ui-rail-pill','ui-rail-btn','ui-rail-more','ui-icon'],
+  clusterRight:['ui-cluster','ui-icon-btn','ui-btn-primary','ui-btn-secondary'],
+  railMore:['ui-menu-item','ui-menu-sep','ui-keys','ui-kbd'],
   helpEn:['ui-menu','ui-menu-item','ui-menu-sep','ui-menu-key'],
-  palette:['ui-input','ui-menu-item','ui-menu-label','ui-menu-key','ui-help'],
+  palette:['ui-quick-head','ui-quick-field','ui-quick-list','ui-quick-row','ui-quick-label','ui-keys','ui-kbd','ui-quick-foot'],
   toasts:['ui-toast'],
   updateOffer:['ui-card','ui-btn-primary','ui-icon-btn','ui-menu','ui-caps'],
   updateWorking:['ui-progress','ui-progress-bar'],
   welcomeKo:['ui-seg','ui-btn-primary','ui-btn-secondary','ui-btn-quiet','ui-icon'],
   tourFirst:['ui-popover','ui-popover-title','ui-popover-text','ui-popover-step','ui-btn-primary'],
   vault:['ui-btn','ui-mono','ui-help','ui-banner'],
-  agentPanel:['ui-caps','ui-mono','ui-btn-primary','ui-help'],
   vanished:['ui-banner','ui-btn'],
   languageEditor:['ui-label','ui-select','ui-btn-primary','ui-help'],
 };
@@ -39,6 +39,6 @@ test('the tour points at things the board has, and its words are about the board
   for(const language of ['en','ko'] as const){
     const steps=tourSteps(language);
     assert.ok(!steps.some(s=>s.target==='.topbar-search'),'no step points at the search the top bar no longer has');
-    assert.ok(steps.some(s=>s.target==='.panel-search'));
+    assert.ok(steps.some(s=>s.target==='.ui-rail [data-action="commands"]'));
   }
 });

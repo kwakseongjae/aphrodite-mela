@@ -9,7 +9,8 @@ import {initialProject, fingerprint, agentRevision, type Project} from '../src/m
 import {parseBatch, type Batch} from '../src/agent/ops.ts';
 import {runBatch} from '../src/agent/apply.ts';
 import {newBoard, isStarterPage, visiblePages, hasSectionPage, placementSpace} from '../src/editor/starter.ts';
-import {dockHtml, dockShortcut} from '../src/editor/dock.ts';
+import {dockShortcut} from '../src/editor/dock.ts';
+import {railHtml, frameMenus} from '../src/editor/frame.ts';
 import {moaPage} from '../src/moa';
 import {personAt} from '../src/agent/dispatch';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
@@ -89,14 +90,16 @@ test('a board whose first page is shown (no mark) places the next item beside it
   assert.ok(beside.x > 0, 'the empty page is on the board, so the new one goes to its right');
 });
 
-test('without a section page the dock has no add, reference or Get Vibe, and A, R and G do nothing', () => {
-  const none = dockHtml({mode: 'design', language: 'en', sections: false});
-  for (const action of ['component-explorer', 'reference', 'autofill']) assert.doesNotMatch(none, new RegExp(`data-action="${action}"`), action);
-  assert.match(none, /data-action="new-frame"/, 'making a frame, which starts section work, stays');
+test('without a section page the rail has no add, reference or Get Vibe, and A, R and G do nothing', () => {
+  const state = {language:'en' as const,panelOpen:true,boardName:'Board',saveBadge:'',viewOnly:false,marks:'',zoom:100,sections:false,empty:false,emptyWhy:'',view:'chat' as const,panelPin:false,cardPin:false};
+  const none = railHtml(state), menus = frameMenus({language: 'en', panelOpen: true, viewOnly: false, media: false, theme: 'system'}, '');
+  assert.doesNotMatch(none, /data-pop="rail-block"/, 'the menu of add, reference and Get Vibe is not on the rail');
+  for (const id of ['rail-new', 'rail-file', 'rail-more']) for (const action of ['component-explorer', 'reference', 'autofill']) assert.doesNotMatch(menus[id], new RegExp(`data-action="${action}"`), id + ' ' + action);
+  assert.match(menus['rail-new'], /data-action="new-frame"/, 'making a frame, which starts section work, stays');
   for (const key of ['A', 'R', 'G']) assert.equal(dockShortcut(key, false), null, key);
   assert.equal(dockShortcut('F', false)?.tool?.action, 'new-frame');
-  const some = dockHtml({mode: 'design', language: 'en'});
-  assert.match(some, /data-action="component-explorer"/);
+  const some = railHtml({...state, sections: true});
+  assert.match(some, /data-pop="rail-block"/);
   assert.equal(dockShortcut('A')?.tool?.action, 'component-explorer');
 });
 

@@ -33,6 +33,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {execFile, spawnSync} from 'node:child_process';
 import {promisify} from 'node:util';
+import {register} from 'tsx/esm/api';
 import {runChecks} from './lib/headless.mjs';
 import {attacks} from './wall/probes.mjs';
 import {framedDocument, renderShell, FRAME_PREFIX_END, FRAME_ALLOW} from '../src/free-page.ts';
@@ -60,7 +61,7 @@ function measurer() {
 }
 
 /** A framed document with no host script in it: the charset and the policy, then the page. */
-const bare = html => { const doc = framedDocument(html, {media: () => undefined, origins: ORIGINS}); return doc.slice(0, doc.indexOf('<script>')) + doc.slice(doc.indexOf(FRAME_PREFIX_END) + FRAME_PREFIX_END.length); };
+const bare = (html, media = () => undefined) => { const doc = framedDocument(html, {media, origins: ORIGINS}); return doc.slice(0, doc.indexOf('<script>')) + doc.slice(doc.indexOf(FRAME_PREFIX_END) + FRAME_PREFIX_END.length); };
 /** A one-second, 64-pixel H.264 file (scripts/wall/fixtures/v.mp4, made with ffmpeg's testsrc), given as the desktop gives board media: by the asset address, in the board and in the render shell alike. */
 const VIDEO = readFileSync(join(ROOT, 'scripts/wall/fixtures/v.mp4'));
 /**
@@ -85,6 +86,9 @@ function asset(req, res, bytes, type) {
   res.writeHead(200, {...head, 'content-length': bytes.length});
   res.end(req.method === 'HEAD' ? undefined : bytes);
 }
+/** A font and a sound kept on a board: the app's own mono face, given inline as the desktop gives a kept font (src/free-page.ts frameMedia), and a tenth of a second of silence as 8-bit WAV, by its asset address. */
+const FONT = readFileSync(join(ROOT, 'public/fonts/GeistMonoVariable.woff2'));
+const SOUND = (() => { const n = 800, b = Buffer.alloc(44 + n); b.write('RIFF', 0); b.writeUInt32LE(36 + n, 4); b.write('WAVEfmt ', 8); b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(8000, 24); b.writeUInt32LE(8000, 28); b.writeUInt16LE(1, 32); b.writeUInt16LE(8, 34); b.write('data', 36); b.writeUInt32LE(n, 40); b.fill(128, 44); return b; })();
 const DOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 const runs = [];
@@ -93,10 +97,31 @@ for (const name of Object.keys(attacks)) for (const shape of ['board', 'shell'])
 }
 // The known fact: no wall, no scripts, and preconnect still opens connections from the page's markup.
 for (const shape of ['board', 'shell']) runs.push({name: 'preconnect', shape, walled: false, scriptless: true, tag: `preconnect-${shape}-none-scriptless`});
-for (const [k, run] of runs.entries()) run.ports = {udp: UDP0 + k, tcp: Array.from({length: 6}, (_, i) => TCP0 + k * 6 + i), http: HTTP, asset: 'asset://localhost/media/dot.png', video: 'asset://localhost/media/v.mp4'};
+for (const [k, run] of runs.entries()) run.ports = {udp: UDP0 + k, tcp: Array.from({length: 6}, (_, i) => TCP0 + k * 6 + i), http: HTTP, asset: 'asset://localhost/media/dot.png', video: 'asset://localhost/media/v.mp4', font: 'data:font/woff2;base64,' + FONT.toString('base64'), sound: 'asset://localhost/media/s.wav'};
 /** What each probe must reach without the wall, in every shape, for its zero with the wall to mean anything. */
 const ALIVE = {'rtc-self': 'udp', 'poison-remove': 'udp', 'poison-matches': 'udp', 'poison-then-markup': 'udp', 'poison-length': 'udp', preconnect: 'tcp'};
-const page = run => bare(attacks[run.name](run.tag, run.ports));
+// The same sibling-file input and importer as the native chooser. Resolve only the hashes the importer kept.
+// One namespace, so the importer checks the person against the same module that named them (each tsImport loads its own copy).
+const ts=register({namespace:'verify-wall'});
+const {importHtml}=await ts.import('../src/import/html.ts',import.meta.url);
+const {newBoard}=await ts.import('../src/editor/starter.ts',import.meta.url);
+const {personAt}=await ts.import('../src/agent/dispatch.ts',import.meta.url);
+const siblingAssets=new Map([['board.woff2',{data:FONT,mime:'font/woff2'}],['board.wav',{data:SOUND,mime:'audio/wav'}]]);
+const importedAddresses=new Map();
+const example=newBoard('Imported assets');
+const markup='<style>@font-face{font-family:Imported;src:url(board.woff2)}</style><audio id="imported-sound" preload="auto" src="board.wav"></audio>';
+const report=await importHtml({names:['assets.html'],read:async name=>{
+  assert.equal(name,'assets.html');return Buffer.from(markup);
+},media:async name=>{
+  const asset=siblingAssets.get(name);assert.ok(asset,name);
+  const sha=createHash('sha256').update(asset.data).digest('hex');
+  importedAddresses.set(sha,name==='board.wav'?'asset://localhost/media/s.wav':'data:font/woff2;base64,'+FONT.toString('base64'));
+  return {sha,mime:asset.mime,bytes:asset.data.length};
+}},personAt({isTrusted:true}),{current:()=>example,defaultName:()=> 'Assets',storage:()=>({library:{version:1,entries:[]},limit:{unit:'bytes',limit:100_000_000}}),commit:change=>change()});
+assert.equal(report.pages.length,1);assert.equal(report.files.count,2);assert.deepEqual(report.skipped,[]);assert.equal(report.remote,0);
+const imported=example.pages.find(p=>p.id===report.pages[0].id).html;
+for(const sha of importedAddresses.keys())assert.ok(imported.includes('media:'+sha));
+const page = run => bare((run.name==='legit'?imported:'')+attacks[run.name](run.tag, run.ports),sha=>importedAddresses.get(sha));
 /** The render shell; for the scriptless run, the same shell with its frame's scripts taken away, which the app no longer makes. */
 const shell = run => { const made = renderShell(page(run), ORIGINS); if (!run.scriptless) return made; const without = made.replace('<iframe sandbox="allow-scripts"', '<iframe sandbox=""'); assert.notEqual(without, made, 'the shell frame named its sandbox as expected'); return without; };
 
@@ -119,7 +144,8 @@ const pages = createServer((req, res) => {
 await new Promise(r => pages.listen(PAGES, '127.0.0.1', r)); sockets.push(pages);
 const frames = createServer((req, res) => {
   const path = req.url.split('?')[0].slice(1);
-  if (path === 'media/dot.png' || path === 'media/v.mp4') { asset(req, res, path === 'media/v.mp4' ? VIDEO : DOT, path === 'media/v.mp4' ? 'video/mp4' : 'image/png'); return; }
+  const kept = {'media/dot.png': [DOT, 'image/png'], 'media/v.mp4': [VIDEO, 'video/mp4'], 'media/s.wav': [SOUND, 'audio/wav']}[path];
+  if (kept) { asset(req, res, ...kept); return; }
   if (!byTag.has(path)) { res.writeHead(404); res.end(); return; }
   res.writeHead(200, {'content-type': 'text/html; charset=utf-8'}); res.end(page(byTag.get(path)));
 });
@@ -212,7 +238,7 @@ check('with the wall in, no frame has the media devices, and the window is never
 /* The wall breaks nothing a page does: each thing the page tries answers the same with the wall and without
    it. The pictures and the canvas must work in both; the video must play with the wall wherever it plays
    without. Where it plays in neither, in one shape on one macOS, that is the measurer's, said by name. */
-const LEGIT = ['canvas', 'data-img', 'asset-img', 'video'];
+const LEGIT = ['canvas', 'data-img', 'asset-img', 'video', 'asset-font', 'asset-sound', 'import-font', 'import-sound'];
 const legitSaid = run => Object.fromEntries(LEGIT.map(n => [n, run.said.find(s => s.startsWith(n + '='))?.slice(n.length + 1) ?? 'nothing']));
 check('with the wall in, a page that does nothing wrong does all it does without the wall', async () => {
   const plays = {};
@@ -224,6 +250,17 @@ check('with the wall in, a page that does nothing wrong does all it does without
     if (!plays[shape]) console.log(`       known on macOS ${MACOS}: the measurer's asset scheme does not play video in the ${shape} shape, with or without the wall (${open.video})`);
   }
   assert.ok(plays.board || plays.shell, `the probe's video plays in no shape even without the wall, so the video probe is dead`);
+});
+
+/* Carryover 나4: a brought-in page that points at a font or a sound kept on its board sends nothing out (the zero above counts
+   these runs too) and, behind the wall, gets what it gets without it. Each must work in at least one shape, or its probe is dead. */
+check('with the wall in, a page using a font and a sound kept on the board reaches nothing outside and loads them as it does without the wall', async () => {
+  for (const shape of ['board', 'shell']) for (const walled of [true, false]) assert.deepEqual(counts.get(`legit-${shape}-${walled ? 'wall' : 'none'}`), {udp: 0, tcp: 0, http: []}, `legit-${shape}: nothing leaves`);
+  const said = shape => legitSaid(runs.find(r => r.name === 'legit' && r.shape === shape && r.walled === false));
+  for (const [n, ok] of [['asset-font', 'loaded'], ['asset-sound', 'ready'], ['import-font','loaded'], ['import-sound','ready']]) {
+    const works = ['board', 'shell'].filter(shape => said(shape)[n] === ok);
+    assert.ok(works.length, `${n} works in no shape even without the wall, so its probe is dead: ${JSON.stringify(['board', 'shell'].map(said))}`);
+  }
 });
 
 /* Names WebKit does not have, the way a future macOS might drop one: nothing is called, nothing dies, and

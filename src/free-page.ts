@@ -432,7 +432,7 @@ export function base64(bytes: Uint8Array): string {
 }
 
 /** How much of a file a srcdoc frame in the browser build is given inline: it cannot load the app's blob: URLs. */
-const INLINE_MEDIA = 8 * 1024 * 1024;
+export const INLINE_MEDIA = 8 * 1024 * 1024;
 const hex = (buffer: ArrayBuffer) => Array.from(new Uint8Array(buffer), b => b.toString(16).padStart(2, '0')).join('');
 const request = <T>(r: IDBRequest<T>) => new Promise<T>((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
 

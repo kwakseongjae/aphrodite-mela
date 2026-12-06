@@ -27,7 +27,7 @@ import {commandById, type Surface} from './commands.mjs';
 
 export type AgentSurface = Exclude<Surface, 'ui'>;
 /** `outcome`: what a screen action says back to the agent that pressed it when it did not do what was asked (0.3-R fix 3 #17). */
-export type Dispatch = {author: Author; surface: Surface; reason?: string; baseRevision?: string; outcome?: Record<string, unknown>};
+export type Dispatch = {author: Author; surface: Surface; reason?: string; baseRevision?: string; namedEdit?: boolean; outcome?: Record<string, unknown>};
 
 export const PERSON: Author = {kind: 'person', name: 'you'};
 export const agentSurfaces: readonly AgentSurface[] = ['loopback', 'mcp', 'inApp'];
@@ -46,7 +46,7 @@ export async function takeHtmlHandovers() {
   const {takeGrantedHtml} = await import('../import/native');
   return takeGrantedHtml();
 }
-/** Events the app or an agent's command made, with the Dispatch of whoever caused them. */
+/** Events made by the interface, with the Dispatch of whoever caused them. */
 const carried = new WeakMap<Event, Dispatch>();
 /** Whoever `sendAs` is sending events for, only while it runs; undefined outside it. */
 let sending: Dispatch | undefined;
@@ -92,6 +92,7 @@ export function dispatchOf(e: Event): Dispatch | undefined {
  * for whatever else runs in between — the global 0.3-2b took away — so one that returns a promise throws.
  */
 export function sendAs<T>(d: Dispatch | undefined, dispatch: () => T): T {
+  if (d && (d.surface !== 'ui' || d.author.kind === 'agent')) throw new Error('An agent cannot send a DOM event');
   const outer = sending;
   sending = d ?? NOBODY;
   try {
@@ -104,9 +105,7 @@ export function sendAs<T>(d: Dispatch | undefined, dispatch: () => T): T {
 }
 
 /**
- * Dispatches an event the app makes itself on behalf of whoever caused it: an agent's click, key or
- * typing, the change a menu sends after the person picks from it, the click the palette sends when
- * Enter is pressed. The event carries `d` while it is sent, and so does whatever the browser fires because of it.
+ * Carries the original input through a menu selection or palette shortcut.
  * A `ui` Dispatch can be passed on this way but not made: `refusal` still asks where it came from.
  */
 export function send(target: EventTarget, e: Event, d: Dispatch | undefined): boolean {

@@ -216,7 +216,29 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
       await send('Input.dispatchKeyEvent', {type: 'rawKeyDown', key, code, modifiers, windowsVirtualKeyCode: vk});
       await send('Input.dispatchKeyEvent', {type: 'keyUp', key, code, modifiers});
     };
-    return {evaluate, send, agent, personClicks, personPresses, personSubmits, personTypes, presses, close};
+    /** Press the centre of the actual control, after it is drawn, enabled and uncovered. */
+    const pressVisible = async (selector, afterDown) => {
+      const point = await waitFor(() => evaluate(`(() => {
+        const el = [...document.querySelectorAll(${JSON.stringify(selector)})].find(e => e.getClientRects().length && getComputedStyle(e).visibility === 'visible' && !e.closest('[inert]'));
+        if (!el || el.matches(':disabled,[aria-disabled="true"]')) return null;
+        el.scrollIntoView({block:'nearest', inline:'nearest'});
+        const r = el.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+        return el.contains(document.elementFromPoint(x,y)) ? {x,y} : null;
+      })()`), selector + ' to receive a press', 20);
+      for (const type of ['mouseMoved','mousePressed','mouseReleased']) {
+        await send('Input.dispatchMouseEvent',{type,...point,button:'left',buttons:type==='mousePressed'?1:0,clickCount:1});
+        if(type==='mousePressed'&&afterDown)await afterDown();
+      }
+    };
+    const chooseQuick = async selector => {
+      await pressVisible('.ui-rail [data-action="commands"]');
+      await pressVisible('#command-list ' + selector);
+    };
+    const chooseView = async view => {
+      if (await evaluate("document.querySelector('.studio')?.dataset.panel === 'folded'")) await pressVisible('.ui-cluster-left [data-action="panels-all"]');
+      await pressVisible('[data-action="panel-view"][data-view="'+view+'"]');
+    };
+    return {pressVisible,chooseQuick,chooseView,evaluate, send, agent, personClicks, personPresses, personSubmits, personTypes, presses, close};
   } catch (error) {
     close();
     throw error;

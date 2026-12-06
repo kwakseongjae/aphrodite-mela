@@ -35,6 +35,7 @@ function referencedIcons(root: string) {
       const tern = window.match(/^icon\([\s\S]{0,200}?\?\s*['"]([a-z0-9-]+)['"]\s*:\s*['"]([a-z0-9-]+)['"]/);
       if (tern) { add(names, tern[1]); add(names, tern[2]); }
     }
+    for (const match of src.matchAll(/tipButton\(\s*['"][^'"]+['"]\s*,\s*['"]([a-z0-9-]+)['"]/g)) add(names, match[1]);
     for (const match of src.matchAll(/iconButton\(\s*['"][^'"]+['"]\s*,\s*['"]([a-z0-9-]+)['"]/g)) add(names, match[1]);
     for (const match of src.matchAll(/(?<![A-Za-z])button\(\s*['"][^'"]+['"]\s*,\s*['"]([a-z0-9-]+)['"]/g)) add(names, match[1]);
     for (const match of src.matchAll(/(?<![A-Za-z])button\(/g)) {

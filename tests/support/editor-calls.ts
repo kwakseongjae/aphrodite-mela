@@ -2,6 +2,9 @@ import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 import {transformSync} from 'esbuild';
 import ts from 'typescript';
+import {commandById,personRefusal} from '../../src/agent/commands.mjs';
+import {heldRow,isViewOnly} from '../../src/workspace/view-only';
+import {word} from '../../src/ui/words';
 import {begin,end,newHistory} from '../../src/ledger/session';
 import {placeNewFrames,revealStarter} from '../../src/editor/starter';
 import {ensureSpace} from '../../src/editor/space';
@@ -25,13 +28,15 @@ export function editorCalls(starts:string[],screen:Record<string,unknown>){
 }
 
 export function editorBoard(project:Project){
+  const policy={screen:'editor',project,commandById,heldRow,isViewOnly,store:{getItem:()=>null},word,uiLanguage:'en',toast:noop};
+  editorCalls(['function boardLocked(','function heldBack(','function viewOnlyNow('],policy);
   ensureSpace(project);
-  return {project,edits:newHistory(project),screen:'editor',begin,end,placeNewFrames,ensureSpace,revealStarter,refusal,sourceFor,
-    persist:noop,countConnectedChange:noop,recordRun:noop,changeReceipt:noop,saveTyping:noop,render:noop,app:{},rerenderPreservingScroll:noop,saves:{saved:true}};
+  return {edits:newHistory(project),begin,end,placeNewFrames,ensureSpace,revealStarter,refusal,sourceFor,
+    persist:noop,countConnectedChange:noop,...policy as typeof policy & {heldBack:Function;viewOnlyNow:Function},recordRun:noop,changeReceipt:noop,saveTyping:noop,render:noop,app:{},rerenderPreservingScroll:noop,saves:{saved:true}};
 }
 
 /** Dependencies shared by the editor action dispatcher before it reaches the chosen control. */
 export function editorActions(project:Project){
-  return {...editorBoard(project),currentPage,humanOnlyBlocked,isDoorAction,sectionOnly,hasSectionPage,editorMode:'design',
-    selected:'',leaving:0,sameBoard:()=>()=>true,updates:{handle:noop},archive:{handle:noop},pickFile:noop};
+  return {...editorBoard(project),currentPage,personRefusal,humanOnlyBlocked,isDoorAction,sectionOnly,hasSectionPage,
+    selected:'',leaving:0,closePops:noop,dismissMenus:noop,sameBoard:()=>()=>true,updates:{handle:noop},archive:{handle:noop},pickFile:noop};
 }

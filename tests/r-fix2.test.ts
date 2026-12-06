@@ -59,7 +59,7 @@ test('an agent\'s render draws a page without the files the board came without; 
 /* 5: an open that waited behind another runs only if Home is still where it was asked; a handler that waited writes only
    within the opening of the board it began in. */
 test('queued opens and late handlers keep to the screen and the opening they began in', () => {
-  assert.match(main, /function openProject\(next:Project\)\{editSession\+\+;/);
+  assert.match(main, /function openProject\(next:Project,d\?:Dispatch\)\{editSession\+\+;/);
   assert.match(main, /function sameBoard\(\):\(\)=>boolean\{const id=project\.id,session=editSession;return \(\)=>\{if\(screen==='editor'&&project\.id===id&&editSession===session\)return true;/);
   const open = main.slice(main.indexOf("case 'hub-open':"), main.indexOf("case 'hub-open':") + 400);
   assert.match(open, /await leave\(\(\)=>\{\n[^\n]*\n\s*if\(screen!=='home'\)(?:return;|\{d\.outcome=)/);
@@ -77,7 +77,7 @@ test('after a page the batch makes, its ops need no page_id, but the selection i
   const later = parseBatch({reason: 'r', base_revision: 'r2:1:2:3', ops: [{op: 'page', name: 'New'}, {op: 'update', block_id: 'selection', fields: {title: 'x'}}]});
   assert.ok('error' in later && /selection/.test(later.error));
   assert.match(main, /if\('error' in parsed\)return \{error:parsed\.error,status:400\};[^]{0,160}?return await applyBatch\(/);
-  assert.match(readFileSync(new URL('../src-tauri/src/agent.rs', import.meta.url), 'utf8'), /\(400 \| 403 \| 409 \| 423, _\) => asked as u16/);
+  assert.match(readFileSync(new URL('../src-tauri/src/agent.rs', import.meta.url), 'utf8'), /\(400 \| 403 \| 409 \| 410 \| 423, _\) => asked as u16/);
   const apply = JSON.stringify(mcpTools().find(t => t.name === 'aphrodite_apply_edits'));
   for (const example of apply.match(/\{\\"reason\\"[^']*?\]\}/g) ?? []) if (example.includes('base_revision')) assert.doesNotMatch(example, /\\"selection\\"/, example.slice(0, 120));
 });

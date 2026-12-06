@@ -126,13 +126,13 @@ export function rememberSaved(library:Library,chars:number):void{savedChars.set(
  * design's length, even the sum of the two leaving room answers without measuring the library again. A change that does not
  * grow the design is never refused for this: making something smaller is always taken.
  */
-export function libraryRefusal(library:Library,before:Project,after:Project,{limit,unit}:LibraryLimit,designChars?:number):string|undefined{
+export function libraryRefusal(library:Library,before:Project|undefined,after:Project,{limit,unit}:LibraryLimit,designChars?:number,workspaceId?:string):string|undefined{
   const measure=unit==='bytes'?utf8Length:(s:string)=>s.length,most=unit==='bytes'?3:1,libraryChars=savedChars.get(library);
   if(libraryChars!==undefined&&designChars!==undefined&&most*(libraryChars+designChars+LEDGER_RESERVE)<=limit)return undefined;
   const design={...after,ledger:undefined};
-  const size=measure(JSON.stringify(upsertProject(library,design)))+most*LEDGER_RESERVE;
+  const size=measure(JSON.stringify(upsertProject(library,design,undefined,workspaceId)))+most*LEDGER_RESERVE;
   if(size<=limit)return undefined;
-  if(measure(JSON.stringify(design))<=measure(JSON.stringify({...before,ledger:undefined})))return undefined;
+  if(before&&measure(JSON.stringify(design))<=measure(JSON.stringify({...before,ledger:undefined})))return undefined;
   return `with this change the saved projects could come to ${size.toLocaleString('en')} ${unit==='bytes'?'bytes':'characters'}, past the ${limit.toLocaleString('en')} ${unit==='bytes'?'the app\'s library file':'this browser\'s storage is estimated to'} hold. Make the page smaller or split it, or ask the person to export or remove a project.`;
 }
 /** JSON.stringify writes half a pair on its own as an escape, and a backslash typed as text as two: one with an odd run of backslashes before it is such an escape. */
