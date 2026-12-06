@@ -3,6 +3,7 @@ import {canParent} from '../layout';
 import {localDelta,resizeBox,clamp,type Box,type Handle} from './geometry';
 import type {EditorCommand} from './commands';
 import {nearestGuide,edgeVelocity} from './assists';
+import {shortcutLabel,shortcutWord} from './shortcuts';
 import './pointer-editor.css';
 /** `commit` is handed the event that finished the gesture, so the editor can tell whose hands it was; what it returns when the gesture
  *  landed is handed back with the line that says so, so that line can offer to take back that gesture. */
@@ -115,7 +116,7 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
         const t=o.blocks.find(b=>b.id===target?.dataset.blockId),pid=t?.kind==='frame'?t.id:t?.parentId;
         if(o.blocks.find(b=>b.id===pid)?.layout?.mode==='free'){const s=snap(moveLeft,moveTop,rect.width,rect.height,'move',pid);moveLeft+=s.x;moveTop+=s.y;}else guides.replaceChildren();
         Object.assign(overlay.style,{left:`${moveLeft}px`,top:`${moveTop}px`,clipPath:'none'});placeSize({left:moveLeft,bottom:moveTop+rect.height,width:rect.width},el.offsetWidth,el.offsetHeight,false);
-        say(`이동 · ${target?.dataset.kind==='frame'?'프레임 안으로':'앞에 삽입'} · ${target?.getAttribute('aria-label')??'Page root'} · Alt 스냅 해제 · Esc 취소`);
+        say(`이동 · ${target?.dataset.kind==='frame'?'프레임 안으로':'앞에 삽입'} · ${target?.getAttribute('aria-label')??'Page root'} · ${shortcutLabel('drag-unsnap')} 스냅 해제 · ${shortcutWord('drag-cancel')} 취소`);
       }else if(moved){
         next=resizeBox(start,delta,handle as Handle,free);
         const origin={x:rect.left-scrollDelta.x,y:rect.top-scrollDelta.y};
