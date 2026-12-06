@@ -169,3 +169,24 @@ test('a person toast with Undo never yields to agent notices, bumps the newest a
   assert.ok(state.toasts.some(t=>t.message==='Agent B'),'bumped agent notice returns for its full life');
   assert.equal(state.toasts.find(t=>t.message==='Agent B')!.at,NOW+500);
 });
+
+test('a person toast is never dropped when three system notices are already visible, and the bumped notice returns later',()=>{
+  let id=0;
+  const alloc=()=>++id;
+  const more=(n:number)=>`Agents changed boards ${n} more times.`;
+  let state={toasts:[] as Toast[],queue:emptyNoticeQueue()};
+
+  for(const msg of ['Save failed 1.','Save failed 2.','Save failed 3.']){
+    state=addNotice(state.toasts,state.queue,msg,'system',NOW,alloc(),false);
+  }
+  assert.deepEqual(state.toasts.map(t=>t.message),['Save failed 1.','Save failed 2.','Save failed 3.']);
+
+  state=addPersonToast(state.toasts,state.queue,'Page exported with its scripts',NOW+100,alloc());
+  assert.ok(state.toasts.some(t=>t.message==='Page exported with its scripts'),`person toast must appear on screen: ${JSON.stringify(state.toasts.map(t=>t.message))}`);
+  assert.equal(state.toasts.length,TOAST_MAX);
+  assert.equal(state.queue.system.length,1,'bumped system notice waits instead of being lost');
+
+  state.toasts=dismissToast(state.toasts,state.toasts.find(t=>t.message==='Page exported with its scripts')!.id);
+  state=flushNotices(state.toasts,state.queue,NOW+200,alloc,more,false);
+  assert.deepEqual(state.toasts.map(t=>t.message),['Save failed 1.','Save failed 2.','Save failed 3.']);
+});

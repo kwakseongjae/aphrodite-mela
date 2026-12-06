@@ -730,7 +730,7 @@ test('named edits require reasons, check revisions and leave chrome free of edit
   }
 });
 
-test('the demo performs its four documented actions and records its two apply edits',async()=>{
+test('the demo performs its five documented actions and records its three apply edits',async()=>{
   const {readFileSync}=await import('node:fs');
   const demo=readFileSync(new URL('../docs/DEMO-ASTRA-5MIN.md',import.meta.url),'utf8');
   await scene('mark');
@@ -738,7 +738,7 @@ test('the demo performs its four documented actions and records its two apply ed
   const pageId=before.active_page_id;
   const hero=before.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
   const lines=[...demo.matchAll(/^curl -s -X POST "\$BASE\/agent\/(\w+)".* -d '(.*)'$/gm)];
-  assert.equal(lines.length,4);
+  assert.equal(lines.length,5);
   for(const [,kind,raw] of lines){
     const rev=(await agentCall('state')).revision;
     const payload=JSON.parse(raw.replace(`'"$PAGE"'`,pageId).replace(`'"$HERO"'`,hero).replace(`'"$REV"'`,rev));
@@ -747,7 +747,7 @@ test('the demo performs its four documented actions and records its two apply ed
     if(payload.action==='select')assert.equal((await agentCall('contract')).selection.block_id,hero);
   }
   const edits=(await agentCall('changes',{since:before.seq})).changes;
-  assert.deepEqual(edits.map(c=>c.source),['agent:apply','agent:apply']);
+  assert.deepEqual(edits.map(c=>c.source),['agent:apply','agent:apply','agent:apply']);
   for(const edit of edits){assert.equal(edit.author.name,'claude-code');assert.ok(edit.reason);}
 });
 
