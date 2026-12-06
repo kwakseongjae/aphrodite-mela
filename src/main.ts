@@ -546,13 +546,13 @@ function paintToasts(){
     else if(!restoreFocus())focusModal();
   }
   clearTimeout(toastTimer);
-  const wait=nextExpiry(toasts,Date.now());
-  if(wait)toastTimer=window.setTimeout(()=>{toasts=expireToasts(toasts,Date.now());paintToasts();},wait+30);
+  const wait=nextExpiry(toasts,Date.now(),askOpen());
+  if(wait)toastTimer=window.setTimeout(()=>{toasts=expireToasts(toasts,Date.now(),askOpen());paintToasts();},wait+30);
 }
 /** Toasts sit above dialogs, so none is shown while a request to edit is waiting: it would cover Not now or Allow. */
-function toast(message:string){if(askOpen())return;notice(message);}
-/** A line shown even over the request to edit: what the person must not miss, a window that could not save before closing. */
-function notice(message:string){toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message),Date.now(),++toastId);paintToasts();}
+function toast(message:string){if(askOpen())return;toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message),Date.now(),++toastId);paintToasts();}
+/** A line shown even over the request to edit: what the person must not miss, a window that could not save before closing or a board change outside the ledger. */
+function notice(message:string){toasts=pushToast(expireToasts(toasts,Date.now(),askOpen()),boardWords(message),Date.now(),++toastId,{notice:true});paintToasts();}
 /** The change on top of the undo stack, as a toast names it: a toast for that change offers Undo, one for any earlier change does not. */
 function undoToken(){const top=screen==='editor'?edits.undo.at(-1):undefined;return top?`${editSession}:${edits.generation}:${project.id}:${top.seq}`:'';}
 /** A finished change the shortcut can take back: the toast carries Undo for the change it reports, the one recorded for it, while that is still the last (data-action="undo").
@@ -1519,10 +1519,12 @@ function askOpen(){return !!modalRoot.querySelector('.ask-dialog');}
 function closeAsk(){
   const ask=modalRoot.querySelector('.ask-modal')?.closest('.modal-backdrop');
   if(!ask)return;
-  if(modalRoot.children.length<2){closeModal();return;}
+  const now=Date.now();
+  if(toasts.some(t=>t.notice))toasts=toasts.map(t=>t.notice?{...t,at:now}:t);
+  if(modalRoot.children.length<2){closeModal();paintToasts();return;}
   ask.remove();
   modalRoot.lastElementChild?.removeAttribute('inert');
-  focusModal();syncStateAttributes();
+  focusModal();syncStateAttributes();paintToasts();
 }
 /** Which request the dialog on screen is: its id and who asked, as drawn into it. */
 function askShown(){const d=modalRoot.querySelector<HTMLElement>('.ask-dialog');return d?{id:d.dataset.askId??'',by:d.dataset.askBy??''}:null;}
@@ -1555,8 +1557,8 @@ function askModal(by:string,id:string){
     `<div class="ask-actions ui-modal-foot ui-modal-foot-plain"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="ask-decline">${ui('Not now','나중에')}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="ask-allow">${ui('Allow','허용')}</button></div></div>`,false,
     `<div class="ask-who">${callerMarkHtml(by)}<span><strong class="ask-who-name">${n}</strong><small class="ask-who-via">${via}</small></span></div>`);
   modalRoot.querySelector('.modal')?.classList.add('ask-modal');
-  // Toasts sit above dialogs; one left over from a moment ago covered Not now in a short window.
-  toasts=[];paintToasts();
+  // Toasts sit above dialogs; one left over from a moment ago covered Not now in a short window. Notices stay.
+  toasts=toasts.filter(t=>t.notice);paintToasts();
   focusModal();
 }
 /**
@@ -2901,7 +2903,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         const over=libraryRefusal(library,undefined,next,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},undefined,wsId);if(over)return {error:over,status:400};
         saveLibrary(()=>upsertProject(library,next,undefined,wsId));
         if(screen==='home')hubRefresh(d);
-        toast(word('agent.noticeCreated',uiLanguage,{agent:callerText(who),board:next.name}));
+        notice(word('agent.noticeCreated',uiLanguage,{agent:callerText(who),board:next.name}));
         recordRun('agent:board',{projectId:next.id,name:next.name,workspaceId:wsId},d);
         return {ok:true,project_id:next.id,name:next.name,workspace_id:wsId,revision:agentRevision(next),author:d.author};
       }
@@ -2926,7 +2928,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         saveLibrary(()=>upsertProject(library,renamed));
         if(renamed.id===project.id)project=parseProject(JSON.stringify(renamed));
         if(screen==='home')hubRefresh(d);
-        if(recorded)toast(word('agent.noticeRenamed',uiLanguage,{agent:callerText(who),from:fromName,board:renamed.name}));
+        if(recorded)notice(word('agent.noticeRenamed',uiLanguage,{agent:callerText(who),from:fromName,board:renamed.name}));
         recordRun('agent:rename',{projectId:renamed.id,name:renamed.name},d);
         return {ok:true,project_id:renamed.id,name:renamed.name,revision:agentRevision(renamed),base_revision:d.baseRevision,author:d.author};
       }
@@ -2942,7 +2944,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         }
         saveLibrary({...library,entries:library.entries.map(e=>e.project.id===c.projectId?{...e,archived:want}:e)});
         if(screen==='home')hubRefresh(d);
-        toast(word(want?'agent.noticeArchived':'agent.noticeRestored',uiLanguage,{agent:callerText(who),board:boardName}));
+        notice(word(want?'agent.noticeArchived':'agent.noticeRestored',uiLanguage,{agent:callerText(who),board:boardName}));
         recordRun(`agent:${c.kind}`,{projectId:entry.project.id,archived:want},d);
         return {ok:true,project_id:entry.project.id,name:boardName,archived:want,revision:agentRevision(entry.project),author:d.author};
       }

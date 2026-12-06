@@ -6,7 +6,7 @@
  * before it. These stack, the same message twice becomes one line with a count, and the oldest gives
  * way when there are too many to read.
  */
-export type Toast = {id: number; message: string; count: number; at: number; undo?: string};
+export type Toast = {id: number; message: string; count: number; at: number; undo?: string; notice?: boolean};
 
 /** Long enough to read a sentence, short enough not to sit over the work. */
 export const TOAST_LIFE = 4_200;
@@ -25,16 +25,21 @@ export const TOAST_MAX = 3;
  * "Deleted" three times is one line saying so, not three lines saying it. The line's Undo is the newest one's, or none
  * when the newest recorded nothing: an older change is never offered under a newer line.
  */
-export function pushToast(list: readonly Toast[], message: string, now: number, nextId: number, o: {undo?: string} = {}): Toast[] {
+export function pushToast(list: readonly Toast[], message: string, now: number, nextId: number, o: {undo?: string; notice?: boolean} = {}): Toast[] {
   const text = message.trim();
   if (!text) return [...list];
   const existing = list.findIndex(t => t.message === text);
   if (existing >= 0) {
     const {undo: _old, ...kept} = list[existing];
-    const bumped = {...kept, count: list[existing].count + 1, at: now, ...(o.undo ? {undo: o.undo} : {})};
+    const bumped: Toast = {...kept, count: list[existing].count + 1, at: now, ...(o.undo ? {undo: o.undo} : {}), ...(kept.notice || o.notice ? {notice: true} : {})};
     return [...list.slice(0, existing), ...list.slice(existing + 1), bumped];
   }
-  return [...list, {id: nextId, message: text, count: 1, at: now, ...(o.undo ? {undo: o.undo} : {})}].slice(-TOAST_MAX);
+  const next: Toast[] = [...list, {id: nextId, message: text, count: 1, at: now, ...(o.undo ? {undo: o.undo} : {}), ...(o.notice ? {notice: true} : {})}];
+  while (next.length > TOAST_MAX) {
+    const drop = next.findIndex(t => !t.notice);
+    next.splice(drop >= 0 ? drop : 0, 1);
+  }
+  return next;
 }
 
 /** Takes Undo off every line whose change is not `last`: once history moves past a change, its button does not come back. */
@@ -42,9 +47,9 @@ export function settleUndo(list: readonly Toast[], last: string): Toast[] {
   return list.map(t => (t.undo && t.undo !== last ? (({undo: _gone, ...rest}) => rest)(t) : t));
 }
 
-/** Drops what has had its time. A bumped message gets its time back. */
-export function expireToasts(list: readonly Toast[], now: number): Toast[] {
-  return list.filter(t => now - t.at < toastLife(t.message, !!t.undo));
+/** Drops what has had its time. A bumped message gets its time back. Notices stay while held (e.g. over an allow dialog). */
+export function expireToasts(list: readonly Toast[], now: number, holdNotices = false): Toast[] {
+  return list.filter(t => (holdNotices && t.notice) || now - t.at < toastLife(t.message, !!t.undo));
 }
 
 export function dismissToast(list: readonly Toast[], id: number): Toast[] {
@@ -52,9 +57,10 @@ export function dismissToast(list: readonly Toast[], id: number): Toast[] {
 }
 
 /** When the stack next needs sweeping, or 0 when there is nothing waiting. */
-export function nextExpiry(list: readonly Toast[], now: number): number {
-  if (!list.length) return 0;
-  return Math.max(0, Math.min(...list.map(t => t.at + toastLife(t.message, !!t.undo) - now)));
+export function nextExpiry(list: readonly Toast[], now: number, holdNotices = false): number {
+  const expiring = holdNotices ? list.filter(t => !t.notice) : list;
+  if (!expiring.length) return 0;
+  return Math.max(0, Math.min(...expiring.map(t => t.at + toastLife(t.message, !!t.undo) - now)));
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
