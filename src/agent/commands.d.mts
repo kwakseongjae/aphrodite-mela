@@ -31,6 +31,8 @@ export type Row = {
   grade: Grade;
   /** The kind the permission rule is asked about (authority.ts gateFor), when an agent can reach this row by name. */
   kind?: string;
+  /** On a read row, requires the calling agent to be allowed by the person (423 otherwise, O3). */
+  needsAllowed?: true;
   /** The one schema: MCP inputSchema and loopback payload docs. */
   input: Record<string, unknown>;
   reason: 'required' | 'optional' | 'none';
@@ -63,6 +65,7 @@ export declare const surfaceNames: readonly Surface[];
 export declare const commands: readonly Row[];
 export declare const commandById: Record<string, Row>;
 export declare function gradeOfKind(kind: string): Grade | undefined;
+export declare function readNeedsAllowed(kind: string): boolean;
 export declare function kindsOfGrade(...grades: Grade[]): string[];
 export declare function loopbackRoutes(): string[];
 export declare function toTool(row: Row): Tool;

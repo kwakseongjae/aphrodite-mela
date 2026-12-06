@@ -6,7 +6,8 @@
  * the same request made with `curl` meets the same answer. Reading is always allowed; writing needs
  * the person to have opened the door (Connected mode).
  */
-import {gradeOfKind, kindsOfGrade} from './commands.mjs';
+import {gradeOfKind, kindsOfGrade, readNeedsAllowed} from './commands.mjs';
+import {word} from '../ui/words';
 
 export type Mode = 'design' | 'connected';
 export type Holder = {label: string; since: number};
@@ -162,14 +163,23 @@ export function connectionState(mode: Mode): {connection: Mode; writes: 'on' | '
   return {connection: mode, writes: mode === 'design' ? 'off' : 'on'};
 }
 
-export function judge(kind: string, caller: string, a: Authority): Verdict {
+export function judge(kind: string, caller: string, a: Authority, language: 'en' | 'ko' = 'en'): Verdict {
   // A connected writer still cannot make the person’s decisions.
   if (kind === HUMAN_ONLY_KIND) return {allow: false, status: 403, error: HUMAN_ONLY_ERROR};
   if (kind === DOOR_KIND) return {allow: false, status: 403, error: DOOR_ERROR};
   const grade = gradeOfKind(kind);
   // A row graded human that is not one of the two above is refused the same way.
   if (grade === 'human') return {allow: false, status: 403, error: HUMAN_ONLY_ERROR};
-  if (grade === 'read' || grade === 'choose') return {allow: true, hold: a.holder};
+  if (grade === 'read') {
+    if (readNeedsAllowed(kind)) {
+      const who = normalizeCaller(caller);
+      if (a.mode === 'design' || !mayWrite(who, a.allowed)) {
+        return {allow: false, status: 423, error: word('agent.readNeedsConnection', language)};
+      }
+    }
+    return {allow: true, hold: a.holder};
+  }
+  if (grade === 'choose') return {allow: true, hold: a.holder};
   if (grade !== 'edit' && grade !== 'outside') return {allow: false, status: 403, error: `unknown command kind "${kind}".`};
   if (a.mode === 'design') {
     return {

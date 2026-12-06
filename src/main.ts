@@ -2655,7 +2655,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     const name=`${control!.action} on ${theirs}`,own=personRefusal(control?.action);
     return {error:own?`${own.en} (${name}) Tell them what you would like and let them press it.`:`${name} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,status:403};
   }
-  const verdict=judge(gate,who,currentAuthority());
+  const verdict=judge(gate,who,currentAuthority(),uiLanguage);
   if(!verdict.allow)return {error:verdict.error,status:verdict.status};
   // While a close or a restart is under way, by the closer's own word (0.3-R fix 3 #16, fix 4 #2).
   if(closer.busy()&&isWrite(gate))return {error:'Aphrodite is saving to close or restart, so nothing was changed. Try again once it is open.',status:423};

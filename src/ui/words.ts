@@ -325,6 +325,7 @@ export const words={
   // agent channel refusals and library notices
   'agent.selectionRefused':pair('"selection" is not a valid edit target; read the selected block_id and active_page_id from aphrodite_get_contract first.','"selection"은 편집 대상으로 쓸 수 없어요; 먼저 aphrodite_get_contract에서 선택한 block_id와 active_page_id를 읽어 주세요.'),
   'agent.editBlockIdRequired':pair('edit requires "blockId": read the selected block_id from aphrodite_get_contract first.','edit에는 "blockId"가 필요해요; 먼저 aphrodite_get_contract에서 선택한 block_id를 읽어 주세요.'),
+  'agent.readNeedsConnection':pair('This agent is not connected yet; call aphrodite_request_connection once and let the person allow it in the app.','이 에이전트는 아직 연결되지 않았어요. aphrodite_request_connection을 한 번 불러 앱에서 사람의 허용을 받아 주세요.'),
 } as const satisfies Record<string,Word>;
 export type WordKey=keyof typeof words;
 

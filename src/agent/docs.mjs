@@ -73,7 +73,7 @@ export function renderGuideTools() {
   for (const tool of mcpTools()) {
     const row = byMcp.get(tool.name);
     const input = formatInput(row.input);
-    const where = `${row.route.method} ${row.route.path}, ${row.grade}`;
+    const where = `${row.route.method} ${row.route.path}, ${row.grade}${row.needsAllowed ? ', needs allowed connection' : ''}`;
     lines.push(`- \`${tool.name}\` — ${tool.title}`);
     lines.push(`  \`${row.id}\` (${where}) · Input: \`${input}\`. ${firstSentence(tool.description)}`);
   }
@@ -99,7 +99,7 @@ export function renderMcpReadmeTools() {
   ];
   for (const tool of tools) {
     const row = byMcp.get(tool.name);
-    const access = row.grade === 'read' ? 'read'
+    const access = row.grade === 'read' ? (row.needsAllowed ? 'read (needs allowed connection)' : 'read')
       : row.grade === 'choose' ? 'asks'
       : tool.annotations.destructiveHint ? 'write, destructive'
       : 'write';
@@ -115,8 +115,9 @@ export function renderCommandTableMarkdown() {
     '|---|---|---|---|---|---|',
   ];
   for (const row of commands) {
+    const grade = row.needsAllowed ? `${row.grade} (allowed)` : row.grade;
     lines.push(
-      `| \`${row.id}\` | ${rowNameLabel(row)} | ${row.grade} | ${surfacesOf(row)} | \`${escCell(formatInput(row.input))}\` | ${escCell(rowSummary(row))} |`,
+      `| \`${row.id}\` | ${rowNameLabel(row)} | ${grade} | ${surfacesOf(row)} | \`${escCell(formatInput(row.input))}\` | ${escCell(rowSummary(row))} |`,
     );
   }
   return lines.join('\n');
@@ -128,9 +129,8 @@ export function renderChannelSummary() {
 }
 
 const routePermissionKo = rows => {
-  const grades = [...new Set(rows.map(r => r.grade))];
-  const label = g => g === 'read' ? '읽기' : g === 'choose' ? '물음' : '쓰기';
-  return [...new Set(grades.map(label))].join(' / ');
+  const label = r => r.grade === 'read' ? (r.needsAllowed ? '읽기 (허용 필요)' : '읽기') : r.grade === 'choose' ? '물음' : '쓰기';
+  return [...new Set(rows.map(label))].join(' / ');
 };
 
 const combinedRouteInput = (routeKey, rows) => {
