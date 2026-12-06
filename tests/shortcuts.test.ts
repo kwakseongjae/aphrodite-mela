@@ -2106,6 +2106,61 @@ test('D2e: allowlisted event helpers are file-bound and body-audited, and global
   );
 });
 
+test('D2f: extractor scans .mts, .cts, .jsx, .cjs and src/vendor while skipping only named top-level directories with reasons', () => {
+  const dockKeys = dockTools.map(t => t.key);
+  const tmpDir = mkdtempSync(join(tmpdir(), 'aphrodite-exts-'));
+  const uiDir = join(tmpDir, 'ui');
+  const nestedGenDir = join(uiDir, 'generated');
+  const vendorDir = join(tmpDir, 'vendor');
+  const genDir = join(tmpDir, 'generated');
+  const files: string[] = [];
+  const writeTmp = (p: string, content: string) => { writeFileSync(p, content); files.push(p); };
+  try {
+    mkdirSync(uiDir);
+    mkdirSync(nestedGenDir);
+    mkdirSync(vendorDir);
+    mkdirSync(genDir);
+    // All four newly scanned extensions plus a declaration file (.d.cts) that stays excluded.
+    writeTmp(join(uiDir, 'zz-extra.mts'), "document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'j') e.preventDefault(); });\n");
+    writeTmp(join(uiDir, 'a.cts'), 'export const a = 1;\n');
+    writeTmp(join(uiDir, 'b.jsx'), 'export const b = 2;\n');
+    writeTmp(join(uiDir, 'c.cjs'), 'module.exports = 3;\n');
+    writeTmp(join(uiDir, 'types.d.cts'), 'export declare const t: number;\n');
+    // Nested folder named 'generated' is NOT skipped (only top-level src/generated is on the named skip list).
+    writeTmp(join(nestedGenDir, 'nested.ts'), 'export const n = 4;\n');
+    // Top-level generated/ IS on the named skip list.
+    writeTmp(join(genDir, 'runtime.js'), 'export const g = 5;\n');
+    // Top-level vendor/ IS scanned for keyboard listeners (repro F).
+    writeTmp(join(vendorDir, 'zz-keys.ts'), 'export const v = 6;\n');
+
+    const listed = allSrcFiles(`${tmpDir}/`);
+    assert.deepEqual(
+      listed,
+      ['ui/a.cts', 'ui/b.jsx', 'ui/c.cjs', 'ui/generated/nested.ts', 'ui/zz-extra.mts', 'vendor/zz-keys.ts'],
+      'allSrcFiles scans .mts, .cts, .jsx, .cjs, nested generated/, and vendor/, while skipping top-level generated/ and .d.cts',
+    );
+
+    // Repro D: keyboard listener in .mts fails closed.
+    assert.throws(
+      () => extractAllKeydownBindings(dockKeys, `${tmpDir}/`),
+      /unexpected keyboard listener in src\/ui\/zz-extra\.mts:1/,
+      'repro D: keyboard listener in .mts file fails closed',
+    );
+
+    // Repro F: keyboard listener in src/vendor/zz-keys.ts fails closed once .mts is clean.
+    writeFileSync(join(uiDir, 'zz-extra.mts'), 'export const ok = 1;\n');
+    writeFileSync(join(vendorDir, 'zz-keys.ts'), "document.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 'j') e.preventDefault(); });\n");
+    assert.throws(
+      () => extractAllKeydownBindings(dockKeys, `${tmpDir}/`),
+      /unexpected keyboard listener in src\/vendor\/zz-keys\.ts:1/,
+      'repro F: keyboard listener in src/vendor/zz-keys.ts fails closed',
+    );
+  } finally {
+    for (const p of files) if (existsSync(p)) unlinkSync(p);
+    for (const d of [nestedGenDir, uiDir, vendorDir, genDir, tmpDir]) if (existsSync(d)) rmdirSync(d);
+  }
+});
+
 test('D3: editor Escape in the sheet explains both putting the card away and leaving a page', () => {
   assert.equal(words['keys.cardHide'].en, 'Put the card away or leave a page');
   assert.equal(words['keys.cardHide'].ko, '카드를 치우거나 페이지에서 나오기');
