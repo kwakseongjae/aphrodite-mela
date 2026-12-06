@@ -193,3 +193,17 @@ test('generated documents and the judge share one person-only predicate and agre
     }
   }
 });
+
+test('connection docs and dialogs do not claim blanket "Reading is always open" after find and screenshot require permission (F)', () => {
+  const mainTs = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const readmeDoc = readme();
+  for (const [name, text] of [
+    ['mcp/aphrodite-mcp/README.md', readmeDoc],
+    ['src/main.ts', mainTs],
+  ] as const) {
+    assert.doesNotMatch(text, /Reading is always open/, `${name} still claims "Reading is always open"`);
+    assert.doesNotMatch(text, /It can already read;/, `${name} still claims "It can already read;" without limiting to the open board`);
+    assert.doesNotMatch(text, /읽기는 언제나 열려 있습니다/, `${name} still has stale Korean "읽기는 언제나 열려 있습니다"`);
+    assert.doesNotMatch(text, /읽기는 이미 할 수 있고/, `${name} still has stale Korean "읽기는 이미 할 수 있고"`);
+  }
+});
