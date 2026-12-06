@@ -58,11 +58,11 @@ import {workspaceFormHtml} from './workspace/workspace-ui';
 import {semanticTokens,resolveTokens,type SemanticToken} from './design/tokens';
 import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
-import {isWrite,judge,gateFor,normalizeCaller,HUMAN,HUMAN_ONLY_KIND,DOOR_KIND,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
+import {isWrite,judge,gateFor,normalizeCaller,HUMAN,HUMAN_ONLY_KIND,DOOR_KIND,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,isHumanOnlyAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
 import {findInLibrary} from './agent/find';
 import {sendBridgeReply,takeWindowScreenshot} from './agent/screenshot';
-import {actionRow,commandById,filePickerNotice,personOnlyRow,personRefusal} from './agent/commands.mjs';
+import {actionRow,commandById,filePickerNotice,gradeOfKind,personOnlyRow,personRefusal} from './agent/commands.mjs';
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
 import {localLookups} from './local-lookups';
@@ -2636,25 +2636,48 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
  * revision it read become one Dispatch, and every edit the command makes — through its own route, or
  * through the buttons, fields and keys it presses — is recorded under it, however long after.
  */
+function personOnlyReply(actionName:string,rowId:string){
+  const name=`${actionName} on ${rowId}`,own=personRefusal(actionName);
+  return {error:own?`${own.en} (${name}) Tell them what you would like and let them press it.`:`${name} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,status:403};
+}
 async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefined,surface:AgentSurface):Promise<Record<string,unknown>>{
   if(!isAgentSurface(surface))return {error:'an agent arrives on loopback, mcp or inApp'};
   // Half of a surrogate pair on its own is refused on its value, wherever in the command it is (0.3-R): the desktop cannot save it.
   const half=halfPairIn({kind,payload,caller});if(half)return {error:`${half} holds half of a surrogate pair on its own, which cannot be saved. Write the whole character, or leave it out.`,status:400};
+  const who=normalizeCaller(caller);
+  const raw=(payload&&typeof payload==='object'?payload:{}) as Record<string,unknown>;
+  if(typeof kind==='string'&&(['click','type','key','end'].includes(kind)||(kind==='ui'&&typeof raw.action==='string'&&['click','type','key','end'].includes(raw.action)))){
+    return {error:REMOVED_COMMAND,status:410};
+  }
+  // M1 & M7: statically named person-only actions stay 403 in every mode; every other edit/outside/needsAllowed-read row checks the door (423) before arguments or any board's palette state.
+  if(typeof kind==='string'){
+    const staticAction=kind==='act'&&typeof raw.action==='string'?raw.action:kind==='ui'&&raw.action==='act'&&typeof raw.name==='string'?raw.name:undefined;
+    if(staticAction){
+      const staticGate=isHumanOnlyAction(staticAction)?HUMAN_ONLY_KIND:isDoorAction(staticAction)?DOOR_KIND:undefined;
+      if(staticGate){const v=judge(staticGate,who,currentAuthority(),uiLanguage);if(!v.allow)return {error:v.error,status:v.status};}
+      const staticTheirs=personOnlyRow(staticAction);
+      if(staticTheirs)return personOnlyReply(staticAction.trim().toLowerCase(),staticTheirs);
+    }
+    const preGate=kind==='library'?(raw.action===undefined||raw.action==='list'?'images':'library')
+      :kind==='export'?(raw.format==='files'?'export':'export-contract')
+      :kind==='ui'?(raw.action==='command'?'command':raw.action==='act'?'act':'ui')
+      :kind;
+    if(gradeOfKind(preGate)!==undefined){
+      const pre=judge(preGate,who,currentAuthority(),uiLanguage);
+      if(!pre.allow&&(pre.status===403||pre.status===423))return {error:pre.error,status:pre.status};
+    }
+  }
   const parsed=parseAgentCommand(kind,payload);
   if('error' in parsed)return {error:parsed.error,status:parsed.error===REMOVED_COMMAND?410:400};
   const c:AgentCommand=parsed.command;
-  const who=normalizeCaller(caller);
   // Approving is judged here, before the lease or anything else moves: every agent door (the loopback
-  // bridge, MCP, window.aphroditeAgent) arrives through this one function.
-  const control=reachedControl(c,query=>filterCommands(commandTable(paletteContext()),query,uiLanguage)[0]);
+  // bridge, MCP, window.aphroditeAgent) arrives through this one function. On Home nothing resolves against a board off screen (M1).
+  const control=c.kind==='command'&&screen!=='editor'?undefined:reachedControl(c,query=>filterCommands(commandTable(paletteContext()),query,uiLanguage)[0]);
   const gate=gateFor(c,control?.action);
-  // A screen action only the person does (src/agent/commands.mjs personOnlyRow) is refused with 403 in every mode,
-  // before the door check; approval and door controls keep their dedicated 403 sentences from judge().
+  // A screen action only the person does (src/agent/commands.mjs personOnlyRow) is refused with 403 in every mode;
+  // approval and door controls keep their dedicated 403 sentences from judge().
   const theirs=gate===HUMAN_ONLY_KIND||gate===DOOR_KIND?undefined:personOnlyRow(control?.action);
-  if(theirs){
-    const name=`${control!.action} on ${theirs}`,own=personRefusal(control?.action);
-    return {error:own?`${own.en} (${name}) Tell them what you would like and let them press it.`:`${name} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,status:403};
-  }
+  if(theirs)return personOnlyReply(control!.action,theirs);
   const verdict=judge(gate,who,currentAuthority(),uiLanguage);
   if(!verdict.allow)return {error:verdict.error,status:verdict.status};
   // While a close or a restart is under way, by the closer's own word (0.3-R fix 3 #16, fix 4 #2).
