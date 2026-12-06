@@ -108,7 +108,7 @@ export function designContract(project: Project, selectedId: string, options: Co
   const maxBlocks = Math.max(1, options.maxBlocks ?? MAX_BLOCKS);
   const asked = options.pageId ? project.pages.filter(p => p.id === options.pageId) : project.pages;
   if (options.pageId && !asked.length) {
-    return {error: `no page "${options.pageId}". Pages on this project: ${project.pages.map(p => p.id).join(', ')}`};
+    return {error: `no page "${options.pageId}". Pages on this project: ${project.pages.map(p => p.id).join(', ')}`, status: 404 as const};
   }
   const pages = asked.slice(0, maxPages);
   const viewPage = options.pageViewId ? project.pages.find(p => p.id === options.pageViewId) : undefined;
@@ -183,9 +183,9 @@ export function designTokens(project: Project, css: string) {
 }
 
 /** The html page an agent asked to read, or the sentence that says why it cannot be read that way. */
-function freePage(project: Project, pageId: string): {page: Page & {html: string}} | {error: string} {
+function freePage(project: Project, pageId: string): {page: Page & {html: string}} | {error: string; status?: number} {
   const page = project.pages.find(p => p.id === pageId);
-  if (!page) return {error: `no page "${pageId}". Pages on this project: ${project.pages.map(p => p.id).join(', ')}`};
+  if (!page) return {error: `no page "${pageId}". Pages on this project: ${project.pages.map(p => p.id).join(', ')}`, status: 404};
   if (!isFreePage(page)) return {error: `page ${pageId} is a section page, which has no html of its own. Read it with aphrodite_get_contract.`};
   return {page};
 }

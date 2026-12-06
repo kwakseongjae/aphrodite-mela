@@ -2582,7 +2582,7 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
   const held:Batch=heldBatch(batch,project);
   // A batch that will be refused anyway, or an agent the door no longer lets in, copies no file (0.3-R).
   if(withFiles){
-    const ahead=preflightBatch(project,held,selected,r=>libraryRefusal(library,project,r.project,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},r.designChars));if(ahead){const where=ahead.index<0?ahead.part:`${ahead.part}[${ahead.index}]`;return {error:`${where}: ${ahead.error}`,failed_at:ahead.index,part:ahead.part,applied:0};}
+    const ahead=preflightBatch(project,held,selected,r=>libraryRefusal(library,project,r.project,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},r.designChars));if(ahead){const where=ahead.index<0?ahead.part:`${ahead.part}[${ahead.index}]`;return {error:`${where}: ${ahead.error}`,failed_at:ahead.index,part:ahead.part,applied:0,...(ahead.status?{status:ahead.status}:{})};}
     const shut=stillAllowed();if(shut)return {...shut,applied:0};
     // A file the board came without goes back only by the person's hand (0.3-R fix 3 #7): a library picture is asked by its id before anything is copied.
     for(const [i,op] of batch.ops.entries())if(op.op==='media_add'&&op.library_id){const no=heldFromAgent(project,`local:${op.library_id}`);if(no)return {error:`ops[${i}]: ${no}`,failed_at:i,part:'ops',status:403,applied:0};}
@@ -2627,7 +2627,7 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
     if(stale)return stale;
     if(failure){
       const where=failure.index<0?failure.part:`${failure.part}[${failure.index}]`;
-      return {error:`${where}: ${failure.error}`,failed_at:failure.index,part:failure.part,applied:0};
+      return {error:`${where}: ${failure.error}`,failed_at:failure.index,part:failure.part,applied:0,...(failure.status?{status:failure.status}:{})};
     }
     // `link` opens what the batch made, or the page open, in the app: the person can press it in the terminal (src/board-file.ts readOpenLink).
     return {ok:true,applied:batch.ops.length+batch.patch.length,...(created.length?{created_pages:created.map(id=>({page_id:id,name:project.pages.find(p=>p.id===id)?.name}))}:{}),link:openLink(project.id,created[0]??project.activePageId),receipt:changeReceipt(before??project,project),...revisionInfo(),state:agentState(d.author.name)};
@@ -2700,7 +2700,9 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   if(c.kind==='state')return agentState(who);
   if(c.kind==='contract'){
     if(screen!=='editor')return closedCanvas(project,callerMode(who)!=='design');
-    return {ok:true,screen:'editor',visible:true,...revisionInfo(),...designContract(project,selected,{format:c.format,pageId:c.pageId,pageViewId:pageView?.project===project.id?pageView.page:undefined})};
+    const contract=designContract(project,selected,{format:c.format,pageId:c.pageId,pageViewId:pageView?.project===project.id?pageView.page:undefined});
+    if('error' in contract)return contract;
+    return {ok:true,screen:'editor',visible:true,...revisionInfo(),...contract};
   }
   if(c.kind==='tokens'){
     if(screen!=='editor')return {ok:true,screen:'home',visible:false,hint:HOME_CANVAS_HINT};
@@ -2723,7 +2725,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     if(screen!=='editor')return closedRender();
     if(!nativeDesktop)return {error:'rendering a page to an image needs the desktop app'};
     const page=c.pageId?project.pages.find(x=>x.id===c.pageId):currentPage(project);
-    if(!page)return {error:`no page "${c.pageId}". This project has: ${project.pages.map(x=>x.id).join(', ')}`};
+    if(!page)return {error:`no page "${c.pageId}". This project has: ${project.pages.map(x=>x.id).join(', ')}`,status:404};
     const refused=renderRefusal(page);if(refused)return {error:refused};
     const width=c.width??frameWidth(project.space?.frames[page.id]??{x:0,y:0,preset:'desktop'});
     try{
@@ -2814,7 +2816,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         if(!nativeDesktop)return {error:'the reference archive is desktop only'};
         await archive.load(true);
         const hit=archive.entries().find(r=>r.id===c.id);
-        if(!hit)return {error:`no reference with id ${c.id}`};
+        if(!hit)return {error:`no reference with id ${c.id}`,status:404};
         const scope=hit.scope==='project'?project.id:undefined;
         try{await invoke('references_delete',{id:c.id,project:scope});}catch(error){return {error:String(error)};}
         await archive.load(true);

@@ -26,8 +26,10 @@ import {commandById, type Surface} from './commands.mjs';
  * `created` is every page the batch made, in order, so the agent can address what it just made.
  * `designChars` is how long the resulting design serializes to, for measuring what saving takes.
  */
-export type BatchResult = {ok: true; project: Project; selected: string; created: string[]; designChars: number} | {ok: false; index: number; error: string; code?: 'design_limit' | 'invalid_project'; part: 'ops' | 'patch'};
+export type BatchResult = {ok: true; project: Project; selected: string; created: string[]; designChars: number} | {ok: false; index: number; error: string; status?: number; code?: 'design_limit' | 'invalid_project'; part: 'ops' | 'patch'};
 type Focus = {selected: string; created: string[]; place: typeof placeFrame};
+type OpError = string | {error: string; status?: number};
+const notFound = (error: string): OpError => ({error, status: 404});
 
 /** A free page's html, written by an op: held to what a page may store, or an error sentence. */
 function setHtml(target: Page, html: string): string | undefined {
@@ -42,7 +44,7 @@ function setHtml(target: Page, html: string): string | undefined {
  * time; a passage that is not on the page, or is there more than once without `all`, changes nothing.
  * Making a page does not move the person to it: they are looking where they were looking.
  */
-function runHtmlOp(project: Project, op: Extract<Op, {op: 'html_page' | 'html_set' | 'html_replace'}>, focus: Focus): string | undefined {
+function runHtmlOp(project: Project, op: Extract<Op, {op: 'html_page' | 'html_set' | 'html_replace'}>, focus: Focus): OpError | undefined {
   if (op.op === 'html_page') {
     if (project.pages.length >= 30) return 'this project already has 30 pages, which is the limit.';
     const created: Page = {id: uid(), name: op.name, blocks: [], kind: 'html', html: ''};
@@ -56,7 +58,7 @@ function runHtmlOp(project: Project, op: Extract<Op, {op: 'html_page' | 'html_se
     return undefined;
   }
   const target = project.pages.find(p => p.id === op.page_id);
-  if (!target) return `no page ${op.page_id}. Take an html page id from aphrodite_get_contract, or from the reply that made it.`;
+  if (!target) return notFound(`no page ${op.page_id}. Take an html page id from aphrodite_get_contract, or from the reply that made it.`);
   if (!isFreePage(target)) return `page ${op.page_id} is a section page, not an html page. Its sections change with add, update, move and delete; html_set and html_replace change an html page.`;
   if (op.op === 'html_set') return setHtml(target, op.html);
   // Counted, and the new length known, before anything is built: a short passage replaced everywhere by a
@@ -92,7 +94,7 @@ function runMediaAdd(project: Project, op: Extract<Op, {op: 'media_add'}>, media
 }
 
 /** One operation against a page of `project`, which it changes in place. Returns an error sentence, or nothing. */
-function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>, focus: Focus): string | undefined {
+function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>, focus: Focus): OpError | undefined {
   if (op.op === 'html_page' || op.op === 'html_set' || op.op === 'html_replace') return runHtmlOp(project, op, focus);
   const sectionless = ['add', 'update', 'move', 'delete'].includes(op.op) ? noSections(page) : undefined;
   if (sectionless) return sectionless;
@@ -105,7 +107,7 @@ function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>,
     if (op.variant) block.variant = op.variant;
     if (supportsProvider(project.system.id, kind)) block.provider = project.system.id;
     const before = op.before_block_id ? blocks.find(b => b.id === op.before_block_id) : undefined;
-    if (op.before_block_id && !before) return `no component ${op.before_block_id} on this page; before_block_id must name one of its components.`;
+    if (op.before_block_id && !before) return notFound(`no component ${op.before_block_id} on this page; before_block_id must name one of its components.`);
     block.parentId = before ? (before.kind === 'frame' ? before.id : before.parentId) : undefined;
     if (!canParent([...blocks, block], block.id, block.parentId)) return 'that frame cannot nest any deeper.';
     for (const [field, text] of Object.entries(op.content ?? {})) (block as unknown as Record<string, string>)[field] = text;
@@ -116,7 +118,7 @@ function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>,
   }
   if (op.op === 'update') {
     const block = find(op.block_id);
-    if (!block) return `no component ${op.block_id} on this page.`;
+    if (!block) return notFound(`no component ${op.block_id} on this page.`);
     if (op.fields.description !== undefined && block.kind !== 'products') return 'description belongs to a collection component; this one is a ' + block.kind + '.';
     if (op.image !== undefined) {
       if (!['hero', 'products'].includes(block.kind)) return `a picture belongs to a hero or a collection; this one is a ${block.kind}.`;
@@ -138,7 +140,7 @@ function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>,
   }
   if (op.op === 'move') {
     const block = find(op.block_id);
-    if (!block) return `no component ${op.block_id} on this page.`;
+    if (!block) return notFound(`no component ${op.block_id} on this page.`);
     const from = blocks.indexOf(block), to = from + (op.direction === 'up' ? -1 : 1);
     if (to < 0 || to >= blocks.length) return `that component is already ${op.direction === 'up' ? 'first' : 'last'}.`;
     [blocks[from], blocks[to]] = [blocks[to], blocks[from]];
@@ -146,7 +148,7 @@ function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>,
   }
   if (op.op === 'delete') {
     const block = find(op.block_id);
-    if (!block) return `no component ${op.block_id} on this page.`;
+    if (!block) return notFound(`no component ${op.block_id} on this page.`);
     blocks.forEach(child => { if (child.parentId === block.id) child.parentId = block.parentId; });
     blocks.splice(blocks.indexOf(block), 1);
     if (focus.selected === block.id) focus.selected = '';
@@ -157,7 +159,7 @@ function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>,
     // over untouched, because a page is a frame on the same space, not a new project.
     if (op.page_id !== undefined) {
       const target = project.pages.find(p => p.id === op.page_id);
-      if (!target) return `no page ${op.page_id}. Take an id from the contract.`;
+      if (!target) return notFound(`no page ${op.page_id}. Take an id from the contract.`);
       target.name = op.name;
       if (op.preset !== undefined) { ensureSpace(project); const f = project.space!.frames[target.id]; if (f) f.preset = op.preset; }
       return undefined;
@@ -173,7 +175,7 @@ function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>,
   }
   ensureSpace(project);
   const frame = project.space!.frames[op.page_id ?? page.id];
-  if (!frame) return `no page ${op.page_id} to resize.`;
+  if (!frame) return notFound(`no page ${op.page_id} to resize.`);
   frame.preset = op.preset;
   return undefined;
 }
@@ -221,10 +223,10 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
     : placeFrame};
   if (batch.ops.length) {
     let target = batch.pageId ? next.pages.find(p => p.id === batch.pageId) : currentPage(next);
-    if (!target) return {ok: false, index: -1, part: 'ops', error: `no page "${batch.pageId}". This project has: ${next.pages.map(p => p.id).join(', ')}`};
+    if (!target) return {ok: false, index: -1, part: 'ops', error: `no page "${batch.pageId}". This project has: ${next.pages.map(p => p.id).join(', ')}`, status: 404};
     for (const [index, op] of batch.ops.entries()) {
       const error = op.op === 'media_add' ? runMediaAdd(next, op, media[index], places[index], focus) : runOp(next, target, op, focus);
-      if (error) return {ok: false, index, part: 'ops', error};
+      if (error) return typeof error === 'string' ? {ok: false, index, part: 'ops', error} : {ok: false, index, part: 'ops', error: error.error, ...(error.status ? {status: error.status} : {})};
       /* Making a page moves the batch onto it, the way a person making a frame lands inside it.
          Without this, "make a mobile page and put a hero on it" quietly puts the hero back on the
          page they started from. */
@@ -241,7 +243,7 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
     const was = new Map(next.pages.map(p => [p.id, p]));
     try { next = applyPatch(next, batch.patch); }
     catch (error) {
-      if (error instanceof PatchError) return {ok: false, index: error.index, part: 'patch', error: error.message};
+      if (error instanceof PatchError) return {ok: false, index: error.index, part: 'patch', error: error.message, ...(error.status ? {status: error.status} : {})};
       throw error;
     }
     // A patch can say anything the model can hold, so the result is held to what a saved project must be.
