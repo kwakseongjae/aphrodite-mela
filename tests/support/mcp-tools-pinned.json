@@ -1341,7 +1341,7 @@
   {
     "name": "aphrodite_archive_board",
     "title": "Archive a board",
-    "description": "Move a board to the archive by its `project_id`. Archiving is reversible with aphrodite_restore_board; deleting a board permanently stays the person's alone.\n\nArchiving changes library state outside ⌘Z, so it needs the door open. Works from Home or while another board is open.\n\nExample: {\"project_id\": \"board-1\"}",
+    "description": "Move a board to the archive by its `project_id`. Archiving is reversible with aphrodite_restore_board; deleting a board permanently stays the person's alone.\n\nArchiving changes library state outside ⌘Z, so it needs the door open. Refuses 409 if the board is currently open in the editor or already archived.\n\nExample: {\"project_id\": \"board-1\"}",
     "annotations": {
       "title": "Archive a board",
       "readOnlyHint": false,
@@ -1387,7 +1387,7 @@
   {
     "name": "aphrodite_restore_board",
     "title": "Restore an archived board",
-    "description": "Restore an archived board back to the active board list by its `project_id`. Use aphrodite_find with `include_archived: true` to find archived boards first.\n\nRestoring changes library state outside ⌘Z, so it needs the door open. Works from Home or while another board is open.\n\nExample: {\"project_id\": \"board-1\"}",
+    "description": "Restore an archived board back to the active board list by its `project_id`. Use aphrodite_find with `include_archived: true` to find archived boards first.\n\nRestoring changes library state outside ⌘Z, so it needs the door open. Refuses 409 if the board is already active (not archived).\n\nExample: {\"project_id\": \"board-1\"}",
     "annotations": {
       "title": "Restore an archived board",
       "readOnlyHint": false,

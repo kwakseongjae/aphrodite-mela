@@ -1041,7 +1041,7 @@ const commandsForScheme = scheme => [
       description: [
         'Move a board to the archive by its `project_id`. Archiving is reversible with aphrodite_restore_board; deleting a board permanently stays the person\'s alone.',
         '',
-        'Archiving changes library state outside ⌘Z, so it needs the door open. Works from Home or while another board is open.',
+        'Archiving changes library state outside ⌘Z, so it needs the door open. Refuses 409 if the board is currently open in the editor or already archived.',
         '',
         'Example: {"project_id": "board-1"}',
       ].join('\n'),
@@ -1074,7 +1074,7 @@ const commandsForScheme = scheme => [
       description: [
         'Restore an archived board back to the active board list by its `project_id`. Use aphrodite_find with `include_archived: true` to find archived boards first.',
         '',
-        'Restoring changes library state outside ⌘Z, so it needs the door open. Works from Home or while another board is open.',
+        'Restoring changes library state outside ⌘Z, so it needs the door open. Refuses 409 if the board is already active (not archived).',
         '',
         'Example: {"project_id": "board-1"}',
       ].join('\n'),

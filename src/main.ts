@@ -2434,8 +2434,10 @@ document.addEventListener('submit', async e => {
       // The rename is a change to that board, recorded in its own ledger under whoever sent it, by the rule every change keeps (0.3-R): a name put back brings no approval back.
       if(entry&&d&&!heldBack(d,'edit.project-rename',entry.project.id)){
         const renamed=parseProject(JSON.stringify(entry.project));
-        const recorded=changeAside(renamed,p=>{p.name=clip(name,100);},{author:d.author,source:sourceFor('edit.project-rename','home:rename'),reason:d.reason});
-        saveLibrary(()=>upsertProject(library,renamed));countConnectedChange(recorded,d);closeModal();render();
+        changeAside(renamed,p=>{p.name=clip(name,100);},{author:d.author,source:sourceFor('edit.project-rename','home:rename'),reason:d.reason});
+        saveLibrary(()=>upsertProject(library,renamed));
+        if(renamed.id===project.id)project=parseProject(JSON.stringify(renamed));
+        closeModal();render();
       }}}catch(error){channel(error)(error instanceof Error?error.message:'프로젝트 저장 실패');} }
 });
 /** Palette keys move 빠른 실행's highlighted row only when the window owns the press; the field keeps the focus, and a row that cannot run is passed over. */
@@ -2883,7 +2885,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         if('error' in parsed)return {error:parsed.error,status:400};
         d.reason=parsed.batch.reason;
         d.baseRevision=parsed.batch.baseRevision;
-        return await applyBatch(parsed.batch,d,surface,()=>{if(closer.busy())return {error:'Aphrodite is saving to close or restart, so nothing was placed. Try again once it is open.',status:423};const again=judge(gate,who,currentAuthority());return again.allow?undefined:{error:again.error,status:again.status};});
+        return await applyBatch(parsed.batch,d,surface,()=>{if(closer.busy())return {error:'Aphrodite is saving to close or restart, so nothing was placed. Try again once it is open.',status:423};const again=judge(gate,who,currentAuthority(),uiLanguage);return again.allow?undefined:{error:again.error,status:again.status};});
       }
       case 'board':{
         if(halfPairIn(c.name))return {error:'board name holds half of a surrogate pair, so it cannot be saved.',status:400};
@@ -2893,6 +2895,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         const over=libraryRefusal(library,undefined,next,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},undefined,wsId);if(over)return {error:over,status:400};
         saveLibrary(()=>upsertProject(library,next,undefined,wsId));
         if(screen==='home')hubRefresh(d);
+        toast(word('agent.noticeCreated',uiLanguage,{agent:callerText(who),board:next.name}));
         recordRun('agent:board',{projectId:next.id,name:next.name,workspaceId:wsId},d);
         return {ok:true,project_id:next.id,name:next.name,workspace_id:wsId,revision:agentRevision(next),author:d.author};
       }
@@ -2910,24 +2913,32 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         const entry=library.entries.find(e=>e.project.id===c.projectId);
         if(!entry)return {error:`no board ${c.projectId}. Call aphrodite_find to list boards.`,status:404};
         const stale=staleFor(entry.project,d.baseRevision,'rename');if(stale)return stale;
+        const fromName=wholeText(entry.project.name);
         const renamed=parseProject(JSON.stringify(entry.project));
         const recorded=changeAside(renamed,p=>{p.name=clip(c.name,100);},{author:d.author,source:sourceFor('edit.project-rename','agent:rename'),reason:d.reason});
         const over=libraryRefusal(library,entry.project,renamed,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},undefined,entry.workspaceId);if(over)return {error:over,status:400};
         saveLibrary(()=>upsertProject(library,renamed));
-        countConnectedChange(recorded,d);
+        if(renamed.id===project.id)project=parseProject(JSON.stringify(renamed));
         if(screen==='home')hubRefresh(d);
+        if(recorded)toast(word('agent.noticeRenamed',uiLanguage,{agent:callerText(who),from:fromName,board:renamed.name}));
         recordRun('agent:rename',{projectId:renamed.id,name:renamed.name},d);
         return {ok:true,project_id:renamed.id,name:renamed.name,revision:agentRevision(renamed),base_revision:d.baseRevision,author:d.author};
       }
       case 'archive':case 'restore':{
-        if(screen==='editor'&&c.projectId===project.id&&!library.entries.some(e=>e.project.id===c.projectId))saveLibrary(()=>upsertProject(library,project,undefined,workspaces.activeId));
+        if(c.kind==='archive'&&screen==='editor'&&c.projectId===project.id){
+          return {error:word('agent.archiveOpenRefused',uiLanguage),status:409};
+        }
         const entry=library.entries.find(e=>e.project.id===c.projectId);
         if(!entry)return {error:`no board ${c.projectId}. Call aphrodite_find${c.kind==='restore'?' with include_archived: true':''} to list boards.`,status:404};
-        const want=c.kind==='archive';
-        if(entry.archived!==want)saveLibrary({...library,entries:library.entries.map(e=>e.project.id===c.projectId?{...e,archived:want}:e)});
+        const want=c.kind==='archive',boardName=wholeText(entry.project.name);
+        if(entry.archived===want){
+          return {error:word(want?'agent.alreadyArchived':'agent.notArchived',uiLanguage,{board:boardName}),status:409};
+        }
+        saveLibrary({...library,entries:library.entries.map(e=>e.project.id===c.projectId?{...e,archived:want}:e)});
         if(screen==='home')hubRefresh(d);
+        toast(word(want?'agent.noticeArchived':'agent.noticeRestored',uiLanguage,{agent:callerText(who),board:boardName}));
         recordRun(`agent:${c.kind}`,{projectId:entry.project.id,archived:want},d);
-        return {ok:true,project_id:entry.project.id,name:wholeText(entry.project.name),archived:want,revision:agentRevision(entry.project),author:d.author};
+        return {ok:true,project_id:entry.project.id,name:boardName,archived:want,revision:agentRevision(entry.project),author:d.author};
       }
     }
   }catch(error){return d.outcome??{error:error instanceof Error?error.message:String(error)};}

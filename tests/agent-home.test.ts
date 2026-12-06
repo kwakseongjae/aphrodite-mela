@@ -481,9 +481,22 @@ test('renaming another board leaves the open board count alone, syncs Home proje
   assert.equal(renamedA.ok, true, JSON.stringify(renamedA));
   const homeContract = await runAgent('contract');
   assert.equal(homeContract.last_project.name, 'Light Atelier Fresh', 'Home contract reflects renamed open board');
-  const homeGuide = await runAgent('guide');
-  assert.match(homeGuide.guide, /Light Atelier Fresh/, 'Home guide reflects renamed open board');
   assert.match(await latestToast(), /Claude Code.*Light Atelier Fresh/, 'Home rename shows notice');
+  await page.evaluate('scene.board()');
+  const editorGuide = await runAgent('guide');
+  assert.match(editorGuide.guide, /Light Atelier Fresh/, 'Editor guide reflects in-memory project renamed from Home');
+
+  // Renaming the open board through Home's UI form keeps in-memory project.name in sync too (M2).
+  await page.evaluate('scene.home()');
+  const openCard = page.locator(`[data-project-id="${openId}"]`);
+  await openCard.locator('.folio-more summary').click();
+  await openCard.locator('[data-action="hub-rename"]').click();
+  await page.locator('#hub-rename-form input[name="name"]').fill('Light Atelier Studio');
+  await page.locator('#hub-rename-form button[type="submit"]').click();
+  const afterUiRename = await runAgent('contract');
+  assert.equal(afterUiRename.last_project.name, 'Light Atelier Studio', 'Home contract reflects UI hub rename');
+  await page.evaluate('scene.board()');
+  assert.match((await runAgent('guide')).guide, /Light Atelier Studio/, 'Editor guide reflects UI hub rename');
 
   // Korean UI produces Korean notices and Korean 409 refusals.
   await page.evaluate(() => { localStorage.setItem('aphrodite-ui-language', 'ko'); });

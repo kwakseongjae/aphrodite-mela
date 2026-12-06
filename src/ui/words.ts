@@ -326,6 +326,13 @@ export const words={
   'agent.selectionRefused':pair('"selection" is not a valid edit target; read the selected block_id and active_page_id from aphrodite_get_contract first.','"selection"은 편집 대상으로 쓸 수 없어요; 먼저 aphrodite_get_contract에서 선택한 block_id와 active_page_id를 읽어 주세요.'),
   'agent.editBlockIdRequired':pair('edit requires "blockId": read the selected block_id from aphrodite_get_contract first.','edit에는 "blockId"가 필요해요; 먼저 aphrodite_get_contract에서 선택한 block_id를 읽어 주세요.'),
   'agent.readNeedsConnection':pair('This agent is not connected yet; call aphrodite_request_connection once and let the person allow it in the app.','이 에이전트는 아직 연결되지 않았어요. aphrodite_request_connection을 한 번 불러 앱에서 사람의 허용을 받아 주세요.'),
+  'agent.archiveOpenRefused':pair('Cannot archive the board currently open in the editor; the person can archive it from Home.','에디터에 열려 있는 보드는 보관할 수 없으며, 홈에서 직접 보관할 수 있어요.'),
+  'agent.alreadyArchived':pair('Board “{board}” is already archived.','“{board}” 보드는 이미 보관되어 있어요.'),
+  'agent.notArchived':pair('Board “{board}” is already active, not archived.','“{board}” 보드는 보관된 상태가 아니라 이미 활성 상태예요.'),
+  'agent.noticeCreated':pair('{agent} created board “{board}”.','{agent}이(가) “{board}” 보드를 만들었어요.'),
+  'agent.noticeRenamed':pair('{agent} renamed “{from}” to “{board}”.','{agent}이(가) “{from}” 보드 이름을 “{board}”(으)로 바꿨어요.'),
+  'agent.noticeArchived':pair('{agent} archived board “{board}”.','{agent}이(가) “{board}” 보드를 보관했어요.'),
+  'agent.noticeRestored':pair('{agent} restored board “{board}”.','{agent}이(가) “{board}” 보드를 복원했어요.'),
 } as const satisfies Record<string,Word>;
 export type WordKey=keyof typeof words;
 
