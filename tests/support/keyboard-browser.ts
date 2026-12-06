@@ -64,6 +64,8 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
         return {x,y};
       },
       pick:()=>selectBlock(currentPage(project).blocks[0].id),
+      /* 0.3-CI: a leaving that stays under way until it is let go (leaveEnd), to look at the editor while it is. */
+      leaveHeld:()=>{let end;const held=new Promise(r=>{end=r;});window.leaveEnd=end;window.leaveDone=leave(()=>held);},
       search:()=>{tab='components';showView('assets');render();},
       view:(v)=>{showView(v);render();},
     }});
