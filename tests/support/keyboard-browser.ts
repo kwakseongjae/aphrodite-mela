@@ -57,7 +57,7 @@ async function waitForProcessExit(pid:number,ms:number){
   return true;
 }
 
-export function browserLaunchArgs(executablePath:string|undefined=process.env.CHROME_BIN){
+export function browserLaunchArgs(executablePath:string|undefined){
   return executablePath?.includes('headless-shell')?['--single-process','--no-zygote','--disable-gpu']:[];
 }
 
