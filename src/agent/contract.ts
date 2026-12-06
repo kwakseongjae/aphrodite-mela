@@ -13,12 +13,13 @@ import {catalog, isApproved, type Block, type Page, type Project} from '../model
 import {implementations, catalogGroup} from '../design/component-explorer';
 import {patternVariants} from '../patterns';
 import {frameWidth} from '../editor/space';
+import {shownPage} from '../editor/starter';
 import {fontStack} from '../design/fonts';
 import {htmlWindow, isFreePage, pageText, HTML_WINDOW} from '../free-page';
 import {clip} from '../text';
 
 export type ContractFormat = 'concise' | 'detailed';
-export type ContractOptions = {format?: ContractFormat; pageId?: string; maxPages?: number; maxBlocks?: number};
+export type ContractOptions = {format?: ContractFormat; pageId?: string; pageViewId?: string; maxPages?: number; maxBlocks?: number};
 
 export const MAX_PAGES = 8;
 export const MAX_BLOCKS = 60;
@@ -78,7 +79,7 @@ function blockJson(block: Block, format: ContractFormat): Record<string, unknown
   return out;
 }
 
-function pageJson(page: Page, project: Project, format: ContractFormat, maxBlocks: number) {
+function pageJson(page: Page, project: Project, activePageId: string, format: ContractFormat, maxBlocks: number) {
   // Every page is a frame in the Space. A project that has not been opened in the editor yet has no
   // stored layout, so report the default rather than leaving an agent to guess the page is sizeless.
   const frame = project.space?.frames[page.id] ?? {x: 0, y: 0, preset: 'desktop' as const};
@@ -86,7 +87,7 @@ function pageJson(page: Page, project: Project, format: ContractFormat, maxBlock
   const out: Record<string, unknown> = {
     page_id: page.id,
     name: page.name,
-    active: page.id === project.activePageId,
+    active: page.id === activePageId,
     block_count: page.blocks.length,
     blocks: blocks.map(b => blockJson(b, format)),
   };
@@ -110,7 +111,9 @@ export function designContract(project: Project, selectedId: string, options: Co
     return {error: `no page "${options.pageId}". Pages on this project: ${project.pages.map(p => p.id).join(', ')}`};
   }
   const pages = asked.slice(0, maxPages);
-  const selected = project.pages.flatMap(p => p.blocks).find(b => b.id === selectedId);
+  const viewPage = options.pageViewId ? project.pages.find(p => p.id === options.pageViewId) : undefined;
+  const openPage = viewPage ?? shownPage(project);
+  const selected = viewPage ? undefined : openPage.blocks.find(b => b.id === selectedId);
   const brief = format === 'detailed' ? project.brief : clip(project.brief, BRIEF_CHARS);
   const out: Record<string, unknown> = {
     schema: 'aphrodite.contract/1',
@@ -133,9 +136,9 @@ export function designContract(project: Project, selectedId: string, options: Co
       heading_family: project.system.headingFamily ?? null,
       body_family: project.system.bodyFamily ?? null,
     },
-    active_page_id: project.activePageId,
-    selection: selected ? {block_id: selected.id, kind: selected.kind, page_id: project.pages.find(p => p.blocks.includes(selected))?.id ?? null} : null,
-    pages: pages.map(p => pageJson(p, project, format, maxBlocks)),
+    active_page_id: openPage.id,
+    selection: selected ? {block_id: selected.id, kind: selected.kind, page_id: openPage.id} : null,
+    pages: pages.map(p => pageJson(p, project, openPage.id, format, maxBlocks)),
   };
   const trimmedPages = pages.length < asked.length;
   const trimmedBlocks = pages.some(p => p.blocks.length > maxBlocks);

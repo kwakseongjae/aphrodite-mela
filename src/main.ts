@@ -2694,7 +2694,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   if(c.kind==='state')return agentState(who);
   if(c.kind==='contract'){
     if(screen!=='editor')return closedCanvas(project);
-    return {ok:true,screen:'editor',visible:true,...revisionInfo(),...designContract(project,selected,{format:c.format,pageId:c.pageId})};
+    return {ok:true,screen:'editor',visible:true,...revisionInfo(),...designContract(project,selected,{format:c.format,pageId:c.pageId,pageViewId:pageView?.project===project.id?pageView.page:undefined})};
   }
   if(c.kind==='tokens'){
     if(screen!=='editor')return {ok:true,screen:'home',visible:false,hint:HOME_CANVAS_HINT};
