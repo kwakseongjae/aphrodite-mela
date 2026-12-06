@@ -874,3 +874,43 @@ test('a disconnected caller sending a lone surrogate gets 423 before 400; once a
     assert.match(String(open.error ?? ''), /surrogate/i);
   }
 });
+
+test('the allow dialog uses a unique heading id and keeps data-modal on top when a late dialog opens underneath (F)', async () => {
+  const {page} = rig;
+  await page.evaluate('scene.resetDoor([], false)');
+  const asked = await runAgent('connect', {}, 'loopback', 'claude-code');
+  assert.equal(asked.status, 'asked', JSON.stringify(asked));
+  await page.locator('#modal-root .ask-modal').waitFor();
+
+  // Trigger a late non-trusted dialog (font-picker / storage-info) while the allow dialog is open.
+  await page.evaluate(`(() => {
+    const b = document.createElement('button');
+    b.dataset.action = 'storage-info';
+    document.querySelector('#app').append(b);
+    b.click();
+    b.remove();
+  })()`);
+  await page.waitForTimeout(150);
+
+  const info = await page.evaluate(`(() => {
+    const ask = document.querySelector('#modal-root .ask-modal');
+    const labelledBy = ask?.getAttribute('aria-labelledby') ?? '';
+    const allIds = [...document.querySelectorAll('#modal-root [id]')].map(el => el.id);
+    const dupIds = allIds.filter((id, i) => allIds.indexOf(id) !== i);
+    const askTitle = labelledBy ? document.getElementById(labelledBy)?.textContent?.trim() ?? '' : '';
+    const dataModal = document.querySelector('#app')?.getAttribute('data-modal') ?? '';
+    const count = document.querySelectorAll('#modal-root .modal').length;
+    return {labelledBy, dupIds, askTitle, dataModal, count};
+  })()`) as {labelledBy: string; dupIds: string[]; askTitle: string; dataModal: string; count: number};
+
+  assert.equal(info.count, 2, 'late non-trusted modal sits underneath the allow dialog');
+  assert.equal(info.labelledBy, 'ask-modal-title', 'allow dialog uses its own heading id');
+  assert.deepEqual(info.dupIds, [], `no duplicate ids in #modal-root: ${JSON.stringify(info.dupIds)}`);
+  assert.match(info.askTitle, /Claude Code/);
+  assert.equal(info.dataModal, info.askTitle, `data-modal must name the top-most allow dialog, got "${info.dataModal}"`);
+
+  // Clean up modal state.
+  await page.locator('#modal-root [data-action="ask-decline"]').click();
+  await page.waitForTimeout(150);
+  await page.keyboard.press('Escape');
+});
