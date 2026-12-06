@@ -61,7 +61,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     check(shortcutsBodyHtml(lang),`shortcutsBodyHtml(${lang})`);
     covered.add('keys.noteHome');
 
-    check(importReport({pages:[{name:'One',html:'<p/>',files:[]}],documents:[{name:'a.html',code:'too_large'}],skipped:[],remote:1,overflow:{documents:2,skipped:3},finishIssue:{name:'b.html',code:'copy_limit'}},lang),`importReport(${lang})`);
+    check(importReport({pages:[{id:'p1',name:'One'}],files:{count:0,bytes:0,names:[]},documents:[{name:'a.html',code:'too_large'}],skipped:[],remote:1,overflow:{documents:2,skipped:3},finishIssue:{code:'copy_limit'}},lang),`importReport(${lang})`);
     for(const k of ['import.done','import.remote','import.issue','import.overflow','import.finish'] as const)covered.add(k);
   }
 
