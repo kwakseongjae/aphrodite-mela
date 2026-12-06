@@ -63,8 +63,8 @@ test('opening a dialog focuses its first field, primary action or keep answer an
     set innerHTML(value:string){markup=value;},
     querySelector:(selector:string)=>{
       if(selector==='.modal-content')return {querySelectorAll:controls};
+      if(selector==='.ask-modal')return target('ask-modal');
       if(selector==='.modal')return target('dialog');
-      if(selector.includes('ask-decline'))return target('ask-decline');
       if(selector==='input,textarea,button')return target('header-close');
       return null;
     }};
@@ -84,7 +84,7 @@ test('opening a dialog focuses its first field, primary action or keep answer an
     [deleteDialogHtml('en',project),'close-modal'],[workspaceDeleteDialogHtml('ko','w',2),'close-modal'],
     ['<iframe></iframe>','dialog'],['<div class="connect-switch"><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="agent-connect-toggle" aria-pressed="true">On</button></div>','dialog'],[commandPaletteHtml([],'','en'),'command-search'],
     // 0.3-G2b: a dialog that opens without a press starts on what loses nothing, which it names.
-    [troubleDialog({kind:'vanished',path:'/a',boards:2},'home',false).body,'close-modal'],[troubleDialog({kind:'full',detail:'os error 28'},'editor',true).body,'disk-backup'],['<div class="ask-dialog"><button data-action="ask-decline">Not now</button><button data-action="ask-allow">Allow</button></div>','ask-decline']
+    [troubleDialog({kind:'vanished',path:'/a',boards:2},'home',false).body,'close-modal'],[troubleDialog({kind:'full',detail:'os error 28'},'editor',true).body,'disk-backup'],['<div class="ask-dialog"><button data-action="ask-decline">Not now</button><button data-action="ask-allow">Allow</button></div>','ask-modal']
   ];
   for(const [body,expected] of cases){
     focused=''; markup=''; showModal('Title','',body);

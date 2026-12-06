@@ -159,11 +159,12 @@ test('runAgentCommand judges what a command reaches before anything runs',()=>{
   const start=main.indexOf('async function runAgentCommand');
   assert.ok(start>0);
   const head=main.slice(start,main.indexOf('switch(c.kind)',start));
-  assert.ok(head.indexOf('gateFor(c,control?.action)')<head.indexOf('judge(gate,who,currentAuthority())'));
+  const gateAt=head.indexOf('gateFor(c,control?.action)'),judgeAt=head.indexOf('judge(gate,who,currentAuthority(),uiLanguage)');
+  assert.ok(gateAt>0&&judgeAt>gateAt);
 });
 
 test('the gate and executor use the same palette match',()=>{
-  assert.match(main,/const control=reachedControl\(c,query=>filterCommands\(commandTable\(paletteContext\(\)\),query,uiLanguage\)\[0\]\)/);
+  assert.match(main,/const control=c\.kind==='command'&&screen!=='editor'\?undefined:reachedControl\(c,query=>filterCommands\(commandTable\(paletteContext\(\)\),query,uiLanguage\)\[0\]\)/);
   assert.match(main,/await actViaButton\(control.action,control.data\?\?\{\},d\)/);
 });
 
