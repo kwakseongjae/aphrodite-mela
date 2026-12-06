@@ -24,6 +24,11 @@ export type AgentCommand=
   |{kind:'unkeep';id:string}
   |{kind:'system';id?:string;markdown?:string;name?:string;tokens?:Record<string,unknown>;reason:string;baseRevision:string}
   |{kind:'export';format?:'contract'|'files';withoutHistory?:boolean}
+  |{kind:'find';query:string;scope:'all'|'boards'|'pages'|'text';projectId?:string;includeArchived?:boolean;limit?:number;offset?:number}
+  |{kind:'board';name:string;workspaceId?:string}
+  |{kind:'rename';projectId?:string;name:string;reason:string;baseRevision:string}
+  |{kind:'archive';projectId:string}
+  |{kind:'restore';projectId:string}
 ;
 
 export const libraryActions=['list','delete','import'] as const;
@@ -199,6 +204,51 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       if(rawHistory!==undefined&&typeof rawHistory!=='boolean')return {error:'export without_history must be true or false'};
       if(rawHistory!==undefined&&format!=='files')return {error:'without_history belongs to format "files", not "contract".'};
       return {command:{kind:'export',format,...(rawHistory?{withoutHistory:true}:{})}};
+    }
+    case 'find':{
+      const rawQuery=p.query===undefined?'':str(p.query,200);
+      if(rawQuery===undefined)return {error:'find query must be text up to 200 characters'};
+      const rawScope=p.scope===undefined||p.scope===''?'all':p.scope;
+      if(rawScope!=='all'&&rawScope!=='boards'&&rawScope!=='pages'&&rawScope!=='text')return {error:'find scope must be "all", "boards", "pages" or "text"'};
+      const rawPid=p.project_id??p.projectId;
+      const projectId=rawPid===undefined||rawPid===''?undefined:str(rawPid,200);
+      if(rawPid!==undefined&&rawPid!==''&&(!projectId||!/^[a-zA-Z0-9_-]{1,200}$/.test(projectId)))return {error:'find project_id must be a board id from aphrodite_find or aphrodite_get_contract'};
+      const rawArch=p.include_archived??p.includeArchived;
+      let includeArchived:boolean|undefined;
+      if(rawArch!==undefined&&rawArch!==''){
+        if(rawArch===true||rawArch==='true')includeArchived=true;
+        else if(rawArch===false||rawArch==='false')includeArchived=false;
+        else return {error:'find include_archived must be true or false'};
+      }
+      const parseIntArg=(v:unknown)=>v===undefined||v===''?undefined:typeof v==='number'?v:typeof v==='string'&&/^\d{1,9}$/.test(v)?Number(v):NaN;
+      const limit=parseIntArg(p.limit),offset=parseIntArg(p.offset);
+      if(limit!==undefined&&(!Number.isInteger(limit)||limit<1||limit>50))return {error:'find limit must be a whole number between 1 and 50'};
+      if(offset!==undefined&&(!Number.isInteger(offset)||offset<0))return {error:'find offset must be a whole number, 0 or more'};
+      return {command:{kind:'find',query:rawQuery.trim(),scope:rawScope,...(projectId?{projectId}:{}),...(includeArchived?{includeArchived}:{}),...(limit!==undefined?{limit}:{}),...(offset!==undefined?{offset}:{})}};
+    }
+    case 'board':{
+      const raw=str(p.name,100),name=raw?.trim();
+      if(!name)return {error:'board needs a non-empty "name" (up to 100 characters)'};
+      const rawWs=p.workspace_id??p.workspaceId;
+      const workspaceId=rawWs===undefined||rawWs===''?undefined:str(rawWs,60);
+      if(rawWs!==undefined&&rawWs!==''&&(!workspaceId||!/^[a-zA-Z0-9_-]{1,60}$/.test(workspaceId)))return {error:'board workspace_id must be a valid workspace id'};
+      return {command:{kind:'board',name,...(workspaceId?{workspaceId}:{})}};
+    }
+    case 'rename':{
+      const raw=str(p.name,100),name=raw?.trim();
+      if(!name)return {error:'rename needs a non-empty "name" (up to 100 characters)'};
+      const rawPid=p.project_id??p.projectId;
+      const projectId=rawPid===undefined||rawPid===''?undefined:str(rawPid,200);
+      if(rawPid!==undefined&&rawPid!==''&&(!projectId||!/^[a-zA-Z0-9_-]{1,200}$/.test(projectId)))return {error:'rename project_id must be a board id from aphrodite_find or aphrodite_get_contract'};
+      const why=reasonOf(p.reason,true);if('error' in why)return why;
+      const read=revisionOf(p,true);if('error' in read)return read;
+      return {command:{kind:'rename',...(projectId?{projectId}:{}),name,reason:why.reason!,baseRevision:read.baseRevision!}};
+    }
+    case 'archive':case 'restore':{
+      const rawPid=p.project_id??p.projectId;
+      const projectId=str(rawPid,200);
+      if(!projectId||!/^[a-zA-Z0-9_-]{1,200}$/.test(projectId))return {error:`${kind} needs "project_id": a board id from aphrodite_find or aphrodite_get_contract`};
+      return {command:{kind,projectId}};
     }
     case 'library':{
       const action=(str(p.action,10)??'list') as LibraryAction;

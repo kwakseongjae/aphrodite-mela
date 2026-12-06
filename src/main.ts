@@ -60,6 +60,7 @@ import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
 import {isWrite,judge,gateFor,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
+import {findInLibrary} from './agent/find';
 import {actionRow,commandById,filePickerNotice,personOnlyRow,personRefusal} from './agent/commands.mjs';
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
@@ -1826,8 +1827,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'ws-pick-emoji': {const value=el.dataset.emoji??'';const form=modalRoot.querySelector<HTMLFormElement>('#workspace-form');if(!form)break;const field=form.elements.namedItem('emoji') as HTMLInputElement;const already=field.value===value;field.value=already?'':value;(form.elements.namedItem('image') as HTMLInputElement).value='';wsAvatarDraft=already?{kind:'color',value:(form.elements.namedItem('color') as HTMLInputElement).value}:{kind:'emoji',value};modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed',String(!already&&b.dataset.emoji===value)));wsPreview();break;}
     case 'ws-pick-image': pickFile(d,'image/png,image/jpeg,image/webp',async file=>{if(file.size>2_000_000)throw new Error(ui('Pick an image under 2 MB.','2MB 이하 이미지를 골라주세요.'));const data=await readImage(file);const form=modalRoot.querySelector<HTMLFormElement>('#workspace-form');if(!form)return;(form.elements.namedItem('image') as HTMLInputElement).value=data;(form.elements.namedItem('emoji') as HTMLInputElement).value='';wsAvatarDraft={kind:'image',value:data};wsPreview();});break;
     case 'ws-clear-image': {const form=modalRoot.querySelector<HTMLFormElement>('#workspace-form');if(form)(form.elements.namedItem('image') as HTMLInputElement).value='';wsAvatarDraft={kind:'color',value:WORKSPACE_COLORS[0]};wsPreview();break;}
-    case 'ws-delete': {const id=el.dataset.id!;const target=workspaces.workspaces.find(w=>w.id===id);if(!target)break;const count=workspaceCounts(library)[id]??0;showModal(ui('Delete this workspace?','이 작업 공간을 삭제할까요?'),esc(target.name),workspaceDeleteDialogHtml(uiLanguage,id,count),'confirm');break;}
-    case 'ws-delete-confirm': {const id=el.dataset.id!;const name=workspaces.workspaces.find(w=>w.id===id)?.name??'';try{const {movedTo}=deleteWorkspace(workspaces,id);
+    case 'ws-delete': {if(refusal(d,'outside.workspace-delete'))break;const id=el.dataset.id!;const target=workspaces.workspaces.find(w=>w.id===id);if(!target)break;const count=workspaceCounts(library)[id]??0;showModal(ui('Delete this workspace?','이 작업 공간을 삭제할까요?'),esc(target.name),workspaceDeleteDialogHtml(uiLanguage,id,count),'confirm');break;}
+    case 'ws-delete-confirm': {if(refusal(d,'outside.workspace-delete'))break;const id=el.dataset.id!;const name=workspaces.workspaces.find(w=>w.id===id)?.name??'';try{const {movedTo}=deleteWorkspace(workspaces,id);
       // The projects move first, to a workspace that stays, and the write is waited for (0.3-R ⑤): refused, nothing has changed, on the desktop too,
       // where the refusal comes after the write is queued. Then the list, worked out again after the wait so a workspace made meanwhile stays
       // (0.3-R fix 2 #17). Refused, only the projects that moved are put back, on the library as it is then, and the person is told whether that landed.
@@ -1849,8 +1850,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       // It opens in the workspace it is in, so the next save does not move it to the one that was open (0.3-R fix 1 #5).
       const ws=entry.workspaceId??DEFAULT_WORKSPACE_ID;if(ws!==workspaces.activeId){saveWorkspaces(setActiveWorkspace(workspaces,ws));hubCardCache.clear();}
       saveLibrary(markOpened(library,entry.project.id));openProject(entry.project,d);}});break;}
-    case 'hub-delete': {const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(!entry)break;showModal(ui('Delete this board?','이 보드를 삭제할까요?'),esc(entry.project.name),deleteDialogHtml(uiLanguage,entry.project),'confirm');break;}
-    case 'hub-delete-confirm': {const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;saveLibrary({...library,entries:library.entries.filter(e=>e.project.id!==id)});closeModal();hubRefresh(d);toast(`‘${entry.project.name}’ · ${ui('deleted','삭제했습니다')}`);break;}
+    case 'hub-delete': {if(refusal(d,'outside.project-delete'))break;const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(!entry)break;showModal(ui('Delete this board?','이 보드를 삭제할까요?'),esc(entry.project.name),deleteDialogHtml(uiLanguage,entry.project),'confirm');break;}
+    case 'hub-delete-confirm': {if(refusal(d,'outside.project-delete'))break;const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;saveLibrary({...library,entries:library.entries.filter(e=>e.project.id!==id)});closeModal();hubRefresh(d);toast(`‘${entry.project.name}’ · ${ui('deleted','삭제했습니다')}`);break;}
     case 'hub-pin': {const id=el.dataset.id!;saveLibrary({...library,entries:library.entries.map(e=>e.project.id===id?{...e,pinned:!e.pinned}:e)});hubRefresh(d);document.querySelector(`[data-action="hub-pin"][data-id="${CSS.escape(id)}"]`)?.classList.add('folio-star-pop');break;}
     /* One project to another workspace. The bulk move that already existed only runs when a whole
        workspace is deleted, so until now a project's workspace was fixed from the moment it was made. */
@@ -2545,6 +2546,14 @@ function staleSince(baseRevision:string|undefined,what:string):Record<string,unk
   if(!since.known)return {error:`revision ${baseRevision} is not one of this board's: it may be another board's, from before a frame was resized or moved, or older than the history kept here. Read the contract again, then send the ${what} with base_revision "${now}".`,status:409,stale:true,...revisionInfo(),changes:[],more:false};
   return {error:`the project changed since revision ${baseRevision}. Read the changes below (or call aphrodite_get_changes), then send the ${what} again with base_revision "${now}".`,status:409,stale:true,...revisionInfo(),changes:listed.changes,...(listed.note?{note:listed.note}:{}),more:since.more};
 }
+function staleFor(target:Project,baseRevision:string|undefined,what:string):Record<string,unknown>|undefined{
+  const now=agentRevision(target);
+  if(!baseRevision||baseRevision===now)return undefined;
+  const since=changesSince(target.ledger,baseRevision,{limit:20,moved:true,current:now}),listed=changesForReply(since.changes.map(publicChange));
+  const info={revision:now,seq:target.ledger?.seq??0};
+  if(!since.known)return {error:`revision ${baseRevision} is not one of this board's: read aphrodite_find or aphrodite_get_contract again, then send the ${what} with base_revision "${now}".`,status:409,stale:true,...info,changes:[],more:false};
+  return {error:`the board changed since revision ${baseRevision}. Read the changes below, then send the ${what} again with base_revision "${now}".`,status:409,stale:true,...info,changes:listed.changes,...(listed.note?{note:listed.note}:{}),more:since.more};
+}
 /**
  * A batch from an agent (src/agent/apply.ts does the work): all of it lands as one change in the
  * ledger, one undo step and one receipt, or none of it lands. `d` carries the agent, its reason and
@@ -2695,6 +2704,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     }catch(error){return {error:String(error)};}
   }
   if(c.kind==='guide')return {ok:true,guide:guideFor({mode:callerMode(who),holder:lease&&lease.label!==HUMAN?lease.label:null,projectName:project.name,pageCount:project.pages.length,approved:isApproved(project),canWrite:callerMode(who)!=='design',askedRecently:!!askState&&(askState.answered==='pending'||Date.now()-askState.at<ASK_COOLDOWN_MS&&askState.answered!=='allowed'),screen:screen==='editor'?'editor':'home'})};
+  if(c.kind==='find')return findInLibrary(liveLibrary(),{query:c.query,scope:c.scope,projectId:c.projectId,includeArchived:c.includeArchived,limit:c.limit,offset:c.offset,openProjectId:screen==='editor'?project.id:undefined});
   if(c.kind==='connect'){
     // A waiting request whose agent has since been let in some other way (the switch) has nothing left to ask.
     if(askState?.answered==='pending'&&!askShown()&&callerMode(askState.by)!=='design')askState={...askState,answered:'allowed'};
@@ -2703,7 +2713,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     return {ok:true,status:outcome.status,message:outcome.message,mode:callerMode(who)};
   }
   // A batch supplies its reason and revision below, once parseBatch has checked them.
-  const d=agentDispatch(who,surface,c.kind==='edit'||c.kind==='system'||c.kind==='act'||c.kind==='command'?{reason:c.reason,baseRevision:c.baseRevision}:{});
+  const d=agentDispatch(who,surface,c.kind==='edit'||c.kind==='system'||c.kind==='rename'||c.kind==='act'||c.kind==='command'?{reason:c.reason,baseRevision:c.baseRevision}:{});
   if(connectionMode()==='connected')connectedCommands.add(d);
   if(screen!=='editor'&&(c.kind==='apply'||c.kind==='edit'||c.kind==='system'||c.kind==='export'||c.kind==='command')){
     return {error:HOME_CANVAS_HINT,screen:'home',visible:false};
@@ -2848,6 +2858,50 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         d.reason=parsed.batch.reason;
         d.baseRevision=parsed.batch.baseRevision;
         return await applyBatch(parsed.batch,d,surface,()=>{if(closer.busy())return {error:'Aphrodite is saving to close or restart, so nothing was placed. Try again once it is open.',status:423};const again=judge(gate,who,currentAuthority());return again.allow?undefined:{error:again.error,status:again.status};});
+      }
+      case 'board':{
+        if(halfPairIn(c.name))return {error:'board name holds half of a surrogate pair, so it cannot be saved.',status:400};
+        const wsId=c.workspaceId??workspaces.activeId;
+        if(c.workspaceId&&!workspaces.workspaces.some(w=>w.id===c.workspaceId))return {error:`no workspace ${c.workspaceId}.`,status:404};
+        const next=newBoard(clip(c.name,100));
+        const over=libraryRefusal(library,undefined,next,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},undefined,wsId);if(over)return {error:over,status:400};
+        saveLibrary(()=>upsertProject(library,next,undefined,wsId));
+        if(screen==='home')hubRefresh(d);
+        recordRun('agent:board',{projectId:next.id,name:next.name,workspaceId:wsId},d);
+        return {ok:true,project_id:next.id,name:next.name,workspace_id:wsId,revision:agentRevision(next),author:d.author};
+      }
+      case 'rename':{
+        if(halfPairIn(c.name))return {error:'board name holds half of a surrogate pair, so it cannot be saved.',status:400};
+        if(!c.projectId&&screen!=='editor')return {error:'project_id is required while on Home: call aphrodite_find to read the board id and revision.',status:400};
+        if(screen==='editor'&&(!c.projectId||c.projectId===project.id)){
+          const stale=staleSince(d.baseRevision,'rename');if(stale)return stale;
+          let late:Record<string,unknown>|undefined;
+          commit(()=>{late=staleSince(d.baseRevision,'rename');if(late)return;project.name=clip(c.name,100);},d,'edit.project-rename',{source:'agent:rename'});
+          if(late)return late;
+          recordRun('agent:rename',{projectId:project.id,name:project.name},d);
+          return {ok:true,project_id:project.id,name:project.name,revision:agentRevision(project),base_revision:d.baseRevision,author:d.author};
+        }
+        const entry=library.entries.find(e=>e.project.id===c.projectId);
+        if(!entry)return {error:`no board ${c.projectId}. Call aphrodite_find to list boards.`,status:404};
+        const stale=staleFor(entry.project,d.baseRevision,'rename');if(stale)return stale;
+        const renamed=parseProject(JSON.stringify(entry.project));
+        const recorded=changeAside(renamed,p=>{p.name=clip(c.name,100);},{author:d.author,source:sourceFor('edit.project-rename','agent:rename'),reason:d.reason});
+        const over=libraryRefusal(library,entry.project,renamed,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},undefined,entry.workspaceId);if(over)return {error:over,status:400};
+        saveLibrary(()=>upsertProject(library,renamed));
+        countConnectedChange(recorded,d);
+        if(screen==='home')hubRefresh(d);
+        recordRun('agent:rename',{projectId:renamed.id,name:renamed.name},d);
+        return {ok:true,project_id:renamed.id,name:renamed.name,revision:agentRevision(renamed),base_revision:d.baseRevision,author:d.author};
+      }
+      case 'archive':case 'restore':{
+        if(screen==='editor'&&c.projectId===project.id&&!library.entries.some(e=>e.project.id===c.projectId))saveLibrary(()=>upsertProject(library,project,undefined,workspaces.activeId));
+        const entry=library.entries.find(e=>e.project.id===c.projectId);
+        if(!entry)return {error:`no board ${c.projectId}. Call aphrodite_find${c.kind==='restore'?' with include_archived: true':''} to list boards.`,status:404};
+        const want=c.kind==='archive';
+        if(entry.archived!==want)saveLibrary({...library,entries:library.entries.map(e=>e.project.id===c.projectId?{...e,archived:want}:e)});
+        if(screen==='home')hubRefresh(d);
+        recordRun(`agent:${c.kind}`,{projectId:entry.project.id,archived:want},d);
+        return {ok:true,project_id:entry.project.id,name:entry.project.name,archived:want,revision:agentRevision(entry.project),author:d.author};
       }
     }
   }catch(error){return d.outcome??{error:error instanceof Error?error.message:String(error)};}

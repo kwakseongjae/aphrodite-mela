@@ -526,7 +526,7 @@ check('off the editor no board is open: a rename on Home stays, and nothing an a
   const stored = () => evaluate(`(() => { const e = JSON.parse(localStorage.getItem('aphrodite-project-library-v1')).entries.find(e => e.project.id === ${JSON.stringify(id)}); return e && {name: e.project.name, approved: e.project.approvedFingerprint ?? null, last: e.project.ledger?.changes.at(-1) ?? null}; })()`);
   await sleep(5_200);
   const refused = await agent('act', {action: 'hub-delete-confirm', data: {id}}, 'claude-code');
-  assert.equal(refused.status, 409, `Home's delete is not run from the editor: ${JSON.stringify(refused)}`);
+  assert.equal(refused.status, 403, `Home's delete is person-only everywhere: ${JSON.stringify(refused)}`);
   // 0.3-R fix 1 #5: nor Home's open, which would switch boards under the person.
   assert.equal((await agent('act', {action: 'hub-open', data: {id}}, 'claude-code')).status, 409, 'Home\'s open is not run from the editor');
   assert.ok(await stored(), 'the board is still in the library');

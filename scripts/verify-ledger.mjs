@@ -172,6 +172,7 @@ const payloads = {
   'edit.apply': async () => ({reason: WHY, base_revision: await revision(), page_id: await (async () => { const pages = (await read('contract', {})).pages; return (pages.find(p => p.active && !p.kind) ?? pages.find(p => !p.kind)).page_id; })(), ops: [{op: 'add', component_kind: 'cta'}]}),
   'edit.text': async surface => ({reason: WHY, base_revision: await revision(), field: 'title', text: `Written by an agent on ${surface}`, blockId: await blockOf('hero')}),
   'edit.system': async () => ({reason: WHY, base_revision: await revision(), id: systems.shift()}),
+  'edit.project-rename': async surface => ({reason: WHY, base_revision: await revision(), name: `Renamed by agent on ${surface}`}),
 };
 const named = commands.filter(r => r.grade === 'edit' && r.route && !r.resolves);
 

@@ -93,6 +93,11 @@ pub const ROUTES: &[&str] = &[
     "POST /agent/unkeep",
     "POST /agent/system",
     "POST /agent/export",
+    "GET /agent/find",
+    "POST /agent/board",
+    "POST /agent/rename",
+    "POST /agent/archive",
+    "POST /agent/restore",
 ];
 
 /// The command kind a request names, read off ROUTES: `/agent/<kind>`, with the method ROUTES gives
@@ -120,16 +125,47 @@ fn unknown_route(path: &str) -> (u16, Value) {
     }
 }
 
+fn percent_decode(raw: &str) -> Option<String> {
+    if raw.len() > 1200 {
+        return None;
+    }
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return None;
+            }
+            let hi = (bytes[i + 1] as char).to_digit(16)?;
+            let lo = (bytes[i + 2] as char).to_digit(16)?;
+            out.push(((hi << 4) | lo) as u8);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    let decoded = String::from_utf8(out).ok()?;
+    if decoded.chars().count() > 300 {
+        return None;
+    }
+    Some(decoded)
+}
+
 /// A GET route's query string as a payload object, so `?format=detailed` reaches the app the same
-/// way a POST body would. Values are taken literally; the app validates every one of them.
+/// way a POST body would. Percent-encoded UTF-8 values are decoded; the app validates every one of them.
 fn query_params(query: &str) -> Value {
     let mut map = serde_json::Map::new();
     for pair in query.split('&').filter(|p| !p.is_empty()).take(10) {
         let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        if key.is_empty() || key.len() > 40 || value.len() > 300 {
+        if key.is_empty() || key.len() > 40 {
             continue;
         }
-        map.insert(key.to_string(), Value::String(value.to_string()));
+        let Some(decoded) = percent_decode(value) else {
+            continue;
+        };
+        map.insert(key.to_string(), Value::String(decoded));
     }
     Value::Object(map)
 }
@@ -379,7 +415,7 @@ mod tests {
             let kind = path.strip_prefix("/agent/").expect("an /agent/ path");
             assert_eq!(route_kind(&method, path), Some(kind), "{route}");
         }
-        assert_eq!(ROUTES.len(), 22);
+        assert_eq!(ROUTES.len(), 27);
     }
 
     #[test]
@@ -403,7 +439,7 @@ mod tests {
         assert_eq!(query_params(&format!("big={}", "x".repeat(400))), json!({}), "an overlong value is dropped, not truncated into something else");
         assert_eq!(query_params("a=1&a=2"), json!({"a": "2"}), "the last one wins, as query strings usually go");
         assert_eq!(query_params("query=Tea%20House&include_archived=true"), json!({"query": "Tea House", "include_archived": "true"}));
-        assert_eq!(query_params("query=%EC%B0%BB%EA%B8%B0%20%EB%B3%B4%EB%93%9C"), json!({"query": "찾기 보드"}));
+        assert_eq!(query_params("query=%EC%B0%BE%EA%B8%B0%20%EB%B3%B4%EB%93%9C"), json!({"query": "찾기 보드"}));
     }
 
     #[test]

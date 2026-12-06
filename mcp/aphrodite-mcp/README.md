@@ -61,6 +61,11 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 | `aphrodite_set_design_system` | write | Change the design system with a reason |
 | `aphrodite_export_contract` | read | Read the build contract documents as text |
 | `aphrodite_export_files` | write | Write the handoff zip to disk (optional `without_history`) |
+| `aphrodite_create_board` | write | Create a new board in the library |
+| `aphrodite_rename_board` | write | Rename a board with a reason and `base_revision` |
+| `aphrodite_archive_board` | write | Archive a board by `project_id` |
+| `aphrodite_restore_board` | write | Restore an archived board by `project_id` |
+| `aphrodite_find` | read | Find boards, pages and text on pages with bounded replies |
 
 ## What it will not do
 
