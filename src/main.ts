@@ -2649,8 +2649,6 @@ function personOnlyReply(actionName:string,rowId:string){
 }
 async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefined,surface:AgentSurface):Promise<Record<string,unknown>>{
   if(!isAgentSurface(surface))return {error:'an agent arrives on loopback, mcp or inApp'};
-  // Half of a surrogate pair on its own is refused on its value, wherever in the command it is (0.3-R): the desktop cannot save it.
-  const half=halfPairIn({kind,payload,caller});if(half)return {error:`${half} holds half of a surrogate pair on its own, which cannot be saved. Write the whole character, or leave it out.`,status:400};
   const who=normalizeCaller(caller);
   const raw=(payload&&typeof payload==='object'?payload:{}) as Record<string,unknown>;
   if(typeof kind==='string'&&(['click','type','key','end'].includes(kind)||(kind==='ui'&&typeof raw.action==='string'&&['click','type','key','end'].includes(raw.action)))){
@@ -2676,6 +2674,8 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
       if(!pre.allow&&(pre.status===403||pre.status===423))return {error:pre.error,status:pre.status};
     }
   }
+  // Half of a surrogate pair on its own is refused on its value, wherever in the command it is (0.3-R): the desktop cannot save it.
+  const half=halfPairIn({kind,payload,caller});if(half)return {error:`${half} holds half of a surrogate pair on its own, which cannot be saved. Write the whole character, or leave it out.`,status:400};
   const parsed=parseAgentCommand(kind,payload);
   if('error' in parsed)return {error:parsed.error,status:parsed.error===REMOVED_COMMAND?410:400};
   const c:AgentCommand=parsed.command;
