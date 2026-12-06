@@ -430,3 +430,72 @@ test('on Home with the door closed, command returns 423 regardless of hidden HTM
     }
   }
 });
+
+test('renaming another board leaves the open board count alone, syncs Home project name, archiving the open board or repeating archive/restore returns 409, and library changes show notices in both languages (M2, M3)', async () => {
+  const {page} = rig;
+  const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length;
+  const latestToast = () => page.evaluate(() => [...document.querySelectorAll('#toast .ui-toast-text')].map(el => el.textContent?.trim() ?? '').at(-1) ?? '');
+  const connectCount = () => page.evaluate(() => document.querySelector('[data-connect-writes]')?.textContent?.trim() ?? '0');
+
+  await page.evaluate('scene.mark()');
+  const openA = await runAgent('contract');
+  const openId = openA.project.project_id as string;
+  assert.equal(await connectCount(), '0');
+
+  // Create board B while A is open -> notice names agent and B; A's connected count stays 0.
+  const createdB = await runAgent('board', {name: 'Side Project'}, 'mcp');
+  assert.equal(createdB.ok, true, JSON.stringify(createdB));
+  assert.equal(await connectCount(), '0', 'creating another board does not bump open board count');
+  assert.match(await latestToast(), /Claude Code.*Side Project/, 'notice names agent and created board');
+
+  // Rename board B while A is open -> notice names agent and B; A's connected count stays 0.
+  const renamedB = await runAgent('rename', {project_id: createdB.project_id, name: 'Side Studio', reason: 'Update title.', base_revision: createdB.revision}, 'mcp');
+  assert.equal(renamedB.ok, true, JSON.stringify(renamedB));
+  assert.equal(await connectCount(), '0', 'renaming another board does not bump open board count (M2)');
+  assert.match(await latestToast(), /Claude Code.*Side Studio/, 'notice names agent and renamed board');
+
+  // Archiving the board currently open in the editor is refused with 409 and one sentence (M3).
+  const archiveOpen = await runAgent('archive', {project_id: openId}, 'mcp');
+  assert.equal(archiveOpen.status, 409, `archiving open board must be 409, got ${JSON.stringify(archiveOpen)}`);
+  assert.equal(oneSentence(archiveOpen.error), 1, archiveOpen.error);
+
+  // Archiving non-open board B succeeds and shows notice; archiving again returns 409.
+  const archB = await runAgent('archive', {project_id: createdB.project_id}, 'mcp');
+  assert.equal(archB.ok, true, JSON.stringify(archB));
+  assert.match(await latestToast(), /Claude Code.*Side Studio/, 'notice names agent and archived board');
+  const archAgain = await runAgent('archive', {project_id: createdB.project_id}, 'mcp');
+  assert.equal(archAgain.status, 409, `re-archiving must be 409, got ${JSON.stringify(archAgain)}`);
+  assert.equal(oneSentence(archAgain.error), 1, archAgain.error);
+
+  // Restoring archived board B succeeds and shows notice; restoring again returns 409.
+  const restB = await runAgent('restore', {project_id: createdB.project_id}, 'mcp');
+  assert.equal(restB.ok, true, JSON.stringify(restB));
+  assert.match(await latestToast(), /Claude Code.*Side Studio/, 'notice names agent and restored board');
+  const restAgain = await runAgent('restore', {project_id: createdB.project_id}, 'mcp');
+  assert.equal(restAgain.status, 409, `re-restoring active board must be 409, got ${JSON.stringify(restAgain)}`);
+  assert.equal(oneSentence(restAgain.error), 1, restAgain.error);
+
+  // Renaming board A from Home keeps in-memory project.name in sync for contract and guide (M2).
+  await page.evaluate('scene.home()');
+  const renamedA = await runAgent('rename', {project_id: openId, name: 'Light Atelier Fresh', reason: 'Refresh title.', base_revision: openA.revision}, 'mcp');
+  assert.equal(renamedA.ok, true, JSON.stringify(renamedA));
+  const homeContract = await runAgent('contract');
+  assert.equal(homeContract.last_project.name, 'Light Atelier Fresh', 'Home contract reflects renamed open board');
+  const homeGuide = await runAgent('guide');
+  assert.match(homeGuide.guide, /Light Atelier Fresh/, 'Home guide reflects renamed open board');
+  assert.match(await latestToast(), /Claude Code.*Light Atelier Fresh/, 'Home rename shows notice');
+
+  // Korean UI produces Korean notices and Korean 409 refusals.
+  await page.evaluate(() => { localStorage.setItem('aphrodite-ui-language', 'ko'); });
+  await page.reload();
+  await page.locator('[data-action="welcome-sample"], [data-action="hub-open"]').first().waitFor();
+  await page.evaluate('scene.board()');
+  await page.evaluate('scene.mark()');
+  const koOpen = await runAgent('contract');
+  const koArchiveOpen = await runAgent('archive', {project_id: koOpen.project.project_id});
+  assert.equal(koArchiveOpen.status, 409);
+  assert.match(koArchiveOpen.error, /[가-힣]/, 'Korean 409 sentence');
+  const koCreated = await runAgent('board', {name: '가을 시안'});
+  assert.equal(koCreated.ok, true);
+  assert.match(await latestToast(), /Claude Code.*가을 시안.*[가-힣]/, 'Korean notice names agent and board');
+});
