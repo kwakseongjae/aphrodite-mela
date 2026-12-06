@@ -93,6 +93,8 @@ pub const ROUTES: &[&str] = &[
     "POST /agent/unkeep",
     "POST /agent/system",
     "POST /agent/export",
+    "GET /agent/skills",
+    "GET /agent/skill",
 ];
 
 /// The command kind a request names, read off ROUTES: `/agent/<kind>`, with the method ROUTES gives
@@ -379,7 +381,7 @@ mod tests {
             let kind = path.strip_prefix("/agent/").expect("an /agent/ path");
             assert_eq!(route_kind(&method, path), Some(kind), "{route}");
         }
-        assert_eq!(ROUTES.len(), 22);
+        assert_eq!(ROUTES.len(), 24);
     }
 
     #[test]

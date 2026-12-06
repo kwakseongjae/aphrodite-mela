@@ -12,6 +12,7 @@ mod opened;
 mod page_wall;
 mod reference;
 mod references;
+mod skills;
 mod snapshot;
 mod taste;
 mod update;
@@ -91,6 +92,10 @@ fn main() {
             references::references_add,
             references::references_delete,
             references::references_fetch,
+            skills::skills_status,
+            skills::skills_install,
+            skills::skills_remove,
+            skills::skills_read,
             taste::taste_read,
             taste::taste_write,
             taste::taste_forget,
