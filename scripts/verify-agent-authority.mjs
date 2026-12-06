@@ -170,6 +170,7 @@ check('a request that arrives mid-press waits for the release', async () => {
   await sleep(250);
   assert.match(await dialog(), /cursor/, 'and it shows once the press is over');
   await key('Escape', 'Escape', 27);
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Agent connection dialog closed cleanly');
 });
 
 check('a request left open is not replaced by the next asker, and Allow lets in the name on screen', async () => {
@@ -227,8 +228,8 @@ check('while a request is open, nothing but the person answers or closes it', as
     const r = await agent('act', {action}, 'claude-code');
     assert.equal(r.status, 409, `${action} waits for the person's answer: ${JSON.stringify(r)}`);
   }
-  assert.equal((await agent('command', {query: 'commands'}, 'claude-code')).status, 409);
-  assert.equal((await agent('ui', {action: 'act', name: 'commands'}, 'claude-code')).status, 409);
+  assert.equal((await agent('command', {query: 'Zoom to fit'}, 'claude-code')).status, 409);
+  assert.equal((await agent('ui', {action: 'act', name: 'zoom-fit'}, 'claude-code')).status, 409);
   // Its edits are not dialogs, so they go on — and leave the request where it is.
   const target = await firstBlock('claude-code');
   const edit = await agent('apply', {reason: 'still working', base_revision: await rev('claude-code'), page_id: target.pageId, ops: [{op: 'update', block_id: target.blockId, fields: {title: 'While asked'}}]}, 'claude-code');
@@ -286,8 +287,10 @@ check('now the agent may write, and the write is not refused by the rule', async
 
 check('the person types, and takes the screen back', async () => {
   const target = await firstBlock();
-  await personTypes('a');
+  // Use a non-shortcut key ('q') so typing in the editor does not open a dock modal (such as 'a' -> Component catalog).
+  await personTypes('q');
   await sleep(60);
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'typing a non-shortcut key leaves no modal open');
   const refused = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: target.blockId, field: 'title', text: 'while you were typing'});
   assert.equal(refused.status, 409, JSON.stringify(refused));
   assert.match(refused.error, /the person is using the screen/);
@@ -355,6 +358,7 @@ check('the person allows an agent by name, and a restart remembers it', async ()
   assert.match(listed, /Claude Code/, 'Help → Agent connection lists it the same way');
   assert.match(listed, /claude-code/, 'with the name it sent');
   await key('Escape', 'Escape', 27);
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Agent connection dialog closed cleanly');
 });
 
 check('a different name is still asked, and cannot write meanwhile', async () => {
@@ -378,8 +382,9 @@ check('no agent can answer for the person or change the list — not even an all
   }
   // The gate judges `action`; `data` must not be able to swap in another one underneath it.
   for (const data of [{action: 'ask-allow'}, {Action: 'ask-allow'}, {action: 'agent-connect-toggle'}, {action: 'agent-disconnect'}]) {
-    const r = await agent('act', {action: 'preview', data}, 'claude-code');
-    assert.ok(r.error, `an act whose data names an action is refused: ${JSON.stringify(data)} → ${JSON.stringify(r)}`);
+    const r = await agent('act', {action: 'zoom-fit', data}, 'claude-code');
+    assert.equal(r.status, 400, `an act whose data names an action is refused 400: ${JSON.stringify(data)} → ${JSON.stringify(r)}`);
+    assert.match(r.error ?? '', /data may not name an action/i);
   }
   // And whatever reaches a door button without the person's own input — script in the page, a built
   // button, a programmatic click — is refused by the interface itself, like approving.
@@ -524,15 +529,18 @@ check('Codex route 2: the person\'s own ⌘Z brings the approval back; an agent\
   await personUndo();
   assert.equal(await brief(), originalBrief);
   assert.equal(await approval(), 'approved', 'their own undo is theirs to bring an approval back with');
-  await setBrief('Changed by the agent again');
-  const undone = await agent('act', {action: 'undo', reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
+  const changed = await setBrief('Changed by the agent again');
+  const changeSeq = String(changed.seq);
+  const undone = await agent('act', {action: 'undo', data: {seq: changeSeq}, reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
   assert.ok(!undone.error, `an agent may take back an edit on an approved board: ${JSON.stringify(undone).slice(0, 200)}`);
   assert.equal(await brief(), originalBrief, 'the content came back');
   assert.equal(await approval(), 'draft', 'the approval did not');
-  await agent('command', {query: 'Redo', reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
+  const redone = await agent('act', {action: 'redo', data: {seq: changeSeq}, reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
+  assert.ok(!redone.error, `its redo naming the undone change seq: ${JSON.stringify(redone).slice(0, 200)}`);
   await sleep(200);
   assert.equal(await brief(), 'Changed by the agent again', 'its redo');
-  await agent('command', {query: 'Undo', reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
+  const undoneAgain = await agent('act', {action: 'undo', data: {seq: changeSeq}, reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
+  assert.ok(!undoneAgain.error, `its undo after redo: ${JSON.stringify(undoneAgain).slice(0, 200)}`);
   await sleep(200);
   assert.equal(await brief(), originalBrief);
   assert.equal(await approval(), 'draft', 'and its undo after the redo, content only');
@@ -553,6 +561,7 @@ check('the export window\'s Approve now approves only the board it showed (0.2.5
   await pressOn('#modal-root [data-action="approve-export"]');
   await waitFor(async () => (await approval()) === 'approved', 'drawn again, the next press approves what is shown');
   await key('Escape', 'Escape', 27);
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Agent connection dialog closed cleanly');
 });
 
 /* 0.3-R fix 1 #4: an edit in the inspector redraws the canvas alone; the card follows it, so the person's first press approves. */
@@ -593,7 +602,7 @@ check('off the editor no board is open: a rename on Home stays, and nothing an a
   assert.equal(entry.last.source, 'home:rename', 'and the rename is in that board\'s ledger');
   assert.match(entry.last.reason, /Approval cleared/);
   await sleep(5_200);
-  for (const [kind, payload] of [['act', {action: 'page', data: {id: page}}], ['act', {action: 'export'}], ['command', {query: 'undo'}], ['apply', {reason: WHY, ops: [{op: 'frame', preset: 'mobile'}]}]]) {
+  for (const [kind, payload] of [['act', {action: 'page', data: {id: page}}], ['act', {action: 'design-md'}], ['command', {query: 'undo'}], ['apply', {reason: WHY, ops: [{op: 'frame', preset: 'mobile'}]}]]) {
     const r = await agent(kind, payload, 'claude-code');
     assert.ok(r.error, `${kind} ${JSON.stringify(payload)} on Home reaches no board: ${JSON.stringify(r).slice(0, 200)}`);
   }

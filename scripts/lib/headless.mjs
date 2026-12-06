@@ -29,7 +29,20 @@ function blankProfile(profile) {
   rmSync(profile, {recursive: true, force: true});
 }
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
-const CDP_TIMEOUT_MS = 20_000;
+const envTimeout = Number(process.env.APHRODITE_CDP_TIMEOUT_MS);
+const CDP_TIMEOUT_MS = Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 20_000;
+
+function openSocket(url, timeoutMs = CDP_TIMEOUT_MS) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    const timer = setTimeout(() => {
+      try { ws.close(); } catch {}
+      reject(new Error(`CDP websocket open timed out after ${timeoutMs}ms (${url})`));
+    }, timeoutMs);
+    ws.onopen = () => { clearTimeout(timer); resolve(ws); };
+    ws.onerror = error => { clearTimeout(timer); reject(error instanceof Error ? error : new Error(`CDP websocket failed to open (${url})`)); };
+  });
+}
 
 function attachCdp(ws) {
   let id = 0;
@@ -108,8 +121,7 @@ export async function openPage(url, {cdp = 9340, profile = '/tmp/aphrodite-page-
       const list = await fetch(`http://127.0.0.1:${cdp}/json/list`).then(r => r.json());
       return list.find(t => t.type === 'page');
     }, 'the page target');
-    const ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    const ws = await openSocket(target.webSocketDebuggerUrl);
     const {send, on} = attachCdp(ws);
     const evaluate = async expression => {
       const message = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true});
@@ -187,12 +199,11 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
       return list.find(t => t.type === 'page' && t.url.includes(String(port)));
     }, 'the page target');
 
-    const ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    const ws = await openSocket(target.webSocketDebuggerUrl);
     const {send, on} = attachCdp(ws);
-    const evaluate = async expression => {
+    const evaluate = async (expression, timeoutMs = CDP_TIMEOUT_MS) => {
       // CDP nests the return value: message.result is the command result, whose .result is the value.
-      const message = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true});
+      const message = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true}, timeoutMs);
       const thrown = message.result?.exceptionDetails;
       if (thrown) throw new Error(thrown.exception?.description ?? thrown.text);
       return message.result?.result?.value;
@@ -268,22 +279,40 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
       if (await evaluate("document.querySelector('.studio')?.dataset.panel === 'folded'")) await pressVisible('.ui-cluster-left [data-action="panels-all"]');
       await pressVisible('[data-action="panel-view"][data-view="'+view+'"]');
     };
-    const reload = async ({acceptUnload = false} = {}) => {
-      await send('Page.enable');
-      await evaluate('window.__aphroditeReloading = true').catch(() => {});
+    const reload = async ({acceptUnload = false, timeoutMs = 60_000} = {}) => {
+      const deadline = Date.now() + timeoutMs;
+      const stepTimeout = what => {
+        const left = deadline - Date.now();
+        if (left <= 0) throw new Error(`reload timed out after ${timeoutMs}ms waiting for ${what}`);
+        return Math.min(CDP_TIMEOUT_MS, left);
+      };
+      await send('Page.enable', {}, stepTimeout('Page.enable'));
+      await evaluate('window.__aphroditeReloading = true', stepTimeout('reload marker')).catch(() => {});
       let off;
       if (acceptUnload) {
         off = on('Page.javascriptDialogOpening', () => {
-          send('Page.handleJavaScriptDialog', {accept: true}).catch(() => {});
+          send('Page.handleJavaScriptDialog', {accept: true}, Math.min(CDP_TIMEOUT_MS, Math.max(1_000, deadline - Date.now()))).catch(() => {});
         });
       }
       try {
-        await send('Page.reload', {ignoreCache: true});
-        await waitFor(
-          () => evaluate('!window.__aphroditeReloading && !!window.aphroditeAgent && !!document.querySelector("#app") && document.readyState === "complete"'),
-          'the app to boot after reload',
-          40,
-        );
+        await send('Page.reload', {ignoreCache: true}, stepTimeout('Page.reload'));
+        let lastError = 'app did not report ready';
+        while (Date.now() < deadline) {
+          const left = deadline - Date.now();
+          try {
+            const ready = await evaluate(
+              '!window.__aphroditeReloading && !!window.aphroditeAgent && !!document.querySelector("#app") && document.readyState === "complete"',
+              Math.min(CDP_TIMEOUT_MS, Math.max(200, left)),
+            );
+            if (ready) return;
+            lastError = 'ready condition remained false';
+          } catch (error) {
+            lastError = error instanceof Error ? error.message : String(error);
+          }
+          const pause = Math.min(500, deadline - Date.now());
+          if (pause > 0) await sleep(pause);
+        }
+        throw new Error(`reload timed out after ${timeoutMs}ms waiting for the app to boot after reload (last error: ${lastError})`);
       } finally {
         off?.();
       }
