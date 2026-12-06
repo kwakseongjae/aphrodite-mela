@@ -1,26 +1,67 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync, readFileSync} from 'node:fs';
-import {resolve} from 'node:path';
+import {existsSync, readdirSync, readFileSync, statSync} from 'node:fs';
+import {join, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {build} from 'esbuild';
 import ts from 'typescript';
 import {commands, commandById} from '../src/agent/commands.mjs';
 import {dockTools} from '../src/editor/dock';
-import {shortcuts, shortcutKeys, shortcutLabel, shortcutsBodyHtml, type ShortcutEntry} from '../src/editor/shortcuts';
+import {shortcuts, shortcutKeys, shortcutLabel, shortcutsBodyHtml, type KeyBinding, type ShortcutEntry} from '../src/editor/shortcuts';
+import {words, word} from '../src/ui/words';
+import {tourSteps} from '../src/workspace/onboarding';
+import {connectionMenuHtml} from '../src/ui/notices';
+import {editorCalls, noop} from './support/editor-calls';
 
 /**
- * 0.3-N7b: mechanical checks for the single shortcuts table, the built bundle's freedom from
- * assembly-console leftovers, and the command-table rows.
+ * 0.3-N7b (+ fix 1): fail-closed mechanical checks for the single shortcuts table, caps-vs-binding
+ * consistency, catalogue sentences free of hardcoded keys, guards, built bundle, and command table.
  */
 
+const srcRoot = fileURLToPath(new URL('../src/', import.meta.url));
 const srcUrl = (rel: string) => new URL(`../src/${rel}`, import.meta.url);
 const readSrc = (rel: string) => readFileSync(srcUrl(rel), 'utf8');
+
+function allSrcFiles(dir = srcRoot): string[] {
+  const out: string[] = [];
+  for (const name of readdirSync(dir)) {
+    const full = join(dir, name);
+    if (statSync(full).isDirectory()) {
+      if (name !== 'vendor' && name !== 'generated') out.push(...allSrcFiles(full));
+    } else if (name.endsWith('.ts')) {
+      out.push(full.slice(srcRoot.length));
+    }
+  }
+  return out.sort();
+}
+
+/** Canonical cap list for any KeyBinding: the sheet's caps and its binding cannot disagree. */
+function canonicalCaps(b: KeyBinding): string[] {
+  const caps: string[] = [];
+  if (b.shift) caps.push('⇧');
+  if (b.alt && b.key !== 'Alt') caps.push('⌥');
+  if (b.mod) caps.push('⌘');
+  const map: Record<string, string> = {
+    Space: 'Space',
+    Escape: 'esc',
+    Enter: '↵',
+    ArrowUp: '↑',
+    ArrowDown: '↓',
+    ArrowLeft: '←',
+    ArrowRight: '→',
+    '-': '−',
+    Alt: '⌥',
+  };
+  caps.push(map[b.key] ?? b.key);
+  return caps;
+}
 
 /** Normalizes a key or code literal from a keydown condition into the table's canonical key name. */
 function normalizeKeyToken(kind: 'key' | 'code', raw: string): string | null {
   if (kind === 'code') {
     if (raw === 'Space') return 'Space';
     if (raw === 'Escape') return 'Escape';
+    if (raw === 'Enter' || raw === 'NumpadEnter') return 'Enter';
     if (raw === 'Slash') return '/';
     if (raw === 'Backslash') return '\\';
     if (raw === 'Equal') return '+';
@@ -30,9 +71,8 @@ function normalizeKeyToken(kind: 'key' | 'code', raw: string): string | null {
     return raw;
   }
   if (raw === ' ') return 'Space';
-  if (raw === 'Escape') return 'Escape';
-  if (raw === 'Enter') return 'Enter';
-  if (raw === 'ArrowUp' || raw === 'ArrowDown') return raw;
+  if (raw === 'Escape' || raw === 'Enter' || raw === 'Tab' || raw === 'Home' || raw === 'End') return raw;
+  if (raw === 'ArrowUp' || raw === 'ArrowDown' || raw === 'ArrowLeft' || raw === 'ArrowRight') return raw;
   if (raw === '=' || raw === '+') return '+';
   if (raw === '-' || raw === '−') return '-';
   if (raw === '|' || raw === '\\') return '\\';
@@ -44,59 +84,168 @@ function sig(scope: string, key: string, mods: {mod?: boolean; shift?: boolean; 
   return `${scope}:${mods.shift ? 'Shift+' : ''}${mods.mod ? 'Mod+' : ''}${mods.alt ? 'Alt+' : ''}${key}`;
 }
 
+function lineOf(sf: ts.SourceFile, node: ts.Node): number {
+  return sf.getLineAndCharacterOfPosition(node.getStart(sf)).line + 1;
+}
+
+function unwrap(expr: ts.Expression): ts.Expression {
+  while (ts.isParenthesizedExpression(expr)) expr = expr.expression;
+  return expr;
+}
+
 /**
- * Mechanically extracts every key binding handled by `document.addEventListener('keydown', ...)` in
- * `mainTs` using the TypeScript AST (skipping only the `if (leaving)` guard that blocks shortcuts
- * while switching boards). Expands `dockShortcut(...)` from `dockKeys`.
+ * Keys handled by the app's UI/accessibility machinery that are deliberately omitted from the
+ * 26-row user shortcuts sheet. Every entry carries a reason; nothing can be silently outside.
  */
-export function extractMainKeydownBindings(mainTs: string, dockKeys: readonly string[]): Set<string> {
-  const sf = ts.createSourceFile('src/main.ts', mainTs, ts.ScriptTarget.Latest, true);
-  let body: ts.Block | undefined;
-  function findHandler(node: ts.Node) {
-    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
-      node.expression.name.text === 'addEventListener' &&
-      node.expression.expression.getText(sf) === 'document' &&
-      node.arguments.length >= 2 &&
-      ts.isStringLiteral(node.arguments[0]) && node.arguments[0].text === 'keydown' &&
-      ts.isArrowFunction(node.arguments[1]) && ts.isBlock(node.arguments[1].body)) {
-      body = node.arguments[1].body;
-    }
-    ts.forEachChild(node, findHandler);
-  }
-  findHandler(sf);
-  assert.ok(body, 'could not find document.addEventListener("keydown", ...) in src/main.ts');
+const UNLISTED_KEYS: Record<string, string> = {
+  'menu:Home': 'Standard ARIA menu navigation: jump to first row (src/ui/popover.ts)',
+  'menu:End': 'Standard ARIA menu navigation: jump to last row (src/ui/popover.ts)',
+  'menu:ArrowRight': 'Standard ARIA submenu navigation: open submenu (src/ui/popover.ts)',
+  'menu:ArrowLeft': 'Standard ARIA submenu navigation: close submenu (src/ui/popover.ts)',
+  'menu:Tab': 'Dialog and popover focus-trap cycling (src/ui/press.ts)',
+  'menu:Space': 'Standard keyboard button activation on focused controls (src/ui/press.ts)',
+  'layers:Escape': 'Cancels an active layer pointer-reorder drag (src/editor/layer-reorder.ts); drag cancel is shown on esc',
+  'tooltip:Escape': 'Dismisses an open tooltip without consuming the key (src/ui/tooltip.ts)',
+  'tooltip:Enter': 'Dismisses an open tooltip when activating a control (src/ui/tooltip.ts)',
+  'tooltip:Space': 'Dismisses an open tooltip when activating a control (src/ui/tooltip.ts)',
+  'sheet:Mod+C': 'Allows copying error text inside the fatal recovery sheet (src/ui/press.ts)',
+};
 
+/**
+ * Fail-closed AST extractor for a single keydown listener body.
+ * Recognizes explicit key/code comparisons, array `.includes(...)` (and negated early-return guards),
+ * `dockShortcut(...)`, and local `key = keyName(e)` / `k = e.key.toLowerCase()` aliases.
+ * Any `switch`, unrecognized comparison on `.key`/`.code`/`.keyCode`/`.which`/`.charCode`, or
+ * unrecognized branch touching key properties throws with `${file}:${line}`.
+ */
+function extractFromHandlerBody(
+  file: string,
+  sf: ts.SourceFile,
+  body: ts.Block,
+  param: string,
+  initialScope: string,
+  opts: {
+    dockKeys?: readonly string[];
+    keyAliases?: ReadonlySet<string>;
+    exactGuards?: readonly string[];
+    allowMetaSuppressor?: boolean;
+  } = {},
+): Set<string> {
   const out = new Set<string>();
-
-  type Ctx = {scope: 'editor' | 'home'; mod: boolean; shift: boolean; alt: boolean};
-
-  function analyzeCond(expr: ts.Expression, base: Ctx): {ctx: Ctx; keys: {key: string; shift?: boolean}[]} {
-    const text = expr.getText(sf);
-    const ctx: Ctx = {...base};
-    if (/\bscreen\s*===\s*['"]home['"]/.test(text)) ctx.scope = 'home';
-    else if (/\bscreen\s*===\s*['"]editor['"]/.test(text)) ctx.scope = 'editor';
-    if (/(?:metaKey|ctrlKey)/.test(text) && !/!e\.metaKey\s*&&\s*!e\.ctrlKey/.test(text)) ctx.mod = true;
-    if (/\be\.shiftKey\b/.test(text) && !/!e\.shiftKey/.test(text)) ctx.shift = true;
-    if (/\be\.altKey\b/.test(text) && !/!e\.altKey/.test(text)) ctx.alt = true;
-
-    const keys: {key: string; shift?: boolean}[] = [];
-    function walkCond(n: ts.Node) {
-      if (ts.isBinaryExpression(n) && n.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken) {
-        const l = n.left.getText(sf), r = n.right;
-        if (ts.isStringLiteral(r)) {
-          if (l === 'e.code') {
-            const k = normalizeKeyToken('code', r.text);
-            if (k) keys.push({key: k});
-          } else if (l === 'e.key' || l === 'e.key.toLowerCase()') {
-            const k = normalizeKeyToken('key', r.text);
-            if (k) keys.push({key: k});
+  const aliases = new Set<string>(opts.keyAliases ?? []);
+  for (const stmt of body.statements) {
+    if (ts.isVariableStatement(stmt)) {
+      for (const decl of stmt.declarationList.declarations) {
+        if (ts.isIdentifier(decl.name) && decl.initializer) {
+          const init = decl.initializer.getText(sf);
+          if (init === `keyName(${param})` || init === `${param}.key.toLowerCase()` || init === `${param}.key`) {
+            aliases.add(decl.name.text);
           }
         }
       }
-      ts.forEachChild(n, walkCond);
     }
-    walkCond(expr);
-    return {ctx, keys};
+  }
+
+  const keyExprRe = new RegExp(`\\b${param}\\.(?:key|code|keyCode|which|charCode)\\b`);
+  const aliasRe = aliases.size ? new RegExp(`\\b(?:${[...aliases].join('|')})\\b`) : null;
+  const mentionsKey = (text: string) => keyExprRe.test(text) || (aliasRe ? aliasRe.test(text) : false);
+  const fail = (node: ts.Node, reason: string): never => {
+    throw new Error(`${file}:${lineOf(sf, node)}: fail-closed extractor cannot read ${reason}: ${node.getText(sf).slice(0, 120)}`);
+  };
+
+  type Ctx = {scope: string; mod: boolean; shift: boolean; alt: boolean};
+
+  function isKeyAccessor(expr: ts.Expression): 'key' | 'code' | null {
+    const e = unwrap(expr);
+    const t = e.getText(sf);
+    if (t === `${param}.code`) return 'code';
+    if (t === `${param}.key` || t === `${param}.key.toLowerCase()` || aliases.has(t)) return 'key';
+    if (t.endsWith('.toLowerCase()') && aliases.has(t.slice(0, -'.toLowerCase()'.length))) return 'key';
+    return null;
+  }
+
+  function extractKeysFromExpr(expr: ts.Expression, negated = false): {keys: string[]; foundKeyExpr: boolean} {
+    const e = unwrap(expr);
+    const keys: string[] = [];
+    let foundKeyExpr = false;
+
+    if (ts.isPrefixUnaryExpression(e) && e.operator === ts.SyntaxKind.ExclamationToken) {
+      return extractKeysFromExpr(e.operand, !negated);
+    }
+    if (ts.isBinaryExpression(e)) {
+      const op = e.operatorToken.kind;
+      if (op === ts.SyntaxKind.AmpersandAmpersandToken || op === ts.SyntaxKind.BarBarToken) {
+        const l = extractKeysFromExpr(e.left, negated);
+        const r = extractKeysFromExpr(e.right, negated);
+        return {keys: [...l.keys, ...r.keys], foundKeyExpr: l.foundKeyExpr || r.foundKeyExpr};
+      }
+      if (op === ts.SyntaxKind.EqualsEqualsEqualsToken || op === ts.SyntaxKind.ExclamationEqualsEqualsToken) {
+        const lText = e.left.getText(sf), rText = e.right.getText(sf);
+        // Allowed non-key length checks like `e.key.length === 1` / `e.key.length !== 1`.
+        if (lText === `${param}.key.length` || rText === `${param}.key.length`) {
+          return {keys: [], foundKeyExpr: false};
+        }
+        const lk = isKeyAccessor(e.left), rk = isKeyAccessor(e.right);
+        if (lk && ts.isStringLiteral(unwrap(e.right))) {
+          const lit = (unwrap(e.right) as ts.StringLiteral).text;
+          const k = normalizeKeyToken(lk, lit);
+          if (k) keys.push(k);
+          return {keys, foundKeyExpr: true};
+        }
+        if (rk && ts.isStringLiteral(unwrap(e.left))) {
+          const lit = (unwrap(e.left) as ts.StringLiteral).text;
+          const k = normalizeKeyToken(rk, lit);
+          if (k) keys.push(k);
+          return {keys, foundKeyExpr: true};
+        }
+        if (mentionsKey(e.getText(sf))) fail(e, 'unsupported key comparison');
+        return {keys: [], foundKeyExpr: false};
+      }
+      if (mentionsKey(e.getText(sf))) fail(e, 'unsupported binary expression on key');
+      return {keys: [], foundKeyExpr: false};
+    }
+    if (ts.isCallExpression(e) && ts.isPropertyAccessExpression(e.expression) && e.expression.name.text === 'includes' && e.arguments.length === 1) {
+      const argKind = isKeyAccessor(e.arguments[0]);
+      if (argKind && ts.isArrayLiteralExpression(e.expression.expression)) {
+        for (const el of e.expression.expression.elements) {
+          if (!ts.isStringLiteral(el)) fail(e, 'non-literal element in key includes()');
+          const k = normalizeKeyToken(argKind, el.text);
+          if (k) keys.push(k);
+        }
+        return {keys, foundKeyExpr: true};
+      }
+      if (mentionsKey(e.getText(sf))) fail(e, 'unsupported includes() call on key');
+    }
+    if (ts.isCallExpression(e)) {
+      const fnName = e.expression.getText(sf);
+      if (fnName === 'composingKey' || fnName === 'keyName') return {keys: [], foundKeyExpr: false};
+      if (mentionsKey(e.getText(sf))) fail(e, 'unsupported call referencing key');
+    }
+    if (mentionsKey(e.getText(sf))) fail(e, 'unrecognized key expression');
+    return {keys: [], foundKeyExpr};
+  }
+
+  function isSingleReturn(stmt: ts.Statement): boolean {
+    if (ts.isReturnStatement(stmt)) return true;
+    if (ts.isBlock(stmt) && stmt.statements.length === 1 && ts.isReturnStatement(stmt.statements[0])) return true;
+    return false;
+  }
+
+  function analyzeMods(condText: string, base: Ctx): Ctx {
+    const ctx: Ctx = {...base};
+    if (/\bscreen\s*===\s*['"]home['"]/.test(condText)) ctx.scope = 'home';
+    else if (/\bscreen\s*===\s*['"]editor['"]/.test(condText)) ctx.scope = 'editor';
+    else if (/surface\.kind\s*===\s*['"]sheet['"]/.test(condText)) ctx.scope = 'sheet';
+    const modPos = new RegExp(`\\b${param}\\.(?:metaKey|ctrlKey)\\b`).test(condText);
+    const modNeg = new RegExp(`!${param}\\.metaKey\\s*&&\\s*!${param}\\.ctrlKey`).test(condText);
+    if (modPos && !modNeg) ctx.mod = true;
+    const shiftPos = new RegExp(`\\b${param}\\.shiftKey\\b`).test(condText);
+    const shiftNeg = new RegExp(`!${param}\\.shiftKey\\b`).test(condText);
+    if (shiftPos && !shiftNeg) ctx.shift = true;
+    const altPos = new RegExp(`\\b${param}\\.altKey\\b`).test(condText);
+    const altNeg = new RegExp(`!${param}\\.altKey\\b`).test(condText);
+    if (altPos && !altNeg) ctx.alt = true;
+    return ctx;
   }
 
   function walkStmt(stmt: ts.Statement, base: Ctx) {
@@ -104,90 +253,372 @@ export function extractMainKeydownBindings(mainTs: string, dockKeys: readonly st
       for (const s of stmt.statements) walkStmt(s, base);
       return;
     }
+    if (ts.isSwitchStatement(stmt)) {
+      if (mentionsKey(stmt.expression.getText(sf)) || mentionsKey(stmt.getText(sf))) {
+        fail(stmt, 'switch statement on key');
+      }
+      return;
+    }
     if (ts.isIfStatement(stmt)) {
       const condText = stmt.expression.getText(sf);
-      // Skip pure guards that only return early without handling a shortcut.
-      if (condText === 'leaving' || condText === 'fatalUp()' || /pageView/.test(condText) ||
-        /modalRoot\.children\.length\|\|topSurface/.test(condText) || /\.matches\(/.test(condText)) {
+      if (opts.exactGuards?.includes(condText)) {
+        // Pure early-return guard verified by exact text (body ends in return).
+        const endsWithReturn = isSingleReturn(stmt.thenStatement) ||
+          (ts.isBlock(stmt.thenStatement) && stmt.thenStatement.statements.length > 0 &&
+            ts.isReturnStatement(stmt.thenStatement.statements.at(-1)!));
+        if (condText !== 'leaving' && !endsWithReturn) {
+          fail(stmt, 'guard with non-return body');
+        }
         if (stmt.elseStatement) walkStmt(stmt.elseStatement, base);
         return;
       }
-      const {ctx, keys} = analyzeCond(stmt.expression, base);
+
+      // Negated early-return filter guard, e.g.: `if (!e.altKey || !['ArrowUp','ArrowDown'].includes(e.key)) return;`
+      if (isSingleReturn(stmt.thenStatement) && !stmt.elseStatement && /!/.test(condText) && mentionsKey(condText)) {
+        const {keys} = extractKeysFromExpr(stmt.expression);
+        if (!keys.length) fail(stmt, 'negated key guard without extractable keys');
+        const alt = new RegExp(`!${param}\\.altKey\\b`).test(condText);
+        const mod = new RegExp(`!${param}\\.metaKey\\b|!${param}\\.ctrlKey\\b`).test(condText);
+        const shift = new RegExp(`!${param}\\.shiftKey\\b`).test(condText);
+        for (const k of keys) out.add(sig(base.scope, k, {mod: base.mod || mod, shift: base.shift || shift, alt: base.alt || alt}));
+        return;
+      }
+
+      const ctx = analyzeMods(condText, base);
+      const {keys, foundKeyExpr} = extractKeysFromExpr(stmt.expression);
       const thenText = stmt.thenStatement.getText(sf);
-      if (/\bdockShortcut\s*\(/.test(thenText)) {
-        for (const dk of dockKeys) out.add(sig('editor', dk.toUpperCase()));
+
+      if (opts.dockKeys && /\bdockShortcut\s*\(/.test(thenText)) {
+        for (const dk of opts.dockKeys) out.add(sig('editor', dk.toUpperCase()));
       } else if (keys.length) {
-        for (const {key} of keys) {
-          if (key === 'Z' && /e\.shiftKey\s*\?\s*['"]redo['"]\s*:\s*['"]undo['"]/.test(thenText)) {
+        for (const k of keys) {
+          if (k === 'Z' && new RegExp(`${param}\\.shiftKey\\s*\\?\\s*['"]redo['"]\\s*:\\s*['"]undo['"]`).test(thenText)) {
             out.add(sig(ctx.scope, 'Z', {mod: ctx.mod}));
             out.add(sig(ctx.scope, 'Z', {mod: ctx.mod, shift: true}));
           } else {
-            out.add(sig(ctx.scope, key, {mod: ctx.mod, shift: ctx.shift, alt: ctx.alt}));
+            out.add(sig(ctx.scope, k, {mod: ctx.mod, shift: ctx.shift, alt: ctx.alt}));
           }
         }
+      } else if (foundKeyExpr) {
+        fail(stmt, 'key condition that yielded no keys');
+      } else if (opts.allowMetaSuppressor && condText === `${param}.metaKey||${param}.ctrlKey`) {
+        // Explicit drag-time meta-shortcut suppressor in pointer-editor.ts (consumes no named shortcut).
       } else {
         walkStmt(stmt.thenStatement, ctx);
       }
       if (stmt.elseStatement) walkStmt(stmt.elseStatement, base);
+      return;
+    }
+    // Any non-if statement that checks key/code (e.g., ternary or lookup table) fails closed unless benign.
+    if (ts.isVariableStatement(stmt)) return;
+    if (ts.isExpressionStatement(stmt) && mentionsKey(stmt.getText(sf))) {
+      // Allow `e.key === 'ArrowDown' ? 1 : -1` only when inside an already-matched key branch (never reached here).
+      fail(stmt, 'top-level expression statement referencing key');
     }
   }
 
-  for (const s of body.statements) walkStmt(s, {scope: 'editor', mod: false, shift: false, alt: false});
+  for (const s of body.statements) walkStmt(s, {scope: initialScope, mod: false, shift: false, alt: false});
   return out;
 }
 
-/** Mechanically extracts bindings from layer-reorder.ts, pointer-editor.ts, popover.ts, and press.ts. */
-export function extractAuxiliaryBindings(): Set<string> {
+/** Finds every `.addEventListener('keydown', ...)` call in a file and resolves its callback function. */
+function findKeydownListeners(file: string, source: string): {sf: ts.SourceFile; call: ts.CallExpression; target: string; line: number; body: ts.Block; param: string}[] {
+  const sf = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
+  const decls = new Map<string, ts.ArrowFunction | ts.FunctionDeclaration>();
+  function indexDecls(node: ts.Node) {
+    if (ts.isFunctionDeclaration(node) && node.name && node.body) decls.set(node.name.text, node);
+    if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer && ts.isArrowFunction(node.initializer)) {
+      decls.set(node.name.text, node.initializer);
+    }
+    ts.forEachChild(node, indexDecls);
+  }
+  indexDecls(sf);
+
+  const found: {sf: ts.SourceFile; call: ts.CallExpression; target: string; line: number; body: ts.Block; param: string}[] = [];
+  function visit(node: ts.Node) {
+    if (ts.isCallExpression(node) && ts.isPropertyAccessExpression(node.expression) &&
+      node.expression.name.text === 'addEventListener' &&
+      node.arguments.length >= 2 &&
+      ts.isStringLiteral(node.arguments[0]) && node.arguments[0].text === 'keydown') {
+      const arg = node.arguments[1];
+      let fn: ts.ArrowFunction | ts.FunctionDeclaration | ts.FunctionExpression | undefined;
+      if (ts.isArrowFunction(arg) || ts.isFunctionExpression(arg)) fn = arg;
+      else if (ts.isIdentifier(arg)) fn = decls.get(arg.text);
+      if (!fn || !fn.body || !ts.isBlock(fn.body)) {
+        throw new Error(`${file}:${lineOf(sf, node)}: fail-closed extractor cannot resolve keydown listener callback`);
+      }
+      const param = fn.parameters[0] && ts.isIdentifier(fn.parameters[0].name) ? fn.parameters[0].name.text : 'e';
+      found.push({sf, call: node, target: node.expression.expression.getText(sf), line: lineOf(sf, node), body: fn.body, param});
+    }
+    ts.forEachChild(node, visit);
+  }
+  visit(sf);
+  return found;
+}
+
+/** Extracts bindings from `document.addEventListener('keydown', ...)` in `mainTs` with fail-closed AST checks. */
+export function extractMainKeydownBindings(mainTs: string, dockKeys: readonly string[]): Set<string> {
+  const listeners = findKeydownListeners('src/main.ts', mainTs);
+  assert.equal(listeners.length, 2, 'src/main.ts has exactly 2 keydown listeners (shelf drag cancel + main shortcuts)');
   const out = new Set<string>();
-  const layers = readSrc('editor/layer-reorder.ts');
-  if (/e\.altKey/.test(layers) && /'ArrowUp'/.test(layers)) out.add(sig('layers', 'ArrowUp', {alt: true}));
-  if (/e\.altKey/.test(layers) && /'ArrowDown'/.test(layers)) out.add(sig('layers', 'ArrowDown', {alt: true}));
-
-  const pointer = readSrc('editor/pointer-editor.ts');
-  if (/ev\.altKey|e\.altKey/.test(pointer)) out.add(sig('drag', 'Alt', {alt: true}));
-  if (/ev\.key\s*===\s*'Escape'/.test(pointer)) out.add(sig('drag', 'Escape'));
-
-  const popover = readSrc('ui/popover.ts');
-  const press = readSrc('ui/press.ts');
-  if (/ArrowUp/.test(popover) && /ArrowUp/.test(press)) out.add(sig('menu', 'ArrowUp'));
-  if (/ArrowDown/.test(popover) && /ArrowDown/.test(press)) out.add(sig('menu', 'ArrowDown'));
-  if (/key\s*===\s*'Enter'/.test(press)) out.add(sig('menu', 'Enter'));
-  if (/key\s*===\s*'Escape'/.test(press)) out.add(sig('menu', 'Escape'));
+  for (const l of listeners) {
+    if (l.call.arguments[1].getText(l.sf) === 'cancel') {
+      for (const b of extractFromHandlerBody('src/main.ts', l.sf, l.body, l.param, 'drag')) out.add(b);
+    } else {
+      const exactGuards = [
+        'fatalUp()',
+        'leaving',
+        'pageView&&!modalRoot.children.length',
+        'modalRoot.children.length||topSurface().kind===\'toast\'',
+        '(e.target as HTMLElement).matches(\'input,textarea,select\')',
+      ];
+      for (const b of extractFromHandlerBody('src/main.ts', l.sf, l.body, l.param, 'editor', {dockKeys, exactGuards})) out.add(b);
+    }
+  }
   return out;
 }
 
-test('the single shortcuts table exists and matches every handled key in both directions', () => {
+/** Mechanically extracts every keydown binding across every file in `src/` (fails closed on unknown files or shapes). */
+export function extractAllKeydownBindings(dockKeys: readonly string[]): Set<string> {
+  const out = new Set<string>();
+  const knownFiles = new Set([
+    'main.ts',
+    'ui/popover.ts',
+    'ui/press.ts',
+    'design/menu-select.ts',
+    'editor/layer-reorder.ts',
+    'editor/pointer-editor.ts',
+    'ui/tooltip.ts',
+  ]);
+
+  for (const rel of allSrcFiles()) {
+    const src = readSrc(rel);
+    const listeners = findKeydownListeners(`src/${rel}`, src);
+    if (!listeners.length) continue;
+    assert.ok(knownFiles.has(rel), `unexpected keydown listener in src/${rel}:${listeners[0].line} — add it to the extractor`);
+
+    if (rel === 'main.ts') {
+      for (const b of extractMainKeydownBindings(src, dockKeys)) out.add(b);
+    } else if (rel === 'ui/popover.ts') {
+      assert.equal(listeners.length, 1);
+      const l = listeners[0];
+      for (const b of extractFromHandlerBody(`src/${rel}`, l.sf, l.body, l.param, 'menu', {
+        exactGuards: ['!e.isTrusted||e.isComposing||e.repeat', '!box', '!here'],
+      })) out.add(b);
+    } else if (rel === 'ui/press.ts') {
+      assert.equal(listeners.length, 2, 'src/ui/press.ts has held-key tracker + route');
+      const route = listeners.find(l => l.call.arguments[1].getText(l.sf) === 'route');
+      assert.ok(route, 'src/ui/press.ts must register route');
+      for (const b of extractFromHandlerBody(`src/${rel}`, route.sf, route.body, route.param, 'menu', {
+        exactGuards: ['composingKey(e)'],
+      })) out.add(b);
+    } else if (rel === 'design/menu-select.ts') {
+      assert.equal(listeners.length, 1);
+      const l = listeners[0];
+      for (const b of extractFromHandlerBody(`src/${rel}`, l.sf, l.body, l.param, 'menu')) out.add(b);
+    } else if (rel === 'editor/layer-reorder.ts') {
+      assert.equal(listeners.length, 1);
+      const l = listeners[0];
+      for (const b of extractFromHandlerBody(`src/${rel}`, l.sf, l.body, l.param, 'layers', {exactGuards: ['!b']})) out.add(b);
+    } else if (rel === 'editor/pointer-editor.ts') {
+      assert.equal(listeners.length, 1);
+      const l = listeners[0];
+      for (const b of extractFromHandlerBody(`src/${rel}`, l.sf, l.body, l.param, 'drag', {allowMetaSuppressor: true})) out.add(b);
+      // Verify via AST that pointermove reads ev.altKey for drag-unsnap.
+      let altInDrag = false;
+      const visit = (n: ts.Node) => {
+        if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression) && n.expression.name.text === 'addEventListener' &&
+          n.arguments.length >= 2 && ts.isStringLiteral(n.arguments[0]) && n.arguments[0].text === 'pointermove' &&
+          /\.altKey\b/.test(n.arguments[1].getText(l.sf))) {
+          altInDrag = true;
+        }
+        ts.forEachChild(n, visit);
+      };
+      visit(l.sf);
+      assert.ok(altInDrag, 'src/editor/pointer-editor.ts reads altKey during pointermove drag');
+      out.add(sig('drag', 'Alt', {alt: true}));
+    } else if (rel === 'ui/tooltip.ts') {
+      assert.equal(listeners.length, 1);
+      const l = listeners[0];
+      for (const b of extractFromHandlerBody(`src/${rel}`, l.sf, l.body, l.param, 'tooltip')) out.add(b);
+    }
+  }
+  return out;
+}
+
+test('D1: every shortcut row caps agrees with its binding and disagreement fails', () => {
+  for (const entry of shortcuts as readonly ShortcutEntry[]) {
+    assert.deepEqual([...entry.caps], canonicalCaps(entry.binding), `${entry.id}: caps must match binding`);
+  }
+  // Changing only caps for zoom-fit to ⇧3 while binding stays Shift+1 must fail canonicalCaps check.
+  const zoomFit = (shortcuts as readonly ShortcutEntry[]).find(s => s.id === 'zoom-fit')!;
+  assert.notDeepEqual(['⇧', '3'], canonicalCaps(zoomFit.binding), 'mismatched caps ⇧3 disagrees with binding Shift+1');
+  // Also ensure src/editor/shortcuts.ts derives caps from binding rather than hand-writing them separately.
+  const shortcutsSrc = readSrc('editor/shortcuts.ts');
+  assert.doesNotMatch(shortcutsSrc, /\bcaps\s*:\s*\[/, 'caps are derived from binding, not hand-written alongside it');
+});
+
+test('D2 & D3: fail-closed extractor matches every handled key against the table + allowlist in both directions', () => {
   const path = new URL('../src/editor/shortcuts.ts', import.meta.url);
   assert.ok(existsSync(path), 'src/editor/shortcuts.ts must exist as the single shortcuts table');
   const tableBindings = new Set<string>(
     (shortcuts as readonly ShortcutEntry[]).map(s => sig(s.binding.scope, s.binding.key, s.binding)),
   );
-  const handled = new Set<string>([
-    ...extractMainKeydownBindings(readSrc('main.ts'), dockTools.map(t => t.key)),
-    ...extractAuxiliaryBindings(),
-  ]);
+  const allowlisted = new Set<string>(Object.keys(UNLISTED_KEYS));
+  const handled = extractAllKeydownBindings(dockTools.map(t => t.key));
 
-  const missingFromTable = [...handled].filter(k => !tableBindings.has(k)).sort();
-  const unhandledInTable = [...tableBindings].filter(k => !handled.has(k)).sort();
-  assert.deepEqual(missingFromTable, [], 'keydown handles keys missing from src/editor/shortcuts.ts');
-  assert.deepEqual(unhandledInTable, [], 'src/editor/shortcuts.ts lists keys nothing handles');
+  // No overlap between shortcuts table and allowlist.
+  const overlap = [...tableBindings].filter(k => allowlisted.has(k));
+  assert.deepEqual(overlap, [], 'allowlist must not duplicate keys already in shortcuts table');
 
-  // Verify self-check: injecting an undocumented key or a bogus table entry must fail comparison.
-  const mainWithExtra = readSrc('main.ts').replace(
+  const known = new Set<string>([...tableBindings, ...allowlisted]);
+  const missing = [...handled].filter(k => !known.has(k)).sort();
+  const stale = [...known].filter(k => !handled.has(k)).sort();
+  assert.deepEqual(missing, [], 'keydown handles keys missing from shortcuts table and allowlist');
+  assert.deepEqual(stale, [], 'shortcuts table or allowlist lists keys nothing handles');
+
+  // Self-checks: undocumented keys, pageView-mentioning branch, unreadable shapes, and stale entries all fail.
+  const mainSrc = readSrc('main.ts');
+  const dockKeys = dockTools.map(t => t.key);
+
+  const mainWithExtra = mainSrc.replace(
     "document.addEventListener('keydown', e => {",
     "document.addEventListener('keydown', e => {\n  if ((e.metaKey || e.ctrlKey) && e.code === 'KeyB') { e.preventDefault(); return; }",
   );
-  const mutated = extractMainKeydownBindings(mainWithExtra, dockTools.map(t => t.key));
-  assert.ok(mutated.has('editor:Mod+B') && !tableBindings.has('editor:Mod+B'), 'mechanical check catches an undocumented key');
+  assert.ok(extractMainKeydownBindings(mainWithExtra, dockKeys).has('editor:Mod+B'), 'catches undocumented Mod+B');
 
-  const mainWithQuestion = readSrc('main.ts').replace(
+  const mainWithQuestion = mainSrc.replace(
     "document.addEventListener('keydown', e => {",
     "document.addEventListener('keydown', e => {\n  if (screen === 'editor' && e.key === '?') { e.preventDefault(); return; }",
   );
-  assert.ok(extractMainKeydownBindings(mainWithQuestion, dockTools.map(t => t.key)).has('editor:?'), 'mechanical check catches bare ?');
+  assert.ok(extractMainKeydownBindings(mainWithQuestion, dockKeys).has('editor:?'), 'catches bare ?');
 
-  const bogusTable = new Set([...tableBindings, 'editor:Mod+J']);
-  assert.deepEqual([...bogusTable].filter(k => !handled.has(k)), ['editor:Mod+J'], 'mechanical check catches a stale table entry');
+  // A new branch mentioning `pageView` is NOT skipped!
+  const mainWithPageViewKey = mainSrc.replace(
+    "document.addEventListener('keydown', e => {",
+    "document.addEventListener('keydown', e => {\n  if (pageView || e.key === 'x') { e.preventDefault(); return; }",
+  );
+  assert.ok(extractMainKeydownBindings(mainWithPageViewKey, dockKeys).has('editor:X'), 'a branch mentioning pageView cannot hide a key');
+
+  // Unreadable comparison shapes fail closed with a message naming the line!
+  for (const [label, snippet] of [
+    ['startsWith', "if (e.key.startsWith('F')) { e.preventDefault(); return; }"],
+    ['keyCode', "if (e.keyCode === 66) { e.preventDefault(); return; }"],
+    ['switch', "switch (e.key) { case 'b': e.preventDefault(); return; }"],
+    ['regex', "if (/^[a-z]$/.test(e.key)) { e.preventDefault(); return; }"],
+  ] as const) {
+    const mutated = mainSrc.replace(
+      "document.addEventListener('keydown', e => {",
+      `document.addEventListener('keydown', e => {\n  ${snippet}`,
+    );
+    assert.throws(
+      () => extractMainKeydownBindings(mutated, dockKeys),
+      /src\/main\.ts:\d+: fail-closed extractor cannot read/,
+      `unreadable shape (${label}) fails closed naming file:line`,
+    );
+  }
+
+  const bogusTable = new Set([...known, 'editor:Mod+J']);
+  assert.deepEqual([...bogusTable].filter(k => !handled.has(k)), ['editor:Mod+J'], 'catches a stale table entry');
+});
+
+test('D3: editor Escape in the sheet explains both putting the card away and leaving a page', () => {
+  assert.match(words['keys.cardHide'].en, /card/i, 'EN mentions the card');
+  assert.match(words['keys.cardHide'].en, /leave.*page/i, 'EN mentions leaving a page');
+  assert.match(words['keys.cardHide'].ko, /카드/, 'KO mentions the card');
+  assert.match(words['keys.cardHide'].ko, /페이지/, 'KO mentions leaving a page');
+});
+
+test('D4: no catalogue sentence spells a keyboard shortcut itself, and filled sentences read cleanly', () => {
+  const geometryLabels = new Set(['item.width', 'item.height', 'item.x', 'item.y']);
+  const offenders: string[] = [];
+  for (const [key, entry] of Object.entries(words)) {
+    if (geometryLabels.has(key)) continue;
+    for (const lang of ['en', 'ko'] as const) {
+      const text = entry[lang];
+      if (/[⌘⇧⌥⌃↵↑↓←→]/.test(text)) offenders.push(`${key}.${lang}: modifier/arrow symbol`);
+      if (/\b(?:Esc|Escape|Enter|Space|Tab)\b/.test(text)) offenders.push(`${key}.${lang}: named key`);
+      if (/(?:^|[\s·(])(?:[VHFRGAP])(?:\s+(?:to|select|hand|add|new|reference|Get|preview)|[로을를은는]\s|\s+(?:선택|손|컴포넌트|새|레퍼런스|미리))/.test(text)) {
+        offenders.push(`${key}.${lang}: single-letter shortcut`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], 'catalogue sentences must use placeholders filled from shortcuts.ts');
+
+  // Rendered outputs still carry the real keys from shortcuts.ts.
+  for (const lang of ['en', 'ko'] as const) {
+    const steps = tourSteps(lang, true);
+    assert.ok(steps.find(s => s.id === 'dock')!.body.includes('V'), `${lang} dock tour includes V`);
+    assert.ok(steps.find(s => s.id === 'search')!.body.includes('⌘K'), `${lang} search tour includes ⌘K`);
+    assert.ok(steps.find(s => s.id === 'search')!.body.includes('Enter'), `${lang} search tour includes Enter`);
+    assert.ok(steps.find(s => s.id === 'frame')!.body.includes('Space'), `${lang} frame tour includes Space`);
+    assert.ok(steps.find(s => s.id === 'frame')!.body.includes('⇧1'), `${lang} frame tour includes ⇧1`);
+    assert.ok(steps.find(s => s.id === 'frame')!.body.includes('⇧2'), `${lang} frame tour includes ⇧2`);
+    assert.ok(steps.find(s => s.id === 'agent')!.body.includes('⌘Z'), `${lang} agent tour includes ⌘Z`);
+    const conn = connectionMenuHtml({connected: true, allowed: [], writes: 0, writer: '', channel: false, address: ''}, lang === 'ko');
+    assert.ok(conn.includes('⌘Z'), `${lang} connection menu includes ⌘Z`);
+  }
+});
+
+test('D5: shortcutsModal refuses off-editor screens and the leaving guard swallows ⌘/ without swallowing European ⌘−', () => {
+  // 1. shortcutsModal guard: `if (screen !== 'editor') return;`
+  const opened: string[] = [];
+  const modalScreen: Record<string, unknown> = {
+    screen: 'home',
+    uiLanguage: 'en',
+    word,
+    shortcutsBodyHtml,
+    showModal: (title: string) => opened.push(title),
+  };
+  editorCalls(['function shortcutsModal('], modalScreen);
+  (modalScreen.shortcutsModal as () => void)();
+  assert.deepEqual(opened, [], 'shortcutsModal opens nothing on Home');
+  modalScreen.screen = 'editor';
+  (modalScreen.shortcutsModal as () => void)();
+  assert.equal(opened.length, 1, 'shortcutsModal opens on the editor screen');
+
+  // 2. leaving guard's Slash part when a modal is open (`modalRoot.children.length = 1` so line 3023 does not return).
+  let keyHandler: ((e: Record<string, unknown>) => void) | undefined;
+  let shortcutsCalls = 0, closeCalls = 0;
+  const keyScreen: Record<string, unknown> = {
+    document: {addEventListener: (_t: string, fn: (e: Record<string, unknown>) => void) => { keyHandler = fn; }},
+    fatalUp: () => false,
+    leaving: 1,
+    pageView: undefined,
+    enteredPage: '',
+    screen: 'editor',
+    modalRoot: {children: [{}], contains: () => false, querySelector: () => null},
+    topSurface: () => ({kind: 'dialog'}),
+    shortcutsModal: () => { shortcutsCalls++; },
+    closeModal: () => { closeCalls++; },
+    commandsModal: noop,
+    focusRequest: noop,
+    openPops: () => [],
+    cardOpen: false,
+    pins: {card: false},
+    leavePage: noop,
+    hideCardSoon: noop,
+  };
+  editorCalls(["document.addEventListener('keydown', e => {"], keyScreen);
+  assert.ok(keyHandler, 'keydown listener registered');
+
+  const fire = (init: {key: string; code: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean}) => {
+    let prevented = false;
+    keyHandler!({
+      metaKey: false, ctrlKey: false, shiftKey: false, altKey: false,
+      target: {matches: () => false, closest: () => null, dataset: {}},
+      preventDefault: () => { prevented = true; },
+      ...init,
+    });
+    return prevented;
+  };
+
+  assert.equal(fire({key: '/', code: 'Slash', metaKey: true}), true, 'US ⌘/ is swallowed while leaving');
+  assert.equal(fire({key: '/', code: 'Digit7', shiftKey: true, metaKey: true}), true, 'German ⌘⇧7 is swallowed while leaving');
+  assert.equal(fire({key: 'Dead', code: 'Slash', metaKey: true}), true, 'IME Slash is swallowed while leaving');
+  assert.equal(fire({key: '-', code: 'Slash', metaKey: true}), false, 'European ⌘− is not matched by the Slash guard while leaving');
+  assert.equal(shortcutsCalls, 0, 'shortcutsModal never runs while leaving');
+  assert.equal(closeCalls, 0, 'closeModal never runs on ⌘/ while leaving');
 });
 
 test('the shortcuts sheet renders ⌘/ for itself, 4 groups in both languages, no search input, and no hardcoded keys in consumers', () => {
@@ -223,7 +654,7 @@ test('the shortcuts sheet renders ⌘/ for itself, 4 groups in both languages, n
   assert.doesNotMatch(readSrc('main.ts'), /data-keys="Esc"/, 'main.ts reads page-view Esc key from shortcuts.ts');
 });
 
-test('the built bundle contains no assembly console, run form, or assembly bar strings', async () => {
+test('the built bundle contains no assembly console, run form, assembly bar, or removed taste sheet strings', async () => {
   const output = await build({
     stdin: {
       contents: "import './ui/tokens.css';\nimport './ui/components.css';\nimport './main.ts';\n",
@@ -272,7 +703,7 @@ test('the built bundle contains no assembly console, run form, or assembly bar s
   }
 });
 
-test('the command table includes shortcuts graded as chrome and removes assembly console rows and controls', () => {
+test('the command table includes shortcuts graded as chrome and removes assembly console and taste rows and controls', () => {
   const row = commands.find(r => r.controls.some(c => c.kind === 'action' && c.name === 'shortcuts'));
   assert.ok(row, 'a row in src/agent/commands.mjs owns action("shortcuts")');
   const quickRow = commandById['chrome.dialogs'];
