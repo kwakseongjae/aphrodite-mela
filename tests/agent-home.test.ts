@@ -926,7 +926,7 @@ test('a disconnected caller sending a lone surrogate gets 423 before 400; once a
 test('the allow dialog uses a unique heading id and keeps data-modal on top when a late dialog opens underneath (F)', async () => {
   const {page} = rig;
   await page.evaluate('scene.resetDoor([], false)');
-  const asked = await runAgent('connect', {}, 'loopback', 'claude-code');
+  const asked = await runAgent('connect', {}, 'loopback');
   assert.equal(asked.status, 'asked', JSON.stringify(asked));
   await page.locator('#modal-root .ask-modal').waitFor();
 
