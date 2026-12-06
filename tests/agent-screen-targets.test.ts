@@ -204,10 +204,11 @@ test('all ten screen-edit rows are refused 403 across act, command (including wh
 
       if (mode === 'allowed' && spec.paletteQuery) {
         for (const surface of ['loopback', 'mcp', 'inApp'] as const) {
-          for (const [kind, payload] of [
+          const paletteCalls: Array<[string, Record<string, unknown>]> = [
             ['command', {query: spec.paletteQuery}],
             ['ui', {action: 'command', query: spec.paletteQuery}],
-          ] as const) {
+          ];
+          for (const [kind, payload] of paletteCalls) {
             const res = await run(kind, payload, surface);
             assert.equal(res.status, 403, `palette "${spec.paletteQuery}" (${kind}/${surface}): ${JSON.stringify(res)}`);
             assert.match(String(res.error ?? ''), spec.mustMention);

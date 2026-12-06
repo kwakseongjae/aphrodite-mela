@@ -412,7 +412,7 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
             actionData.seq = seedSeq;
           }
           const extra = grade === 'edit' ? {reason: 'Walk action check.', base_revision: rev} : {};
-          const pagesBefore = Number((await run('state', {}, 'astra', surface)).state.pageCount || '0');
+          const pagesBefore = Number(((await run('state', {}, 'astra', surface)).state as Record<string, string>).pageCount || '0');
           const r = await run(kind, makePayload(actionData, extra), 'astra', surface);
           assert.notEqual(r.status, 400, `${rowId}/${name} [open/${kind}/${surface}] must not fail 400: ${JSON.stringify(r)}`);
           assert.notEqual(r.status, 403, `${rowId}/${name} [open/${kind}/${surface}] must not be 403: ${JSON.stringify(r)}`);
