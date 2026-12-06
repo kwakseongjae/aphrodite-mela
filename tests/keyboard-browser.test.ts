@@ -286,6 +286,52 @@ test('readBrowserPid bounds newBrowserCDPSession and SystemInfo.getProcessInfo a
   assert.equal(detached,true,'cdp session is detached after SystemInfo.getProcessInfo times out');
 });
 
+test('a test file fails by name and exits when pid is unknown, driver kill is missing, and close hangs',async()=>{
+  const root=fileURLToPath(new URL('..',import.meta.url));
+  const code=`
+    import assert from 'node:assert/strict';
+    import {after,before,test} from 'node:test';
+    import {chromium} from 'playwright-core';
+    import {keyboardBrowser} from './tests/support/keyboard-browser.ts';
+    const realLaunch=chromium.launch.bind(chromium);
+    chromium.launch=async(...args)=>{
+      const browser=await realLaunch(...args);
+      const impl=browser._connection?.toImpl?.(browser);
+      console.log('CHROMIUM_PID='+String(impl?.options?.browserProcess?.process?.pid??''));
+      browser.newBrowserCDPSession=()=>Promise.reject(new Error('cdp unavailable'));
+      if(browser._channel){
+        const ch=browser._channel;
+        browser._channel=new Proxy(ch,{get(target,prop){
+          if(prop==='killForTests')return undefined;
+          const v=Reflect.get(target,prop,target);
+          return typeof v==='function'?v.bind(target):v;
+        }});
+      }
+      browser.close=()=>new Promise(()=>{});
+      return browser;
+    };
+    let rig;
+    before(async()=>{rig=await keyboardBrowser();});
+    after(async()=>{await rig?.close(200);});
+    test('body passes before hanging teardown',()=>{assert.ok(rig.page);});
+  `;
+  const result=spawnSync(process.execPath,['--import','tsx','--input-type=module','-e',code],
+    {cwd:root,encoding:'utf8',timeout:15_000});
+  const match=result.stdout.match(/CHROMIUM_PID=(\d+)/);
+  const pid=match?Number(match[1]):undefined;
+  try{
+    assert.equal(result.error,undefined,`child runner hung until spawnSync error: ${result.error?.message}`);
+    assert.equal(result.signal,null,`child runner was killed by ${result.signal}`);
+    assert.notEqual(result.status,0,'child runner must exit non-zero on teardown failure');
+    const combined=result.stdout+'\n'+result.stderr;
+    assert.match(combined,/keyboardBrowser close left Chromium connected after browser\.close \(pid=unknown\)/);
+    assert.match(result.stderr,/teardown hung at browser\.close; killing chromium pid=unknown/);
+    if(pid&&pid>1)assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
+  }finally{
+    if(pid&&pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+  }
+});
+
 test('a bound awaited when nothing else is alive still resolves and clears its timer on settle',()=>{
   const root=fileURLToPath(new URL('..',import.meta.url));
   const code=
