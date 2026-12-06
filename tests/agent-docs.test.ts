@@ -194,16 +194,31 @@ test('generated documents and the judge share one person-only predicate and agre
   }
 });
 
-test('connection docs and dialogs do not claim blanket "Reading is always open" after find and screenshot require permission (F)', () => {
+test('connection docs, authority errors, and dialogs do not claim blanket reading after find and screenshot require permission (F, Opus #8)', () => {
   const mainTs = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const authorityTs = readFileSync(new URL('../src/agent/authority.ts', import.meta.url), 'utf8');
   const readmeDoc = readme();
+  const channelDoc = channel();
+  const BLANKET_READ = /\b(?:can always read|reading is always(?: allowed| open)|reading works without it)\b|\bit can already read;|읽기는 언제나 열려 있습니다|읽기는 이미 할 수 있고/i;
+  // Prove the detector itself catches variants beyond two fixed strings.
+  for (const sample of [
+    'An agent can always read any board.',
+    'Reading is always allowed; writing needs permission.',
+    'Reading is always open.',
+    'Reading works without it.',
+    'It can already read; allow it to write.',
+  ]) {
+    assert.match(sample, BLANKET_READ, `detector must catch variant: ${sample}`);
+  }
   for (const [name, text] of [
     ['mcp/aphrodite-mcp/README.md', readmeDoc],
+    ['docs/AGENT-CHANNEL.md', channelDoc],
+    ['src/agent/authority.ts', authorityTs],
     ['src/main.ts', mainTs],
   ] as const) {
-    assert.doesNotMatch(text, /Reading is always open/, `${name} still claims "Reading is always open"`);
-    assert.doesNotMatch(text, /It can already read;/, `${name} still claims "It can already read;" without limiting to the open board`);
-    assert.doesNotMatch(text, /읽기는 언제나 열려 있습니다/, `${name} still has stale Korean "읽기는 언제나 열려 있습니다"`);
-    assert.doesNotMatch(text, /읽기는 이미 할 수 있고/, `${name} still has stale Korean "읽기는 이미 할 수 있고"`);
+    assert.doesNotMatch(text, BLANKET_READ, `${name} still claims blanket reading instead of reading the open board`);
   }
+  const guideBullet = channelDoc.split('\n').find(l => l.includes('GET /agent/guide')) ?? '';
+  assert.ok(guideBullet, 'AGENT-CHANNEL.md has GET /agent/guide bullet');
+  assert.doesNotMatch(guideBullet, /지금 상태\(어느 프로젝트,/, 'AGENT-CHANNEL.md must not claim guide unconditionally names the project on Home');
 });
