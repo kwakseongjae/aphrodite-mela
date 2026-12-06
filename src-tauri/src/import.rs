@@ -314,6 +314,7 @@ impl Grants {
 
 pub struct ImportState { grants: Arc<Grants>, shell: String }
 impl ImportState {
+    #[cfg(test)]
     pub(crate) fn new(shell: String) -> Self { Self { grants: Arc::new(Grants::default()), shell } }
     pub(crate) fn shell<R: tauri::Runtime>(&self, window: &WebviewWindow<R>, shell: &str) -> Result<(), Code> {
         if window.label() == "main" && shell == self.shell { Ok(()) } else { Err("person_only") }

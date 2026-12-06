@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {agentDispatch, personAt, PERSON, type Dispatch} from '../src/agent/dispatch';
-import {connectSelected, reconnectTool, disconnectTool, inspectTool, readLimits, toolVersion, otherToolPrompt} from '../src/connect/index';
+import {connectSelected, reconnectTool, disconnectTool, inspectTool, readLimits, toolVersion, outcomeText, otherToolPrompt, type ConnectionOutcome} from '../src/connect/index';
 
 test('all registration presses require the authenticated person dispatch before reaching IPC', async () => {
   const calls: Array<{name:string, args:Record<string,unknown>}> = [];
@@ -55,6 +55,36 @@ test('the copied and displayed prompt uses the actual sidecar including shell me
     assert.ok(prompt.includes("'"+path.replaceAll("'", "'\"'\"'")+"'"));
     assert.match(prompt, language === 'en' ? /my user/ : /사용자 범위/);
   }
+});
+
+test('all eight connect sentences match the catalogue literally in both languages', async () => {
+  const cases: Array<[ConnectionOutcome, string, string]> = [
+    [{tool:'codex', state:'connected', code:'registered', needsRestart:false},
+      'Connected.', '연결됐어요.'],
+    [{tool:'codex', state:'connected', code:'registered', needsRestart:true},
+      'Connected. Restart the tool if it was open.', '연결됐어요. 열려 있던 도구를 다시 시작해 주세요.'],
+    [{tool:'codex', state:'disconnected', code:'removed', needsRestart:false},
+      'Disconnected.', '연결을 끊었어요.'],
+    [{tool:'codex', state:'disconnected', code:'removed', needsRestart:true},
+      'Disconnected. Restart the tool if it was open.', '연결을 끊었어요. 열려 있던 도구를 다시 시작해 주세요.'],
+    [{tool:'claude_desktop', state:'needs_confirmation', code:'confirmation_required', needsRestart:false},
+      'Back up and replace the existing connection?', '기존 연결을 백업하고 바꿀까요?'],
+    [{tool:'codex', state:'failed', code:'io', needsRestart:false},
+      'Could not change the connection.', '연결 설정을 바꾸지 못했어요.'],
+    [{tool:'claude_code', state:'failed', code:'cli_timeout', needsRestart:false},
+      'The tool took too long to respond.', '도구가 제시간에 응답하지 않았어요.'],
+    [{tool:'claude_desktop', state:'failed', code:'backup_unavailable', needsRestart:false},
+      'The existing connection could not be backed up.', '기존 연결을 백업할 수 없어요.'],
+  ];
+  for (const [outcome, en, ko] of cases) {
+    assert.equal(outcomeText(outcome, 'en'), en);
+    assert.equal(outcomeText(outcome, 'ko'), ko);
+  }
+  const plain = '/Applications/Aphrodite.app/Contents/MacOS/aphrodite-mcp';
+  assert.equal(await otherToolPrompt('en', async () => plain),
+    `Add Aphrodite as an MCP server.\nName: aphrodite · Type: stdio\nCommand: ${plain}\nAdd it for my user, and tell me if I need to restart.`);
+  assert.equal(await otherToolPrompt('ko', async () => plain),
+    `Aphrodite를 MCP 서버로 연결해 줘.\n이름: aphrodite · 방식: stdio\n실행할 것: ${plain}\n사용자 범위로 추가하고, 다시 시작해야 하면 알려 줘.`);
 });
 
 test('an npm tool gets its installed module URL and the pinned entry bytes', async () => {
