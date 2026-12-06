@@ -14,7 +14,7 @@ async function boundedWait<T>(task:Promise<T>,ms:number,label:string):Promise<T>
   try{
     return await Promise.race([
       task,
-      new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error(label)),ms);timer.unref?.();}),
+      new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error(label)),ms);}),
     ]);
   }finally{clearTimeout(timer);}
 }
