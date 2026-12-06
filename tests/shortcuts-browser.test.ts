@@ -219,25 +219,145 @@ test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens th
   await page.locator('#modal-root .ui-keys-modal').waitFor();
   await page.keyboard.press('Escape');
 
-  for (const [width, height] of [[1280, 720], [1024, 640]] as const) {
-    await page.setViewportSize({width, height});
+  for (const lang of ['ko', 'en'] as const) {
+    await page.evaluate(l => { localStorage.setItem('aphrodite-ui-language', l); }, lang);
+    await page.reload();
+    await page.evaluate('scene.board()');
+
+    // 1280×720: nothing scrolls, no fade.
+    await page.setViewportSize({width: 1280, height: 720});
     await page.keyboard.press('Meta+Slash');
     const modal = page.locator('#modal-root .ui-keys-modal');
     await modal.waitFor();
-    const fit = await page.evaluate(([w, h]) => {
+    const fit1280 = await page.evaluate(() => {
       const m = document.querySelector<HTMLElement>('#modal-root .ui-keys-modal')!;
       const body = m.querySelector<HTMLElement>('.ui-modal-body')!;
       const mr = m.getBoundingClientRect();
+      return {
+        inWindow: mr.left >= 0 && mr.top >= 0 && mr.right <= 1280.5 && mr.bottom <= 720.5,
+        noHorizOverflow: body.scrollWidth <= body.clientWidth + 1,
+        noVertScroll: body.scrollHeight <= body.clientHeight + 1,
+        hasMore: m.classList.contains('has-more'),
+      };
+    });
+    assert.deepEqual(fit1280, {inWindow: true, noHorizOverflow: true, noVertScroll: true, hasMore: false}, `${lang} sheet at 1280×720 does not scroll and shows no fade`);
+    await page.keyboard.press('Escape');
+
+    // 1024×640: scrolls, shows bottom fade at top, fade goes when scrolled to the end.
+    await page.setViewportSize({width: 1024, height: 640});
+    await page.keyboard.press('Meta+Slash');
+    await modal.waitFor();
+    const fit1024 = await page.evaluate(() => {
+      const m = document.querySelector<HTMLElement>('#modal-root .ui-keys-modal')!;
+      const body = m.querySelector<HTMLElement>('.ui-modal-body')!;
+      const mr = m.getBoundingClientRect();
+      const topHasMore = m.classList.contains('has-more');
+      const topFadeBg = getComputedStyle(m, '::after').backgroundImage;
       body.scrollTop = body.scrollHeight;
+      body.dispatchEvent(new Event('scroll'));
+      const bottomHasMore = m.classList.contains('has-more');
       const lastNote = m.querySelectorAll<HTMLElement>('.ui-keys-note');
       const lr = lastNote[lastNote.length - 1].getBoundingClientRect();
       return {
-        inWindow: mr.left >= 0 && mr.top >= 0 && mr.right <= w + 0.5 && mr.bottom <= h + 0.5,
+        inWindow: mr.left >= 0 && mr.top >= 0 && mr.right <= 1024.5 && mr.bottom <= 640.5,
         noHorizOverflow: body.scrollWidth <= body.clientWidth + 1,
+        scrolls: body.scrollHeight > body.clientHeight + 1,
+        topHasMore,
+        hasGradient: /linear-gradient/.test(topFadeBg),
+        bottomHasMore,
         bottomNoteVisibleAfterScroll: lr.bottom <= mr.bottom + 0.5,
       };
-    }, [width, height]);
-    assert.deepEqual(fit, {inWindow: true, noHorizOverflow: true, bottomNoteVisibleAfterScroll: true}, `sheet fits and scrolls at ${width}×${height}`);
+    });
+    assert.deepEqual(fit1024, {
+      inWindow: true,
+      noHorizOverflow: true,
+      scrolls: true,
+      topHasMore: true,
+      hasGradient: true,
+      bottomHasMore: false,
+      bottomNoteVisibleAfterScroll: true,
+    }, `${lang} sheet at 1024×640 shows bottom fade at top and hides it at the end`);
     await page.keyboard.press('Escape');
   }
+});
+
+test('the shortcuts sheet focuses its named dialog container synchronously on open in both languages and follows set-language', async () => {
+  const {page} = rig;
+  for (const lang of ['ko', 'en'] as const) {
+    await page.evaluate(l => { localStorage.setItem('aphrodite-ui-language', l); }, lang);
+    await page.reload();
+    await page.evaluate('scene.board()');
+
+    // Observe the activeElement at the microtask right when .ui-keys-modal mounts (before any setTimeout(0)).
+    await page.evaluate(() => {
+      (window as unknown as {__openFocus?: {tag: string; cls: string; role: string; labelledBy: string; behindFocused: boolean}}).__openFocus = undefined;
+      const root = document.getElementById('modal-root')!;
+      new MutationObserver(() => {
+        const m = root.querySelector<HTMLElement>('.ui-keys-modal');
+        if (!m) return;
+        const active = document.activeElement as HTMLElement | null;
+        (window as unknown as {__openFocus?: unknown}).__openFocus = {
+          tag: active?.tagName ?? '',
+          cls: active?.className ?? '',
+          role: active?.getAttribute('role') ?? '',
+          labelledBy: active?.getAttribute('aria-labelledby') ?? '',
+          behindFocused: !!document.getElementById('app')?.contains(active),
+        };
+      }).observe(root, {childList: true});
+    });
+
+    // 1. Opened by ⌘/ from the request bar.
+    const request = page.locator('#request-text');
+    await request.focus();
+    await page.keyboard.press('Meta+Slash');
+    await page.locator('#modal-root .ui-keys-modal').waitFor();
+    const byKey = await page.evaluate(() => (window as unknown as {__openFocus: unknown}).__openFocus);
+    assert.deepEqual(byKey, {
+      tag: 'SECTION',
+      cls: 'modal ui-modal ui-keys-modal',
+      role: 'dialog',
+      labelledBy: 'modal-title',
+      behindFocused: false,
+    }, `${lang} ⌘/ focuses the named sheet container synchronously`);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.action), 'close-modal', `${lang} Tab moves inside sheet`);
+    await page.keyboard.press('Tab');
+    assert.equal(await page.evaluate(() => !!document.activeElement?.closest('#modal-root .ui-keys-modal')), true, `${lang} second Tab stays inside sheet`);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => document.activeElement?.id), 'request-text', `${lang} Escape returns focus to request bar`);
+
+    // 2. Opened from the Help menu row (by keyboard Enter).
+    await page.evaluate(() => { (window as unknown as {__openFocus?: unknown}).__openFocus = undefined; });
+    await page.locator('.help-fab > [data-pop="help"]').focus();
+    await page.keyboard.press('Enter');
+    await page.locator('.ui-pop[data-pop-menu="help"]').waitFor();
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await page.locator('#modal-root .ui-keys-modal').waitFor();
+    const byMenu = await page.evaluate(() => (window as unknown as {__openFocus: unknown}).__openFocus);
+    assert.deepEqual(byMenu, {
+      tag: 'SECTION',
+      cls: 'modal ui-modal ui-keys-modal',
+      role: 'dialog',
+      labelledBy: 'modal-title',
+      behindFocused: false,
+    }, `${lang} Help menu row focuses the named sheet container synchronously`);
+    await page.keyboard.press('Escape');
+    assert.equal(await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.help-fab > [data-pop="help"]')), true, `${lang} Escape returns focus to Help trigger`);
+  }
+
+  // 3. An open sheet follows an agent's set-language and still restores focus to the original opener.
+  await page.evaluate('scene.mark()');
+  await page.locator('#request-text').focus();
+  await page.keyboard.press('Meta+Slash');
+  await page.locator('#modal-root .ui-keys-modal').waitFor();
+  assert.equal(await page.locator('#modal-title').textContent(), 'Keyboard shortcuts');
+  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown) => Promise<unknown>}}).aphroditeAgent.run('act', {action: 'set-language', data: {lang: 'ko'}}));
+  assert.equal(await page.locator('#modal-title').textContent(), '키보드 단축키', 'open sheet redraws into Korean on agent set-language');
+  assert.match(await page.locator('#modal-root .ui-keys-modal').innerText(), /보드에서 움직이기/);
+  assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('ui-keys-modal')), true, 'focus stays on the sheet container after redraw');
+  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown) => Promise<unknown>}}).aphroditeAgent.run('act', {action: 'set-language', data: {lang: 'en'}}));
+  assert.equal(await page.locator('#modal-title').textContent(), 'Keyboard shortcuts', 'open sheet redraws back into English');
+  await page.keyboard.press('Escape');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'request-text', 'closing after language redraw still returns focus to request bar');
 });
