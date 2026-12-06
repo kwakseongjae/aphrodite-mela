@@ -1051,7 +1051,9 @@ check('a page sent as one file runs nothing and reaches nothing where it is open
   await evaluate('window.__toggleOnSave = true');
   await personPresses('download-page-html');
   await waitFor(async () => (await evaluate('window.__downloads.length')) > n, 'the download pressed with the scripts');
-  await waitFor(() => evaluate(`/Page exported|페이지를 내보냈습니다/.test(document.querySelector('#toast').textContent)`), 'the toast');
+  await waitFor(() => evaluate(`/Page exported|페이지를 내보냈습니다/.test(document.querySelector('#toast').textContent)`), 'the toast').catch(async error => {
+    throw new Error(`${error.message}; #toast=${JSON.stringify(await evaluate(`document.querySelector('#toast')?.textContent ?? ''`))}`);
+  });
   assert.match(await evaluate(`document.querySelector('#toast').textContent`), /Page exported with its scripts|스크립트를 포함해 페이지를 내보냈습니다/, 'the toast says what was saved');
   assert.equal(Buffer.from(await evaluate('window.__downloads.at(-1).b64'), 'base64').toString('utf8'), '\ufeff' + hostile, 'the file is the one chosen when Save was pressed');
   const receipt = (await receipts()).at(-1);

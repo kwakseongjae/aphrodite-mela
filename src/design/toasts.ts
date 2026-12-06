@@ -90,8 +90,15 @@ export function addPersonToast(
       nextQueue = returnToWait(nextQueue, bumped);
       continue;
     }
-    const toastAt = next.findIndex(t => !t.notice);
-    next.splice(toastAt >= 0 ? toastAt : 0, 1);
+    const prior = next.slice(0, -1);
+    const toastAt = prior.findIndex(t => !t.notice);
+    if (toastAt >= 0) {
+      next.splice(toastAt, 1);
+      continue;
+    }
+    const noticeAt = findLastIndex(prior, t => !!t.notice);
+    const [bumped] = next.splice(noticeAt >= 0 ? noticeAt : 0, 1);
+    if (bumped.notice) nextQueue = returnToWait(nextQueue, bumped);
   }
   return {toasts: next, queue: nextQueue};
 }

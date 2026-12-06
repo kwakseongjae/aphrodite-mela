@@ -537,7 +537,8 @@ let toasts:Toast[]=[];let noticeQueue:NoticeQueue=emptyNoticeQueue();let toastId
 const toastRoot=document.querySelector<HTMLDivElement>('#toast')!;
 function agentNoticeMore(count:number){return word(count===1?'agent.noticeMoreOne':'agent.noticeMore',uiLanguage,{count:String(count)});}
 function paintToasts(){
-  const synced=flushNotices(toasts,noticeQueue,Date.now(),()=>++toastId,agentNoticeMore,askOpen());
+  const now=Date.now();
+  const synced=flushNotices(toasts,noticeQueue,now,()=>++toastId,agentNoticeMore,askOpen());
   toasts=synced.toasts;noticeQueue=synced.queue;
   const pressed=document.activeElement?.closest<HTMLElement>('[data-toast] button');
   const chip=pressed?.closest<HTMLElement>('[data-toast]');
@@ -549,8 +550,8 @@ function paintToasts(){
     else if(!restoreFocus())focusModal();
   }
   clearTimeout(toastTimer);
-  const wait=nextExpiry(toasts,Date.now());
-  if(wait)toastTimer=window.setTimeout(()=>{toasts=expireToasts(toasts,Date.now());paintToasts();},wait+30);
+  const wait=nextExpiry(toasts,now);
+  if(toasts.length)toastTimer=window.setTimeout(()=>{toasts=expireToasts(toasts,Date.now());paintToasts();},wait+30);
 }
 /** Toasts sit above dialogs, so none is shown while a request to edit is waiting: it would cover Not now or Allow. */
 function toast(message:string){if(askOpen())return;const next=addPersonToast(toasts,noticeQueue,boardWords(message),Date.now(),++toastId);toasts=next.toasts;noticeQueue=next.queue;paintToasts();}
