@@ -45,6 +45,7 @@ fn main() {
             }
             Ok(())
         })
+        .manage(connect::LimitsCache::default())
         .manage(agent::AgentBridge::default())
         .manage(opened::OpenedState(Default::default()))
         .plugin(tauri_plugin_dialog::init())
@@ -55,6 +56,14 @@ fn main() {
         .plugin(tauri_plugin_process::init())
         .invoke_handler(tauri::generate_handler![
             look::window_look,
+            connect::connect_cells,
+            connect::connect_inspect,
+            connect::connect_version,
+            connect::connect_selected,
+            connect::connect_reconnect,
+            connect::connect_disconnect,
+            connect::connect_limits,
+            connect::connect_prompt_path,
             connect::connect_status,
             connect::connect_ask,
             connect::connect_preview,

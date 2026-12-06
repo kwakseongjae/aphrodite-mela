@@ -371,6 +371,15 @@ export const words={
   'qa.view-only':pair('View only','보기 전용',['lock','read only','잠금','읽기 전용']),
   // the help menu's first row
   'help.quick':pair('Keyboard shortcuts and Quick actions','키보드 단축키와 빠른 실행'),
+  // the connect engine: displayed and copied text stay identical
+  'connect.prompt':pair('Add Aphrodite as an MCP server.\nName: aphrodite · Type: stdio\nCommand: {path}\nAdd it for my user, and tell me if I need to restart.','Aphrodite를 MCP 서버로 연결해 줘.\n이름: aphrodite · 방식: stdio\n실행할 것: {path}\n사용자 범위로 추가하고, 다시 시작해야 하면 알려 줘.'),
+  'connect.connected':pair('Connected.','연결됐어요.'),
+  'connect.disconnected':pair('Disconnected.','연결을 끊었어요.'),
+  'connect.restart':pair('Restart the tool if it was open.','열려 있던 도구를 다시 시작해 주세요.'),
+  'connect.needs_confirmation':pair('Back up and replace the existing connection?','기존 연결을 백업하고 바꿀까요?'),
+  'connect.failed':pair('Could not change the connection.','연결 설정을 바꾸지 못했어요.'),
+  'connect.cli_timeout':pair('The tool took too long to respond.','도구가 제시간에 응답하지 않았어요.'),
+  'connect.backup_unavailable':pair('The existing connection could not be backed up.','기존 연결을 백업할 수 없어요.'),
 } as const satisfies Record<string,Word>;
 export type WordKey=keyof typeof words;
 
