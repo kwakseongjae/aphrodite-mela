@@ -72,3 +72,77 @@ test('the browser build answers aphrodite_get_screenshot in one sentence saying 
   assert.equal(oneSentence(fromHome.error), 1);
   assert.match(fromHome.error, /desktop app/i);
 });
+
+test('screenshot paint wait skips frames when hidden and bounds withheld animation frames (H2, O8)', async () => {
+  const {takeWindowScreenshot, waitForScreenshotPaint, SCREENSHOT_FRAME_BOUND_MS} = await import('../src/agent/screenshot');
+  assert.ok(SCREENSHOT_FRAME_BOUND_MS > 0 && SCREENSHOT_FRAME_BOUND_MS <= 250, 'short frame wait bound');
+
+  // When document.hidden is true, do not request animation frames at all and resolve immediately.
+  let rafCalls = 0;
+  const hiddenStart = Date.now();
+  await waitForScreenshotPaint({
+    hidden: true,
+    raf: () => { rafCalls++; return rafCalls; },
+    cancelRaf: () => {},
+  });
+  assert.equal(rafCalls, 0, 'hidden window skips requestAnimationFrame');
+  assert.ok(Date.now() - hiddenStart < 50, 'hidden wait returns immediately');
+
+  // When frames are withheld (covered/minimised/other Space without document.hidden), race against the short bound.
+  const cancelled: number[] = [];
+  let nextId = 0;
+  const withheldStart = Date.now();
+  const reply = await takeWindowScreenshot(2, {
+    nativeDesktop: true,
+    hidden: false,
+    boundMs: 40,
+    raf: () => ++nextId,
+    cancelRaf: id => { cancelled.push(id); },
+    invoke: async (cmd, args) => {
+      assert.equal(cmd, 'screenshot_window');
+      assert.deepEqual(args, {scale: 2});
+      return {png: 'iVBORw==', width: 2048, height: 1280, scale: 1.4222};
+    },
+  });
+  const elapsed = Date.now() - withheldStart;
+  assert.ok(elapsed < 500, `withheld frames must not hang (took ${elapsed}ms)`);
+  assert.deepEqual(cancelled, [1], 'pending animation frame is cancelled when the timer wins');
+  assert.deepEqual(reply, {ok: true, mime: 'image/png', png: 'iVBORw==', width: 2048, height: 1280, scale: 1.4222});
+
+  // When frames arrive normally, wait for two frames and return the desktop reply.
+  let frames = 0;
+  const normal = await takeWindowScreenshot(1, {
+    nativeDesktop: true,
+    hidden: false,
+    boundMs: 200,
+    raf: cb => { frames++; queueMicrotask(cb); return frames; },
+    cancelRaf: () => {},
+    invoke: async () => ({png: 'AAAA', width: 1200, height: 800, scale: 1}),
+  });
+  assert.equal(frames, 2, 'two frames run when visible');
+  assert.equal(normal.ok, true);
+  assert.equal(normal.mime, 'image/png');
+});
+
+test('a bridge reply that fails to cross immediately sends a 500 fallback and logs the error (O2)', async () => {
+  const {sendBridgeReply} = await import('../src/agent/screenshot');
+  const calls: Array<{cmd: string; args: Record<string, unknown>}> = [];
+  const logged: unknown[][] = [];
+  await sendBridgeReply(
+    42,
+    {ok: true, broken: 'bad'},
+    async (cmd, args) => {
+      calls.push({cmd, args});
+      if (calls.length === 1) throw new Error('lone surrogate cannot serialize');
+      return undefined;
+    },
+    (...args) => logged.push(args),
+  );
+  assert.equal(calls.length, 2, 'failed reply immediately sends a fallback reply');
+  assert.equal(calls[1].cmd, 'agent_bridge_reply');
+  assert.equal(calls[1].args.id, 42);
+  const fallback = calls[1].args.result as {error?: string; status?: number};
+  assert.equal(fallback.status, 500);
+  assert.ok(fallback.error && oneSentence(fallback.error) === 1, `one-sentence error: ${fallback.error}`);
+  assert.equal(logged.length, 1, 'failure is logged');
+});

@@ -196,6 +196,60 @@ mod tests {
     }
 
     #[test]
+    fn screenshot_plan_caps_longer_side_reports_effective_scale_and_keeps_reply_under_24_mib() {
+        use crate::snapshot_capture::{plan_screenshot, MAX_SCREENSHOT_REPLY_BYTES, MAX_SCREENSHOT_SIDE};
+
+        assert_eq!(MAX_SCREENSHOT_SIDE, 2048);
+        assert_eq!(MAX_SCREENSHOT_REPLY_BYTES, 24 * 1024 * 1024);
+
+        // Within limit: requested scale is preserved exactly.
+        let p1 = plan_screenshot(1440.0, 900.0, 2.0, Some(1)).unwrap();
+        assert_eq!(p1.effective_scale, 1.0);
+        assert_eq!((p1.target_width, p1.target_height), (1440, 900));
+        assert_eq!(p1.snapshot_width, 720.0);
+
+        let small2 = plan_screenshot(800.0, 600.0, 2.0, Some(2)).unwrap();
+        assert_eq!(small2.effective_scale, 2.0);
+        assert_eq!((small2.target_width, small2.target_height), (1600, 1200));
+        assert_eq!(small2.snapshot_width, 800.0);
+
+        // Above limit (large Retina window at scale 2): longer side is capped at MAX_SCREENSHOT_SIDE and effective_scale < 2.
+        let retina2 = plan_screenshot(1440.0, 900.0, 2.0, Some(2)).unwrap();
+        assert_eq!(retina2.target_width, MAX_SCREENSHOT_SIDE);
+        assert!(retina2.target_height <= MAX_SCREENSHOT_SIDE);
+        assert!(retina2.effective_scale > 1.4 && retina2.effective_scale < 1.43, "got {}", retina2.effective_scale);
+        assert!((retina2.snapshot_width - (MAX_SCREENSHOT_SIDE as f64 / 2.0)).abs() < 0.01);
+
+        // Tall portrait window: height is the longer side and gets capped at MAX_SCREENSHOT_SIDE.
+        let portrait = plan_screenshot(900.0, 2000.0, 2.0, Some(2)).unwrap();
+        assert_eq!(portrait.target_height, MAX_SCREENSHOT_SIDE);
+        assert!(portrait.target_width <= MAX_SCREENSHOT_SIDE);
+        assert!(portrait.effective_scale < 1.1);
+
+        // Huge 6K window even at scale 1 scales down so longer side <= MAX_SCREENSHOT_SIDE.
+        let huge = plan_screenshot(3840.0, 2160.0, 2.0, Some(1)).unwrap();
+        assert_eq!(huge.target_width, MAX_SCREENSHOT_SIDE);
+        assert!(huge.effective_scale < 0.6);
+
+        // Reply builder enforces the 24 MiB MCP adapter limit and includes png, width, height, and effective scale.
+        let ok_reply = build_screenshot_reply(b"\x89PNG\r\n\x1a\nfake", retina2.target_width, retina2.target_height, &retina2).unwrap();
+        assert_eq!(ok_reply["width"], MAX_SCREENSHOT_SIDE);
+        assert_eq!(ok_reply["height"], retina2.target_height);
+        assert_eq!(ok_reply["scale"].as_f64().unwrap(), retina2.effective_scale);
+        assert!(ok_reply.to_string().len() < MAX_SCREENSHOT_REPLY_BYTES);
+
+        // At the pixel bound (2048x2048 incompressible noise worst case <= ~16.1 MiB PNG), encoded reply stays under 24 MiB.
+        let worst_case_png = vec![0xA5u8; (MAX_SCREENSHOT_SIDE as usize) * (MAX_SCREENSHOT_SIDE as usize) * 4];
+        let at_limit = build_screenshot_reply(&worst_case_png, MAX_SCREENSHOT_SIDE, MAX_SCREENSHOT_SIDE, &retina2).unwrap();
+        let envelope = serde_json::json!({"ok": true, "mime": "image/png", "png": at_limit["png"], "width": at_limit["width"], "height": at_limit["height"], "scale": at_limit["scale"]});
+        assert!(envelope.to_string().len() <= MAX_SCREENSHOT_REPLY_BYTES, "encoded reply {} <= {}", envelope.to_string().len(), MAX_SCREENSHOT_REPLY_BYTES);
+
+        // Anything whose encoded reply would cross 24 MiB is refused rather than breaking the MCP wire.
+        let too_big = vec![0u8; 19 * 1024 * 1024];
+        assert!(build_screenshot_reply(&too_big, MAX_SCREENSHOT_SIDE, MAX_SCREENSHOT_SIDE, &retina2).is_err());
+    }
+
+    #[test]
     fn screenshot_scale_accepts_one_or_two_and_scales_against_backing_factor() {
         assert_eq!(validate_scale(None), Ok(1));
         assert_eq!(validate_scale(Some(1)), Ok(1));
