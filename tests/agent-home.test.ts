@@ -280,6 +280,54 @@ test('findInLibrary pins its limit and snippet bounds, never cuts a surrogate pa
   assert.equal(over.capped, true, '501st match was dropped');
 });
 
+test('findInLibrary maps case-expanding characters (U+0130) back to original snippet offsets and collapses whitespace in query and haystack (F)', async () => {
+  const {findInLibrary, FIND_MAX_SNIPPET} = await import('../src/agent/find');
+  const {initialProject} = await import('../src/model');
+  const {entryFor} = await import('../src/workspace/library');
+
+  // 1. Many Turkish dotted capitals İ (U+0130 -> "i\u0307", 2 UTF-16 units) before the match shift lower.indexOf past the real match.
+  const turkish = initialProject();
+  turkish.name = 'Istanbul Notes';
+  turkish.brief = 'İ'.repeat(120) + 'TARGET_WORD' + 'z'.repeat(220);
+
+  // 2. Multi-space / newline whitespace in both haystack and query must match and center the snippet on the match.
+  const spaced = initialProject();
+  spaced.name = 'Spaced   Title';
+  spaced.brief = 'a'.repeat(130) + '  hello\n\n   world  ' + 'b'.repeat(130);
+  spaced.pages.push({
+    id: 'spaced-page',
+    name: 'Autumn   Menu',
+    blocks: [{id: 'sp-1', kind: 'cta', title: 'p'.repeat(120) + ' tea\n\t house ' + 'q'.repeat(120), text: '', label: '', image: '', filled: true}],
+  });
+
+  const lib = {
+    version: 1 as const,
+    entries: [
+      entryFor(turkish, '2026-12-06T00:00:00.000Z', 'personal'),
+      entryFor(spaced, '2026-12-06T00:01:00.000Z', 'personal'),
+    ],
+  };
+
+  const tHit = findInLibrary(lib, {query: 'target_word', scope: 'boards'});
+  assert.equal(tHit.matches.length, 1);
+  assert.equal(tHit.matches[0].kind, 'board');
+  assert.ok(tHit.matches[0].snippet && tHit.matches[0].snippet.includes('TARGET_WORD'), `U+0130 snippet must include TARGET_WORD, got: ${tHit.matches[0].snippet}`);
+  assert.ok(tHit.matches[0].snippet.length <= FIND_MAX_SNIPPET);
+
+  const sBoard = findInLibrary(lib, {query: 'hello   \n  world', scope: 'boards'});
+  assert.equal(sBoard.matches.length, 1, 'multi-space/newline query matches multi-space/newline brief');
+  assert.equal(sBoard.matches[0].kind, 'board');
+  assert.ok(sBoard.matches[0].snippet && sBoard.matches[0].snippet.includes('hello world'), `snippet centers on collapsed match, got: ${sBoard.matches[0].snippet}`);
+
+  const sPage = findInLibrary(lib, {query: 'autumn  menu', scope: 'pages'});
+  assert.equal(sPage.matches.length, 1, 'collapsed whitespace matches page name');
+
+  const sText = findInLibrary(lib, {query: 'tea   house', scope: 'text'});
+  assert.equal(sText.matches.length, 1, 'collapsed whitespace matches block text');
+  assert.equal(sText.matches[0].kind, 'text');
+  assert.ok(sText.matches[0].snippet.includes('tea house'), `text snippet includes match: ${sText.matches[0].snippet}`);
+});
+
 let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async () => { rig = await keyboardBrowser(); });
 after(async () => { await rig?.browser.close(); });
