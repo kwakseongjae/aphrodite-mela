@@ -2,8 +2,10 @@ import ts from 'typescript';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync,readFileSync,statSync} from 'node:fs';
-import {join} from 'node:path';
+import {join,resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import vm from 'node:vm';
+import {build} from 'esbuild';
 import {words,word,type WordKey} from '../src/ui/words';
 import {tourSteps} from '../src/workspace/onboarding';
 import {connectionMenuHtml} from '../src/ui/notices';
@@ -37,6 +39,34 @@ test('word() throws on an unfilled placeholder in tests and fills every supplied
   assert.throws(()=>word('msg.approveYours','ko'),/missing fill for \{commands\}/);
   assert.throws(()=>word('pageView.backKey','en'),/missing fill for \{key\}/);
   for(const [key,w] of Object.entries(words))assert.deepEqual([...w.en.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort(),[...w.ko.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort(),key+': both sides take the same blanks');
+});
+
+test('word() throws in a Vite development build without process and folds the throw away in a production build',async()=>{
+  const bundle=async(dev:boolean)=>{
+    const out=await build({
+      stdin:{contents:"import {word} from './ui/words'; globalThis.__word = word;",resolveDir:resolve('src'),loader:'ts'},
+      bundle:true,write:false,format:'iife',minifySyntax:true,
+      define:{
+        __APP_VERSION__:'"0.2.8"',
+        'import.meta.env.DEV':dev?'true':'false',
+        'import.meta.env.PROD':dev?'false':'true',
+        'import.meta.env':JSON.stringify({DEV:dev,PROD:!dev}),
+      },
+    });
+    return out.outputFiles[0].text;
+  };
+  const devCode=await bundle(true);
+  const devCtx:Record<string,unknown>={};
+  vm.runInNewContext(devCode,devCtx);
+  const devWord=devCtx.__word as typeof word;
+  assert.throws(()=>devWord('qa.go','en'),/missing fill for \{name\}/,'dev browser build without process throws on unfilled placeholder');
+
+  const prodCode=await bundle(false);
+  assert.ok(!prodCode.includes('missing fill for'),'production build folds the placeholder throw completely away');
+  const prodCtx:Record<string,unknown>={};
+  vm.runInNewContext(prodCode,prodCtx);
+  const prodWord=prodCtx.__word as typeof word;
+  assert.equal(prodWord('qa.go','en'),'Go to page · {name}','production build never throws on an unfilled placeholder');
 });
 
 test('every catalogue sentence with placeholders renders cleanly and every static word() call in src/ fills all of its blanks',()=>{
