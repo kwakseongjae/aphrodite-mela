@@ -86,9 +86,10 @@ test('too many components on one page are trimmed and flagged',()=>{
   assert.equal(c.truncated,true);
 });
 
-test('asking for a page that is not there says which ones are',()=>{
+test('asking for a page that is not there says which ones are and answers 404',()=>{
   const p=project();
   const c=designContract(p,'',{pageId:'nope'}) as Record<string,any>;
+  assert.equal(c.status,404,'missing page in contract returns 404');
   assert.match(c.error,/no page "nope"/);
   assert.match(c.error,new RegExp(p.pages[0].id));
 });

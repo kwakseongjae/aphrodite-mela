@@ -82,3 +82,44 @@ test('aphrodite_get_contract reports the page on screen in board view, Page View
   assert.equal(onHome.selection, undefined);
   assert.equal(onHome.pages, undefined);
 });
+
+test('missing page_id or block_id returns 404 everywhere (contract, html, text, apply ops and patch) (F)', async () => {
+  const {page} = rig;
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto('http://localhost/');
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
+  await page.goto('http://localhost/');
+  await page.locator('[data-action="welcome-sample"]').click();
+  await page.locator('.space-frame.active').waitFor();
+  await page.evaluate('scene.board()');
+  await page.evaluate('scene.mark()');
+
+  const c = await run('contract');
+  const pageId = c.active_page_id as string;
+  const rev = c.revision as string;
+
+  // contract / html / text with missing page -> 404 (and contract has no ok:true).
+  const badContract = await run('contract', {pageId: 'no-such-page'});
+  assert.equal(badContract.status, 404, JSON.stringify(badContract));
+  assert.equal(badContract.ok, undefined, '404 contract must not claim ok:true');
+  assert.equal((await run('html', {page_id: 'no-such-page'})).status, 404);
+  assert.equal((await run('text', {page_id: 'no-such-page'})).status, 404);
+
+  // apply ops with missing page_id or block_id -> 404 (not 409).
+  for (const [label, payload] of [
+    ['top-level page_id', {reason: 'Test.', base_revision: rev, page_id: 'no-such-page', ops: [{op: 'add', component_kind: 'cta'}]}],
+    ['update block_id', {reason: 'Test.', base_revision: rev, page_id: pageId, ops: [{op: 'update', block_id: 'no-such-block', fields: {title: 'x'}}]}],
+    ['move block_id', {reason: 'Test.', base_revision: rev, page_id: pageId, ops: [{op: 'move', block_id: 'no-such-block', direction: 'up'}]}],
+    ['delete block_id', {reason: 'Test.', base_revision: rev, page_id: pageId, ops: [{op: 'delete', block_id: 'no-such-block'}]}],
+    ['add before_block_id', {reason: 'Test.', base_revision: rev, page_id: pageId, ops: [{op: 'add', component_kind: 'cta', before_block_id: 'no-such-block'}]}],
+    ['html_set page_id', {reason: 'Test.', base_revision: rev, ops: [{op: 'html_set', page_id: 'no-such-page', html: '<p>x</p>'}]}],
+    ['html_replace page_id', {reason: 'Test.', base_revision: rev, ops: [{op: 'html_replace', page_id: 'no-such-page', find: 'a', replace: 'b'}]}],
+    ['page rename page_id', {reason: 'Test.', base_revision: rev, ops: [{op: 'page', page_id: 'no-such-page', name: 'X'}]}],
+    ['frame page_id', {reason: 'Test.', base_revision: rev, ops: [{op: 'frame', page_id: 'no-such-page', preset: 'mobile'}]}],
+    ['patch page_id', {reason: 'Test.', base_revision: rev, patch: [{op: 'set', on: 'page', page_id: 'no-such-page', field: 'name', value: 'X'}]}],
+    ['patch block_id', {reason: 'Test.', base_revision: rev, patch: [{op: 'set', on: 'block', page_id: pageId, block_id: 'no-such-block', field: 'title', value: 'X'}]}],
+  ] as const) {
+    const res = await run('apply', payload);
+    assert.equal(res.status, 404, `${label} must return 404, got ${JSON.stringify(res)}`);
+  }
+});
