@@ -153,7 +153,7 @@ test('the editor help menu has the 9 rows in order, opens the sheet on ⌘/, and
   ]);
 });
 
-test('stored assembly runs in localStorage are never read (by getItem or key) or deleted across boot, Home, Archive, and a board', async () => {
+test('stored assembly runs in localStorage are never read (by getItem, key, Object.keys, or bracket access) or deleted across boot, Home, Archive, and a board', async () => {
   const {page} = rig;
   await page.evaluate('scene.edit()');
   const projectId = await page.evaluate(() => JSON.parse(localStorage.getItem('aphrodite-project-library-v1')!).entries[0].project.id as string);
@@ -178,20 +178,47 @@ test('stored assembly runs in localStorage are never read (by getItem or key) or
   }, legacyRun);
   const watchPage = await page.context().newPage();
   await watchPage.setViewportSize({width: 1440, height: 900});
+  // Wrap window.localStorage in a Proxy AND hook Storage.prototype so every read path (getItem,
+  // key, Object.keys/entries/values/for..in, bracket/named property access, `in`, or prototype.call) is seen.
   await watchPage.addInitScript(`(() => {
     const reads = [];
+    const real = window.localStorage;
     const origGet = Storage.prototype.getItem;
     const origKey = Storage.prototype.key;
+    const note = (kind, k) => {
+      if (typeof k === 'string' && k.startsWith('aphrodite-assembly-')) reads.push(kind + ':' + k);
+    };
     Storage.prototype.getItem = function (k) {
-      if (String(k).startsWith('aphrodite-assembly-')) reads.push('getItem:' + k);
+      note('getItem', String(k));
       return origGet.call(this, k);
     };
     Storage.prototype.key = function (i) {
       const k = origKey.call(this, i);
-      if (k && k.startsWith('aphrodite-assembly-')) reads.push('key:' + k);
+      note('key', k);
       return k;
     };
-    window.__assemblyWatch = { reads, readRaw: k => origGet.call(localStorage, k) };
+    const proxy = new Proxy(real, {
+      get(target, prop) {
+        note('prop', prop);
+        const val = Reflect.get(target, prop, target);
+        return typeof val === 'function' ? val.bind(target) : val;
+      },
+      ownKeys(target) {
+        const keys = Reflect.ownKeys(target);
+        for (const k of keys) note('ownKeys', k);
+        return keys;
+      },
+      getOwnPropertyDescriptor(target, prop) {
+        note('desc', prop);
+        return Reflect.getOwnPropertyDescriptor(target, prop);
+      },
+      has(target, prop) {
+        note('in', prop);
+        return Reflect.has(target, prop);
+      },
+    });
+    Object.defineProperty(window, 'localStorage', { configurable: true, enumerable: true, get: () => proxy });
+    window.__assemblyWatch = { reads, readRaw: k => origGet.call(real, k) };
   })();`);
   try {
     // Boot app with stored runs present, visit Home, open a board, open Assets/Archive.
@@ -210,27 +237,39 @@ test('stored assembly runs in localStorage are never read (by getItem or key) or
     const after = await watchPage.evaluate(async () => {
       const w = (window as unknown as {__assemblyWatch: {reads: string[]; readRaw: (k: string) => string | null}}).__assemblyWatch;
       const readsBeforeSelfCheck = [...w.reads];
-      // Self-check: a prefix scan using key() and getItem() is caught by the instrumentation.
+      // Self-check: every read path (key(), getItem(), Object.keys(), bracket read, and `in`) is caught.
       const scanned: string[] = [];
       for (let i = 0; i < localStorage.length; i++) {
         const k = localStorage.key(i);
         if (k && k.startsWith('aphrodite-assembly-')) scanned.push(k);
       }
       localStorage.getItem('aphrodite-assembly-latest');
+      const enumKeys = Object.keys(localStorage).filter(k => k.startsWith('aphrodite-assembly-')).sort();
+      const bracketRead = (localStorage as unknown as Record<string, string | undefined>)['aphrodite-assembly-latest'];
+      const hasIn = 'aphrodite-assembly-run:run-kept-1' in localStorage;
       const readsAfterSelfCheck = [...w.reads];
       return {
         readsBeforeSelfCheck,
         readsAfterSelfCheck,
         scanned: scanned.sort(),
+        enumKeys,
+        bracketRead,
+        hasIn,
         latest: w.readRaw('aphrodite-assembly-latest'),
         run: w.readRaw('aphrodite-assembly-run:run-kept-1'),
         receipts: (await (window as unknown as {aphroditeAgent: {run: (k: string) => Promise<{receipts: unknown[]}>}}).aphroditeAgent.run('state')).receipts,
       };
     });
     assert.deepEqual(after.readsBeforeSelfCheck, [], 'starting the app, opening Home, the archive, and a board performs zero reads of aphrodite-assembly-*');
-    assert.deepEqual(after.scanned, ['aphrodite-assembly-latest', 'aphrodite-assembly-run:run-kept-1'], 'instrumentation self-check sees both keys');
+    assert.deepEqual(after.scanned, ['aphrodite-assembly-latest', 'aphrodite-assembly-run:run-kept-1'], 'instrumentation self-check sees both keys via key()');
+    assert.deepEqual(after.enumKeys, ['aphrodite-assembly-latest', 'aphrodite-assembly-run:run-kept-1'], 'instrumentation self-check sees both keys via Object.keys()');
+    assert.equal(after.bracketRead, legacyRun, 'bracket read returns the stored value');
+    assert.equal(after.hasIn, true, '`in` check sees the stored key');
     assert.ok(after.readsAfterSelfCheck.includes('getItem:aphrodite-assembly-latest'), 'instrumentation catches getItem');
     assert.ok(after.readsAfterSelfCheck.includes('key:aphrodite-assembly-run:run-kept-1'), 'instrumentation catches key() prefix scan');
+    assert.ok(after.readsAfterSelfCheck.includes('ownKeys:aphrodite-assembly-latest'), 'instrumentation catches Object.keys(localStorage)');
+    assert.ok(after.readsAfterSelfCheck.includes('prop:aphrodite-assembly-latest'), 'instrumentation catches localStorage[...] bracket read');
+    assert.ok(after.readsAfterSelfCheck.includes('in:aphrodite-assembly-run:run-kept-1'), 'instrumentation catches `in localStorage`');
     assert.equal(after.latest, legacyRun, 'aphrodite-assembly-latest is untouched (neither resumed nor deleted)');
     assert.equal(after.run, legacyRun, 'aphrodite-assembly-run:* is untouched');
     assert.deepEqual(after.receipts, [], 'no stored assembly run is loaded into memory');
@@ -288,24 +327,30 @@ test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens th
         noHorizOverflow: body.scrollWidth <= body.clientWidth + 1,
         noVertScroll: body.scrollHeight <= body.clientHeight + 1,
         hasMore: m.classList.contains('has-more'),
+        fadeOpacity: Number(getComputedStyle(m, '::after').opacity),
       };
     });
-    assert.deepEqual(fit1280, {inWindow: true, noHorizOverflow: true, noVertScroll: true, hasMore: false}, `${lang} sheet at 1280×720 does not scroll and shows no fade`);
+    assert.deepEqual(fit1280, {inWindow: true, noHorizOverflow: true, noVertScroll: true, hasMore: false, fadeOpacity: 0}, `${lang} sheet at 1280×720 does not scroll and shows no fade`);
     await page.keyboard.press('Escape');
 
-    // 1024×640: scrolls, shows bottom fade at top, fade goes when scrolled to the end.
+    // 1024×640: scrolls, shows bottom fade (computed ::after opacity > 0 after transition) at top, opacity 0 at the end.
     await page.setViewportSize({width: 1024, height: 640});
     await page.keyboard.press('Meta+Slash');
     await modal.waitFor();
-    const fit1024 = await page.evaluate(() => {
+    await page.waitForFunction(() => {
+      const m = document.querySelector<HTMLElement>('#modal-root .ui-keys-modal');
+      return !!m && Number(getComputedStyle(m, '::after').opacity) > 0.9;
+    }, undefined, {timeout: 2000});
+    const topState = await page.evaluate(() => {
       const m = document.querySelector<HTMLElement>('#modal-root .ui-keys-modal')!;
       const body = m.querySelector<HTMLElement>('.ui-modal-body')!;
       const mr = m.getBoundingClientRect();
+      const after = getComputedStyle(m, '::after');
+      const topOpacity = Number(after.opacity);
+      const topFadeBg = after.backgroundImage;
       const topHasMore = m.classList.contains('has-more');
-      const topFadeBg = getComputedStyle(m, '::after').backgroundImage;
       body.scrollTop = body.scrollHeight;
       body.dispatchEvent(new Event('scroll'));
-      const bottomHasMore = m.classList.contains('has-more');
       const lastNote = m.querySelectorAll<HTMLElement>('.ui-keys-note');
       const lr = lastNote[lastNote.length - 1].getBoundingClientRect();
       return {
@@ -313,12 +358,28 @@ test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens th
         noHorizOverflow: body.scrollWidth <= body.clientWidth + 1,
         scrolls: body.scrollHeight > body.clientHeight + 1,
         topHasMore,
+        topOpacity,
         hasGradient: /linear-gradient/.test(topFadeBg),
-        bottomHasMore,
+        bottomHasMore: m.classList.contains('has-more'),
         bottomNoteVisibleAfterScroll: lr.bottom <= mr.bottom + 0.5,
       };
     });
-    assert.deepEqual(fit1024, {
+    await page.waitForFunction(() => {
+      const m = document.querySelector<HTMLElement>('#modal-root .ui-keys-modal');
+      return !!m && Number(getComputedStyle(m, '::after').opacity) === 0;
+    }, undefined, {timeout: 2000});
+    const bottomOpacity = await page.evaluate(() => Number(getComputedStyle(document.querySelector<HTMLElement>('#modal-root .ui-keys-modal')!, '::after').opacity));
+    assert.ok(topState.topOpacity > 0, `${lang} sheet at 1024×640 ::after computed opacity is above 0 when more content lies below (got ${topState.topOpacity})`);
+    assert.equal(bottomOpacity, 0, `${lang} sheet at 1024×640 ::after computed opacity drops to 0 at the bottom`);
+    assert.deepEqual({
+      inWindow: topState.inWindow,
+      noHorizOverflow: topState.noHorizOverflow,
+      scrolls: topState.scrolls,
+      topHasMore: topState.topHasMore,
+      hasGradient: topState.hasGradient,
+      bottomHasMore: topState.bottomHasMore,
+      bottomNoteVisibleAfterScroll: topState.bottomNoteVisibleAfterScroll,
+    }, {
       inWindow: true,
       noHorizOverflow: true,
       scrolls: true,
