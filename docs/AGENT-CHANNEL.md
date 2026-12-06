@@ -40,11 +40,11 @@ Every request needs `Authorization: Bearer <token>` and JSON bodies, and should 
 | `GET /agent/render` | `{width?, height?, page_id?}` | Look at the page — A picture of the page as it will actually be seen, drawn at the width you ask for. | 읽기 |
 | `GET /agent/guide` | `{}` | How to work with Aphrodite — Read this first. | 읽기 |
 | `POST /agent/connect` | `{}` | Ask to edit alongside the person — Ask the person to let you change the design. | 물음 |
-| `POST /agent/ui` | `{action: "command"\|"act", query?, name?, data?, block_id?, page_id?, reason?, base_revision?}` | Run a named interface action — Run a named interface action with act and name, or the best palette match with command and query. | 쓰기 |
+| `POST /agent/ui` | `{action: "command"\|"act", query?, name?, data?, reason?, base_revision?}` | Run a named interface action — Run a named interface action with act and name, or the best palette match with command and query. | 쓰기 |
 | `GET /agent/components` | `{}` | List the component vocabulary — The section catalogue: every component kind, with the variants and providers each one accepts. | 읽기 |
 | `POST /agent/apply` | `{ops?, page_id?, reason, base_revision, patch?}` | Change the design — Change the design with a list of operations that land together. | 쓰기 |
-| `POST /agent/act` | `{action, data?, block_id?, page_id?, reason?, base_revision?}` | Run an interface action by name | 쓰기 |
-| `POST /agent/command` | `{query, block_id?, page_id?, reason?, base_revision?}` | Run a palette command | 쓰기 |
+| `POST /agent/act` | `{action, data?, reason?, base_revision?}` | Run an interface action by name | 쓰기 |
+| `POST /agent/command` | `{query, reason?, base_revision?}` | Run a palette command | 쓰기 |
 | `POST /agent/edit` | `{field: "title"\|"text"\|"label"\|"eyebrow"\|"description", text, blockId, reason, base_revision}` | Edit a component’s words | 쓰기 |
 | `POST /agent/library` | `{action?: "list"\|"delete"\|"import", scope?: "project"\|"global", name?, base64?, image_id?}` | List the local picture library — The pictures the project can use — the fifty the app ships with (scope `sample`) and whatever is in the local folder — with the id to reference each one, its size and whether it belongs to this project or is shared across all of them. · Add a picture to the library — Put an image into the local picture library so the design can use it. · Delete a picture from the library — Remove a picture from the local library by its id. | 읽기 / 쓰기 |
 | `GET /agent/references` | `{}` | List the reference archive — What this person has kept as reference — pictures, addresses, notes — with the tag, the source and who put each one there. | 읽기 |
@@ -132,11 +132,11 @@ await window.aphroditeAgent.run('state');
 | `read.render` | `aphrodite_get_render` · `GET /agent/render` | read | loopback, mcp, inApp | `{width?, height?, page_id?}` | Look at the page — A picture of the page as it will actually be seen, drawn at the width you ask for. |
 | `read.guide` | `aphrodite_guide` · `GET /agent/guide` | read | loopback, mcp, inApp | `{}` | How to work with Aphrodite — Read this first. |
 | `choose.connect` | `aphrodite_request_connection` · `POST /agent/connect` | choose | loopback, mcp | `{}` | Ask to edit alongside the person — Ask the person to let you change the design. |
-| `screen.ui` | `aphrodite_use_interface` · `POST /agent/ui` | edit | loopback, mcp | `{action: "command"\|"act", query?, name?, data?, block_id?, page_id?, reason?, base_revision?}` | Run a named interface action — Run a named interface action with act and name, or the best palette match with command and query. |
+| `screen.ui` | `aphrodite_use_interface` · `POST /agent/ui` | edit | loopback, mcp | `{action: "command"\|"act", query?, name?, data?, reason?, base_revision?}` | Run a named interface action — Run a named interface action with act and name, or the best palette match with command and query. |
 | `read.components` | `aphrodite_list_components` · `GET /agent/components` | read | loopback, mcp, inApp | `{}` | List the component vocabulary — The section catalogue: every component kind, with the variants and providers each one accepts. |
 | `edit.apply` | `aphrodite_apply_edits` · `POST /agent/apply` | edit | loopback, mcp, inApp | `{ops?, page_id?, reason, base_revision, patch?}` | Change the design — Change the design with a list of operations that land together. |
-| `screen.act` | `POST /agent/act` | edit | loopback | `{action, data?, block_id?, page_id?, reason?, base_revision?}` | Run an interface action by name |
-| `screen.command` | `POST /agent/command` | edit | loopback | `{query, block_id?, page_id?, reason?, base_revision?}` | Run a palette command |
+| `screen.act` | `POST /agent/act` | edit | loopback | `{action, data?, reason?, base_revision?}` | Run an interface action by name |
+| `screen.command` | `POST /agent/command` | edit | loopback | `{query, reason?, base_revision?}` | Run a palette command |
 | `edit.text` | `POST /agent/edit` | edit | ui, loopback | `{field: "title"\|"text"\|"label"\|"eyebrow"\|"description", text, blockId, reason, base_revision}` | Edit a component’s words |
 | `read.images` | `aphrodite_list_images` · `POST /agent/library` | read | loopback, mcp, inApp | `{scope?: "project"\|"global"}` | List the local picture library — The pictures the project can use — the fifty the app ships with (scope `sample`) and whatever is in the local folder — with the id to reference each one, its size and whether it belongs to this project or is shared across all of them. |
 | `outside.image-import` | `aphrodite_add_image` · `POST /agent/library` | outside | ui, loopback, mcp, inApp | `{name, base64, scope?: "project"\|"global"}` | Add a picture to the library — Put an image into the local picture library so the design can use it. |
@@ -164,35 +164,35 @@ await window.aphroditeAgent.run('state');
 | `human.tool-connect` | screen (person-only) | human | ui | `{}` | Connect a tool |
 | `human.tool-repoint` | screen (person-only) | human | ui | `{}` | Update a tool connection |
 | `human.tool-remove` | screen (person-only) | human | ui | `{}` | Remove a tool connection |
-| `edit.add` | screen | edit (page_id) | ui | `{kind, provider?, variant?}` | Add a component |
-| `edit.move` | screen | edit (block_id) | ui | `{direction?: "up"\|"down"}` | Move a component |
-| `edit.duplicate` | screen | edit (block_id) | ui | `{}` | Duplicate a component |
-| `edit.delete` | screen | edit (block_id) | ui | `{}` | Delete a component |
+| `edit.add` | screen | edit | ui | `{kind, provider?, variant?}` | Add a component |
+| `edit.move` | screen | edit | ui | `{direction?: "up"\|"down"}` | Move a component |
+| `edit.duplicate` | screen | edit | ui | `{}` | Duplicate a component |
+| `edit.delete` | screen | edit | ui | `{}` | Delete a component |
 | `edit.variant` | screen | edit | ui | `{variant?, option?, value?}` | Change a component’s variant and options |
 | `edit.layout` | screen | edit | ui | `{layout?, parent?}` | Change a component’s size, place or frame |
 | `edit.component-theme` | screen | edit | ui | `{provider?, mode?, accent?}` | Change a component’s provider and colour |
-| `edit.image` | screen | edit (block_id) | ui | `{image?, index?}` | Put a picture on a component |
-| `edit.reference` | screen | edit | ui | `{image?}` | Set or remove the reference picture |
-| `edit.tokens` | screen | edit | ui | `{token?, value?}` | Change a colour, the typeface or the radius |
+| `edit.image` | screen | edit | ui | `{image?, index?}` | Put a picture on a component |
+| `edit.reference` | screen | edit | ui | `{image?, id?}` | Set or remove the reference picture |
+| `edit.tokens` | screen | edit | ui | `{token?, value?, family?}` | Change a colour, the typeface or the radius |
 | `edit.page-switch` | screen | edit | ui | `{id, nav?}` | Go to a page |
 | `edit.page-view-edit` | screen (person-only) | edit | ui | `{}` | Edit the page seen on its own |
 | `edit.page-add` | screen | edit | ui | `{name?, preset?, width?}` | Add a page or a frame |
 | `edit.page-sample` | screen | edit | ui | `{}` | Add a sample page |
-| `edit.page-duplicate` | screen | edit (page_id) | ui | `{}` | Duplicate the page |
-| `edit.page-delete` | screen | edit (page_id) | ui | `{}` | Delete the page |
-| `edit.page-rename` | screen | edit (page_id) | ui | `{name}` | Rename the page |
-| `edit.frame` | screen | edit | ui | `{preset?, x?, y?}` | Size, move or tidy the frames |
+| `edit.page-duplicate` | screen | edit | ui | `{}` | Duplicate the page |
+| `edit.page-delete` | screen | edit | ui | `{}` | Delete the page |
+| `edit.page-rename` | screen | edit | ui | `{name}` | Rename the page |
+| `edit.frame` | screen | edit | ui | `{id?, preset?, x?, y?}` | Size, move or tidy the frames |
 | `read.import-plan` | screen | read | ui | `{}` | Read the HTML import plan |
 | `edit.import-html` | screen (person-only) | edit | ui | `{}` | Import HTML |
 | `edit.media` | screen | edit | ui | `{}` | Put a picture or a video on the board |
 | `edit.content-language` | screen | edit | ui | `{contentLanguage?: "en"\|"ko"}` | Change the content language |
-| `edit.brief` | screen | edit | ui | `{name, brief}` | Start a draft page from a brief |
-| `edit.vibe` | screen | edit (page_id) | ui | `{pack?, copy?, images?, replace?, language?}` | Fill the page with sample copy and pictures |
-| `edit.direction` | screen | edit (page_id) | ui | `{index?}` | Compare directions from a reference and place one |
+| `edit.brief` | screen | edit | ui | `{name, brief, value?}` | Start a draft page from a brief |
+| `edit.vibe` | screen | edit | ui | `{pack?, copy?, images?, replace?, language?}` | Fill the page with sample copy and pictures |
+| `edit.direction` | screen | edit | ui | `{index?}` | Compare directions from a reference and place one |
 | `edit.proposal` | screen | edit | ui | `{id}` | Accept, keep or discard a proposal |
-| `edit.undo` | screen | edit | ui | `{}` | Undo |
-| `edit.redo` | screen | edit | ui | `{}` | Redo |
-| `outside.save-file` | screen | outside | ui | `{}` | Save a file |
+| `edit.undo` | screen | edit | ui | `{seq}` | Undo |
+| `edit.redo` | screen | edit | ui | `{seq}` | Redo |
+| `outside.save-file` | screen | outside | ui | `{source?, name?, kind?}` | Save a file |
 | `outside.export-page` | screen (person-only) | outside | ui | `{}` | Export a page as one HTML file, or the board as a board file |
 | `outside.clipboard` | screen | outside | ui | `{}` | Copy to the clipboard |
 | `outside.copy-diagnostics` | screen (person-only) | outside | ui | `{}` | Copy what stopped the screen, for a report |
@@ -204,7 +204,7 @@ await window.aphroditeAgent.run('state');
 | `outside.workspace` | screen | outside | ui | `{id?, name?}` | Make or change a workspace |
 | `outside.workspace-delete` | screen (person-only) | outside | ui | `{id}` | Delete a workspace |
 | `outside.shelf` | screen | outside | ui | `{kind?, provider?, variant?, index?}` | Pin a component to the shelf, or take it off |
-| `outside.vault` | screen | outside | ui | `{name?, text?}` | Open the project’s files, or write a document into them |
+| `outside.vault` | screen | outside | ui | `{id?, name?, text?}` | Open the project’s files, or write a document into them |
 | `outside.open-elsewhere` | screen | outside | ui | `{id?}` | Open an address or a folder in another app |
 | `outside.fonts` | screen | outside | ui | `{id}` | Install a free font |
 | `outside.taste` | screen | outside | ui | `{consent?}` | Turn taste on or off, or forget it |
@@ -212,19 +212,19 @@ await window.aphroditeAgent.run('state');
 | `outside.relaunch` | screen (person-only) | outside | ui | `{}` | Restart into the new version |
 | `outside.disk-reload` | screen (person-only) | outside | ui | `{}` | Reload the saved copy from disk |
 | `outside.assembly-run` | screen | outside | ui | `{intent?, model?}` | Start an assembly run or ask for its review |
-| `chrome.home` | screen | chrome | ui | `{}` | Move around Home |
-| `chrome.select` | screen | chrome | ui | `{}` | Select, pick a tool, or find a component |
+| `chrome.home` | screen | chrome | ui | `{id?, filter?: "recent"\|"pinned"\|"archived", view?: "grid"\|"list", scheme?: "system"\|"light"\|"dark"}` | Move around Home |
+| `chrome.select` | screen | chrome | ui | `{id?, tab?: "components"\|"layers"\|"assets"\|"archive"}` | Select, pick a tool, or find a component |
 | `chrome.zoom` | screen | chrome | ui | `{}` | Zoom and fit |
-| `chrome.panels` | screen | chrome | ui | `{}` | Fold the panel, pin it or the card, change its view, or leave only the board |
-| `chrome.request` | screen | chrome | ui | `{}` | The request bar: go to it and write in it |
+| `chrome.panels` | screen | chrome | ui | `{view?: "chat"\|"layers"\|"assets"}` | Fold the panel, pin it or the card, change its view, or leave only the board |
+| `chrome.request` | screen | chrome | ui | `{request?}` | The request bar: go to it and write in it |
 | `chrome.view-only` | screen (person-only) | chrome | ui | `{}` | View only on this board, for the person's own hands |
 | `chrome.card-tab` | screen | chrome | ui | `{}` | Properties or Code on the card |
-| `chrome.dialogs` | screen | chrome | ui | `{}` | Open or close a dialog |
-| `chrome.page-view` | screen | chrome | ui | `{}` | See a page on its own, or go back to the board |
-| `chrome.catalog` | screen | chrome | ui | `{}` | Browse and compare components |
-| `chrome.library` | screen | chrome | ui | `{}` | Browse pictures and references |
-| `chrome.vault` | screen | chrome | ui | `{}` | Read a file from the project’s files |
+| `chrome.dialogs` | screen | chrome | ui | `{source?}` | Open or close a dialog |
+| `chrome.page-view` | screen | chrome | ui | `{id?}` | See a page on its own, or go back to the board |
+| `chrome.catalog` | screen | chrome | ui | `{variant?, group?, kind?, index?}` | Browse and compare components |
+| `chrome.library` | screen | chrome | ui | `{category?, scope?}` | Browse pictures and references |
+| `chrome.vault` | screen | chrome | ui | `{name?, kind?}` | Read a file from the project’s files |
 | `chrome.theme-draft` | screen | chrome | ui | `{}` | Compare colour and font drafts |
-| `chrome.language` | screen | chrome | ui | `{}` | Change the interface language |
+| `chrome.language` | screen | chrome | ui | `{lang?: "en"\|"ko"}` | Change the interface language |
 | `chrome.onboarding` | screen | chrome | ui | `{}` | The welcome sheet and the tour |
 <!-- generated:command-table:end -->

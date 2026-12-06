@@ -32,7 +32,7 @@ test('the interface tool sends a named command and its edit preconditions',()=>{
   for(const text of [tool.description,playbook])assert.match(text,/Only the person at the screen can choose a file\./);
   const props=tool.inputSchema.properties as Record<string,{enum?:string[]}>;
   assert.deepEqual(props.action.enum,['command','act']);
-  assert.deepEqual(Object.keys(props).sort(),['action','base_revision','block_id','data','name','page_id','query','reason']);
-  const args={action:'act',name:'add',data:{kind:'hero'},page_id:'p-1',reason:'Introduce the shop',base_revision:'r2:1'};
+  assert.deepEqual(Object.keys(props).sort(),['action','base_revision','data','name','query','reason']);
+  const args={action:'act',name:'zoom-fit',data:{},reason:'Fit the board',base_revision:'r2:1'};
   assert.deepEqual(JSON.parse(JSON.stringify(tool.body!(args))),args);
 });

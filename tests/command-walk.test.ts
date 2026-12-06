@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {agentControlRefusal, commands, commandById, inAppTools, isPersonOnlyRow, loopbackRoutes, mcpTools, personOnlyRow, rowTarget, type Row} from '../src/agent/commands.mjs';
+import {agentControlRefusal, commands, commandById, inAppTools, isPersonOnlyRow, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
 import {tools, toolManifest, toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
 import {parseAgentCommand} from '../src/agent/bridge';
 import {gateFor, HUMAN_ONLY_KIND, judge, type Authority} from '../src/agent/authority';
@@ -19,7 +19,6 @@ type PinnedRow = {
   author: Row['author'];
   personOnly: boolean;
   needsAllowed?: true;
-  target?: 'block' | 'page';
   refusedControls?: string[];
   surfaces: Row['surfaces'];
 };
@@ -86,7 +85,6 @@ test('the pinned walk snapshot matches the command table and the surfaces column
       author: row.author,
       personOnly: isPersonOnlyRow(row),
       ...(row.needsAllowed ? {needsAllowed: true} : {}),
-      ...(rowTarget(row) ? {target: rowTarget(row)} : {}),
       ...(refusedControls.length ? {refusedControls} : {}),
       surfaces: row.surfaces,
     };
@@ -294,10 +292,10 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
       assert.equal(mediaPathRefused.status, 403, `inApp media_add by path is refused by reads.surfaces: ${JSON.stringify(mediaPathRefused)}`);
     }
 
-    // 3. Walk every non-person-only action control on every row (using pinned snapshot):
-    //    closed & asked -> 423; allowed -> passes gate with valid edit revision/reason (never 400, 403, or 423;
-    //    Home-only actions return their documented 409 while in the editor).
-    const nonPersonActions: Array<{rowId: string; grade: Row['grade']; target?: 'block' | 'page'; name: string; data: Record<string, string>}> = [];
+    // 3. Walk every non-person-only action control on every row across ALL 3 agent surfaces (Opus #5):
+    //    closed -> 423; allowed -> passes gate with valid declared data keys and preconditions (never 400, 403, or 423;
+    //    English-only documented harness/precondition refusals; mutating controls assert what actually changed).
+    const nonPersonActions: Array<{rowId: string; grade: Row['grade']; name: string; data: Record<string, string>}> = [];
     const seenActions = new Set<string>();
     for (const row of commands) {
       const pin = pinnedWalk[row.id];
@@ -305,7 +303,7 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
       for (const c of row.controls) {
         if (c.kind !== 'action' || personOnlyRow(c.name) || agentControlRefusal(c.name) || seenActions.has(c.name)) continue;
         seenActions.add(c.name);
-        nonPersonActions.push({rowId: row.id, grade: pin.grade, target: pin.target, name: c.name, data: (c.data ?? {}) as Record<string, string>});
+        nonPersonActions.push({rowId: row.id, grade: pin.grade, name: c.name, data: (c.data ?? {}) as Record<string, string>});
       }
     }
     assert.ok(nonPersonActions.length > 0);
@@ -318,64 +316,152 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
         assert.equal(rUi.status, 423, `${rowId}/${name} [closed/ui/${surface}]`);
       }
     }
-    for (const [idx, {rowId, grade, target, name, data}] of nonPersonActions.entries()) {
+    const DOCUMENTED_ACTION_REFUSAL: Record<string, {status?: number; match: RegExp}> = {
+      'apply-omd': {match: /Bundled reference not available/},
+      'download-bundle': {match: /Could not bundle asset/},
+      'demo-reference': {match: /Could not read the sample reference/},
+      'proposal-apply': {status: 409, match: /No theme draft/},
+      'proposal-export': {status: 409, match: /No theme draft/},
+      'proposal-accept': {status: 404, match: /No proposal page/},
+      'proposal-keep': {status: 404, match: /No proposal page/},
+      'proposal-discard': {status: 404, match: /No proposal page/},
+      'assembly-log': {status: 409, match: /No assembly run/},
+      'assembly-review': {status: 409, match: /No assembly run/},
+      'vault-open': {match: /desktop only/i},
+      'vault-refresh': {match: /desktop only/i},
+      'vault-back': {match: /desktop only/i},
+      'vault-read': {status: 409, match: /file vault is not open/i},
+      'vault-download': {status: 409, match: /No vault document/i},
+      'vault-export': {status: 409, match: /file vault is not open/i},
+      'local-reveal': {match: /desktop only/i},
+      'font-install': {match: /desktop app/i},
+      'reference-promote': {match: /desktop only|No reference/i},
+      'reference-open': {match: /desktop only|No reference/i},
+      'update-install': {status: 409, match: /update/i},
+      'update-download': {status: 409, match: /update/i},
+      'update-open': {status: 409, match: /update/i},
+      'update-notes': {status: 409, match: /update/i},
+      'notice-open': {status: 409, match: /no storage notice/i},
+    };
+    for (const {rowId, grade, name, data} of nonPersonActions) {
       const homeOnly = actionScreen(name) === 'home';
-      const mutatesBoardSize = rowId === 'edit.page-sample' || rowId === 'edit.page-add' || rowId === 'edit.page-duplicate' || name === 'delete-page' || name === 'delete-block' || name === 'home' || name === 'duplicate-block' || name === 'add';
-      const surface = agentSurfaces[idx % agentSurfaces.length];
-      for (const [kind, makePayload] of [
-        ['act', (actionData: Record<string, string>, extra: Record<string, unknown>) => ({action: name, data: actionData, ...extra})],
-        ['ui', (actionData: Record<string, string>, extra: Record<string, unknown>) => ({action: 'act', name, data: actionData, ...extra})],
-      ] as const) {
-        let ctx = await reset(['astra'], false, mutatesBoardSize);
-        if (!ctx.blockId) ctx = await reset(['astra'], false, true);
-        if (name === 'brief-preset') {
-          await run('act', {action: 'brief', reason: 'Open brief dialog.', base_revision: ctx.revision}, 'astra', surface);
-        }
-        const actionData: Record<string, string> = {...data};
-        if (name === 'choose-system' && !actionData.system) actionData.system = 'mono';
-        if (name === 'add' && !actionData.kind) actionData.kind = 'cta';
-        if (name === 'explorer-add') Object.assign(actionData, {kind: 'hero', provider: 'own', variant: 'split'});
-        if (name === 'apply-sample' && !actionData.sample) actionData.sample = 'desk-lamp';
-        if (name === 'frame-preset') Object.assign(actionData, {id: ctx.pageId, preset: 'mobile'});
-        if (name === 'brief-preset' && !actionData.value) actionData.value = 'Editorial tea house';
-        if (name === 'page' && !actionData.id) actionData.id = ctx.pageId;
-        if (name === 'select' && !actionData.id) actionData.id = ctx.blockId;
-        const extra = grade === 'edit'
-          ? {
-              reason: 'Walk action check.',
-              base_revision: ctx.revision,
-              ...(target === 'block' ? {block_id: ctx.blockId} : target === 'page' ? {page_id: ctx.pageId} : {}),
+      const mutatesBoard = rowId === 'edit.page-sample' || rowId === 'edit.page-add' || name === 'home' || name === 'choose-system' || name === 'font-choose' || name === 'frame-preset' || name === 'undo' || name === 'redo' || name === 'set-language' || name === 'explorer-pin' || name === 'shelf-remove';
+      for (const surface of agentSurfaces) {
+        for (const [kind, makePayload] of [
+          ['act', (actionData: Record<string, string>, extra: Record<string, unknown>) => ({action: name, data: actionData, ...extra})],
+          ['ui', (actionData: Record<string, string>, extra: Record<string, unknown>) => ({action: 'act', name, data: actionData, ...extra})],
+        ] as const) {
+          let ctx = await reset(['astra'], false, mutatesBoard);
+          if (!ctx.blockId) ctx = await reset(['astra'], false, true);
+          let rev = ctx.revision;
+          const actionData: Record<string, string> = {...data};
+          if (name === 'brief-preset') {
+            await run('act', {action: 'brief', reason: 'Open brief dialog.', base_revision: rev}, 'astra', surface);
+            actionData.value = 'Editorial tea house';
+          }
+          if (name === 'new-frame-preset') {
+            await run('act', {action: 'new-frame', reason: 'Open new frame modal.', base_revision: rev}, 'astra', surface);
+            actionData.preset = 'desktop';
+          }
+          if (name === 'choose-system') actionData.id = 'mono';
+          if (name === 'apply-omd') actionData.id = 'omd';
+          if (name === 'font-choose') actionData.family = 'Inter';
+          if (name === 'frame-preset') Object.assign(actionData, {id: ctx.pageId, preset: 'mobile'});
+          if (name === 'page') actionData.id = ctx.pageId;
+          if (name === 'page-view') actionData.id = ctx.pageId;
+          if (name === 'select') actionData.id = ctx.blockId;
+          if (name === 'tab') actionData.tab = 'layers';
+          if (name === 'panel-view') actionData.view = 'chat';
+          if (name === 'explorer-pin') Object.assign(actionData, {kind: 'hero', provider: 'own', variant: 'split'});
+          if (name === 'tour-next') {
+            const started = await run('act', {action: 'tour-start'}, 'astra', surface);
+            assert.equal(started.ok, true, JSON.stringify(started));
+          }
+          if (name === 'shelf-remove') {
+            const pinned = await run('act', {action: 'explorer-pin', data: {kind: 'hero', provider: 'own', variant: 'split'}}, 'astra', surface);
+            assert.equal(pinned.ok, true, JSON.stringify(pinned));
+            actionData.index = '0';
+          }
+          if (name === 'explorer-group') actionData.group = 'all';
+          if (name === 'explorer-kind-pick') actionData.kind = 'hero';
+          if (name === 'explorer-variant-pick') actionData.variant = 'split';
+          if (name === 'shelf-page') actionData.index = '0';
+          if (name === 'asset-category') actionData.category = 'all';
+          if (name === 'local-scope') actionData.scope = 'all';
+          if (name === 'reference-scope') actionData.scope = 'all';
+          if (name === 'reference-promote' || name === 'reference-open') actionData.id = 'missing-ref';
+          if (name === 'vault-read' || name === 'vault-download' || name === 'vault-export') Object.assign(actionData, {name: 'doc.md', kind: 'doc'});
+          if (name === 'font-install') actionData.id = 'pretendard';
+          if (name === 'local-reveal' || name === 'vault-open' || name === 'proposal-accept' || name === 'proposal-keep' || name === 'proposal-discard') actionData.id = 'sample-id';
+          if (name === 'save-omd-issue' || name === 'omd-issue') actionData.source = 'missing-omd';
+          if (name === 'set-language') actionData.lang = 'en';
+          if (name === 'ws-switch') actionData.id = 'personal';
+          if (name === 'hub-filter') actionData.filter = 'recent';
+          if (name === 'hub-view') actionData.view = 'grid';
+          if (name === 'hub-theme') actionData.scheme = 'light';
+          if (name === 'undo' || name === 'redo') {
+            const seed = await run('edit', {blockId: ctx.blockId, field: 'title', text: 'Walk undo seed', reason: 'Seed step.', base_revision: rev}, 'astra', surface);
+            assert.equal(seed.ok, true, JSON.stringify(seed));
+            rev = seed.revision as string;
+            const seedSeq = String(seed.seq);
+            if (name === 'redo') {
+              const u = await run('act', {action: 'undo', data: {seq: seedSeq}, reason: 'Undo before redo.', base_revision: rev}, 'astra', surface);
+              assert.equal(u.ok, true, JSON.stringify(u));
+              rev = u.revision as string;
             }
-          : {};
-        const r = await run(kind, makePayload(actionData, extra), 'astra', surface);
-        assert.notEqual(r.status, 400, `${rowId}/${name} [open/${kind}/${surface}] must not fail on missing args/rev: ${JSON.stringify(r)}`);
-        assert.notEqual(r.status, 403, `${rowId}/${name} [open/${kind}/${surface}] must not be 403: ${JSON.stringify(r)}`);
-        assert.notEqual(r.status, 423, `${rowId}/${name} [open/${kind}/${surface}] must not be 423: ${JSON.stringify(r)}`);
-        if (homeOnly) {
-          assert.equal(r.status, 409, `${rowId}/${name} [open/${kind}/${surface}] is Home-only in editor: ${JSON.stringify(r)}`);
-          assert.match(String(r.error ?? ''), /Home/i);
-        } else {
-          assert.notEqual(r.status, 404, `${rowId}/${name} [open/${kind}/${surface}] unexpected 404: ${JSON.stringify(r)}`);
-          assert.notEqual(r.status, 409, `${rowId}/${name} [open/${kind}/${surface}] unexpected 409: ${JSON.stringify(r)}`);
-          const documentedHarnessError =
-            name === 'apply-omd' ? /Bundled reference not available/
-              : name === 'download-bundle' ? /에셋을 묶지 못했습니다|bundle asset/i
-              : name === 'demo-reference' ? /샘플을 읽지 못했습니다|read sample/i
-              : name === 'apply-vibe' ? /미리보기 이후|Preview/i
-              : undefined;
-          if (documentedHarnessError) {
-            assert.match(String(r.error ?? ''), documentedHarnessError, `${rowId}/${name}: ${JSON.stringify(r)}`);
+            actionData.seq = seedSeq;
+          }
+          const extra = grade === 'edit' ? {reason: 'Walk action check.', base_revision: rev} : {};
+          const pagesBefore = Number((await run('state', {}, 'astra', surface)).state.pageCount || '0');
+          const r = await run(kind, makePayload(actionData, extra), 'astra', surface);
+          assert.notEqual(r.status, 400, `${rowId}/${name} [open/${kind}/${surface}] must not fail 400: ${JSON.stringify(r)}`);
+          assert.notEqual(r.status, 403, `${rowId}/${name} [open/${kind}/${surface}] must not be 403: ${JSON.stringify(r)}`);
+          assert.notEqual(r.status, 423, `${rowId}/${name} [open/${kind}/${surface}] must not be 423: ${JSON.stringify(r)}`);
+          if (r.error) assert.doesNotMatch(String(r.error), /[가-힣]/, `${rowId}/${name} agent error must be English: ${r.error}`);
+          if (homeOnly) {
+            assert.equal(r.status, 409, `${rowId}/${name} [open/${kind}/${surface}] is Home-only in editor: ${JSON.stringify(r)}`);
+            assert.match(String(r.error ?? ''), /Home/i);
           } else {
-            assert.equal(r.error, undefined, `${rowId}/${name} [open/${kind}/${surface}] unexpected error: ${JSON.stringify(r)}`);
+            const doc = DOCUMENTED_ACTION_REFUSAL[name];
+            if (doc) {
+              if (doc.status !== undefined) assert.equal(r.status, doc.status, `${rowId}/${name}: ${JSON.stringify(r)}`);
+              assert.match(String(r.error ?? ''), doc.match, `${rowId}/${name}: ${JSON.stringify(r)}`);
+            } else {
+              assert.equal(r.error, undefined, `${rowId}/${name} [open/${kind}/${surface}] unexpected error: ${JSON.stringify(r)}`);
+              assert.notEqual(r.status, 404, `${rowId}/${name} [open/${kind}/${surface}] unexpected 404: ${JSON.stringify(r)}`);
+              assert.notEqual(r.status, 409, `${rowId}/${name} [open/${kind}/${surface}] unexpected 409: ${JSON.stringify(r)}`);
+              // Assert real mutations rather than only ok:true (Neon #1, Opus #1).
+              if (name === 'choose-system') assert.equal((r.state as Record<string, string>).system, 'Mono', 'choose-system actually switched design system');
+              if (name === 'frame-preset') {
+                const cAfter = await run('contract', {}, 'astra', surface);
+                assert.equal((cAfter.pages as Array<{page_id: string; frame: {preset: string}}>).find(p => p.page_id === ctx.pageId)?.frame.preset, 'mobile', 'frame-preset actually set preset to mobile');
+              }
+              if (name === 'moa-recipe' || name === 'pointer-lab' || name === 'assembly-empty') {
+                assert.equal(Number((r.state as Record<string, string>).pageCount), pagesBefore + 1, `${name} actually added a page`);
+              }
+              if (name === 'undo') {
+                const cAfter = await run('contract', {}, 'astra', surface);
+                const hero = (cAfter.pages as Array<{page_id: string; blocks: Array<{block_id: string; title: string}>}>).find(p => p.page_id === ctx.pageId)?.blocks.find(b => b.block_id === ctx.blockId);
+                assert.notEqual(hero?.title, 'Walk undo seed', 'undo actually reverted the seeded title edit');
+              }
+              if (name === 'redo') {
+                const cAfter = await run('contract', {}, 'astra', surface);
+                const hero = (cAfter.pages as Array<{page_id: string; blocks: Array<{block_id: string; title: string}>}>).find(p => p.page_id === ctx.pageId)?.blocks.find(b => b.block_id === ctx.blockId);
+                assert.equal(hero?.title, 'Walk undo seed', 'redo actually restored the seeded title edit');
+              }
+              if (name === 'page-view') assert.equal((r.state as Record<string, string>).pageView, ctx.pageId, 'page-view actually opened the named page');
+              if (name === 'select') assert.equal((r.state as Record<string, string>).selectedId, ctx.blockId, 'select actually selected the named block');
+            }
           }
         }
       }
     }
 
-    // 3b. Walk every non-refused Home-only action ON Home (F):
-    //     closed / asked / declined -> 423; allowed -> succeeds cleanly on Home without 400/403/404/409/423.
+    // 3b. Walk every non-refused Home-only action ON Home (F, Opus #6):
+    //     closed / asked / declined -> 423; allowed -> succeeds cleanly on Home and asserts real state change (no hub-pin/hub-move, no "That workspace is gone.").
     const homeActions = nonPersonActions.filter(a => actionScreen(a.name) === 'home');
     assert.ok(homeActions.length > 0, 'Home-only actions exist');
+    assert.equal(homeActions.some(a => a.name === 'hub-pin' || a.name === 'hub-move'), false, 'hub-pin and hub-move are refused 403, not in Home walk');
     for (const state of ['closed', 'asked', 'declined'] as const) {
       if (state === 'declined') await decline(true);
       else {
@@ -397,10 +483,20 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
         ] as const) {
           const ctx = await reset(['astra'], true);
           const actionData = {...data};
-          if (name === 'hub-open' || name === 'hub-pin' || name === 'hub-move') actionData.id = ctx.projectId;
+          if (name === 'hub-open') actionData.id = ctx.projectId;
+          if (name === 'ws-switch') {
+            actionData.id = await page.evaluate(() => {
+              const book = JSON.parse(localStorage.getItem('aphrodite-workspaces-v1') || '{}');
+              return book.activeId || book.workspaces?.[0]?.id || 'personal';
+            });
+          }
+          if (name === 'hub-filter') actionData.filter = 'recent';
+          if (name === 'hub-view') actionData.view = 'grid';
+          if (name === 'hub-theme') actionData.scheme = 'light';
           const r = await run(kind, makePayload(actionData), 'astra', surface);
           assert.equal(r.status, undefined, `${rowId}/${name} [Home/open/${kind}/${surface}] unexpected status: ${JSON.stringify(r)}`);
           assert.equal(r.error, undefined, `${rowId}/${name} [Home/open/${kind}/${surface}] unexpected error: ${JSON.stringify(r)}`);
+          if (name === 'hub-open') assert.equal((r.state as Record<string, string>).screen, 'editor', 'hub-open actually opened the board');
         }
       }
     }
