@@ -5,6 +5,9 @@
 //! be at — so this puts the exported page HTML into a webview of its own, off screen, at the width
 //! being asked about, and photographs that. No browser to install: the same WebKit that draws the app
 //! draws the picture.
+use crate::snapshot_capture::{snapshot_width_for, validate_scale};
+#[cfg(target_os = "macos")]
+use crate::snapshot_capture::capture_webview_into;
 #[cfg(target_os = "macos")]
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -24,6 +27,25 @@ fn stays_on(page: &tauri::Url, to: &tauri::Url) -> bool {
 
 fn clamp(value: f64, low: f64, high: f64) -> f64 {
     if value.is_finite() { value.max(low).min(high) } else { low }
+}
+
+/// Photographs the main app window as the person currently sees it, using WebKit's own snapshot
+/// (no macOS screen-recording permission). Scale 1 (default) or 2.
+#[tauri::command]
+pub async fn screenshot_window(app: AppHandle, scale: Option<u8>) -> Result<serde_json::Value, String> {
+    let scale = validate_scale(scale)?;
+    let window = app.get_webview_window("main").ok_or_else(|| "the main window is not open.".to_string())?;
+    let backing = window.scale_factor().unwrap_or(1.0);
+    let inner = window.inner_size().map_err(|e| format!("could not read main window size: {e}"))?;
+    let logical_w = (inner.width as f64 / backing.max(1.0)).max(1.0);
+    let target_w = snapshot_width_for(logical_w, backing, scale)?;
+    let (bytes, width, height) = snapshot_bytes(&window, target_w)?;
+    Ok(serde_json::json!({
+        "png": base64(&bytes),
+        "width": width,
+        "height": height,
+        "scale": scale,
+    }))
 }
 
 /// Renders a section page's `html` off screen at `width` and answers with a PNG, base64 encoded.
@@ -94,58 +116,31 @@ async fn render(app: AppHandle, html: String, width: f64, height: f64, free: boo
 }
 
 #[cfg(target_os = "macos")]
-fn snapshot(window: &tauri::WebviewWindow, width: f64, height: f64) -> Result<String, String> {
-    use block2::RcBlock;
-    use objc2::rc::Retained;
-    use objc2::runtime::AnyObject;
-    use objc2_app_kit::{NSBitmapImageFileType, NSBitmapImageRep, NSImage};
-    use objc2_foundation::{NSDictionary, NSError};
-    use objc2_web_kit::{WKSnapshotConfiguration, WKWebView};
+fn snapshot_bytes(window: &tauri::WebviewWindow, width: f64) -> Result<(Vec<u8>, u32, u32), String> {
+    use objc2_web_kit::WKWebView;
 
-    let (tx, rx) = channel::<Result<Vec<u8>, String>>();
+    let (tx, rx) = channel::<Result<(Vec<u8>, u32, u32), String>>();
     window
         .with_webview(move |platform| {
             let webview: &WKWebView = unsafe { &*(platform.inner() as *const WKWebView) };
-            // Everything here runs on the main thread: that is where with_webview puts us.
-            let marker = unsafe { objc2_foundation::MainThreadMarker::new_unchecked() };
-            let config = unsafe { WKSnapshotConfiguration::new(marker) };
-            unsafe {
-                config.setSnapshotWidth(Some(&objc2_foundation::NSNumber::new_f64(width)));
-                // A window nobody can see never gets a screen update, so waiting for one waits for
-                // ever and the picture comes back blank. Take what the render tree already holds.
-                config.setAfterScreenUpdates(false);
-            }
-            let sender = tx.clone();
-            let handler = RcBlock::new(move |image: *mut NSImage, error: *mut NSError| {
-                if image.is_null() {
-                    let _ = sender.send(Err(if error.is_null() { "the page did not render".into() } else { "the page did not render".into() }));
-                    return;
-                }
-                let image: &NSImage = unsafe { &*image };
-                let bytes = unsafe {
-                    image.TIFFRepresentation().and_then(|tiff| {
-                        NSBitmapImageRep::imageRepWithData(&tiff).and_then(|rep| {
-                            rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
-                        })
-                    })
-                };
-                let _ = sender.send(match bytes {
-                    Some(data) => Ok(data.to_vec()),
-                    None => Err("could not encode the picture".into()),
-                });
-            });
-            unsafe {
-                webview.takeSnapshotWithConfiguration_completionHandler(Some(&config), &handler);
-            }
-            let _ = (height, std::mem::size_of::<Retained<AnyObject>>());
+            capture_webview_into(webview, width, tx.clone());
         })
         .map_err(|e| format!("could not reach the webview: {e}"))?;
 
     match rx.recv_timeout(Duration::from_secs(10)) {
-        Ok(Ok(bytes)) => Ok(base64(&bytes)),
-        Ok(Err(message)) => Err(message),
+        Ok(result) => result,
         Err(_) => Err("the page did not render in time".into()),
     }
+}
+
+#[cfg(target_os = "macos")]
+fn snapshot(window: &tauri::WebviewWindow, width: f64, _height: f64) -> Result<String, String> {
+    snapshot_bytes(window, width).map(|(bytes, _, _)| base64(&bytes))
+}
+
+#[cfg(not(target_os = "macos"))]
+fn snapshot_bytes(_window: &tauri::WebviewWindow, _width: f64) -> Result<(Vec<u8>, u32, u32), String> {
+    Err("rendering a page to an image is macOS only for now".into())
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -198,5 +193,66 @@ mod tests {
         assert_eq!(base64(b"ab"), "YWI=");
         assert_eq!(base64(b"abc"), "YWJj");
         assert_eq!(base64(&[0x89, b'P', b'N', b'G']), "iVBORw==");
+    }
+
+    #[test]
+    fn screenshot_scale_accepts_one_or_two_and_scales_against_backing_factor() {
+        assert_eq!(validate_scale(None), Ok(1));
+        assert_eq!(validate_scale(Some(1)), Ok(1));
+        assert_eq!(validate_scale(Some(2)), Ok(2));
+        for bad in [0, 3, 4] {
+            assert!(validate_scale(Some(bad)).is_err(), "{bad} must be refused");
+        }
+        assert_eq!(snapshot_width_for(1440.0, 2.0, 1).unwrap(), 720.0);
+        assert_eq!(snapshot_width_for(1440.0, 2.0, 2).unwrap(), 1440.0);
+        assert_eq!(snapshot_width_for(1440.0, 1.0, 1).unwrap(), 1440.0);
+        assert_eq!(snapshot_width_for(1440.0, 1.0, 2).unwrap(), 2880.0);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn blank_png_detector_distinguishes_solid_from_composed() {
+        use crate::snapshot_capture::{png_dimensions, png_has_non_blank_pixels};
+        use objc2::AnyThread;
+        use objc2_app_kit::{NSBitmapFormat, NSBitmapImageFileType, NSBitmapImageRep};
+        use objc2_foundation::{NSDictionary, NSString};
+        let make_png = |two_tone: bool| -> Vec<u8> {
+            unsafe {
+                let rep = NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bitmapFormat_bytesPerRow_bitsPerPixel(
+                    NSBitmapImageRep::alloc(),
+                    std::ptr::null_mut(),
+                    16,
+                    16,
+                    8,
+                    4,
+                    true,
+                    false,
+                    &NSString::from_str("NSCalibratedRGBColorSpace"),
+                    NSBitmapFormat::empty(),
+                    64,
+                    32,
+                ).expect("allocate bitmap");
+                let buf = std::slice::from_raw_parts_mut(rep.bitmapData(), 64 * 16);
+                for px in buf.chunks_exact_mut(4) {
+                    px.copy_from_slice(&[247, 245, 239, 255]);
+                }
+                if two_tone {
+                    for y in 4..12 {
+                        for x in 4..12 {
+                            let off = y * 64 + x * 4;
+                            buf[off..off + 4].copy_from_slice(&[27, 26, 22, 255]);
+                        }
+                    }
+                }
+                rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &NSDictionary::new())
+                    .expect("encode png")
+                    .to_vec()
+            }
+        };
+        let blank = make_png(false);
+        let composed = make_png(true);
+        assert_eq!(png_dimensions(&blank), Some((16, 16)));
+        assert!(!png_has_non_blank_pixels(&blank), "a solid frame counts as blank");
+        assert!(png_has_non_blank_pixels(&composed), "a two-tone composed frame is non-blank");
     }
 }

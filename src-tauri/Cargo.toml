@@ -6,6 +6,12 @@ edition = "2021"
 
 [features]
 frontend-tests = []
+window-screenshot-test = []
+
+[[test]]
+name = "window_screenshot"
+harness = false
+required-features = ["window-screenshot-test"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

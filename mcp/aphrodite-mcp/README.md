@@ -66,6 +66,7 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 | `aphrodite_archive_board` | write | Archive a board by `project_id` |
 | `aphrodite_restore_board` | write | Restore an archived board by `project_id` |
 | `aphrodite_find` | read | Find boards, pages and text on pages with bounded replies |
+| `aphrodite_get_screenshot` | read | Capture the main desktop window as the person sees it (`scale`: 1 or 2) |
 
 ## What it will not do
 

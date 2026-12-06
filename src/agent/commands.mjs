@@ -1081,6 +1081,39 @@ const commandsForScheme = scheme => [
       body: project({project_id: 'project_id'}),
     },
   },
+  {
+    /* Captures the main app window as the person sees it, using WKWebView's own snapshot (no screen-recording permission). */
+    id: 'read.screenshot',
+    label: {en: 'Screenshot the main app window', ko: '앱 메인 창 스크린샷 찍기'},
+    grade: 'read',
+    kind: 'screenshot',
+    input: {
+      type: 'object',
+      properties: {
+        scale: {type: 'integer', enum: [1, 2], description: 'Pixel scale: 1 (default) or 2 for Retina detail.'},
+      },
+      additionalProperties: false,
+    },
+    ...plain,
+    surfaces: MCP_PANEL,
+    controls: [],
+    route: {method: 'GET', path: '/agent/screenshot'},
+    example: {scale: 1},
+    mcp: {
+      order: 26,
+      name: 'aphrodite_get_screenshot',
+      title: 'Screenshot the main app window',
+      description: [
+        'A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission.',
+        '',
+        'Desktop app only; the browser build answers in one sentence that the desktop app is needed. Pass `scale: 1` (default) or `scale: 2` for Retina detail. Use aphrodite_get_render instead when you want only one clean design page without panels or chrome.',
+        '',
+        'Example: {"scale": 1}',
+      ].join('\n'),
+      annotations: {title: 'Screenshot the main app window', ...READ},
+      params: project({scale: 'scale'}),
+    },
+  },
   /* ---- Only the person. The gate's two refusals are these rows' kinds; no surface but the screen has them. ---- */
   {
     /* Approving writes the approval into the project, so it is a change in the ledger like an edit —

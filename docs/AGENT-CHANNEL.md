@@ -24,7 +24,7 @@ Preview writes the same file under `studio.aphrodite.mela.preview`. Each bundled
 
 Every request needs `Authorization: Bearer <token>` and JSON bodies, and should carry `X-Aphrodite-Agent: <name>` so its edits are named in the receipts. Answers are JSON: `401` wrong token, `410` retired command, `403` reserved for the person, `404` no such route (the reply lists every route), `409` someone else holds the write lease (or the app refused), `423` writing is not open yet, `504` no answer in 30 s.
 
-채널에는 **27 routes**, **26 MCP tools**, **10 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
+채널에는 **28 routes**, **27 MCP tools**, **10 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
 
 | Route | 파라미터 | Does | 권한 |
 |---|---|---|---|
@@ -55,6 +55,7 @@ Every request needs `Authorization: Bearer <token>` and JSON bodies, and should 
 | `POST /agent/rename` | `{"project_id":"선택","name":"…","reason":"필수","base_revision":"필수"}` | 열린 보드 또는 지정한 보드의 이름을 바꾸고 해당 보드 원장에 기록한다. | 쓰기 |
 | `POST /agent/archive` | `{"project_id":"필수"}` | 보드를 보관한다. | 쓰기 |
 | `POST /agent/restore` | `{"project_id":"필수"}` | 보관한 보드를 복원한다. | 쓰기 |
+| `GET /agent/screenshot` | `?scale=1\|2` | 사람이 보는 메인 창 스크린샷(데스크톱 앱 전용). `{ok, width, height, scale, mime:"image/png", png:<base64>}`. | 읽기 |
 
 `apply`의 `media_add`가 복사한 파일은 묶음이 끝날 때까지 대기 표시를 달고, 묶음이 끝나면 들어갔든 거절됐든 표시만 지운다. `board-media`에 놓인 파일은 앱이 지우지 않는다(저장된 보드가 같은 해시를 부를 수 있다). 앱이 묶음 도중에 비정상 종료되면 대기 표시와 그 파일이 남을 수 있다(남는 파일은 해롭지 않다).
 

@@ -2703,6 +2703,14 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
       return {ok:true,page_id:page.id,width,height,mime:'image/png',png};
     }catch(error){return {error:String(error)};}
   }
+  if(c.kind==='screenshot'){
+    if(!nativeDesktop)return {error:'Taking a screenshot of the main window requires the desktop app.'};
+    try{
+      await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));
+      const shot=await invoke<{png:string;width:number;height:number;scale:number}>('screenshot_window',{scale:c.scale});
+      return {ok:true,mime:'image/png',...shot};
+    }catch(error){return {error:String(error)};}
+  }
   if(c.kind==='guide')return {ok:true,guide:guideFor({mode:callerMode(who),holder:lease&&lease.label!==HUMAN?lease.label:null,projectName:project.name,pageCount:project.pages.length,approved:isApproved(project),canWrite:callerMode(who)!=='design',askedRecently:!!askState&&(askState.answered==='pending'||Date.now()-askState.at<ASK_COOLDOWN_MS&&askState.answered!=='allowed'),screen:screen==='editor'?'editor':'home'})};
   if(c.kind==='find')return findInLibrary(liveLibrary(),{query:c.query,scope:c.scope,projectId:c.projectId,includeArchived:c.includeArchived,limit:c.limit,offset:c.offset,openProjectId:screen==='editor'?project.id:undefined});
   if(c.kind==='connect'){

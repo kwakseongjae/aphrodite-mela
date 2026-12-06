@@ -29,6 +29,7 @@ export type AgentCommand=
   |{kind:'rename';projectId?:string;name:string;reason:string;baseRevision:string}
   |{kind:'archive';projectId:string}
   |{kind:'restore';projectId:string}
+  |{kind:'screenshot';scale:1|2}
 ;
 
 export const libraryActions=['list','delete','import'] as const;
@@ -249,6 +250,13 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       const projectId=str(rawPid,200);
       if(!projectId||!/^[a-zA-Z0-9_-]{1,200}$/.test(projectId))return {error:`${kind} needs "project_id": a board id from aphrodite_find or aphrodite_get_contract`};
       return {command:{kind,projectId}};
+    }
+    case 'screenshot':{
+      const raw=p.scale;
+      if(raw===undefined||raw==='')return {command:{kind:'screenshot',scale:1}};
+      const n=typeof raw==='number'?raw:typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):NaN;
+      if(n!==1&&n!==2)return {error:'screenshot scale must be 1 or 2.'};
+      return {command:{kind:'screenshot',scale:n}};
     }
     case 'library':{
       const action=(str(p.action,10)??'list') as LibraryAction;

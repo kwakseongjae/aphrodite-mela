@@ -52,7 +52,7 @@ const kinds=[
   'state','contract','changes','tokens','render','guide','connect','ui','components','apply','act','click','type','key','command',
   'edit','library','references','taste','keep','unkeep','system','export','end',
   'images',HUMAN_ONLY_KIND,DOOR_KIND,
-  'approve-export','approve-human-only','agent-connect-toggle','Apply','screenshot','choose-system','','unknown',
+  'approve-export','approve-human-only','agent-connect-toggle','Apply','screen-capture','choose-system','','unknown',
 ];
 const modes:Mode[]=['design','connected'];
 const holders=[
