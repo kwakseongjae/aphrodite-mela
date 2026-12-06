@@ -2181,7 +2181,7 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
     for (const lang of ['en', 'ko'] as const) {
       const text = entry[lang];
       if (/[⌘⇧⌥⌃↵↑↓←→]/.test(text)) offenders.push(`${key}.${lang}: modifier/arrow symbol`);
-      if (/\b(?:Esc|Escape|Enter|Space|Tab|Ctrl|Cmd|Option)\b|Shift\+/.test(text)) offenders.push(`${key}.${lang}: named key or modifier`);
+      if (/\b(?:Esc|Escape|Enter|Space|Tab|Ctrl|Cmd|Option|Alt)\b|Shift\+|방향키|엔터/.test(text)) offenders.push(`${key}.${lang}: named key or modifier`);
       if (/(?:^|[\s·(])(?:[VHFRGAP])(?:\s+(?:to|select|hand|add|new|reference|Get|preview)|[로을를은는]\s|\s+(?:선택|손|컴포넌트|새|레퍼런스|미리))/.test(text)) {
         offenders.push(`${key}.${lang}: single-letter shortcut`);
       }
@@ -2197,24 +2197,41 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
   const NON_CHROME_UI_DIRS: Record<string, string> = {
     vendor: 'Vendored React/shadcn preview adapters compiled for isolated preview iframes (sample "Option" labels are preview data, not app chrome)',
   };
-  for (const [key, reason] of [...Object.entries(AGENT_TEXT_FILES), ...Object.entries(NON_CHROME_UI_DIRS)]) {
-    assert.ok(reason.trim().length >= 10, `D4 exclusion '${key}' must carry a reason`);
-  }
   const NON_KEY_PROSE: Record<string, string> = {
     'design/fonts.ts:Space Grotesk': 'Typeface name in font registry, not a keyboard shortcut',
+    'moa-render.ts:⌃': 'Priority chevron glyph on the Moa sample card design, not a Control key label',
+    'export.ts: → ': 'File-to-block mapping arrow in generated uploadsMarkdown handoff text, not an arrow key',
+    'patterns.ts:한 줄에 탭 이름|패널 내용. 키보드 방향키로 선택할 수 있는 radio 기반 전환입니다.': 'Describes standard HTML radio-group arrow navigation inside the user prototype tabs pattern, not an app shortcut',
   };
-  const HARDCODED_KEY_RE = /[⌘⇧⌥]|\b(?:Esc|Enter|Space|Tab|Ctrl|Cmd|Option)\b|Shift\+|\bPress [A-Z]\b|(?:^|[\s.])[A-Z]를 눌러/;
+  const NON_PROSE_CODE_STRINGS: Record<string, string> = {
+    'free-page.ts:HOST_SCRIPT': 'Inline JavaScript injected into sandboxed free-page iframes (contains e.key===Escape comparison, not UI prose)',
+  };
+  for (const [key, reason] of [
+    ...Object.entries(AGENT_TEXT_FILES),
+    ...Object.entries(NON_CHROME_UI_DIRS),
+    ...Object.entries(NON_KEY_PROSE),
+    ...Object.entries(NON_PROSE_CODE_STRINGS),
+  ]) {
+    assert.ok(reason.trim().length >= 10, `D4 exclusion '${key}' must carry a reason`);
+  }
+  const HARDCODED_KEY_RE = /[⌘⇧⌥⌃↵↑↓←→]|\b(?:Esc|Escape|Enter|Space|Tab|Ctrl|Cmd|Option|Alt)\b|Shift\+|방향키|엔터|\bPress [A-Z]\b|(?:^|[\s.])[A-Z]를 눌러/;
   const isCodeKeyToken = (n: ts.Node, text: string): boolean => {
     if (!/^(?:Enter|Space|Tab|Escape)$/.test(text)) return false;
     const p = n.parent;
     if (ts.isBinaryExpression(p) && (p.operatorToken.kind === ts.SyntaxKind.EqualsEqualsEqualsToken || p.operatorToken.kind === ts.SyntaxKind.ExclamationEqualsEqualsToken)) return true;
     if (ts.isCaseClause(p)) return true;
-    if (ts.isReturnStatement(p)) {
-      let cur: ts.Node | undefined = p.parent;
-      while (cur && !ts.isFunctionDeclaration(cur)) cur = cur.parent;
-      if (cur && ts.isFunctionDeclaration(cur) && cur.name?.text === 'keyName') return true;
+    let cur: ts.Node | undefined = p;
+    let inReturn = false;
+    while (cur && !ts.isFunctionDeclaration(cur)) {
+      if (ts.isReturnStatement(cur)) inReturn = true;
+      cur = cur.parent;
     }
+    if (inReturn && cur && ts.isFunctionDeclaration(cur) && cur.name?.text === 'keyName') return true;
     return false;
+  };
+  const isNamedCodeString = (rel: string, n: ts.Node): boolean => {
+    const p = n.parent;
+    return ts.isVariableDeclaration(p) && ts.isIdentifier(p.name) && `${rel}:${p.name.text}` in NON_PROSE_CODE_STRINGS;
   };
   const scanUiStrings = (rel: string, source: string): string[] => {
     const hits: string[] = [];
@@ -2223,7 +2240,7 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
       if (ts.isStringLiteralLike(n) || ts.isTemplateHead(n) || ts.isTemplateMiddle(n) || ts.isTemplateTail(n)) {
         if (ts.isImportDeclaration(n.parent) || ts.isExportDeclaration(n.parent)) return;
         const text = n.text;
-        if (HARDCODED_KEY_RE.test(text) && !isCodeKeyToken(n, text) && !(`${rel}:${text}` in NON_KEY_PROSE)) {
+        if (HARDCODED_KEY_RE.test(text) && !isCodeKeyToken(n, text) && !isNamedCodeString(rel, n) && !(`${rel}:${text}` in NON_KEY_PROSE)) {
           hits.push(`src/${rel}:${lineOf(sf, n)}: hardcoded shortcut in UI string (${text.slice(0, 60)})`);
         }
       }
@@ -2239,10 +2256,17 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
   }
   assert.deepEqual(offenders, [], 'UI sentences in words.ts and person-visible src/ strings must fill shortcuts from shortcuts.ts');
 
-  // Self-checks: scanner catches symbols, named keys, modifiers, and single-letter hints in any src file, while leaving key comparisons alone.
+  // Self-checks: scanner catches symbols, named keys, modifiers, Korean key words, and single-letter hints in any src file, while leaving key comparisons alone.
   for (const [label, sample] of [
     ['symbol ⌘', "toast('Press ⌘J to run');"],
+    ['symbol ⌃', "toast('Press ⌃K');"],
+    ['symbol ↵', "toast('Press ↵ to run');"],
+    ['arrow ↑', "toast('Use ↑ to move');"],
+    ['arrow ↓', "toast('Use ↓ to move');"],
+    ['arrow ←', "toast('Use ← to close');"],
+    ['arrow →', "toast('Use → to open');"],
     ['named Esc', "say('Esc 취소');"],
+    ['named Escape', "toast('Press Escape to close');"],
     ['named Enter', "toast('Hit Enter to apply');"],
     ['named Space', "toast('Hold Space to pan');"],
     ['named Tab', "toast('Use Tab to move');"],
@@ -2250,12 +2274,23 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
     ['Cmd', "toast('Cmd+K opens palette');"],
     ['Shift+', "toast('Shift+1 fits all');"],
     ['Option', "toast('Hold Option to unsnap');"],
+    ['Alt', "say('Alt 스냅 해제');"],
+    ['Alt + 방향키', "toast('Alt + 방향키로 옮기기');"],
+    ['방향키', "toast('방향키로 이동');"],
+    ['엔터', "toast('엔터로 실행');"],
     ['Press A', "toast('Press A to add');"],
     ['A를 눌러', "toast('A를 눌러 추가');"],
   ] as const) {
     assert.equal(scanUiStrings('editor/sample.ts', sample).length, 1, `D4 scanner catches ${label}`);
   }
-  assert.deepEqual(scanUiStrings('editor/sample.ts', "if (e.key === 'Enter' || e.code === 'Space') return;"), [], 'D4 scanner ignores bare key comparison tokens');
+  assert.deepEqual(scanUiStrings('editor/sample.ts', "if (e.key === 'Enter' || e.code === 'Space' || e.key === 'Escape') return;"), [], 'D4 scanner ignores bare key comparison tokens');
+
+  // Layers row tooltip reads its reorder keys from shortcuts.ts (⌥↑ / ⌥↓) and omits the middle dot in English.
+  const layerTipEn = word('layers.reorderTip' as keyof typeof words, 'en', {up: shortcutLabel('layer-up'), down: shortcutLabel('layer-down')});
+  const layerTipKo = word('layers.reorderTip' as keyof typeof words, 'ko', {up: shortcutLabel('layer-up'), down: shortcutLabel('layer-down')});
+  assert.ok(layerTipEn.includes('⌥↑') && layerTipEn.includes('⌥↓'), 'EN layers tooltip includes ⌥↑ and ⌥↓ from shortcuts.ts');
+  assert.ok(!layerTipEn.includes('·'), 'EN layers tooltip drops the middle dot when reading as "or"');
+  assert.ok(layerTipKo.includes('⌥↑') && layerTipKo.includes('⌥↓'), 'KO layers tooltip includes ⌥↑ and ⌥↓ from shortcuts.ts');
 
   // Rendered outputs still carry the real keys from shortcuts.ts.
   for (const lang of ['en', 'ko'] as const) {
