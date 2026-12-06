@@ -128,3 +128,34 @@ test('home does not hand over the project that happens to be in memory',()=>{
   assert.equal((picture as {png?:unknown}).png,undefined);
   assert.match(picture.error,/Home/);
 });
+
+test('designContract reports the page on screen for Page View and hidden starter boards',async()=>{
+  const {newBoard}=await import('../src/editor/starter');
+  const p=project();
+  const second={id:'page-2',name:'Second',blocks:[makeBlock('cta',true)]};
+  p.pages.push(second);
+  const bgBlock=p.pages[0].blocks[0].id;
+
+  // Viewing page-2 on its own reports page-2 as active_page_id, marks only page-2 active, and clears selection.
+  const viewed=designContract(p,bgBlock,{pageViewId:second.id} as Record<string,unknown>) as Record<string,any>;
+  assert.equal(viewed.active_page_id,second.id);
+  assert.equal(viewed.selection,null,'nothing is selectable while viewing a page on its own');
+  assert.equal(viewed.pages.find((x:any)=>x.page_id===p.pages[0].id).active,false);
+  assert.equal(viewed.pages.find((x:any)=>x.page_id===second.id).active,true);
+
+  // Hidden starter board: activePageId still points at hidden starter while an HTML page is shown on screen.
+  const fresh=newBoard('Fresh');
+  const starterId=fresh.activePageId;
+  const htmlPage={id:'html-1',name:'Briefing',blocks:[],kind:'html' as const,html:'<p>Hello</p>'};
+  fresh.pages.push(htmlPage);
+  const shown=designContract(fresh,'') as Record<string,any>;
+  assert.equal(shown.active_page_id,htmlPage.id,'hidden starter defers active_page_id to shownPage');
+  assert.equal(shown.pages.find((x:any)=>x.page_id===starterId).active,false);
+  assert.equal(shown.pages.find((x:any)=>x.page_id===htmlPage.id).active,true);
+  assert.equal(shown.selection,null);
+
+  // Opening the hidden starter itself in Page View reports the starter as active_page_id.
+  const starterViewed=designContract(fresh,'',{pageViewId:starterId} as Record<string,unknown>) as Record<string,any>;
+  assert.equal(starterViewed.active_page_id,starterId);
+  assert.equal(starterViewed.selection,null);
+});
