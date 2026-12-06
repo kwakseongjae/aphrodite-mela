@@ -75,7 +75,7 @@ test('bare ? and / open nothing on the board, / stays in the request bar, and / 
 test('European layouts zoom out on ⌘− (key:"-", code:"Slash") and open the sheet on ⌘⇧7 (key:"/", code:"Digit7"), while ⇧⌘/ opens nothing', async () => {
   const {page} = rig;
   const readZoom = () => page.evaluate(() => Number((document.getElementById('app')?.dataset.camera ?? '0,0,1').split(',')[2]));
-  const sendKey = (init: KeyboardEventInit) => page.evaluate(ev => {
+  const sendKey = (init: {key: string; code?: string; metaKey?: boolean; ctrlKey?: boolean; shiftKey?: boolean; altKey?: boolean}) => page.evaluate(ev => {
     document.body.dispatchEvent(new KeyboardEvent('keydown', {bubbles: true, cancelable: true, ...ev}));
   }, init);
 

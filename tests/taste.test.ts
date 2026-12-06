@@ -222,7 +222,7 @@ test('aphrodite_get_taste always returns consent off on every transport and leav
           };
           editorCalls(['async function runAgentCommand('], screen);
           const reply = await (screen.runAgentCommand as Function)('taste', {}, 'claude-code', surface);
-          assert.deepEqual(reply, expected, `consent=${consent} desktop=${nativeDesktop} surface=${surface}`);
+          assert.deepEqual(JSON.parse(JSON.stringify(reply)), expected, `consent=${consent} desktop=${nativeDesktop} surface=${surface}`);
         }
       }
       assert.deepEqual(calls, [], `no taste IPC or reader ran for consent=${consent}`);

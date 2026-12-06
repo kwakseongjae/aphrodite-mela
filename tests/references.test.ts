@@ -39,7 +39,7 @@ test('a lookup explains each outcome in the chosen language and only marks an un
   t.after(()=>{if(original)Object.defineProperty(globalThis,'window',original);else Reflect.deleteProperty(globalThis,'window');});
   for(const korean of [false,true]){
     const messages:string[]=[];
-    const archive=createArchive({desktop:true,project:()=>project,library:()=>({entries:[]}),
+    const archive=createArchive({desktop:true,project:()=>project,
       run:()=>undefined,ui:(en,ko)=>korean?ko:en,toast:text=>messages.push(text),showModal:()=>{},
       refreshPanel:()=>{},onArchiveTab:()=>true});
     await archive.load();

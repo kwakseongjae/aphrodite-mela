@@ -1428,15 +1428,6 @@ const commandsForScheme = scheme => [
     controls: [action('font-install')],
   },
   {
-    id: 'outside.taste',
-    label: {en: 'Turn taste on or off, or forget it', ko: '취향 기록 켜기·끄기·잊기'},
-    grade: 'outside',
-    input: {type: 'object', properties: {consent: {type: 'string'}}, additionalProperties: false},
-    ...plain,
-    surfaces: UI,
-    controls: [action('taste-consent'), action('taste-forget')],
-  },
-  {
     id: 'outside.update',
     label: {en: 'Install, open or skip an update', ko: '업데이트 설치·열기·건너뛰기'},
     grade: 'outside',

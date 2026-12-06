@@ -517,22 +517,6 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 /* A dead link keeps its card — the poster is why we saved the bytes — but stops pretending. */
 .reference-gone{opacity:.62}
 .reference-gone .reference-source::after{content:" ·";}
-/* The taste consent sheet. Three states side by side, because "off" has to be as easy to pick as
-   the other two — a default nobody can find is not a default. */
-.taste-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
-.taste-choice{display:grid;gap:4px;padding:11px 12px;border:1px solid var(--ui-line-strong);border-radius:9px;background:var(--ui-bg-raised);text-align:left;cursor:pointer}
-.taste-choice strong{font-size:12.5px;font-weight:600}
-.taste-choice small{font-size:11px;line-height:1.45;color:var(--ui-text-2)}
-.taste-choice[aria-pressed=true]{border-color:var(--ui-accent);background:var(--ui-accent-soft)}
-/* The file itself, shown as it is written. Reading it is the point: a hidden profile is the thing
-   this is not. */
-.taste-file{margin:0;padding:12px 14px;border:1px solid var(--ui-line);border-radius:9px;background:var(--ui-bg-panel);font:11.5px/1.65 var(--ui-font-mono);color:var(--ui-text-1);white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
-@media(max-width:650px){
-  .taste-choices{grid-template-columns:1fr}
-}
-/* The direction we deliberately put last. Said out loud, because a nudge nobody can see is just
-   a hidden hand on the scale. */
-.direction-against{display:block;margin-top:5px;font:italic 11.5px/1.4 var(--ui-font-sans);color:var(--ui-mark)}
 /* A provider preview whose runtime has not arrived yet. Says what it is waiting for: an empty box
    in its place reads as a component that failed rather than one that is still coming. */
 .official-pending{display:grid;place-items:center;min-height:110px;border:1px dashed var(--ui-line);border-radius:9px;background:repeating-linear-gradient(45deg,var(--ui-bg-sunken) 0 8px,var(--ui-bg-panel) 8px 16px)}

@@ -55,7 +55,7 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 | `aphrodite_add_image` | write | Put a picture in the library |
 | `aphrodite_delete_image` | write, destructive | Remove one |
 | `aphrodite_list_references` | read | Read the reference archive |
-| `aphrodite_get_taste` | read | Read the taste profile when shared |
+| `aphrodite_get_taste` | read | Paused until board memory replaces it (always returns `consent: "off"`) |
 | `aphrodite_keep_reference` | write | Add a reference to the archive |
 | `aphrodite_forget_reference` | write | Remove an archived reference |
 | `aphrodite_set_design_system` | write | Change the design system with a reason |

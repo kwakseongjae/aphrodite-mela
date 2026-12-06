@@ -170,7 +170,7 @@ test('a control that runs two rows is one the interface tells apart',()=>{
 });
 
 test('retired controls have no handler, markup, form or palette caller',()=>{
-  for(const name of ['duplicate','delete','desktop','mobile','about','apply-asset','assemble-focus','update-reveal','fill-form','agent','assembly-empty','assembly-brief','assembly-log','assembly-review','assembly-end','pin-frame','insert-root','assembly-run-form','taste']){
+  for(const name of ['duplicate','delete','desktop','mobile','about','apply-asset','assemble-focus','update-reveal','fill-form','agent','assembly-empty','assembly-brief','assembly-log','assembly-review','assembly-end','pin-frame','insert-root','assembly-run-form','taste','taste-consent','taste-forget']){
     assert.ok(!handled.has(name)&&!emitted.has(name)&&!forms.has(name),name);
     assert.ok(!actionControls.has(name)&&!formControls.has(name),name);
   }
