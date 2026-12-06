@@ -1417,3 +1417,90 @@ fn a_failed_write_during_install_cleans_up_its_own_stage_without_leaving_a_recov
         b"person replacement"
     );
 }
+
+#[test]
+fn status_waits_for_an_inflight_install_stage_and_lets_it_finish() {
+    use std::{
+        fs,
+        io::Write,
+        sync::{
+            atomic::{AtomicBool, Ordering},
+            mpsc, Arc,
+        },
+        time::Duration,
+    };
+    let home = tempfile::tempdir().unwrap();
+    let h = home.path();
+    let root = h.join(".aphrodite/skills");
+    let (paused_tx, paused_rx) = mpsc::channel();
+    let (resume_tx, resume_rx) = mpsc::channel();
+    let person_done = Arc::new(AtomicBool::new(false));
+    let agent_done = Arc::new(AtomicBool::new(false));
+
+    std::thread::scope(|scope| {
+        let install = scope.spawn(move || {
+            dir::with_write_hook(
+                move |_dir, name, fd, bytes| {
+                    if name == "LICENSE" {
+                        fd.write_all(bytes).unwrap();
+                        dir::sync(fd).unwrap();
+                        paused_tx.send(()).unwrap();
+                        resume_rx.recv().unwrap();
+                        return Some(Ok(()));
+                    }
+                    None
+                },
+                || store::install(h, &sample(), &mut Fake::default()),
+            )
+        });
+
+        paused_rx.recv().unwrap();
+        let stage_name = fs::read_dir(&root)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .find(|n| n.starts_with(".install-"))
+            .expect("in-flight stage folder exists");
+        let stage = root.join(&stage_name);
+        assert_eq!(fs::read(stage.join("copy/LICENSE")).unwrap(), b"MIT");
+        assert!(!stage.join("copy/SKILL.md").exists());
+
+        let (entered_tx, entered_rx) = mpsc::channel();
+        let p_done = person_done.clone();
+        let e1 = entered_tx.clone();
+        let person_status = scope.spawn(move || {
+            e1.send(()).unwrap();
+            let rows = store::board_status(h, &["sample".into()]).unwrap();
+            p_done.store(true, Ordering::SeqCst);
+            rows
+        });
+        let a_done = agent_done.clone();
+        let agent_status = scope.spawn(move || {
+            entered_tx.send(()).unwrap();
+            let rows = store::board_status(h, &[]).unwrap();
+            a_done.store(true, Ordering::SeqCst);
+            rows
+        });
+
+        entered_rx.recv().unwrap();
+        entered_rx.recv().unwrap();
+        std::thread::sleep(Duration::from_millis(50));
+
+        // While install holds the skills directory lock mid-write, neither status
+        // call can enter sweep, and the in-flight stage remains completely intact.
+        assert!(!person_done.load(Ordering::SeqCst));
+        assert!(!agent_done.load(Ordering::SeqCst));
+        assert_eq!(fs::read(stage.join("copy/LICENSE")).unwrap(), b"MIT");
+
+        resume_tx.send(()).unwrap();
+        assert_eq!(install.join().unwrap().unwrap().code, "installed");
+
+        for rows in [person_status.join().unwrap(), agent_status.join().unwrap()] {
+            assert_eq!(rows.len(), 1);
+            assert_eq!(rows[0].name, "sample");
+            assert_eq!(rows[0].state, "installed");
+            assert_eq!(rows[0].integrity, Some("intact"));
+            assert!(rows[0].reasons.is_empty());
+        }
+        assert!(!stage.exists());
+    });
+}
