@@ -123,6 +123,7 @@ fn new_cli_registrations_use_user_scope_and_survive_a_partial_cli_failure() {
         ),
     ] {
         let mut h = Home::new();
+        let default_timeout = h.engine.cli_timeout;
         let path = h.file(tool, original);
         let choice = Selection::new(camp);
         for (scenario, expected) in [
@@ -134,13 +135,20 @@ fn new_cli_registrations_use_user_scope_and_survive_a_partial_cli_failure() {
             ("after_write_slow", "cli_timeout"),
         ] {
             playback(&mut h, name, scenario);
-            h.engine.cli_timeout = std::time::Duration::from_millis(250);
+            // playback.sh sleeps 3 s for slow/after_write_slow (shorter than the 10 s default), and
+            // stage_cli makes only that single CLI call; keep the default timeout for non-hanging cases.
+            h.engine.cli_timeout = if matches!(scenario, "slow" | "after_write_slow") {
+                std::time::Duration::from_millis(500)
+            } else {
+                default_timeout
+            };
             assert_eq!(
                 json!(h.engine.change_camp(&choice, Action::Connect))["code"],
                 expected
             );
             assert_eq!(fs::read_to_string(&path).unwrap(), original);
         }
+        h.engine.cli_timeout = default_timeout;
         playback(&mut h, name, "found");
         assert_eq!(
             json!(h.engine.change_camp(&choice, Action::Connect))["state"],
@@ -168,6 +176,7 @@ fn versions_and_limits_use_verified_bounded_programs() {
         ("gemini", Camp::GeminiCli),
     ] {
         let mut h = Home::new();
+        let default_timeout = h.engine.cli_timeout;
         assert_eq!(h.engine.version(camp, true), Err(Code::CliNotFound));
         for (scenario, expected) in [
             ("found", Ok("1.2.3".to_owned())),
@@ -178,9 +187,16 @@ fn versions_and_limits_use_verified_bounded_programs() {
             ("oversized", Err(Code::CliOutputLimit)),
         ] {
             playback(&mut h, name, scenario);
-            h.engine.cli_timeout = std::time::Duration::from_millis(300);
+            // playback.sh sleeps 3 s for slow (shorter than the 10 s default), and version() makes
+            // only that single CLI call; keep the default timeout for every non-hanging case.
+            h.engine.cli_timeout = if scenario == "slow" {
+                std::time::Duration::from_millis(300)
+            } else {
+                default_timeout
+            };
             assert_eq!(h.engine.version(camp, true), expected.map(Some));
         }
+        h.engine.cli_timeout = default_timeout;
         let path = h.engine.cli_dirs[0].join(name);
         fs::set_permissions(path, fs::Permissions::from_mode(0o777)).unwrap();
         assert_eq!(h.engine.version(camp, true), Err(Code::CliUntrusted));
