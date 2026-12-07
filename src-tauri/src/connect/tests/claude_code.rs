@@ -2,6 +2,7 @@ use super::*;
 use serde_json::{json, Value};
 use std::{
     process::{Command, Stdio},
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 
@@ -9,6 +10,28 @@ const CLAUDE: Tool = Tool::ClaudeCode;
 const STABLE_SIDECAR: &str = "/Applications/Aphrodite.app/Contents/MacOS/aphrodite-mcp";
 const PREVIEW_SIDECAR: &str = "/Applications/Aphrodite Preview.app/Contents/MacOS/aphrodite-mcp";
 const SCRIPT: &str = include_str!("../../../../tests/support/claude-registration.sh");
+
+fn playback_script() -> &'static str {
+    static RESOLVED: OnceLock<String> = OnceLock::new();
+    RESOLVED.get_or_init(|| {
+        let direct = Command::new("/usr/bin/python3")
+            .args([
+                "-I",
+                "-c",
+                "import os, sys; print(os.path.realpath(sys.executable))",
+            ])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .map(|s| s.trim().to_owned())
+            .filter(|p| !p.is_empty() && !p.contains('\'') && Path::new(p).is_file());
+        match direct {
+            Some(exe) => SCRIPT.replace("exec /usr/bin/python3 ", &format!("exec '{exe}' ")),
+            None => SCRIPT.to_owned(),
+        }
+    })
+}
 
 struct Fixture(Home);
 impl Fixture {
@@ -28,7 +51,7 @@ impl Fixture {
             fs::copy(file.path(), fixtures.join(file.file_name())).unwrap();
         }
         let program = dir.join("playback");
-        fs::write(&program, SCRIPT).unwrap();
+        fs::write(&program, playback_script()).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
         symlink(program, dir.join("claude")).unwrap();
         fs::write(home.engine.home.join("fake-cli-home"), []).unwrap();
@@ -91,12 +114,10 @@ fn preview_for(engine: &Engine, action: Action) -> Value {
     wire(engine.prepare(CLAUDE, action, 123))
 }
 fn apply_for(engine: &Engine, action: Action, preview: &Value, confirm: bool) -> Value {
-    wire(engine.execute(
-        CLAUDE,
-        action,
-        preview["fingerprint"].as_str().unwrap(),
-        confirm,
-    ))
+    let fingerprint = preview["fingerprint"]
+        .as_str()
+        .unwrap_or_else(|| panic!("preview missing fingerprint for {action:?}: {preview}"));
+    wire(engine.execute(CLAUDE, action, fingerprint, confirm))
 }
 
 #[test]
@@ -974,7 +995,7 @@ fn opus_9_add_and_remove_limits_recheck_what_the_program_actually_changed() {
         (json!({"exit":23}), "nonzero"),
     ] {
         let mut f = Fixture::new();
-        f.0.engine.cli_timeout = Duration::from_secs(2);
+        let default_timeout = f.0.engine.cli_timeout;
         for (action, verb) in [(Action::Connect, "add"), (Action::Remove, "remove")] {
             let p = f.proposal(action);
             let mut reply = json!({"exit":0,"afterWrite":true,"once":true});
@@ -983,7 +1004,11 @@ fn opus_9_add_and_remove_limits_recheck_what_the_program_actually_changed() {
                 .unwrap()
                 .extend(over.as_object().unwrap().clone());
             f.override_reply(verb, reply);
+            if cause == "cli_timeout" {
+                f.0.engine.cli_timeout = Duration::from_secs(2);
+            }
             let r = f.apply(action, &p, p["confirmationRequired"] == true);
+            f.0.engine.cli_timeout = default_timeout;
             assert_eq!(
                 r["observed"]["entryExists"],
                 action == Action::Connect,
@@ -1006,17 +1031,19 @@ fn opus_9_add_and_remove_limits_recheck_what_the_program_actually_changed() {
 #[test]
 fn opus_7_an_add_that_wrote_before_timeout_never_restores_over_the_new_entry() {
     let mut f = Fixture::new();
+    let default_timeout = f.0.engine.cli_timeout;
     let p = f.proposal(Action::Connect);
     f.apply(Action::Connect, &p, false);
     f.0.engine.exe = "/new path/aphrodite-mcp".into();
-    f.0.engine.cli_timeout = Duration::from_secs(2);
     let p = f.proposal(Action::Connect);
     f.override_reply(
         "add",
         json!({"afterWrite":true, "hang":true, "once":true, "exit":0}),
     );
     let start = f.calls().len();
+    f.0.engine.cli_timeout = Duration::from_secs(2);
     let r = f.apply(Action::Connect, &p, false);
+    f.0.engine.cli_timeout = default_timeout;
     assert_eq!(r["observed"]["pointsHere"], true);
     assert_eq!(
         f.calls()[start..]
@@ -1232,17 +1259,19 @@ fn astra_6_readable_registration_survives_an_unreadable_record() {
 #[test]
 fn astra_5_remove_that_commits_then_times_out_is_checked_before_restoration() {
     let mut f = Fixture::new();
+    let default_timeout = f.0.engine.cli_timeout;
     let p = f.proposal(Action::Connect);
     f.apply(Action::Connect, &p, false);
     f.0.engine.exe = "/moved/aphrodite-mcp".into();
-    f.0.engine.cli_timeout = Duration::from_secs(2);
     let p = f.proposal(Action::Connect);
     f.override_reply(
         "remove",
         json!({"afterWrite":true,"hang":true,"once":true,"exit":0}),
     );
     let start = f.calls().len();
+    f.0.engine.cli_timeout = Duration::from_secs(2);
     let r = f.apply(Action::Connect, &p, false);
+    f.0.engine.cli_timeout = default_timeout;
     assert_eq!(r["code"], "repoint_restored");
     assert_eq!(r["cause"], "cli_timeout");
     assert_eq!(r["observed"]["owned"], true);
