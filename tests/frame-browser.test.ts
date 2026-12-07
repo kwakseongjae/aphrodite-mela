@@ -9,7 +9,7 @@ after(async()=>{await rig?.close();});
 beforeEach(async()=>{if(rig.page.url()!=='about:blank')await rig.page.evaluate(()=>localStorage.clear());await rig.page.emulateMedia({reducedMotion:'no-preference'});await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');await rig.page.evaluate('scene.board()');});
 const width=(sel:string)=>rig.page.locator(sel).evaluate(el=>el.getBoundingClientRect().width);
 const zoom=()=>rig.page.locator('.ui-cluster-zoom').innerText();
-const panelOpen=async()=>{if(await rig.page.locator('.studio').getAttribute('data-panel')!=='open')await rig.page.locator('[data-action="panels-all"]').click();};
+const panelOpen=async(page=rig.page)=>{if(await page.locator('.studio').getAttribute('data-panel')!=='open')await page.locator('[data-action="panels-all"]').click();};
 
 test('in a narrow window the top actions keep only their icons, the panel and the card narrow, and the zoom stays',async()=>{
   const {page}=rig;
@@ -112,26 +112,35 @@ test('folded, the panel peeks while the pointer is on its icon and goes when it 
 });
 
 test('the card lingers a moment after the pick goes, Esc puts it away, and its pin and the panel\'s pin are kept',async()=>{
-  const {page}=rig;
-  await page.evaluate('scene.pick()');await page.waitForTimeout(500);
-  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown');
-  await page.evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());await page.keyboard.press('Escape');
-  assert.notEqual(await page.locator('.studio').getAttribute('data-card'),'shown','Esc on the board puts it away');
-  await page.waitForFunction(()=>document.querySelector('.studio')?.getAttribute('data-card')==='hidden',undefined,{timeout:3000});
-  await page.evaluate('scene.pick()');await page.waitForTimeout(500);
-  const empty=await page.evaluate(()=>{const s=document.querySelector('#canvas-scroll')!.getBoundingClientRect();for(let y=s.top+80;y<s.bottom-160;y+=10)for(let x=s.left+420;x<s.right-340;x+=10){const h=document.elementFromPoint(x,y);if(h&&(h.id==='canvas-scroll'||h.id==='space-world'))return {x,y};}return null;});
-  assert.ok(empty,'an empty spot on the board');
-  await page.mouse.click(empty!.x,empty!.y);
-  assert.equal(await page.locator('.studio').getAttribute('data-card'),'leaving','a press on empty board lets it linger: '+JSON.stringify(empty)+' '+await page.evaluate(p=>document.elementFromPoint(p.x,p.y)?.id,empty!));
-  await page.waitForTimeout(900);
-  assert.equal(await page.locator('.studio').getAttribute('data-card'),'leaving','still lingering just before its second is up');
-  await page.waitForFunction(()=>document.querySelector('.studio')?.getAttribute('data-card')==='hidden',undefined,{timeout:3000});
-  await page.evaluate('scene.pick()');await page.waitForTimeout(500);
-  await page.locator('[data-action="card-pin"]').click();await panelOpen();await page.locator('[data-action="panel-pin"]').click();
-  await page.reload();await page.evaluate('scene.board()');
-  assert.equal(await page.locator('.studio').getAttribute('data-card-pin'),'true','the card\'s pin is kept');
-  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','and a pinned card stays with nothing picked');
-  assert.equal(await page.locator('.studio').getAttribute('data-panel-pin'),'true','the panel\'s pin is kept');
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated;
+    const base=new Date('2026-01-01T00:00:00Z');
+    await page.clock.install({time:base});
+    await page.clock.pauseAt(base);
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto('http://localhost/');
+    await page.evaluate('scene.board()');
+    await page.evaluate('scene.pick()');await page.clock.runFor(500);
+    assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown');
+    await page.evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());await page.keyboard.press('Escape');
+    assert.equal(await page.locator('.studio').getAttribute('data-card'),'hidden','Esc on the board puts it away');
+    await page.evaluate('scene.pick()');await page.clock.runFor(500);
+    const empty=await page.evaluate(()=>{const s=document.querySelector('#canvas-scroll')!.getBoundingClientRect();for(let y=s.top+80;y<s.bottom-160;y+=10)for(let x=s.left+420;x<s.right-340;x+=10){const h=document.elementFromPoint(x,y);if(h&&(h.id==='canvas-scroll'||h.id==='space-world'))return {x,y};}return null;});
+    assert.ok(empty,'an empty spot on the board');
+    await page.mouse.click(empty!.x,empty!.y);
+    assert.equal(await page.locator('.studio').getAttribute('data-card'),'leaving','a press on empty board lets it linger: '+JSON.stringify(empty)+' '+await page.evaluate(p=>document.elementFromPoint(p.x,p.y)?.id,empty!));
+    await page.clock.runFor(950);
+    assert.equal(await page.locator('.studio').getAttribute('data-card'),'leaving','still lingering just before its second is up');
+    await page.clock.runFor(50);
+    assert.equal(await page.locator('.studio').getAttribute('data-card'),'hidden','gone once its second is up');
+    await page.evaluate('scene.pick()');await page.clock.runFor(500);
+    await page.locator('[data-action="card-pin"]').click();await panelOpen(page);await page.locator('[data-action="panel-pin"]').click();
+    await page.reload();await page.evaluate('scene.board()');
+    assert.equal(await page.locator('.studio').getAttribute('data-card-pin'),'true','the card\'s pin is kept');
+    assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','and a pinned card stays with nothing picked');
+    assert.equal(await page.locator('.studio').getAttribute('data-panel-pin'),'true','the panel\'s pin is kept');
+  }finally{await isolated.close();}
 });
 
 test('with the panel open the request bar docks under it in its column; folded, it floats clear of the card, at any width',async()=>{
