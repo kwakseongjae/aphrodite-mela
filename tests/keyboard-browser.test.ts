@@ -394,3 +394,92 @@ test('keyboardBrowser runs the default Playwright headless shell (or Chrome chan
     }finally{await cdp.detach();}
   }finally{await rig.close();}
 });
+
+test('keyboardBrowser teardown releases transport and throws when pid is unknown, browser is disconnected, driver kill is missing, and close hangs',async()=>{
+  const root=fileURLToPath(new URL('..',import.meta.url));
+  const dir=mkdtempSync(join(tmpdir(),'kb-disc-'));
+  const file=join(dir,'repro.test.ts');
+  const pwUrl=pathToFileURL(join(root,'node_modules/playwright-core/index.mjs')).href;
+  const kbUrl=pathToFileURL(join(root,'tests/support/keyboard-browser.ts')).href;
+  writeFileSync(file,`
+    import assert from 'node:assert/strict';
+    import {after,before,test} from 'node:test';
+    import {chromium} from ${JSON.stringify(pwUrl)};
+    import {keyboardBrowser} from ${JSON.stringify(kbUrl)};
+    const realLaunch=chromium.launch.bind(chromium);
+    chromium.launch=async(...args)=>{
+      const browser=await realLaunch(...args);
+      const impl=(browser as any)._connection?.toImpl?.(browser);
+      console.log('CHROMIUM_PID='+String(impl?.options?.browserProcess?.process?.pid??''));
+      browser.newBrowserCDPSession=()=>Promise.reject(new Error('cdp unavailable'));
+      const raw=browser as any;
+      if(raw._channel){
+        const ch=raw._channel;
+        raw._channel=new Proxy(ch,{get(target,prop){
+          if(prop==='killForTests')return undefined;
+          const v=Reflect.get(target,prop,target);
+          return typeof v==='function'?v.bind(target):v;
+        }});
+      }
+      browser.isConnected=()=>false;
+      browser.close=()=>new Promise(()=>{});
+      return browser;
+    };
+    let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
+    before(async()=>{rig=await keyboardBrowser();});
+    after(async()=>{await rig?.close(200,150);});
+    test('body passes before disconnected hanging teardown',()=>{assert.ok(rig.page);});
+  `);
+  let pid:number|undefined;
+  const env={...process.env};
+  delete env.NODE_TEST_CONTEXT;
+  try{
+    const result=spawnSync(process.execPath,['--import','tsx','--test',file],
+      {cwd:root,env,encoding:'utf8',timeout:12_000});
+    const combined=result.stdout+'\n'+result.stderr;
+    const match=combined.match(/CHROMIUM_PID=(\d+)/);
+    pid=match?Number(match[1]):undefined;
+    assert.equal(result.error,undefined,`child runner hung until spawnSync error: ${result.error?.message}`);
+    assert.equal(result.signal,null,`child runner was killed by ${result.signal}`);
+    assert.notEqual(result.status,0,'child runner must exit non-zero when nothing could be killed');
+    assert.match(combined,/teardown hung at browser\.close; killing chromium pid=unknown/);
+    assert.match(combined,/keyboardBrowser close could not kill Chromium after browser\.close \(pid=unknown\)/);
+  }finally{
+    if(pid&&pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+    try{unlinkSync(file);}catch{}
+    try{rmdirSync(dir);}catch{}
+  }
+});
+
+test('releaseBrowserTransport catches toImpl failures and writes one stderr line when no transport could be released',async()=>{
+  const mod=await import('./support/keyboard-browser') as Record<string,unknown>;
+  assert.equal(typeof mod.releaseBrowserTransport,'function','keyboard-browser exports releaseBrowserTransport');
+  const releaseBrowserTransport=mod.releaseBrowserTransport as (browser:never)=>boolean;
+  let closed=0;
+  const noTransportCases=[
+    {name:'missing _connection',browser:{}},
+    {name:'missing toImpl with conn.close',browser:{_connection:{close:()=>{closed++;}}}},
+    {name:'throwing toImpl with conn.close',browser:{_connection:{toImpl:()=>{throw new Error('toImpl boom');},close:()=>{closed++;}}}},
+    {name:'toImpl returns empty impl',browser:{_connection:{toImpl:()=>({})}}},
+  ];
+  for(const item of noTransportCases){
+    let released:boolean|undefined;
+    const stderr=await captureStderr(async()=>{
+      released=releaseBrowserTransport(item.browser as never);
+    });
+    assert.equal(released,false,`expected released=false for ${item.name}`);
+    assert.equal(stderr.length,1,`expected one stderr line for ${item.name}, got ${JSON.stringify(stderr)}`);
+    assert.match(stderr[0],/could not release browser transport/i);
+  }
+  assert.equal(closed,2,'conn.close still runs as fallback when toImpl is absent or throws');
+
+  let destroyed=0;
+  const working={_connection:{toImpl:()=>({_connection:{_transport:{_pipeRead:{destroy:()=>{destroyed++;}}}}})}};
+  let released:boolean|undefined;
+  const stderr=await captureStderr(async()=>{
+    released=releaseBrowserTransport(working as never);
+  });
+  assert.equal(released,true);
+  assert.equal(destroyed,1);
+  assert.deepEqual(stderr,[],'releasing a transport must write nothing to stderr');
+});
