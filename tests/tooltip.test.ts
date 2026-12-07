@@ -43,7 +43,7 @@ before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});
 beforeEach(async()=>{if(rig.page.url()!=='about:blank')await rig.page.evaluate(()=>localStorage.clear());await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');});
 
-const tip=()=>rig.page.evaluate(()=>{const t=document.querySelector<HTMLElement>('#ui-tip');return t&&!t.hidden&&t.classList.contains('is-on')?{text:t.innerText.replace(/\s+/g,' ').trim(),side:t.dataset.side,box:t.getBoundingClientRect().toJSON()}:null;});
+const tip=(page=rig.page)=>page.evaluate(()=>{const t=document.querySelector<HTMLElement>('#ui-tip');return t&&!t.hidden&&t.classList.contains('is-on')?{text:t.innerText.replace(/\s+/g,' ').trim(),side:t.dataset.side,box:t.getBoundingClientRect().toJSON()}:null;});
 
 test('nothing on home, on a board or in Quick actions carries a title balloon',async()=>{
   const {page}=rig;
@@ -57,58 +57,73 @@ test('nothing on home, on a board or in Quick actions carries a title balloon',a
 });
 
 test('the first tooltip waits, a neighbour shows at once, and pressing hides it until the pointer leaves',async()=>{
-  const {page}=rig;
-  await page.clock.install();
-  await page.evaluate('scene.board()');
-  const a=page.locator('.ui-rail [data-pop="rail-new"]'),b=page.locator('.ui-rail [data-pop="rail-file"]');
-  await a.hover();
-  await page.clock.runFor(300);
-  assert.equal(await tip(),null,'not yet');
-  await page.clock.runFor(250);
-  assert.match((await tip())?.text??'',/New page|새 페이지/);
-  await b.hover();
-  await page.clock.runFor(0);
-  assert.match((await tip())?.text??'',/Add a file|파일 넣기/,'a neighbour at once');
-  await page.evaluate(()=>{const p=document.createElement('button');p.id='probe';p.dataset.tip='Probe';p.style.cssText='position:fixed;left:600px;top:300px;width:30px;height:30px';document.body.append(p);});
-  await page.locator('#probe').hover();await page.clock.runFor(600);
-  assert.equal((await tip())?.text,'Probe');
-  await page.mouse.down();
-  assert.equal(await tip(),null,'gone on press');
-  await page.mouse.up();
-  await page.clock.runFor(1000);
-  assert.equal(await tip(),null,'stays gone while the pointer is on what was pressed');
-  await page.mouse.move(900,600);await page.locator('#probe').hover();await page.clock.runFor(600);
-  assert.equal((await tip())?.text,'Probe','back again once the pointer has left');
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated;
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto('http://localhost/');
+    await page.clock.install();
+    await page.evaluate('scene.board()');
+    const a=page.locator('.ui-rail [data-pop="rail-new"]'),b=page.locator('.ui-rail [data-pop="rail-file"]');
+    await a.hover();
+    await page.clock.runFor(300);
+    assert.equal(await tip(page),null,'not yet');
+    await page.clock.runFor(250);
+    assert.match((await tip(page))?.text??'',/New page|새 페이지/);
+    await b.hover();
+    await page.clock.runFor(0);
+    assert.match((await tip(page))?.text??'',/Add a file|파일 넣기/,'a neighbour at once');
+    await page.evaluate(()=>{const p=document.createElement('button');p.id='probe';p.dataset.tip='Probe';p.style.cssText='position:fixed;left:600px;top:300px;width:30px;height:30px';document.body.append(p);});
+    await page.locator('#probe').hover();await page.clock.runFor(600);
+    assert.equal((await tip(page))?.text,'Probe');
+    await page.mouse.down();
+    assert.equal(await tip(page),null,'gone on press');
+    await page.mouse.up();
+    await page.clock.runFor(1000);
+    assert.equal(await tip(page),null,'stays gone while the pointer is on what was pressed');
+    await page.mouse.move(900,600);await page.locator('#probe').hover();await page.clock.runFor(600);
+    assert.equal((await tip(page))?.text,'Probe','back again once the pointer has left');
+  }finally{await isolated.close();}
 });
 
 test('a keyboard focus shows the name and its keys at once',async()=>{
-  const {page}=rig;
-  await page.clock.install();
-  await page.evaluate('scene.board()');
-  await page.evaluate(()=>{const b=document.createElement('button');b.id='probe';b.dataset.tip='Probe';b.dataset.keys='⇧ ⌘ \\';b.style.cssText='position:fixed;left:200px;top:200px;width:30px;height:30px';document.body.append(b);});
-  await page.keyboard.press('Shift');
-  await page.evaluate(()=>document.querySelector<HTMLElement>('#probe')!.focus());
-  await page.clock.runFor(10);
-  const shown=await tip();
-  assert.ok(shown,'shown on focus');
-  assert.equal(await page.evaluate(()=>document.querySelectorAll('#ui-tip .ui-kbd').length),3,'one cap per key');
-  assert.equal(shown!.side,'bottom');
-  assert.ok(shown!.box.top>=230,'below the control');
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated;
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto('http://localhost/');
+    await page.clock.install();
+    await page.evaluate('scene.board()');
+    await page.evaluate(()=>{const b=document.createElement('button');b.id='probe';b.dataset.tip='Probe';b.dataset.keys='⇧ ⌘ \\';b.style.cssText='position:fixed;left:200px;top:200px;width:30px;height:30px';document.body.append(b);});
+    await page.keyboard.press('Shift');
+    await page.evaluate(()=>document.querySelector<HTMLElement>('#probe')!.focus());
+    await page.clock.runFor(10);
+    const shown=await tip(page);
+    assert.ok(shown,'shown on focus');
+    assert.equal(await page.evaluate(()=>document.querySelectorAll('#ui-tip .ui-kbd').length),3,'one cap per key');
+    assert.equal(shown!.side,'bottom');
+    assert.ok(shown!.box.top>=230,'below the control');
+  }finally{await isolated.close();}
 });
 
 test('a control that cannot be used says why in a sentence, and its side flips at the window edge',async()=>{
-  const {page}=rig;
-  await page.clock.install();
-  await page.evaluate('scene.board()');
-  await page.evaluate(()=>{const wrap=document.createElement('div');wrap.dataset.tipSide='right';wrap.innerHTML='<button id="why" data-action="commands" aria-disabled="true" data-tip="Share" data-why="Sharing comes in a later release." style="position:fixed;left:1400px;top:400px;width:30px;height:30px"></button>';document.body.append(wrap);});
-  await page.locator('#why').hover();
-  await page.clock.runFor(600);
-  const shown=await tip();
-  assert.equal(shown?.text,'Sharing comes in a later release.');
-  assert.equal(shown?.side,'left','no room on the right');
-  assert.ok(shown!.box.right<=1400);
-  await page.locator('#why').click({force:true});
-  assert.equal(await page.evaluate(()=>document.querySelector('#modal-root')!.children.length),0,'pressing it does nothing');
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated;
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto('http://localhost/');
+    await page.clock.install();
+    await page.evaluate('scene.board()');
+    await page.evaluate(()=>{const wrap=document.createElement('div');wrap.dataset.tipSide='right';wrap.innerHTML='<button id="why" data-action="commands" aria-disabled="true" data-tip="Share" data-why="Sharing comes in a later release." style="position:fixed;left:1400px;top:400px;width:30px;height:30px"></button>';document.body.append(wrap);});
+    await page.locator('#why').hover();
+    await page.clock.runFor(600);
+    const shown=await tip(page);
+    assert.equal(shown?.text,'Sharing comes in a later release.');
+    assert.equal(shown?.side,'left','no room on the right');
+    assert.ok(shown!.box.right<=1400);
+    await page.locator('#why').click({force:true});
+    assert.equal(await page.evaluate(()=>document.querySelector('#modal-root')!.children.length),0,'pressing it does nothing');
+  }finally{await isolated.close();}
 });
 
 test('with reduced motion the tooltip appears without a fade',async()=>{
