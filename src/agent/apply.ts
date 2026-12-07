@@ -235,7 +235,7 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
     // What the ops made is held to what a saved project must be, as the patch is below: thirty pages of
     // 2MB would not fit in one, and a project that cannot be saved cannot be undone into either.
     json = JSON.stringify(next);
-    try { parseProject(json); }
+    try { parseProject(json, 'en'); }
     catch (error) { return {ok: false, index: -1, part: 'ops', code: json.length > MAX_PROJECT ? 'design_limit' : 'invalid_project', error: `the ops would leave the project invalid: ${error instanceof Error ? error.message : String(error)}`}; }
   }
   if (batch.patch?.length) {
@@ -247,7 +247,7 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
       throw error;
     }
     // A patch can say anything the model can hold, so the result is held to what a saved project must be.
-    try { next = parseProject(JSON.stringify(next)); }
+    try { next = parseProject(JSON.stringify(next), 'en'); }
     catch (error) { return {ok: false, index: -1, part: 'patch', error: `the patch would leave the project invalid: ${error instanceof Error ? error.message : String(error)}`}; }
     for (const page of next.pages) {
       const problem = typeof page.html === 'string' && page.html !== was.get(page.id)?.html ? htmlProblem(page.html) : undefined;

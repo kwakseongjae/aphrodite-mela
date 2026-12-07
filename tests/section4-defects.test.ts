@@ -312,10 +312,10 @@ test('errors through leave, guardSwitch, bounded, and saveWorkspaces reach agent
     const leaveErr = await runAgent(page, 'act', {action: 'hub-open', data: {id: otherBoardId}});
     assert.ok(leaveErr.error, `expected timeout error from leave(): ${JSON.stringify(leaveErr)}`);
     assert.doesNotMatch(String(leaveErr.error), /[가-힣]/, `agent leave() timeout error must be English in Korean UI: ${leaveErr.error}`);
-    assert.match(String(leaveErr.error), /did not finish in 15 seconds/i);
+    assert.match(String(leaveErr.error), /did not finish in 10 seconds/i);
 
     await personClickAction(page, 'hub-open', {id: otherBoardId});
-    await page.waitForFunction(() => /15초 안에 끝나지 않아/.test(document.body.innerText));
+    await page.waitForFunction(() => /10초 안에 끝나지 않아/.test(document.body.innerText));
   } finally {
     await page.evaluate(() => {
       (window as any).aphroditeHoldWrites(false);

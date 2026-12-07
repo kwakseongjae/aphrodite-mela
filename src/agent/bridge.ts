@@ -201,8 +201,8 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
         for(const [key,value] of Object.entries(tokens)){
           if(colours.includes(key)&&!(typeof value==='string'&&/^#[0-9a-fA-F]{6}$/.test(value)))
             return {error:`"${key}" has to be a six-digit hex colour like "#344e41", not ${JSON.stringify(value)}`};
-          if(key==='radius'&&!(typeof value==='number'&&value>=0&&value<=64))
-            return {error:'"radius" has to be a number of pixels between 0 and 64'};
+          if(key==='radius'&&!(typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=48))
+            return {error:'"radius" has to be a number of pixels between 0 and 48'};
           if(key==='font'&&value!=='serif'&&value!=='sans')
             return {error:'"font" has to be "serif" or "sans"'};
         }
