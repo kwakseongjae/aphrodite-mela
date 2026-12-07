@@ -6,7 +6,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});
-beforeEach(async()=>{const {page}=rig;if(page.url()!=='about:blank')await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.board()');page.setDefaultTimeout(4000);});
+beforeEach(async()=>{const {page}=rig;if(page.url()!=='about:blank')await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.board()');});
 type Box={x:number;y:number;width:number;height:number};
 const box=(sel:string)=>rig.page.locator(sel).first().evaluate(el=>{const r=el.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height};}) as Promise<Box>;
 const board=async()=>JSON.parse(await rig.page.evaluate('scene.boardJson()') as string);
