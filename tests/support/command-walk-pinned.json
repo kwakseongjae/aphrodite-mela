@@ -190,10 +190,6 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "local-delete",
-      "local-delete-confirm"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": true,
@@ -238,9 +234,6 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "reference-delete"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": true,
@@ -274,10 +267,6 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "export",
-      "export-tab"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": true,
@@ -345,9 +334,6 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "hub-archive"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": true,
@@ -359,9 +345,6 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "hub-archive"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": true,
@@ -539,12 +522,6 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "add",
-      "explorer-add",
-      "shelf-add",
-      "inspection-add"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -556,10 +533,6 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "move-up",
-      "move-down"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -571,9 +544,6 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "duplicate-block"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -585,9 +555,6 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "delete-block"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -632,12 +599,6 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "apply-sample",
-      "apply-local",
-      "collection-image-clear",
-      "collection-image-demo"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -649,10 +610,6 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "apply-sample",
-      "apply-local"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -675,6 +632,9 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "agentPressControls": [
+      "page"
+    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -719,9 +679,6 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "duplicate-page"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -733,9 +690,6 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "delete-page"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -747,9 +701,6 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "page-menu"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -827,12 +778,6 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "autofill",
-      "vibe-back",
-      "vibe-retry-replace",
-      "apply-vibe"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -844,13 +789,6 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "analyze-reference",
-      "review-reference",
-      "compare-directions",
-      "choose-direction",
-      "propose-directions"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -873,6 +811,9 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "agentPressControls": [
+      "undo"
+    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -884,6 +825,9 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "agentPressControls": [
+      "redo"
+    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -895,9 +839,6 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "assembly-brief"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -920,9 +861,6 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "dev-copy"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -967,8 +905,8 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "hub-duplicate"
+    "agentPressControls": [
+      "hub-open"
     ],
     "surfaces": {
       "ui": true,
@@ -981,11 +919,6 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "hub-rename",
-      "hub-pin",
-      "hub-move"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -1008,13 +941,6 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "ws-new",
-      "ws-settings",
-      "ws-pick-color",
-      "ws-pick-emoji",
-      "ws-clear-image"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -1081,10 +1007,6 @@
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
-    "refusedControls": [
-      "taste-consent",
-      "taste-forget"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -1151,8 +1073,8 @@
     "grade": "chrome",
     "author": "person-only",
     "personOnly": false,
-    "refusedControls": [
-      "pin-frame"
+    "agentPressControls": [
+      "select"
     ],
     "surfaces": {
       "ui": true,
@@ -1165,8 +1087,8 @@
     "grade": "chrome",
     "author": "person-only",
     "personOnly": false,
-    "refusedControls": [
-      "zoom-frame"
+    "agentPressControls": [
+      "zoom-fit"
     ],
     "surfaces": {
       "ui": true,
@@ -1212,9 +1134,6 @@
     "grade": "chrome",
     "author": "person-only",
     "personOnly": false,
-    "refusedControls": [
-      "card-tab"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -1226,11 +1145,6 @@
     "grade": "chrome",
     "author": "person-only",
     "personOnly": false,
-    "refusedControls": [
-      "commands",
-      "agent",
-      "preview"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -1253,10 +1167,6 @@
     "grade": "chrome",
     "author": "person-only",
     "personOnly": false,
-    "refusedControls": [
-      "explorer-inspect",
-      "shelf-inspect"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -1290,13 +1200,6 @@
     "grade": "chrome",
     "author": "person-only",
     "personOnly": false,
-    "refusedControls": [
-      "theme-review",
-      "proposal-blue",
-      "proposal-green",
-      "proposal-full",
-      "proposal-back"
-    ],
     "surfaces": {
       "ui": true,
       "mcp": false,

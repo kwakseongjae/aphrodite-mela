@@ -180,7 +180,10 @@ test('generated documents and the judge share one person-only predicate and agre
       for (const a of usable) assert.equal(personOnlyRow(a.name), undefined, `${row.id}/${a.name} is usable by agents`);
     }
 
-    const expectedChannelCell = !row.mcp && !row.route ? (judgePersonOnly ? 'screen (person-only)' : 'screen') : null;
+    const pressControls = [...new Set(row.controls.flatMap(c => c.kind === 'action' && c.agentPress === true ? [c.name] : []))];
+    const expectedChannelCell = !row.mcp && !row.route
+      ? (judgePersonOnly ? 'screen (person-only)' : pressControls.length ? `screen (agent press: ${pressControls.map(n => `\`${n}\``).join(', ')})` : 'screen')
+      : null;
     if (expectedChannelCell) {
       for (const [label, doc] of [['docs/AGENT-CHANNEL.md', channelDoc], ['mcp/aphrodite-mcp/README.md', readmeDoc]] as const) {
         const line = doc.split('\n').find(l => l.startsWith(`| \`${row.id}\` |`));
@@ -190,6 +193,9 @@ test('generated documents and the judge share one person-only predicate and agre
       const guideLine = toolList.split('\n').find(l => l.startsWith(`- \`${row.id}\` (`));
       assert.ok(guideLine, `guide toolList contains ${row.id}`);
       assert.equal(guideLine.includes(', person-only)'), judgePersonOnly, `guide disagrees with judge on ${row.id}: ${guideLine}`);
+      if (!judgePersonOnly && pressControls.length) {
+        assert.equal(guideLine.includes(`, agent press: ${pressControls.join(', ')})`), true, `guide lists agent press controls on ${row.id}: ${guideLine}`);
+      }
     }
   }
 });
@@ -213,6 +219,7 @@ test('connection docs, authority errors, and dialogs do not claim blanket readin
   for (const [name, text] of [
     ['mcp/aphrodite-mcp/README.md', readmeDoc],
     ['docs/AGENT-CHANNEL.md', channelDoc],
+    ['src/agent/commands.mjs', readFileSync(new URL('../src/agent/commands.mjs', import.meta.url), 'utf8')],
     ['src/agent/authority.ts', authorityTs],
     ['src/main.ts', mainTs],
   ] as const) {
