@@ -184,6 +184,16 @@ export type ScreenGateOutcome =
   | {allow: true; hold: Holder | null; action?: string}
   | {allow: false; status: 400 | 403 | 409 | 410 | 423; error: string; code?: string};
 
+/** Picks the screen verb and its raw control/query input from an agent call, or undefined for non-screen kinds. */
+export function screenVerbCall(kind: unknown, payload: unknown): {verb: ScreenVerb; input: string} | undefined {
+  const raw = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  if (kind === 'act') return {verb: 'act', input: typeof raw.action === 'string' ? raw.action : ''};
+  if (kind === 'command') return {verb: 'command', input: typeof raw.query === 'string' ? raw.query : ''};
+  if (kind === 'ui' && raw.action === 'act') return {verb: 'ui-act', input: typeof raw.name === 'string' ? raw.name : ''};
+  if (kind === 'ui' && raw.action === 'command') return {verb: 'ui-command', input: typeof raw.query === 'string' ? raw.query : ''};
+  return undefined;
+}
+
 function personOnlyControlDecision(name: string): {allow: false; status: 403; code: 'person_only'; error: string} | undefined {
   const skill = personalSkillRow(name);
   if (skill) return {allow: false, ...personalSkillRefusal(skill)};

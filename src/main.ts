@@ -60,7 +60,7 @@ import {workspaceFormHtml} from './workspace/workspace-ui';
 import {semanticTokens,resolveTokens,type SemanticToken} from './design/tokens';
 import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
-import {isWrite,judge,judgeScreenVerb,gateFor,personalSkillRefusal,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,type ScreenVerb,type Verdict,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
+import {isWrite,judge,judgeScreenVerb,screenVerbCall,gateFor,personalSkillRefusal,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,type Verdict,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
 import {findInLibrary} from './agent/find';
 import {sendBridgeReply,takeWindowScreenshot} from './agent/screenshot';
@@ -2670,17 +2670,15 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     return {error:REMOVED_COMMAND,status:410};
   }
   const direct=personalSkillRow(kind);if(direct)return personalSkillRefusal(direct);
-  const isScreenVerb=kind==='act'||kind==='command'||(kind==='ui'&&(raw.action==='act'||raw.action==='command'));
+  const screenCall=screenVerbCall(kind,payload);
   let parsedCmd!:AgentCommand;
   let control:{action:string;data?:Record<string,string>}|undefined;
   let gate='';
   let verdict!:Verdict;
-  if(isScreenVerb){
-    const verb:ScreenVerb=kind==='act'?'act':kind==='command'?'command':raw.action==='act'?'ui-act':'ui-command';
-    const rawInput=verb==='act'?(typeof raw.action==='string'?raw.action:''):verb==='ui-act'?(typeof raw.name==='string'?raw.name:''):(typeof raw.query==='string'?raw.query:'');
+  if(screenCall){
     const screenVerdict=judgeScreenVerb(
-      verb,
-      rawInput,
+      screenCall.verb,
+      screenCall.input,
       who,
       currentAuthority(),
       ()=>{
