@@ -428,9 +428,7 @@ test('the toast pointer press fails within its short bound and says the toast ex
   const isolated=await rig.openPage();
   try{
     const {page}=isolated;
-    const base=new Date('2026-01-01T00:00:00Z');
-    await page.clock.install({time:base});
-    await page.clock.pauseAt(base);
+    await page.clock.pauseAt(new Date('2026-01-01T00:00:00Z'));
     await page.goto('http://localhost/');
     await scene('board',page);
     await scene('toast',page);

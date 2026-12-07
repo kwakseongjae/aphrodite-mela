@@ -115,9 +115,7 @@ test('the card lingers a moment after the pick goes, Esc puts it away, and its p
   const isolated=await rig.openPage();
   try{
     const {page}=isolated;
-    const base=new Date('2026-01-01T00:00:00Z');
-    await page.clock.install({time:base});
-    await page.clock.pauseAt(base);
+    await page.clock.pauseAt(new Date('2026-01-01T00:00:00Z'));
     await page.setViewportSize({width:1440,height:900});
     await page.goto('http://localhost/');
     await page.evaluate('scene.board()');
