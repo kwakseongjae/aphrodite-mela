@@ -2867,11 +2867,10 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         const scope=c.scope==='project'?project.id:undefined;
         if(c.action==='delete'){try{await invoke('image_library_delete',{id:c.id,project:project.id});}catch(error){return {error:String(error)};}forgetLocal(c.id);recordRun('agent:library-delete',{id:c.id},d);}
         if(c.action==='import'){try{const added=await invoke<{id:string}>('image_library_import',{name:c.name,base64:(c.base64??'').replace(/\s+/g,''),project:scope});if(added?.id){const kept=heldFromAgent(project,`local:${added.id}`);if(kept)held=kept;}}catch(error){return {error:String(error)};}recordRun('agent:library-import',{name:c.name,scope:c.scope},d);}
-        // Listing is a read: it must not redraw the screen under the person's hands, and on Home it must not overwrite the editor's localLibrary cache.
+        // Listing is a read: it neither writes the shared localLibrary cache nor bumps its generation, on Home or on a board.
         let lib:LocalLibrary|undefined;
         if(c.action==='list'){
-          if(screen==='editor'){lib=await loadLocalLibrary(true,true);}
-          else{try{lib=await invoke<LocalLibrary>('image_library_list',{});}catch{lib={dir:'',images:[]};}}
+          try{lib=await invoke<LocalLibrary>('image_library_list',screen==='editor'?{project:project.id}:{});}catch{lib={dir:'',images:[]};}
         }else{forgetLocal();localLibraryGen++;lib=await loadLocalLibrary(true);refreshLibraryPanel();render(d);}
         /* The fifty photographs the app ships with are in the person's picker but were invisible
            here, so an agent asked to place a picture could only see whatever happened to be in the
