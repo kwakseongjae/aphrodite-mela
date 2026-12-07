@@ -171,7 +171,7 @@ test('the render-failed sheet\'s buttons are the person\'s alone, and each asks 
 test('a toast offers Undo only for the change it reports, and checks it again after typing is saved',async()=>{
   const {editorCalls}=await import('./support/editor-calls');
   const pushed:{undo?:string}[]=[];
-  const screen:Record<string,unknown>={askOpen:()=>false,toasts:[],noticeQueue:{system:[],agent:[],overflow:0},expireToasts:(l:unknown[])=>l,addPersonToast:(l:unknown[],q:unknown,_m:string,_at:number,_id:number,o:{undo?:string})=>{pushed.push(o);return {toasts:l,queue:q};},
+  const screen:Record<string,unknown>={askOpen:()=>false,toasts:[],expireToasts:(l:unknown[])=>l,pushToast:(l:unknown[],m:string,at:number,id:number,o:{undo?:string})=>{pushed.push(o);return l;},
     boardWords:(s:string)=>s,toastId:0,paintToasts:()=>{},screen:'editor',editSession:3,project:{id:'b'},edits:{undo:[{seq:7}]}};
   editorCalls(['function undoToken(','function undoable('],screen);
   const undoable=screen.undoable as (m:string,c:{seq:number;author:{kind:string}}|null)=>void,token=screen.undoToken as ()=>string,you={kind:'person'};
@@ -225,7 +225,7 @@ test('a trouble put off for a dialog or for typing is shown once they are done, 
   screen.troubleSeen='';(screen.openTrouble as ()=>void)();
   assert.equal(screen.troubleSeen,'full:No space left on device (os error 28)','opened by hand is seen, so Later is not undone by the next failure');
   const main=readFileSync('src/main.ts','utf8');
-  assert.match(main,/function closeModal\(\)[^]*?offerAsk\(\);\n  offerTrouble\(\);\n  paintToasts\(\);\n\}/,'closing a dialog gives a waiting trouble its turn, after a waiting request');
+  assert.match(main,/function closeModal\(\)[^]*?offerAsk\(\);\n  offerTrouble\(\);\n\}/,'closing a dialog gives a waiting trouble its turn, after a waiting request');
   assert.match(main,/document\.addEventListener\('focusout',\(\)=>offerTrouble\(\)\);/,'and so does leaving a field');
   assert.match(main,/case 'notice-open': if\(modalRoot\.children\.length\|\|fatalUp\(\)\|\|!troubleNow\(\)\)\{fail\([^)]+\);break;\}openTrouble\(\); break;/,'the mark opens nothing over a dialog someone is in, whoever presses it');
 });

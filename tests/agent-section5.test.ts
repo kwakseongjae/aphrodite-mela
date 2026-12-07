@@ -50,7 +50,7 @@ beforeEach(async () => {
 const runAgent = <T = Record<string, any>>(kind: string, payload: Record<string, unknown> = {}, surface = 'loopback', caller = 'claude-code') =>
   rig.page.evaluate<T>(`window.aphroditeAgent.run(${JSON.stringify(kind)}, ${JSON.stringify(payload)}, ${JSON.stringify(caller)}, ${JSON.stringify(surface)})`);
 
-test('Home rules: hub-pin and hub-move are refused 403, hub-duplicate stops naming aphrodite_create_board, and welcome-sample raises the same creation notice as aphrodite_create_board (Sec 5)', async () => {
+test('Home rules: hub-pin and hub-move are refused 403 and hub-duplicate stops naming aphrodite_create_board (Sec 5)', async () => {
   const {page} = rig;
   await page.evaluate("scene.resetDoor(['claude-code'], true)");
   const found = await runAgent('find', {query: ''});
@@ -72,14 +72,6 @@ test('Home rules: hub-pin and hub-move are refused 403, hub-duplicate stops nami
   assert.equal(oneSentence(String(dup.error ?? '')), 1, `one sentence: ${dup.error}`);
   assert.doesNotMatch(String(dup.error ?? ''), /aphrodite_create_board/, 'hub-duplicate refusal must not point at aphrodite_create_board');
   assert.match(String(dup.error ?? ''), /not available to agents yet/i);
-
-  // Clear existing toasts, then trigger welcome-sample as an agent -> must raise the same creation notice as aphrodite_create_board.
-  await page.evaluate(() => { document.querySelectorAll('#toast .toast-dismiss').forEach(b => (b as HTMLElement).click()); });
-  await page.evaluate("scene.resetDoor(['claude-code'], true)");
-  const ws = await runAgent('act', {action: 'welcome-sample'});
-  assert.equal(ws.ok, true, JSON.stringify(ws));
-  const texts = await page.evaluate(() => [...document.querySelectorAll('#toast .ui-toast-text')].map(el => el.textContent?.trim() ?? ''));
-  assert.ok(texts.some(t => /Claude Code created board/i.test(t)), `welcome-sample must raise creation notice like aphrodite_create_board, got ${JSON.stringify(texts)}`);
 });
 
 test('one page on screen for every read: state, render default page, and html/text link agree with contract under Page View and hidden starter (Sec 5)', async () => {

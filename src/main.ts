@@ -68,7 +68,7 @@ import {actionRow,agentControlRefusal,commandById,commands,filePickerNotice,grad
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
 import {localLookups} from './local-lookups';
-import {pushToast,expireToasts,dismissToast,nextExpiry,toastHtml,settleUndo,emptyNoticeQueue,addPersonToast,addNotice,flushNotices,type Toast,type NoticeQueue} from './design/toasts';
+import {pushToast,expireToasts,dismissToast,nextExpiry,toastHtml,settleUndo,type Toast} from './design/toasts';
 import {focusOnSurface,installPress,pressOrigin,rememberFocus,restoreFocus,takeReturnFocus,topSurface} from './ui/press';
 import {troubleKind,troubleDialog,backupFormat,troubleMarkHtml,connectMarkHtml,connectionMenuHtml,renderFailedHtml,reloadConfirm,type Trouble} from './ui/notices';
 import {designContract,designTokens,componentVocabulary,closedCanvas,closedRender,HOME_CANVAS_HINT,pageHtmlRead,pageTextRead,renderRefusal,changesForReply,screenPage,screenSelectedBlock} from './agent/contract';
@@ -535,13 +535,9 @@ function fatalPress(action:string,sheet:{remove():void;querySelector(s:string):{
 }
 /** createIcons() redraws every icon on the page, the canvas's too. This fills only the placeholders under `root`. */
 function hydrateIconsIn(root:ParentNode){root.querySelectorAll<HTMLElement>('i[data-lucide]').forEach(el=>{const name=el.dataset.lucide!,node=icons[name.replace(/(^|-)(\w)/g,(_,_dash,c:string)=>c.toUpperCase()) as keyof typeof icons];if(!node)return;const svg=createElement(node);svg.setAttribute('stroke-width','1.65');for(const a of Array.from(el.attributes))svg.setAttribute(a.name,a.value);svg.setAttribute('class',`lucide lucide-${name} ${el.getAttribute('class')??''}`.trim());el.replaceWith(svg);});}
-let toasts:Toast[]=[];let noticeQueue:NoticeQueue=emptyNoticeQueue();let toastId=0;
+let toasts:Toast[]=[];let toastId=0;
 const toastRoot=document.querySelector<HTMLDivElement>('#toast')!;
-function agentNoticeMore(count:number){return word(count===1?'agent.noticeMoreOne':'agent.noticeMore',uiLanguage,{count:String(count)});}
 function paintToasts(){
-  const now=Date.now();
-  const synced=flushNotices(toasts,noticeQueue,now,()=>++toastId,agentNoticeMore,askOpen());
-  toasts=synced.toasts;noticeQueue=synced.queue;
   const pressed=document.activeElement?.closest<HTMLElement>('[data-toast] button');
   const chip=pressed?.closest<HTMLElement>('[data-toast]');
   toastRoot.innerHTML=toastHtml(toasts,{undo:undoToken(),ko:uiLanguage==='ko'});
@@ -552,21 +548,18 @@ function paintToasts(){
     else if(!restoreFocus())focusModal();
   }
   clearTimeout(toastTimer);
-  const wait=nextExpiry(toasts,now);
-  if(toasts.length)toastTimer=window.setTimeout(()=>{toasts=expireToasts(toasts,Date.now());paintToasts();},wait+30);
+  const wait=nextExpiry(toasts,Date.now());
+  if(wait)toastTimer=window.setTimeout(()=>{toasts=expireToasts(toasts,Date.now());paintToasts();},wait+30);
 }
 /** Toasts sit above dialogs, so none is shown while a request to edit is waiting: it would cover Not now or Allow. */
-function toast(message:string){if(askOpen())return;const next=addPersonToast(toasts,noticeQueue,boardWords(message),Date.now(),++toastId);toasts=next.toasts;noticeQueue=next.queue;paintToasts();}
-/** A system or save-failure line the person must not miss: waits behind the allow dialog and is never pushed out by agent notices. */
-function notice(message:string){const next=addNotice(toasts,noticeQueue,boardWords(message),'system',Date.now(),++toastId,askOpen());toasts=next.toasts;noticeQueue=next.queue;paintToasts();}
-/** An agent board-change line: waits behind the allow dialog and yields to person toasts and save-failure notices, collapsing overflow beyond 3 into one count line. */
-function agentNotice(message:string){const next=addNotice(toasts,noticeQueue,boardWords(message),'agent',Date.now(),++toastId,askOpen());toasts=next.toasts;noticeQueue=next.queue;paintToasts();}
-function notifyBoardCreated(who:string,boardName:string){agentNotice(word('agent.noticeCreated',uiLanguage,{agent:callerText(who),board:boardName}));}
+function toast(message:string){if(askOpen())return;notice(message);}
+/** A line shown even over the request to edit: what the person must not miss, a window that could not save before closing. */
+function notice(message:string){toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message),Date.now(),++toastId);paintToasts();}
 /** The change on top of the undo stack, as a toast names it: a toast for that change offers Undo, one for any earlier change does not. */
 function undoToken(){const top=screen==='editor'?edits.undo.at(-1):undefined;return top?`${editSession}:${edits.generation}:${project.id}:${top.seq}`:'';}
 /** A finished change the shortcut can take back: the toast carries Undo for the change it reports, the one recorded for it, while that is still the last (data-action="undo").
  *  An agent's change, pressed through the screen or not, is reported without one: the person did not make it. */
-function undoable(message:string,change:Change|null){if(askOpen())return;const own=change?.author.kind==='person'?`${editSession}:${edits.generation}:${project.id}:${change.seq}`:'';const next=addPersonToast(toasts,noticeQueue,boardWords(message),Date.now(),++toastId,{undo:own&&own===undoToken()?own:undefined});toasts=next.toasts;noticeQueue=next.queue;paintToasts();}
+function undoable(message:string,change:Change|null){if(askOpen())return;const own=change?.author.kind==='person'?`${editSession}:${edits.generation}:${project.id}:${change.seq}`:'';toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message),Date.now(),++toastId,{undo:own&&own===undoToken()?own:undefined});paintToasts();}
 function saveLibrary(next:Library|(()=>Library),edit=true){
   let prepared:Library;
   saves.save(()=>{
@@ -1526,13 +1519,11 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
   app.inert = true; hydrateIcons(); setTimeout(() => {if(!modalRoot.contains(document.activeElement))focusModal();}, 0);
   hydrateNativeLibraries(modalRoot);
   syncStateAttributes();
-  paintToasts();
 }
 function closeModal() { cancelPaletteRepaint();analysisGeneration++; comparisonObserver?.disconnect(); comparisonObserver = null; modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
   // A request closed by anything but the person's answer (answerAsk) is still waiting: it comes back.
   offerAsk();
   offerTrouble();
-  paintToasts();
 }
 function askOpen(){return !!modalRoot.querySelector('.ask-dialog');}
 /** Takes the answered request away. A dialog that opened under it (see showModal) is left for the person. */
@@ -1542,7 +1533,7 @@ function closeAsk(){
   if(modalRoot.children.length<2){closeModal();return;}
   ask.remove();
   modalRoot.lastElementChild?.removeAttribute('inert');
-  focusModal();syncStateAttributes();paintToasts();
+  focusModal();syncStateAttributes();
 }
 /** Which request the dialog on screen is: its id and who asked, as drawn into it. */
 function askShown(){const d=modalRoot.querySelector<HTMLElement>('.ask-dialog');return d?{id:d.dataset.askId??'',by:d.dataset.askBy??''}:null;}
@@ -1575,8 +1566,8 @@ function askModal(by:string,id:string){
     `<div class="ask-actions ui-modal-foot ui-modal-foot-plain"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="ask-decline">${ui('Not now','나중에')}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="ask-allow">${ui('Allow','허용')}</button></div></div>`,false,
     `<div class="ask-who">${callerMarkHtml(by)}<span><strong class="ask-who-name">${n}</strong><small class="ask-who-via">${via}</small></span></div>`,'ask-modal-title');
   modalRoot.querySelector('.modal')?.classList.add('ask-modal');
-  // Nothing is drawn over the allow dialog: notices pause and wait for it to close, and regular toasts clear.
-  paintToasts();
+  // Toasts sit above dialogs; one left over from a moment ago covered Not now in a short window.
+  toasts=[];paintToasts();
   focusModal();
 }
 /**
@@ -1917,7 +1908,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'page': {const id=el.dataset.id;if(!id){fail('page requires data.id naming a page.',400);break;}if(!project.pages.some(p=>p.id===id)){fail(`No page "${id}" on this board.`,404);break;}showCard(id!==project.activePageId,d);if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(el.dataset.nav==='fit')fitFrame(id,d);if(el.matches('.space-frame .frame-name')&&project.pages.some(p=>p.id===id)){if(selected)selectBlock('',d);pagePicked=id;paintPagePick();paintCard();}break;}
     case 'select': {const id=el.dataset.id;if(id===undefined){fail('select requires data.id naming a block.',400);break;}if(id&&!pageOnScreen().blocks.some(x=>x.id===id)){fail(`No block "${id}" on the open page.`,404);break;}selectBlock(id,d); const target=document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`),scroll=app.querySelector<HTMLElement>('#canvas-scroll');if(target&&scroll){const top=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;scroll.scrollTop=Math.max(0,top-40);if(d.surface==='ui')scroll.dispatchEvent(new Event('scroll'));} break;}
     case 'dock-hand': dockTool='hand';render(d);break;
-    case 'welcome-sample': {markWelcomed();const sample=sampleProject(uiLanguage);await leave(async()=>{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId));await bounded(flushDisk());openProject(sample,d);},d.author.kind==='agent');if(d.author.kind==='agent')notifyBoardCreated(d.author.name,sample.name);break;}
+    case 'welcome-sample': {markWelcomed();const sample=sampleProject(uiLanguage);await leave(async()=>{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId));await bounded(flushDisk());openProject(sample,d);},d.author.kind==='agent');break;}
     case 'welcome-blank': {markWelcomed();closeModal();const btn=document.createElement('button');btn.dataset.action='new-project';app.append(btn);await action(btn,d);btn.remove();break;}
     case 'welcome-dismiss': markWelcomed();closeModal();render(d);break;
     case 'welcome-show': welcomeModal();break;
@@ -2951,7 +2942,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         const over=libraryRefusal(library,undefined,next,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},undefined,wsId);if(over)return {error:over,status:400};
         saveLibrary(()=>upsertProject(library,next,undefined,wsId));
         if(screen==='home')hubRefresh(d);
-        notifyBoardCreated(who,next.name);
+        toast(word('agent.noticeCreated',uiLanguage,{agent:callerText(who),board:next.name}));
         recordRun('agent:board',{projectId:next.id,name:next.name,workspaceId:wsId},d);
         return {ok:true,project_id:next.id,name:next.name,workspace_id:wsId,revision:agentRevision(next),author:d.author};
       }
@@ -2976,7 +2967,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         saveLibrary(()=>upsertProject(library,renamed));
         if(renamed.id===project.id)project=parseProject(JSON.stringify(renamed));
         if(screen==='home')hubRefresh(d);
-        if(recorded)agentNotice(word('agent.noticeRenamed',uiLanguage,{agent:callerText(who),from:fromName,board:renamed.name}));
+        if(recorded)toast(word('agent.noticeRenamed',uiLanguage,{agent:callerText(who),from:fromName,board:renamed.name}));
         recordRun('agent:rename',{projectId:renamed.id,name:renamed.name},d);
         return {ok:true,project_id:renamed.id,name:renamed.name,revision:agentRevision(renamed),base_revision:d.baseRevision,author:d.author};
       }
@@ -2992,7 +2983,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         }
         saveLibrary({...library,entries:library.entries.map(e=>e.project.id===c.projectId?{...e,archived:want}:e)});
         if(screen==='home')hubRefresh(d);
-        agentNotice(word(want?'agent.noticeArchived':'agent.noticeRestored',uiLanguage,{agent:callerText(who),board:boardName}));
+        toast(word(want?'agent.noticeArchived':'agent.noticeRestored',uiLanguage,{agent:callerText(who),board:boardName}));
         recordRun(`agent:${c.kind}`,{projectId:entry.project.id,archived:want},d);
         return {ok:true,project_id:entry.project.id,name:boardName,archived:want,revision:agentRevision(entry.project),author:d.author};
       }

@@ -382,8 +382,6 @@ export const words={
   'agent.noticeRenamed':pair('{agent} renamed “{from}” to “{board}”.','{agent}이(가) “{from}” 보드 이름을 “{board}”(으)로 바꿨어요.'),
   'agent.noticeArchived':pair('{agent} archived board “{board}”.','{agent}이(가) “{board}” 보드를 보관했어요.'),
   'agent.noticeRestored':pair('{agent} restored board “{board}”.','{agent}이(가) “{board}” 보드를 복원했어요.'),
-  'agent.noticeMoreOne':pair('Agents changed boards 1 more time.','에이전트가 보드를 1번 더 바꿨어요.'),
-  'agent.noticeMore':pair('Agents changed boards {count} more times.','에이전트가 보드를 {count}번 더 바꿨어요.'),
   // the connect engine: displayed and copied text stay identical
   'connect.prompt':pair('Add Aphrodite as an MCP server.\nName: aphrodite · Type: stdio\nCommand: {path}\nAdd it for my user, and tell me if I need to restart.','Aphrodite를 MCP 서버로 연결해 줘.\n이름: aphrodite · 방식: stdio\n실행할 것: {path}\n사용자 범위로 추가하고, 다시 시작해야 하면 알려 줘.'),
   'connect.connected':pair('Connected.','연결됐어요.'),
