@@ -1,0 +1,353 @@
+import {after, before, test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import * as commandsMod from '../src/agent/commands.mjs';
+import {commands, commandById, isPersonOnlyRow, personOnlyRow} from '../src/agent/commands.mjs';
+import * as authorityMod from '../src/agent/authority';
+import type {Authority} from '../src/agent/authority';
+import {renderCommandTableMarkdown, renderGuideTools} from '../src/agent/docs.mjs';
+import {playbook} from '../src/agent/playbook.mjs';
+import {agentSurfaces} from '../src/agent/dispatch';
+import {keyboardBrowser} from './support/keyboard-browser';
+
+const EXPECTED_SIX = ['hub-open', 'page', 'redo', 'select', 'undo', 'zoom-fit'];
+const NOW = 1_700_000_000_000;
+
+let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
+
+before(async () => {
+  rig = await keyboardBrowser();
+  await rig.page.goto('http://127.0.0.1/');
+  await rig.page.evaluate('scene.board()');
+  await rig.page.locator('.space-frame.active').waitFor();
+});
+
+after(async () => {
+  await rig?.browser.close();
+});
+
+const runAgent = <T = Record<string, any>>(
+  kind: string,
+  payload: Record<string, unknown> = {},
+  surface = 'loopback',
+  caller = 'claude-code',
+) =>
+  rig.page.evaluate<T>(
+    `window.aphroditeAgent.run(${JSON.stringify(kind)}, ${JSON.stringify(payload)}, ${JSON.stringify(caller)}, ${JSON.stringify(surface)})`,
+  );
+
+test('commands.mjs marks only the six pressable controls with agentPress, updates refusal sentences, removes branch-only schema keys, and projects the mark into docs and tool descriptions', () => {
+  const mod = commandsMod as Record<string, unknown>;
+  assert.equal(typeof mod.agentMayPress, 'function', 'commands.mjs exports agentMayPress');
+  assert.equal(typeof mod.agentPressableActions, 'function', 'commands.mjs exports agentPressableActions');
+  assert.equal(typeof mod.defaultAgentControlRefusal, 'string', 'commands.mjs exports defaultAgentControlRefusal');
+
+  const agentMayPress = mod.agentMayPress as (name: unknown) => boolean;
+  const agentPressableActions = mod.agentPressableActions as () => string[];
+  const agentControlRefusal = mod.agentControlRefusal as (name: unknown) => string | undefined;
+  const defaultRefusal = mod.defaultAgentControlRefusal as string;
+
+  assert.deepEqual([...agentPressableActions()].sort(), EXPECTED_SIX, 'exactly six controls carry agentPress: true');
+
+  const marked = commands
+    .flatMap(r => r.controls.filter(c => c.kind === 'action' && (c as {agentPress?: boolean}).agentPress).map(c => c.name))
+    .sort();
+  assert.deepEqual(marked, EXPECTED_SIX);
+
+  for (const name of EXPECTED_SIX) {
+    assert.equal(agentMayPress(name), true, `${name} must be pressable`);
+    assert.equal(agentControlRefusal(name), undefined, `${name} must not have an agent control refusal`);
+  }
+
+  // Unlisted action and every non-marked non-person-only action are refused by default.
+  assert.equal(agentMayPress('unlisted-probe-action'), false);
+  assert.equal(agentControlRefusal('unlisted-probe-action'), defaultRefusal);
+  assert.match(defaultRefusal, /aphrodite_apply_edits/);
+  assert.match(defaultRefusal, /select, page and zoom-fit/);
+
+  // Corrected refusal sentences (Opus L3, Neon M3).
+  const applyImg = agentControlRefusal('apply-sample') ?? '';
+  assert.doesNotMatch(applyImg, /reference picture/i, `applyImageRefusal must not mention board reference picture: ${applyImg}`);
+  assert.match(applyImg, /aphrodite_apply_edits/);
+  const zoomFrame = agentControlRefusal('zoom-frame') ?? '';
+  assert.doesNotMatch(zoomFrame, /act page/i, `zoomFrameRefusal must not point to act page: ${zoomFrame}`);
+  assert.match(zoomFrame, /zoom-fit/);
+
+  // Tool description and generated docs read the mark directly.
+  const uiDesc = commandById['screen.ui'].mcp?.description ?? '';
+  for (const name of EXPECTED_SIX) {
+    assert.ok(uiDesc.includes(name), `aphrodite_use_interface description must name pressable control ${name}`);
+  }
+  const guideTools = renderGuideTools();
+  const cmdTable = renderCommandTableMarkdown();
+  for (const name of EXPECTED_SIX) {
+    assert.ok(playbook.includes(name) || guideTools.includes(name), `guide must name pressable control ${name}`);
+    assert.ok(cmdTable.includes(`\`${name}\``), `generated command table must name pressable control ${name}`);
+  }
+
+  // Branch-only schema keys added solely for now-refused screen presses are removed.
+  const keysOf = (id: string) => Object.keys((commandById[id].input?.properties as Record<string, unknown> | undefined) ?? {});
+  assert.equal(keysOf('edit.reference').includes('id'), false, 'edit.reference drops branch-only id');
+  assert.equal(keysOf('edit.tokens').includes('family'), false, 'edit.tokens drops branch-only family');
+  assert.equal(keysOf('edit.frame').includes('id'), false, 'edit.frame drops branch-only id');
+  assert.equal(keysOf('edit.brief').includes('value'), false, 'edit.brief drops branch-only value');
+  assert.deepEqual(keysOf('outside.save-file'), [], 'outside.save-file returns to NOTHING');
+  assert.equal(keysOf('outside.vault').includes('id'), false, 'outside.vault drops branch-only id');
+  assert.deepEqual(keysOf('outside.project-open'), ['id'], 'outside.project-open keeps only id for hub-open');
+  assert.deepEqual(keysOf('chrome.home'), [], 'chrome.home returns to NOTHING');
+  assert.deepEqual(keysOf('chrome.select'), ['id'], 'chrome.select keeps only id for select (drops tab)');
+  assert.deepEqual(keysOf('chrome.panels'), [], 'chrome.panels returns to NOTHING');
+  assert.deepEqual(keysOf('chrome.request'), [], 'chrome.request returns to NOTHING');
+  assert.deepEqual(keysOf('chrome.dialogs'), [], 'chrome.dialogs returns to NOTHING');
+  assert.deepEqual(keysOf('chrome.page-view'), [], 'chrome.page-view returns to NOTHING');
+  assert.deepEqual(keysOf('chrome.catalog'), [], 'chrome.catalog returns to NOTHING');
+  assert.deepEqual(keysOf('chrome.library'), [], 'chrome.library returns to NOTHING');
+  assert.deepEqual(keysOf('chrome.vault'), [], 'chrome.vault returns to NOTHING');
+  assert.deepEqual(keysOf('chrome.language'), [], 'chrome.language returns to NOTHING');
+  // outside.export-files keeps without_history for aphrodite_export_files (download-bundle press is refused).
+  assert.deepEqual(keysOf('outside.export-files'), ['without_history']);
+  assert.equal(agentMayPress('download-bundle'), false);
+});
+
+test('one gate order function covers (verb x door state x kind of control) cleanly', () => {
+  const mod = authorityMod as Record<string, unknown>;
+  assert.equal(typeof mod.judgeScreenVerb, 'function', 'authority.ts exports judgeScreenVerb');
+  const judgeScreenVerb = mod.judgeScreenVerb as (
+    verb: 'act' | 'command' | 'ui-act' | 'ui-command',
+    input: string,
+    caller: string,
+    authority: Authority,
+    resolvePalette?: (q: string) => string | undefined,
+  ) => {allow: boolean; status?: number; error?: string; code?: string};
+
+  const doorStates: Array<{label: string; auth: Authority; open: boolean; leaseHeld: boolean}> = [
+    {label: 'closed', auth: {mode: 'design', holder: null, now: NOW}, open: false, leaseHeld: false},
+    {label: 'other-allowed', auth: {mode: 'connected', holder: null, now: NOW, allowed: ['other']}, open: false, leaseHeld: false},
+    {label: 'person-lease', auth: {mode: 'connected', holder: {label: 'human', since: NOW}, now: NOW, allowed: ['astra']}, open: true, leaseHeld: true},
+    {label: 'other-lease', auth: {mode: 'connected', holder: {label: 'other', since: NOW}, now: NOW, allowed: ['astra']}, open: true, leaseHeld: true},
+    {label: 'allowed', auth: {mode: 'connected', holder: null, now: NOW, allowed: ['astra']}, open: true, leaseHeld: false},
+  ];
+  const verbs = ['act', 'command', 'ui-act', 'ui-command'] as const;
+
+  const palette = (q: string): string | undefined => ({
+    'View only': 'view-only',
+    'Move up': 'move-up',
+    'Choose a design system': 'systems',
+    'Zoom to fit': 'zoom-fit',
+    'add': 'add',
+    'move-up': 'move-up',
+    'choose-system': 'choose-system',
+    'unlisted-probe-action': 'unlisted-probe-action',
+    'zoom-fit': 'zoom-fit',
+  })[q];
+
+  // 1. Static person-only names: 403 + code 'person_only' in EVERY door state on ALL 4 verbs.
+  for (const name of ['approve', 'ask-allow', 'skill-install', 'view-only', 'hub-delete']) {
+    for (const verb of verbs) {
+      for (const s of doorStates) {
+        const res = judgeScreenVerb(verb, name, 'astra', s.auth, palette);
+        assert.equal(res.allow, false, `${verb}/${name}/${s.label}`);
+        assert.equal(res.status, 403, `${verb}/${name}/${s.label}: expected 403, got ${JSON.stringify(res)}`);
+        assert.equal(res.code, 'person_only', `${verb}/${name}/${s.label}: expected code person_only, got ${JSON.stringify(res)}`);
+      }
+    }
+  }
+
+  // 2. Palette-resolved (non-static-name) person-only query on command / ui-command: 423 when closed, 403 person_only when open.
+  for (const verb of ['command', 'ui-command'] as const) {
+    for (const s of doorStates) {
+      let paletteCalled = false;
+      const res = judgeScreenVerb(verb, 'View only', 'astra', s.auth, q => { paletteCalled = true; return palette(q); });
+      assert.equal(res.allow, false);
+      if (!s.open) {
+        assert.equal(res.status, 423, `${verb}/"View only"/${s.label}: door precedes palette`);
+        assert.equal(paletteCalled, false, `${verb}/"View only"/${s.label}: must not read palette while closed`);
+      } else {
+        assert.equal(res.status, 403, `${verb}/"View only"/${s.label}`);
+        assert.equal(res.code, 'person_only', `${verb}/"View only"/${s.label}`);
+      }
+    }
+  }
+
+  // 3. Refused controls (specific and default, plus unlisted): 423 when closed, 403 when open (even under lease).
+  for (const [input, specific] of [
+    ['add', true],
+    ['move-up', true],
+    ['choose-system', false],
+    ['unlisted-probe-action', false],
+  ] as const) {
+    for (const verb of verbs) {
+      for (const s of doorStates) {
+        const res = judgeScreenVerb(verb, input, 'astra', s.auth, palette);
+        assert.equal(res.allow, false);
+        if (!s.open) {
+          assert.equal(res.status, 423, `${verb}/${input}/${s.label}: door precedes non-pressable refusal`);
+        } else {
+          assert.equal(res.status, 403, `${verb}/${input}/${s.label}: non-pressable refused 403 when open`);
+          assert.equal(res.code, undefined, `${verb}/${input}/${s.label}: non-person-only control has no person_only code`);
+          if (specific) assert.notEqual(res.error, commandsMod.defaultAgentControlRefusal);
+          else assert.equal(res.error, commandsMod.defaultAgentControlRefusal);
+        }
+      }
+    }
+  }
+
+  // 4. Pressable control (`zoom-fit`): 423 closed, 409 under lease, allow when open and quiet.
+  for (const verb of verbs) {
+    for (const s of doorStates) {
+      const res = judgeScreenVerb(verb, verb.includes('command') ? 'Zoom to fit' : 'zoom-fit', 'astra', s.auth, palette);
+      if (!s.open) {
+        assert.equal(res.allow, false);
+        assert.equal(res.status, 423, `${verb}/zoom-fit/${s.label}`);
+      } else if (s.leaseHeld) {
+        assert.equal(res.allow, false);
+        assert.equal(res.status, 409, `${verb}/zoom-fit/${s.label}`);
+      } else {
+        assert.equal(res.allow, true, `${verb}/zoom-fit/${s.label}`);
+      }
+    }
+  }
+});
+
+test('every action name in commands.mjs and in action() of src/main.ts (plus an unlisted name) is refused 403 unless marked agentPress, across all surfaces', async () => {
+  const {page} = rig;
+  const mainSrc = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const fnStart = mainSrc.indexOf('async function action(');
+  const fnEnd = mainSrc.indexOf('\nfunction ', fnStart + 1);
+  const switchCases = [...new Set([...mainSrc.slice(fnStart, fnEnd).matchAll(/case\s+'([a-z0-9-]+)'\s*:/g)].map(m => m[1]))];
+  const tableActions = [...new Set(commands.flatMap(r => r.controls.filter(c => c.kind === 'action').map(c => c.name)))];
+  const allActionNames = [...new Set([...tableActions, ...switchCases, 'unlisted-probe-action'])].sort();
+  assert.ok(allActionNames.length >= 211, `expected >= 211 distinct action names + probe, got ${allActionNames.length}`);
+
+  const sixSet = new Set(EXPECTED_SIX);
+  await page.evaluate('scene.board()');
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+
+  // Walk every non-six action in a single in-page batch across act + ui(act) on all 3 surfaces.
+  const refusedNames = allActionNames.filter(n => !sixSet.has(n));
+  const failures = await page.evaluate(
+    async ({names, surfaces}: {names: string[]; surfaces: readonly string[]}) => {
+      const bad: string[] = [];
+      const run = (window as any).aphroditeAgent.run;
+      for (const name of names) {
+        for (const surface of surfaces) {
+          const rAct = await run('act', {action: name, data: {}}, 'claude-code', surface);
+          if (rAct.status !== 403 || !rAct.error || /[가-힣]/.test(String(rAct.error))) {
+            bad.push(`act ${name} [${surface}]: ${JSON.stringify(rAct)}`);
+          }
+          const rUi = await run('ui', {action: 'act', name, data: {}}, 'claude-code', surface);
+          if (rUi.status !== 403 || rUi.error !== rAct.error || rUi.code !== rAct.code) {
+            bad.push(`ui(act) ${name} [${surface}]: ${JSON.stringify(rUi)} vs ${JSON.stringify(rAct)}`);
+          }
+        }
+      }
+      return bad;
+    },
+    {names: refusedNames, surfaces: agentSurfaces},
+  );
+  assert.deepEqual(failures, [], `every non-marked control must be refused 403 in English:\n${failures.slice(0, 15).join('\n')}`);
+
+  // Verify disconnected door-before-refusal on non-person-only controls, and person-only-before-door on static person-only names.
+  await page.evaluate('scene.resetDoor([], false)');
+  for (const name of ['add', 'move-up', 'choose-system', 'close-modal', 'proposal-apply', 'assembly-review', 'unlisted-probe-action']) {
+    const r = await runAgent('act', {action: name, data: {}});
+    assert.equal(r.status, 423, `disconnected act ${name} must return 423, got ${JSON.stringify(r)}`);
+  }
+  for (const name of ['approve', 'ask-allow', 'view-only', 'hub-delete', 'skill-install']) {
+    for (const [kind, payload] of [
+      ['act', {action: name}],
+      ['ui', {action: 'act', name}],
+      ['command', {query: name}],
+      ['ui', {action: 'command', query: name}],
+    ] as const) {
+      const r = await runAgent(kind, payload);
+      assert.equal(r.status, 403, `disconnected ${kind} ${name} must stay 403, got ${JSON.stringify(r)}`);
+      assert.equal(r.code, 'person_only', `disconnected ${kind} ${name} must carry code person_only, got ${JSON.stringify(r)}`);
+    }
+  }
+});
+
+test('command never returns wrong refusal sentence (command "delete" does not hit add-select), refuses hidden entries cleanly, and six pressable controls never return silent ok', async () => {
+  const {page} = rig;
+  await page.evaluate('scene.board()');
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+
+  // Palette: "delete" must NOT match add-select / component-add refusal (Opus L3).
+  const delCmd = await runAgent('command', {query: 'delete'});
+  assert.ok(delCmd.error, JSON.stringify(delCmd));
+  assert.doesNotMatch(String(delCmd.error), /component-add/i, `command "delete" must not return add-select refusal: ${delCmd.error}`);
+  const delBlock = await runAgent('command', {query: 'delete-block'});
+  assert.equal(delBlock.status, 403, JSON.stringify(delBlock));
+  assert.match(String(delBlock.error), /delete-block/);
+
+  // Palette: hidden refused control (Move up with no selection) returns move-up refusal, never "no palette command matches".
+  const moveHidden = await runAgent('command', {query: 'Move up'});
+  assert.equal(moveHidden.status, 403, JSON.stringify(moveHidden));
+  assert.match(String(moveHidden.error), /move-up/);
+
+  // Palette: "Undo" with empty undo stack returns disabled undo row reason (409), never theme-review (403).
+  const emptyUndo = await runAgent('command', {query: 'Undo'});
+  assert.equal(emptyUndo.status, 409, JSON.stringify(emptyUndo));
+  assert.doesNotMatch(String(emptyUndo.error), /theme-draft/i);
+
+  // 1. select: absent, empty, unknown, wrong-page -> 404; Page View -> 409; valid block -> ok.
+  const contract = await runAgent('contract');
+  const p1 = contract.pages[0].page_id as string;
+  const p2 = contract.pages[1].page_id as string;
+  const b1 = contract.pages[0].blocks[0].block_id as string;
+  const b2 = contract.pages[1].blocks[0].block_id as string;
+
+  for (const data of [{}, {id: ''}, {id: 'no-such-block'}, {id: b2}]) {
+    const r = await runAgent('act', {action: 'select', data});
+    assert.equal(r.status, 404, `select ${JSON.stringify(data)} must be 404, got ${JSON.stringify(r)}`);
+  }
+  const okSel = await runAgent('act', {action: 'select', data: {id: b1}});
+  assert.equal(okSel.ok, true, JSON.stringify(okSel));
+  assert.equal((await runAgent('contract')).selection?.block_id, b1);
+
+  // 2. page: missing id -> 400; unknown id -> 404; bad nav -> 400; already active without nav:"fit" -> 409; valid switch -> ok.
+  const rev = () => runAgent('state').then(s => s.revision as string);
+  assert.equal((await runAgent('act', {action: 'page', data: {}, reason: 'No id.', base_revision: await rev()})).status, 400);
+  assert.equal((await runAgent('act', {action: 'page', data: {id: 'no-such-page'}, reason: 'Bad id.', base_revision: await rev()})).status, 404);
+  assert.equal((await runAgent('act', {action: 'page', data: {id: p2, nav: 'bad'}, reason: 'Bad nav.', base_revision: await rev()})).status, 400);
+  assert.equal((await runAgent('act', {action: 'page', data: {id: p1}, reason: 'Already active.', base_revision: await rev()})).status, 409);
+  const fitActive = await runAgent('act', {action: 'page', data: {id: p1, nav: 'fit'}, reason: 'Fit active page.', base_revision: await rev()});
+  assert.equal(fitActive.ok, true, JSON.stringify(fitActive));
+  const switched = await runAgent('act', {action: 'page', data: {id: p2}, reason: 'Switch to second page.', base_revision: await rev()});
+  assert.equal(switched.ok, true, JSON.stringify(switched));
+  assert.equal((await runAgent('contract')).active_page_id, p2);
+
+  // 3. zoom-fit: works in editor, refuses 409 in Page View (and select refuses 409 in Page View).
+  assert.equal((await runAgent('act', {action: 'zoom-fit'})).ok, true);
+  await page.evaluate(id => {
+    const btn = document.createElement('button');
+    btn.dataset.action = 'page-view';
+    btn.dataset.id = id;
+    document.body.append(btn);
+    btn.click();
+    btn.remove();
+  }, p2);
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+  assert.equal((await runAgent('act', {action: 'zoom-fit'})).status, 409, 'zoom-fit in Page View must error 409');
+  assert.equal((await runAgent('act', {action: 'select', data: {id: b2}})).status, 409, 'select in Page View must error 409');
+  assert.equal((await runAgent('act', {action: 'page', data: {id: p1, nav: 'fit'}, reason: 'Fit in Page View.', base_revision: await rev()})).status, 409, 'page nav:fit in Page View must error 409');
+  await page.evaluate(() => {
+    const btn = document.createElement('button');
+    btn.dataset.action = 'page-view-close';
+    document.body.append(btn);
+    btn.click();
+    btn.remove();
+  });
+
+  // 4. hub-open: 409 in editor; on Home rejects unknown key `name` (400), missing id (400), unknown id (404), opens valid id.
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const boardId = (await runAgent('contract')).project.project_id as string;
+  assert.equal((await runAgent('act', {action: 'hub-open', data: {id: boardId}})).status, 409);
+  await page.evaluate("scene.resetDoor(['claude-code'], true)");
+  assert.equal((await runAgent('act', {action: 'hub-open', data: {id: boardId, name: 'extra'}})).status, 400);
+  assert.equal((await runAgent('act', {action: 'hub-open', data: {}})).status, 400);
+  assert.equal((await runAgent('act', {action: 'hub-open', data: {id: 'no-such-board'}})).status, 404);
+  const opened = await runAgent('act', {action: 'hub-open', data: {id: boardId}});
+  assert.equal(opened.ok, true, JSON.stringify(opened));
+  assert.equal((await runAgent('state')).state.screen, 'editor');
+});
