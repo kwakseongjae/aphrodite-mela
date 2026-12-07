@@ -358,11 +358,16 @@ test('board 200-limit, system bad radius/markdown, and invalid-project patch err
   const c0 = await runAgent(page, 'contract');
   const p1 = c0.active_page_id as string;
 
-  // 1. aphrodite_set_design_system on bad radius (50) and bad markdown -> English.
+  // 1. aphrodite_set_design_system on bad radius (50), bad tokens reaching parseProject(..., 'en'), and bad markdown -> English.
   const badRadius = await runAgent(page, 'system', {tokens: {radius: 50}, reason: 'Try radius 50.', base_revision: await rev()});
   assert.ok(badRadius.error, JSON.stringify(badRadius));
   assert.doesNotMatch(String(badRadius.error), /[가-힣]/, `system radius 50 must be English: ${badRadius.error}`);
   assert.match(String(badRadius.error), /radius.*48/i);
+
+  const badTokensModel = await runAgent(page, 'system', {tokens: {description: 5}, reason: 'Try non-text token description.', base_revision: await rev()});
+  assert.ok(badTokensModel.error, JSON.stringify(badTokensModel));
+  assert.doesNotMatch(String(badTokensModel.error), /[가-힣]/, `system tokens parseProject error must be English: ${badTokensModel.error}`);
+  assert.match(String(badTokensModel.error), /Invalid design tokens\./);
 
   const badMd = await runAgent(page, 'system', {markdown: 'no tokens here', reason: 'Try bad markdown.', base_revision: await rev()});
   assert.ok(badMd.error, JSON.stringify(badMd));
