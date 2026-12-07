@@ -564,9 +564,11 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
     for (const row of controlLessPersonOnly) {
       assert.equal(pinnedWalk[row.id].grade, 'human', `${row.id} is graded human`);
       assert.equal(isPersonOnlyRow(row), true, `${row.id} is person-only`);
-      const judged = judge(row.kind ?? HUMAN_ONLY_KIND, 'astra', openAuth);
+      const judged = judge(row.id, 'astra', openAuth);
       assert.equal(judged.allow, false, `${row.id} refused by judge even when connected`);
       assert.equal(!judged.allow && judged.status, 403);
+      assert.equal(!judged.allow && judged.code, 'person_only', `${row.id} carries person_only code`);
+      assert.equal(personOnlyRow(row.id.slice('human.'.length)), row.id, `${row.id} matched statically by short name`);
       // Bind a temporary control to verify personOnlyRow() refuses any screen control attached to this row.
       const probeAction = `probe-${row.id.replace(/\./g, '-')}`;
       row.controls.push({kind: 'action', name: probeAction});

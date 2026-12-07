@@ -276,6 +276,27 @@ test('the skill book reserves all four personal decisions on every agent transpo
         ] as const){
           const r=await page.evaluate(([k,p,s])=>(window as any).aphroditeAgent.run(k,p,'astra',s),[kind,payload,surface] as const);
           assert.equal(r.status,403,JSON.stringify([connected,surface,kind,payload]));
+          assert.equal(r.code,'person_only',JSON.stringify([connected,surface,kind,payload,r]));
+          assert.match(r.error,/person's to do/);
+        }
+      }
+      for(const surface of ['loopback','mcp','inApp'])for(const [verb,en,ko] of [
+        ['ask','Check a tool connection','도구 연결 확인'],
+        ['preview','Preview a tool connection','도구 연결 미리보기'],
+        ['connect','Connect a tool','도구 연결'],
+        ['repoint','Update a tool connection','도구 연결 경로 변경'],
+        ['remove','Remove a tool connection','도구 연결 해제'],
+      ] as const){
+        const action='tool-'+verb;
+        for(const [kind,payload] of [
+          [action,{}],['human.'+action,{}],
+          ['act',{action}],['command',{query:action}],
+          ['command',{query:'human.'+action}],['command',{query:en}],['command',{query:ko}],
+          ['ui',viaMcp({action:'act',name:action})],['ui',viaMcp({action:'command',query:action})],
+        ] as const){
+          const r=await page.evaluate(([k,p,s])=>(window as any).aphroditeAgent.run(k,p,'astra',s),[kind,payload,surface] as const);
+          assert.equal(r.status,403,JSON.stringify([connected,surface,kind,payload,r]));
+          assert.equal(r.code,'person_only',JSON.stringify([connected,surface,kind,payload,r]));
           assert.match(r.error,/person's to do/);
         }
       }
