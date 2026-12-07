@@ -479,12 +479,14 @@ fn discovery_skips_non_executables_and_dangling_links_and_notices_a_retargeted_l
 #[test]
 fn hanging_or_oversized_get_and_generic_get_failure_never_mean_missing() {
     let mut f = Fixture::new();
+    let default_timeout = f.0.engine.cli_timeout;
+    // Only this single hanging get runs under 250 ms so the test can assert it cuts off the 30 s hang quickly.
     f.0.engine.cli_timeout = Duration::from_millis(250);
     let start = Instant::now();
     f.override_reply("get", json!({"hang":true,"exit":0}));
     assert_eq!(f.status()["error"], "cli_timeout");
     assert!(start.elapsed() < Duration::from_secs(3));
-    f.0.engine.cli_timeout = Duration::from_secs(5);
+    f.0.engine.cli_timeout = default_timeout;
     for stream in ["err", "out"] {
         f.override_reply(
             "get",
@@ -1008,8 +1010,7 @@ fn opus_9_add_and_remove_limits_recheck_what_the_program_actually_changed() {
         (json!({"signal":9}), "signal"),
         (json!({"exit":23}), "nonzero"),
     ] {
-        let mut f = Fixture::new();
-        let default_timeout = f.0.engine.cli_timeout;
+        let f = Fixture::new();
         for (action, verb) in [(Action::Connect, "add"), (Action::Remove, "remove")] {
             let p = f.proposal(action);
             let mut reply = json!({"exit":0,"afterWrite":true,"once":true});
@@ -1018,11 +1019,7 @@ fn opus_9_add_and_remove_limits_recheck_what_the_program_actually_changed() {
                 .unwrap()
                 .extend(over.as_object().unwrap().clone());
             f.override_reply(verb, reply);
-            if cause == "cli_timeout" {
-                f.0.engine.cli_timeout = Duration::from_secs(2);
-            }
             let r = f.apply(action, &p, p["confirmationRequired"] == true);
-            f.0.engine.cli_timeout = default_timeout;
             assert_eq!(
                 r["observed"]["entryExists"],
                 action == Action::Connect,
@@ -1045,7 +1042,6 @@ fn opus_9_add_and_remove_limits_recheck_what_the_program_actually_changed() {
 #[test]
 fn opus_7_an_add_that_wrote_before_timeout_never_restores_over_the_new_entry() {
     let mut f = Fixture::new();
-    let default_timeout = f.0.engine.cli_timeout;
     let p = f.proposal(Action::Connect);
     f.apply(Action::Connect, &p, false);
     f.0.engine.exe = "/new path/aphrodite-mcp".into();
@@ -1055,9 +1051,7 @@ fn opus_7_an_add_that_wrote_before_timeout_never_restores_over_the_new_entry() {
         json!({"afterWrite":true, "hang":true, "once":true, "exit":0}),
     );
     let start = f.calls().len();
-    f.0.engine.cli_timeout = Duration::from_secs(2);
     let r = f.apply(Action::Connect, &p, false);
-    f.0.engine.cli_timeout = default_timeout;
     assert_eq!(r["observed"]["pointsHere"], true);
     assert_eq!(
         f.calls()[start..]
@@ -1273,7 +1267,6 @@ fn astra_6_readable_registration_survives_an_unreadable_record() {
 #[test]
 fn astra_5_remove_that_commits_then_times_out_is_checked_before_restoration() {
     let mut f = Fixture::new();
-    let default_timeout = f.0.engine.cli_timeout;
     let p = f.proposal(Action::Connect);
     f.apply(Action::Connect, &p, false);
     f.0.engine.exe = "/moved/aphrodite-mcp".into();
@@ -1283,9 +1276,7 @@ fn astra_5_remove_that_commits_then_times_out_is_checked_before_restoration() {
         json!({"afterWrite":true,"hang":true,"once":true,"exit":0}),
     );
     let start = f.calls().len();
-    f.0.engine.cli_timeout = Duration::from_secs(2);
     let r = f.apply(Action::Connect, &p, false);
-    f.0.engine.cli_timeout = default_timeout;
     assert_eq!(r["code"], "repoint_restored");
     assert_eq!(r["cause"], "cli_timeout");
     assert_eq!(r["observed"]["owned"], true);
