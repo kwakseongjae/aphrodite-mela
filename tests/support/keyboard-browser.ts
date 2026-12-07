@@ -148,6 +148,8 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       pick:()=>selectBlock(currentPage(project).blocks[0].id),
       search:()=>{tab='components';showView('assets');render();},
       view:(v)=>{showView(v);render();},
+      localLib:()=>localLibrary,
+      themeDraftProject:()=>themeDraft?.projectId??null,
     }});
   `;
   const output=await build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',

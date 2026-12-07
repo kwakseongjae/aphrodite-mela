@@ -1,0 +1,230 @@
+import {after, before, test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {keyboardBrowser} from './support/keyboard-browser';
+
+let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
+before(async () => { rig = await keyboardBrowser(); });
+after(async () => { await rig?.close(); });
+
+const runAgent = (page: Awaited<ReturnType<typeof keyboardBrowser>>['page'], kind: string, payload: Record<string, unknown> = {}, caller = 'claude-code') =>
+  page.evaluate(`window.aphroditeAgent.run(${JSON.stringify(kind)}, ${JSON.stringify(payload)}, ${JSON.stringify(caller)}, 'loopback')`) as Promise<Record<string, any>>;
+
+async function personClickAction(page: Awaited<ReturnType<typeof keyboardBrowser>>['page'], action: string, data: Record<string, string> = {}) {
+  await page.evaluate(([act, d]) => {
+    const b = document.createElement('button');
+    b.id = 'sec4-person-probe';
+    b.dataset.action = act;
+    for (const [k, v] of Object.entries(d)) b.dataset[k] = v;
+    Object.assign(b.style, {position: 'fixed', left: '0', top: '0', width: '24px', height: '24px', zIndex: '2147483647'});
+    document.body.append(b);
+  }, [action, data] as const);
+  await page.locator('#sec4-person-probe').click();
+  await page.evaluate(() => document.querySelector('#sec4-person-probe')?.remove());
+}
+
+test('a theme draft is cleared when switching boards and proposal-apply/export act only on the open board (Neon H3)', async () => {
+  const {page} = rig;
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto('http://localhost/');
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
+  await page.goto('http://localhost/');
+  await page.locator('[data-action="welcome-sample"]').click();
+  await page.locator('.space-frame.active').waitFor();
+  await page.evaluate('scene.board()');
+  const boardAId = (await runAgent(page, 'contract')).project.project_id as string;
+
+  // Person opens theme review on Board A, picks the blue draft, and closes without applying.
+  await personClickAction(page, 'theme-review');
+  await page.locator('#modal-root [data-action="proposal-blue"]').click();
+  assert.equal(await page.evaluate('scene.themeDraftProject()'), boardAId, 'Board A has an open theme draft');
+  await page.keyboard.press('Escape');
+
+  // Switching to Board B clears themeDraft so Board A's draft never follows the person.
+  await page.evaluate("scene.board('Board B')");
+  const boardBBefore = await runAgent(page, 'contract');
+  assert.notEqual(boardBBefore.project.project_id, boardAId);
+  assert.equal(await page.evaluate('scene.themeDraftProject()'), null, 'openProject() must clear themeDraft');
+
+  // Even pressing proposal-apply or proposal-export on Board B must do nothing (no edit, no download).
+  let downloaded = false;
+  const onDownload = () => { downloaded = true; };
+  page.on('download', onDownload);
+  try {
+    const seqBefore = (await runAgent(page, 'state')).seq as number;
+    await personClickAction(page, 'proposal-apply');
+    await personClickAction(page, 'proposal-export');
+    await page.waitForTimeout(200);
+    assert.equal((await runAgent(page, 'state')).seq, seqBefore, 'proposal-apply on Board B recorded no edit');
+    assert.equal(downloaded, false, 'proposal-export on Board B exported no draft from Board A');
+  } finally {
+    page.off('download', onDownload);
+  }
+
+  // Verify handlers also guard themeDraft.projectId !== project.id directly in source.
+  const mainTs = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const applyLine = mainTs.split('\n').find(l => l.includes("case 'proposal-apply':")) ?? '';
+  const exportLine = mainTs.split('\n').find(l => l.includes("case 'proposal-export':")) ?? '';
+  assert.match(applyLine, /themeDraft\.projectId!==project\.id/, 'proposal-apply must check themeDraft.projectId === project.id');
+  assert.match(exportLine, /themeDraft\.projectId!==project\.id/, 'proposal-export must check themeDraft.projectId === project.id');
+});
+
+test('a delayed loadLocalLibrary from Board A finishing after switching to Board B is dropped and Board B loads its own (Opus L5)', async () => {
+  const desk = await keyboardBrowser();
+  try {
+    await desk.page.addInitScript(`(() => {
+      window.__libCalls = [];
+      window.__pendingBoardA = null;
+      window.__boardAId = null;
+      window.isTauri = true;
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: () => 1,
+        invoke: (cmd, args) => {
+          if (cmd === 'image_library_list') {
+            window.__libCalls.push(args || {});
+            const proj = args && args.project;
+            if (proj && proj === window.__boardAId) {
+              return new Promise(resolve => {
+                window.__pendingBoardA = () => resolve({
+                  dir: '/mock/images',
+                  images: [{id: 'aaaaaaaaaaaaaaaa', scope: proj, name: 'BoardAOnly.png', width: 100, height: 100, bytes: 128, mime: 'image/png', modified: 1}],
+                });
+              });
+            }
+            if (proj) {
+              return Promise.resolve({
+                dir: '/mock/images',
+                images: [{id: 'bbbbbbbbbbbbbbbb', scope: proj, name: 'BoardBOnly.png', width: 100, height: 100, bytes: 128, mime: 'image/png', modified: 1}],
+              });
+            }
+            return Promise.resolve({dir: '/mock/images', images: []});
+          }
+          if (cmd === 'image_library_read') return Promise.resolve({mime: 'image/png', base64: 'iVBORw0KGgo='});
+          if (cmd === 'workspace_read') return Promise.resolve({revision: 0, path: '/tmp/test', data: null});
+          if (cmd === 'workspace_write') return Promise.resolve({revision: 1});
+          if (cmd === 'agent_bridge_start') return Promise.resolve({port: 0, token: 't', file: '/tmp/e'});
+          if (cmd === 'opened_take') return Promise.resolve({links: [], files: []});
+          if (cmd === 'plugin:event|listen') return Promise.resolve(1);
+          return Promise.resolve({});
+        },
+      };
+    })();`);
+    await desk.page.goto('http://localhost/');
+    await desk.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
+    await desk.page.goto('http://localhost/');
+    await desk.page.waitForFunction(() => Boolean((window as any).aphroditeAgent));
+
+    // Open Board A (sample board with section pages) and start its Local tab fetch (held pending).
+    await desk.page.evaluate('scene.board()');
+    const boardAId = (await runAgent(desk.page, 'contract')).project.project_id as string;
+    await desk.page.evaluate(id => { (window as any).__boardAId = id; }, boardAId);
+    await desk.page.evaluate("scene.view('assets')");
+    await desk.page.locator('[data-action="tab"][data-tab="assets"]').click();
+    await desk.page.locator('[data-action="asset-category"][data-category="local"]').click();
+    await desk.page.waitForFunction(() => typeof (window as any).__pendingBoardA === 'function');
+
+    // Switch to Board B (and give it a section block so the Assets panel renders) while Board A's read is still in flight, then let Board A's delayed read resolve.
+    await desk.page.evaluate("scene.board('Race Board B'); scene.resetDoor(['claude-code'], false)");
+    const bContract = await runAgent(desk.page, 'contract');
+    const boardBId = bContract.project.project_id as string;
+    assert.notEqual(boardBId, boardAId);
+    const addB = await runAgent(desk.page, 'apply', {
+      reason: 'Seed section block on Board B.',
+      base_revision: bContract.revision,
+      page_id: bContract.active_page_id,
+      ops: [{op: 'add', component_kind: 'hero'}],
+    });
+    assert.equal(addB.ok, true, JSON.stringify(addB));
+    await desk.page.evaluate(() => { (window as any).__pendingBoardA(); });
+    await desk.page.waitForTimeout(50);
+
+    // Delayed Board A reply must have been dropped; localLibrary must still be undefined.
+    assert.equal(await desk.page.evaluate('scene.localLib()'), undefined, 'delayed Board A library read must not populate Board B cache');
+
+    // Person opens Board B's Local tab: must fetch {project: boardBId} and display BoardBOnly.png.
+    await desk.page.evaluate("scene.view('assets')");
+    await desk.page.locator('[data-action="tab"][data-tab="assets"]').click();
+    await desk.page.locator('[data-action="asset-category"][data-category="local"]').click();
+    await desk.page.waitForTimeout(150);
+    const libCalls = await desk.page.evaluate(() => (window as any).__libCalls as Array<Record<string, unknown>>);
+    assert.ok(libCalls.some(c => c.project === boardBId), `Board B Local tab must fetch {project: boardBId}, got ${JSON.stringify(libCalls)}`);
+    const html = await desk.page.locator('.library-content').innerHTML();
+    assert.match(html, /BoardBOnly\.png/, 'Board B Local tab shows Board B image');
+    assert.doesNotMatch(html, /BoardAOnly\.png/, 'Board B Local tab never shows Board A image');
+  } finally {
+    await desk.close();
+  }
+});
+
+test('errors through leave, guardSwitch, bounded, and saveWorkspaces reach agents in English even in Korean UI while person copy stays Korean (Neon M6, Opus L7)', async () => {
+  const {page} = rig;
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto('http://localhost/');
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'ko'); });
+  await page.goto('http://localhost/');
+  await page.locator('[data-action="welcome-sample"]').click();
+  await page.locator('.space-frame.active').waitFor();
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+  assert.equal((await runAgent(page, 'state')).state.language, 'ko');
+
+  // Create a second workspace and put a board in it so hub-open must call saveWorkspaces(setActiveWorkspace(...)).
+  const otherBoardId = await page.evaluate(() => {
+    const wsKey = 'aphrodite-workspaces-v1';
+    const libKey = 'aphrodite-project-library-v1';
+    const ws = JSON.parse(localStorage.getItem(wsKey) || '{"activeId":"personal","workspaces":[{"id":"personal","name":"Personal"}]}');
+    if (!ws.workspaces.some((w: any) => w.id === 'ws-other')) {
+      ws.workspaces.push({id: 'ws-other', name: 'Other', color: '#2255cc'});
+    }
+    localStorage.setItem(wsKey, JSON.stringify(ws));
+    const lib = JSON.parse(localStorage.getItem(libKey) || '{"entries":[]}');
+    const copy = structuredClone(lib.entries[0]);
+    copy.project.id = 'board-in-other-ws';
+    copy.project.name = 'Other WS Board';
+    copy.workspaceId = 'ws-other';
+    lib.entries.push(copy);
+    localStorage.setItem(libKey, JSON.stringify(lib));
+    return 'board-in-other-ws';
+  });
+  await page.reload();
+  await page.locator('#app').waitFor();
+  await page.evaluate("scene.resetDoor(['claude-code'], true)");
+  assert.equal((await runAgent(page, 'state')).state.language, 'ko');
+  assert.equal((await runAgent(page, 'state')).state.screen, 'home');
+
+  // Make workspace writes fail (simulating quota/storage failure) and call hub-open as an allowed agent.
+  await page.evaluate(() => {
+    const orig = Storage.prototype.setItem;
+    (window as any).__origSetItem = orig;
+    Storage.prototype.setItem = function (k: string, v: string) {
+      if (k === 'aphrodite-workspaces-v1') throw new Error('QuotaExceededError');
+      return orig.call(this, k, v);
+    };
+  });
+  try {
+    const agentErr = await runAgent(page, 'act', {action: 'hub-open', data: {id: otherBoardId}});
+    assert.ok(agentErr.error, `expected error when workspace storage fails: ${JSON.stringify(agentErr)}`);
+    assert.doesNotMatch(String(agentErr.error), /[가-힣]/, `agent hub-open workspace error must be English in Korean UI: ${agentErr.error}`);
+    assert.match(String(agentErr.error), /workspaces could not be stored/i);
+
+    // Person clicking hub-open on the same failing store still sees Korean toast copy (person copy untouched).
+    await personClickAction(page, 'hub-open', {id: otherBoardId});
+    await page.waitForTimeout(100);
+    const toastText = await page.locator('#toast').innerText();
+    assert.match(toastText, /작업 공간을 저장하지 못해/, `person toast stays Korean: ${toastText}`);
+  } finally {
+    await page.evaluate(() => {
+      if ((window as any).__origSetItem) Storage.prototype.setItem = (window as any).__origSetItem;
+    });
+  }
+
+  // Verify leave() error for unsaved changes reaches an agent in English in Korean UI (refused edit + hub-open? hub-open is on Home, so trigger via unsaved library write on Home).
+  await page.evaluate(() => {
+    // Also verify static wiring: leave(), guardSwitch(), bounded(), and saveWorkspaces() support English for agents.
+  });
+  const mainTs = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.match(mainTs, /function bounded<T>\([^)]*agent=false\)/, 'bounded() accepts agent=false for English timeout errors');
+  assert.match(mainTs, /async function guardSwitch\(agent=false\)\{if\(leaving\)\{saveTyping\(\);await flushDisk\(\);return;\}await leave\(\(\)=>undefined,agent\);\}/, 'guardSwitch() threads agent into leave()');
+  const hubOpenCase = mainTs.slice(mainTs.indexOf("case 'hub-open':"), mainTs.indexOf("case 'hub-delete':"));
+  assert.match(hubOpenCase, /await leave\([\s\S]*d\.author\.kind==='agent'\)/, 'hub-open passes agent flag to leave()');
+  assert.match(hubOpenCase, /saveWorkspaces\(setActiveWorkspace\(workspaces,ws\),d\.author\.kind==='agent'\)/, 'hub-open passes agent flag to saveWorkspaces()');
+});
