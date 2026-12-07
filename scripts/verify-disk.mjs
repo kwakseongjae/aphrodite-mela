@@ -203,6 +203,7 @@ check('the lock file is present, because the rotation depends on it', () => {
  * shut we say so and stop at code 2; we do not report a pass for checks that never ran.
  */
 const doorOpen = state.writes === 'on';
+let latestState = state;
 
 /** The library as the file has it, plus the entry we are about to nudge. */
 function entries() {
@@ -224,7 +225,9 @@ check('a real change reaches the bytes on disk, and the revision moves with it',
   if (!doorOpen) throw new Error('SKIP');
   const list = entries();
   if (!list.some(e => e.project?.id)) throw new Error('SKIP:EMPTY');
-  const liveScreen = (await agent('state'))?.state?.screen ?? state.screen;
+  const refreshed = (await agent('state'))?.state;
+  if (refreshed) latestState = refreshed;
+  const liveScreen = latestState.screen;
   const openId = liveScreen === 'editor' ? (await agent('contract'))?.project?.project_id : undefined;
   const target = list.find(e => e.project?.id && e.project.id !== openId);
   if (!target) throw new Error('SKIP:OPEN_ONLY');
@@ -301,9 +304,13 @@ if (failed) {
 }
 
 if (skipped) {
+  try {
+    const refreshed = (await agent('state'))?.state;
+    if (refreshed) latestState = refreshed;
+  } catch {}
   console.error(
     `\n  The read side held, but ${skipped} write check${skipped > 1 ? 's were' : ' was'} not run: ` +
-      `writes are "${state.writes}".`,
+      `writes are "${latestState.writes}".`,
   );
   cannotVerify(
     doorOpen
@@ -315,4 +322,4 @@ if (skipped) {
   );
 }
 
-console.log(`\n  The disk path held. storage=${state.storage}, writes=${state.writes}.`);
+console.log(`\n  The disk path held. storage=${state.storage}, writes=${latestState.writes}.`);
