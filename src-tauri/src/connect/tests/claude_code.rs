@@ -11,6 +11,14 @@ const STABLE_SIDECAR: &str = "/Applications/Aphrodite.app/Contents/MacOS/aphrodi
 const PREVIEW_SIDECAR: &str = "/Applications/Aphrodite Preview.app/Contents/MacOS/aphrodite-mcp";
 const SCRIPT: &str = include_str!("../../../../tests/support/claude-registration.sh");
 
+fn rewrite_playback_script(script: &str, direct: Option<&str>) -> std::result::Result<String, String> {
+    let direct = direct.filter(|p| !p.is_empty() && !p.contains('\'') && Path::new(p).is_file());
+    Ok(match direct {
+        Some(exe) => script.replace("exec /usr/bin/python3 ", &format!("exec '{exe}' ")),
+        None => script.to_owned(),
+    })
+}
+
 fn playback_script() -> &'static str {
     static RESOLVED: OnceLock<String> = OnceLock::new();
     RESOLVED.get_or_init(|| {
@@ -24,12 +32,9 @@ fn playback_script() -> &'static str {
             .ok()
             .filter(|o| o.status.success())
             .and_then(|o| String::from_utf8(o.stdout).ok())
-            .map(|s| s.trim().to_owned())
-            .filter(|p| !p.is_empty() && !p.contains('\'') && Path::new(p).is_file());
-        match direct {
-            Some(exe) => SCRIPT.replace("exec /usr/bin/python3 ", &format!("exec '{exe}' ")),
-            None => SCRIPT.to_owned(),
-        }
+            .map(|s| s.trim().to_owned());
+        rewrite_playback_script(SCRIPT, direct.as_deref())
+            .unwrap_or_else(|msg| panic!("{msg}"))
     })
 }
 
@@ -2461,4 +2466,30 @@ fn fix1_claude_disconnect_preserves_foreign_and_sibling_definition_bytes() {
         assert_eq!(outcome["code"], "foreign_entry");
         assert!(f.calls()[calls..].iter().all(|c| c["args"][1] == "get"));
     }
+}
+
+#[test]
+fn playback_script_shim_bypass_reports_when_marker_or_interpreter_is_missing() {
+    let missing_marker = rewrite_playback_script("#!/bin/sh\necho hi\n", Some("/bin/sh"))
+        .expect_err("missing exec /usr/bin/python3 marker must not fall back silently");
+    assert!(
+        missing_marker.contains("exec /usr/bin/python3 "),
+        "unexpected error: {missing_marker}"
+    );
+    let unresolved = rewrite_playback_script(SCRIPT, None)
+        .expect_err("unresolved python3 interpreter must not fall back silently");
+    assert!(
+        unresolved.contains("/usr/bin/python3"),
+        "unexpected error: {unresolved}"
+    );
+    let nonexistent = rewrite_playback_script(SCRIPT, Some("/nonexistent/python3"))
+        .expect_err("nonexistent python3 path must not fall back silently");
+    assert!(
+        nonexistent.contains("/usr/bin/python3"),
+        "unexpected error: {nonexistent}"
+    );
+    let rewritten = rewrite_playback_script(SCRIPT, Some("/bin/sh"))
+        .expect("valid marker and file path rewrite the shim line");
+    assert!(rewritten.contains("exec '/bin/sh' -I -"));
+    assert!(!rewritten.contains("exec /usr/bin/python3 "));
 }
