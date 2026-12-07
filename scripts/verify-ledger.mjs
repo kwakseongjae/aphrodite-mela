@@ -300,9 +300,9 @@ check('act: the action it runs is recorded as the agent, with the reason given',
 });
 
 // Retired: "use_interface: an action whose handler waits before it commits is still the agent's" was
-// previously proven with `apply-omd` (which awaited fetch before commit). None of the six pressable
-// controls (select, page, zoom-fit, undo, redo, hub-open) or browser-runnable named tools awaits
-// before committing now, so we do not keep a check name that the check does not earn.
+// previously proven with a pressed `add` (first `click add`, on main `ui act add`). None of the six
+// pressable controls (select, page, zoom-fit, undo, redo, hub-open) or browser-runnable named tools
+// awaits before committing now, so we do not keep a check name that the check does not earn.
 
 async function selectByName(kind) {
   const id = await blockOf(kind);
