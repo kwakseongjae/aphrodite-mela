@@ -91,6 +91,12 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   const cmdsRefusal = agentControlRefusal('commands') ?? '';
   assert.doesNotMatch(cmdsRefusal, /action "command"/i, `commandsModalRefusal must not point at action "command": ${cmdsRefusal}`);
   assert.match(cmdsRefusal, /aphrodite_use_interface/);
+  const zoomFrame = agentControlRefusal('zoom-frame') ?? '';
+  assert.equal(zoomFrame.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length, 1, `zoomFrameRefusal must be one sentence: ${zoomFrame}`);
+  assert.match(zoomFrame, /act page/i, `zoomFrameRefusal must point to act page: ${zoomFrame}`);
+  assert.match(zoomFrame, /nav:\s*"fit"/i, `zoomFrameRefusal must name nav: "fit": ${zoomFrame}`);
+  assert.match(zoomFrame, /reason.*base_revision|base_revision.*reason/i, `zoomFrameRefusal must name reason and base_revision: ${zoomFrame}`);
+  assert.match(zoomFrame, /act zoom-fit/i, `zoomFrameRefusal must name act zoom-fit: ${zoomFrame}`);
 
   // Tool description, generated lines for screen.act/screen.command, and playbook read the mark directly and name the six.
   const uiDesc = commandById['screen.ui'].mcp?.description ?? '';
@@ -363,13 +369,15 @@ test('command and ui command are refused without resolving any palette (editor a
   assert.equal((await runAgent('act', {action: 'page', data: {id: 'no-such-page'}, reason: 'Bad id.', base_revision: await rev()})).status, 404);
   assert.equal((await runAgent('act', {action: 'page', data: {id: p2, nav: 'bad'}, reason: 'Bad nav.', base_revision: await rev()})).status, 400);
   assert.equal((await runAgent('act', {action: 'page', data: {id: p1}, reason: 'Already active.', base_revision: await rev()})).status, 409);
+  const seqBeforeFit = (await runAgent('state')).seq as number;
   const fitActive = await runAgent('act', {action: 'page', data: {id: p1, nav: 'fit'}, reason: 'Fit active page.', base_revision: await rev()});
   assert.equal(fitActive.ok, true, JSON.stringify(fitActive));
+  assert.equal((await runAgent('state')).seq, seqBeforeFit, 'fitting the already-active page records no ledger change');
   const switched = await runAgent('act', {action: 'page', data: {id: p2}, reason: 'Switch to second page.', base_revision: await rev()});
   assert.equal(switched.ok, true, JSON.stringify(switched));
   assert.equal((await runAgent('contract')).active_page_id, p2);
 
-  // 3. zoom-fit: works in editor, refuses 409 in Page View (and select/page nav:fit refuse 409 in Page View).
+  // 3. zoom-fit: works in editor, refuses 409 in Page View (and select, page without nav, and page nav:fit refuse 409 in Page View).
   assert.equal((await runAgent('act', {action: 'zoom-fit'})).ok, true);
   await page.evaluate(id => {
     const btn = document.createElement('button');
@@ -385,9 +393,56 @@ test('command and ui command are refused without resolving any palette (editor a
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
   assert.equal((await runAgent('act', {action: 'zoom-fit'})).status, 409, 'zoom-fit in Page View must error 409');
   assert.equal((await runAgent('act', {action: 'select', data: {id: b2}})).status, 409, 'select in Page View must error 409');
+  const seqInPv = (await runAgent('state')).seq as number;
+  const pageInPv = await runAgent('act', {action: 'page', data: {id: p1}, reason: 'Switch behind Page View.', base_revision: await rev()});
+  assert.equal(pageInPv.status, 409, `page without nav in Page View must error 409, got ${JSON.stringify(pageInPv)}`);
+  assert.equal(String(pageInPv.error ?? '').trim().split(/(?<=[.!?])\s+/).filter(Boolean).length, 1, `page in Page View refusal must be one sentence: ${pageInPv.error}`);
+  assert.equal((await runAgent('state')).seq, seqInPv, 'refused page switch in Page View records no ledger change');
   assert.equal((await runAgent('act', {action: 'page', data: {id: p1, nav: 'fit'}, reason: 'Fit in Page View.', base_revision: await rev()})).status, 409, 'page nav:fit in Page View must error 409');
   await page.locator('[data-action="page-view-close"]').click();
   assert.equal(await page.locator('#app').getAttribute('data-page-view'), '', 'Page View closed');
+
+  // 3b. Hidden-starter edges: select refuses 409 when activePageId is the hidden starter (never ok with 0 selected blocks);
+  // activating the visible page lets select succeed; naming the hidden starter reveals it with 0 ledger changes.
+  await page.evaluate("scene.board('Starter Edge Board'); scene.resetDoor(['claude-code'], false)");
+  const starterId = (await runAgent('contract')).pages[0].page_id as string;
+  const seedVis = await runAgent('apply', {
+    reason: 'Insert a visible section page while starter stays hidden.',
+    base_revision: await rev(),
+    patch: [{
+      op: 'insert_page',
+      index: 1,
+      page: {
+        id: 'vis-p',
+        name: 'Visible Section',
+        blocks: [{id: 'vis-b', kind: 'hero', title: 'Visible Hero', text: 'Body', label: 'CTA', image: '', filled: true}],
+      },
+    }],
+  });
+  assert.equal(seedVis.ok, true, JSON.stringify(seedVis));
+  assert.equal((await runAgent('contract')).active_page_id, 'vis-p');
+  const selHidden = await runAgent('act', {action: 'select', data: {id: 'vis-b'}});
+  assert.notEqual(selHidden.ok, true, `select on hidden-starter board must not answer ok with nothing selected: ${JSON.stringify(selHidden)}`);
+  assert.equal(selHidden.status, 409, `select on hidden-starter board must answer 409: ${JSON.stringify(selHidden)}`);
+  assert.equal(await page.locator('#design-canvas .block-wrap.selected').count(), 0);
+
+  // Switching activePageId to vis-p allows select to genuinely select the block in DOM and inspector.
+  const activateVis = await runAgent('act', {action: 'page', data: {id: 'vis-p'}, reason: 'Activate visible page.', base_revision: await rev()});
+  assert.equal(activateVis.ok, true, JSON.stringify(activateVis));
+  const selAfter = await runAgent('act', {action: 'select', data: {id: 'vis-b'}});
+  assert.equal(selAfter.ok, true, JSON.stringify(selAfter));
+  assert.equal(await page.locator('#design-canvas .block-wrap.selected[data-block-id="vis-b"]').count(), 1, 'DOM selects vis-b');
+  assert.ok(await page.locator('.inspector [data-field="title"]').count() > 0, 'inspector renders selected block fields');
+
+  // Revealing a hidden starter page via act page succeeds without recording a ledger change (stated exception).
+  await page.evaluate("scene.board('Starter Reveal Board'); scene.resetDoor(['claude-code'], false)");
+  const revealId = (await runAgent('contract')).pages[0].page_id as string;
+  assert.equal(await page.locator(`.space-frame[data-page-id="${revealId}"][hidden]`).count(), 1, 'starter starts hidden');
+  const seqBeforeReveal = (await runAgent('state')).seq as number;
+  const revealed = await runAgent('act', {action: 'page', data: {id: revealId, nav: 'fit'}, reason: 'Reveal starter page.', base_revision: await rev()});
+  assert.equal(revealed.ok, true, JSON.stringify(revealed));
+  assert.equal((await runAgent('state')).seq, seqBeforeReveal, 'revealing starter page records no ledger change');
+  assert.equal(await page.locator(`.space-frame[data-page-id="${revealId}"]:not([hidden])`).count(), 1, 'starter is now visible');
 
   // 4. hub-open: 409 in editor; on Home rejects unknown key `name` (400), missing id (400), unknown id (404), opens valid id.
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
