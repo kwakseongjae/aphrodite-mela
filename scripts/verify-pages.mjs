@@ -1477,11 +1477,23 @@ check('while a board is being left nothing can be typed into it, and what was ty
     // The board being left is still on screen and its title is there: a probe of nothing would pass for the wrong reason.
     const found = await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); return {title: !!t, screen: document.querySelector('#app').dataset.screen, held: !!t && document.activeElement === t}; })()`);
     assert.equal(found.title && found.screen === 'editor', true, way + ': the title of the board being left is there to be tried: ' + JSON.stringify(found));
-    // The leaving makes whatever held the keys let go of them in the step that makes the editor inert (0.3-CI fix 1).
-    assert.equal(found.held, false, way + ': the title is not the active element as the leaving found it');
+    const valueOfTitle = () => evaluate(`document.querySelector('[data-field="title"]').value`);
+    // 1: with the focus as the leaving found it (the title may still hold the one it had), a word does not land.
+    const first = await valueOfTitle();
     await send('Input.insertText', {text: word});
+    assert.equal(await valueOfTitle(), first, way + ': a word typed as the leaving found the focus (the title held it: ' + found.held + ') went into the title');
+    // 2: the browser lets go of the old focus by itself; a title that keeps it past a second is a fault.
+    const until = Date.now() + 1_000;
+    let active;
+    while ((active = await evaluate(`(() => { const a = document.activeElement; return a ? a.tagName + '/' + (a.dataset?.field ?? '') : null; })()`)) === 'TEXTAREA/title' || active === 'INPUT/title') {
+      if (Date.now() > until) assert.fail(way + ': the title still held the focus a second after the editor stopped taking input (active ' + active + ', ' + JSON.stringify(await evaluate(`({leaving: window.aphroditeLeaving(), inert: document.querySelector('#app').inert})`)) + ')');
+      await sleep(25);
+    }
+    // 3: nothing gives the focus back, and a second word does not land.
     const focused = await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); t.focus(); return document.activeElement === t; })()`);
+    const second = await valueOfTitle();
     await send('Input.insertText', {text: word});
+    assert.equal(await valueOfTitle(), second, way + ': a word typed after asking the title for focus went into it');
     return focused;
   };
   // Each way: what it does before the board is left (the picker opens, saving what is typed so far), then what leaves.
@@ -1504,10 +1516,10 @@ check('while a board is being left nothing can be typed into it, and what was ty
     let late;
     await evaluate('window.aphroditeHoldWrites(true), true');
     try {
+      const gone = Date.now();
       await go();
       // The leaving has begun when the app counts one (aphroditeLeaving). A board file and a project file are read first, which takes as long as the machine takes; the other four begin from the press or the call itself, so a leaving that dawdles there is a fault, as the old 600 ms caught.
       const bound = way === 'a board file' || way === 'a project file (.json)' ? 30_000 : 3_000;
-      const gone = Date.now();
       const look = async () => JSON.parse(await evaluate(`JSON.stringify({leaving: window.aphroditeLeaving(), inert: document.querySelector('#app').inert, screen: document.querySelector('#app').dataset.screen, dialog: document.querySelector('#modal-root').children.length > 0, toast: document.querySelector('#toast').textContent})`));
       let seen = await look();
       while (!(seen.leaving > 0)) {
@@ -1534,10 +1546,12 @@ check('while a board is being left nothing can be typed into it, and what was ty
   // From Home, opening a board from its card goes through the same leaving: nothing takes input until it is open.
   await sleep(5_200);
   await personPresses('home'); await sleep(600);
+  let inertWhile;
   await evaluate('window.aphroditeHoldWrites(true), true');
-  await personPresses('hub-open', {id: here}); await sleep(600);
-  const inertWhile = await evaluate('document.querySelector("#app").inert');
-  await evaluate('window.aphroditeHoldWrites(false), true');
+  try {
+    await personPresses('hub-open', {id: here}); await sleep(600);
+    inertWhile = await evaluate('document.querySelector("#app").inert');
+  } finally { await evaluate('window.aphroditeHoldWrites(false), true'); }
   await waitFor(async () => (await agent('contract', {})).project?.project_id === here, 'the board opened from its card');
   assert.equal(inertWhile, true, 'opening from a card: nothing takes input while it is under way');
   assert.equal(await evaluate('document.querySelector("#app").inert'), false, 'and everything does once it is open');
