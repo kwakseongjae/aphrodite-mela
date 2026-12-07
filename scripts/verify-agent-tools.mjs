@@ -156,8 +156,8 @@ check('an agent cannot put the approval back with redo, nor take it away with un
     assert.equal(await approval(), 'draft', `${kind} left it a draft`);
   }
   for (const [kind, payload] of [['command', {query: 'Redo', reason: WHY, base_revision: r0}], ['ui', {action: 'command', query: 'Redo', reason: WHY, base_revision: r0}]]) {
-    const bad = await agent(kind, payload);
-    assert.equal(bad.status, 400, `palette Redo without seq: ${JSON.stringify(bad)}`);
+    const refused = await agent(kind, payload);
+    assert.equal(refused.status, 403, `palette Redo is refused 403: ${JSON.stringify(refused)}`);
     assert.equal(await approval(), 'draft');
   }
   await presses('z', 4 | 8);

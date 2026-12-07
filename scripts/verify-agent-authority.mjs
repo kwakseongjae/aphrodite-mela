@@ -170,7 +170,7 @@ check('a request that arrives mid-press waits for the release', async () => {
   await sleep(250);
   assert.match(await dialog(), /cursor/, 'and it shows once the press is over');
   await key('Escape', 'Escape', 27);
-  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Export dialog closed cleanly');
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Request dialog closed cleanly');
 });
 
 check('a request left open is not replaced by the next asker, and Allow lets in the name on screen', async () => {
@@ -233,7 +233,7 @@ check('while a request is open, nothing but the person answers or closes it', as
     const r = await agent('act', payload, 'claude-code');
     assert.equal(r.status, 409, `${label} waits for the person's answer: ${JSON.stringify(r)}`);
   }
-  assert.equal((await agent('command', {query: 'Zoom to fit'}, 'claude-code')).status, 409);
+  assert.equal((await agent('command', {query: 'Zoom to fit'}, 'claude-code')).status, 403);
   assert.equal((await agent('ui', {action: 'act', name: 'zoom-fit'}, 'claude-code')).status, 409);
   // Its edits are not dialogs, so they go on — and leave the request where it is.
   const edit = await agent('apply', {reason: 'still working', base_revision: await rev('claude-code'), page_id: target.pageId, ops: [{op: 'update', block_id: target.blockId, fields: {title: 'While asked'}}]}, 'claude-code');
@@ -362,7 +362,7 @@ check('the person allows an agent by name, and a restart remembers it', async ()
   assert.match(listed, /Claude Code/, 'Help → Agent connection lists it the same way');
   assert.match(listed, /claude-code/, 'with the name it sent');
   await key('Escape', 'Escape', 27);
-  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Export dialog closed cleanly');
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Agent connection dialog closed cleanly');
 });
 
 check('a different name is still asked, and cannot write meanwhile', async () => {
@@ -397,10 +397,10 @@ check('no agent can answer for the person or change the list — not even an all
   await sleep(150);
   for (const name of ['ask-allow', 'ask-decline'])
     assert.equal((await agent('ui', {action: 'act', name}, 'claude-code')).status, 403);
-  for (const payload of [{action: 'act', name: 'zoom-fit'}, {action: 'command', query: 'Zoom to fit'}]) {
-    const r = await agent('ui', payload, 'claude-code');
-    assert.equal(r.status, 409, `the request stays open: ${JSON.stringify(r)}`);
-  }
+  const waitFit = await agent('ui', {action: 'act', name: 'zoom-fit'}, 'claude-code');
+  assert.equal(waitFit.status, 409, `the request stays open: ${JSON.stringify(waitFit)}`);
+  const refusedCmd = await agent('ui', {action: 'command', query: 'Zoom to fit'}, 'claude-code');
+  assert.equal(refusedCmd.status, 403, `ui command is refused 403: ${JSON.stringify(refusedCmd)}`);
   await sleep(200);
   assert.match(await dialog(), /astra/, 'the request is still waiting for the person');
   assert.equal(await writes('astra'), 'off', 'astra is still out');

@@ -224,7 +224,8 @@ check('a real change reaches the bytes on disk, and the revision moves with it',
   if (!doorOpen) throw new Error('SKIP');
   const list = entries();
   if (!list.some(e => e.project?.id)) throw new Error('SKIP:EMPTY');
-  const openId = state.screen === 'editor' ? (await agent('contract'))?.project?.project_id : undefined;
+  const liveScreen = (await agent('state'))?.state?.screen ?? state.screen;
+  const openId = liveScreen === 'editor' ? (await agent('contract'))?.project?.project_id : undefined;
   const target = list.find(e => e.project?.id && e.project.id !== openId);
   if (!target) throw new Error('SKIP:OPEN_ONLY');
 

@@ -299,12 +299,10 @@ check('act: the action it runs is recorded as the agent, with the reason given',
   await restoreStartPage(change.seq);
 });
 
-check('use_interface: an action whose handler waits before it commits is still the agent’s (the "you" bug)', async () => {
-  await onStartPage();
-  const change = await oneChange('ui act page', async () => read('ui', {action: 'act', name: 'page', data: {id: briefing.id}, reason: WHY, base_revision: await revision()}));
-  matches('ui act page', change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
-  await restoreStartPage(change.seq);
-});
+// Retired: "use_interface: an action whose handler waits before it commits is still the agent's" was
+// previously proven with `apply-omd` (which awaited fetch before commit). None of the six pressable
+// controls (select, page, zoom-fit, undo, redo, hub-open) or browser-runnable named tools awaits
+// before committing now, so we do not keep a check name that the check does not earn.
 
 async function selectByName(kind) {
   const id = await blockOf(kind);
@@ -328,19 +326,24 @@ check('act: an agent’s Undo naming the change seq is recorded as the agent', a
   matches('act undo', change, {row: 'edit.undo', author: AGENT, source: 'undo', reason: WHY});
 });
 
-check('command: the palette entry it runs is recorded as the agent, with the reason given', async () => {
+check('command: palette commands are refused 403 for agents and record no change', async () => {
   await onStartPage();
-  const change = await oneChange('command page', async () => read('command', {query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()}));
-  matches('command page', change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
-  await restoreStartPage(change.seq);
+  await changes('command page refused', 0, async () => {
+    const reply = await read('command', {query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()});
+    assert.equal(reply.status, 403, JSON.stringify(reply));
+  });
 });
 
 for (const surface of AGENT_SURFACES.filter(s => commandById['screen.ui'].surfaces[s])) {
-  check(`use_interface on ${surface}: its command is recorded as the agent, with the reason given`, async () => {
+  check(`use_interface on ${surface}: its act is recorded as the agent and its command is refused 403`, async () => {
     await onStartPage();
-    const change = await oneChange(`ui command on ${surface}`, async () => agentOn(surface, 'ui', {action: 'command', query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()}));
-    matches(`ui command on ${surface}`, change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
+    const change = await oneChange(`ui act on ${surface}`, async () => agentOn(surface, 'ui', {action: 'act', name: 'page', data: {id: briefing.id}, reason: WHY, base_revision: await revision()}));
+    matches(`ui act on ${surface}`, change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
     await restoreStartPage(change.seq);
+    await changes(`ui command on ${surface} refused`, 0, async () => {
+      const reply = await agentOn(surface, 'ui', {action: 'command', query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()});
+      assert.equal(reply.status, 403, JSON.stringify(reply));
+    });
   });
 }
 
