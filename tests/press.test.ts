@@ -376,12 +376,17 @@ async function waitToastReady(toast:Locator,timeoutMs=TOAST_PRESS_BOUND){
     throw error;
   }
 }
-async function pressToastDismiss(toast:Locator,timeoutMs=TOAST_PRESS_BOUND){
+async function pressToastDismiss(toast:Locator,timeoutMs=TOAST_PRESS_BOUND,afterStart?:()=>Promise<void>){
   if(await toast.count()===0){
     throw new Error(`toast expired before the pointer press started (4.2 s life, ${timeoutMs} ms bound)`);
   }
   try{
-    await toast.locator('.toast-dismiss').click({timeout:timeoutMs});
+    const pressing=toast.locator('.toast-dismiss').click({timeout:timeoutMs});
+    if(afterStart){
+      pressing.catch(()=>{});
+      await afterStart();
+    }
+    await pressing;
   }catch(error){
     if(await toast.count()===0){
       throw new Error(`toast expired before the pointer press landed (4.2 s life, ${timeoutMs} ms bound)`,{cause:error});
@@ -423,34 +428,32 @@ test('the toast pointer press fails within its short bound and says the toast ex
   const isolated=await rig.openPage();
   try{
     const {page}=isolated;
+    const base=new Date('2026-01-01T00:00:00Z');
+    await page.clock.install({time:base});
+    await page.clock.pauseAt(base);
     await page.goto('http://localhost/');
     await scene('board',page);
-    await page.clock.install();
-    try{
-      await scene('toast',page);
-      const toast=page.locator('#toast [data-toast]').last();
-      await toast.waitFor({timeout:TOAST_PRESS_BOUND});
-      await page.clock.fastForward(4_500);
-      assert.equal(await page.locator('#toast [data-toast]').count(),0);
-      const expired=pressToastDismiss(toast,400);
-      expired.catch(()=>{});
-      const result=await boundedWait(
-        expired.then(()=>'clicked',error=>error),
-        1_200,
-        'toast pointer press waited past its short bound',
-      );
-      assert.ok(result instanceof Error,`expected expiry error, got ${String(result)}`);
-      assert.match(result.message,/toast expired/i);
-    }finally{await page.clock.resume();}
-    // Also cover a toast disappearing mid-click while Playwright is waiting for stability.
+    await scene('toast',page);
+    const toast=page.locator('#toast [data-toast]').last();
+    await toast.waitFor({timeout:TOAST_PRESS_BOUND});
+    await page.clock.fastForward(4_500);
+    assert.equal(await page.locator('#toast [data-toast]').count(),0);
+    const expired=pressToastDismiss(toast,400);
+    expired.catch(()=>{});
+    const result=await boundedWait(
+      expired.then(()=>'clicked',error=>error),
+      1_200,
+      'toast pointer press waited past its short bound',
+    );
+    assert.ok(result instanceof Error,`expected expiry error, got ${String(result)}`);
+    assert.match(result.message,/toast expired before the pointer press started/i);
+    // Also cover a toast expiring mid-click while Playwright is waiting to press it: disable the button
+    // so the click can never race ahead, then expire the toast through the page clock once the click starts.
     await scene('toast',page);
     const moving=page.locator('#toast [data-toast]').last();
     await moving.waitFor({timeout:TOAST_PRESS_BOUND});
-    await moving.evaluate(el=>{
-      el.animate([{transform:'translateY(0px)'},{transform:'translateY(24px)'}],{duration:120,iterations:Infinity});
-      setTimeout(()=>el.remove(),100);
-    });
-    const midClick=pressToastDismiss(moving,500);
+    await moving.locator('.toast-dismiss').evaluate(el=>{(el as HTMLButtonElement).disabled=true;});
+    const midClick=pressToastDismiss(moving,500,()=>page.clock.fastForward(4_500));
     midClick.catch(()=>{});
     const midResult=await boundedWait(
       midClick.then(()=>'clicked',error=>error),
@@ -458,7 +461,7 @@ test('the toast pointer press fails within its short bound and says the toast ex
       'mid-click toast expiry waited past its short bound',
     );
     assert.ok(midResult instanceof Error,`expected mid-click expiry error, got ${String(midResult)}`);
-    assert.match(midResult.message,/toast expired/i);
+    assert.match(midResult.message,/toast expired before the pointer press landed/i);
   }finally{await isolated.close();}
 });
 
