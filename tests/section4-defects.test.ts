@@ -156,6 +156,88 @@ test('a delayed loadLocalLibrary from Board A finishing after switching to Board
   }
 });
 
+test('an agent library list neither writes the shared cache nor bumps its generation while a person Local tab read is pending (Opus M4)', async () => {
+  const desk = await keyboardBrowser();
+  try {
+    await desk.page.addInitScript(`(() => {
+      window.__stagedCalls = [];
+      window.__holdReads = false;
+      window.isTauri = true;
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: () => 1,
+        invoke: (cmd, args) => {
+          if (cmd === 'image_library_list') {
+            if (!window.__holdReads) {
+              return Promise.resolve({dir: '/mock/images', images: []});
+            }
+            return new Promise(resolve => {
+              window.__stagedCalls.push({args: args || {}, resolve});
+            });
+          }
+          if (cmd === 'image_library_read') return Promise.resolve({mime: 'image/png', base64: 'iVBORw0KGgo='});
+          if (cmd === 'workspace_read') return Promise.resolve({revision: 0, path: '/tmp/test', data: null});
+          if (cmd === 'workspace_write') return Promise.resolve({revision: 1});
+          if (cmd === 'agent_bridge_start') return Promise.resolve({port: 0, token: 't', file: '/tmp/e'});
+          if (cmd === 'opened_take') return Promise.resolve({links: [], files: []});
+          if (cmd === 'plugin:event|listen') return Promise.resolve(1);
+          return Promise.resolve({});
+        },
+      };
+    })();`);
+    await desk.page.goto('http://localhost/');
+    await desk.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
+    await desk.page.goto('http://localhost/');
+    await desk.page.waitForFunction(() => Boolean((window as any).aphroditeAgent));
+
+    // Open a board with sections so Assets -> Local tab is available, and arm staged image_library_list calls.
+    await desk.page.evaluate("scene.board(); scene.resetDoor(['claude-code'], false)");
+    const boardId = (await runAgent(desk.page, 'contract')).project.project_id as string;
+    await desk.page.evaluate(() => { (window as any).__holdReads = true; (window as any).__stagedCalls = []; });
+
+    // 1. Person opens Local tab -> person's image_library_list is pending (index 0).
+    await desk.page.evaluate("scene.view('assets')");
+    await desk.page.locator('[data-action="tab"][data-tab="assets"]').click();
+    await desk.page.locator('[data-action="asset-category"][data-category="local"]').click();
+    await desk.page.waitForFunction(() => (window as any).__stagedCalls.length === 1);
+
+    // 2. While person's read is pending, agent sends library list -> agent's image_library_list is pending (index 1).
+    const agentPromise = desk.page.evaluate(
+      () => (window as any).aphroditeAgent.run('library', {action: 'list'}, 'claude-code', 'loopback'),
+    );
+    await desk.page.waitForFunction(() => (window as any).__stagedCalls.length === 2);
+
+    // 3. Person's reply resolves FIRST, then agent's reply resolves AFTER.
+    await desk.page.evaluate(id => {
+      const calls = (window as any).__stagedCalls;
+      calls[0].resolve({
+        dir: '/mock/images',
+        images: [{id: '1111111111111111', scope: id, name: 'PersonPic.png', width: 120, height: 120, bytes: 128, mime: 'image/png', modified: 1}],
+      });
+    }, boardId);
+    await desk.page.waitForTimeout(80);
+
+    await desk.page.evaluate(id => {
+      const calls = (window as any).__stagedCalls;
+      calls[1].resolve({
+        dir: '/mock/images',
+        images: [{id: '2222222222222222', scope: id, name: 'AgentOnlyPic.png', width: 120, height: 120, bytes: 128, mime: 'image/png', modified: 2}],
+      });
+    }, boardId);
+    const agentReply = await agentPromise;
+    assert.equal(agentReply.ok, true, JSON.stringify(agentReply));
+    assert.ok(agentReply.images.some((i: any) => i.name === 'AgentOnlyPic.png'), 'agent receives its own reply');
+
+    // Person's panel must show PersonPic.png (NOT "0 · 0"), and shared localLibrary cache must NOT be overwritten by agent's reply.
+    const panelHtml = await desk.page.locator('.library-content').innerHTML();
+    assert.match(panelHtml, /PersonPic\.png/, 'person Local tab shows person pictures after agent read');
+    assert.doesNotMatch(panelHtml, /AgentOnlyPic\.png/, 'agent read never overwrites person panel');
+    const cached = await desk.page.evaluate(() => (window as any).scene.localLib() as {images: Array<{name: string}>} | undefined);
+    assert.deepEqual(cached?.images.map(i => i.name), ['PersonPic.png'], 'shared localLibrary cache keeps person result untouched');
+  } finally {
+    await desk.close();
+  }
+});
+
 test('errors through leave, guardSwitch, bounded, and saveWorkspaces reach agents in English even in Korean UI while person copy stays Korean (Neon M6, Opus L7)', async () => {
   const {page} = rig;
   await page.setViewportSize({width: 1440, height: 900});
