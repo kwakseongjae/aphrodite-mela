@@ -5,7 +5,7 @@ import * as commandsMod from '../src/agent/commands.mjs';
 import {commands, commandById, isPersonOnlyRow, personOnlyRow} from '../src/agent/commands.mjs';
 import * as authorityMod from '../src/agent/authority';
 import type {Authority} from '../src/agent/authority';
-import {renderCommandTableMarkdown, renderGuideTools} from '../src/agent/docs.mjs';
+import {renderChannelRoutes, renderCommandTableMarkdown, renderGuideTools} from '../src/agent/docs.mjs';
 import {playbook} from '../src/agent/playbook.mjs';
 import {agentSurfaces} from '../src/agent/dispatch';
 import {keyboardBrowser} from './support/keyboard-browser';
@@ -41,6 +41,19 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   assert.equal(typeof mod.agentMayPress, 'function', 'commands.mjs exports agentMayPress');
   assert.equal(typeof mod.agentPressableActions, 'function', 'commands.mjs exports agentPressableActions');
   assert.equal(typeof mod.defaultAgentControlRefusal, 'string', 'commands.mjs exports defaultAgentControlRefusal');
+  assert.equal(typeof mod.agentCommandRefusal, 'string', 'commands.mjs exports agentCommandRefusal');
+  assert.equal('hasTableAction' in mod, false, 'hasTableAction is removed along with resolveAgentPalette');
+
+  const mainSrc = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(mainSrc, /\bresolveAgentPalette\b/, 'resolveAgentPalette is removed from src/main.ts');
+
+  const agentCommandRefusal = mod.agentCommandRefusal as string;
+  assert.equal(agentCommandRefusal.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length, 1, `agentCommandRefusal must be one sentence: ${agentCommandRefusal}`);
+  assert.match(agentCommandRefusal, /\bact\b/);
+  assert.match(agentCommandRefusal, /aphrodite_apply_edits/);
+  for (const name of EXPECTED_SIX) {
+    assert.ok(agentCommandRefusal.includes(name), `agentCommandRefusal must name ${name}: ${agentCommandRefusal}`);
+  }
 
   const agentMayPress = mod.agentMayPress as (name: unknown) => boolean;
   const agentPressableActions = mod.agentPressableActions as () => string[];
@@ -65,25 +78,51 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   assert.match(defaultRefusal, /aphrodite_apply_edits/);
   assert.match(defaultRefusal, /select, page and zoom-fit/);
 
-  // Corrected refusal sentences (Opus L3, Neon M3).
+  // Corrected refusal sentences (Section 1 & Section 6).
   const applyImg = agentControlRefusal('apply-sample') ?? '';
   assert.doesNotMatch(applyImg, /reference picture/i, `applyImageRefusal must not mention board reference picture: ${applyImg}`);
   assert.match(applyImg, /aphrodite_apply_edits/);
-  const zoomFrame = agentControlRefusal('zoom-frame') ?? '';
-  assert.doesNotMatch(zoomFrame, /act page/i, `zoomFrameRefusal must not point to act page: ${zoomFrame}`);
-  assert.match(zoomFrame, /zoom-fit/);
+  for (const action of ['duplicate-block', 'duplicate-page', 'delete-page']) {
+    const msg = agentControlRefusal(action) ?? '';
+    assert.doesNotMatch(msg, /not available to agents yet/i, `${action} must not say "not available to agents yet": ${msg}`);
+    assert.doesNotMatch(msg, /\bpatch\b/i, `${action} must not advertise patch: ${msg}`);
+    assert.match(msg, /no named op/i, `${action} must say there is no named op yet: ${msg}`);
+  }
+  const cmdsRefusal = agentControlRefusal('commands') ?? '';
+  assert.doesNotMatch(cmdsRefusal, /action "command"/i, `commandsModalRefusal must not point at action "command": ${cmdsRefusal}`);
+  assert.match(cmdsRefusal, /aphrodite_use_interface/);
 
-  // Tool description and generated docs read the mark directly.
+  // Tool description, generated lines for screen.act/screen.command, and playbook read the mark directly and name the six.
   const uiDesc = commandById['screen.ui'].mcp?.description ?? '';
+  assert.doesNotMatch(uiDesc, /palette match that resolves/i, 'aphrodite_use_interface must not say command resolves palette entries');
+  assert.match(uiDesc, /command.*refused|refused.*command/i, 'aphrodite_use_interface must say command is refused');
   for (const name of EXPECTED_SIX) {
     assert.ok(uiDesc.includes(name), `aphrodite_use_interface description must name pressable control ${name}`);
   }
   const guideTools = renderGuideTools();
   const cmdTable = renderCommandTableMarkdown();
+  const channelRoutes = renderChannelRoutes();
+  assert.match(playbook, /command.*refused|refused.*command/i, 'playbook must say command is refused');
   for (const name of EXPECTED_SIX) {
-    assert.ok(playbook.includes(name) || guideTools.includes(name), `guide must name pressable control ${name}`);
+    assert.ok(playbook.includes(name), `playbook must name pressable control ${name}`);
     assert.ok(cmdTable.includes(`\`${name}\``), `generated command table must name pressable control ${name}`);
   }
+  for (const line of [
+    guideTools.split('\n').find(l => l.includes('`screen.act`')) ?? '',
+    guideTools.split('\n').find(l => l.includes('`screen.command`')) ?? '',
+    cmdTable.split('\n').find(l => l.includes('`screen.act`')) ?? '',
+    cmdTable.split('\n').find(l => l.includes('`screen.command`')) ?? '',
+    channelRoutes.split('\n').find(l => l.includes('`POST /agent/act`')) ?? '',
+    channelRoutes.split('\n').find(l => l.includes('`POST /agent/command`')) ?? '',
+  ]) {
+    assert.ok(line, 'generated line for screen.act / screen.command exists');
+    for (const name of EXPECTED_SIX) {
+      assert.ok(line.includes(name), `generated line must name ${name}: ${line}`);
+    }
+  }
+  const demoDoc = readFileSync(new URL('../docs/DEMO-ASTRA-5MIN.md', import.meta.url), 'utf8');
+  assert.doesNotMatch(demoDoc, /\/agent\/command/, 'DEMO-ASTRA-5MIN.md must use /agent/act instead of /agent/command');
+  assert.match(demoDoc, /\/agent\/act.*zoom-fit/, 'DEMO-ASTRA-5MIN.md calls act zoom-fit');
 
   // Branch-only schema keys added solely for now-refused screen presses are removed.
   const keysOf = (id: string) => Object.keys((commandById[id].input?.properties as Record<string, unknown> | undefined) ?? {});
@@ -117,7 +156,6 @@ test('one gate order function covers (verb x door state x kind of control) clean
     input: string,
     caller: string,
     authority: Authority,
-    resolvePalette?: (q: string) => string | undefined,
   ) => {allow: boolean; status?: number; error?: string; code?: string};
 
   const doorStates: Array<{label: string; auth: Authority; open: boolean; leaseHeld: boolean}> = [
@@ -129,23 +167,11 @@ test('one gate order function covers (verb x door state x kind of control) clean
   ];
   const verbs = ['act', 'command', 'ui-act', 'ui-command'] as const;
 
-  const palette = (q: string): string | undefined => ({
-    'View only': 'view-only',
-    'Move up': 'move-up',
-    'Choose a design system': 'systems',
-    'Zoom to fit': 'zoom-fit',
-    'add': 'add',
-    'move-up': 'move-up',
-    'choose-system': 'choose-system',
-    'unlisted-probe-action': 'unlisted-probe-action',
-    'zoom-fit': 'zoom-fit',
-  })[q];
-
-  // 1. Static person-only names: 403 + code 'person_only' in EVERY door state on ALL 4 verbs.
-  for (const name of ['approve', 'ask-allow', 'skill-install', 'view-only', 'hub-delete']) {
+  // 1. Static person-only names (including human.tool-*): 403 + code 'person_only' in EVERY door state on ALL 4 verbs.
+  for (const name of ['approve', 'ask-allow', 'skill-install', 'tool-connect', 'view-only', 'hub-delete']) {
     for (const verb of verbs) {
       for (const s of doorStates) {
-        const res = judgeScreenVerb(verb, name, 'astra', s.auth, palette);
+        const res = judgeScreenVerb(verb, name, 'astra', s.auth);
         assert.equal(res.allow, false, `${verb}/${name}/${s.label}`);
         assert.equal(res.status, 403, `${verb}/${name}/${s.label}: expected 403, got ${JSON.stringify(res)}`);
         assert.equal(res.code, 'person_only', `${verb}/${name}/${s.label}: expected code person_only, got ${JSON.stringify(res)}`);
@@ -153,32 +179,33 @@ test('one gate order function covers (verb x door state x kind of control) clean
     }
   }
 
-  // 2. Palette-resolved (non-static-name) person-only query on command / ui-command: 423 when closed, 403 person_only when open.
+  // 2. command / ui-command for any non-person-only query (even "Zoom to fit", "go", "View only"): 423 when closed, 403 agentCommandRefusal when open (never resolving a palette).
   for (const verb of ['command', 'ui-command'] as const) {
-    for (const s of doorStates) {
-      let paletteCalled = false;
-      const res = judgeScreenVerb(verb, 'View only', 'astra', s.auth, q => { paletteCalled = true; return palette(q); });
-      assert.equal(res.allow, false);
-      if (!s.open) {
-        assert.equal(res.status, 423, `${verb}/"View only"/${s.label}: door precedes palette`);
-        assert.equal(paletteCalled, false, `${verb}/"View only"/${s.label}: must not read palette while closed`);
-      } else {
-        assert.equal(res.status, 403, `${verb}/"View only"/${s.label}`);
-        assert.equal(res.code, 'person_only', `${verb}/"View only"/${s.label}`);
+    for (const query of ['View only', 'Zoom to fit', 'go', 'tab', 'add', 'agent', 'delete-block', 'move-up', 'unlisted-probe-action']) {
+      for (const s of doorStates) {
+        const res = judgeScreenVerb(verb, query, 'astra', s.auth);
+        assert.equal(res.allow, false);
+        if (!s.open) {
+          assert.equal(res.status, 423, `${verb}/"${query}"/${s.label}: door precedes refusal`);
+        } else {
+          assert.equal(res.status, 403, `${verb}/"${query}"/${s.label}: command refused 403 when open`);
+          assert.equal(res.code, undefined, `${verb}/"${query}"/${s.label}: no person_only code`);
+          assert.equal(res.error, (commandsMod as Record<string, unknown>).agentCommandRefusal, `${verb}/"${query}"/${s.label}`);
+        }
       }
     }
   }
 
-  // 3. Refused controls (specific and default, plus unlisted): 423 when closed, 403 when open (even under lease).
+  // 3. Refused act controls (specific and default, plus unlisted): 423 when closed, 403 when open (even under lease).
   for (const [input, specific] of [
     ['add', true],
     ['move-up', true],
     ['choose-system', false],
     ['unlisted-probe-action', false],
   ] as const) {
-    for (const verb of verbs) {
+    for (const verb of ['act', 'ui-act'] as const) {
       for (const s of doorStates) {
-        const res = judgeScreenVerb(verb, input, 'astra', s.auth, palette);
+        const res = judgeScreenVerb(verb, input, 'astra', s.auth);
         assert.equal(res.allow, false);
         if (!s.open) {
           assert.equal(res.status, 423, `${verb}/${input}/${s.label}: door precedes non-pressable refusal`);
@@ -192,10 +219,10 @@ test('one gate order function covers (verb x door state x kind of control) clean
     }
   }
 
-  // 4. Pressable control (`zoom-fit`): 423 closed, 409 under lease, allow when open and quiet.
-  for (const verb of verbs) {
+  // 4. Pressable act control (`zoom-fit`): 423 closed, 409 under lease, allow when open and quiet.
+  for (const verb of ['act', 'ui-act'] as const) {
     for (const s of doorStates) {
-      const res = judgeScreenVerb(verb, verb.includes('command') ? 'Zoom to fit' : 'zoom-fit', 'astra', s.auth, palette);
+      const res = judgeScreenVerb(verb, 'zoom-fit', 'astra', s.auth);
       if (!s.open) {
         assert.equal(res.allow, false);
         assert.equal(res.status, 423, `${verb}/zoom-fit/${s.label}`);
@@ -267,43 +294,56 @@ test('every action name in commands.mjs and in action() of src/main.ts (plus an 
   }
 });
 
-test('command never returns wrong refusal sentence (command "delete" does not hit add-select), refuses hidden entries cleanly, and six pressable controls never return silent ok', async () => {
+test('command and ui command are refused without resolving any palette (editor and Home, without claiming lease), and six pressable controls never return silent ok', async () => {
   const {page} = rig;
   await page.evaluate('scene.board()');
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
 
-  // Palette: "delete" must NOT match add-select / component-add refusal (Opus L3).
-  const delCmd = await runAgent('command', {query: 'delete'});
-  assert.ok(delCmd.error, JSON.stringify(delCmd));
-  assert.doesNotMatch(String(delCmd.error), /component-add/i, `command "delete" must not return add-select refusal: ${delCmd.error}`);
-  const delBlock = await runAgent('command', {query: 'delete-block'});
-  assert.equal(delBlock.status, 403, JSON.stringify(delBlock));
-  assert.match(String(delBlock.error), /delete-block/);
-
-  // Palette: hidden refused control (Move up with no selection) returns move-up refusal, never "no palette command matches".
-  const moveHidden = await runAgent('command', {query: 'Move up'});
-  assert.equal(moveHidden.status, 403, JSON.stringify(moveHidden));
-  assert.match(String(moveHidden.error), /move-up/);
-
-  // Palette: "Undo" with empty undo stack returns disabled undo row reason (409), never theme-review (403).
-  const emptyUndo = await runAgent('command', {query: 'Undo'});
-  assert.equal(emptyUndo.status, 409, JSON.stringify(emptyUndo));
-  assert.doesNotMatch(String(emptyUndo.error), /theme-draft/i);
-
-  // 1. select: absent, empty, unknown, wrong-page -> 404; Page View -> 409; valid block -> ok.
   const rev = () => runAgent('state').then(s => s.revision as string);
   const c0 = await runAgent('contract');
   const p1 = c0.pages[0].page_id as string;
   const b1 = c0.pages[0].blocks[0].block_id as string;
-  const madeP2 = await runAgent('apply', {
-    reason: 'Add second page with block.',
+
+  // Add an inactive page named "Delete Block" to prove command never matches page titles or palette entries.
+  const madeTrap = await runAgent('apply', {
+    reason: 'Add page titled Delete Block to test command refusal.',
     base_revision: await rev(),
-    ops: [{op: 'page', name: 'Second'}, {op: 'add', component_kind: 'cta'}],
+    ops: [{op: 'page', name: 'Delete Block'}, {op: 'add', component_kind: 'cta'}],
   });
-  assert.equal(madeP2.ok, true, JSON.stringify(madeP2));
-  const p2 = madeP2.created_pages[0].page_id as string;
+  assert.equal(madeTrap.ok, true, JSON.stringify(madeTrap));
+  const p2 = madeTrap.created_pages[0].page_id as string;
   const backToP1 = await runAgent('act', {action: 'page', data: {id: p1}, reason: 'Return to first page.', base_revision: await rev()});
   assert.equal(backToP1.ok, true, JSON.stringify(backToP1));
+
+  // Every non-person-only command / ui command query returns 403 agentCommandRefusal without switching pages or resolving any palette.
+  const expectedCmdRefusal = (commandsMod as Record<string, unknown>).agentCommandRefusal as string;
+  for (const query of ['go', 'Go to frame', 'delete', 'delete-block', 'Move up', 'Undo', 'Zoom to fit', 'tab', 'add', 'agent']) {
+    for (const [kind, payload] of [
+      ['command', {query, reason: 'Try command.', base_revision: await rev()}],
+      ['ui', {action: 'command', query, reason: 'Try ui command.', base_revision: await rev()}],
+    ] as const) {
+      const r = await runAgent(kind, payload);
+      assert.equal(r.status, 403, `${kind} "${query}" must be refused 403, got ${JSON.stringify(r)}`);
+      assert.equal(r.code, undefined, `${kind} "${query}" must not carry person_only code, got ${JSON.stringify(r)}`);
+      assert.equal(r.error, expectedCmdRefusal, `${kind} "${query}" refusal`);
+    }
+  }
+  assert.equal((await runAgent('contract')).active_page_id, p1, 'command never switched away from p1');
+
+  // On Home while connected, command is still refused 403 without claiming the write lease (Neon L2).
+  await page.evaluate("scene.resetDoor(['claude-code'], true)");
+  for (const [kind, payload] of [
+    ['command', {query: 'delete-block'}],
+    ['ui', {action: 'command', query: 'Zoom to fit'}],
+  ] as const) {
+    const r = await runAgent(kind, payload);
+    assert.equal(r.status, 403, `Home ${kind} must be 403, got ${JSON.stringify(r)}`);
+    assert.equal(r.error, expectedCmdRefusal);
+  }
+  assert.equal((await runAgent('state')).state.holder, '', 'refused Home command must not claim the write lease');
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+
+  // 1. select: absent, empty, unknown, wrong-page -> 404; Page View -> 409; valid block -> ok.
   const contract = await runAgent('contract');
   const b2 = (contract.pages as Array<{page_id: string; blocks: Array<{block_id: string}>}>).find(p => p.page_id === p2)!.blocks[0].block_id;
 
