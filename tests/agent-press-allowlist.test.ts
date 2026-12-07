@@ -424,11 +424,16 @@ test('command and ui command are refused without resolving any palette (editor a
   const selHidden = await runAgent('act', {action: 'select', data: {id: 'vis-b'}});
   assert.notEqual(selHidden.ok, true, `select on hidden-starter board must not answer ok with nothing selected: ${JSON.stringify(selHidden)}`);
   assert.equal(selHidden.status, 409, `select on hidden-starter board must answer 409: ${JSON.stringify(selHidden)}`);
+  assert.doesNotMatch(String(selHidden.error ?? ''), /not the active page/i, `hidden-starter select refusal must not contradict reads: ${selHidden.error}`);
+  assert.match(String(selHidden.error ?? ''), /first page has not been opened yet/i, `hidden-starter select refusal states what is true: ${selHidden.error}`);
+  assert.match(String(selHidden.error ?? ''), /act page.*"vis-p"|act page with "vis-p"/i, `hidden-starter select refusal points to act page with vis-p: ${selHidden.error}`);
   assert.equal(await page.locator('#design-canvas .block-wrap.selected').count(), 0);
 
-  // Switching activePageId to vis-p allows select to genuinely select the block in DOM and inspector.
-  const activateVis = await runAgent('act', {action: 'page', data: {id: 'vis-p'}, reason: 'Activate visible page.', base_revision: await rev()});
+  // Opening vis-p with act page (including nav:"fit") records a page switch because activePageId moves off the hidden starter, then select succeeds.
+  const seqBeforeOpenVis = (await runAgent('state')).seq as number;
+  const activateVis = await runAgent('act', {action: 'page', data: {id: 'vis-p', nav: 'fit'}, reason: 'Open visible page.', base_revision: await rev()});
   assert.equal(activateVis.ok, true, JSON.stringify(activateVis));
+  assert.equal((await runAgent('state')).seq, seqBeforeOpenVis + 1, 'opening the visible page off the hidden starter records a page switch even with nav:"fit"');
   const selAfter = await runAgent('act', {action: 'select', data: {id: 'vis-b'}});
   assert.equal(selAfter.ok, true, JSON.stringify(selAfter));
   assert.equal(await page.locator('#design-canvas .block-wrap.selected[data-block-id="vis-b"]').count(), 1, 'DOM selects vis-b');
