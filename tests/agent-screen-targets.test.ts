@@ -16,7 +16,7 @@ const REFUSED_BY_SECTION_1: Array<{rowId: string; controls: string[]; mustMentio
   {rowId: 'edit.duplicate', controls: ['duplicate-block'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i},
   {rowId: 'edit.delete', controls: ['delete-block'], mustMention: /aphrodite_apply_edits.*"delete".*block_id/i},
   {rowId: 'edit.image', controls: ['apply-sample', 'apply-local'], mustMention: /aphrodite_apply_edits.*"update".*block_id.*image/i},
-  {rowId: 'edit.image', controls: ['collection-image-clear', 'collection-image-demo'], mustMention: /cannot be set by an agent yet|not available to agents yet/i},
+  {rowId: 'edit.image', controls: ['collection-image-clear', 'collection-image-demo'], mustMention: /no named op/i, mustNotMention: /\bpatch\b|cannot be set by an agent yet/i},
   {rowId: 'edit.page-duplicate', controls: ['duplicate-page'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i, paletteQuery: 'Duplicate the picked page'},
   {rowId: 'edit.page-delete', controls: ['delete-page'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i},
   {rowId: 'edit.page-rename', controls: ['page-menu'], mustMention: /aphrodite_apply_edits.*"page".*page_id.*name/i},

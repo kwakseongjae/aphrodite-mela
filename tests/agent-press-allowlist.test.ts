@@ -82,9 +82,9 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   const applyImg = agentControlRefusal('apply-sample') ?? '';
   assert.doesNotMatch(applyImg, /reference picture/i, `applyImageRefusal must not mention board reference picture: ${applyImg}`);
   assert.match(applyImg, /aphrodite_apply_edits/);
-  for (const action of ['duplicate-block', 'duplicate-page', 'delete-page']) {
+  for (const action of ['duplicate-block', 'duplicate-page', 'delete-page', 'collection-image-clear', 'collection-image-demo']) {
     const msg = agentControlRefusal(action) ?? '';
-    assert.doesNotMatch(msg, /not available to agents yet/i, `${action} must not say "not available to agents yet": ${msg}`);
+    assert.doesNotMatch(msg, /not available to agents yet|cannot be set by an agent yet/i, `${action} must not claim unavailability while patch exists: ${msg}`);
     assert.doesNotMatch(msg, /\bpatch\b/i, `${action} must not advertise patch: ${msg}`);
     assert.match(msg, /no named op/i, `${action} must say there is no named op yet: ${msg}`);
   }
