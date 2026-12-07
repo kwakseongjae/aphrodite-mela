@@ -24,7 +24,7 @@ async function personClickAction(page: Awaited<ReturnType<typeof keyboardBrowser
   await page.evaluate(() => document.querySelector('#sec4-person-probe')?.remove());
 }
 
-test('a theme draft is cleared when switching boards and proposal-apply/export act only on the open board (Neon H3)', async () => {
+test('a theme draft is cleared when switching boards; proposal-export downloads only on its own board and proposal-apply leaves another board unchanged (Neon H3, Opus M1)', async () => {
   const {page} = rig;
   await page.setViewportSize({width: 1440, height: 900});
   await page.goto('http://localhost/');
@@ -32,13 +32,27 @@ test('a theme draft is cleared when switching boards and proposal-apply/export a
   await page.goto('http://localhost/');
   await page.locator('[data-action="welcome-sample"]').click();
   await page.locator('.space-frame.active').waitFor();
-  await page.evaluate('scene.board()');
-  const boardAId = (await runAgent(page, 'contract')).project.project_id as string;
+  // Use a clean board with one plain CTA block (no /assets/* images) so hasSectionPage() is true and exportBundle completes inside keyboardBrowser (positive control).
+  await page.evaluate("scene.board('Board A'); scene.resetDoor(['claude-code'], false)");
+  const aContract = await runAgent(page, 'contract');
+  const boardAId = aContract.project.project_id as string;
+  const seedA = await runAgent(page, 'apply', {
+    reason: 'Seed a plain CTA block without sample assets.',
+    base_revision: aContract.revision,
+    page_id: aContract.active_page_id,
+    ops: [{op: 'add', component_kind: 'cta'}],
+  });
+  assert.equal(seedA.ok, true, JSON.stringify(seedA));
 
-  // Person opens theme review on Board A, picks the blue draft (#2255cc), captures it, and closes without applying.
+  // Person opens theme review on Board A, picks the blue draft (#2255cc), captures it, proves proposal-export downloads on Board A, then closes.
   await personClickAction(page, 'theme-review');
   await page.locator('#modal-root [data-action="proposal-blue"]').click();
   assert.equal(await page.evaluate('scene.captureThemeDraft()'), boardAId, 'Board A has an open theme draft');
+  const positiveDownload = page.waitForEvent('download', {timeout: 5000});
+  await personClickAction(page, 'proposal-export');
+  const dl = await positiveDownload;
+  assert.equal(dl.suggestedFilename(), 'aphrodite-theme-draft.zip', 'positive control: proposal-export downloads on the board the draft belongs to');
+  assert.equal((await page.locator('#toast').innerText()).trim(), '', 'positive control export raises no error toast');
   await page.keyboard.press('Escape');
 
   // Switching to Board B clears themeDraft so Board A's draft never follows the person.
@@ -49,8 +63,10 @@ test('a theme draft is cleared when switching boards and proposal-apply/export a
   assert.notEqual(boardBAccentBefore, '#2255cc');
   assert.equal(await page.evaluate('scene.themeDraftProject()'), null, 'openProject() must clear themeDraft');
 
-  // Re-seed Board A's stale themeDraft while Board B is open and exercise proposal-apply & proposal-export
-  // behaviorally as the person so the themeDraft.projectId !== project.id guard itself is proven (not only openProject).
+  // Re-seed Board A's stale themeDraft while Board B is open and exercise proposal-apply & proposal-export as the person.
+  // Note: applyThemeProposal (src/design/theme-proposal.ts) checks proposal.projectId !== project.id itself,
+  // so src/main.ts's early return on proposal-apply cannot be isolated from the model guard; we assert Board B
+  // stays unchanged and what the person is told (#toast stays silent — neither applied nor thrown).
   assert.equal(await page.evaluate('scene.restoreThemeDraft()'), boardAId, 'stale Board A themeDraft is present on Board B');
   let downloaded = false;
   const onDownload = () => { downloaded = true; };
@@ -59,9 +75,10 @@ test('a theme draft is cleared when switching boards and proposal-apply/export a
     const seqBefore = (await runAgent(page, 'state')).seq as number;
     await personClickAction(page, 'proposal-apply');
     await personClickAction(page, 'proposal-export');
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(300);
     assert.equal((await runAgent(page, 'state')).seq, seqBefore, 'proposal-apply refuses stale Board A draft on Board B');
     assert.equal((await runAgent(page, 'state')).state.accent, boardBAccentBefore, 'Board B accent stays untouched');
+    assert.equal((await page.locator('#toast').innerText()).trim(), '', 'stale proposal-apply/export on Board B shows no applied or error toast to the person');
     assert.equal(downloaded, false, 'proposal-export refuses stale Board A draft on Board B');
   } finally {
     page.off('download', onDownload);
