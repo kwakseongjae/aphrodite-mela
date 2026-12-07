@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {commands} from '../src/agent/commands.mjs';
 import {judge} from '../src/agent/authority';
 import * as contractMod from '../src/agent/contract';
+import {openLink} from '../src/board-file';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length;
@@ -128,9 +129,18 @@ test('one page on screen for every read: state, render default page, and html/te
       desk.page.evaluate(`window.aphroditeAgent.run(${JSON.stringify(kind)}, ${JSON.stringify(payload)}, 'claude-code', 'loopback')`) as Promise<Record<string, any>>;
 
     const dc0 = await runDesk('contract');
+    const deskProjId = dc0.project.project_id as string;
+    const dp1 = dc0.active_page_id as string;
     const madeP2 = await runDesk('apply', {reason: 'Add second page for Page View render test.', base_revision: dc0.revision, ops: [{op: 'page', name: 'Desk Second'}]});
     assert.equal(madeP2.ok, true, JSON.stringify(madeP2));
     const dp2 = madeP2.created_pages[0].page_id as string;
+    const madeHtml = await runDesk('apply', {reason: 'Add HTML page for link check.', base_revision: (await runDesk('state')).revision, ops: [{op: 'html_page', name: 'Desk HTML', html: '<h1>Desk HTML</h1>'}]});
+    assert.equal(madeHtml.ok, true, JSON.stringify(madeHtml));
+    const dHtml = madeHtml.created_pages[0].page_id as string;
+    // Switch activePageId back to dp1 so Page View on dp2 differs from currentPage(project) (Opus T4).
+    const backToP1 = await runDesk('act', {action: 'page', data: {id: dp1}, reason: 'Keep dp1 active under Page View.', base_revision: (await runDesk('state')).revision});
+    assert.equal(backToP1.ok, true, JSON.stringify(backToP1));
+    assert.equal((await runDesk('contract')).active_page_id, dp1);
     await desk.page.evaluate(id => {
       const b = document.createElement('button');
       b.id = 's5-desk-pv-open';
@@ -144,15 +154,24 @@ test('one page on screen for every read: state, render default page, and html/te
     const rendered = await runDesk('render', {});
     assert.equal(rendered.ok, true, JSON.stringify(rendered));
     assert.equal(rendered.page_id, dp2, 'render without page_id must default to pageOnScreen() under Page View');
+    // Neon Mutation 2: html/text link must point to the named HTML page (never currentPage dp1).
+    const htmlInPv = await runDesk('html', {page_id: dHtml});
+    const textInPv = await runDesk('text', {page_id: dHtml});
+    assert.equal(htmlInPv.link, openLink(deskProjId, dHtml), `html link under Page View must name ${dHtml}: ${JSON.stringify(htmlInPv)}`);
+    assert.equal(textInPv.link, openLink(deskProjId, dHtml), `text link under Page View must name ${dHtml}: ${JSON.stringify(textInPv)}`);
 
-    // Hidden starter board with a visible section page inserted via patch.
+    // Hidden starter board with a visible section page and an HTML page inserted while starter stays hidden.
     await desk.page.evaluate("scene.board('Hidden Starter Board')");
     await desk.page.evaluate("scene.resetDoor(['claude-code'], false)");
     const fresh = await runDesk('contract');
+    const hiddenProjId = fresh.project.project_id as string;
     const added = await runDesk('apply', {
       reason: 'Add a visible page while starter stays hidden.',
       base_revision: fresh.revision,
-      patch: [{op: 'insert_page', index: 1, page: {id: 'sec-vis', name: 'Visible Section', blocks: []}}],
+      patch: [
+        {op: 'insert_page', index: 1, page: {id: 'sec-vis', name: 'Visible Section', blocks: []}},
+        {op: 'insert_page', index: 2, page: {id: 'html-vis', name: 'Visible HTML', kind: 'html', html: '<p>Visible</p>', blocks: []}},
+      ],
     });
     assert.equal(added.ok, true, JSON.stringify(added));
     const cHidden = await runDesk('contract');
@@ -163,6 +182,10 @@ test('one page on screen for every read: state, render default page, and html/te
     const renderedHidden = await runDesk('render', {});
     assert.equal(renderedHidden.ok, true, JSON.stringify(renderedHidden));
     assert.equal(renderedHidden.page_id, 'sec-vis', 'render without page_id must use shownPage on hidden-starter board');
+    const htmlHidden = await runDesk('html', {page_id: 'html-vis'});
+    const textHidden = await runDesk('text', {page_id: 'html-vis'});
+    assert.equal(htmlHidden.link, openLink(hiddenProjId, 'html-vis'), `html link on hidden-starter board must name html-vis: ${JSON.stringify(htmlHidden)}`);
+    assert.equal(textHidden.link, openLink(hiddenProjId, 'html-vis'), `text link on hidden-starter board must name html-vis: ${JSON.stringify(textHidden)}`);
   } finally {
     await desk.browser.close();
   }
@@ -226,13 +249,19 @@ test('not-allowed caller on Home sees blank state.viewport, does not poison loca
     const runDesk = (kind: string, payload: Record<string, unknown> = {}, caller = 'uninvited') =>
       desk.page.evaluate(`window.aphroditeAgent.run(${JSON.stringify(kind)}, ${JSON.stringify(payload)}, ${JSON.stringify(caller)}, 'loopback')`) as Promise<Record<string, any>>;
 
+    // Neon Mutation 1: test localLibrary isolation WITHOUT openProject() clearing the cache in between.
+    // Case A: starting with localLibrary === undefined on Home, unallowed library list must leave localLibrary undefined.
+    await desk.page.evaluate('scene.board()');
+    await desk.page.evaluate('scene.resetDoor([], true)');
+    assert.equal(await desk.page.evaluate('scene.localLib()'), undefined, 'board switched to Home starts with undefined localLibrary');
     const homeLib = await runDesk('library', {action: 'list'});
     assert.equal(homeLib.ok, true, JSON.stringify(homeLib));
     assert.equal(homeLib.dir, '');
     assert.ok(homeLib.images.some((i: any) => i.id === '0123456789abcdef'));
     assert.equal(homeLib.images.some((i: any) => i.id === 'fedcba9876543210'), false);
+    assert.equal(await desk.page.evaluate('scene.localLib()'), undefined, 'unallowed Home library list must not populate localLibrary cache');
 
-    // Person opens a board and opens Assets -> Local tab: board-scoped image MUST load and show.
+    // Case B: person opens a board and loads its Local tab, then goes Home (no openProject); unallowed Home library list must NOT overwrite localLibrary with global-only images.
     await desk.page.evaluate('scene.board()');
     await desk.page.evaluate("scene.view('assets')");
     await desk.page.locator('[data-action="tab"][data-tab="assets"]').click();
@@ -242,6 +271,12 @@ test('not-allowed caller on Home sees blank state.viewport, does not poison loca
     assert.ok(libCalls.some(c => typeof c.project === 'string' && c.project.length > 0), `opening board Local tab must fetch project images: ${JSON.stringify(libCalls)}`);
     const localHtml = await desk.page.locator('.library-content').innerHTML();
     assert.match(localHtml, /BoardOnly\.png/, 'person Local tab must show the board picture after unallowed Home library list');
+    await desk.page.evaluate('scene.resetDoor([], true)');
+    const homeLibAfter = await runDesk('library', {action: 'list'});
+    assert.equal(homeLibAfter.ok, true, JSON.stringify(homeLibAfter));
+    assert.equal(homeLibAfter.images.some((i: any) => i.id === 'fedcba9876543210'), false);
+    const cachedAfter = await desk.page.evaluate(() => (window as any).scene.localLib() as {images: Array<{id: string}>} | undefined);
+    assert.ok(cachedAfter?.images.some(i => i.id === 'fedcba9876543210'), `Home library list must not overwrite cached board localLibrary: ${JSON.stringify(cachedAfter)}`);
 
     // 3. Enumerate every read-grade route for a not-allowed caller on Home.
     await desk.page.evaluate('scene.resetDoor([], true)');

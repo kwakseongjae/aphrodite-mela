@@ -133,19 +133,33 @@ test('every "instead" aphrodite_apply_edits route mutates only the named block o
   assert.equal(afterP2.blocks.some((b: any) => b.block_id === p2Cta), false, 'delete removed named block on p2');
   assert.equal(afterP2.blocks.some((b: any) => b.kind === 'testimonial'), true, 'add placed block on p2');
 
-  // 2. Under Page View on p1, apply ops naming p2 still mutate ONLY p2.
+  // 2. Under Page View on p1, apply ops (move, delete, page rename) naming p2 still mutate ONLY p2 (Opus T5).
   await rig.page.evaluate('scene.page()');
   assert.equal((await run('state')).state.pageView, p1, 'Page View opened on p1');
-  const pvRename = await run('apply', {reason: 'Rename p2 during Page View of p1.', base_revision: (await run('state')).revision, ops: [{op: 'page', page_id: p2, name: 'Renamed In PV'}]});
-  assert.equal(pvRename.ok, true, JSON.stringify(pvRename));
+  const p2Testimonial = afterP2.blocks.find((b: any) => b.kind === 'testimonial').block_id as string;
+  const pvBatch = await run('apply', {
+    reason: 'Move, delete, and rename on p2 during Page View of p1.',
+    base_revision: (await run('state')).revision,
+    page_id: p2,
+    ops: [
+      {op: 'move', block_id: p2Hero, direction: 'up'},
+      {op: 'delete', block_id: p2Testimonial},
+      {op: 'page', page_id: p2, name: 'Renamed In PV'},
+    ],
+  });
+  assert.equal(pvBatch.ok, true, JSON.stringify(pvBatch));
   const c3 = await run('contract');
   assert.equal(c3.active_page_id, p1, 'Page View stayed on p1');
-  assert.equal(c3.pages.find((p: any) => p.page_id === p2).name, 'Renamed In PV');
+  const p2InPv = c3.pages.find((p: any) => p.page_id === p2);
+  assert.equal(p2InPv.name, 'Renamed In PV');
+  assert.equal(p2InPv.blocks[0].block_id, p2Hero, 'move worked on p2 under Page View');
+  assert.equal(p2InPv.blocks.some((b: any) => b.block_id === p2Testimonial), false, 'delete worked on p2 under Page View');
+  assert.equal(JSON.stringify(c3.pages.find((p: any) => p.page_id === p1).blocks), p1SnapBefore, 'p1 blocks stayed untouched under Page View');
   assert.equal(c3.pages.find((p: any) => p.page_id === p1).name, c1.pages.find((p: any) => p.page_id === p1).name);
   await rig.page.locator('[data-action="page-view-close"]').click();
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
 
-  // 3. With a hidden starter board and a visible section page, apply ops naming the visible section page mutate ONLY that page.
+  // 3. With a hidden starter board and a visible section page, apply ops (update, add, move, delete) naming the visible section page mutate ONLY that page (Opus T5).
   await rig.page.evaluate("scene.board('Starter Apply Test')");
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
   const s0 = await run('contract');
@@ -154,18 +168,23 @@ test('every "instead" aphrodite_apply_edits route mutates only the named block o
   const seeded = await run('apply', {
     reason: 'Insert visible section page alongside hidden starter.',
     base_revision: s0.revision,
-    patch: [{op: 'insert_page', index: 1, page: {id: visiblePageId, name: 'Visible Section', blocks: [{id: 'vis-hero', kind: 'hero', title: 'Old', text: '', label: 'Go', image: '', filled: false}]}}],
+    patch: [{op: 'insert_page', index: 1, page: {id: visiblePageId, name: 'Visible Section', blocks: [
+      {id: 'vis-hero', kind: 'hero', title: 'Old', text: '', label: 'Go', image: '', filled: false},
+      {id: 'vis-cta', kind: 'cta', title: 'Act', text: '', label: 'Now', image: '', filled: false},
+    ]}}],
   });
   assert.equal(seeded.ok, true, JSON.stringify(seeded));
   const s1 = await run('contract');
   assert.equal(s1.active_page_id, visiblePageId, 'shownPage is the visible section page');
   const upd = await run('apply', {
-    reason: 'Update visible hero image and add cta.',
+    reason: 'Update, add, move, and delete on visible section page.',
     base_revision: s1.revision,
     page_id: visiblePageId,
     ops: [
       {op: 'update', block_id: 'vis-hero', image: 'sample:desk-lamp'},
-      {op: 'add', component_kind: 'cta'},
+      {op: 'add', component_kind: 'testimonial'},
+      {op: 'move', block_id: 'vis-cta', direction: 'up'},
+      {op: 'delete', block_id: 'vis-cta'},
     ],
   });
   assert.equal(upd.ok, true, JSON.stringify(upd));
@@ -173,7 +192,9 @@ test('every "instead" aphrodite_apply_edits route mutates only the named block o
   assert.equal(s2.pages.find((p: any) => p.page_id === starterId).block_count, 0, 'hidden starter stayed untouched');
   const vis = s2.pages.find((p: any) => p.page_id === visiblePageId);
   assert.equal(vis.block_count, 2);
+  assert.equal(vis.blocks[0].block_id, 'vis-hero');
   assert.equal(vis.blocks[0].image, '/assets/samples/desk-lamp.webp');
+  assert.equal(vis.blocks.some((b: any) => b.block_id === 'vis-cta'), false, 'delete removed vis-cta on visible page');
 });
 
 test('all ten screen-edit rows are refused 423 when closed and 403 when connected across act, command (including when hidden), and ui on all surfaces, while the person can still press them', async () => {
