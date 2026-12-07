@@ -1,6 +1,7 @@
 import {after, before, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {importDesignMarkdown, initialProject, parseProject} from '../src/model';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
@@ -299,14 +300,98 @@ test('errors through leave, guardSwitch, bounded, and saveWorkspaces reach agent
     });
   }
 
-  // Verify leave() error for unsaved changes reaches an agent in English in Korean UI (refused edit + hub-open? hub-open is on Home, so trigger via unsaved library write on Home).
+  // Behavioral check for leave() timeout in Korean UI: agent gets English, person gets Korean.
+  await page.evaluate("scene.resetDoor(['claude-code'], true)");
   await page.evaluate(() => {
-    // Also verify static wiring: leave(), guardSwitch(), bounded(), and saveWorkspaces() support English for agents.
+    const orig = window.setTimeout.bind(window);
+    (window as any).__origSetTimeout = orig;
+    window.setTimeout = ((fn: TimerHandler, ms?: number, ...args: any[]) => orig(fn, typeof ms === 'number' && ms >= 10_000 ? 25 : ms, ...args)) as typeof setTimeout;
+    (window as any).aphroditeHoldWrites(true);
   });
+  try {
+    const leaveErr = await runAgent(page, 'act', {action: 'hub-open', data: {id: otherBoardId}});
+    assert.ok(leaveErr.error, `expected timeout error from leave(): ${JSON.stringify(leaveErr)}`);
+    assert.doesNotMatch(String(leaveErr.error), /[가-힣]/, `agent leave() timeout error must be English in Korean UI: ${leaveErr.error}`);
+    assert.match(String(leaveErr.error), /did not finish in 15 seconds/i);
+
+    await personClickAction(page, 'hub-open', {id: otherBoardId});
+    await page.waitForFunction(() => /15초 안에 끝나지 않아/.test(document.body.innerText));
+  } finally {
+    await page.evaluate(() => {
+      (window as any).aphroditeHoldWrites(false);
+      if ((window as any).__origSetTimeout) window.setTimeout = (window as any).__origSetTimeout;
+    });
+  }
+
+  // bounded() and guardSwitch() are unreachable by agents, so dead agent=false parameters are removed.
   const mainTs = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  assert.match(mainTs, /function bounded<T>\([\s\S]*?agent=false\)/, 'bounded() accepts agent=false for English timeout errors');
-  assert.match(mainTs, /async function guardSwitch\(agent=false\)\{if\(leaving\)\{saveTyping\(\);await flushDisk\(\);return;\}await leave\(\(\)=>undefined,agent\);\}/, 'guardSwitch() threads agent into leave()');
-  const hubOpenCase = mainTs.slice(mainTs.indexOf("case 'hub-open':"), mainTs.indexOf("case 'hub-delete':"));
-  assert.match(hubOpenCase, /await leave\([\s\S]*d\.author\.kind==='agent'\)/, 'hub-open passes agent flag to leave()');
-  assert.match(hubOpenCase, /saveWorkspaces\(setActiveWorkspace\(workspaces,ws\),d\.author\.kind==='agent'\)/, 'hub-open passes agent flag to saveWorkspaces()');
+  assert.doesNotMatch(mainTs, /function bounded<T>\([^)]*agent\s*=/, 'unused agent parameter removed from bounded()');
+  assert.doesNotMatch(mainTs, /function guardSwitch\([^)]*agent\s*=/, 'unused agent parameter removed from guardSwitch()');
+});
+
+test('board 200-limit, system bad radius/markdown, and invalid-project patch errors reach agents in English while person model errors stay Korean (Neon M5, Opus L2)', async () => {
+  const {page} = rig;
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto('http://localhost/');
+  await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'ko'); });
+  await page.goto('http://localhost/');
+  await page.locator('[data-action="welcome-sample"]').click();
+  await page.locator('.space-frame.active').waitFor();
+  await page.evaluate("scene.board(); scene.resetDoor(['claude-code'], false)");
+
+  const rev = () => runAgent(page, 'state').then(s => s.revision as string);
+  const c0 = await runAgent(page, 'contract');
+  const p1 = c0.active_page_id as string;
+
+  // 1. aphrodite_set_design_system on bad radius (50) and bad markdown -> English.
+  const badRadius = await runAgent(page, 'system', {tokens: {radius: 50}, reason: 'Try radius 50.', base_revision: await rev()});
+  assert.ok(badRadius.error, JSON.stringify(badRadius));
+  assert.doesNotMatch(String(badRadius.error), /[가-힣]/, `system radius 50 must be English: ${badRadius.error}`);
+  assert.match(String(badRadius.error), /radius.*48/i);
+
+  const badMd = await runAgent(page, 'system', {markdown: 'no tokens here', reason: 'Try bad markdown.', base_revision: await rev()});
+  assert.ok(badMd.error, JSON.stringify(badMd));
+  assert.doesNotMatch(String(badMd.error), /[가-힣]/, `system bad markdown must be English: ${badMd.error}`);
+  assert.match(String(badMd.error), /color token|primary: #RRGGBB/i);
+
+  // 2. apply patch leaving project invalid -> English (reference, proposal, system radius).
+  for (const [label, patch] of [
+    ['bad reference', [{op: 'set', on: 'project', field: 'reference', value: 'javascript:alert(1)'}]],
+    ['bad proposal', [{op: 'set', on: 'page', page_id: p1, field: 'proposal', value: {fromPageId: p1, label: 'x', kind: 'bogus'}}]],
+    ['bad radius', [{op: 'set', on: 'system', field: 'radius', value: 50}]],
+  ] as const) {
+    const r = await runAgent(page, 'apply', {reason: `Try ${label}.`, base_revision: await rev(), patch});
+    assert.ok(r.error, `${label}: ${JSON.stringify(r)}`);
+    assert.doesNotMatch(String(r.error), /[가-힣]/, `patch ${label} must be English: ${r.error}`);
+  }
+
+  // Person-facing model errors stay Korean (untouched).
+  const base = initialProject();
+  assert.throws(() => importDesignMarkdown('no tokens here', 'bad.md', base.system), /명시적인 색상 토큰을 찾지 못했습니다/);
+  assert.throws(() => parseProject(JSON.stringify({...base, reference: 'javascript:alert(1)'})), /프로젝트 참조가 올바르지 않습니다/);
+
+  // 3. aphrodite_create_board at the 200-board limit -> English.
+  await page.evaluate(() => {
+    const libKey = 'aphrodite-project-library-v1';
+    const lib = JSON.parse(localStorage.getItem(libKey) || '{"version":1,"entries":[]}');
+    const template = lib.entries[0];
+    while (lib.entries.length < 200) {
+      const idx = lib.entries.length;
+      const copy = structuredClone(template);
+      copy.project.id = `limit-board-${idx}`;
+      copy.project.name = `Board ${idx}`;
+      copy.project.pages = [{id: `p-${idx}`, name: 'Home', blocks: []}];
+      copy.project.activePageId = `p-${idx}`;
+      lib.entries.push(copy);
+    }
+    localStorage.setItem(libKey, JSON.stringify(lib));
+  });
+  await page.reload();
+  await page.locator('#app').waitFor();
+  await page.evaluate("scene.resetDoor(['claude-code'], true)");
+
+  const overLimit = await runAgent(page, 'board', {name: 'Board 201'});
+  assert.ok(overLimit.error, `expected 200-board limit error: ${JSON.stringify(overLimit)}`);
+  assert.doesNotMatch(String(overLimit.error), /[가-힣]/, `200-board limit error must be English: ${overLimit.error}`);
+  assert.match(String(overLimit.error), /200/);
 });
