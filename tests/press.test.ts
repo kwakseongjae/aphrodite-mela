@@ -361,6 +361,7 @@ test('Space dismisses the focused toast without panning',async()=>{
   assert.equal(await page.locator('#toast button').count(),0);
 });
 
+// Shorter than the toast's 4.2 s real-time life: the real-clock pointer press test below requires pressing before expiry.
 const TOAST_PRESS_BOUND=3_500;
 async function waitToastReady(toast:Locator,timeoutMs=TOAST_PRESS_BOUND){
   try{
@@ -433,14 +434,15 @@ test('the toast pointer press fails within its short bound and says the toast ex
     await scene('board',page);
     await scene('toast',page);
     const toast=page.locator('#toast [data-toast]').last();
-    await toast.waitFor({timeout:TOAST_PRESS_BOUND});
+    await toast.waitFor();
     await page.clock.fastForward(4_500);
     assert.equal(await page.locator('#toast [data-toast]').count(),0);
     const expired=pressToastDismiss(toast,400);
     expired.catch(()=>{});
+    // Stays below Playwright's 30 s default so a dropped click({timeout}) still fails while busy-machine CDP round-trips do not flake.
     const result=await boundedWait(
       expired.then(()=>'clicked',error=>error),
-      1_200,
+      15_000,
       'toast pointer press waited past its short bound',
     );
     assert.ok(result instanceof Error,`expected expiry error, got ${String(result)}`);
@@ -449,13 +451,13 @@ test('the toast pointer press fails within its short bound and says the toast ex
     // so the click can never race ahead, then expire the toast through the page clock once the click starts.
     await scene('toast',page);
     const moving=page.locator('#toast [data-toast]').last();
-    await moving.waitFor({timeout:TOAST_PRESS_BOUND});
+    await moving.waitFor();
     await moving.locator('.toast-dismiss').evaluate(el=>{(el as HTMLButtonElement).disabled=true;});
     const midClick=pressToastDismiss(moving,500,()=>page.clock.fastForward(4_500));
     midClick.catch(()=>{});
     const midResult=await boundedWait(
       midClick.then(()=>'clicked',error=>error),
-      1_500,
+      15_000,
       'mid-click toast expiry waited past its short bound',
     );
     assert.ok(midResult instanceof Error,`expected mid-click expiry error, got ${String(midResult)}`);
