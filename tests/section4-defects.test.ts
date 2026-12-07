@@ -35,19 +35,23 @@ test('a theme draft is cleared when switching boards and proposal-apply/export a
   await page.evaluate('scene.board()');
   const boardAId = (await runAgent(page, 'contract')).project.project_id as string;
 
-  // Person opens theme review on Board A, picks the blue draft, and closes without applying.
+  // Person opens theme review on Board A, picks the blue draft (#2255cc), captures it, and closes without applying.
   await personClickAction(page, 'theme-review');
   await page.locator('#modal-root [data-action="proposal-blue"]').click();
-  assert.equal(await page.evaluate('scene.themeDraftProject()'), boardAId, 'Board A has an open theme draft');
+  assert.equal(await page.evaluate('scene.captureThemeDraft()'), boardAId, 'Board A has an open theme draft');
   await page.keyboard.press('Escape');
 
   // Switching to Board B clears themeDraft so Board A's draft never follows the person.
   await page.evaluate("scene.board('Board B')");
   const boardBBefore = await runAgent(page, 'contract');
   assert.notEqual(boardBBefore.project.project_id, boardAId);
+  const boardBAccentBefore = (await runAgent(page, 'state')).state.accent as string;
+  assert.notEqual(boardBAccentBefore, '#2255cc');
   assert.equal(await page.evaluate('scene.themeDraftProject()'), null, 'openProject() must clear themeDraft');
 
-  // Even pressing proposal-apply or proposal-export on Board B must do nothing (no edit, no download).
+  // Re-seed Board A's stale themeDraft while Board B is open and exercise proposal-apply & proposal-export
+  // behaviorally as the person so the themeDraft.projectId !== project.id guard itself is proven (not only openProject).
+  assert.equal(await page.evaluate('scene.restoreThemeDraft()'), boardAId, 'stale Board A themeDraft is present on Board B');
   let downloaded = false;
   const onDownload = () => { downloaded = true; };
   page.on('download', onDownload);
@@ -56,18 +60,12 @@ test('a theme draft is cleared when switching boards and proposal-apply/export a
     await personClickAction(page, 'proposal-apply');
     await personClickAction(page, 'proposal-export');
     await page.waitForTimeout(200);
-    assert.equal((await runAgent(page, 'state')).seq, seqBefore, 'proposal-apply on Board B recorded no edit');
-    assert.equal(downloaded, false, 'proposal-export on Board B exported no draft from Board A');
+    assert.equal((await runAgent(page, 'state')).seq, seqBefore, 'proposal-apply refuses stale Board A draft on Board B');
+    assert.equal((await runAgent(page, 'state')).state.accent, boardBAccentBefore, 'Board B accent stays untouched');
+    assert.equal(downloaded, false, 'proposal-export refuses stale Board A draft on Board B');
   } finally {
     page.off('download', onDownload);
   }
-
-  // Verify handlers also guard themeDraft.projectId !== project.id directly in source.
-  const mainTs = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  const applyLine = mainTs.split('\n').find(l => l.includes("case 'proposal-apply':")) ?? '';
-  const exportLine = mainTs.split('\n').find(l => l.includes("case 'proposal-export':")) ?? '';
-  assert.match(applyLine, /themeDraft\.projectId!==project\.id/, 'proposal-apply must check themeDraft.projectId === project.id');
-  assert.match(exportLine, /themeDraft\.projectId!==project\.id/, 'proposal-export must check themeDraft.projectId === project.id');
 });
 
 test('a delayed loadLocalLibrary from Board A finishing after switching to Board B is dropped and Board B loads its own (Opus L5)', async () => {

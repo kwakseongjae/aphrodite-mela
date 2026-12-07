@@ -90,6 +90,7 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
     async function waitForCardNudge(){
       while(nudgeTimer||pendingNudgeFrames)await new Promise(requestAnimationFrame);
     }
+    let capturedDraft=null;
     Object.assign(window,{scene:{
       board:(name)=>{markWelcomed();endTour();closeModal();openProject(name?newBoard(name):project);},
       welcome:()=>welcomeModal(),
@@ -150,6 +151,11 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       view:(v)=>{showView(v);render();},
       localLib:()=>localLibrary,
       themeDraftProject:()=>themeDraft?.projectId??null,
+      captureThemeDraft:()=>{capturedDraft=themeDraft;return themeDraft?.projectId??null;},
+      restoreThemeDraft:()=>{themeDraft=capturedDraft;return themeDraft?.projectId??null;},
+      drift:(name)=>{project.name=name;},
+      startRun:()=>{assemblyRun=newRun(project,'Test stepRefusals','test',innerWidth,innerHeight);storeRun();},
+      runEvents:()=>assemblyRun?.events??[],
     }});
   `;
   const output=await build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';import {personOnlyRow} from './agent/commands.mjs';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',

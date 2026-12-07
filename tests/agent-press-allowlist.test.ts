@@ -456,3 +456,91 @@ test('command and ui command are refused without resolving any palette (editor a
   assert.equal(opened.ok, true, JSON.stringify(opened));
   assert.equal((await runAgent('state')).state.screen, 'editor');
 });
+
+test('zoom-fit, page fit, history leaving/nothing-to-step, and stepRefusals break all behave honestly when nothing happens (Opus L1)', async () => {
+  const {page} = rig;
+  const rev = () => runAgent('state').then(s => s.revision as string);
+
+  // 1. zoom-fit with nothing to fit (empty new board where only the hidden starter exists) -> 409.
+  await page.evaluate("scene.board('Empty Zoom Board'); scene.resetDoor(['claude-code'], false)");
+  const emptyZoom = await runAgent('act', {action: 'zoom-fit'});
+  assert.equal(emptyZoom.status, 409, `empty board zoom-fit must return 409: ${JSON.stringify(emptyZoom)}`);
+  assert.match(String(emptyZoom.error ?? ''), /No visible frames/i);
+
+  // 2. page with nav:"fit" when fitFrame cannot fit the frame -> 409.
+  await page.evaluate("scene.resetDoor(['claude-code'], false, true)");
+  const activeId = (await runAgent('contract')).active_page_id as string;
+  await page.evaluate(id => {
+    const frame = document.querySelector<HTMLElement>(`.space-frame[data-page-id="${id}"]`);
+    if (frame) frame.hidden = true;
+  }, activeId);
+  try {
+    const noFit = await runAgent('act', {action: 'page', data: {id: activeId, nav: 'fit'}, reason: 'Try fit hidden frame.', base_revision: await rev()});
+    assert.equal(noFit.status, 409, `page nav:fit when frame cannot fit must return 409: ${JSON.stringify(noFit)}`);
+    assert.match(String(noFit.error ?? ''), /Cannot fit that page/i);
+  } finally {
+    await page.evaluate(id => {
+      const frame = document.querySelector<HTMLElement>(`.space-frame[data-page-id="${id}"]`);
+      if (frame) frame.hidden = false;
+    }, activeId);
+  }
+
+  // 3a. history with empty undo stack -> 409 ("nothing to undo").
+  const emptyUndo = await runAgent('act', {action: 'undo', data: {seq: '1'}, reason: 'Undo empty stack.', base_revision: await rev()});
+  assert.equal(emptyUndo.status, 409, `empty undo stack must return 409: ${JSON.stringify(emptyUndo)}`);
+  assert.match(String(emptyUndo.error ?? ''), /nothing to undo/i);
+
+  // 3b. history when stepForScreen returns null (!done, e.g. redo cleared by untracked drift) -> 409 ("Nothing to redo.").
+  const edited = await runAgent('apply', {
+    reason: 'Seed one edit to undo.',
+    base_revision: await rev(),
+    ops: [{op: 'page', name: 'Drift Target'}],
+  });
+  assert.equal(edited.ok, true, JSON.stringify(edited));
+  const editSeq = String((await runAgent('state')).seq);
+  const undone = await runAgent('act', {action: 'undo', data: {seq: editSeq}, reason: 'Undo to populate redo.', base_revision: await rev()});
+  assert.equal(undone.ok, true, JSON.stringify(undone));
+  // Mutate project outside commit() so edits.redo still has editSeq at the top check, then reconcile() inside step() clears redo and returns null (!done).
+  await page.evaluate("scene.drift('Drifted Name')");
+  const nothingToRedo = await runAgent('act', {action: 'redo', data: {seq: editSeq}, reason: 'Redo after drift.', base_revision: await rev()});
+  assert.equal(nothingToRedo.status, 409, `redo with !done must return 409: ${JSON.stringify(nothingToRedo)}`);
+  assert.match(String(nothingToRedo.error ?? ''), /Nothing to redo/i);
+
+  // 3c. history while the board is being left (leaving > 0) -> 409 ("being saved or left").
+  const edited2 = await runAgent('apply', {
+    reason: 'Seed edit before leaving check.',
+    base_revision: await rev(),
+    ops: [{op: 'page', name: 'Leaving Target'}],
+  });
+  assert.equal(edited2.ok, true, JSON.stringify(edited2));
+  const seqLeaving = String((await runAgent('state')).seq);
+  const revLeaving = await rev();
+  const leavingBoardId = (await runAgent('contract')).project.project_id as string;
+  await page.evaluate(id => {
+    (window as any).aphroditeHoldWrites(true);
+    (window as any).aphroditeOpenLink(`aphrodite://open?board=${encodeURIComponent(id)}`);
+  }, leavingBoardId);
+  await page.waitForFunction(() => (window as any).aphroditeLeaving() > 0);
+  try {
+    const whileLeaving = await runAgent('act', {action: 'undo', data: {seq: seqLeaving}, reason: 'Undo while leaving.', base_revision: revLeaving});
+    assert.equal(whileLeaving.status, 409, `history while leaving must return 409: ${JSON.stringify(whileLeaving)}`);
+    assert.match(String(whileLeaving.error ?? ''), /being saved or left/i);
+  } finally {
+    await page.evaluate(() => { (window as any).aphroditeHoldWrites(false); });
+    await page.waitForFunction(() => (window as any).aphroditeLeaving() === 0);
+  }
+
+  // 4. stepRefusals break: refused approval undo returns 403 and records NO agent:act receipt on the active assembly run.
+  await page.evaluate("scene.resetDoor(['claude-code'], false, true); scene.startRun()");
+  await page.evaluate('scene.pick()');
+  await page.locator('.review-card [data-action="approve"]').press('Enter');
+  assert.equal(await page.evaluate('scene.approved()'), true, 'person approved the board');
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const approveSeq = String((await runAgent('state')).seq);
+  const eventsBefore = await page.evaluate(() => (window as any).scene.runEvents().length as number);
+  const refusedUndo = await runAgent('act', {action: 'undo', data: {seq: approveSeq}, reason: 'Try undoing approval.', base_revision: await rev()});
+  assert.equal(refusedUndo.status, 403, `undoing approval must return 403: ${JSON.stringify(refusedUndo)}`);
+  assert.match(String(refusedUndo.error ?? ''), /person's decision/);
+  const eventsAfter = await page.evaluate(() => (window as any).scene.runEvents() as Array<{kind: string}>);
+  assert.equal(eventsAfter.length, eventsBefore, `stepRefusals break must not record agent:act receipt: ${JSON.stringify(eventsAfter)}`);
+});

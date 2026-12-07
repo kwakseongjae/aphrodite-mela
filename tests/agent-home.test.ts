@@ -1,7 +1,7 @@
 import {after, before, beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {commandById, isPersonOnlyRow, personOnlyRow} from '../src/agent/commands.mjs';
+import {agentCommandRefusal, commandById, isPersonOnlyRow, personOnlyRow} from '../src/agent/commands.mjs';
 import {parseAgentCommand} from '../src/agent/bridge';
 import {gateFor, judge} from '../src/agent/authority';
 import {actionScreen} from '../src/editor/screens';
@@ -442,10 +442,21 @@ test('every edit row and surface checks the door (423) before arguments (400) be
       const closed = await runAgent(c.kind, c.payload(), surface);
       assert.equal(closed.status, 423, `${c.rowId}/${c.kind} on ${surface} closed must be 423, got ${JSON.stringify(closed)}`);
 
-      // 2. Connected without base_revision -> 400 naming base_revision, seq unchanged.
+      // 2. Connected without base_revision -> 403 for refused command / ui command; 400 naming base_revision for every other edit row, seq unchanged.
       await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
       const before = await runAgent('state', {}, surface);
+      const isRefusedCommand = c.kind === 'command' || (c.kind === 'ui' && c.payload().action === 'command');
       const noRev = await runAgent(c.kind, c.payload(), surface);
+      if (isRefusedCommand) {
+        assert.equal(noRev.status, 403, `${c.rowId}/${c.kind} on ${surface} must be refused 403, got ${JSON.stringify(noRev)}`);
+        assert.equal(noRev.error, agentCommandRefusal);
+        assert.equal((await runAgent('state', {}, surface)).seq, before.seq);
+        const stale = await runAgent(c.kind, c.payload('r2:stale'), surface);
+        assert.equal(stale.status, 403, `${c.rowId}/${c.kind} on ${surface} with stale revision stays refused 403, got ${JSON.stringify(stale)}`);
+        assert.equal(stale.error, agentCommandRefusal);
+        assert.equal((await runAgent('state', {}, surface)).seq, before.seq);
+        continue;
+      }
       assert.equal(noRev.status, 400, `${c.rowId}/${c.kind} on ${surface} without base_revision must be 400, got ${JSON.stringify(noRev)}`);
       assert.match(noRev.error ?? '', /base_revision/, `${c.rowId}/${c.kind}: ${noRev.error}`);
       assert.equal((await runAgent('state', {}, surface)).seq, before.seq, `${c.rowId}/${c.kind} without base_revision changed nothing`);
@@ -491,13 +502,12 @@ test('on Home with the door closed, command returns 423 regardless of hidden HTM
       assert.equal((await runAgent('act', {action})).status, 403, `Home closed static act ${action}`);
       assert.equal((await runAgent('ui', {action: 'act', name: action})).status, 403, `Home closed static ui ${action}`);
     }
-    // Connected on Home: command never resolves against the hidden board's palette (returns Home hint, not 403).
+    // Connected on Home: command is refused 403 identically without consulting any hidden board palette.
     await rig.page.evaluate("scene.resetDoor(['claude-code'], true)");
     for (const query of ['save', 'view', 'Save the picked page as HTML', 'View only']) {
       const res = await runAgent('command', {query});
-      assert.equal(res.screen, 'home', `Home open (${kind} hidden) command "${query}": ${JSON.stringify(res)}`);
-      assert.equal(res.visible, false);
-      assert.notEqual(res.status, 403, `Home open must not consult hidden board palette for "${query}"`);
+      assert.equal(res.status, 403, `Home open (${kind} hidden) command "${query}": ${JSON.stringify(res)}`);
+      assert.equal(res.error, agentCommandRefusal, `Home open refuses command identically without reading hidden ${kind} board`);
     }
   }
 });
@@ -829,7 +839,7 @@ test('agents cannot press hub-archive or other toggle/shortcut controls around n
   const card = page.locator(`[data-project-id="${id}"]`);
   await card.locator('.folio-more summary').click();
   await card.locator('[data-action="hub-archive"]').click();
-  await page.waitForTimeout(300);
+  await card.waitFor({state: 'detached', timeout: 5000});
   assert.equal((await runAgent('find', {query: 'Archive Guard Board'})).matches.length, 1, 'person click on hub-archive still restores');
 });
 
