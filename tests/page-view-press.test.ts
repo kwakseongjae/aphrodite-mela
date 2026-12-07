@@ -30,8 +30,8 @@ async function press(page:Page,p:Point){
 
 test('the first press reaches the page on entry, in its own frame and back on the board',async t=>{
   // Ask installed Chrome to use its own paint and input timing instead of Playwright's overrides.
-  const {page,browser}=await keyboardBrowser({args:['--disable-features=','--disable-gpu'],ignoreDefaultArgs:['--allow-pre-commit-input']});
-  t.after(()=>browser.close());
+  const {page,close}=await keyboardBrowser({args:['--disable-features=','--disable-gpu'],ignoreDefaultArgs:['--allow-pre-commit-input']});
+  t.after(()=>close());
   await page.setViewportSize({width:1440,height:900});
   await page.goto('http://localhost/');
   await page.evaluate('scene.board()');

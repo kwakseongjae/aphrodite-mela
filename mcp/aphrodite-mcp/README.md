@@ -39,7 +39,7 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 ## The tools
 
 <!-- generated:mcp-tools:start -->
-**27 MCP tools**, generated from `src/agent/commands.mjs`:
+**29 MCP tools**, generated from `src/agent/commands.mjs`:
 
 | Tool | Reads / writes | Input | For |
 |---|---|---|---|
@@ -63,6 +63,8 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 | `aphrodite_use_interface` | write | `{action: "command"\|"act", query?, name?, data?, reason?, base_revision?}` | Run a named interface action — Run a named interface action with act and name, or the best palette match with command and query. |
 | `aphrodite_add_image` | write | `{name, base64, scope?: "project"\|"global"}` | Add a picture to the library — Put an image into the local picture library so the design can use it. |
 | `aphrodite_delete_image` | write, destructive | `{image_id, scope?: "project"\|"global"}` | Delete a picture from the library — Remove a picture from the local library by its id. |
+| `aphrodite_list_skills` | read | `{}` | List board skills — List the skills this person has turned on for the open board, followed by the other installed prompts. |
+| `aphrodite_read_skill` | read | `{name, file?, start?, end?}` | Read a skill — Read an installed author’s Markdown for this board. |
 | `aphrodite_export_files` | write | `{without_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
 | `aphrodite_create_board` | write | `{name, workspace_id?}` | Create a new board — Create a new empty board in the library and return its project_id and initial revision without switching the board the person currently has open. |
 | `aphrodite_rename_board` | write | `{project_id?, name, reason, base_revision}` | Rename a board — Rename the currently open board, or any board in the library by `project_id`, recording the change in that board's ledger with your reason. |
@@ -131,6 +133,8 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `edit.system` | `aphrodite_set_design_system` · `POST /agent/system` | edit | ui, loopback, mcp, inApp | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. |
 | `read.export-contract` | `aphrodite_export_contract` · `POST /agent/export` | read | loopback, mcp, inApp | `{}` | Read the build contract — The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. |
 | `outside.export-files` | `aphrodite_export_files` · `POST /agent/export` | outside | ui, loopback, mcp, inApp | `{without_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
+| `read.skills` | `aphrodite_list_skills` · `GET /agent/skills` | read | loopback, mcp, inApp | `{}` | List board skills — List the skills this person has turned on for the open board, followed by the other installed prompts. |
+| `read.skill` | `aphrodite_read_skill` · `GET /agent/skill` | read | loopback, mcp, inApp | `{name, file?, start?, end?}` | Read a skill — Read an installed author’s Markdown for this board. |
 | `read.find` | `aphrodite_find` · `GET /agent/find` | read (allowed) | loopback, mcp, inApp | `{query?, scope?: "all"\|"boards"\|"pages"\|"text", project_id?, include_archived?, limit?, offset?}` | Find boards, pages and text on pages — Search across boards (name, brief, system), visible pages (name), and text on HTML or section pages, returning bounded matches and each board's project_id and current revision. |
 | `outside.project-new` | `aphrodite_create_board` · `POST /agent/board` | outside | loopback, mcp, inApp | `{name, workspace_id?}` | Create a new board — Create a new empty board in the library and return its project_id and initial revision without switching the board the person currently has open. |
 | `edit.project-rename` | `aphrodite_rename_board` · `POST /agent/rename` | edit | ui, loopback, mcp, inApp | `{project_id?, name, reason, base_revision}` | Rename a board — Rename the currently open board, or any board in the library by `project_id`, recording the change in that board's ledger with your reason. |
@@ -142,6 +146,10 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `human.assembly-end` | screen (person-only) | human | ui | `{}` | End an assembly run |
 | `human.render-failed` | screen (person-only) | human | ui | `{}` | Draw the screen again, or put away what said it stopped |
 | `human.start-fresh` | screen (person-only) | human | ui | `{}` | Start a fresh workspace when the old folder is gone |
+| `human.skill-install` | screen (person-only) | human | ui | `{name}` | Install a skill |
+| `human.skill-remove` | screen (person-only) | human | ui | `{name}` | Remove a skill |
+| `human.skill-on` | screen (person-only) | human | ui | `{name}` | Turn on a board skill |
+| `human.skill-off` | screen (person-only) | human | ui | `{name}` | Turn off a board skill |
 | `human.tool-ask` | screen (person-only) | human | ui | `{}` | Check a tool connection |
 | `human.tool-preview` | screen (person-only) | human | ui | `{}` | Preview a tool connection |
 | `human.tool-connect` | screen (person-only) | human | ui | `{}` | Connect a tool |

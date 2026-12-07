@@ -93,6 +93,8 @@ pub const ROUTES: &[&str] = &[
     "POST /agent/unkeep",
     "POST /agent/system",
     "POST /agent/export",
+    "GET /agent/skills",
+    "GET /agent/skill",
     "GET /agent/find",
     "POST /agent/board",
     "POST /agent/rename",
@@ -437,22 +439,39 @@ mod tests {
             let kind = path.strip_prefix("/agent/").expect("an /agent/ path");
             assert_eq!(route_kind(&method, path), Some(kind), "{route}");
         }
-        assert!(!ROUTES.is_empty());
+        assert_eq!(ROUTES.len(), 30);
     }
 
     #[test]
     fn routes_in_rust_match_the_command_table() {
         let table = include_str!("../../src/agent/commands.mjs");
         let mut expected: Vec<String> = Vec::new();
-        let needle = "route: {method: '";
+        let needle = "route:";
         let mut rest = table;
         while let Some(pos) = rest.find(needle) {
-            let after_method = &rest[pos + needle.len()..];
+            let after_route = rest[pos + needle.len()..].trim_start();
+            let Some(after_brace) = after_route.strip_prefix('{') else {
+                rest = &rest[pos + needle.len()..];
+                continue;
+            };
+            let after_mkey = after_brace.trim_start();
+            let Some(after_method_kw) = after_mkey.strip_prefix("method:") else {
+                rest = after_brace;
+                continue;
+            };
+            let after_method_q = after_method_kw.trim_start();
+            let Some(after_method) = after_method_q.strip_prefix('\'') else {
+                rest = after_method_q;
+                continue;
+            };
             let Some(m_end) = after_method.find('\'') else { break };
             let method = &after_method[..m_end];
-            let path_needle = "path: '";
-            let Some(p_pos) = after_method.find(path_needle) else { break };
-            let after_path = &after_method[p_pos + path_needle.len()..];
+            let Some(p_pos) = after_method.find("path:") else { break };
+            let after_path_q = after_method[p_pos + "path:".len()..].trim_start();
+            let Some(after_path) = after_path_q.strip_prefix('\'') else {
+                rest = after_path_q;
+                continue;
+            };
             let Some(p_end) = after_path.find('\'') else { break };
             let path = &after_path[..p_end];
             let entry = format!("{method} {path}");

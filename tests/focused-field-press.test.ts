@@ -7,7 +7,7 @@ let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 const approve='.review-card [data-action="approve"]';
 const title='[data-field="title"]';
 before(async()=>{rig=await keyboardBrowser();rig.page.setDefaultTimeout(15_000);});
-after(async()=>{await rig?.browser.close();});
+after(async()=>{await rig?.close();});
 beforeEach(async()=>{
   const {page}=rig;
   await page.goto('http://localhost/');

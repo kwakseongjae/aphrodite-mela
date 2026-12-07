@@ -5,6 +5,8 @@ import {clip} from '../text';
 import {words} from '../ui/words';
 
 export type AgentCommand=
+  |{kind:'skills'}
+  |{kind:'skill';name:string;file?:string;start?:number;end?:number}
   |{kind:'state'}
   |{kind:'contract';format?:'concise'|'detailed';pageId?:string}
   |{kind:'html';pageId:string;start?:number;end?:number}
@@ -59,8 +61,16 @@ function revisionOf(p:Record<string,unknown>,required=false):{baseRevision?:stri
 export const REMOVED_COMMAND = 'This command no longer exists, so use command or act instead.';
 const SAFE_ACTION=/^[a-z][a-z0-9-]{0,60}$/;
 
+function characterRange(kind:string,p:Record<string,unknown>):{error:string}|{start?:number;end?:number}{
+  const at=(v:unknown)=>v===undefined||v===''?undefined:typeof v==='number'?v:typeof v==='string'&&/^\d{1,9}$/.test(v)?Number(v):NaN;
+  const start=at(p.start),end=at(p.end);
+  for(const [name,n] of [['start',start],['end',end]] as const)if(n!==undefined&&!(Number.isInteger(n)&&n>=0))return {error:`${kind} ${name} must be a whole number of characters, 0 or more`};
+  if(start!==undefined&&end!==undefined&&end<start)return {error:`${kind} end comes after start`};
+  return {...(start!==undefined?{start}:{}),...(end!==undefined?{end}:{})};
+}
+
 /** Validates a raw command (from HTTP or JS). Returns the typed command or a human-readable error. */
-export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCommand}|{error:string}{
+export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCommand}|{error:string;code?:string}{
   const p=(payload&&typeof payload==='object'?payload:{}) as Record<string,unknown>;
   const str=(v:unknown,max=4000)=>typeof v==='string'&&v.length<=max?v:undefined;
   if(typeof kind==='string'&&['click','type','key','end'].includes(kind))return {error:REMOVED_COMMAND};
@@ -97,11 +107,8 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       const pageId=str(p.page_id??p.pageId,200);
       if(!pageId||!/^[a-zA-Z0-9_-]{1,200}$/.test(pageId))return {error:`${kind} needs "page_id": an html page id from aphrodite_get_contract`};
       if(kind==='text')return {command:{kind:'text',pageId}};
-      const at=(v:unknown)=>v===undefined||v===''?undefined:typeof v==='number'?v:typeof v==='string'&&/^\d{1,9}$/.test(v)?Number(v):NaN;
-      const start=at(p.start),end=at(p.end);
-      for(const [name,n] of [['start',start],['end',end]] as const)if(n!==undefined&&!(Number.isInteger(n)&&n>=0))return {error:`html ${name} must be a whole number of characters, 0 or more`};
-      if(start!==undefined&&end!==undefined&&end<start)return {error:'html end comes after start'};
-      return {command:{kind:'html',pageId,...(start!==undefined?{start}:{}),...(end!==undefined?{end}:{})}};
+      const range=characterRange('html',p);if('error' in range)return range;
+      return {command:{kind:'html',pageId,...range}};
     }
     case 'apply':{
       // The batch itself — ops, patch, reason, base_revision — is validated by parseBatch, which owns
@@ -146,6 +153,13 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       const why=reasonOf(p.reason,false);if('error' in why)return why;
       const read=revisionOf(p);if('error' in read)return read;
       return {command:{kind:'command',query:query.trim(),...why,...read}};
+    }
+    case 'skills': return {command:{kind:'skills'}};
+    case 'skill':{
+      if(typeof p.name!=='string')return {error:words['skill.name'].en,code:'name'};
+      if(p.file!==undefined&&typeof p.file!=='string')return {error:words['skill.path'].en,code:'path'};
+      const range=characterRange('skill',p);if('error' in range)return {error:words['skill.range'].en,code:'range'};
+      return {command:{kind:'skill',name:p.name,file:p.file,...range}};
     }
     case 'references': return {command:{kind:'references'}};
     case 'taste': return {command:{kind:'taste'}};

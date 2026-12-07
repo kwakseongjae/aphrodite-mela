@@ -233,7 +233,7 @@ async function observeDispatch(page:Awaited<ReturnType<typeof keyboardBrowser>>[
 }
 
 test('dispatch observation separates a held setup frame from a held command frame',async()=>{
-  const {page,browser}=await keyboardBrowser();
+  const {page,close}=await keyboardBrowser();
   try{
     await page.goto('http://localhost/');
     await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});
@@ -268,11 +268,11 @@ test('dispatch observation separates a held setup frame from a held command fram
     await page.clock.runFor(32);
     assert.equal(await page.evaluate('window.observed.result.ok'),true);
     assert.deepEqual(await page.evaluate('window.observed.calls'),['scroll'],'a command scroll fails the empty-event assertion');
-  }finally{await browser.close();}
+  }finally{await close();}
 });
 
 test('agent routes and named controls dispatch no DOM events and click no control in the document',async()=>{
-  const {page,browser}=await keyboardBrowser();
+  const {page,close}=await keyboardBrowser();
   try{
     await page.goto('http://localhost/');
     await observeDispatch(page);
@@ -309,5 +309,5 @@ test('agent routes and named controls dispatch no DOM events and click no contro
     await page.evaluate('scene.request()');
     await page.locator('.ask-dialog [data-action="ask-allow"]').press('Enter');
     assert.ok((await page.evaluate<string[]>('window.sentEvents')).includes('click'),'a fresh personal press reaches the same instrumentation');
-  }finally{await browser.close();}
+  }finally{await close();}
 });

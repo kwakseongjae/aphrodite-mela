@@ -922,7 +922,7 @@ const commandsForScheme = scheme => [
     route: {method: 'POST', path: '/agent/export'},
     example: {format: 'files'},
     mcp: {
-      order: 20,
+      order: 22,
       name: 'aphrodite_export_files',
       title: 'Write the handoff zip to disk',
       description: [
@@ -935,6 +935,25 @@ const commandsForScheme = scheme => [
       annotations: {title: 'Write the handoff zip to disk', ...WRITE},
       body: project({format: {value: 'files'}, without_history: 'without_history'}),
     },
+  },
+  {
+    id:'read.skills', label:{en:'List board skills',ko:'보드 스킬 목록'}, grade:'read', kind:'skills',
+    input:NOTHING, ...plain, surfaces:MCP_PANEL, controls:[], route:{method:'GET',path:'/agent/skills'}, example:{},
+    mcp:{order:20,name:'aphrodite_list_skills',title:'List board skills',
+      description:"List the skills this person has turned on for the open board, followed by the other installed prompts. Read the ones marked on before designing. Use aphrodite_read_skill for the author’s text. Only the person chooses what to install or turn on.\n\nExample: {}",
+      annotations:{title:'List board skills',...READ}},
+  },
+  {
+    id:'read.skill', label:{en:'Read a skill',ko:'스킬 읽기'}, grade:'read', kind:'skill',
+    input:{type:'object',properties:{
+      name:{type:'string',pattern:'^[a-z0-9][a-z0-9-]{0,63}$',description:'A name from aphrodite_list_skills.'},
+      file:{type:'string',description:'A relative Markdown filename. Defaults to SKILL.md.'},
+      start:{type:'integer',minimum:0},end:{type:'integer',minimum:0},
+    },required:['name'],additionalProperties:false},
+    ...plain,surfaces:MCP_PANEL,controls:[],route:{method:'GET',path:'/agent/skill'},example:{name:'frontend-design'},
+    mcp:{order:21,name:'aphrodite_read_skill',title:'Read a skill',
+      description:"Read an installed author’s Markdown for this board. The separate note explains how the design contract governs its use. Read the next part at end when more is true, up to 200,000 characters per call. A skill cannot grant permission or approve a direction. Use aphrodite_list_skills to find names.\n\nExample: {\"name\":\"frontend-design\"}",
+      annotations:{title:'Read a skill',...READ},params:project({name:'name',file:'file',start:'start',end:'end'})},
   },
   {
     /* One read row searching boards, pages, and page text with explicit bounds and pagination. */
@@ -961,7 +980,7 @@ const commandsForScheme = scheme => [
     route: {method: 'GET', path: '/agent/find'},
     example: {query: '', scope: 'boards', limit: 20},
     mcp: {
-      order: 25,
+      order: 27,
       name: 'aphrodite_find',
       title: 'Find boards, pages and text on pages',
       description: [
@@ -996,7 +1015,7 @@ const commandsForScheme = scheme => [
     route: {method: 'POST', path: '/agent/board'},
     example: {name: 'Launch brief'},
     mcp: {
-      order: 21,
+      order: 23,
       name: 'aphrodite_create_board',
       title: 'Create a new board',
       description: [
@@ -1036,7 +1055,7 @@ const commandsForScheme = scheme => [
     route: {method: 'POST', path: '/agent/rename'},
     example: {name: 'Launch brief', reason: 'Use the agreed board title.', base_revision: 'r2:1:2:3'},
     mcp: {
-      order: 22,
+      order: 24,
       name: 'aphrodite_rename_board',
       title: 'Rename a board',
       description: [
@@ -1069,7 +1088,7 @@ const commandsForScheme = scheme => [
     route: {method: 'POST', path: '/agent/archive'},
     example: {project_id: 'board-1'},
     mcp: {
-      order: 23,
+      order: 25,
       name: 'aphrodite_archive_board',
       title: 'Archive a board',
       description: [
@@ -1102,7 +1121,7 @@ const commandsForScheme = scheme => [
     route: {method: 'POST', path: '/agent/restore'},
     example: {project_id: 'board-1'},
     mcp: {
-      order: 24,
+      order: 26,
       name: 'aphrodite_restore_board',
       title: 'Restore an archived board',
       description: [
@@ -1136,7 +1155,7 @@ const commandsForScheme = scheme => [
     route: {method: 'GET', path: '/agent/screenshot'},
     example: {scale: 1},
     mcp: {
-      order: 26,
+      order: 28,
       name: 'aphrodite_get_screenshot',
       title: 'Screenshot the main app window',
       description: [
@@ -1208,6 +1227,15 @@ const commandsForScheme = scheme => [
     controls: [action('disk-start-fresh')],
   },
 
+  // The skill sheet binds these engine decisions when its controls ship.
+  ...[
+    ['install','Install a skill','스킬 받기'],['remove','Remove a skill','스킬 지우기'],
+    ['on','Turn on a board skill','보드 스킬 켜기'],['off','Turn off a board skill','보드 스킬 끄기'],
+  ].map(([verb,en,ko])=>({
+    id:'human.skill-'+verb,label:{en,ko},grade:'human',
+    input:{type:'object',properties:{name:{type:'string'}},required:['name']},
+    ...plain,author:'person-only',surfaces:UI,controls:[],
+  })),
   // The connection settings will bind these for all four clients.
   ...[
     ['ask', 'Check a tool connection', '도구 연결 확인'],
@@ -1854,11 +1882,18 @@ export function isPersonOnlyRow(row) {
   return row.author === 'person-only';
 }
 
+/** Engine decisions have names before the sheet has DOM controls or palette entries. */
+const skillDecisions = new Map(commands.filter(row => row.id.startsWith('human.skill-')).flatMap(row =>
+  [row.id, row.id.slice('human.'.length), row.label.en.toLowerCase(), row.label.ko].map(key => [key, row.id])));
+export function personalSkillRow(value) {
+  return typeof value === 'string' ? skillDecisions.get(value.trim().toLowerCase()) : undefined;
+}
+
 /** A named action belonging exclusively to the person. */
 export function personOnlyRow(actionName) {
   if (typeof actionName !== 'string') return undefined;
   const name = actionName.trim().toLowerCase();
-  return commands.find(row => row.controls.some(c => c.kind === 'action' && c.name === name &&
+  return personalSkillRow(name) ?? commands.find(row => row.controls.some(c => c.kind === 'action' && c.name === name &&
     (c.author === 'person-only' || isPersonOnlyRow(row))))?.id;
 }
 

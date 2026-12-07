@@ -1,3 +1,5 @@
+import {skillBook} from './skills/native';
+import {explainSkillError} from './skills/book';
 import { createIcons, createElement } from 'lucide';
 import {message as nativeQuestion} from '@tauri-apps/plugin-dialog';
 /** Last-resort crash surface: a blank webview hides everything, so what stopped is said in one sheet over the page (src/ui/notices.ts). */
@@ -58,11 +60,11 @@ import {workspaceFormHtml} from './workspace/workspace-ui';
 import {semanticTokens,resolveTokens,type SemanticToken} from './design/tokens';
 import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
-import {isWrite,judge,gateFor,normalizeCaller,HUMAN,HUMAN_ONLY_KIND,DOOR_KIND,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,isHumanOnlyAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
+import {isWrite,judge,gateFor,personalSkillRefusal,normalizeCaller,HUMAN,HUMAN_ONLY_KIND,DOOR_KIND,type Authority,type Holder,type Mode,connectionState,humanOnlyBlocked,isDoorAction,isHumanOnlyAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
 import {findInLibrary} from './agent/find';
 import {sendBridgeReply,takeWindowScreenshot} from './agent/screenshot';
-import {actionRow,agentControlRefusal,commandById,commands,filePickerNotice,gradeOfKind,personOnlyRow,personRefusal} from './agent/commands.mjs';
+import {actionRow,agentControlRefusal,commandById,commands,filePickerNotice,gradeOfKind,personalSkillRow,personOnlyRow,personRefusal} from './agent/commands.mjs';
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
 import {localLookups} from './local-lookups';
@@ -1876,7 +1878,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       const ws=entry.workspaceId??DEFAULT_WORKSPACE_ID;if(ws!==workspaces.activeId){saveWorkspaces(setActiveWorkspace(workspaces,ws));hubCardCache.clear();}
       saveLibrary(markOpened(library,entry.project.id));openProject(entry.project,d);});break;}
     case 'hub-delete': {if(refusal(d,'outside.project-delete'))break;const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(!entry)break;showModal(ui('Delete this board?','이 보드를 삭제할까요?'),esc(entry.project.name),deleteDialogHtml(uiLanguage,entry.project),'confirm');break;}
-    case 'hub-delete-confirm': {if(refusal(d,'outside.project-delete'))break;const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;saveLibrary({...library,entries:library.entries.filter(e=>e.project.id!==id)});closeModal();hubRefresh(d);toast(`‘${entry.project.name}’ · ${ui('deleted','삭제했습니다')}`);break;}
+    case 'hub-delete-confirm': {if(refusal(d,'outside.project-delete'))break;const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;saveLibrary({...library,entries:library.entries.filter(e=>e.project.id!==id)});await skillBook.forgetBoard(id);closeModal();hubRefresh(d);toast(`‘${entry.project.name}’ · ${ui('deleted','삭제했습니다')}`);break;}
     case 'hub-pin': {const id=el.dataset.id!;saveLibrary({...library,entries:library.entries.map(e=>e.project.id===id?{...e,pinned:!e.pinned}:e)});hubRefresh(d);document.querySelector(`[data-action="hub-pin"][data-id="${CSS.escape(id)}"]`)?.classList.add('folio-star-pop');break;}
     /* One project to another workspace. The bulk move that already existed only runs when a whole
        workspace is deleted, so until now a project's workspace was fixed from the moment it was made. */
@@ -2698,8 +2700,9 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   }
   // Half of a surrogate pair on its own is refused on its value, wherever in the command it is (0.3-R): the desktop cannot save it.
   const half=halfPairIn({kind,payload,caller});if(half)return {error:`${half} holds half of a surrogate pair on its own, which cannot be saved. Write the whole character, or leave it out.`,status:400};
+  const direct=personalSkillRow(kind);if(direct)return personalSkillRefusal(direct);
   const parsed=parseAgentCommand(kind,payload);
-  if('error' in parsed)return {error:parsed.error,status:parsed.error===REMOVED_COMMAND?410:400};
+  if('error' in parsed)return {...parsed,status:parsed.error===REMOVED_COMMAND?410:400};
   const c:AgentCommand=parsed.command;
   // Approving is judged here, before the lease or anything else moves: every agent door (the loopback
   // bridge, MCP, window.aphroditeAgent) arrives through this one function. On Home nothing resolves against a board off screen (M1).
@@ -2712,7 +2715,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   const shortcut=gate===HUMAN_ONLY_KIND||gate===DOOR_KIND?undefined:agentControlRefusal(control?.action);
   if(shortcut)return {error:shortcut,status:403};
   const verdict=judge(gate,who,currentAuthority());
-  if(!verdict.allow)return {error:verdict.error,status:verdict.status};
+  if(!verdict.allow)return {error:verdict.error,status:verdict.status,...(verdict.code?{code:verdict.code}:{})};
   // While a close or a restart is under way, by the closer's own word (0.3-R fix 3 #16, fix 4 #2).
   if(closer.busy()&&isWrite(gate))return {error:'Aphrodite is saving to close or restart, so nothing was changed. Try again once it is open.',status:423};
   if(c.kind==='command'&&control?.off)return {error:control.off.en,status:409};
@@ -2734,6 +2737,11 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     if(screen!=='editor')return {ok:true,screen:'home',visible:false,hint:HOME_CANVAS_HINT};
     const read=c.kind==='html'?pageHtmlRead(project,c):pageTextRead(project,c);
     return 'error' in read?read:{...read,...revisionInfo(),link:openLink(project.id,c.pageId??pageOnScreen().id)};
+  }
+  if(c.kind==='skills'||c.kind==='skill'){
+    if(screen!=='editor')return {ok:true,screen:'home',visible:false,hint:HOME_CANVAS_HINT};
+    try{return c.kind==='skills'?await skillBook.list(project.id):await skillBook.read(project.id,c.name,c.file,c);}
+    catch(e){return explainSkillError(e);}
   }
   if(c.kind==='components')return {ok:true,...componentVocabulary()};
   if(c.kind==='changes'){

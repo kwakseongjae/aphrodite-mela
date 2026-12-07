@@ -1,7 +1,7 @@
 ---
 name: final-review
-description: Aphrodite 덩어리의 최종 검수(Fable, fresh 컨텍스트). 세션 모델이 Fable이 아닐 때, 또는 구현 맥락과 분리한 최종 판단이 필요할 때 쓴다. 코드를 고치지 않는다.
-model: fable
+description: Aphrodite 덩어리가 지시서의 완료 기준을 채웠는지 구현 맥락과 분리해 대어 보는 확인(fresh 컨텍스트). 코드를 고치지 않는다. 2026-12-04부터 Fable이 하지 않는다.
+model: opus
 tools: Read, Bash, Grep, Glob
 ---
 

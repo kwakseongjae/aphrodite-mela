@@ -76,3 +76,4 @@ export function isPersonOnlyRow(row: Row | undefined): boolean;
 export function personOnlyRow(actionName: unknown): string | undefined;
 export function personRefusal(actionName: unknown): {en: string; ko: string} | undefined;
 export function agentControlRefusal(actionName: unknown): string | undefined;
+export function personalSkillRow(name: unknown): string | undefined;

@@ -18,6 +18,8 @@ pub(super) struct Record {
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]
 pub(super) struct Repoint {
     pub previous: String,
+    #[serde(default)]
+    pub previous_foreign: bool,
     pub target: String,
 }
 impl Record {
@@ -100,7 +102,7 @@ fn open_existing_lock(path: &Path, settings: &[PathBuf], owner: u32) -> Result<O
 
 // Every Store holds a shared lock on the directory while it uses a profile lock.
 // Repair takes the directory exclusively so nobody can still be using the old inode.
-fn wait_for_lock(
+pub(super) fn wait_for_lock(
     file: &File,
     deadline: Instant,
     try_lock: fn(&File) -> io::Result<()>,
@@ -244,6 +246,44 @@ impl Store {
         }
         Ok(value)
     }
+    pub fn last_registered(e: &Engine) -> Result<Option<String>> {
+        Self::last_registered_in(e, &e.app_data)
+    }
+    fn last_registered_in(e: &Engine, data: &Path) -> Result<Option<String>> {
+        let path = record_path(data, &profile_dir(e)?);
+        let record = Self::read_path(&path, &e.claude_settings())?;
+        if record.registered.is_none() {
+            return Ok(None);
+        }
+        let lock = path.with_extension("lock");
+        let Some(file) =
+            open_existing_lock(&lock, &e.claude_settings(), unsafe { libc::geteuid() })?
+        else {
+            return Ok(None);
+        };
+        Ok(record
+            .registered
+            .filter(|_| file.metadata().is_ok_and(|m| m.len() == 0)))
+    }
+    pub(super) fn backup_sidecar(&self, previous: &str) -> Result<()> {
+        let dir = self.path.parent().ok_or(Code::InvalidPath)?;
+        let mut file = tempfile::Builder::new()
+            .prefix("claude-aphrodite-")
+            .suffix(".bak")
+            .tempfile_in(dir)
+            .map_err(|_| Code::RecordFailed)?;
+        files::make_private(file.as_file())?;
+        serde_json::to_writer(
+            &mut file,
+            &serde_json::json!({"type":"stdio","command":previous,"args":[]}),
+        )
+        .map_err(|_| Code::RecordFailed)?;
+        file.as_file().sync_all().map_err(|_| Code::RecordFailed)?;
+        file.keep().map_err(|_| Code::RecordFailed)?;
+        File::open(dir)
+            .and_then(|d| d.sync_all())
+            .map_err(|_| Code::RecordFailed)
+    }
     pub fn peek(e: &Engine) -> Result<Record> {
         Self::peek_in(e, &e.app_data)
     }
@@ -256,15 +296,18 @@ impl Store {
     // A sibling journal can identify a path for confirmed removal. Only the
     // current installation's locked record participates in the ownership check.
     pub fn other_installation_registered(e: &Engine, command: &str) -> bool {
-        let Some(id) = e.app_data.file_name().and_then(|s| s.to_str()) else {
-            return false;
-        };
-        let other_id = match id.strip_suffix(".preview") {
-            Some(stable_id) => stable_id.to_owned(),
-            None => format!("{id}.preview"),
-        };
-        Self::peek_in(e, &e.app_data.with_file_name(other_id))
-            .is_ok_and(|r| r.registered.as_deref() == Some(command))
+        Self::sibling_registered(e).is_ok_and(|r| r.as_deref() == Some(command))
+    }
+    pub(super) fn sibling_registered(e: &Engine) -> Result<Option<String>> {
+        let id = e
+            .app_data
+            .file_name()
+            .and_then(|s| s.to_str())
+            .ok_or(Code::InvalidPath)?;
+        let other_id = id
+            .strip_suffix(".preview")
+            .map_or_else(|| format!("{id}.preview"), str::to_owned);
+        Self::last_registered_in(e, &e.app_data.with_file_name(other_id))
     }
     pub fn read(&self) -> Result<(Record, Option<String>)> {
         let mut record = Self::read_path(&self.path, &self.settings)?;

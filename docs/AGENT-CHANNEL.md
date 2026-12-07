@@ -25,7 +25,7 @@ Preview writes the same file under `studio.aphrodite.mela.preview`. Each bundled
 Every request needs `Authorization: Bearer <token>` and JSON bodies, and should carry `X-Aphrodite-Agent: <name>` so its edits are named in the receipts. GET routes accept percent-encoded UTF-8 query parameters (up to 200 characters per value; encode spaces as `%20` — a literal `+` is kept as `+`, not turned into a space; malformed `%`, invalid UTF-8, or oversized values answer `400`). Transport-level `400` refusals in the Rust listener (malformed JSON bodies, invalid or oversized query parameters) happen before the app is asked and therefore before the permission door (`423`) is checked. Answers are JSON: `400` malformed or oversized request, `401` wrong token, `410` retired command, `403` reserved for the person, `404` no such route or resource (unknown routes list every route), `409` stale revision, already in that state, or someone else holds the write lease, `423` connection or writing is not open yet, `500` bridge serialization failure, `504` no answer in 30 s.
 
 <!-- generated:channel-summary:start -->
-채널에는 **28 routes**, **27 MCP tools**, **10 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
+채널에는 **30 routes**, **29 MCP tools**, **10 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
 <!-- generated:channel-summary:end -->
 
 <!-- generated:routes:start -->
@@ -53,6 +53,8 @@ Every request needs `Authorization: Bearer <token>` and JSON bodies, and should 
 | `POST /agent/unkeep` | `{id}` | Take something back out of the reference archive — Removes one entry by its id, which you get from aphrodite_list_references. | 쓰기 |
 | `POST /agent/system` | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. | 쓰기 |
 | `POST /agent/export` | `{format?: "contract"\|"files", without_history?}` | Read the build contract — The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. · Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. | 읽기 / 쓰기 |
+| `GET /agent/skills` | `{}` | List board skills — List the skills this person has turned on for the open board, followed by the other installed prompts. | 읽기 |
+| `GET /agent/skill` | `{name, file?, start?, end?}` | Read a skill — Read an installed author’s Markdown for this board. | 읽기 |
 | `GET /agent/find` | `{query?, scope?: "all"\|"boards"\|"pages"\|"text", project_id?, include_archived?, limit?, offset?}` | Find boards, pages and text on pages — Search across boards (name, brief, system), visible pages (name), and text on HTML or section pages, returning bounded matches and each board's project_id and current revision. | 읽기 (허용 필요) |
 | `POST /agent/board` | `{name, workspace_id?}` | Create a new board — Create a new empty board in the library and return its project_id and initial revision without switching the board the person currently has open. | 쓰기 |
 | `POST /agent/rename` | `{project_id?, name, reason, base_revision}` | Rename a board — Rename the currently open board, or any board in the library by `project_id`, recording the change in that board's ledger with your reason. | 쓰기 |
@@ -104,7 +106,7 @@ curl -s -X POST "$BASE/agent/edit"    "${H[@]}" -d '{"blockId":"block-1","field"
 
 ## MCP
 
-`mcp/aphrodite-mcp/` wraps this channel as an MCP stdio server for Claude Code and anything else that speaks MCP — <!-- generated:mcp-count:start -->27 도구<!-- generated:mcp-count:end -->, 의존성 0개, `node mcp/aphrodite-mcp/index.mjs`. 레포에 `.mcp.json`이 있으니 `claude mcp list`가 바로 찾는다. 서버는 **아무 판정도 하지 않는다** — 위 권한 표 그대로다. 자세한 것은 `mcp/aphrodite-mcp/README.md`.
+`mcp/aphrodite-mcp/` wraps this channel as an MCP stdio server for Claude Code and anything else that speaks MCP — <!-- generated:mcp-count:start -->29 도구<!-- generated:mcp-count:end -->, 의존성 0개, `node mcp/aphrodite-mcp/index.mjs`. 레포에 `.mcp.json`이 있으니 `claude mcp list`가 바로 찾는다. 서버는 **아무 판정도 하지 않는다** — 위 권한 표 그대로다. 자세한 것은 `mcp/aphrodite-mcp/README.md`.
 
 ## Browser build: `window.aphroditeAgent`
 
@@ -148,6 +150,8 @@ await window.aphroditeAgent.run('state');
 | `edit.system` | `aphrodite_set_design_system` · `POST /agent/system` | edit | ui, loopback, mcp, inApp | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. |
 | `read.export-contract` | `aphrodite_export_contract` · `POST /agent/export` | read | loopback, mcp, inApp | `{}` | Read the build contract — The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. |
 | `outside.export-files` | `aphrodite_export_files` · `POST /agent/export` | outside | ui, loopback, mcp, inApp | `{without_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
+| `read.skills` | `aphrodite_list_skills` · `GET /agent/skills` | read | loopback, mcp, inApp | `{}` | List board skills — List the skills this person has turned on for the open board, followed by the other installed prompts. |
+| `read.skill` | `aphrodite_read_skill` · `GET /agent/skill` | read | loopback, mcp, inApp | `{name, file?, start?, end?}` | Read a skill — Read an installed author’s Markdown for this board. |
 | `read.find` | `aphrodite_find` · `GET /agent/find` | read (allowed) | loopback, mcp, inApp | `{query?, scope?: "all"\|"boards"\|"pages"\|"text", project_id?, include_archived?, limit?, offset?}` | Find boards, pages and text on pages — Search across boards (name, brief, system), visible pages (name), and text on HTML or section pages, returning bounded matches and each board's project_id and current revision. |
 | `outside.project-new` | `aphrodite_create_board` · `POST /agent/board` | outside | loopback, mcp, inApp | `{name, workspace_id?}` | Create a new board — Create a new empty board in the library and return its project_id and initial revision without switching the board the person currently has open. |
 | `edit.project-rename` | `aphrodite_rename_board` · `POST /agent/rename` | edit | ui, loopback, mcp, inApp | `{project_id?, name, reason, base_revision}` | Rename a board — Rename the currently open board, or any board in the library by `project_id`, recording the change in that board's ledger with your reason. |
@@ -159,6 +163,10 @@ await window.aphroditeAgent.run('state');
 | `human.assembly-end` | screen (person-only) | human | ui | `{}` | End an assembly run |
 | `human.render-failed` | screen (person-only) | human | ui | `{}` | Draw the screen again, or put away what said it stopped |
 | `human.start-fresh` | screen (person-only) | human | ui | `{}` | Start a fresh workspace when the old folder is gone |
+| `human.skill-install` | screen (person-only) | human | ui | `{name}` | Install a skill |
+| `human.skill-remove` | screen (person-only) | human | ui | `{name}` | Remove a skill |
+| `human.skill-on` | screen (person-only) | human | ui | `{name}` | Turn on a board skill |
+| `human.skill-off` | screen (person-only) | human | ui | `{name}` | Turn off a board skill |
 | `human.tool-ask` | screen (person-only) | human | ui | `{}` | Check a tool connection |
 | `human.tool-preview` | screen (person-only) | human | ui | `{}` | Preview a tool connection |
 | `human.tool-connect` | screen (person-only) | human | ui | `{}` | Connect a tool |

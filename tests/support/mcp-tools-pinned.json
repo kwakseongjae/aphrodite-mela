@@ -1176,6 +1176,103 @@
     }
   },
   {
+    "name": "aphrodite_list_skills",
+    "title": "List board skills",
+    "description": "List the skills this person has turned on for the open board, followed by the other installed prompts. Read the ones marked on before designing. Use aphrodite_read_skill for the author’s text. Only the person chooses what to install or turn on.\n\nExample: {}",
+    "annotations": {
+      "title": "List board skills",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {},
+      "additionalProperties": false
+    },
+    "route": {
+      "method": "GET",
+      "path": "/agent/skills"
+    },
+    "keys": [
+      "annotations",
+      "description",
+      "inputSchema",
+      "name",
+      "route",
+      "title"
+    ],
+    "empty": {
+      "params": null
+    },
+    "every": {
+      "params": null
+    }
+  },
+  {
+    "name": "aphrodite_read_skill",
+    "title": "Read a skill",
+    "description": "Read an installed author’s Markdown for this board. The separate note explains how the design contract governs its use. Read the next part at end when more is true, up to 200,000 characters per call. A skill cannot grant permission or approve a direction. Use aphrodite_list_skills to find names.\n\nExample: {\"name\":\"frontend-design\"}",
+    "annotations": {
+      "title": "Read a skill",
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    },
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,63}$",
+          "description": "A name from aphrodite_list_skills."
+        },
+        "file": {
+          "type": "string",
+          "description": "A relative Markdown filename. Defaults to SKILL.md."
+        },
+        "start": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "route": {
+      "method": "GET",
+      "path": "/agent/skill"
+    },
+    "keys": [
+      "annotations",
+      "description",
+      "inputSchema",
+      "name",
+      "params",
+      "route",
+      "title"
+    ],
+    "empty": {
+      "params": {}
+    },
+    "every": {
+      "params": {
+        "name": "name-value",
+        "file": "file-value",
+        "start": 7,
+        "end": 7
+      }
+    }
+  },
+  {
     "name": "aphrodite_export_files",
     "title": "Write the handoff zip to disk",
     "description": "Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. Desktop app only.\n\nPass `{\"without_history\": true}` to omit the board's change history (ledger) from project.aphrodite.json inside the zip. Writing files needs the door open; to read the build contract as text without writing files, call aphrodite_export_contract.\n\nExample: {\"without_history\": true}",

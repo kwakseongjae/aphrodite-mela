@@ -285,6 +285,28 @@
       "inApp": true
     }
   },
+  "read.skills": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
+  "read.skill": {
+    "grade": "read",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": false,
+      "mcp": true,
+      "loopback": true,
+      "inApp": true
+    }
+  },
   "read.find": {
     "grade": "read",
     "author": "transport",
@@ -404,6 +426,50 @@
     }
   },
   "human.start-fresh": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.skill-install": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.skill-remove": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.skill-on": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.skill-off": {
     "grade": "human",
     "author": "person-only",
     "personOnly": true,

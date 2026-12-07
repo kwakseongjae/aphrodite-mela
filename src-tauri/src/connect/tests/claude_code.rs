@@ -2317,3 +2317,119 @@ fn fix4_guide_explains_the_shared_journal_and_displaced_lock_names() {
         assert!(guide.contains(detail), "missing guide detail: {detail}");
     }
 }
+
+#[test]
+fn camp_confirmation_preserves_an_opaque_claude_definition_and_cannot_remove_it() {
+    use super::super::camps::{Camp, Selection};
+    let f = Fixture::new();
+    f.state("/foreign/tool", "--secret value");
+    let mut choose = Selection::new(Camp::ClaudeCode);
+    let result = json!(f.e().change_camp(&choose, Action::Connect));
+    assert_eq!(result["state"], "needs_confirmation");
+    choose.confirm_replacement = true;
+    choose.fingerprint = result["fingerprint"].as_str().map(String::from);
+    assert_eq!(
+        json!(f.e().change_camp(&choose, Action::Connect))["code"],
+        "backup_unavailable"
+    );
+    assert_eq!(
+        json!(f.e().change_camp(&choose, Action::Remove))["code"],
+        "foreign_entry"
+    );
+    assert!(f.calls().iter().all(|c| c["args"][1] == "get"));
+}
+
+#[test]
+fn camp_switch_keeps_the_other_installation_backup_and_rollback_claim() {
+    use super::super::camps::{Camp, Selection};
+    let f = Fixture::new();
+    let stable = f.installation(STABLE_ID, STABLE_SIDECAR);
+    let preview = f.installation(&format!("{STABLE_ID}.preview"), PREVIEW_SIDECAR);
+    let mut choice = Selection::new(Camp::ClaudeCode);
+    assert_eq!(
+        json!(stable.change_camp(&choice, Action::Connect))["state"],
+        "connected"
+    );
+    assert_eq!(
+        json!(stable.cell(choice.tool).unwrap())["connectionBasis"],
+        "journal"
+    );
+    assert_eq!(json!(stable.cell(choice.tool).unwrap())["recorded"], true);
+    assert_eq!(
+        json!(preview.inspect_cell(choice.tool, true).unwrap())["otherInstallation"],
+        true
+    );
+    let request = json!(preview.change_camp(&choice, Action::Connect));
+    choice.fingerprint = request["fingerprint"].as_str().map(String::from);
+    choice.confirm_replacement = true;
+    f.override_reply("add", json!({"exit":17,"once":true}));
+    assert_eq!(
+        json!(preview.change_camp(&choice, Action::Connect))["code"],
+        "repoint_restored"
+    );
+    assert_eq!(
+        json!(preview.inspect_cell(choice.tool, true).unwrap())["owned"],
+        false
+    );
+    assert_eq!(
+        json!(stable.inspect_cell(choice.tool, true).unwrap())["connected"],
+        true
+    );
+    let backup = fs::read_dir(preview.app_data.join("connect"))
+        .unwrap()
+        .flatten()
+        .find(|f| f.path().extension().is_some_and(|ext| ext == "bak"))
+        .unwrap();
+    let data: Value = serde_json::from_slice(&fs::read(backup.path()).unwrap()).unwrap();
+    assert_eq!(
+        data,
+        json!({"command":STABLE_SIDECAR,"type":"stdio","args":[]})
+    );
+}
+
+#[test]
+fn fix1_claude_journal_is_provisional_until_the_next_lookup() {
+    use super::super::camps::{Camp, Selection};
+    let f = Fixture::new();
+    let choice = Selection::new(Camp::ClaudeCode);
+    assert_eq!(
+        json!(f.e().change_camp(&choice, Action::Connect))["code"],
+        "registered"
+    );
+    fs::remove_file(f.e().home.join("entry")).unwrap();
+    let before = f.calls().len();
+    let cell = json!(f.e().cell(choice.tool).unwrap());
+    assert_eq!(f.calls().len(), before);
+    assert_eq!(cell["connected"], Value::Null);
+    assert_eq!(cell["recorded"], true);
+    assert_eq!(
+        json!(f.e().inspect_cell(choice.tool, true).unwrap())["connected"],
+        false
+    );
+    assert_eq!(json!(f.e().cell(choice.tool).unwrap())["recorded"], false);
+}
+
+#[test]
+fn fix1_claude_disconnect_preserves_foreign_and_sibling_definition_bytes() {
+    use super::super::camps::{Camp, Selection};
+    for sibling in [false, true] {
+        let f = Fixture::new();
+        let choice = Selection::new(Camp::ClaudeCode);
+        if sibling {
+            let preview = f.installation(&format!("{STABLE_ID}.preview"), PREVIEW_SIDECAR);
+            assert_eq!(
+                json!(preview.change_camp(&choice, Action::Connect))["code"],
+                "registered"
+            );
+        } else {
+            f.state("/foreign/command", "--their-arguments");
+        }
+        let path = f.e().home.join("entry");
+        let bytes = fs::read(&path).unwrap();
+        let calls = f.calls().len();
+        let outcome = json!(f.e().change_camp(&choice, Action::Remove));
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+        assert_eq!(outcome["code"], "foreign_entry");
+        assert!(f.calls()[calls..].iter().all(|c| c["args"][1] == "get"));
+    }
+}

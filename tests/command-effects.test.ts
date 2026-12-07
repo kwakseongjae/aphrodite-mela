@@ -33,7 +33,8 @@ const EXTERNAL_COMMANDS=[
 ];
 /** Tauri commands that only read, or are the agent channel's own plumbing. */
 const INTERNAL_COMMANDS=[
-  'disk_begin_close','disk_end_close',
+  'skills_read','skills_status',
+  'disk_begin_close','disk_end_close','connect_cells','connect_prompt_path',
   'agent_bridge_reply','agent_bridge_start','fonts_installed','image_library_list','image_library_read','recognize_reference',
   'references_list','references_poster','render_free_page','render_page','taste_read','vault_read','workspace_read','workspace_recovery',
   // A free page's frame reads its copy from free-pages/ and its media from board-media/ (0.3-P2): drawing, not an edit.
@@ -58,8 +59,12 @@ const INTERNAL_COMMANDS=[
  */
 const FILE_READS=['board_media_import'];
 // The shell's person-only import receives names from an OS picker or hand-over, and reads only in that grant.
+const PERSONAL_SKILL_FILES=['skills_install','skills_remove'];
 const GRANTED_FILES=['html_import_pick','html_import_take','html_import_read','html_import_media','html_import_finish',
   'html_project_pick','html_project_describe','html_project_check','html_project_inspect','html_project_publish'];
+// Each external tool command has one typed caller. Mutations use the existing human row
+// and main-window credential; connect-camps.test exercises all three agent transports.
+const TOOL_COMMANDS=['connect_selected','connect_reconnect','connect_disconnect','connect_inspect','connect_version','connect_limits'];
 const EFFECT=new RegExp([
   `\\binvoke(?:<[^\\n]*?>)?\\('(?:${EXTERNAL_COMMANDS.join('|')})'`,
   'navigator\\.clipboard\\.write',
@@ -217,8 +222,8 @@ test('a listener that leaves the app without a control is caught, directly or th
 test('every Tauri command the interface invokes is classed as leaving the app or not',()=>{
   const invoked=new Set<string>();
   for(const text of Object.values(tree))for(const m of text.matchAll(/\binvoke(?:<[^\n]*?>)?\('([a-z_]+)'/g))invoked.add(m[1]);
-  for(const name of invoked)assert.ok(EXTERNAL_COMMANDS.includes(name)||INTERNAL_COMMANDS.includes(name)||FILE_READS.includes(name)||GRANTED_FILES.includes(name),`invoke('${name}') is not classed in this test`);
-  assert.deepEqual([...EXTERNAL_COMMANDS,...INTERNAL_COMMANDS,...FILE_READS,...GRANTED_FILES].filter(n=>!invoked.has(n)),[],'no class names a command nothing invokes');
+  for(const name of invoked)assert.ok(EXTERNAL_COMMANDS.includes(name)||INTERNAL_COMMANDS.includes(name)||FILE_READS.includes(name)||GRANTED_FILES.includes(name)||PERSONAL_SKILL_FILES.includes(name)||TOOL_COMMANDS.includes(name),`invoke('${name}') is not classed in this test`);
+  assert.deepEqual([...EXTERNAL_COMMANDS,...INTERNAL_COMMANDS,...FILE_READS,...GRANTED_FILES,...PERSONAL_SKILL_FILES,...TOOL_COMMANDS].filter(n=>!invoked.has(n)),[],'no class names a command nothing invokes');
 });
 
 /* 0.3-P2-fix1 #11: media_add with a path copies a file an agent names on this Mac onto the board, where
@@ -259,4 +264,19 @@ test('granted-file IPC is invoked only from the native import module, including 
   checkOwners(tree);
   const duplicate = {...tree, 'second.ts': "invoke('html_import_read', args)"};
   assert.throws(() => checkOwners(duplicate), /html_import_read/);
+});
+
+test('personal skill file commands only originate in the skill book native adapter',()=>{
+  for(const command of PERSONAL_SKILL_FILES){
+    const sources=Object.entries(tree).filter(([,source])=>source.includes("'"+command+"'")).map(([path])=>path);
+    assert.deepEqual(sources,['skills/native.ts']);
+    assert.equal(commandById['human.skill-'+command.slice(7)].author,'person-only');
+  }
+});
+
+test('external tool IPC is confined to the connection adapter', () => {
+  for (const name of TOOL_COMMANDS) {
+    const owners = Object.entries(tree).filter(([,s]) => [...s.matchAll(/\binvoke(?:<[^\n]*?>)?\(\s*['"]([a-z_]+)['"]/g)].some(m=>m[1]===name));
+    assert.deepEqual(owners.map(([path])=>path),['connect/index.ts'],name);
+  }
 });
