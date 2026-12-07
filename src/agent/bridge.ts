@@ -58,7 +58,7 @@ function revisionOf(p:Record<string,unknown>,required=false):{baseRevision?:stri
   return {baseRevision:raw};
 }
 
-export const REMOVED_COMMAND = 'This command no longer exists, so use command or act instead.';
+export const REMOVED_COMMAND = 'This command no longer exists, so use act instead.';
 const SAFE_ACTION=/^[a-z][a-z0-9-]{0,60}$/;
 
 function characterRange(kind:string,p:Record<string,unknown>):{error:string}|{start?:number;end?:number}{
@@ -92,7 +92,7 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       if(p.action==='act')return parseAgentCommand('act',{...p,action:p.name});
       if(p.action==='command')return parseAgentCommand('command',p);
       if(typeof p.action==='string'&&['click','type','key','end'].includes(p.action))return {error:REMOVED_COMMAND};
-      return {error:'ui action must be command or act'};
+      return {error:'ui action must be act'};
     }
     case 'components':return {command:{kind:'components'}};
     case 'contract':{
@@ -148,8 +148,7 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
     }
     case 'command':{
       const query=str(p.query,200);
-      if(query&&['mode-agent','agent mode','에이전트 모드'].includes(query.trim().toLowerCase()))return {error:REMOVED_COMMAND};
-      if(!query||!query.trim())return {error:'command needs "query" (palette search text)'};
+      if(!query||!query.trim())return {error:'command needs "query"'};
       const why=reasonOf(p.reason,false);if('error' in why)return why;
       const read=revisionOf(p);if('error' in read)return read;
       return {command:{kind:'command',query:query.trim(),...why,...read}};
@@ -306,13 +305,6 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
     }
     default:return {error:`unknown command kind "${String(kind)}"`};
   }
-}
-
-export type NamedControl={action:string;data?:Record<string,string>;off?:{en:string;ko:string}};
-export function reachedControl(c:AgentCommand,palette:(query:string)=>NamedControl|undefined):NamedControl|undefined{
-  if(c.kind==='act')return {action:c.action,data:c.data};
-  if(c.kind==='command')return palette(c.query);
-  return undefined;
 }
 
 /**
