@@ -290,7 +290,7 @@ test('agent routes and named controls dispatch no DOM events and click no contro
       const {result,calls}=await page.evaluate<{result:{error?:string;ok?:boolean};calls:string[]}>(`window.observeCommand(${JSON.stringify(kind)},${JSON.stringify(payload)})`);
       assert.deepEqual(calls,[],label);
       assert.doesNotMatch(result.error??'',/cannot send a DOM event|writing is off|person is using the screen/,label);
-      if(['edit.page-sample / moa-recipe','chrome.select / select','chrome.zoom / zoom-fit','outside.save-file / save-project'].includes(label))
+      if(['chrome.select / select','chrome.zoom / zoom-fit','edit.page-switch / page'].includes(label))
         assert.equal(result.ok,true,label+' '+(result.error??''));
     }
     // Both transport adapters and the window API enter runAgentCommand (approval-human-only).

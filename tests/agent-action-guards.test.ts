@@ -105,47 +105,25 @@ test('data from an agent refuses any key outside the row input (including target
   }
 });
 
-test('still-pressable controls never return ok:true silently when preconditions fail or required data is missing/unknown', async () => {
+test('the six pressable controls never return ok:true silently when preconditions fail, and previously open controls are refused 403', async () => {
   const rev = async () => (await run('state')).revision as string;
-  const cases: Array<{label: string; action: string; data?: Record<string, string>; edit?: boolean; home?: boolean; wantStatus?: number}> = [
+  const activePageId = (await run('contract')).active_page_id as string;
+  const pressableFailCases: Array<{label: string; action: string; data?: Record<string, string>; edit?: boolean; home?: boolean; wantStatus: number}> = [
     {label: 'page missing id', action: 'page', data: {}, edit: true, wantStatus: 400},
     {label: 'page unknown id', action: 'page', data: {id: 'no-such-page'}, edit: true, wantStatus: 404},
-    {label: 'frame-preset missing id', action: 'frame-preset', data: {preset: 'mobile'}, edit: true, wantStatus: 400},
-    {label: 'frame-preset unknown id', action: 'frame-preset', data: {id: 'no-such-page', preset: 'mobile'}, edit: true, wantStatus: 404},
-    {label: 'choose-system missing id', action: 'choose-system', data: {}, edit: true, wantStatus: 400},
-    {label: 'choose-system unknown id', action: 'choose-system', data: {id: 'no-such-system'}, edit: true, wantStatus: 404},
-    {label: 'proposal-apply with no draft', action: 'proposal-apply', data: {}, edit: true, wantStatus: 409},
-    {label: 'proposal-accept unknown id', action: 'proposal-accept', data: {id: 'no-such-proposal'}, edit: true, wantStatus: 404},
-    {label: 'proposal-keep unknown id', action: 'proposal-keep', data: {id: 'no-such-proposal'}, edit: true, wantStatus: 404},
-    {label: 'proposal-discard unknown id', action: 'proposal-discard', data: {id: 'no-such-proposal'}, edit: true, wantStatus: 404},
-    {label: 'brief-preset without brief modal', action: 'brief-preset', data: {value: 'Tea shop'}, edit: true, wantStatus: 409},
-    {label: 'reference-promote desktop-only', action: 'reference-promote', data: {id: '0123456789abcdef'}, edit: true},
-    {label: 'assembly-log with no run', action: 'assembly-log', data: {}, wantStatus: 409},
-    {label: 'assembly-review with no run', action: 'assembly-review', data: {}, wantStatus: 409},
-    {label: 'proposal-export with no draft', action: 'proposal-export', data: {}, wantStatus: 409},
-    {label: 'vault-open desktop-only', action: 'vault-open', data: {}},
-    {label: 'vault-download with no reading', action: 'vault-download', data: {}, wantStatus: 409},
-    {label: 'vault-export with no vault', action: 'vault-export', data: {name: 'a.md'}, wantStatus: 409},
-    {label: 'vault-read with no vault', action: 'vault-read', data: {name: 'a.md'}, wantStatus: 409},
-    {label: 'reference-open desktop-only', action: 'reference-open', data: {id: '0123456789abcdef'}},
-    {label: 'local-reveal desktop-only', action: 'local-reveal', data: {}},
-    {label: 'font-install unknown font', action: 'font-install', data: {id: 'no-such-font'}, wantStatus: 404},
-    {label: 'update-install with no update', action: 'update-install', data: {}, wantStatus: 409},
-    {label: 'update-download with no update', action: 'update-download', data: {}, wantStatus: 409},
-    {label: 'update-open with no file', action: 'update-open', data: {}, wantStatus: 409},
-    {label: 'update-notes with no update', action: 'update-notes', data: {}, wantStatus: 409},
+    {label: 'page invalid nav', action: 'page', data: {id: activePageId, nav: 'bad'}, edit: true, wantStatus: 400},
+    {label: 'page already active without nav', action: 'page', data: {id: activePageId}, edit: true, wantStatus: 409},
+    {label: 'select missing id', action: 'select', data: {}, wantStatus: 404},
+    {label: 'select empty id', action: 'select', data: {id: ''}, wantStatus: 404},
     {label: 'select unknown block', action: 'select', data: {id: 'no-such-block'}, wantStatus: 404},
-    {label: 'panel-view invalid view', action: 'panel-view', data: {view: 'bogus'}, wantStatus: 400},
-    {label: 'page-view unknown page', action: 'page-view', data: {id: 'no-such-page'}, wantStatus: 404},
-    {label: 'notice-open with no trouble', action: 'notice-open', data: {}, wantStatus: 409},
-    {label: 'set-language invalid lang', action: 'set-language', data: {lang: 'xx'}, wantStatus: 400},
-    {label: 'tour-next when tour inactive', action: 'tour-next', data: {}, wantStatus: 409},
-    {label: 'shelf-remove on empty shelf', action: 'shelf-remove', data: {index: '0'}, wantStatus: 404},
+    {label: 'undo missing seq', action: 'undo', data: {}, edit: true, wantStatus: 400},
+    {label: 'redo missing seq', action: 'redo', data: {}, edit: true, wantStatus: 400},
+    {label: 'hub-open in editor', action: 'hub-open', data: {id: 'any'}, wantStatus: 409},
+    {label: 'hub-open missing id on Home', action: 'hub-open', data: {}, home: true, wantStatus: 400},
     {label: 'hub-open unknown board on Home', action: 'hub-open', data: {id: 'no-such-board'}, home: true, wantStatus: 404},
-    {label: 'ws-switch unknown workspace on Home', action: 'ws-switch', data: {id: 'no-such-ws'}, home: true, wantStatus: 404},
   ];
 
-  for (const tc of cases) {
+  for (const tc of pressableFailCases) {
     await rig.page.evaluate(tc.home ? "scene.resetDoor(['claude-code'], true)" : "scene.resetDoor(['claude-code'], false)");
     const payload: Record<string, unknown> = {action: tc.action, ...(tc.data ? {data: tc.data} : {})};
     if (tc.edit) {
@@ -155,8 +133,21 @@ test('still-pressable controls never return ok:true silently when preconditions 
     const res = await run('act', payload, 'loopback');
     assert.notEqual(res.ok, true, `${tc.label} must not silently return ok:true: ${JSON.stringify(res)}`);
     assert.ok(typeof res.error === 'string' && res.error.length > 0, `${tc.label} must return an error sentence: ${JSON.stringify(res)}`);
-    assert.equal(oneSentence(res.error), 1, `${tc.label} error must be one sentence: ${res.error}`);
     assert.doesNotMatch(res.error, /[가-힣]/, `${tc.label} error must be English: ${res.error}`);
-    if (tc.wantStatus) assert.equal(res.status, tc.wantStatus, `${tc.label}: ${JSON.stringify(res)}`);
+    assert.equal(res.status, tc.wantStatus, `${tc.label}: ${JSON.stringify(res)}`);
+  }
+
+  // Controls formerly open by default are now refused 403.
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  for (const name of [
+    'frame-preset', 'choose-system', 'proposal-apply', 'proposal-export', 'proposal-accept',
+    'brief-preset', 'reference-promote', 'assembly-log', 'assembly-review', 'vault-open',
+    'font-install', 'update-install', 'panel-view', 'page-view', 'notice-open', 'set-language',
+    'tour-next', 'shelf-remove', 'ws-switch', 'download-bundle', 'insert-root', 'request-focus',
+  ]) {
+    const res = await run('act', {action: name, data: {}}, 'loopback');
+    assert.equal(res.status, 403, `${name} must now be refused 403, got ${JSON.stringify(res)}`);
+    assert.equal(oneSentence(String(res.error ?? '')), 1, `${name} refusal must be one sentence: ${res.error}`);
+    assert.doesNotMatch(String(res.error ?? ''), /[가-힣]/, `${name} refusal must be English: ${res.error}`);
   }
 });

@@ -134,14 +134,16 @@ test('every "instead" aphrodite_apply_edits route mutates only the named block o
   assert.equal(afterP2.blocks.some((b: any) => b.kind === 'testimonial'), true, 'add placed block on p2');
 
   // 2. Under Page View on p1, apply ops naming p2 still mutate ONLY p2.
-  await run('act', {action: 'page-view', data: {id: p1}});
+  await rig.page.evaluate('scene.page()');
+  assert.equal((await run('state')).state.pageView, p1, 'Page View opened on p1');
   const pvRename = await run('apply', {reason: 'Rename p2 during Page View of p1.', base_revision: (await run('state')).revision, ops: [{op: 'page', page_id: p2, name: 'Renamed In PV'}]});
   assert.equal(pvRename.ok, true, JSON.stringify(pvRename));
   const c3 = await run('contract');
   assert.equal(c3.active_page_id, p1, 'Page View stayed on p1');
   assert.equal(c3.pages.find((p: any) => p.page_id === p2).name, 'Renamed In PV');
   assert.equal(c3.pages.find((p: any) => p.page_id === p1).name, c1.pages.find((p: any) => p.page_id === p1).name);
-  await run('act', {action: 'page-view-close'});
+  await rig.page.locator('[data-action="page-view-close"]').click();
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
 
   // 3. With a hidden starter board and a visible section page, apply ops naming the visible section page mutate ONLY that page.
   await rig.page.evaluate("scene.board('Starter Apply Test')");
@@ -174,13 +176,14 @@ test('every "instead" aphrodite_apply_edits route mutates only the named block o
   assert.equal(vis.blocks[0].image, '/assets/samples/desk-lamp.webp');
 });
 
-test('all ten screen-edit rows are refused 403 across act, command (including when hidden), and ui on all surfaces, while the person can still press them', async () => {
+test('all ten screen-edit rows are refused 423 when closed and 403 when connected across act, command (including when hidden), and ui on all surfaces, while the person can still press them', async () => {
   const agentControlRefusal = (commandsMod as Record<string, unknown>).agentControlRefusal as (name: string) => string | undefined;
   assert.equal(typeof agentControlRefusal, 'function');
 
   for (const mode of ['closed', 'allowed'] as const) {
     await rig.page.evaluate(mode === 'allowed' ? "scene.resetDoor(['claude-code'], false)" : 'scene.resetDoor([], false)');
     const beforeSeq = (await run('state')).seq as number;
+    const expectedStatus = mode === 'closed' ? 423 : 403;
 
     for (const spec of REFUSED_BY_SECTION_1) {
       for (const control of spec.controls) {
@@ -196,13 +199,13 @@ test('all ten screen-edit rows are refused 403 across act, command (including wh
             ['ui', {action: 'act', name: control}],
           ] as const) {
             const res = await run(kind, payload, surface);
-            assert.equal(res.status, 403, `${mode}/${control}/${kind}/${surface}: ${JSON.stringify(res)}`);
-            assert.equal(res.error, sentence, `${mode}/${control}/${kind}/${surface} error matches table`);
+            assert.equal(res.status, expectedStatus, `${mode}/${control}/${kind}/${surface}: ${JSON.stringify(res)}`);
+            if (mode === 'allowed') assert.equal(res.error, sentence, `${mode}/${control}/${kind}/${surface} error matches table`);
           }
         }
       }
 
-      if (mode === 'allowed' && spec.paletteQuery) {
+      if (spec.paletteQuery) {
         for (const surface of ['loopback', 'mcp', 'inApp'] as const) {
           const paletteCalls: Array<[string, Record<string, unknown>]> = [
             ['command', {query: spec.paletteQuery}],
@@ -210,8 +213,8 @@ test('all ten screen-edit rows are refused 403 across act, command (including wh
           ];
           for (const [kind, payload] of paletteCalls) {
             const res = await run(kind, payload, surface);
-            assert.equal(res.status, 403, `palette "${spec.paletteQuery}" (${kind}/${surface}): ${JSON.stringify(res)}`);
-            assert.match(String(res.error ?? ''), spec.mustMention);
+            assert.equal(res.status, expectedStatus, `${mode} palette "${spec.paletteQuery}" (${kind}/${surface}): ${JSON.stringify(res)}`);
+            if (mode === 'allowed') assert.match(String(res.error ?? ''), spec.mustMention);
           }
         }
       }
@@ -221,8 +224,7 @@ test('all ten screen-edit rows are refused 403 across act, command (including wh
 
   // Neon L-1: clearing selection hides move-up / move-down from the person's palette, but command / ui(command)
   // still returns the 403 refusal sentence — NEVER "no palette command matches".
-  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
-  await run('act', {action: 'dock-select'});
+  await rig.page.evaluate("scene.board(); scene.resetDoor(['claude-code'], false)");
   assert.equal((await run('contract')).selection, null, 'nothing is selected');
   for (const query of ['Move the picked block up', 'Move the picked block down']) {
     for (const surface of ['loopback', 'mcp', 'inApp'] as const) {

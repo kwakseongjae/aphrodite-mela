@@ -727,27 +727,58 @@ test('a new connection stays at zero when a recorded edit finishes replying',asy
 });
 
 test('a command waiting for a picture credits only the connection it started under',async()=>{
-  const {page}=rig;
-  await scene('mark');
+  const desk=await keyboardBrowser();
+  const sample='**/assets/demo-reference.jpg';
   let release!:()=>void;
   const held=new Promise<void>(yes=>{release=yes;});
-  const sample='**/assets/demo-reference.jpg';
-  await page.route(sample,async route=>{
-    await held;
-    await route.fulfill({path:'public/assets/demo-reference.jpg',contentType:'image/jpeg'});
-  },{times:1});
-  const requested=page.waitForRequest(sample,{timeout:10_000});
-  const rev=await page.evaluate<string>("window.aphroditeAgent.run('state').then(r=>r.revision)");
-  const edit=page.evaluate<{ok:boolean;seq:number}>(`window.aphroditeAgent.run('act',{action:'demo-reference',reason:'Use the sample reference',base_revision:${JSON.stringify(rev)}},'claude-code')`);
-  edit.catch(()=>{});
   try{
-    await requested;await reconnect();
+    await desk.page.addInitScript(`(() => {
+      window.isTauri = true;
+      window.__TAURI_INTERNALS__ = {
+        transformCallback: () => 1,
+        convertFileSrc: (p) => p,
+        invoke: (cmd) => {
+          if (cmd === 'board_media_import') return Promise.resolve({sha: 'a'.repeat(64), mime: 'image/jpeg', bytes: 1024});
+          if (cmd === 'board_media_path') return Promise.resolve('/assets/demo-reference.jpg');
+          if (cmd === 'board_media_release') return Promise.resolve(null);
+          if (cmd === 'workspace_read') return Promise.resolve({revision: 0, path: '/tmp/test', data: null});
+          if (cmd === 'workspace_write') return Promise.resolve({revision: 1});
+          if (cmd === 'agent_bridge_start') return Promise.resolve({port: 0, token: 't', file: '/tmp/e'});
+          if (cmd === 'opened_take') return Promise.resolve({links: [], files: []});
+          if (cmd === 'plugin:event|listen') return Promise.resolve(1);
+          return Promise.resolve({});
+        },
+      };
+    })();`);
+    await desk.page.route(sample,async route=>{
+      await held;
+      await route.fulfill({path:'public/assets/demo-reference.jpg',contentType:'image/jpeg'});
+    },{times:1});
+    await desk.page.goto('http://localhost/');
+    await desk.page.waitForFunction(()=>Boolean((window as any).aphroditeAgent));
+    await desk.page.evaluate('scene.board();scene.mark()');
+    const requested=desk.page.waitForRequest(sample,{timeout:10_000});
+    const rev=await desk.page.evaluate<string>("window.aphroditeAgent.run('state').then(r=>r.revision)");
+    const edit=desk.page.evaluate<{ok:boolean;seq:number;error?:string}>(`window.aphroditeAgent.run('apply',{ops:[{op:'media_add',path:'/tmp/demo.jpg'}],reason:'Place the sample picture',base_revision:${JSON.stringify(rev)}},'claude-code')`);
+    edit.catch(()=>{});
+    await requested;
+    await desk.page.evaluate('scene.connections()');
+    const toggle=desk.page.locator('.connect-switch [data-action="agent-connect-toggle"]');
+    await toggle.click({force:true});
+    await toggle.click({force:true});
+    // Wait for the person's 5 s click hold to clear so the in-flight batch is not refused 409 on human lease.
+    await desk.page.waitForTimeout(5_200);
     release();
-    const reply=await boundedWait(edit,10_000,'demo-reference edit did not reply');
-    assert.equal(reply.ok,true);
+    const reply=await boundedWait(edit,10_000,'media_add edit did not reply');
+    assert.equal(reply.ok,true,JSON.stringify(reply));
     assert.equal(reply.seq,1);
-    assert.deepEqual(await connectedMark(),{allowed:'any agent',count:'0',logo:null});
-  }finally{release();await page.unroute(sample).catch(()=>{});}
+    const mark=await desk.page.locator('#app .connect-mark').evaluate(el=>({
+      allowed:el.querySelector('[data-connect-who]')?.textContent,
+      count:el.querySelector('[data-connect-writes]')?.textContent,
+      logo:el.querySelector('[data-connect-mark] img')?.getAttribute('src')??null,
+    }));
+    assert.deepEqual(mark,{allowed:'any agent',count:'0',logo:null});
+  }finally{release();await desk.page.unroute(sample).catch(()=>{});await desk.close();}
 });
 
 test('the connection keeps its count and writer across board changes and disk reloads',async()=>{
@@ -795,14 +826,18 @@ test('retired commands leave the board and ledger alone through each agent door'
 
 test('named edits require reasons, check revisions and leave chrome free of edit preconditions',async()=>{
   await scene('mark');
-  const pageId=(await agentCall('contract')).active_page_id;
+  const start=await agentCall('contract');
+  const pageId=start.active_page_id;
+  const added=await agentCall('apply',{reason:'Add Second page for page switch test.',base_revision:start.revision,ops:[{op:'html_page',name:'Second',html:'<p>Second</p>'}]});
+  assert.equal(added.ok,true,added.error);
+  const secondId=((added as unknown as {created_pages?:Array<{page_id:string}>}).created_pages?.[0]?.page_id)!;
   for(const [kind,edit,chrome] of [
-    ['act',{action:'moa-recipe'},{action:'zoom-fit'}],
-    ['command',{query:'Moa app recipe'},{query:'zoom-fit'}],
-    ['ui',{action:'act',name:'moa-recipe'},{action:'act',name:'zoom-fit'}],
-    ['ui',{action:'command',query:'Moa app recipe'},{action:'command',query:'zoom-fit'}],
+    ['act',{action:'page',data:{id:secondId}},{action:'zoom-fit'}],
+    ['command',{query:'Go to Second'},{query:'zoom-fit'}],
+    ['ui',{action:'act',name:'page',data:{id:secondId}},{action:'act',name:'zoom-fit'}],
+    ['ui',{action:'command',query:'Go to Second'},{action:'command',query:'zoom-fit'}],
   ] as const){
-    const before=await agentCall('state'), reason='Give the page a next step';
+    const before=await agentCall('state'), reason='Switch to the second page';
     assert.match((await agentCall(kind,edit)).error??'',/reason/);
     const noRev=await agentCall(kind,{...edit,reason});
     assert.equal(noRev.status,400,`${kind} without base_revision must be refused`);
@@ -813,8 +848,9 @@ test('named edits require reasons, check revisions and leave chrome free of edit
     assert.equal((await agentCall(kind,{...chrome,base_revision:'old'})).ok,true);
     assert.equal((await agentCall('state')).seq,before.seq);
     assert.equal((await agentCall(kind,{...edit,reason,base_revision:before.revision})).ok,true);
-    const [change]=(await agentCall('changes',{since:before.seq})).changes;
+    const [change]=(await agentCall('changes',{since:before.seq,include_view:true})).changes;
     assert.deepEqual([change.author.name,change.reason],['claude-code',reason]);
+    await agentCall('act',{action:'page',data:{id:pageId},reason:'Return to start page',base_revision:(await agentCall('state')).revision});
   }
   // O1: literal "selection" and omitted edit blockId are refused on every surface; reading contract and editing by id succeeds even if the person picks another block meanwhile.
   await agentCall('act',{action:'page',data:{id:pageId},reason:'Return to the initial page',base_revision:(await agentCall('state')).revision});
@@ -868,24 +904,38 @@ test('the demo performs its five documented actions and records its three apply 
 test('a named edit preserves the person’s pending words and refuses the resulting stale revision',async()=>{
   await scene('mark');
   const contract=await agentCall('contract');
+  const p1=contract.active_page_id;
   const hero=contract.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
+  const added=await agentCall('apply',{reason:'Add second page.',base_revision:contract.revision,ops:[{op:'html_page',name:'Other',html:'<p>Other</p>'}]});
+  const p2=((added as unknown as {created_pages?:Array<{page_id:string}>}).created_pages?.[0]?.page_id)!;
   await agentCall('act',{action:'select',data:{id:hero}});
   const before=await agentCall('state');
   await rig.page.locator('.inspector [data-field="title"]').fill('Still writing this');
   await rig.page.waitForTimeout(5200);
-  const add={action:'moa-recipe',reason:'Add a sample page',base_revision:before.revision};
-  const stale=await agentCall('act',add);
+  const move={action:'page',data:{id:p2},reason:'Switch to second page',base_revision:before.revision};
+  const stale=await agentCall('act',move);
   assert.equal(stale.status,409);
   const {changes}=await agentCall('changes',{since:before.seq});
   assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['person','editor:change']]);
   assert.match(JSON.stringify(changes[0].ops),/Still writing this/);
-  assert.equal((await agentCall('act',{...add,base_revision:stale.revision})).ok,true);
+  assert.equal((await agentCall('act',{...move,base_revision:stale.revision})).ok,true);
+  await agentCall('act',{action:'page',data:{id:p1},reason:'Back to start page',base_revision:(await agentCall('state')).revision});
 });
 
 test('named project patches leave open forms untouched and record a single agent edit',async()=>{
+  const {page}=rig;
   await scene('mark');
   for(const [action,field] of [['project','name'],['language-settings','contentLanguage']]){
-    assert.equal((await agentCall('act',{action})).ok,true);
+    await page.evaluate(act=>{
+      const b=document.createElement('button');
+      b.id='press-open-form';
+      b.dataset.action=act;
+      Object.assign(b.style,{position:'fixed',left:'0',top:'0',width:'24px',height:'24px',zIndex:'2147483647'});
+      document.body.append(b);
+    },action);
+    await page.locator('#press-open-form').click();
+    await page.evaluate(()=>document.querySelector('#press-open-form')?.remove());
+    await page.waitForTimeout(5_200);
     const input=rig.page.locator('#modal-root [name="'+field+'"]');
     const old=await input.inputValue(), next=field==='name'?'A renamed board':old==='en'?'ko':'en';
     const before=await agentCall('state');
@@ -895,7 +945,7 @@ test('named project patches leave open forms untouched and record a single agent
     assert.equal(await input.inputValue(),old);
     const changes=(await agentCall('changes',{since:before.seq})).changes;
     assert.deepEqual(changes.map(c=>[c.author.name,c.source,c.reason]),[['claude-code','agent:apply',reason]]);
-    await agentCall('act',{action:'close-modal'});
+    await page.keyboard.press('Escape');
   }
 });
 
@@ -928,7 +978,15 @@ test('an agent reaching a file picker gets 403 naming its command row',async()=>
 test('a personal file import clicks its file input',async()=>{
   const {page}=rig;
   await scene('mark');
-  await agentCall('act',{action:'project'});
+  await page.evaluate(()=>{
+    const b=document.createElement('button');
+    b.id='press-open-project';
+    b.dataset.action='project';
+    Object.assign(b.style,{position:'fixed',left:'0',top:'0',width:'24px',height:'24px',zIndex:'2147483647'});
+    document.body.append(b);
+  });
+  await page.locator('#press-open-project').click();
+  await page.evaluate(()=>document.querySelector('#press-open-project')?.remove());
   await page.evaluate(()=>{
     document.addEventListener('click',e=>{
       if(e.target instanceof HTMLInputElement&&e.target.type==='file')e.target.dataset.clicked='yes';
@@ -962,16 +1020,24 @@ test('retrying Get Vibe validates and submits the redrawn form with replacement 
   assert.equal(await page.locator('body').getAttribute('data-retry'),'vibe-form/yes/on');
 });
 
-test('a named browser save downloads the board with its filename and bytes',async()=>{
+test('a browser save downloads the board for the person with its filename and bytes, while refusing agents',async()=>{
   const {readFile}=await import('node:fs/promises');
   const {page}=rig;
   await page.evaluate("scene.board('Shared board');scene.mark()");
+  assert.equal((await agentCall('act',{action:'save-project'})).status,403,'save-project is refused to agents');
   const expected=await scene('boardJson') as string;
-  const [file,reply]=await Promise.all([
-    page.waitForEvent('download',{timeout:5000}),agentCall('act',{action:'save-project'}),
+  await page.evaluate(()=>{
+    const b=document.createElement('button');
+    b.id='press-save-project';
+    b.dataset.action='save-project';
+    Object.assign(b.style,{position:'fixed',left:'0',top:'0',width:'24px',height:'24px',zIndex:'2147483647'});
+    document.body.append(b);
+  });
+  const [file]=await Promise.all([
+    page.waitForEvent('download',{timeout:5000}),page.locator('#press-save-project').click(),
   ]);
+  await page.evaluate(()=>document.querySelector('#press-save-project')?.remove());
   try{
-    assert.equal(reply.ok,true,reply.error);
     assert.equal(file.suggestedFilename(),'shared-board.aphrodite.json');
     assert.deepEqual(await readFile((await file.path())!),Buffer.from(expected));
   }finally{await file.delete();}
@@ -983,8 +1049,11 @@ test('disconnecting refuses a stale named edit before comparing revisions',async
     await page.setViewportSize({width:780,height:493});
     assert.equal((await agentCall('connect')).status,'asked');
     await page.locator('.ask-dialog [data-action="ask-allow"]').press('Enter');
+    const c0=await agentCall('contract');
+    const added=await agentCall('apply',{reason:'Add second page.',base_revision:c0.revision,ops:[{op:'html_page',name:'Second',html:'<p>Second</p>'}]});
+    assert.equal(added.ok,true);
     const before=await agentCall('contract');
-    const edit={action:'moa-recipe',reason:'Add a sample page',base_revision:before.revision};
+    const edit={action:'undo',data:{seq:String(added.seq)},reason:'Undo the second page',base_revision:before.revision};
     assert.equal((await agentCall('act',edit)).ok,true);
     const after=await agentCall('state');
     assert.notEqual(after.revision,before.revision);

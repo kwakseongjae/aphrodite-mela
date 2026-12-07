@@ -82,9 +82,18 @@ test('one page on screen for every read: state, render default page, and html/te
   const p2Name = c0.pages[1].name as string;
   const heroP1 = c0.pages[0].blocks[0].block_id as string;
 
-  // Select a block on p1, then open Page View on p2.
+  // Select a block on p1, then person opens Page View on p2.
   await page.evaluate(`(() => { window.aphroditeAgent.run('act', {action: 'select', data: {id: ${JSON.stringify(heroP1)}}}, 'claude-code', 'loopback'); })()`);
-  await runAgent('act', {action: 'page-view', data: {id: p2}});
+  await page.evaluate(id => {
+    const b = document.createElement('button');
+    b.id = 's5-pv-open';
+    b.dataset.action = 'page-view';
+    b.dataset.id = id;
+    Object.assign(b.style, {position: 'fixed', left: '0', top: '0', width: '24px', height: '24px', zIndex: '2147483647'});
+    document.body.append(b);
+  }, p2);
+  await page.locator('#s5-pv-open').click();
+  await page.evaluate(() => document.querySelector('#s5-pv-open')?.remove());
 
   const cPV = await runAgent('contract');
   const sPV = await runAgent('state');
@@ -122,7 +131,16 @@ test('one page on screen for every read: state, render default page, and html/te
     const madeP2 = await runDesk('apply', {reason: 'Add second page for Page View render test.', base_revision: dc0.revision, ops: [{op: 'page', name: 'Desk Second'}]});
     assert.equal(madeP2.ok, true, JSON.stringify(madeP2));
     const dp2 = madeP2.created_pages[0].page_id as string;
-    await runDesk('act', {action: 'page-view', data: {id: dp2}});
+    await desk.page.evaluate(id => {
+      const b = document.createElement('button');
+      b.id = 's5-desk-pv-open';
+      b.dataset.action = 'page-view';
+      b.dataset.id = id;
+      Object.assign(b.style, {position: 'fixed', left: '0', top: '0', width: '24px', height: '24px', zIndex: '2147483647'});
+      document.body.append(b);
+    }, dp2);
+    await desk.page.locator('#s5-desk-pv-open').click();
+    await desk.page.evaluate(() => document.querySelector('#s5-desk-pv-open')?.remove());
     const rendered = await runDesk('render', {});
     assert.equal(rendered.ok, true, JSON.stringify(rendered));
     assert.equal(rendered.page_id, dp2, 'render without page_id must default to pageOnScreen() under Page View');
@@ -263,19 +281,32 @@ test('not-allowed caller on Home sees blank state.viewport, does not poison loca
 test('handler errors reaching agents are English even when UI language is Korean, and focusModal focuses the top-most dialog (Sec 5)', async () => {
   const {page} = rig;
 
-  // Switch UI language to Korean.
-  await runAgent('act', {action: 'set-language', data: {lang: 'ko'}});
+  // Person switches UI language to Korean.
+  await page.evaluate(() => {
+    const b = document.createElement('button');
+    b.id = 's5-set-ko';
+    b.dataset.action = 'set-language';
+    b.dataset.lang = 'ko';
+    Object.assign(b.style, {position: 'fixed', left: '0', top: '0', width: '24px', height: '24px', zIndex: '2147483647'});
+    document.body.append(b);
+  });
+  await page.locator('#s5-set-ko').click();
+  await page.evaluate(() => document.querySelector('#s5-set-ko')?.remove());
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
   assert.equal((await runAgent('state')).state.language, 'ko');
 
-  // demo-reference fails fetch (404 in memory browser) -> agent gets English error, no Hangul.
-  const demoErr = await runAgent('act', {action: 'demo-reference', reason: 'Try demo ref.', base_revision: (await runAgent('state')).revision});
-  assert.ok(demoErr.error, JSON.stringify(demoErr));
-  assert.doesNotMatch(String(demoErr.error), /[가-힣]/, `agent error must be English even in Korean UI: ${demoErr.error}`);
-
-  // vault-open without desktop -> English error.
-  const vaultErr = await runAgent('act', {action: 'vault-open'});
-  assert.ok(vaultErr.error, JSON.stringify(vaultErr));
-  assert.doesNotMatch(String(vaultErr.error), /[가-힣]/, `vault error must be English: ${vaultErr.error}`);
+  // Pressable controls and refused controls return English errors (no Hangul) even in Korean UI.
+  const rev = (await runAgent('state')).revision as string;
+  for (const [label, payload] of [
+    ['page unknown id', {action: 'page', data: {id: 'no-such-page'}, reason: 'Bad id.', base_revision: rev}],
+    ['select unknown id', {action: 'select', data: {id: 'no-such-block'}}],
+    ['hub-open in editor', {action: 'hub-open', data: {id: 'any'}}],
+    ['refused control', {action: 'demo-reference'}],
+  ] as const) {
+    const err = await runAgent('act', payload);
+    assert.ok(err.error, `${label}: ${JSON.stringify(err)}`);
+    assert.doesNotMatch(String(err.error), /[가-힣]/, `${label} agent error must be English even in Korean UI: ${err.error}`);
+  }
 
   // focusModal() focuses the top-most (:scope > :last-child .modal) dialog when two backdrops exist.
   await page.evaluate(() => {

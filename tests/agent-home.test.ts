@@ -416,8 +416,11 @@ test('every edit row and surface checks the door (423) before arguments (400) be
   const contract = await runAgent('contract');
   const pageId = contract.active_page_id as string;
   const heroId = contract.pages.find((p: any) => p.page_id === pageId).blocks.find((b: any) => b.kind === 'hero').block_id as string;
-  // Make one initial edit so Undo has a recorded step to undo (O5).
-  const seed = await runAgent('edit', {blockId: heroId, field: 'title', text: 'Seed title', reason: 'Seed an undoable change.', base_revision: contract.revision});
+  // Add a second page so command / ui(command) can reach a pressable edit control (`page` via "Go to Briefing")
+  // and make one initial edit so Undo has a recorded step to undo (O5).
+  const addedPage = await runAgent('apply', {reason: 'Add Briefing page for command switch check.', base_revision: contract.revision, ops: [{op: 'html_page', name: 'Briefing', html: '<p>Briefing</p>'}]});
+  assert.equal(addedPage.ok, true, JSON.stringify(addedPage));
+  const seed = await runAgent('edit', {blockId: heroId, field: 'title', text: 'Seed title', reason: 'Seed an undoable change.', base_revision: addedPage.revision});
   assert.equal(seed.ok, true, JSON.stringify(seed));
 
   const cases: Array<{rowId: string; kind: string; payload: (rev?: string) => Record<string, unknown>}> = [
@@ -426,9 +429,9 @@ test('every edit row and surface checks the door (423) before arguments (400) be
     {rowId: 'edit.system', kind: 'system', payload: rev => ({id: 'mono', reason: 'Switch system.', ...(rev ? {base_revision: rev} : {})})},
     {rowId: 'edit.project-rename', kind: 'rename', payload: rev => ({name: 'Renamed board', reason: 'Rename board.', ...(rev ? {base_revision: rev} : {})})},
     {rowId: 'screen.act', kind: 'act', payload: rev => ({action: 'undo', data: {seq: String(seed.seq)}, reason: 'Undo via act.', ...(rev ? {base_revision: rev} : {})})},
-    {rowId: 'screen.command', kind: 'command', payload: rev => ({query: 'Pointer lab page', reason: 'Add pointer lab via command.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'screen.command', kind: 'command', payload: rev => ({query: 'Go to Briefing', reason: 'Switch page via command.', ...(rev ? {base_revision: rev} : {})})},
     {rowId: 'screen.ui', kind: 'ui', payload: rev => ({action: 'act', name: 'undo', data: {seq: String(seed.seq)}, reason: 'Undo via ui act.', ...(rev ? {base_revision: rev} : {})})},
-    {rowId: 'screen.ui', kind: 'ui', payload: rev => ({action: 'command', query: 'Pointer lab page', reason: 'Add pointer lab via ui command.', ...(rev ? {base_revision: rev} : {})})},
+    {rowId: 'screen.ui', kind: 'ui', payload: rev => ({action: 'command', query: 'Go to Briefing', reason: 'Switch page via ui command.', ...(rev ? {base_revision: rev} : {})})},
   ];
   assert.deepEqual([...new Set(cases.map(c => c.rowId))].sort(), editRouted, 'table-driven check covers every routed edit row');
 
@@ -597,39 +600,37 @@ test('renaming another board leaves the open board count alone, syncs Home proje
   assert.match(koArchiveAgain.error, /is already archived/, `alreadyArchived to agent stays English in Korean UI: ${koArchiveAgain.error}`);
 });
 
-test('an agent cannot open the sample over an open board in the editor, but can from Home and the person still can from Welcome (O6)', async () => {
+test('an agent cannot press welcome-sample in the editor or on Home (403), while hub-open works only from Home and the person can still press welcome-sample (O6)', async () => {
   const {page} = rig;
   await page.evaluate('scene.mark()');
   const before = await runAgent('contract');
   const openId = before.project.project_id as string;
 
-  // In the editor, welcome-sample from an agent is refused with 409 across surfaces and leaves the open board alone.
-  for (const surface of ['loopback', 'mcp', 'inApp']) {
-    for (const [kind, payload] of [
-      ['act', {action: 'welcome-sample'}],
-      ['ui', {action: 'act', name: 'welcome-sample'}],
-    ] as const) {
-      const res = await runAgent(kind, payload, surface);
-      assert.equal(res.status, 409, `${surface}/${kind} welcome-sample in editor must be 409, got ${JSON.stringify(res)}`);
-      assert.match(res.error ?? '', /Home/i);
+  // welcome-sample is not one of the six pressable controls: refused 403 in the editor and on Home.
+  for (const onHome of [false, true]) {
+    if (onHome) await page.evaluate('scene.home()');
+    for (const surface of ['loopback', 'mcp', 'inApp']) {
+      for (const [kind, payload] of [
+        ['act', {action: 'welcome-sample'}],
+        ['ui', {action: 'act', name: 'welcome-sample'}],
+      ] as const) {
+        const res = await runAgent(kind, payload, surface);
+        assert.equal(res.status, 403, `${onHome ? 'home' : 'editor'}/${surface}/${kind} welcome-sample must be 403, got ${JSON.stringify(res)}`);
+      }
     }
   }
-  assert.equal((await runAgent('contract')).project.project_id, openId, 'open board was not replaced');
 
-  // From Home, an allowed agent can still reach welcome-sample.
-  await page.evaluate('scene.home()');
-  const fromHome = await runAgent('act', {action: 'welcome-sample'}, 'loopback');
-  assert.equal(fromHome.ok, true, `welcome-sample from Home should succeed: ${JSON.stringify(fromHome)}`);
-  const openedSample = await runAgent('contract');
-  assert.equal(openedSample.screen, 'editor');
-  assert.notEqual(openedSample.project.project_id, openId, 'sample board opened from Home');
+  // From Home, an allowed agent can open an existing board by id with hub-open (and hub-open is 409 in editor).
+  const opened = await runAgent('act', {action: 'hub-open', data: {id: openId}}, 'loopback');
+  assert.equal(opened.ok, true, `hub-open from Home should succeed: ${JSON.stringify(opened)}`);
+  assert.equal((await runAgent('contract')).project.project_id, openId);
+  assert.equal((await runAgent('act', {action: 'hub-open', data: {id: openId}}, 'loopback')).status, 409, 'hub-open stays 409 in editor');
 
   // The person's own trusted click on welcome-sample from the Welcome sheet while in the editor still works.
-  const currentId = openedSample.project.project_id as string;
   await page.evaluate('scene.welcome()');
   await page.locator('#modal-root [data-action="welcome-sample"]').click();
   await page.locator('.space-frame.active').waitFor();
-  assert.notEqual((await runAgent('contract')).project.project_id, currentId, 'person click on welcome-sample still opens a fresh sample');
+  assert.notEqual((await runAgent('contract')).project.project_id, openId, 'person click on welcome-sample still opens a fresh sample');
 });
 
 test('the second-line refusals inside hub-delete, hub-delete-confirm, ws-delete and ws-delete-confirm block untrusted clicks directly (O8)', async () => {

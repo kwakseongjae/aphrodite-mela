@@ -39,8 +39,17 @@ test('aphrodite_get_contract reports the page on screen in board view, Page View
   assert.equal(onBoard.selection?.page_id, p1);
   assert.equal((await run('state')).state.pageView, '');
 
-  // 2. Page View on p2 while p1 stays activePageId in the background.
-  await run('act', {action: 'page-view', data: {id: p2}});
+  // 2. Page View on p2 while p1 stays activePageId in the background (person opens Page View).
+  await page.evaluate(id => {
+    const b = document.createElement('button');
+    b.id = 'pv-open-probe';
+    b.dataset.action = 'page-view';
+    b.dataset.id = id;
+    Object.assign(b.style, {position: 'fixed', left: '0', top: '0', width: '24px', height: '24px', zIndex: '2147483647'});
+    document.body.append(b);
+  }, p2);
+  await page.locator('#pv-open-probe').click();
+  await page.evaluate(() => document.querySelector('#pv-open-probe')?.remove());
   const inPageView = await run('contract');
   assert.equal(inPageView.active_page_id, p2, 'contract active_page_id is the page seen on its own');
   assert.equal(inPageView.pages.find((p: any) => p.page_id === p2).active, true);
@@ -49,7 +58,7 @@ test('aphrodite_get_contract reports the page on screen in board view, Page View
   assert.equal((await run('state')).state.pageView, p2, 'state.pageView field stays');
 
   // Closing Page View restores board view reporting.
-  await run('act', {action: 'page-view-close'});
+  await page.locator('[data-action="page-view-close"]').click();
   const afterClose = await run('contract');
   assert.equal(afterClose.active_page_id, p1);
   assert.equal(afterClose.selection?.block_id, b1);
@@ -57,7 +66,7 @@ test('aphrodite_get_contract reports the page on screen in board view, Page View
 
   // 3. Hidden starter board: activePageId points at hidden starter while an added HTML page is shown on screen.
   await page.evaluate("scene.board('Starter Check')");
-  await page.evaluate('scene.mark()');
+  await page.evaluate("scene.resetDoor(['claude-code'], false)");
   const starterBefore = await run('contract');
   const starterId = starterBefore.active_page_id as string;
   const addedHtml = await run('apply', {
