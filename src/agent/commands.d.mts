@@ -33,6 +33,8 @@ export type Row = {
   kind?: string;
   /** On a read row, requires the calling agent to be allowed by the person (423 otherwise, O3). */
   needsAllowed?: true;
+  /** On a routed row whose route stays for backwards-compatible refusal (screen.command), refused 403 for agents when connected. */
+  agentRefused?: true;
   /** The one schema: MCP inputSchema and loopback payload docs. */
   input: Record<string, unknown>;
   reason: 'required' | 'optional' | 'none';

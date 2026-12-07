@@ -97,7 +97,7 @@ export const defaultAgentControlRefusal = "This control is the person's; agents 
 export const openLinkNotice = {en: 'Only the person at the screen can open an external link.', ko: '외부 링크는 화면 앞의 사람만 열 수 있어요.'};
 const personControl = (name, refusal) => ({kind: 'action', name, author: 'person-only', refusal});
 const screenShortcut = (name, agentRefusal, data) => (data ? {kind: 'action', name, data, agentRefusal} : {kind: 'action', name, agentRefusal});
-/** Explicitly marks one of the few screen action controls that agents may press through act, command, or ui. */
+/** Explicitly marks one of the few screen action controls that agents may press through act or ui. */
 const agentAction = (name, data) => (data ? {kind: 'action', name, data, agentPress: true} : {kind: 'action', name, agentPress: true});
 const action = (name, data) => (data ? {kind: 'action', name, data} : {kind: 'action', name});
 const field = (name, data) => (data ? {kind: 'field', name, data} : {kind: 'field', name});
@@ -390,7 +390,7 @@ const commandsForScheme = scheme => {
     },
   },
   {
-    /* The MCP door onto named actions and palette entries; the gate judges the verb inside it. */
+    /* The MCP door onto named actions; the gate judges the verb inside it. */
     id: 'screen.ui',
     label: {en: 'Run a named interface action', ko: '이름으로 인터페이스 동작 실행'},
     grade: 'edit',
@@ -399,8 +399,7 @@ const commandsForScheme = scheme => {
     input: {
       type: 'object',
       properties: {
-        action: {type: 'string', enum: ['command', 'act']},
-        query: {type: 'string', description: 'command: palette search text.'},
+        action: {type: 'string', enum: ['act']},
         name: {type: 'string', description: 'act: the control name.'},
         data: {type: 'object', additionalProperties: {type: 'string'}, description: 'act: the named control’s data.'},
         reason: INTERFACE_REASON,
@@ -421,14 +420,14 @@ const commandsForScheme = scheme => {
       name: 'aphrodite_use_interface',
       title: 'Run a named interface action',
       description: [
-        'Run a named interface action with act and name, or the best palette match with command and query.',
+        'Press one of the allowed interface actions by name with action "act" and name.',
         'Edits require a reason and base_revision; a stale revision returns 409. For component and page edits, use aphrodite_apply_edits by id instead of pressing screen controls. Interface navigation needs no reason or revision.',
         'Use an open connection. The person keeps editing alongside you and approves directions themselves.',
         filePickerNotice,
         'Example: {"action":"act","name":"zoom-fit"}',
       ].join('\n'),
       annotations: {title: 'Run a named interface action', ...WRITE},
-      body: project({action: 'action', query: 'query', name: 'name', data: 'data', reason: 'reason', base_revision: 'base_revision'}),
+      body: project({action: 'action', name: 'name', data: 'data', reason: 'reason', base_revision: 'base_revision'}),
     },
   },
   {
@@ -570,11 +569,12 @@ const commandsForScheme = scheme => {
   },
   {
     id: 'screen.command',
-    label: {en: 'Run a palette command', ko: '명령 팔레트 실행'},
+    label: {en: 'Refused for agents', ko: '에이전트에는 거절됨'},
     grade: 'edit',
     kind: 'command',
     resolves: true,
-    input: {type: 'object', properties: {query: {type: 'string', description: 'Palette search text, in English or Korean.'}, reason: INTERFACE_REASON, base_revision: INTERFACE_REVISION}, required: ['query'], additionalProperties: false},
+    agentRefused: true,
+    input: {type: 'object', properties: {query: {type: 'string', description: 'Refused for agents; press allowed controls with act or edit with aphrodite_apply_edits.'}, reason: INTERFACE_REASON, base_revision: INTERFACE_REVISION}, required: ['query'], additionalProperties: false},
     ...plain,
     reason: 'optional',
     revision: 'checked',
@@ -1867,7 +1867,7 @@ const commandsForScheme = scheme => {
   const uiRow = rows.find(r => r.id === 'screen.ui');
   if (uiRow?.mcp) {
     uiRow.mcp.description = [
-      `Press one of the allowed interface actions (${pressList}) by name with action "act" and name; palette "command" calls are refused for agents.`,
+      `Press one of the allowed interface actions (${pressList}) by name with action "act" and name.`,
       'Every other screen control is refused by default; change the board with aphrodite_apply_edits and the other named tools by id instead. Edits (page, undo, redo) require a reason and base_revision; a stale revision returns 409.',
       'Use an open connection. The person keeps editing alongside you and approves directions themselves.',
       filePickerNotice,

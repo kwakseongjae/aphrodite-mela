@@ -146,6 +146,7 @@
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
+    "agentRefused": true,
     "surfaces": {
       "ui": false,
       "mcp": false,
