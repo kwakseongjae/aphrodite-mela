@@ -2797,19 +2797,20 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     switch(c.kind){
       case 'act':{
         if(!control)return {error:'act needs a named control',status:400};
-        const row=actionRow(control.action,control.data)??commands.find(r=>r.controls.some(x=>x.kind==='action'&&x.name===control.action));
-        if(!row)return {error:`unknown action "${control.action}"`,status:400};
+        const actionName=control.action;
+        const row=actionRow(actionName,control.data)??commands.find(r=>r.controls.some(x=>x.kind==='action'&&x.name===actionName));
+        if(!row)return {error:`unknown action "${actionName}"`,status:400};
         const allowedKeys=Object.keys((row.input as {properties?:Record<string,unknown>}|undefined)?.properties??{});
         for(const key of Object.keys(control.data??{})){
-          if(!allowedKeys.includes(key))return {error:`Unknown data key "${key}" for ${control.action} on ${row.id}.`,status:400};
+          if(!allowedKeys.includes(key))return {error:`Unknown data key "${key}" for ${actionName} on ${row.id}.`,status:400};
         }
         if(row.grade==='edit'){
           d.namedEdit=true;
           const why=reasonOf(c.reason,true);if('error' in why)return {...why,status:400};
           if(!d.baseRevision)return {error:MISSING_BASE_REVISION,status:400};
-          if(control.action==='undo'||control.action==='redo'){
+          if(actionName==='undo'||actionName==='redo'){
             const rawSeq=control.data?.seq;
-            if(!rawSeq||!/^[1-9]\d{0,8}$/.test(rawSeq))return {error:`${control.action==='undo'?'Undo':'Redo'} requires data.seq naming the ledger sequence number of the change to ${control.action} (from the edit reply or aphrodite_get_changes).`,status:400};
+            if(!rawSeq||!/^[1-9]\d{0,8}$/.test(rawSeq))return {error:`${actionName==='undo'?'Undo':'Redo'} requires data.seq naming the ledger sequence number of the change to ${actionName} (from the edit reply or aphrodite_get_changes).`,status:400};
           }
           const stale=staleSince(d.baseRevision,'edit');if(stale)return stale;
         }else delete d.baseRevision;
