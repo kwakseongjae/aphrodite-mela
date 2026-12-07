@@ -244,7 +244,8 @@ export function judge(kind: string, caller: string, a: Authority): Verdict {
   // A connected writer still cannot make the person’s decisions.
   if (kind === HUMAN_ONLY_KIND) return {allow: false, status: 403, error: HUMAN_ONLY_ERROR};
   if (kind === DOOR_KIND) return {allow: false, status: 403, error: DOOR_ERROR};
-  if (personalSkillRow(kind)) return {allow:false, ...personalSkillRefusal(kind)};
+  const personal = personalSkillRow(kind);
+  if (personal) return {allow: false, ...personalSkillRefusal(personal)};
   const grade = gradeOfKind(kind);
   // A row graded human that is not one of the two above is refused the same way.
   if (grade === 'human') return {allow: false, status: 403, error: HUMAN_ONLY_ERROR};

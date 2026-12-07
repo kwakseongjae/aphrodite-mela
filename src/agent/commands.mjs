@@ -1902,7 +1902,7 @@ export function isPersonOnlyRow(row) {
 }
 
 /** Engine decisions have names before the sheet has DOM controls or palette entries. */
-const skillDecisions = new Map(commands.filter(row => row.id.startsWith('human.skill-')).flatMap(row =>
+const skillDecisions = new Map(commands.filter(row => row.id.startsWith('human.skill-') || row.id.startsWith('human.tool-')).flatMap(row =>
   [row.id, row.id.slice('human.'.length), row.label.en.toLowerCase(), row.label.ko].map(key => [key, row.id])));
 export function personalSkillRow(value) {
   return typeof value === 'string' ? skillDecisions.get(value.trim().toLowerCase()) : undefined;
