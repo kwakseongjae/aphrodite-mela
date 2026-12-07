@@ -502,3 +502,49 @@ test('keyboardBrowser openPage serves the editor in an isolated context so fake 
     assert.notEqual(await rig.page.evaluate(()=>new Date().getUTCFullYear()),2035,'shared context keeps its real clock');
   }finally{await rig.close();}
 });
+
+test('killBrowserProcess treats ESRCH as already exited and teardown does not throw when pid exits between wait and kill',async()=>{
+  const realKill=process.kill;
+  try{
+    process.kill=(()=>{throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});}) as typeof process.kill;
+    assert.equal(killBrowserProcess(424242),true,'ESRCH means the process is already gone');
+    process.kill=(()=>{throw Object.assign(new Error('EPERM'),{code:'EPERM'});}) as typeof process.kill;
+    assert.equal(killBrowserProcess(424242),false,'EPERM means the process could not be killed');
+  }finally{process.kill=realKill;}
+
+  const rig=await keyboardBrowser();
+  const pid=await readBrowserPid(rig.browser);
+  assert.ok(pid&&pid>1,'Chromium reports its browser pid');
+  const realClose=rig.browser.close.bind(rig.browser);
+  const realIsConnected=rig.browser.isConnected.bind(rig.browser);
+  let exitedBetweenWaitAndKill=false;
+  try{
+    disableDriverKill(rig.browser);
+    rig.browser.isConnected=()=>false;
+    rig.browser.close=()=>new Promise(()=>{});
+    process.kill=((target:number,signal?:string|number)=>{
+      if(signal===0){
+        if(exitedBetweenWaitAndKill)throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});
+        return true;
+      }
+      if(target===-pid&&signal==='SIGKILL'){
+        exitedBetweenWaitAndKill=true;
+        throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});
+      }
+      return realKill(target,signal as never);
+    }) as typeof process.kill;
+    let outcome='';
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(100,100),5_000);});
+    assert.equal(exitedBetweenWaitAndKill,true,'teardown attempted SIGKILL after exit wait');
+    assert.equal(outcome,'done','teardown must succeed when the process exited before SIGKILL');
+    assert.equal(stderr.length,1,`expected one stderr line, got ${JSON.stringify(stderr)}`);
+    assert.match(stderr[0],/killing chromium/);
+  }finally{
+    process.kill=realKill;
+    rig.browser.close=realClose;
+    rig.browser.isConnected=realIsConnected;
+    await within(realClose().catch(()=>{}),1000);
+    if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+    await waitForProcessExit(pid,2000);
+  }
+});
