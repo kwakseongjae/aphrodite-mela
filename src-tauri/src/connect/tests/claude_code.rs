@@ -12,11 +12,20 @@ const PREVIEW_SIDECAR: &str = "/Applications/Aphrodite Preview.app/Contents/MacO
 const SCRIPT: &str = include_str!("../../../../tests/support/claude-registration.sh");
 
 fn rewrite_playback_script(script: &str, direct: Option<&str>) -> std::result::Result<String, String> {
-    let direct = direct.filter(|p| !p.is_empty() && !p.contains('\'') && Path::new(p).is_file());
-    Ok(match direct {
-        Some(exe) => script.replace("exec /usr/bin/python3 ", &format!("exec '{exe}' ")),
-        None => script.to_owned(),
-    })
+    const SHIM: &str = "exec /usr/bin/python3 ";
+    if !script.contains(SHIM) {
+        return Err(format!(
+            "claude-registration.sh no longer contains {SHIM:?}; update the python3 shim bypass"
+        ));
+    }
+    let exe = direct
+        .filter(|p| !p.is_empty() && !p.contains('\'') && Path::new(p).is_file())
+        .ok_or_else(|| {
+            format!(
+                "could not resolve a direct python3 executable from /usr/bin/python3 (got {direct:?}); shim bypass is off"
+            )
+        })?;
+    Ok(script.replacen(SHIM, &format!("exec '{exe}' "), 1))
 }
 
 fn playback_script() -> &'static str {
