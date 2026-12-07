@@ -68,23 +68,33 @@ export function killBrowserProcess(pid:number|undefined){
   try{process.kill(-pid,'SIGKILL');return true;}catch{return false;}
 }
 
-function releaseBrowserTransport(browser:Browser){
+export function releaseBrowserTransport(browser:Browser){
   const conn=(browser as unknown as {_connection?:{close?:()=>void;toImpl?:(obj:unknown)=>{
     _connection?:{_transport?:{_pipeRead?:{destroy?:()=>void};_pipeWrite?:{destroy?:()=>void};close?:()=>void}};
     options?:{browserProcess?:{process?:{stdio?:Array<{destroy?:()=>void;unref?:()=>void}|null>;unref?:()=>void}}};
   }}})._connection;
-  const impl=conn?.toImpl?.(browser);
+  let impl:ReturnType<NonNullable<NonNullable<typeof conn>['toImpl']>>|undefined;
+  let released=false;
+  const run=(fn:(() => unknown)|undefined)=>{
+    if(typeof fn!=='function')return;
+    try{fn();released=true;}catch{}
+  };
+  try{impl=conn?.toImpl?.(browser);}catch{}
   const transport=impl?._connection?._transport;
-  try{transport?._pipeRead?.destroy?.();}catch{}
-  try{transport?._pipeWrite?.destroy?.();}catch{}
-  try{transport?.close?.();}catch{}
+  run(transport?._pipeRead?.destroy?.bind(transport._pipeRead));
+  run(transport?._pipeWrite?.destroy?.bind(transport._pipeWrite));
+  run(transport?.close?.bind(transport));
   const proc=impl?.options?.browserProcess?.process;
   for(const stream of proc?.stdio??[]){
-    try{stream?.destroy?.();}catch{}
-    try{stream?.unref?.();}catch{}
+    run(stream?.destroy?.bind(stream));
+    run(stream?.unref?.bind(stream));
   }
-  try{proc?.unref?.();}catch{}
-  if(!impl)try{conn?.close?.();}catch{}
+  run(proc?.unref?.bind(proc));
+  if(!released)try{conn?.close?.();}catch{}
+  if(!released){
+    process.stderr.write('[keyboard-browser] could not release browser transport (no Playwright transport handle found)\n');
+  }
+  return released;
 }
 
 /** Boot the working editor in a real browser. Everything is served from memory, including the few
@@ -189,7 +199,10 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
         const killed=killBrowserProcess(pid);
         if(killed&&browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
         const kill=(browser as unknown as {_channel?:{killForTests?:()=>Promise<unknown>}})._channel?.killForTests;
-        if((browser.isConnected()||!killed)&&kill)await bounded(kill(),timeoutMs);
+        let driverKilled=false;
+        if((browser.isConnected()||!killed)&&kill){
+          driverKilled=(await bounded(kill(),timeoutMs)).state==='done';
+        }
         if(browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
         if(killed&&!browser.isConnected()&&pid!==undefined&&Number.isInteger(pid)&&pid>1){
           await waitForProcessExit(pid,Math.min(timeoutMs,1000));
@@ -197,6 +210,10 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
         if(browser.isConnected()){
           releaseBrowserTransport(browser);
           throw new Error(`keyboardBrowser close left Chromium connected after ${step} (pid=${pid??'unknown'})`);
+        }
+        if(!killed&&!driverKilled){
+          releaseBrowserTransport(browser);
+          throw new Error(`keyboardBrowser close could not kill Chromium after ${step} (pid=${pid??'unknown'})`);
         }
       }else if(hung.length>0){
         process.stderr.write(`[keyboard-browser] teardown hung at ${hung.join(', ')}; browser closed\n`);
