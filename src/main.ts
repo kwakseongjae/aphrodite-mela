@@ -753,7 +753,7 @@ function showReadBoard(read:ReadBoard,notes:string[]){
 }
 /** Counts boards opened: a handler that waited writes only within the opening it began in (0.3-R fix 2 #5), not the same board opened again. */
 let editSession=0;
-function openProject(next:Project,d?:Dispatch){editSession++;localLibraryGen++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';localLibrary=undefined;themeDraft=null;ensureSpace(project);edits=newHistory(project);referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;insertParent=undefined;pagePicked='';screen='editor';closeModal();render(d);}
+function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;insertParent=undefined;pagePicked='';screen='editor';closeModal();render(d);}
 /**
  * Every edit passes through here. What changed is read off the project before and after (see
  * src/ledger/patch.ts), recorded in the ledger under `d` — who made it, through what, and why — and
@@ -796,8 +796,7 @@ watchTyping(window);
 /** `expect` is the change a toast's Undo names: compared here, after typing is saved and just before the step, so a change that landed in between is never the one taken back. */
 function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string,expectSeq?:number) {
   // A board being left takes no step (0.3-P3-fix4).
-  if(leaving){if(d?.author.kind==='agent')d.outcome={error:'The board is being saved or left right now; try again in a moment.',status:409};return;}
-  if(screen!=='editor'||!d||refusal(d,direction==='undo'?'edit.undo':'edit.redo'))return;
+  if(leaving){if(d?.author.kind==='agent')d.outcome={error:'The board is being saved or left right now; try again in a moment.',status:409};return;}if(screen!=='editor'||!d||refusal(d,direction==='undo'?'edit.undo':'edit.redo'))return;
   if(heldBack(d,direction==='undo'?'edit.undo':'edit.redo'))return;
   saveTyping();
   if(expect!==undefined&&expect!==undoToken()){paintToasts();return;}
