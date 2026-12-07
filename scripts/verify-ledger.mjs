@@ -282,7 +282,7 @@ const onStartPage = async () => {
 };
 const restoreStartPage = async seqToUndo => {
   const cur = await read('state');
-  assert.equal(cur.seq, seqToUndo, 'the sample page change is on top of the ledger');
+  assert.equal(cur.seq, seqToUndo, 'the page switch is on top of the ledger');
   const undone = await read('act', {action: 'undo', data: {seq: String(seqToUndo)}, reason: WHY, base_revision: cur.revision});
   assert.equal(undone.ok, true, JSON.stringify(undone));
   await sleep(300);
@@ -294,16 +294,16 @@ const restoreStartPage = async seqToUndo => {
 
 check('act: the action it runs is recorded as the agent, with the reason given', async () => {
   await onStartPage();
-  const change = await oneChange('act choose-system', async () => read('act', {action: 'choose-system', data: {id: 'editorial-light'}, reason: WHY, base_revision: await revision()}));
-  matches('act choose-system', change, {row: 'edit.system', author: AGENT, source: 'editor:change', reason: WHY});
-  await onStartPage();
+  const change = await oneChange('act page', async () => read('act', {action: 'page', data: {id: briefing.id}, reason: WHY, base_revision: await revision()}));
+  matches('act page', change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
+  await restoreStartPage(change.seq);
 });
 
 check('use_interface: an action whose handler waits before it commits is still the agent’s (the "you" bug)', async () => {
   await onStartPage();
-  const change = await oneChange('ui act choose-system', async () => read('ui', {action: 'act', name: 'choose-system', data: {id: 'astryx'}, reason: WHY, base_revision: await revision()}));
-  matches('ui act choose-system', change, {row: 'edit.system', author: AGENT, source: 'editor:change', reason: WHY});
-  await onStartPage();
+  const change = await oneChange('ui act page', async () => read('ui', {action: 'act', name: 'page', data: {id: briefing.id}, reason: WHY, base_revision: await revision()}));
+  matches('ui act page', change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
+  await restoreStartPage(change.seq);
 });
 
 async function selectByName(kind) {
@@ -330,16 +330,16 @@ check('act: an agent’s Undo naming the change seq is recorded as the agent', a
 
 check('command: the palette entry it runs is recorded as the agent, with the reason given', async () => {
   await onStartPage();
-  const change = await oneChange('command pointer-lab', async () => read('command', {query: 'Pointer lab page', reason: WHY, base_revision: await revision()}));
-  matches('command pointer-lab', change, {row: 'edit.page-sample', author: AGENT, source: 'editor:change', reason: WHY});
+  const change = await oneChange('command page', async () => read('command', {query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()}));
+  matches('command page', change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
   await restoreStartPage(change.seq);
 });
 
 for (const surface of AGENT_SURFACES.filter(s => commandById['screen.ui'].surfaces[s])) {
   check(`use_interface on ${surface}: its command is recorded as the agent, with the reason given`, async () => {
     await onStartPage();
-    const change = await oneChange(`ui command on ${surface}`, async () => agentOn(surface, 'ui', {action: 'command', query: 'Moa app recipe', reason: WHY, base_revision: await revision()}));
-    matches(`ui command on ${surface}`, change, {row: 'edit.page-sample', author: AGENT, source: 'editor:change', reason: WHY});
+    const change = await oneChange(`ui command on ${surface}`, async () => agentOn(surface, 'ui', {action: 'command', query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()}));
+    matches(`ui command on ${surface}`, change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
     await restoreStartPage(change.seq);
   });
 }
@@ -363,7 +363,9 @@ const sectionOf = async kind => `.space-frame.active .block-wrap[data-block-id="
 
 for (const [action, field, value] of [['project', 'name', 'Renamed by an agent'], ['language-settings', 'contentLanguage', 'en']]) {
   check(`the agent changes ${field} by name and leaves the person's form alone`, async () => {
-    await read('act', {action});
+    await personPresses(action);
+    await sleep(250);
+    await personLetsGo();
     try {
       const input = `#modal-root [name="${field}"]`;
       const current = await evaluate(`document.querySelector(${JSON.stringify(input)}).value`);
@@ -373,7 +375,8 @@ for (const [action, field, value] of [['project', 'name', 'Renamed by an agent']
       assert.ok(JSON.stringify(change.ops).includes(next));
       assert.equal(await evaluate(`document.querySelector(${JSON.stringify(input)}).value`), current);
     } finally {
-      await read('act', {action: 'close-modal'});
+      await closeDialogs();
+      await personLetsGo();
     }
   });
 }
@@ -456,12 +459,13 @@ check('the person’s unsaved words are saved as theirs before an agent’s edit
   matches('then the agent’s add', agents, {row: 'edit.apply', author: AGENT, source: 'agent:apply', reason: WHY});
 });
 
-check('the person’s unsaved words are saved as theirs before an agent redraws the editor without an edit', async () => {
+check('the person’s unsaved words are saved as theirs before an agent redraws the inspector without an edit', async () => {
   await selectByName('hero');
-  const words = 'Still being written when the agent switched a tab';
+  const hero = await blockOf('hero');
+  const words = 'Still being written when the agent refreshed the inspector';
   await typeAndStay('[data-field="title"]', words);
   await personLetsGo();
-  const change = await oneChange('agent switches the library tab', () => read('act', {action: 'tab', data: {tab: 'components'}}));
+  const change = await oneChange('agent re-selects the hero block via use_interface', () => read('ui', {action: 'act', name: 'select', data: {id: hero}}));
   matches('the person’s words', change, {row: 'edit.text', author: PERSON, source: 'editor:change', reason: undefined});
   assert.ok(JSON.stringify(change.ops).includes(words), 'the change holds the person’s words');
 });

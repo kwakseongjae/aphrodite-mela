@@ -170,7 +170,7 @@ check('a request that arrives mid-press waits for the release', async () => {
   await sleep(250);
   assert.match(await dialog(), /cursor/, 'and it shows once the press is over');
   await key('Escape', 'Escape', 27);
-  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Agent connection dialog closed cleanly');
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Export dialog closed cleanly');
 });
 
 check('a request left open is not replaced by the next asker, and Allow lets in the name on screen', async () => {
@@ -223,15 +223,19 @@ check('while a request is open, nothing but the person answers or closes it', as
   await sleep(200);
   assert.match(await dialog(), /kiro/);
   assert.match(await dialog(), /알 수 없는 프로그램|unknown program/, 'a name the app does not know is said to be unknown');
-  // An allowed agent driving buttons that would close or replace a dialog.
-  for (const action of ['welcome-dismiss', 'systems', 'home']) {
-    const r = await agent('act', {action}, 'claude-code');
-    assert.equal(r.status, 409, `${action} waits for the person's answer: ${JSON.stringify(r)}`);
+  // An allowed agent pressing controls that agents may press still waits 409 for the person's answer.
+  const target = await firstBlock('claude-code');
+  for (const [label, payload] of [
+    ['zoom-fit', {action: 'zoom-fit'}],
+    ['select', {action: 'select', data: {id: target.blockId}}],
+    ['page', {action: 'page', data: {id: target.pageId, nav: 'fit'}, reason: WHY, base_revision: await rev('claude-code')}],
+  ]) {
+    const r = await agent('act', payload, 'claude-code');
+    assert.equal(r.status, 409, `${label} waits for the person's answer: ${JSON.stringify(r)}`);
   }
   assert.equal((await agent('command', {query: 'Zoom to fit'}, 'claude-code')).status, 409);
   assert.equal((await agent('ui', {action: 'act', name: 'zoom-fit'}, 'claude-code')).status, 409);
   // Its edits are not dialogs, so they go on — and leave the request where it is.
-  const target = await firstBlock('claude-code');
   const edit = await agent('apply', {reason: 'still working', base_revision: await rev('claude-code'), page_id: target.pageId, ops: [{op: 'update', block_id: target.blockId, fields: {title: 'While asked'}}]}, 'claude-code');
   assert.equal(edit.ok, true, JSON.stringify(edit));
   assert.equal(edit.error, undefined, JSON.stringify(edit));
@@ -358,7 +362,7 @@ check('the person allows an agent by name, and a restart remembers it', async ()
   assert.match(listed, /Claude Code/, 'Help → Agent connection lists it the same way');
   assert.match(listed, /claude-code/, 'with the name it sent');
   await key('Escape', 'Escape', 27);
-  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Agent connection dialog closed cleanly');
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Export dialog closed cleanly');
 });
 
 check('a different name is still asked, and cannot write meanwhile', async () => {
@@ -393,7 +397,7 @@ check('no agent can answer for the person or change the list — not even an all
   await sleep(150);
   for (const name of ['ask-allow', 'ask-decline'])
     assert.equal((await agent('ui', {action: 'act', name}, 'claude-code')).status, 403);
-  for (const payload of [{action: 'act', name: 'close-modal'}, {action: 'command', query: 'systems'}]) {
+  for (const payload of [{action: 'act', name: 'zoom-fit'}, {action: 'command', query: 'Zoom to fit'}]) {
     const r = await agent('ui', payload, 'claude-code');
     assert.equal(r.status, 409, `the request stays open: ${JSON.stringify(r)}`);
   }
@@ -561,7 +565,7 @@ check('the export window\'s Approve now approves only the board it showed (0.2.5
   await pressOn('#modal-root [data-action="approve-export"]');
   await waitFor(async () => (await approval()) === 'approved', 'drawn again, the next press approves what is shown');
   await key('Escape', 'Escape', 27);
-  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Agent connection dialog closed cleanly');
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Export dialog closed cleanly');
 });
 
 /* 0.3-R fix 1 #4: an edit in the inspector redraws the canvas alone; the card follows it, so the person's first press approves. */
@@ -602,7 +606,7 @@ check('off the editor no board is open: a rename on Home stays, and nothing an a
   assert.equal(entry.last.source, 'home:rename', 'and the rename is in that board\'s ledger');
   assert.match(entry.last.reason, /Approval cleared/);
   await sleep(5_200);
-  for (const [kind, payload] of [['act', {action: 'page', data: {id: page}}], ['act', {action: 'design-md'}], ['command', {query: 'undo'}], ['apply', {reason: WHY, ops: [{op: 'frame', preset: 'mobile'}]}]]) {
+  for (const [kind, payload] of [['act', {action: 'page', data: {id: page}}], ['act', {action: 'zoom-fit'}], ['command', {query: 'undo'}], ['apply', {reason: WHY, ops: [{op: 'frame', preset: 'mobile'}]}]]) {
     const r = await agent(kind, payload, 'claude-code');
     assert.ok(r.error, `${kind} ${JSON.stringify(payload)} on Home reaches no board: ${JSON.stringify(r).slice(0, 200)}`);
   }
