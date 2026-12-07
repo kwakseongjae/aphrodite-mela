@@ -483,3 +483,22 @@ test('releaseBrowserTransport catches toImpl failures and writes one stderr line
   assert.equal(destroyed,1);
   assert.deepEqual(stderr,[],'releasing a transport must write nothing to stderr');
 });
+
+test('keyboardBrowser openPage serves the editor in an isolated context so fake clocks never touch the shared page',async()=>{
+  const rig=await keyboardBrowser();
+  try{
+    const openPage=(rig as unknown as {openPage?:()=>Promise<{page:typeof rig.page;close:()=>Promise<void>}>}).openPage;
+    assert.equal(typeof openPage,'function','keyboardBrowser exposes openPage');
+    await rig.page.goto('http://localhost/');
+    const isolated=await openPage!();
+    try{
+      assert.notEqual(isolated.page.context(),rig.page.context());
+      await isolated.page.clock.install({time:new Date('2035-01-01T00:00:00Z')});
+      await isolated.page.goto('http://localhost/');
+      assert.equal(await isolated.page.evaluate(()=>new Date().getUTCFullYear()),2035);
+      assert.equal(await isolated.page.evaluate(()=>typeof (window as unknown as {scene?:unknown}).scene),'object');
+    }finally{await isolated.close();}
+    await rig.page.goto('http://localhost/');
+    assert.notEqual(await rig.page.evaluate(()=>new Date().getUTCFullYear()),2035,'shared context keeps its real clock');
+  }finally{await rig.close();}
+});
