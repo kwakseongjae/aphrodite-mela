@@ -331,7 +331,7 @@ test('command and ui command are refused without resolving any palette (editor a
   assert.equal((await runAgent('contract')).active_page_id, p1, 'command never switched away from p1');
 
   // On Home while connected, command is still refused 403 without claiming the write lease (Neon L2).
-  await page.evaluate("scene.resetDoor(['claude-code'], true)");
+  await page.evaluate("scene.resetDoor(['claude-code', 'other-agent'], true)");
   for (const [kind, payload] of [
     ['command', {query: 'delete-block'}],
     ['ui', {action: 'command', query: 'Zoom to fit'}],
@@ -340,7 +340,10 @@ test('command and ui command are refused without resolving any palette (editor a
     assert.equal(r.status, 403, `Home ${kind} must be 403, got ${JSON.stringify(r)}`);
     assert.equal(r.error, expectedCmdRefusal);
   }
-  assert.equal((await runAgent('state')).state.holder, '', 'refused Home command must not claim the write lease');
+  const guideAfterHomeCmd = await runAgent('guide');
+  assert.doesNotMatch(String(guideAfterHomeCmd.guide ?? ''), /write lease is held by/i, 'refused Home command must not claim the write lease');
+  const otherAfterHomeCmd = await runAgent('board', {name: 'Lease Free Check'}, 'loopback', 'other-agent');
+  assert.equal(otherAfterHomeCmd.ok, true, `another allowed agent must not be blocked by a lease from refused Home command: ${JSON.stringify(otherAfterHomeCmd)}`);
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
 
   // 1. select: absent, empty, unknown, wrong-page -> 404; Page View -> 409; valid block -> ok.

@@ -1,6 +1,6 @@
 import {after, before, beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
-import {agentControlRefusal, personOnlyRow} from '../src/agent/commands.mjs';
+import {agentCommandRefusal, agentControlRefusal, personOnlyRow} from '../src/agent/commands.mjs';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length;
@@ -66,7 +66,7 @@ test('every control whose handler reads the current page, selection, or trusted-
         ] as const) {
           const res = await run(kind, payload, surface);
           assert.equal(res.status, 403, `palette "${spec.paletteQuery}" (${kind}/${surface}): ${JSON.stringify(res)}`);
-          assert.equal(res.error, sentence);
+          assert.equal(res.error, agentCommandRefusal);
         }
       }
     }

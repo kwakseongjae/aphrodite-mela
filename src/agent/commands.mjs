@@ -71,12 +71,12 @@ const referenceDeleteRefusal = 'Agents cannot press reference-delete; call aphro
 const tasteControlRefusal = 'Only the person can change taste recording consent or forget taste observations.';
 const addControlRefusal = 'Agents cannot press component-add controls; call aphrodite_apply_edits with {"op":"add","component_kind":…} and page_id instead.';
 const moveControlRefusal = 'Agents cannot press move-up or move-down; call aphrodite_apply_edits with {"op":"move","block_id":…,"direction":…} and page_id instead.';
-const duplicateBlockRefusal = 'Agents cannot press duplicate-block; duplicating a component is not available to agents yet.';
+const duplicateBlockRefusal = 'Agents cannot press duplicate-block; there is no named op for duplicating a component yet.';
 const deleteBlockRefusal = 'Agents cannot press delete-block; call aphrodite_apply_edits with {"op":"delete","block_id":…} and page_id instead.';
 const applyImageRefusal = 'Agents cannot press apply-sample or apply-local; call aphrodite_apply_edits with {"op":"update","block_id":…,"image":…} (ids from aphrodite_list_images) and page_id instead.';
 const collectionImageRefusal = 'A picture for one item of a list cannot be set by an agent yet.';
-const duplicatePageRefusal = 'Agents cannot press duplicate-page; duplicating a page is not available to agents yet.';
-const deletePageRefusal = 'Agents cannot press delete-page; deleting a page is not available to agents yet.';
+const duplicatePageRefusal = 'Agents cannot press duplicate-page; there is no named op for duplicating a page yet.';
+const deletePageRefusal = 'Agents cannot press delete-page; there is no named op for deleting a page yet.';
 const pageRenameRefusal = 'Agents cannot press page-menu; call aphrodite_apply_edits with {"op":"page","page_id":…,"name":…} instead.';
 const vibeControlRefusal = 'Get Vibe is the person\'s control; write words and pictures directly with aphrodite_apply_edits update ops.';
 const directionControlRefusal = 'Reference analysis and direction comparison are the person\'s controls.';
@@ -88,7 +88,7 @@ const assemblyBriefRefusal = 'Agents cannot press assembly-brief; it is not avai
 const assemblyConsoleRefusal = 'Agents cannot press agent; it is not available to agents yet.';
 const devCopyRefusal = 'Agents cannot press dev-copy; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
 const cardTabRefusal = 'Agents cannot press card-tab; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
-const commandsModalRefusal = 'Agents cannot press commands; call aphrodite_use_interface with action "command" and query instead.';
+const commandsModalRefusal = 'Agents cannot press commands; call aphrodite_use_interface with action "act" for allowed controls or aphrodite_apply_edits to edit.';
 const explorerInspectRefusal = 'Agents cannot press explorer-inspect; call aphrodite_list_components to inspect available components instead.';
 const shelfInspectRefusal = 'Agents cannot press shelf-inspect; it is not available to agents yet.';
 const themeDraftRefusal = 'Agents cannot press theme-draft preview controls; call aphrodite_set_design_system to apply design tokens directly.';
@@ -415,7 +415,7 @@ const commandsForScheme = scheme => {
     surfaces: MCP,
     controls: [],
     route: {method: 'POST', path: '/agent/ui'},
-    example: {action: 'command', query: 'Zoom to fit'},
+    example: {action: 'act', name: 'zoom-fit'},
     mcp: {
       order: 17,
       name: 'aphrodite_use_interface',
@@ -1861,17 +1861,32 @@ const commandsForScheme = scheme => {
     action('welcome-show'), action('welcome-dismiss'), action('tour-start'), action('tour-next'), action('tour-skip'),
   ]),
   ];
-  // Project the explicit `agentPress: true` controls directly into aphrodite_use_interface's tool description.
+  // Project the explicit `agentPress: true` controls directly into aphrodite_use_interface and the screen.act/screen.command lines.
   const pressable = [...new Set(rows.flatMap(r => r.controls.filter(c => c.kind === 'action' && c.agentPress === true).map(c => c.name)))];
+  const pressList = pressable.join(', ');
   const uiRow = rows.find(r => r.id === 'screen.ui');
   if (uiRow?.mcp) {
     uiRow.mcp.description = [
-      `Run one of the allowed interface actions (${pressable.join(', ')}) with act and name, or a palette match that resolves to one with command and query.`,
+      `Press one of the allowed interface actions (${pressList}) by name with action "act" and name; palette "command" calls are refused for agents.`,
       'Every other screen control is refused by default; change the board with aphrodite_apply_edits and the other named tools by id instead. Edits (page, undo, redo) require a reason and base_revision; a stale revision returns 409.',
       'Use an open connection. The person keeps editing alongside you and approves directions themselves.',
       filePickerNotice,
       'Example: {"action":"act","name":"zoom-fit"}',
     ].join('\n');
+  }
+  const actRow = rows.find(r => r.id === 'screen.act');
+  if (actRow) {
+    actRow.label = {
+      en: `Press one of the allowed interface actions by name (${pressList}); other controls are refused and edits use aphrodite_apply_edits`,
+      ko: `허용된 인터페이스 동작을 이름으로 실행 (${pressList})`,
+    };
+  }
+  const commandRow = rows.find(r => r.id === 'screen.command');
+  if (commandRow) {
+    commandRow.label = {
+      en: `Refused for agents: press by name with act (${pressList}) and edit with aphrodite_apply_edits`,
+      ko: `에이전트에는 거절됨: act(${pressList})로 누르거나 aphrodite_apply_edits로 편집`,
+    };
   }
   return rows;
 };
@@ -1929,12 +1944,8 @@ export function agentPressableActions() {
   return [...new Set(commands.flatMap(row => row.controls.filter(c => c.kind === 'action' && c.agentPress === true).map(c => c.name)))];
 }
 
-/** Whether the table lists an action control with this exact name. */
-export function hasTableAction(actionName) {
-  if (typeof actionName !== 'string') return false;
-  const name = actionName.trim().toLowerCase();
-  return Boolean(name) && commands.some(row => row.controls.some(c => c.kind === 'action' && c.name === name));
-}
+/** One-sentence English refusal for `command` and `ui command`, projected from the marked pressable controls. */
+export const agentCommandRefusal = `Agents cannot run palette commands; press by name with act (${agentPressableActions().join(', ')}) and edit with aphrodite_apply_edits.`;
 
 /** One-sentence English refusal for any action control not marked `agentPress: true` (and not person-only). */
 export function agentControlRefusal(actionName) {

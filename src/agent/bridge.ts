@@ -329,7 +329,7 @@ export function bridgeExamples(base:string,endpointFile:string):string{
     `T=$(python3 -c "import json;print(json.load(open('$E'))['token'])")`,
     '',
     `curl -s $B/agent/state ${auth}`,
-    `curl -s -X POST $B/agent/command ${auth} -d '{"query":"zoom-fit"}'`,
+    `curl -s -X POST $B/agent/act ${auth} -d '{"action":"zoom-fit"}'`,
     `curl -s -X POST $B/agent/apply ${auth} -d '{"page_id":"<page_id>","ops":[{"op":"add","component_kind":"cta"}],"reason":"Give the page a next step.","base_revision":"<revision>"}'`,
     `curl -s -X POST $B/agent/edit ${auth} -d '{"blockId":"<block_id>","field":"title","text":"빛으로 완성하는 공간","reason":"Use the heading from the brief.","base_revision":"<revision>"}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"list"}'`,

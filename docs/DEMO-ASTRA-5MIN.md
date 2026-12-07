@@ -61,7 +61,7 @@ curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"page_id":"'"$PAGE"'","ops":[
 curl -s -X POST "$BASE/agent/act" "${H[@]}" -d '{"action":"select","data":{"id":"'"$HERO"'"}}'
 REV=$(rev)
 curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"page_id":"'"$PAGE"'","ops":[{"op":"update","block_id":"'"$HERO"'","fields":{"eyebrow":"A NEW PERSPECTIVE ON LIGHT"}}],"reason":"Name the direction the presenter chose.","base_revision":"'"$REV"'"}'
-curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"zoom-fit"}'
+curl -s -X POST "$BASE/agent/act" "${H[@]}" -d '{"action":"zoom-fit"}'
 ```
 
 - 변경 기록에서 각 편집의 작성자와 이유를 확인한다. 연결 표시에서 연결을 끊으면 Astra의 편집 권한이 끝난다.

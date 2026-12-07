@@ -29,7 +29,7 @@ export const playbook = [
   '',
   'Give every edit a `reason` (one sentence, for the person, on why) and the `revision` you last read as `base_revision` (required on every edit row); if the person has changed the project since, nothing is applied and the reply lists what changed.',
   '',
-  `\`aphrodite_set_design_system\` and \`aphrodite_use_interface\` edits need \`reason\` and \`base_revision\`. Agents may press only ${agentPressableActions().map(n => `\`${n}\``).join(', ')}; other controls are refused. Changes record under your name.`,
+  `\`aphrodite_set_design_system\` and \`aphrodite_use_interface\` edits need \`reason\` and \`base_revision\`. Palette \`command\` is refused; press by name with \`act\` (${agentPressableActions().map(n => `\`${n}\``).join(', ')}) and edit with \`aphrodite_apply_edits\`. Changes record under your name.`,
   '',
   filePickerNotice,
   '',

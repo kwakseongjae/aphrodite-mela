@@ -64,7 +64,7 @@ import {isWrite,judge,judgeScreenVerb,gateFor,personalSkillRefusal,normalizeCall
 import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
 import {findInLibrary} from './agent/find';
 import {sendBridgeReply,takeWindowScreenshot} from './agent/screenshot';
-import {actionRow,agentMayPress,commandById,commands,filePickerNotice,gradeOfKind,hasTableAction,personalSkillRow,personRefusal} from './agent/commands.mjs';
+import {actionRow,commandById,commands,filePickerNotice,gradeOfKind,personalSkillRow,personRefusal} from './agent/commands.mjs';
 import {serial} from './serial';
 import {hopLimit} from './page-hops';
 import {localLookups} from './local-lookups';
@@ -105,14 +105,14 @@ import {boardWords} from './workspace/board-words';
 const store=pageStorage(()=>window.localStorage);
 import {placeProposals,resolveProposal} from './agent/proposals';
 import {installMenuSelects} from './design/menu-select';
-import {parseAgentCommand,bridgeExamples,reachedControl,reasonOf,REMOVED_COMMAND,type AgentCommand} from './agent/bridge';
+import {parseAgentCommand,bridgeExamples,reasonOf,REMOVED_COMMAND,type AgentCommand} from './agent/bridge';
 import {agentDispatch,dispatchOf,send,isAgentSurface,refusal,sourceFor,typedInto,watchTyping,NOBODY,type AgentSurface,type Dispatch} from './agent/dispatch';
 import {listen as tauriListen} from '@tauri-apps/api/event';
 import {readOnboarding,writeOnboarding,welcomeHtml,sampleProject,tourSteps,tourCardHtml} from './workspace/onboarding';
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
 import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
 import {devPanelHtml,devPanelCopyPayload} from './editor/dev-panel';
-import {commandTable,commandPaletteHtml,stateLine,filterCommands,scoreCommand,sectionOnly,quickKey} from './editor/command-palette';
+import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly,quickKey} from './editor/command-palette';
 import {word} from './ui/words';
 import {installTips} from './ui/tooltip';
 import {installPops,registerPop,escapePop,closePops,dismissMenus,openPops} from './ui/popover';
@@ -2662,20 +2662,6 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
  * revision it read become one Dispatch, and every edit the command makes — through its own route, or
  * through the buttons, fields and keys it presses — is recorded under it, however long after.
  */
-function resolveAgentPalette(query:string){
-  const live=commandTable(paletteContext());
-  const full=commandTable({...paletteContext(),hasSelection:true,sections:true,approved:false,media:false,section:false,canUndo:true,canRedo:true});
-  const rank=(list:ReturnType<typeof commandTable>)=>list
-    .map((c,i)=>({c,i,score:scoreCommand(c,query,uiLanguage)}))
-    .filter(r=>r.score>=2)
-    .sort((a,b)=>b.score-a.score||Number(!!a.c.off)-Number(!!b.c.off)||a.i-b.i)[0];
-  const bestLive=rank(live),bestFull=rank(full);
-  if(bestFull&&!agentMayPress(bestFull.c.action)&&(!bestLive||bestFull.score>bestLive.score))return bestFull.c;
-  if(bestLive)return bestLive.c;
-  const exact=query.trim().toLowerCase();
-  if(hasTableAction(exact)&&!agentMayPress(exact))return {id:exact,action:exact,en:exact,ko:exact,group:'board' as const,icon:''};
-  return undefined;
-}
 async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefined,surface:AgentSurface):Promise<Record<string,unknown>>{
   if(!isAgentSurface(surface))return {error:'an agent arrives on loopback, mcp or inApp'};
   const who=normalizeCaller(caller);
@@ -2686,24 +2672,17 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   const direct=personalSkillRow(kind);if(direct)return personalSkillRefusal(direct);
   const isScreenVerb=kind==='act'||kind==='command'||(kind==='ui'&&(raw.action==='act'||raw.action==='command'));
   let parsedCmd!:AgentCommand;
-  let control:{action:string;data?:Record<string,string>;off?:{en:string;ko:string}}|undefined;
+  let control:{action:string;data?:Record<string,string>}|undefined;
   let gate='';
   let verdict!:Verdict;
   if(isScreenVerb){
     const verb:ScreenVerb=kind==='act'?'act':kind==='command'?'command':raw.action==='act'?'ui-act':'ui-command';
     const rawInput=verb==='act'?(typeof raw.action==='string'?raw.action:''):verb==='ui-act'?(typeof raw.name==='string'?raw.name:''):(typeof raw.query==='string'?raw.query:'');
-    let resolvedControl:{action:string;data?:Record<string,string>;off?:{en:string;ko:string}}|undefined;
     const screenVerdict=judgeScreenVerb(
       verb,
       rawInput,
       who,
       currentAuthority(),
-      ()=>{
-        // Approving and refused controls are judged here, before the lease or anything else moves. On Home nothing resolves against a board off screen (M1).
-        const c=parsedCmd;
-        const control=c.kind==='command'&&screen!=='editor'?undefined:reachedControl(c,query=>resolveAgentPalette(query));
-        return control?((resolvedControl=control),control.action):undefined;
-      },
       ()=>{
         // Half of a surrogate pair on its own is refused on its value, wherever in the command it is (0.3-R): the desktop cannot save it.
         const half=halfPairIn({kind,payload,caller});
@@ -2711,12 +2690,11 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         const parsed=parseAgentCommand(kind,payload);
         if('error' in parsed)return {error:parsed.error,status:parsed.error===REMOVED_COMMAND?410:400};
         parsedCmd=parsed.command;
-        if(parsedCmd.kind==='act')resolvedControl=reachedControl(parsedCmd,()=>undefined);
+        if(parsedCmd.kind==='act')control={action:parsedCmd.action,data:parsedCmd.data};
         return undefined;
       },
     );
     if(!screenVerdict.allow)return {error:screenVerdict.error,status:screenVerdict.status,...(screenVerdict.code?{code:screenVerdict.code}:{})};
-    control=resolvedControl;
     gate=gateFor(parsedCmd,control?.action);
     verdict=screenVerdict;
   }else{
@@ -2741,9 +2719,8 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   const c:AgentCommand=parsedCmd;
   // While a close or a restart is under way, by the closer's own word (0.3-R fix 3 #16, fix 4 #2).
   if(closer.busy()&&isWrite(gate))return {error:'Aphrodite is saving to close or restart, so nothing was changed. Try again once it is open.',status:423};
-  if(c.kind==='command'&&control?.off)return {error:control.off.en,status:409};
   // Keep the person's pending request open while allowing independent board edits.
-  if(askShown()&&(c.kind==='act'||c.kind==='command'))return {error:'a request to edit is waiting for the person\'s answer. Wait for them; edits through apply still work.',status:409};
+  if(askShown()&&c.kind==='act')return {error:'a request to edit is waiting for the person\'s answer. Wait for them; edits through apply still work.',status:409};
   lease=verdict.hold;
   if(c.kind==='state')return agentState(who);
   if(c.kind==='contract'){
@@ -2808,9 +2785,9 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     return {ok:true,status:outcome.status,message:outcome.message,mode:callerMode(who)};
   }
   // A batch supplies its reason and revision below, once parseBatch has checked them.
-  const d=agentDispatch(who,surface,c.kind==='edit'||c.kind==='system'||c.kind==='rename'||c.kind==='act'||c.kind==='command'?{reason:c.reason,baseRevision:c.baseRevision}:{});
+  const d=agentDispatch(who,surface,c.kind==='edit'||c.kind==='system'||c.kind==='rename'||c.kind==='act'?{reason:c.reason,baseRevision:c.baseRevision}:{});
   if(connectionMode()==='connected')connectedCommands.add(d);
-  if(screen!=='editor'&&(c.kind==='apply'||c.kind==='edit'||c.kind==='system'||c.kind==='export'||c.kind==='command')){
+  if(screen!=='editor'&&(c.kind==='apply'||c.kind==='edit'||c.kind==='system'||c.kind==='export')){
     return {error:HOME_CANVAS_HINT,screen:'home',visible:false};
   }
   // A screen verb that would reach an action of the other screen does nothing (src/editor/screens.ts): off the editor no board is open, and Home's actions are Home's.
@@ -2818,8 +2795,8 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   if(screenRefuses(reaches,screen==='editor'?'editor':'home'))return screen==='editor'?{error:`${reaches} is on Home, where the person manages their projects. It does not run while a board is open.`,status:409}:{error:HOME_CANVAS_HINT,screen:'home',visible:false};
   try{
     switch(c.kind){
-      case 'act':case 'command':{
-        if(!control)return {error:`no palette command matches "${c.kind==='command'?c.query:''}"`};
+      case 'act':{
+        if(!control)return {error:'act needs a named control',status:400};
         const row=actionRow(control.action,control.data)??commands.find(r=>r.controls.some(x=>x.kind==='action'&&x.name===control.action));
         if(!row)return {error:`unknown action "${control.action}"`,status:400};
         const allowedKeys=Object.keys((row.input as {properties?:Record<string,unknown>}|undefined)?.properties??{});
@@ -2839,7 +2816,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         await actViaButton(control.action,control.data??{},d);
         if(d.outcome)return d.outcome;
         if(stepRefusals.has(d))break;
-        recordRun(`agent:${c.kind}`,{action:control.action,data:control.data,...(c.kind==='command'?{query:c.query}:{})},d);
+        recordRun(`agent:${c.kind}`,{action:control.action,data:control.data},d);
         break;
       }
       case 'references':{

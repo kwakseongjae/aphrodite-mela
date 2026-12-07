@@ -975,7 +975,7 @@
   {
     "name": "aphrodite_use_interface",
     "title": "Run a named interface action",
-    "description": "Run one of the allowed interface actions (page, undo, redo, hub-open, select, zoom-fit) with act and name, or a palette match that resolves to one with command and query.\nEvery other screen control is refused by default; change the board with aphrodite_apply_edits and the other named tools by id instead. Edits (page, undo, redo) require a reason and base_revision; a stale revision returns 409.\nUse an open connection. The person keeps editing alongside you and approves directions themselves.\nOnly the person at the screen can choose a file.\nExample: {\"action\":\"act\",\"name\":\"zoom-fit\"}",
+    "description": "Press one of the allowed interface actions (page, undo, redo, hub-open, select, zoom-fit) by name with action \"act\" and name; palette \"command\" calls are refused for agents.\nEvery other screen control is refused by default; change the board with aphrodite_apply_edits and the other named tools by id instead. Edits (page, undo, redo) require a reason and base_revision; a stale revision returns 409.\nUse an open connection. The person keeps editing alongside you and approves directions themselves.\nOnly the person at the screen can choose a file.\nExample: {\"action\":\"act\",\"name\":\"zoom-fit\"}",
     "annotations": {
       "title": "Run a named interface action",
       "readOnlyHint": false,

@@ -1,10 +1,10 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {agentControlRefusal, agentMayPress, agentPressableActions, commands, commandById, inAppTools, isPersonOnlyRow, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
+import {agentCommandRefusal, agentControlRefusal, agentMayPress, agentPressableActions, commands, commandById, inAppTools, isPersonOnlyRow, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
 import {tools, toolManifest, toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
 import {parseAgentCommand} from '../src/agent/bridge';
-import {gateFor, HUMAN_ONLY_KIND, judge, type Authority} from '../src/agent/authority';
+import {gateFor, judge, judgeScreenVerb, type Authority} from '../src/agent/authority';
 import {agentSurfaces} from '../src/agent/dispatch';
 import {actionScreen} from '../src/editor/screens';
 import {keyboardBrowser} from './support/keyboard-browser';
@@ -216,23 +216,32 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
           if (row.id === 'edit.apply') payload.ops = [{op: 'update', block_id: ctx.blockId, fields: {title: `Walk ${surface}`}}];
           if (row.id === 'screen.act') Object.assign(payload, {action: 'zoom-fit', data: {}});
           if (row.id === 'screen.command') Object.assign(payload, {query: 'zoom-fit'});
-          if (row.id === 'screen.ui') Object.assign(payload, {action: 'command', query: 'zoom-fit'});
+          if (row.id === 'screen.ui') Object.assign(payload, {action: 'act', name: 'zoom-fit'});
           if (routeKind === 'rename') payload.project_id = ctx.projectId;
           if (routeKind === 'archive') payload.project_id = sideBoardId;
           if (routeKind === 'restore') payload.project_id = archivedBoardId;
 
           const parsed = parseAgentCommand(routeKind, payload);
           assert.ok('command' in parsed, `${row.id} example must parse: ${'error' in parsed ? parsed.error : ''}`);
-          const directJudge = judge(gateFor(parsed.command), 'astra', state.auth);
+          const isScreenRow = row.id === 'screen.act' || row.id === 'screen.command' || row.id === 'screen.ui';
+          const directJudge = isScreenRow
+            ? judgeScreenVerb(
+                row.id === 'screen.act' ? 'act' : row.id === 'screen.command' ? 'command' : 'ui-act',
+                row.id === 'screen.command' ? String(payload.query ?? '') : String(payload.action === 'act' ? payload.name ?? '' : payload.action ?? ''),
+                'astra',
+                state.auth,
+              )
+            : judge(gateFor(parsed.command), 'astra', state.auth);
+          const wantForRow = row.id === 'screen.command' && expectedVerdict === 'allow' ? 403 : expectedVerdict;
           assert.equal(
             directJudge.allow ? 'allow' : directJudge.status,
-            expectedVerdict,
+            wantForRow,
             `${row.id} [${state.label}] direct judge must agree with pinned snapshot`,
           );
 
           const reply = await run(routeKind, payload, 'astra', surface);
-          if (expectedVerdict !== 'allow') {
-            assert.equal(reply.status, expectedVerdict, `${row.id} [${state.label}/${surface}] expected ${expectedVerdict}, got ${JSON.stringify(reply)}`);
+          if (wantForRow !== 'allow') {
+            assert.equal(reply.status, wantForRow, `${row.id} [${state.label}/${surface}] expected ${wantForRow}, got ${JSON.stringify(reply)}`);
             if (!directJudge.allow) assert.equal(reply.error, directJudge.error, `${row.id} [${state.label}/${surface}] refusal matches judge`);
             verdicts.push(reply.status as number);
           } else {
@@ -265,13 +274,14 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
       const ctx = await reset(['astra'], false);
       const pendingOther = await run('connect', {}, 'other-agent', 'loopback');
       assert.equal(pendingOther.status, 'asked');
-      for (const [kind, payload] of [
-        ['act', {action: 'zoom-fit'}],
-        ['command', {query: 'zoom-fit'}],
-        ['ui', {action: 'act', name: 'zoom-fit'}],
+      for (const [kind, payload, want] of [
+        ['act', {action: 'zoom-fit'}, 409],
+        ['command', {query: 'zoom-fit'}, 403],
+        ['ui', {action: 'act', name: 'zoom-fit'}, 409],
+        ['ui', {action: 'command', query: 'zoom-fit'}, 403],
       ] as const) {
         const res = await run(kind, payload, 'astra', 'loopback');
-        assert.equal(res.status, 409, `while another ask is waiting, ${kind} must return 409, got ${JSON.stringify(res)}`);
+        assert.equal(res.status, want, `while another ask is waiting, ${kind} must return ${want}, got ${JSON.stringify(res)}`);
       }
       const applied = await run('apply', {
         reason: 'Edit while other agent asks.',
@@ -551,9 +561,8 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
       await reset(['astra'], true);
       for (const query of ['save', 'view', 'Save the picked page as HTML', 'View only']) {
         const reply = await run('command', {query}, 'astra', 'loopback');
-        assert.equal(reply.screen, 'home', `Home allowed (${hiddenKind} hidden) "${query}": ${JSON.stringify(reply)}`);
-        assert.equal(reply.visible, false);
-        assert.notEqual(reply.status, 403, `Home allowed must not resolve against hidden ${hiddenKind} board`);
+        assert.equal(reply.status, 403, `Home allowed (${hiddenKind} hidden) "${query}": ${JSON.stringify(reply)}`);
+        assert.equal(reply.error, agentCommandRefusal, `Home allowed refuses command identically without reading hidden ${hiddenKind} board`);
       }
     }
 
