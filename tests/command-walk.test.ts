@@ -47,6 +47,8 @@ const DOCUMENTED_BROWSER_REFUSAL: Record<string, RegExp> = {
   'outside.image-delete': /the image library is desktop only/,
   'read.references': /the reference archive is desktop only/,
   'read.taste': /taste\.md is desktop only/,
+  'read.skills': /The skill folder is available in the desktop app\./,
+  'read.skill': /The skill folder is available in the desktop app\./,
   'outside.keep': /the reference archive is desktop only/,
   'outside.unkeep': /the reference archive is desktop only/,
   'outside.export-files': /writing the bundle is desktop only/,

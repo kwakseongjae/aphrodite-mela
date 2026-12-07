@@ -33,7 +33,7 @@ export function explainSkillError(err:unknown){
   const reasons:Reason[]=Array.isArray(err)&&err.length&&err.every(r=>r&&Object.hasOwn(words,'skill.'+r.code)&&typeof r.file==='string')?err:[{code:'io',file:''}];
   const {code}=reasons[0];
   const error=reasons.map(r=>skillReasonText(r).en).join(' ');
-  return {error,code,reasons,status:code==='person_only'?403:409};
+  return {error,code,reasons,...(code==='desktop'?{}:{status:code==='person_only'?403:409})};
 }
 export function createSkillBook(store:ChoiceStore,disk:SkillDisk){
   const choices=boardChoices(store);
