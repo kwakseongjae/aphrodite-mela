@@ -65,7 +65,8 @@ export function browserLaunchArgs(executablePath:string|undefined){
 
 export function killBrowserProcess(pid:number|undefined){
   if(pid===undefined||!Number.isInteger(pid)||pid<=1)return false;
-  try{process.kill(-pid,'SIGKILL');return true;}catch{return false;}
+  try{process.kill(-pid,'SIGKILL');return true;}
+  catch(error){return (error as NodeJS.ErrnoException).code==='ESRCH';}
 }
 
 export function releaseBrowserTransport(browser:Browser){
