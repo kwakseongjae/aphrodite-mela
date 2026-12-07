@@ -41,11 +41,18 @@ const rowSummary = row => {
   return row.label.en;
 };
 
+const rowAgentPress = row => [...new Set(row.controls.filter(c => c.kind === 'action' && c.agentPress === true).map(c => c.name))];
+
 const rowNameLabel = row => {
   const parts = [];
   if (row.mcp) parts.push(`\`${row.mcp.name}\``);
   if (row.route) parts.push(`\`${row.route.method} ${row.route.path}\``);
-  if (!parts.length) parts.push(isPersonOnlyRow(row) ? 'screen (person-only)' : 'screen');
+  if (!parts.length) {
+    const press = rowAgentPress(row);
+    if (isPersonOnlyRow(row)) parts.push('screen (person-only)');
+    else if (press.length) parts.push(`screen (agent press: ${press.map(n => `\`${n}\``).join(', ')})`);
+    else parts.push('screen');
+  }
   return parts.join(' · ');
 };
 
@@ -79,9 +86,10 @@ export function renderGuideTools() {
   }
   lines.push('', '## Command table');
   for (const row of commands.filter(r => !r.mcp)) {
+    const press = rowAgentPress(row);
     const where = row.route
       ? `${row.route.method} ${row.route.path}, ${row.grade}`
-      : `${row.grade}${isPersonOnlyRow(row) ? ', person-only' : ''}`;
+      : `${row.grade}${isPersonOnlyRow(row) ? ', person-only' : press.length ? `, agent press: ${press.join(', ')}` : ''}`;
     lines.push(`- \`${row.id}\` (${where}) — ${row.label.en}. Input: \`${formatInput(row.input)}\`.`);
   }
   return lines.join('\n');

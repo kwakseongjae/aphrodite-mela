@@ -7,7 +7,7 @@ export type Surface = 'ui' | 'mcp' | 'loopback' | 'inApp';
 
 /** Every UI handle that runs a row: a data-action (with the data that tells two rows apart), an inspector field, a form, a gesture, a listener. */
 export type Control =
-  | {kind: 'action'; name: string; author?: 'person-only'; data?: Record<string, string>; refusal?: {en: string; ko: string}; agentRefusal?: string}
+  | {kind: 'action'; name: string; author?: 'person-only'; data?: Record<string, string>; refusal?: {en: string; ko: string}; agentRefusal?: string; agentPress?: true}
   | {kind: 'field'; name: string; data?: Record<string, string>}
   | {kind: 'form'; id: string}
   | {kind: 'gesture'; name: 'catalog-drop' | 'block-move-drop' | 'layer-reorder' | 'pointer' | 'frame-move' | 'media-drop' | 'media-paste' | 'undo-key' | 'redo-key'}
@@ -71,9 +71,13 @@ export declare function loopbackRoutes(): string[];
 export declare function toTool(row: Row): Tool;
 export declare function mcpTools(scheme?: string): Tool[];
 export declare function inAppTools(scheme?: string): Tool[];
+export declare const defaultAgentControlRefusal: string;
 export function actionRow(name: string, data?: Record<string,string>): Row | undefined;
 export function isPersonOnlyRow(row: Row | undefined): boolean;
 export function personOnlyRow(actionName: unknown): string | undefined;
 export function personRefusal(actionName: unknown): {en: string; ko: string} | undefined;
+export function agentMayPress(actionName: unknown): boolean;
+export function agentPressableActions(): string[];
+export function hasTableAction(actionName: unknown): boolean;
 export function agentControlRefusal(actionName: unknown): string | undefined;
 export function personalSkillRow(name: unknown): string | undefined;

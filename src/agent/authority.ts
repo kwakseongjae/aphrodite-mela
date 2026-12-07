@@ -6,7 +6,7 @@
  * the same request made with `curl` meets the same answer. Reading the open board is always allowed; writing needs
  * the person to have opened the door (Connected mode).
  */
-import {gradeOfKind, isPersonOnlyRow, kindsOfGrade, personalSkillRow, readNeedsAllowed} from './commands.mjs';
+import {agentControlRefusal, agentMayPress, defaultAgentControlRefusal, gradeOfKind, isPersonOnlyRow, kindsOfGrade, personOnlyRow, personRefusal, personalSkillRow, readNeedsAllowed} from './commands.mjs';
 import {word} from '../ui/words';
 
 export {isPersonOnlyRow};
@@ -168,7 +168,77 @@ export function connectionState(mode: Mode): {connection: Mode; writes: 'on' | '
 }
 
 export function personalSkillRefusal(row:string) {
-  return {code:'person_only', status:403 as const, error:`${row} is the person's to do, from their own screen. Tell them what you would like and let them press it.`};
+  return {code:'person_only' as const, status:403 as const, error:`${row} is the person's to do, from their own screen. Tell them what you would like and let them press it.`};
+}
+export function personOnlyReply(actionName: string, rowId: string) {
+  const name = `${actionName} on ${rowId}`, own = personRefusal(actionName);
+  return {
+    code: 'person_only' as const,
+    status: 403 as const,
+    error: own ? `${own.en} (${name}) Tell them what you would like and let them press it.` : `${name} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,
+  };
+}
+
+export type ScreenVerb = 'act' | 'command' | 'ui-act' | 'ui-command';
+export type ScreenGateOutcome =
+  | {allow: true; hold: Holder | null; action?: string}
+  | {allow: false; status: 400 | 403 | 409 | 410 | 423; error: string; code?: string};
+
+function personOnlyControlDecision(name: string): {allow: false; status: 403; code: 'person_only'; error: string} | undefined {
+  const skill = personalSkillRow(name);
+  if (skill) return {allow: false, ...personalSkillRefusal(skill)};
+  if (isHumanOnlyAction(name)) return {allow: false, status: 403, code: 'person_only', error: HUMAN_ONLY_ERROR};
+  if (isDoorAction(name)) return {allow: false, status: 403, code: 'person_only', error: DOOR_ERROR};
+  const theirs = personOnlyRow(name);
+  if (theirs) return {allow: false, ...personOnlyReply(name, theirs)};
+  return undefined;
+}
+
+/**
+ * One order for the three screen verbs (`act`, `command`, and `ui` carrying `act` or `command`):
+ * 1. A person-only decision named statically -> 403 with `code: 'person_only'`, whatever the door state.
+ * 2. The door -> 423 for a caller that may not write, before palette or board state is read.
+ * 3. A control agents may not press (no explicit `agentPress: true`) -> 403 with its refusal sentence.
+ * 4. Everything else (lease 409 or allow) as today.
+ */
+export function judgeScreenVerb(
+  verb: ScreenVerb,
+  input: string,
+  caller: string,
+  authority: Authority,
+  resolvePalette?: (query: string) => string | undefined,
+  beforeResolve?: () => {error: string; status: 400 | 410; code?: string} | undefined,
+): ScreenGateOutcome {
+  const trimmed = typeof input === 'string' ? input.trim().toLowerCase() : '';
+  // Step 1: statically named person-only decision -> 403 person_only regardless of door state.
+  if (trimmed) {
+    const staticPerson = personOnlyControlDecision(trimmed);
+    if (staticPerson) return staticPerson;
+  }
+
+  // Step 2: the door -> 423 before parsing, palette lookup, or board state.
+  const verbKind = verb === 'act' || verb === 'ui-act' ? 'act' : 'command';
+  const door = judge(verbKind, caller, authority);
+  if (!door.allow && door.status === 423) return door;
+
+  // Optional input validation (surrogates, kebab-case, data keys) after the door is open.
+  const bad = beforeResolve?.();
+  if (bad) return {allow: false, ...bad};
+
+  // Resolve target control (palette lookup runs only after the door is open).
+  const target = verbKind === 'act' ? trimmed : resolvePalette?.(input)?.trim().toLowerCase();
+  if (target) {
+    const resolvedPerson = personOnlyControlDecision(target);
+    if (resolvedPerson) return resolvedPerson;
+    // Step 3: default-refuse every control not explicitly marked `agentPress: true`.
+    if (!agentMayPress(target)) {
+      return {allow: false, status: 403, error: agentControlRefusal(target) ?? defaultAgentControlRefusal};
+    }
+  }
+
+  // Step 4: lease check (409) or allow.
+  if (!door.allow) return door;
+  return {allow: true, hold: door.hold, ...(target ? {action: target} : {})};
 }
 export function judge(kind: string, caller: string, a: Authority): Verdict {
   // A connected writer still cannot make the person’s decisions.

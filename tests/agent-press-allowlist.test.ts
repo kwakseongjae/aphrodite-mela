@@ -50,7 +50,7 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   assert.deepEqual([...agentPressableActions()].sort(), EXPECTED_SIX, 'exactly six controls carry agentPress: true');
 
   const marked = commands
-    .flatMap(r => r.controls.filter(c => c.kind === 'action' && (c as {agentPress?: boolean}).agentPress).map(c => c.name))
+    .flatMap(r => r.controls.flatMap(c => c.kind === 'action' && c.agentPress ? [c.name] : []))
     .sort();
   assert.deepEqual(marked, EXPECTED_SIX);
 
@@ -291,11 +291,21 @@ test('command never returns wrong refusal sentence (command "delete" does not hi
   assert.doesNotMatch(String(emptyUndo.error), /theme-draft/i);
 
   // 1. select: absent, empty, unknown, wrong-page -> 404; Page View -> 409; valid block -> ok.
+  const rev = () => runAgent('state').then(s => s.revision as string);
+  const c0 = await runAgent('contract');
+  const p1 = c0.pages[0].page_id as string;
+  const b1 = c0.pages[0].blocks[0].block_id as string;
+  const madeP2 = await runAgent('apply', {
+    reason: 'Add second page with block.',
+    base_revision: await rev(),
+    ops: [{op: 'page', name: 'Second'}, {op: 'add', component_kind: 'cta'}],
+  });
+  assert.equal(madeP2.ok, true, JSON.stringify(madeP2));
+  const p2 = madeP2.created_pages[0].page_id as string;
+  const backToP1 = await runAgent('act', {action: 'page', data: {id: p1}, reason: 'Return to first page.', base_revision: await rev()});
+  assert.equal(backToP1.ok, true, JSON.stringify(backToP1));
   const contract = await runAgent('contract');
-  const p1 = contract.pages[0].page_id as string;
-  const p2 = contract.pages[1].page_id as string;
-  const b1 = contract.pages[0].blocks[0].block_id as string;
-  const b2 = contract.pages[1].blocks[0].block_id as string;
+  const b2 = (contract.pages as Array<{page_id: string; blocks: Array<{block_id: string}>}>).find(p => p.page_id === p2)!.blocks[0].block_id;
 
   for (const data of [{}, {id: ''}, {id: 'no-such-block'}, {id: b2}]) {
     const r = await runAgent('act', {action: 'select', data});
@@ -306,7 +316,6 @@ test('command never returns wrong refusal sentence (command "delete" does not hi
   assert.equal((await runAgent('contract')).selection?.block_id, b1);
 
   // 2. page: missing id -> 400; unknown id -> 404; bad nav -> 400; already active without nav:"fit" -> 409; valid switch -> ok.
-  const rev = () => runAgent('state').then(s => s.revision as string);
   assert.equal((await runAgent('act', {action: 'page', data: {}, reason: 'No id.', base_revision: await rev()})).status, 400);
   assert.equal((await runAgent('act', {action: 'page', data: {id: 'no-such-page'}, reason: 'Bad id.', base_revision: await rev()})).status, 404);
   assert.equal((await runAgent('act', {action: 'page', data: {id: p2, nav: 'bad'}, reason: 'Bad nav.', base_revision: await rev()})).status, 400);
@@ -317,27 +326,25 @@ test('command never returns wrong refusal sentence (command "delete" does not hi
   assert.equal(switched.ok, true, JSON.stringify(switched));
   assert.equal((await runAgent('contract')).active_page_id, p2);
 
-  // 3. zoom-fit: works in editor, refuses 409 in Page View (and select refuses 409 in Page View).
+  // 3. zoom-fit: works in editor, refuses 409 in Page View (and select/page nav:fit refuse 409 in Page View).
   assert.equal((await runAgent('act', {action: 'zoom-fit'})).ok, true);
   await page.evaluate(id => {
     const btn = document.createElement('button');
+    btn.id = 'test-pv-open';
     btn.dataset.action = 'page-view';
     btn.dataset.id = id;
+    Object.assign(btn.style, {position: 'fixed', left: '0', top: '0', width: '24px', height: '24px', zIndex: '2147483647'});
     document.body.append(btn);
-    btn.click();
-    btn.remove();
   }, p2);
+  await page.locator('#test-pv-open').click();
+  await page.evaluate(() => document.querySelector('#test-pv-open')?.remove());
+  assert.equal(await page.locator('#app').getAttribute('data-page-view'), p2, 'Page View opened');
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
   assert.equal((await runAgent('act', {action: 'zoom-fit'})).status, 409, 'zoom-fit in Page View must error 409');
   assert.equal((await runAgent('act', {action: 'select', data: {id: b2}})).status, 409, 'select in Page View must error 409');
   assert.equal((await runAgent('act', {action: 'page', data: {id: p1, nav: 'fit'}, reason: 'Fit in Page View.', base_revision: await rev()})).status, 409, 'page nav:fit in Page View must error 409');
-  await page.evaluate(() => {
-    const btn = document.createElement('button');
-    btn.dataset.action = 'page-view-close';
-    document.body.append(btn);
-    btn.click();
-    btn.remove();
-  });
+  await page.locator('[data-action="page-view-close"]').click();
+  assert.equal(await page.locator('#app').getAttribute('data-page-view'), '', 'Page View closed');
 
   // 4. hub-open: 409 in editor; on Home rejects unknown key `name` (400), missing id (400), unknown id (404), opens valid id.
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
