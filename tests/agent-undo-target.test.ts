@@ -44,20 +44,20 @@ test('an agent undo or redo without a valid change seq is refused with 400 and c
   const edited = await runAgent('edit', {blockId: hero.block_id, field: 'title', text: 'Edited once', reason: 'Seed undoable change.', base_revision: before.revision});
   assert.equal(edited.ok, true, JSON.stringify(edited));
 
-  const badUndoCalls: Array<[string, Record<string, unknown>]> = [
-    ['act', {action: 'undo', reason: 'Missing seq.', base_revision: edited.revision}],
-    ['act', {action: 'undo', data: {seq: ''}, reason: 'Empty seq.', base_revision: edited.revision}],
-    ['act', {action: 'undo', data: {seq: 'abc'}, reason: 'Non-numeric seq.', base_revision: edited.revision}],
-    ['act', {action: 'undo', data: {seq: '0'}, reason: 'Zero seq.', base_revision: edited.revision}],
-    ['ui', {action: 'act', name: 'undo', reason: 'UI act missing seq.', base_revision: edited.revision}],
-    ['command', {query: 'Undo', reason: 'Palette undo without seq.', base_revision: edited.revision}],
-    ['ui', {action: 'command', query: 'Undo', reason: 'UI command undo without seq.', base_revision: edited.revision}],
-    ['act', {action: 'redo', reason: 'Missing redo seq.', base_revision: edited.revision}],
-    ['ui', {action: 'act', name: 'redo', reason: 'UI act redo missing seq.', base_revision: edited.revision}],
+  const badUndoCalls: Array<[string, Record<string, unknown>, number]> = [
+    ['act', {action: 'undo', reason: 'Missing seq.', base_revision: edited.revision}, 400],
+    ['act', {action: 'undo', data: {seq: ''}, reason: 'Empty seq.', base_revision: edited.revision}, 400],
+    ['act', {action: 'undo', data: {seq: 'abc'}, reason: 'Non-numeric seq.', base_revision: edited.revision}, 400],
+    ['act', {action: 'undo', data: {seq: '0'}, reason: 'Zero seq.', base_revision: edited.revision}, 400],
+    ['ui', {action: 'act', name: 'undo', reason: 'UI act missing seq.', base_revision: edited.revision}, 400],
+    ['command', {query: 'Undo', reason: 'Palette undo without seq.', base_revision: edited.revision}, 403],
+    ['ui', {action: 'command', query: 'Undo', reason: 'UI command undo without seq.', base_revision: edited.revision}, 403],
+    ['act', {action: 'redo', reason: 'Missing redo seq.', base_revision: edited.revision}, 400],
+    ['ui', {action: 'act', name: 'redo', reason: 'UI act redo missing seq.', base_revision: edited.revision}, 400],
   ];
-  for (const [kind, payload] of badUndoCalls) {
+  for (const [kind, payload, want] of badUndoCalls) {
     const res = await runAgent(kind, payload);
-    assert.equal(res.status, 400, `${kind} ${JSON.stringify(payload)} -> ${JSON.stringify(res)}`);
+    assert.equal(res.status, want, `${kind} ${JSON.stringify(payload)} -> ${JSON.stringify(res)}`);
     assert.equal(oneSentence(String(res.error ?? '')), 1, `must be one sentence: ${res.error}`);
   }
   // Empty redo stack with a valid seq -> 409, nothing changes.
@@ -70,7 +70,7 @@ test('an agent undo or redo without a valid change seq is refused with 400 and c
   assert.equal(heroAfter.title, 'Edited once', 'refused undo/redo calls must not change the board');
   assert.equal(after.seq, edited.seq);
 
-  // Undo once so Redo is enabled in the palette, then confirm command/ui(command) Redo without seq returns 400.
+  // Undo once so Redo is enabled in the palette, then confirm command/ui(command) Redo is refused 403.
   const undone = await runAgent('act', {action: 'undo', data: {seq: String(edited.seq)}, reason: 'Undo so redo is enabled.', base_revision: edited.revision});
   assert.equal(undone.ok, true, JSON.stringify(undone));
   for (const [kind, payload] of [
@@ -78,7 +78,7 @@ test('an agent undo or redo without a valid change seq is refused with 400 and c
     ['ui', {action: 'command', query: 'Redo', reason: 'UI palette redo without seq.', base_revision: undone.revision}],
   ] as Array<[string, Record<string, unknown>]>) {
     const res = await runAgent(kind, payload);
-    assert.equal(res.status, 400, `${kind} ${JSON.stringify(payload)} -> ${JSON.stringify(res)}`);
+    assert.equal(res.status, 403, `${kind} ${JSON.stringify(payload)} -> ${JSON.stringify(res)}`);
     assert.equal(oneSentence(String(res.error ?? '')), 1, `must be one sentence: ${res.error}`);
   }
 });

@@ -833,9 +833,7 @@ test('named edits require reasons, check revisions and leave chrome free of edit
   const secondId=((added as unknown as {created_pages?:Array<{page_id:string}>}).created_pages?.[0]?.page_id)!;
   for(const [kind,edit,chrome] of [
     ['act',{action:'page',data:{id:secondId}},{action:'zoom-fit'}],
-    ['command',{query:'Go to Second'},{query:'zoom-fit'}],
     ['ui',{action:'act',name:'page',data:{id:secondId}},{action:'act',name:'zoom-fit'}],
-    ['ui',{action:'command',query:'Go to Second'},{action:'command',query:'zoom-fit'}],
   ] as const){
     const before=await agentCall('state'), reason='Switch to the second page';
     assert.match((await agentCall(kind,edit)).error??'',/reason/);
@@ -851,6 +849,14 @@ test('named edits require reasons, check revisions and leave chrome free of edit
     const [change]=(await agentCall('changes',{since:before.seq,include_view:true})).changes;
     assert.deepEqual([change.author.name,change.reason],['claude-code',reason]);
     await agentCall('act',{action:'page',data:{id:pageId},reason:'Return to start page',base_revision:(await agentCall('state')).revision});
+  }
+  for(const [kind,payload] of [
+    ['command',{query:'Go to Second'}],
+    ['ui',{action:'command',query:'Go to Second'}],
+  ] as const){
+    const refused=await agentCall(kind,payload);
+    assert.equal(refused.status,403);
+    assert.match(refused.error??'',/Agents cannot run palette commands/);
   }
   // O1: literal "selection" and omitted edit blockId are refused on every surface; reading contract and editing by id succeeds even if the person picks another block meanwhile.
   await agentCall('act',{action:'page',data:{id:pageId},reason:'Return to the initial page',base_revision:(await agentCall('state')).revision});
@@ -1124,7 +1130,7 @@ test('a named redo cannot restore approval and the person can still redo their a
   for(const [kind,payload] of [
     ['command',{query:'Redo'}],['ui',{action:'command',query:'Redo'}],
   ] as const){
-    assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step',base_revision:rev})).status,400);
+    assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step',base_revision:rev})).status,403);
     assert.equal(await scene('approved'),false);
   }
   await page.keyboard.press('Control+Shift+z');assert.equal(await scene('approved'),true);

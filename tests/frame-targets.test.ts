@@ -59,16 +59,20 @@ test('the card menu closes when a connected writer selects a different page',asy
   assert.equal(await page.locator('[data-pop-menu="card-more"]').count(),0);
 });
 
-test('an agent command receives the reason on the disabled row and changes nothing',async()=>{
+test('a disabled palette row stays disabled for the person while agent command is refused 403 and act undo reports nothing to undo',async()=>{
   const {page}=rig;await page.evaluate('scene.board("Empty")');await page.evaluate('scene.mark()');
   const was=await board();
   await page.keyboard.press('Meta+k');
   const row=page.locator('[data-palette][data-action="undo"]');
   assert.equal(await row.getAttribute('aria-disabled'),'true');
   const why=await row.locator('.ui-quick-why').innerText();
+  assert.match(why,/nothing to undo/i);
   await page.keyboard.press('Escape');
   const got=await page.evaluate(()=>(window as any).aphroditeAgent.run('command',{query:'Undo',reason:'Undo nothing'},'astra'));
-  assert.equal(got.error,why);assert.deepEqual(await board(),was);
+  assert.equal(got.status,403);assert.match(String(got.error??''),/Agents cannot run palette commands/);assert.deepEqual(await board(),was);
+  const rev=await page.evaluate(async()=>(await (window as any).aphroditeAgent.run('state')).revision);
+  const actUndo=await page.evaluate((r)=>(window as any).aphroditeAgent.run('act',{action:'undo',data:{seq:'1'},reason:'Undo nothing',base_revision:r},'astra'),rev);
+  assert.equal(actUndo.status,409);assert.match(String(actUndo.error??''),/nothing to undo/i);assert.deepEqual(await board(),was);
 });
 
 test('copying the request requires the person at the board',async()=>{

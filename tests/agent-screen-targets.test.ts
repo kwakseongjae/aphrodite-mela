@@ -1,7 +1,7 @@
 import {after, before, beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {commands, commandById} from '../src/agent/commands.mjs';
+import {agentCommandRefusal, commands, commandById} from '../src/agent/commands.mjs';
 import * as commandsMod from '../src/agent/commands.mjs';
 import * as authorityMod from '../src/agent/authority';
 import {parseAgentCommand} from '../src/agent/bridge';
@@ -13,12 +13,12 @@ const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(
 const REFUSED_BY_SECTION_1: Array<{rowId: string; controls: string[]; mustMention: RegExp; mustNotMention?: RegExp; paletteQuery?: string; hiddenPaletteQuery?: string}> = [
   {rowId: 'edit.add', controls: ['add', 'explorer-add', 'shelf-add', 'inspection-add'], mustMention: /aphrodite_apply_edits.*"add".*page_id/i, paletteQuery: 'Add CTA'},
   {rowId: 'edit.move', controls: ['move-up', 'move-down'], mustMention: /aphrodite_apply_edits.*"move".*block_id/i, paletteQuery: 'Move the picked block up', hiddenPaletteQuery: 'Move the picked block down'},
-  {rowId: 'edit.duplicate', controls: ['duplicate-block'], mustMention: /not available to agents yet/i, mustNotMention: /\bpatch\b/i},
+  {rowId: 'edit.duplicate', controls: ['duplicate-block'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i},
   {rowId: 'edit.delete', controls: ['delete-block'], mustMention: /aphrodite_apply_edits.*"delete".*block_id/i},
   {rowId: 'edit.image', controls: ['apply-sample', 'apply-local'], mustMention: /aphrodite_apply_edits.*"update".*block_id.*image/i},
   {rowId: 'edit.image', controls: ['collection-image-clear', 'collection-image-demo'], mustMention: /cannot be set by an agent yet|not available to agents yet/i},
-  {rowId: 'edit.page-duplicate', controls: ['duplicate-page'], mustMention: /not available to agents yet/i, mustNotMention: /\bpatch\b/i, paletteQuery: 'Duplicate the picked page'},
-  {rowId: 'edit.page-delete', controls: ['delete-page'], mustMention: /not available to agents yet/i, mustNotMention: /\bpatch\b/i},
+  {rowId: 'edit.page-duplicate', controls: ['duplicate-page'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i, paletteQuery: 'Duplicate the picked page'},
+  {rowId: 'edit.page-delete', controls: ['delete-page'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i},
   {rowId: 'edit.page-rename', controls: ['page-menu'], mustMention: /aphrodite_apply_edits.*"page".*page_id.*name/i},
   {rowId: 'edit.vibe', controls: ['autofill', 'vibe-back', 'vibe-retry-replace', 'apply-vibe'], mustMention: /update/i, paletteQuery: 'Get Vibe'},
   {rowId: 'edit.direction', controls: ['analyze-reference', 'review-reference', 'compare-directions', 'choose-direction', 'propose-directions'], mustMention: /person/i},
@@ -235,7 +235,7 @@ test('all ten screen-edit rows are refused 423 when closed and 403 when connecte
           for (const [kind, payload] of paletteCalls) {
             const res = await run(kind, payload, surface);
             assert.equal(res.status, expectedStatus, `${mode} palette "${spec.paletteQuery}" (${kind}/${surface}): ${JSON.stringify(res)}`);
-            if (mode === 'allowed') assert.match(String(res.error ?? ''), spec.mustMention);
+            if (mode === 'allowed') assert.equal(res.error, agentCommandRefusal);
           }
         }
       }
@@ -256,7 +256,7 @@ test('all ten screen-edit rows are refused 423 when closed and 403 when connecte
         const res = await run(kind, payload, surface);
         assert.equal(res.status, 403, `unselected ${kind} "${query}" on ${surface}: ${JSON.stringify(res)}`);
         assert.doesNotMatch(String(res.error ?? ''), /no palette command matches/i);
-        assert.match(String(res.error ?? ''), /aphrodite_apply_edits.*"move".*block_id/i);
+        assert.equal(res.error, agentCommandRefusal);
       }
     }
   }
