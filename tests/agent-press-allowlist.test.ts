@@ -100,11 +100,19 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
 
   // Tool description, generated lines for screen.act/screen.command, and playbook read the mark directly and name the six.
   const uiDesc = commandById['screen.ui'].mcp?.description ?? '';
-  assert.doesNotMatch(uiDesc, /palette match that resolves/i, 'aphrodite_use_interface must not say command resolves palette entries');
-  assert.match(uiDesc, /command.*refused|refused.*command/i, 'aphrodite_use_interface must say command is refused');
+  const uiProps = (commandById['screen.ui'].input.properties ?? {}) as Record<string, {enum?: string[]}>;
+  assert.deepEqual(uiProps.action?.enum, ['act'], 'aphrodite_use_interface offers only act, never command');
+  assert.equal('query' in uiProps, false, 'aphrodite_use_interface drops query');
+  assert.doesNotMatch(uiDesc, /palette/i, 'aphrodite_use_interface description has no palette wording');
+  assert.doesNotMatch(JSON.stringify(commandById['screen.ui'].input), /palette/i, 'aphrodite_use_interface schema has no palette wording');
   for (const name of EXPECTED_SIX) {
     assert.ok(uiDesc.includes(name), `aphrodite_use_interface description must name pressable control ${name}`);
   }
+  const cmdRow = commandById['screen.command'];
+  const cmdQueryDesc = String(((cmdRow.input.properties as Record<string, {description?: string}>).query?.description) ?? '');
+  assert.match(cmdRow.label.en, /refused for agents/i, 'screen.command label says it is refused for agents');
+  assert.match(cmdQueryDesc, /refused for agents/i, 'screen.command query description says it is refused for agents');
+  assert.doesNotMatch(cmdQueryDesc, /palette/i, 'screen.command query description drops palette wording');
   const guideTools = renderGuideTools();
   const cmdTable = renderCommandTableMarkdown();
   const channelRoutes = renderChannelRoutes();

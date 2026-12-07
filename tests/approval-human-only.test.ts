@@ -53,7 +53,7 @@ const approvals:[string,string,unknown][]=[
   ...['approve','approve-export','approve-human-only'].map((name):[string,string,unknown]=>
     ['MCP named '+name,'ui',viaMcp({action:'act',name})]),
   ...['approve','approve-export'].map((name):[string,string,unknown]=>
-    ['MCP palette '+name,'ui',viaMcp({action:'command',query:name})]),
+    ['loopback ui command '+name,'ui',{action:'command',query:name}]),
 ];
 for(const [name,kind,payload] of approvals)for(const [where,a] of states){
   test(`${name} is refused — ${where}`,()=>{
@@ -108,7 +108,7 @@ const refusedControls:[string,string,unknown][]=[
   ['act add-section','act',{action:'add-section'}],
   ['act export','act',{action:'export'}],
   ['MCP named section action','ui',viaMcp({action:'act',name:'add-section'})],
-  ['MCP command "Export"','ui',viaMcp({action:'command',query:'Export'})],
+  ['loopback ui command "Export"','ui',{action:'command',query:'Export'}],
 ];
 for(const [name,kind,payload] of refusedControls)test(`${name} is refused 403 (not person_only) through judgeScreenVerb`,()=>{
   for(const [where,a] of states){
@@ -298,7 +298,7 @@ test('the skill book reserves all four personal decisions on every agent transpo
         const action='skill-'+verb;
         for(const [kind,payload] of [
           [action,{}],['act',{action}],['command',{query:action}],
-          ['ui',viaMcp({action:'act',name:action})],['ui',viaMcp({action:'command',query:action})],
+          ['ui',viaMcp({action:'act',name:action})],['ui',{action:'command',query:action}],
         ] as const){
           const r=await page.evaluate(([k,p,s])=>(window as any).aphroditeAgent.run(k,p,'astra',s),[kind,payload,surface] as const);
           assert.equal(r.status,403,JSON.stringify([connected,surface,kind,payload]));
@@ -318,7 +318,7 @@ test('the skill book reserves all four personal decisions on every agent transpo
           [action,{}],['human.'+action,{}],
           ['act',{action}],['command',{query:action}],
           ['command',{query:'human.'+action}],['command',{query:en}],['command',{query:ko}],
-          ['ui',viaMcp({action:'act',name:action})],['ui',viaMcp({action:'command',query:action})],
+          ['ui',viaMcp({action:'act',name:action})],['ui',{action:'command',query:action}],
         ] as const){
           const r=await page.evaluate(([k,p,s])=>(window as any).aphroditeAgent.run(k,p,'astra',s),[kind,payload,surface] as const);
           assert.equal(r.status,403,JSON.stringify([connected,surface,kind,payload,r]));

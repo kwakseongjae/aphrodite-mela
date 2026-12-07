@@ -20,6 +20,7 @@ type PinnedRow = {
   author: Row['author'];
   personOnly: boolean;
   needsAllowed?: true;
+  agentRefused?: true;
   agentPressControls?: string[];
   surfaces: Row['surfaces'];
 };
@@ -35,7 +36,7 @@ function expectedFromPin(pin: PinnedRow, state: 'closed' | 'asked' | 'declined' 
     if (pin.needsAllowed) return state === 'astra-allowed' ? 'allow' : 423;
     return 'allow';
   }
-  if (pin.grade === 'edit' || pin.grade === 'outside') return state === 'astra-allowed' ? 'allow' : 423;
+  if (pin.grade === 'edit' || pin.grade === 'outside') return state === 'astra-allowed' ? (pin.agentRefused ? 403 : 'allow') : 423;
   return 403;
 }
 
@@ -93,6 +94,7 @@ test('the pinned walk snapshot matches the command table and the surfaces column
       author: row.author,
       personOnly: isPersonOnlyRow(row),
       ...(row.needsAllowed ? {needsAllowed: true} : {}),
+      ...(row.agentRefused ? {agentRefused: true} : {}),
       ...(agentPressControls.length ? {agentPressControls} : {}),
       surfaces: row.surfaces,
     };
@@ -232,16 +234,15 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
                 state.auth,
               )
             : judge(gateFor(parsed.command), 'astra', state.auth);
-          const wantForRow = row.id === 'screen.command' && expectedVerdict === 'allow' ? 403 : expectedVerdict;
           assert.equal(
             directJudge.allow ? 'allow' : directJudge.status,
-            wantForRow,
+            expectedVerdict,
             `${row.id} [${state.label}] direct judge must agree with pinned snapshot`,
           );
 
           const reply = await run(routeKind, payload, 'astra', surface);
-          if (wantForRow !== 'allow') {
-            assert.equal(reply.status, wantForRow, `${row.id} [${state.label}/${surface}] expected ${wantForRow}, got ${JSON.stringify(reply)}`);
+          if (expectedVerdict !== 'allow') {
+            assert.equal(reply.status, expectedVerdict, `${row.id} [${state.label}/${surface}] expected ${expectedVerdict}, got ${JSON.stringify(reply)}`);
             if (!directJudge.allow) assert.equal(reply.error, directJudge.error, `${row.id} [${state.label}/${surface}] refusal matches judge`);
             verdicts.push(reply.status as number);
           } else {

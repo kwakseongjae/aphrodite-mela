@@ -813,13 +813,22 @@ test('retired commands leave the board and ledger alone through each agent door'
   for(const verb of ['click','type','key','end']){
     for(const [kind,payload,surface] of [[verb,{selector:'#app',key:'1',text:'x'},'loopback'],['ui',{action:verb},'mcp'],[verb,{},'inApp']] as const){
       const reply=await agentCall(kind,payload,surface);
-      assert.match(reply.error??'',/no longer exists.*command or act/i);
+      assert.match(reply.error??'',/no longer exists.*use act/i);
+      assert.doesNotMatch(reply.error??'',/command or act/i);
       assert.deepEqual(await agentCall('contract'),before);
     }
   }
-  for(const payload of [{action:'act',name:'delegation-return'},{action:'act',name:'editor-mode',data:{mode:'agent'}},{action:'command',query:'mode-agent'}]){
+  for(const payload of [{action:'act',name:'delegation-return'},{action:'act',name:'editor-mode',data:{mode:'agent'}}]){
     const reply=await agentCall('ui',payload,'mcp');
     assert.equal(reply.status,410);
+    assert.match(reply.error??'',/no longer exists.*use act/i);
+    assert.deepEqual(await agentCall('contract'),before);
+  }
+  // A retired query sent to command / ui command answers in the one order (403 refusal when open, never 410).
+  for(const [kind,payload] of [['command',{query:'mode-agent'}],['ui',{action:'command',query:'mode-agent'}]] as const){
+    const reply=await agentCall(kind,payload,'loopback');
+    assert.equal(reply.status,403,`${kind} mode-agent must answer 403 in the one order: ${JSON.stringify(reply)}`);
+    assert.doesNotMatch(reply.error??'',/no longer exists/i);
     assert.deepEqual(await agentCall('contract'),before);
   }
 });

@@ -30,9 +30,11 @@ test('the exports the in-app panel branch imports keep their shape',()=>{
 test('the interface tool sends a named command and its edit preconditions',()=>{
   const tool=toolByName.aphrodite_use_interface;
   for(const text of [tool.description,playbook])assert.match(text,/Only the person at the screen can choose a file\./);
+  assert.doesNotMatch(tool.description,/palette/i,'aphrodite_use_interface description has no palette wording');
+  assert.doesNotMatch(JSON.stringify(tool.inputSchema),/palette/i,'aphrodite_use_interface schema has no palette wording');
   const props=tool.inputSchema.properties as Record<string,{enum?:string[]}>;
-  assert.deepEqual(props.action.enum,['command','act']);
-  assert.deepEqual(Object.keys(props).sort(),['action','base_revision','data','name','query','reason']);
+  assert.deepEqual(props.action.enum,['act']);
+  assert.deepEqual(Object.keys(props).sort(),['action','base_revision','data','name','reason']);
   const args={action:'act',name:'zoom-fit',data:{},reason:'Fit the board',base_revision:'r2:1'};
   assert.deepEqual(JSON.parse(JSON.stringify(tool.body!(args))),args);
 });

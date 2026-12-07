@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {personOnlyRow,personRefusal,lookupNotice,commands,grades,surfaceNames,commandById,gradeOfKind,kindsOfGrade,loopbackRoutes,mcpTools,type Row} from '../src/agent/commands.mjs';
 import {tools,toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
-import {parseAgentCommand,reachedControl} from '../src/agent/bridge';
-import {judge,gateFor,isRead,isWrite,isAsk,readKinds,askKinds,writeKinds,HUMAN_ONLY_KIND,DOOR_KIND,type Authority} from '../src/agent/authority';
+import {parseAgentCommand} from '../src/agent/bridge';
+import {judge,judgeScreenVerb,gateFor,isRead,isWrite,isAsk,readKinds,askKinds,writeKinds,HUMAN_ONLY_KIND,DOOR_KIND,type Authority} from '../src/agent/authority';
 
 /**
  * 0.3-2: one command = one row of src/agent/commands.mjs. These tests hold the table to its own rules
@@ -86,21 +86,23 @@ test('what only the person may do is reachable only from the screen, by the pers
   for(const name of ['ask-allow','ask-decline','agent-connect','agent-connect-toggle','agent-disconnect','agent-forget'])assert.ok(commandById['human.door'].controls.some(c=>c.kind==='action'&&c.name===name),name);
 });
 
-test('Recheck Opus 8 and Astra 8 protect ask and active preview through direct action, MCP action and palette',()=>{
+test('Recheck Opus 8 and Astra 8 protect human.tool-* controls through judgeScreenVerb across every screen verb',()=>{
+  const open:Authority={mode:'connected',holder:null,now:NOW,allowed:['claude-code']};
+  const closed:Authority={mode:'design',holder:null,now:NOW};
   for(const verb of ['ask','preview','connect','repoint','remove']){
     const row=commandById['human.tool-'+verb];
     // Stand in for the settings control until the screen binds its own action.
     const name='fixture-tool-'+verb;
     row.controls.push({kind:'action',name});
     try{
-      const look=()=>({action:name});
-      const requests:[string,Record<string,string>][]=[
-        ['act',{action:name}],['ui',{action:'act',name}],['ui',{action:'command',query:name}],
-      ];
-      for(const [kind,payload] of requests){
-        const parsed=parseAgentCommand(kind,payload);
-        assert.ok('command' in parsed);
-        assert.equal(personOnlyRow(reachedControl(parsed.command,look)?.action),row.id);
+      assert.equal(personOnlyRow(name),row.id);
+      for(const auth of [closed,open]){
+        for(const screenVerb of ['act','ui-act','command','ui-command'] as const){
+          const v=judgeScreenVerb(screenVerb,name,'claude-code',auth);
+          assert.equal(v.allow,false,`${screenVerb}/${name}`);
+          assert.equal(!v.allow&&v.status,403,`${screenVerb}/${name}`);
+          assert.equal(!v.allow&&v.code,'person_only',`${screenVerb}/${name}`);
+        }
       }
     }finally{row.controls.pop();}
   }
@@ -275,9 +277,13 @@ test('looking a kept link up answers only to the person, with its own sentence, 
   assert.match(lookupNotice.ko,/[가-힣]/);
   for(const name of ['reference-add-link','reference-add-image','zoom-fit'])assert.equal(personRefusal(name),undefined,name);
   assert.ok(commandById['outside.keep'].surfaces.mcp,'aphrodite_keep_reference still records');
-  for(const [kind,payload] of [['act',{action:'reference-lookup'}],['ui',{action:'act',name:'reference-lookup'}]] as const){
-    const parsed=parseAgentCommand(kind,payload as Record<string,string>);
-    assert.ok('command' in parsed);
-    assert.equal(personOnlyRow(reachedControl(parsed.command,()=>undefined)?.action),'outside.keep',kind);
+  for(const auth of [{mode:'design' as const,holder:null,now:NOW},{mode:'connected' as const,holder:null,now:NOW,allowed:['claude-code']}]){
+    for(const verb of ['act','ui-act'] as const){
+      const v=judgeScreenVerb(verb,'reference-lookup','claude-code',auth);
+      assert.equal(v.allow,false,`${verb} reference-lookup`);
+      assert.equal(!v.allow&&v.status,403);
+      assert.equal(!v.allow&&v.code,'person_only');
+      assert.ok(!v.allow&&v.error.includes(lookupNotice.en));
+    }
   }
 });
