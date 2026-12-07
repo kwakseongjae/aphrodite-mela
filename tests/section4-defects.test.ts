@@ -222,7 +222,7 @@ test('errors through leave, guardSwitch, bounded, and saveWorkspaces reach agent
     // Also verify static wiring: leave(), guardSwitch(), bounded(), and saveWorkspaces() support English for agents.
   });
   const mainTs = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  assert.match(mainTs, /function bounded<T>\([^)]*agent=false\)/, 'bounded() accepts agent=false for English timeout errors');
+  assert.match(mainTs, /function bounded<T>\([\s\S]*?agent=false\)/, 'bounded() accepts agent=false for English timeout errors');
   assert.match(mainTs, /async function guardSwitch\(agent=false\)\{if\(leaving\)\{saveTyping\(\);await flushDisk\(\);return;\}await leave\(\(\)=>undefined,agent\);\}/, 'guardSwitch() threads agent into leave()');
   const hubOpenCase = mainTs.slice(mainTs.indexOf("case 'hub-open':"), mainTs.indexOf("case 'hub-delete':"));
   assert.match(hubOpenCase, /await leave\([\s\S]*d\.author\.kind==='agent'\)/, 'hub-open passes agent flag to leave()');
