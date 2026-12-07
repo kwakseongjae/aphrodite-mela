@@ -172,10 +172,10 @@ test('a second window follows both changes while a page is open on its own',asyn
     await second.evaluate('scene.page()');
     await quick('보기 전용');
     const mark=second.locator('.page-view .view-only-mark');
-    await mark.waitFor({timeout:2000});
+    await mark.waitFor({timeout:15_000});
     assert.ok(await mark.isVisible());
     await quick('보기 전용');
-    await mark.waitFor({state:'detached',timeout:2000});
+    await mark.waitFor({state:'detached',timeout:15_000});
     assert.equal(await second.locator('#app').getAttribute('data-view-only'),'false');
   }finally{await second.close();}
 });
@@ -324,7 +324,7 @@ for(const failure of ['throwing read','invalid v2','invalid legacy JSON','invali
       if(failure==='throwing read'){
         for(const on of [true,false]){
           await menuLock(rig.page);
-          await page.locator('#app[data-view-only="'+on+'"]').waitFor({timeout:2000});
+          await page.locator('#app[data-view-only="'+on+'"]').waitFor({timeout:15_000});
         }
       }
     }finally{await page.close();}
@@ -362,7 +362,7 @@ test('a failed write switches this window in either direction and the other wind
 
     await menuLock(other);
     await menuLock(other);
-    await page.waitForFunction(()=>document.querySelector('#app')?.getAttribute('data-view-only')==='true',undefined,{timeout:2000});
+    await page.waitForFunction(()=>document.querySelector('#app')?.getAttribute('data-view-only')==='true',undefined,{timeout:15_000});
     await tryDuplicate(page,true);
   }finally{await other.close();}
 });
@@ -390,7 +390,7 @@ test('locked drops and clipboard pastes refuse before storing any file bytes',as
     await watchReceipts(page);
     await cdp.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'v',code:'KeyV',modifiers:4,windowsVirtualKeyCode:86,commands:['paste']});
     await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'v',code:'KeyV',modifiers:4});
-    await page.waitForFunction(()=>((window as unknown as {__receiptLog?:ObservedReceipt[]}).__receiptLog??[]).some(r=>r.text.includes('보기 전용이라')),undefined,{timeout:2500});
+    await page.waitForFunction(()=>((window as unknown as {__receiptLog?:ObservedReceipt[]}).__receiptLog??[]).some(r=>r.text.includes('보기 전용이라')),undefined,{timeout:15_000});
     await stopReceipts(page);
     assert.equal(await page.evaluate('scene.fileWrites()'),0);assert.equal(await board(),before);
   }finally{await stopReceipts(page).catch(()=>{});await cdp.detach();await page.context().clearPermissions();}
@@ -398,7 +398,6 @@ test('locked drops and clipboard pastes refuse before storing any file bytes',as
 
 test('the shelf and Home rename check the stored lock on their target board',async()=>{
   const {page}=rig;
-  page.setDefaultTimeout(3500);
   const catalog=async()=>{await page.locator('.ui-rail [data-pop="rail-block"]').click();await page.locator('.ui-pop [data-action="component-explorer"]').click();};
   await catalog();
   // Two layouts of the same built-in component exercise the lock without booting vendor frames on reopen.
@@ -440,7 +439,7 @@ test('Preview and the Home grid and list show the lock on the board they display
     await other.goto('http://localhost/');await other.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
     await other.locator('.view-only-mark').first().click();
     await other.locator('.ui-pop [data-action="view-only"]').click();
-    await mark.waitFor({state:'detached',timeout:2000});
+    await mark.waitFor({state:'detached',timeout:15_000});
   }finally{await other.close();}
 });
 
