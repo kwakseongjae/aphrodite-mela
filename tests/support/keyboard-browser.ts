@@ -2,7 +2,7 @@ import {build} from 'esbuild';
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {chromium,type Browser,type LaunchOptions} from 'playwright-core';
+import {chromium,type Browser,type BrowserContext,type LaunchOptions} from 'playwright-core';
 
 type BoundedResult<T>={state:'done';value:T}|{state:'rejected';error:unknown}|{state:'timeout'};
 async function bounded<T>(task:Promise<T>,ms:number):Promise<BoundedResult<T>>{
@@ -222,14 +222,26 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
     return closing;
   };
   try{
-    const context=await browser.newContext();
-    const page=await context.newPage();
-    await context.route('**/*',route=>{
+    const serve=(ctx:BrowserContext)=>ctx.route('**/*',route=>{
       const url=new URL(route.request().url()),file=output.outputFiles.find(f=>f.path.endsWith(url.pathname));
       if(file&&url.pathname!=='/')return route.fulfill({body:file.text,contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript'});
       if(url.pathname==='/')return route.fulfill({body:'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/editor.css"><div id="app"></div><div id="modal-root"></div><div id="toast" class="ui-toast-stack"></div><script src="/editor.js"></script>',contentType:'text/html'});
       return route.fulfill({status:404,body:''});
     });
-    return {page,browser,close};
+    const openPage=async(timeoutMs=3_000)=>{
+      const ctx=await browser.newContext();
+      try{
+        await serve(ctx);
+        const isolatedPage=await ctx.newPage();
+        return {page:isolatedPage,close:async()=>{
+          await bounded(ctx.unrouteAll({behavior:'ignoreErrors'}),timeoutMs);
+          await bounded(ctx.close(),timeoutMs);
+        }};
+      }catch(error){await bounded(ctx.close(),timeoutMs);throw error;}
+    };
+    const context=await browser.newContext();
+    const page=await context.newPage();
+    await serve(context);
+    return {page,browser,openPage,close};
   }catch(error){await close();throw error;}
 }
