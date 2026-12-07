@@ -14,8 +14,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parseAgentCommand} from '../src/agent/bridge';
-import {judgeScreenVerb,type Authority,type ScreenGateOutcome,type ScreenVerb} from '../src/agent/authority';
+import {parseAgentCommand,REMOVED_COMMAND} from '../src/agent/bridge';
+import {judgeScreenVerb,screenVerbCall,type Authority,type ScreenGateOutcome} from '../src/agent/authority';
 import {tools} from '../mcp/aphrodite-mcp/tools.mjs';
 
 const NOW=1_700_000_000_000;
@@ -32,12 +32,11 @@ const states:[string,Authority][]=[
 ];
 
 function gate(kind:string,payload:unknown,a:Authority):ScreenGateOutcome{
-  const raw=(payload&&typeof payload==='object'?payload:{}) as Record<string,unknown>;
-  const verb:ScreenVerb=kind==='act'?'act':kind==='command'?'command':raw.action==='act'?'ui-act':'ui-command';
-  const input=verb==='act'?(typeof raw.action==='string'?raw.action:''):verb==='ui-act'?(typeof raw.name==='string'?raw.name:''):(typeof raw.query==='string'?raw.query:'');
-  return judgeScreenVerb(verb,input,AGENT,a,()=>{
+  const call=screenVerbCall(kind,payload);
+  assert.ok(call,`expected screen verb for ${kind}: ${JSON.stringify(payload)}`);
+  return judgeScreenVerb(call.verb,call.input,AGENT,a,()=>{
     const parsed=parseAgentCommand(kind,payload);
-    if('error' in parsed)return {error:parsed.error,status:400};
+    if('error' in parsed)return {error:parsed.error,status:parsed.error===REMOVED_COMMAND?410:400};
     return undefined;
   });
 }
@@ -178,15 +177,64 @@ test('removed selectors cannot activate approval through either transport',()=>{
   }
 });
 
-/* Wiring in main.ts, which the tests above cannot load. */
-test('runAgentCommand judges screen verbs through judgeScreenVerb and non-screen commands through judge before anything runs',()=>{
-  const start=main.indexOf('async function runAgentCommand');
-  assert.ok(start>0);
-  const head=main.slice(start,main.indexOf('switch(c.kind)',start));
-  const screenAt=head.indexOf('judgeScreenVerb(');
-  const gateAt=head.indexOf('gateFor(c,control?.action)'),judgeAt=head.indexOf('judge(gate,who,currentAuthority())');
-  assert.ok(screenAt>0,'screen verbs pass through judgeScreenVerb before switch(c.kind)');
-  assert.ok(gateAt>screenAt&&judgeAt>gateAt,'non-screen commands pass through gateFor + judge before switch(c.kind)');
+/* Behavioural verification of runAgentCommand's gating order in the running app. */
+test('runAgentCommand gates screen verbs and non-screen commands before parsing or mutating the board',async()=>{
+  const {keyboardBrowser}=await import('./support/keyboard-browser');
+  const {page,close}=await keyboardBrowser();
+  try{
+    await page.goto('http://localhost/');
+    await page.evaluate('scene.board()');
+    const run=(kind:string,payload:unknown={},caller=AGENT)=>
+      page.evaluate(([k,p,c])=>(window as any).aphroditeAgent.run(k,p,c,'loopback'),[kind,payload,caller] as const) as Promise<Record<string,any>>;
+
+    // Door closed: static person-only -> 403 person_only; screen verbs and writes (even malformed) -> 423; reads still work.
+    await page.evaluate('scene.resetDoor([], false)');
+    const seqClosed=(await run('state')).seq as number;
+    const closedApprove=await run('act',{action:'approve'});
+    assert.equal(closedApprove.status,403);
+    assert.equal(closedApprove.code,'person_only');
+    assert.equal(await page.evaluate('scene.approved()'),false);
+    for(const [kind,payload] of [
+      ['act',{action:'add'}],
+      ['command',{query:''}],
+      ['ui',{action:'act',name:'zoom-fit'}],
+      ['ui',{action:'command',query:''}],
+      ['apply',{ops:'not-an-array'}],
+      ['edit',{field:'bogus'}],
+      ['system',{tokens:'not-an-object'}],
+    ] as const){
+      const r=await run(kind,payload);
+      assert.equal(r.status,423,`${kind} ${JSON.stringify(payload)} with closed door must be 423 before parsing: ${JSON.stringify(r)}`);
+    }
+    assert.equal((await run('state')).ok,true,'plain reads remain allowed when closed');
+    assert.equal((await run('state')).seq,seqClosed,'refused closed-door calls mutate nothing');
+
+    // Door open: command and non-pressable act -> 403; approve -> 403 person_only; allowed write succeeds; lease conflict -> 409 before mutating.
+    await page.evaluate("scene.resetDoor(['claude-code','other-agent'], false)");
+    const seqOpen=(await run('state')).seq as number;
+    const cmdRefused=await run('command',{query:'Zoom to fit'});
+    assert.equal(cmdRefused.status,403);
+    assert.equal(cmdRefused.code,undefined);
+    const uiCmdRefused=await run('ui',{action:'command',query:'Zoom to fit'});
+    assert.equal(uiCmdRefused.status,403);
+    assert.equal(uiCmdRefused.error,cmdRefused.error);
+    const addRefused=await run('act',{action:'add-section'});
+    assert.equal(addRefused.status,403);
+    const openApprove=await run('act',{action:'approve'});
+    assert.equal(openApprove.status,403);
+    assert.equal(openApprove.code,'person_only');
+    assert.equal(await page.evaluate('scene.approved()'),false);
+    assert.equal((await run('state')).seq,seqOpen,'refused open-door screen verbs mutate nothing');
+
+    const c0=await run('contract');
+    const applied=await run('apply',{reason:'Verify non-screen write after gate.',base_revision:c0.revision,ops:[{op:'page',name:'Gate Check'}]});
+    assert.equal(applied.ok,true,JSON.stringify(applied));
+    const seqAfterApply=(await run('state')).seq as number;
+    assert.equal(seqAfterApply,seqOpen+1);
+    const contested=await run('apply',{reason:'Try write while lease held.',base_revision:applied.revision,ops:[{op:'page',name:'Should Not Land'}]},'other-agent');
+    assert.equal(contested.status,409,JSON.stringify(contested));
+    assert.equal((await run('state')).seq,seqAfterApply,'lease-contested write mutates nothing');
+  }finally{await close();}
 });
 
 test('runAgentCommand resolves no palette for agents and runs actViaButton only after judgeScreenVerb',()=>{
