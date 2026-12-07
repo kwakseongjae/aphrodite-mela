@@ -242,6 +242,7 @@ test('not-allowed caller on Home sees blank state.viewport, does not poison loca
       const payload = kind === 'library' ? {action: 'list'}
         : kind === 'export' ? {format: 'contract'}
         : kind === 'html' || kind === 'text' ? {page_id: 'p1'}
+        : kind === 'skill' ? {name: 'frontend-design'}
         : kind === 'find' ? {query: ''}
         : {};
       const res = await runDesk(kind, payload);
@@ -255,13 +256,13 @@ test('not-allowed caller on Home sees blank state.viewport, does not poison loca
     assert.equal(surfaceReport['read.images'].ok, true);
     assert.equal(surfaceReport['read.references'].status, 200, JSON.stringify(surfaceReport['read.references']));
     assert.equal(surfaceReport['read.taste'].status, 200, JSON.stringify(surfaceReport['read.taste']));
-    for (const id of ['read.contract', 'read.tokens', 'read.html', 'read.text', 'read.changes']) {
+    for (const id of ['read.contract', 'read.tokens', 'read.html', 'read.text', 'read.changes', 'read.skills', 'read.skill']) {
       assert.deepEqual(surfaceReport[id].keys, ['hint', 'ok', 'screen', 'visible'], `${id} on Home must return only the closed-canvas stub (no last_project or board data): ${JSON.stringify(surfaceReport[id])}`);
     }
     for (const id of ['read.render', 'read.export-contract']) {
       assert.equal(surfaceReport[id].status, 'error', `${id} on Home must refuse with no-board error: ${JSON.stringify(surfaceReport[id])}`);
     }
-    assert.equal(Object.keys(surfaceReport).length, 15, 'every read-grade route is accounted for');
+    assert.equal(Object.keys(surfaceReport).length, 17, 'every read-grade route is accounted for');
   } finally {
     await desk.browser.close();
   }
