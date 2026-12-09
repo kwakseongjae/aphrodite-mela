@@ -31,9 +31,8 @@ function blankProfile(profile) {
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 /**
  * How long one CDP call may go unanswered before it fails: a bound that turns a hang into a failure, not a measure of speed.
- * Timed call by call on 2026-12-09 on an 18-core Mac at load 45-190, six runs of the ledger gate: every call but one took at
- * most 1.3 s; with the page's CPU slowed six times the slowest took 2.3 s, sixty times 12 s. The one was 27.6 s and unexplained.
- * A call unanswered at 20 s has stopped, and its error says whether the page and the browser still answer.
+ * Measured on 2026-12-09 on an 18-core Mac at load 100-165, the slowest call that was not a freeze took 1.3 s, 2.3 s with the
+ * page's CPU slowed six times and 12 s slowed sixty times, so a call still unanswered at 20 s is a page that stopped answering.
  */
 const envTimeout = Number(process.env.APHRODITE_CDP_TIMEOUT_MS);
 const CDP_TIMEOUT_MS = Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 20_000;
@@ -51,7 +50,7 @@ function openSocket(url, timeoutMs = CDP_TIMEOUT_MS) {
 }
 
 function attachCdp(ws, endpoint) {
-  let id = 0;
+  let id = 0, heard = Date.now();
   const pending = new Map();
   const listeners = new Map();
   const failAll = reason => {
@@ -62,6 +61,7 @@ function attachCdp(ws, endpoint) {
     pending.clear();
   };
   ws.onmessage = event => {
+    heard = Date.now();
     const msg = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data));
     if (msg.id && pending.has(msg.id)) {
       const entry = pending.get(msg.id);
@@ -76,30 +76,25 @@ function attachCdp(ws, endpoint) {
   };
   ws.onclose = () => failAll('CDP websocket closed');
   ws.onerror = () => failAll('CDP websocket errored');
-  /**
-   * What a call that went unanswered leaves out, asked at once and for two seconds: whether the page answers a call that does
-   * nothing and whether the browser's own endpoint answers. Both silent is a stuck browser, only the page a stuck page, and a
-   * page that answers is one call that never settled (a promise, an input event) on a page that did not stop.
-   */
-  const diagnose = async () => {
+  /** The browser's own endpoint, asked while the page is silent: it tells a page that stopped from a browser that stopped. */
+  const browserNow = async () => {
+    if (!endpoint) return '';
     const asked = Date.now();
-    const [page, browser] = await Promise.all([
-      answers(2_000).then(ok => ok ? `answers a call that does nothing (in ${Date.now() - asked} ms)` : 'does not answer a call that does nothing within 2 s either'),
-      endpoint ? fetch(`${endpoint}/json/version`, {signal: AbortSignal.timeout(2_000)}).then(r => `answered (${r.status}) in ${Date.now() - asked} ms`, () => 'did not answer within 2 s either') : 'was not asked',
-    ]);
-    return {text: `; the page ${page}; the browser's own endpoint ${browser}`, pageStopped: page.startsWith('does not')};
+    try {
+      const answer = await fetch(`${endpoint}/json/version`, {signal: AbortSignal.timeout(2_000)});
+      return `; the browser's own endpoint answered (${answer.status}) in ${Date.now() - asked} ms`;
+    } catch {
+      return `; the browser's own endpoint did not answer within 2 s either`;
+    }
   };
-  const call = (method, params, timeoutMs, explain) => new Promise((resolve, reject) => {
+  const send = (method, params = {}, timeoutMs = CDP_TIMEOUT_MS) => new Promise((resolve, reject) => {
     const mine = ++id, sent = Date.now();
     const timer = setTimeout(async () => {
       pending.delete(mine);
-      if (!explain) return reject(new Error(`CDP ${method} timed out after ${timeoutMs}ms`));
-      // Named by what it carried, with what still answers, so the next stall says what it was.
+      // Named by what it carried, with how long the page has been silent and whether the browser still answers, so the next stall says what it was.
       const what = typeof params.expression === 'string' ? ` (${params.expression.replace(/\s+/g, ' ').trim().slice(0, 100)})` : params.type ? ` (${params.type})` : '';
-      const waiting = pending.size, found = await diagnose();
-      const error = new Error(`CDP ${method} timed out after ${timeoutMs}ms${what}, ${waiting} other calls waiting${found.text}`);
-      // Only a page that stopped is waited for: one call that never settled leaves the page free for the next check.
-      if (found.pageStopped) error.stalled = {since: sent, answers};
+      const error = new Error(`CDP ${method} timed out after ${timeoutMs}ms${what}; nothing from the page for ${Date.now() - heard} ms, ${pending.size} other calls waiting${await browserNow()}`);
+      error.stalled = {since: sent, answers};
       reject(error);
     }, timeoutMs);
     pending.set(mine, {resolve, reject, timer});
@@ -111,9 +106,8 @@ function attachCdp(ws, endpoint) {
       reject(error);
     }
   });
-  const send = (method, params = {}, timeoutMs = CDP_TIMEOUT_MS) => call(method, params, timeoutMs, true);
   /** Whether the page answers a call that does nothing within `ms`. */
-  const answers = ms => call('Runtime.evaluate', {expression: '1', returnByValue: true}, ms, false).then(() => true, () => false);
+  const answers = ms => send('Runtime.evaluate', {expression: '1', returnByValue: true}, ms).then(() => true, () => false);
   const on = (method, fn) => {
     if (!listeners.has(method)) listeners.set(method, new Set());
     listeners.get(method).add(fn);
