@@ -2,6 +2,7 @@ import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import type {Dialog,Locator} from 'playwright-core';
 import {keyboardBrowser} from './support/keyboard-browser';
+import {BLANKET_READ} from './support/blanket-read';
 import {commands} from '../src/agent/commands.mjs';
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
@@ -1151,5 +1152,31 @@ test('a connected agent cannot look a kept link up, and is told so in one senten
     const got=await page.evaluate(([k,p])=>(window as unknown as {aphroditeAgent:{run:Function}}).aphroditeAgent.run(k,p,'claude-code'),[kind,payload] as const) as {status?:number;error?:string};
     assert.equal(got.status,403,kind);
     assert.match(got.error??'',/^Only the person at the screen can look a kept link up\./,kind);
+  }
+});
+
+test('rendered connection and allow dialogs state open-board reading without blanket-read claims in both languages',async()=>{
+  const {page}=rig;
+  for(const [language,openBoardPattern] of [['en',/open board/i],['ko',/열린 보드/]] as const){
+    await page.evaluate(l=>{localStorage.clear();localStorage.setItem('aphrodite-ui-language',l);},language);
+    await page.goto('http://localhost/');
+    await scene('board');
+
+    await scene('connections');
+    await page.locator('#modal-root .connect-lead').waitFor();
+    const connectText=await page.locator('#modal-root .modal').innerText();
+    assert.match(connectText,openBoardPattern,`connection dialog (${language}) must describe open-board reading: ${connectText}`);
+    assert.doesNotMatch(connectText,BLANKET_READ,`connection dialog (${language}) must not claim blanket reading: ${connectText}`);
+    await page.keyboard.press('Escape');
+    await page.locator('#modal-root .connect-lead').waitFor({state:'detached'});
+
+    await page.evaluate('scene.resetDoor([], false)');
+    await scene('request');
+    await page.locator('#modal-root .ask-modal').waitFor();
+    const askText=await page.locator('#modal-root .ask-modal').innerText();
+    assert.match(askText,openBoardPattern,`allow dialog (${language}) must describe open-board reading: ${askText}`);
+    assert.doesNotMatch(askText,BLANKET_READ,`allow dialog (${language}) must not claim blanket reading: ${askText}`);
+    await page.keyboard.press('Escape');
+    await page.locator('#modal-root .ask-modal').waitFor({state:'detached'});
   }
 });

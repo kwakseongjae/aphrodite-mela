@@ -9,6 +9,7 @@ import {parseAgentCommand} from '../src/agent/bridge';
 import {syncAgentChannel, syncMcpReadme} from '../src/agent/docs.mjs';
 import {guideFor, toolList} from '../src/agent/guide';
 import {opKinds} from '../src/agent/ops';
+import {BLANKET_READ, BLANKET_READ_SAMPLES} from './support/blanket-read';
 
 const readme = () => readFileSync(new URL('../mcp/aphrodite-mcp/README.md', import.meta.url), 'utf8');
 const channel = () => readFileSync(new URL('../docs/AGENT-CHANNEL.md', import.meta.url), 'utf8');
@@ -200,20 +201,14 @@ test('generated documents and the judge share one person-only predicate and agre
   }
 });
 
-test('connection docs, authority errors, and dialogs do not claim blanket reading after find and screenshot require permission (F, Opus #8)', () => {
+test('connection docs, authority errors, word catalogue, and dialogs do not claim blanket reading after find and screenshot require permission (F, Opus #8)', () => {
   const mainTs = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const authorityTs = readFileSync(new URL('../src/agent/authority.ts', import.meta.url), 'utf8');
+  const wordsTs = readFileSync(new URL('../src/ui/words.ts', import.meta.url), 'utf8');
   const readmeDoc = readme();
   const channelDoc = channel();
-  const BLANKET_READ = /\b(?:can always read|reading is always(?: allowed| open)|reading works without it)\b|\bit can already read;|읽기는 언제나 열려 있습니다|읽기는 이미 할 수 있고/i;
-  // Prove the detector itself catches variants beyond two fixed strings.
-  for (const sample of [
-    'An agent can always read any board.',
-    'Reading is always allowed; writing needs permission.',
-    'Reading is always open.',
-    'Reading works without it.',
-    'It can already read; allow it to write.',
-  ]) {
+  // Prove the detector itself catches English and Korean variants beyond fixed strings.
+  for (const sample of BLANKET_READ_SAMPLES) {
     assert.match(sample, BLANKET_READ, `detector must catch variant: ${sample}`);
   }
   for (const [name, text] of [
@@ -221,6 +216,7 @@ test('connection docs, authority errors, and dialogs do not claim blanket readin
     ['docs/AGENT-CHANNEL.md', channelDoc],
     ['src/agent/commands.mjs', readFileSync(new URL('../src/agent/commands.mjs', import.meta.url), 'utf8')],
     ['src/agent/authority.ts', authorityTs],
+    ['src/ui/words.ts', wordsTs],
     ['src/main.ts', mainTs],
   ] as const) {
     assert.doesNotMatch(text, BLANKET_READ, `${name} still claims blanket reading instead of reading the open board`);
