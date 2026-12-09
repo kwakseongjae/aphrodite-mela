@@ -6,7 +6,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});
-beforeEach(async()=>{const {page}=rig;if(page.url()!=='about:blank')await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.board()');page.setDefaultTimeout(4000);});
+beforeEach(async()=>{const {page}=rig;if(page.url()!=='about:blank')await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.board()');});
 const board=async()=>JSON.parse(await rig.page.evaluate('scene.boardJson()') as string);
 const colour=(sel:string)=>rig.page.locator(sel).first().evaluate(el=>getComputedStyle(el).color);
 const token=(name:string)=>rig.page.evaluate(name=>{const p=document.createElement('span');p.style.color=`var(${name})`;document.querySelector('.studio')!.append(p);const c=getComputedStyle(p).color;p.remove();return c;},name);

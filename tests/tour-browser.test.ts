@@ -13,17 +13,19 @@ beforeEach(async()=>{
 });
 
 async function openSampleDuringDelay(t:TestContext){
-  const {page}=rig;
-  await page.clock.install();
-  await page.clock.pauseAt(new Date(Date.now()+1000));
-  t.after(()=>page.clock.resume());
+  const isolated=await rig.openPage();
+  t.after(()=>isolated.close());
+  const {page}=isolated;
+  await page.setViewportSize({width:1440,height:900});
+  await page.goto('http://localhost/');
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:00Z'));
   await page.locator('[data-action="welcome-sample"]').click();
   await page.locator('.space-frame.active').waitFor();
   assert.equal(await page.locator('.tour-card').count(),0);
+  return page;
 }
 
-async function assertFirstTourVisible(){
-  const {page}=rig;
+async function assertFirstTourVisible(page=rig.page){
   assert.equal(await page.locator('#app').getAttribute('data-onboarding'),'tour-pending');
   assert.ok(await page.locator('.tour-card').isVisible());
 }
@@ -92,19 +94,17 @@ test('the last tour card clears the request bar panel with the standard gap in b
 });
 
 test('Escape during the first tour delay leaves it pending and one Escape on the visible card ends it',async t=>{
-  const {page}=rig;
-  await openSampleDuringDelay(t);
+  const page=await openSampleDuringDelay(t);
   await page.keyboard.press('Escape');
   await page.clock.fastForward(400);
-  await assertFirstTourVisible();
+  await assertFirstTourVisible(page);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.tour-card').isVisible(),false);
   assert.equal(await page.locator('#app').getAttribute('data-onboarding'),'done');
 });
 
 test('the automatic tour fit bubbles a canvas scroll and closes the open inspector list',async t=>{
-  const {page}=rig;
-  await openSampleDuringDelay(t);
+  const page=await openSampleDuringDelay(t);
   await page.locator('.space-frame.active [data-block-id][data-kind=hero]').first().click();
   const menu=page.locator('.inspector details.menu-select').first();
   // While the card is sliding, focusing a fixed-position list can scroll the inspector and
@@ -119,14 +119,13 @@ test('the automatic tour fit bubbles a canvas scroll and closes the open inspect
     },true);
   });
   await page.clock.fastForward(400);
-  await assertFirstTourVisible();
+  await assertFirstTourVisible(page);
   assert.equal(await page.locator('body').getAttribute('data-tour-scroll'),'open at dispatch');
   assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),false);
 });
 
 test('a second Escape 100 ms after closing the Board dialog still lets the first tour appear',async t=>{
-  const {page}=rig;
-  await openSampleDuringDelay(t);
+  const page=await openSampleDuringDelay(t);
   await page.locator('.ui-cluster-name').click();await page.locator('.ui-pop [data-action="project"]').click();
   assert.ok(await page.locator('#rename-form').isVisible());
   await page.keyboard.press('Escape');
@@ -134,23 +133,21 @@ test('a second Escape 100 ms after closing the Board dialog still lets the first
   await page.clock.fastForward(100);
   await page.keyboard.press('Escape');
   await page.clock.fastForward(300);
-  await assertFirstTourVisible();
+  await assertFirstTourVisible(page);
 });
 
 test('a connected agent pressing Escape during the delay still lets the first tour appear',async t=>{
-  const {page}=rig;
-  await openSampleDuringDelay(t);
+  const page=await openSampleDuringDelay(t);
   await page.evaluate('scene.mark()');
   // Dispatch while paused, then run both the agent reply timer and the tour timer.
   const reply=await page.evaluateHandle<{result:Promise<{error?:string}>}>("({result: window.aphroditeAgent.run('key',{key:'Escape'})})");
   await page.clock.runFor(400);
   assert.match((await reply.evaluate(r=>r.result)).error??'',/no longer exists/);
-  await assertFirstTourVisible();
+  await assertFirstTourVisible(page);
 });
 
 test('a dialog opened during the first tour delay gets Escape before the tour starts',async t=>{
-  const {page}=rig;
-  await openSampleDuringDelay(t);
+  const page=await openSampleDuringDelay(t);
   await page.locator('.ui-cluster-name').click();await page.locator('.ui-pop [data-action="project"]').click();
   await page.clock.fastForward(1000);
   const card=page.locator('.tour-card');

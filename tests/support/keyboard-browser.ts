@@ -2,7 +2,15 @@ import {build} from 'esbuild';
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {chromium,type Browser,type LaunchOptions} from 'playwright-core';
+import {chromium,type Browser,type BrowserContext,type LaunchOptions} from 'playwright-core';
+
+export type CloseTimeouts={
+  unrouteMs?:number;
+  contextCloseMs?:number;
+  browserCloseMs?:number;
+  exitMs?:number;
+  killMs?:number;
+};
 
 type BoundedResult<T>={state:'done';value:T}|{state:'rejected';error:unknown}|{state:'timeout'};
 async function bounded<T>(task:Promise<T>,ms:number):Promise<BoundedResult<T>>{
@@ -65,26 +73,37 @@ export function browserLaunchArgs(executablePath:string|undefined){
 
 export function killBrowserProcess(pid:number|undefined){
   if(pid===undefined||!Number.isInteger(pid)||pid<=1)return false;
-  try{process.kill(-pid,'SIGKILL');return true;}catch{return false;}
+  try{process.kill(-pid,'SIGKILL');return true;}
+  catch(error){return (error as NodeJS.ErrnoException).code==='ESRCH';}
 }
 
-function releaseBrowserTransport(browser:Browser){
+export function releaseBrowserTransport(browser:Browser){
   const conn=(browser as unknown as {_connection?:{close?:()=>void;toImpl?:(obj:unknown)=>{
     _connection?:{_transport?:{_pipeRead?:{destroy?:()=>void};_pipeWrite?:{destroy?:()=>void};close?:()=>void}};
     options?:{browserProcess?:{process?:{stdio?:Array<{destroy?:()=>void;unref?:()=>void}|null>;unref?:()=>void}}};
   }}})._connection;
-  const impl=conn?.toImpl?.(browser);
+  let impl:ReturnType<NonNullable<NonNullable<typeof conn>['toImpl']>>|undefined;
+  let released=false;
+  const run=(fn:(() => unknown)|undefined)=>{
+    if(typeof fn!=='function')return;
+    try{fn();released=true;}catch{}
+  };
+  try{impl=conn?.toImpl?.(browser);}catch{}
   const transport=impl?._connection?._transport;
-  try{transport?._pipeRead?.destroy?.();}catch{}
-  try{transport?._pipeWrite?.destroy?.();}catch{}
-  try{transport?.close?.();}catch{}
+  run(transport?._pipeRead?.destroy?.bind(transport._pipeRead));
+  run(transport?._pipeWrite?.destroy?.bind(transport._pipeWrite));
+  run(transport?.close?.bind(transport));
   const proc=impl?.options?.browserProcess?.process;
   for(const stream of proc?.stdio??[]){
-    try{stream?.destroy?.();}catch{}
-    try{stream?.unref?.();}catch{}
+    run(stream?.destroy?.bind(stream));
+    run(stream?.unref?.bind(stream));
   }
-  try{proc?.unref?.();}catch{}
-  if(!impl)try{conn?.close?.();}catch{}
+  run(proc?.unref?.bind(proc));
+  if(!released)try{conn?.close?.();}catch{}
+  if(!released){
+    process.stderr.write('[keyboard-browser] could not release browser transport (no Playwright transport handle found)\n');
+  }
+  return released;
 }
 
 /** Boot the working editor in a real browser. Everything is served from memory, including the few
@@ -175,21 +194,28 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
     ignoreDefaultArgs:launch.ignoreDefaultArgs,args:[...args,...(launch.args??[])]});
   const pid=await readBrowserPid(browser);
   let closing:Promise<void>|undefined;
-  const close=(timeoutMs=3_000,exitTimeoutMs=20_000)=>{
+  const close=(timeout:number|CloseTimeouts=3_000,exitTimeoutMs=20_000)=>{
+    const opts=typeof timeout==='number'?{}:timeout;
+    const fallback=typeof timeout==='number'?timeout:3_000;
+    const unrouteMs=opts.unrouteMs??fallback;
+    const contextCloseMs=opts.contextCloseMs??fallback;
+    const browserCloseMs=opts.browserCloseMs??fallback;
+    const exitMs=opts.exitMs??exitTimeoutMs;
+    const killMs=opts.killMs??fallback;
     closing??=(async()=>{
       const hung:string[]=[];
       const noteHung=(step:string)=>{if(!hung.includes(step))hung.push(step);};
       for(const context of browser.contexts()){
-        if((await bounded(context.unrouteAll({behavior:'ignoreErrors'}),timeoutMs)).state==='timeout')noteHung('context.unrouteAll');
-        if((await bounded(context.close(),timeoutMs)).state==='timeout')noteHung('context.close');
+        if((await bounded(context.unrouteAll({behavior:'ignoreErrors'}),unrouteMs)).state==='timeout')noteHung('context.unrouteAll');
+        if((await bounded(context.close(),contextCloseMs)).state==='timeout')noteHung('context.close');
       }
       const closeTask=browser.close();
-      const closed=await bounded(closeTask,timeoutMs);
+      const closed=await bounded(closeTask,browserCloseMs);
       let needsKill=browser.isConnected();
       if(closed.state==='timeout'&&!needsKill){
         const exited=pid!==undefined&&Number.isInteger(pid)&&pid>1
-          ?await waitForProcessExit(pid,exitTimeoutMs)
-          :(await bounded(closeTask,exitTimeoutMs)).state!=='timeout';
+          ?await waitForProcessExit(pid,exitMs)
+          :(await bounded(closeTask,exitMs)).state!=='timeout';
         if(!exited)needsKill=true;
       }
       if(needsKill){
@@ -198,16 +224,23 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
         process.stderr.write(`[keyboard-browser] teardown hung at ${step}; killing chromium pid=${pid??'unknown'}\n`);
         const waitDisconnect=()=>new Promise<void>(resolve=>browser.once('disconnected',()=>resolve()));
         const killed=killBrowserProcess(pid);
-        if(killed&&browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
+        if(killed&&browser.isConnected())await bounded(waitDisconnect(),killMs);
         const kill=(browser as unknown as {_channel?:{killForTests?:()=>Promise<unknown>}})._channel?.killForTests;
-        if((browser.isConnected()||!killed)&&kill)await bounded(kill(),timeoutMs);
-        if(browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
+        let driverKilled=false;
+        if((browser.isConnected()||!killed)&&kill){
+          driverKilled=(await bounded(kill(),killMs)).state==='done';
+        }
+        if(browser.isConnected())await bounded(waitDisconnect(),killMs);
         if(killed&&!browser.isConnected()&&pid!==undefined&&Number.isInteger(pid)&&pid>1){
-          await waitForProcessExit(pid,Math.min(timeoutMs,1000));
+          await waitForProcessExit(pid,Math.min(killMs,1000));
         }
         if(browser.isConnected()){
           releaseBrowserTransport(browser);
           throw new Error(`keyboardBrowser close left Chromium connected after ${step} (pid=${pid??'unknown'})`);
+        }
+        if(!killed&&!driverKilled){
+          releaseBrowserTransport(browser);
+          throw new Error(`keyboardBrowser close could not kill Chromium after ${step} (pid=${pid??'unknown'})`);
         }
       }else if(hung.length>0){
         process.stderr.write(`[keyboard-browser] teardown hung at ${hung.join(', ')}; browser closed\n`);
@@ -216,14 +249,26 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
     return closing;
   };
   try{
-    const context=await browser.newContext();
-    const page=await context.newPage();
-    await context.route('**/*',route=>{
+    const serve=(ctx:BrowserContext)=>ctx.route('**/*',route=>{
       const url=new URL(route.request().url()),file=output.outputFiles.find(f=>f.path.endsWith(url.pathname));
       if(file&&url.pathname!=='/')return route.fulfill({body:file.text,contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript'});
       if(url.pathname==='/')return route.fulfill({body:'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/editor.css"><div id="app"></div><div id="modal-root"></div><div id="toast" class="ui-toast-stack"></div><script src="/editor.js"></script>',contentType:'text/html'});
       return route.fulfill({status:404,body:''});
     });
-    return {page,browser,close};
+    const openPage=async(timeoutMs=3_000)=>{
+      const ctx=await browser.newContext();
+      try{
+        await serve(ctx);
+        const isolatedPage=await ctx.newPage();
+        return {page:isolatedPage,close:async()=>{
+          await bounded(ctx.unrouteAll({behavior:'ignoreErrors'}),timeoutMs);
+          await bounded(ctx.close(),timeoutMs);
+        }};
+      }catch(error){await bounded(ctx.close(),timeoutMs);throw error;}
+    };
+    const context=await browser.newContext();
+    const page=await context.newPage();
+    await serve(context);
+    return {page,browser,openPage,close};
   }catch(error){await close();throw error;}
 }

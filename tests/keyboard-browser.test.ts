@@ -93,7 +93,7 @@ test('keyboardBrowser teardown waits for a slow close after disconnect without l
       return realKill(target,signal as never);
     }) as typeof process.kill;
     let outcome='';
-    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(500),25_000);});
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close({browserCloseMs:500}),25_000);});
     assert.equal(outcome,'done','slow teardown did not finish within its bound');
     assert.deepEqual(sigkills,[],'a slow close after disconnect must not send SIGKILL');
     assert.deepEqual(stderr,[],'a slow close after disconnect must write nothing to stderr');
@@ -122,7 +122,8 @@ test('keyboardBrowser teardown logs once and kills when a disconnected browser s
     rig.browser.isConnected=()=>false;
     rig.browser.close=()=>new Promise(()=>{});
     let outcome='';
-    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300,250),5_000);});
+    // Make the fallback exit wait exceed the 25 s outer bound so ignoring exitMs or awaiting exit while connected fails.
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close({browserCloseMs:300,exitMs:250},600_000),25_000);});
     assert.equal(outcome,'done','teardown hung when a disconnected process stayed alive past the exit bound');
     assert.equal(stderr.length,1,`expected one stderr line on late kill, got ${JSON.stringify(stderr)}`);
     assert.match(stderr[0],/browser\.close/);
@@ -142,17 +143,22 @@ for(const step of ['context.unrouteAll','context.close'] as const){
     const rig=await keyboardBrowser();
     const pid=await readBrowserPid(rig.browser);
     assert.ok(pid&&pid>1,'Chromium reports its browser pid');
+    const realClose=rig.browser.close.bind(rig.browser);
     const realKill=process.kill;
     const sigkills:[number,string|number|undefined][]=[];
+    let closeTimer:ReturnType<typeof setTimeout>|undefined;
     try{
       if(step==='context.unrouteAll')rig.page.context().unrouteAll=()=>new Promise(()=>{});
       else rig.page.context().close=()=>new Promise(()=>{});
+      rig.browser.close=()=>new Promise<void>((resolve,reject)=>{
+        closeTimer=setTimeout(()=>{realClose().then(resolve,reject);},800);
+      });
       process.kill=((target:number,signal?:string|number)=>{
         if(signal!==0)sigkills.push([target,signal]);
         return realKill(target,signal as never);
       }) as typeof process.kill;
       let outcome='';
-      const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300),25_000);});
+      const stderr=await captureStderr(async()=>{outcome=await within(rig.close(step==='context.unrouteAll'?{unrouteMs:300,browserCloseMs:10_000}:{contextCloseMs:300,browserCloseMs:10_000}),25_000);});
       assert.equal(outcome,'done',`teardown hung when ${step} did not answer`);
       assert.deepEqual(sigkills,[],`hanging ${step} must not send SIGKILL when browser.close finishes`);
       assert.equal(stderr.length,1,`expected one stderr line naming ${step}, got ${JSON.stringify(stderr)}`);
@@ -161,7 +167,10 @@ for(const step of ['context.unrouteAll','context.close'] as const){
       assert.equal(rig.browser.isConnected(),false);
       assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
     }finally{
+      clearTimeout(closeTimer);
       process.kill=realKill;
+      rig.browser.close=realClose;
+      await within(realClose().catch(()=>{}),1000);
       if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
     }
   });
@@ -175,7 +184,7 @@ test('keyboardBrowser teardown kills Chromium by process group when browser.clos
     disableDriverKill(rig.browser);
     rig.browser.close=()=>new Promise(()=>{});
     let outcome='';
-    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300),2000);});
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close({browserCloseMs:300},600_000),25_000);});
     assert.equal(outcome,'done','teardown hung when browser.close did not answer');
     assert.equal(stderr.length,1,`expected one stderr line on kill, got ${JSON.stringify(stderr)}`);
     assert.match(stderr[0],/browser\.close/);
@@ -198,7 +207,7 @@ test('keyboardBrowser teardown throws when Chromium stays connected after close 
     process.kill=(()=>{throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});}) as typeof process.kill;
     let error:unknown;
     const stderr=await captureStderr(async()=>{
-      try{await rig.close(300);}catch(caught){error=caught;}
+      try{await rig.close({browserCloseMs:300,killMs:300});}catch(caught){error=caught;}
     });
     assert.ok(error instanceof Error,`expected close() to throw when browser stays connected, got ${String(error)}`);
     assert.match(error.message,/connected/i);
@@ -242,7 +251,7 @@ test('keyboardBrowser teardown skips killing when browser.close rejects after di
       killCalls.push([target,signal]);
       throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});
     }) as typeof process.kill;
-    const stderr=await captureStderr(async()=>{await rig.close(300);});
+    const stderr=await captureStderr(async()=>{await rig.close();});
     assert.deepEqual(killCalls,[],'a rejected browser.close on a disconnected browser must not kill');
     assert.deepEqual(stderr,[],'a rejected browser.close on a disconnected browser must not log a kill');
   }finally{
@@ -320,7 +329,7 @@ test('a test file fails by name and exits when pid is unknown, driver kill is mi
     };
     let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
     before(async()=>{rig=await keyboardBrowser();});
-    after(async()=>{await rig?.close(200);});
+    after(async()=>{await rig?.close({browserCloseMs:200,killMs:200});});
     test('body passes before hanging teardown',()=>{assert.ok(rig.page);});
   `);
   let pid:number|undefined;
@@ -393,4 +402,158 @@ test('keyboardBrowser runs the default Playwright headless shell (or Chrome chan
       assert.notEqual(renderer.id,browser.id,'renderer must run in its own process, not --single-process');
     }finally{await cdp.detach();}
   }finally{await rig.close();}
+});
+
+test('keyboardBrowser teardown releases transport and throws when pid is unknown, browser is disconnected, driver kill is missing, and close hangs',async()=>{
+  const root=fileURLToPath(new URL('..',import.meta.url));
+  const dir=mkdtempSync(join(tmpdir(),'kb-disc-'));
+  const file=join(dir,'repro.test.ts');
+  const pwUrl=pathToFileURL(join(root,'node_modules/playwright-core/index.mjs')).href;
+  const kbUrl=pathToFileURL(join(root,'tests/support/keyboard-browser.ts')).href;
+  writeFileSync(file,`
+    import assert from 'node:assert/strict';
+    import {after,before,test} from 'node:test';
+    import {chromium} from ${JSON.stringify(pwUrl)};
+    import {keyboardBrowser} from ${JSON.stringify(kbUrl)};
+    const realLaunch=chromium.launch.bind(chromium);
+    chromium.launch=async(...args)=>{
+      const browser=await realLaunch(...args);
+      const impl=(browser as any)._connection?.toImpl?.(browser);
+      console.log('CHROMIUM_PID='+String(impl?.options?.browserProcess?.process?.pid??''));
+      browser.newBrowserCDPSession=()=>Promise.reject(new Error('cdp unavailable'));
+      const raw=browser as any;
+      if(raw._channel){
+        const ch=raw._channel;
+        raw._channel=new Proxy(ch,{get(target,prop){
+          if(prop==='killForTests')return undefined;
+          const v=Reflect.get(target,prop,target);
+          return typeof v==='function'?v.bind(target):v;
+        }});
+      }
+      browser.isConnected=()=>false;
+      browser.close=()=>new Promise(()=>{});
+      return browser;
+    };
+    let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
+    before(async()=>{rig=await keyboardBrowser();});
+    after(async()=>{await rig?.close({browserCloseMs:200,exitMs:150},600_000);});
+    test('body passes before disconnected hanging teardown',()=>{assert.ok(rig.page);});
+  `);
+  let pid:number|undefined;
+  const env={...process.env};
+  delete env.NODE_TEST_CONTEXT;
+  try{
+    const result=spawnSync(process.execPath,['--import','tsx','--test',file],
+      {cwd:root,env,encoding:'utf8',timeout:30_000});
+    const combined=result.stdout+'\n'+result.stderr;
+    const match=combined.match(/CHROMIUM_PID=(\d+)/);
+    pid=match?Number(match[1]):undefined;
+    assert.equal(result.error,undefined,`child runner hung until spawnSync error: ${result.error?.message}`);
+    assert.equal(result.signal,null,`child runner was killed by ${result.signal}`);
+    assert.notEqual(result.status,0,'child runner must exit non-zero when nothing could be killed');
+    assert.match(combined,/teardown hung at browser\.close; killing chromium pid=unknown/);
+    assert.match(combined,/keyboardBrowser close could not kill Chromium after browser\.close \(pid=unknown\)/);
+  }finally{
+    if(pid&&pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+    try{unlinkSync(file);}catch{}
+    try{rmdirSync(dir);}catch{}
+  }
+});
+
+test('releaseBrowserTransport catches toImpl failures and writes one stderr line when no transport could be released',async()=>{
+  const mod=await import('./support/keyboard-browser') as Record<string,unknown>;
+  assert.equal(typeof mod.releaseBrowserTransport,'function','keyboard-browser exports releaseBrowserTransport');
+  const releaseBrowserTransport=mod.releaseBrowserTransport as (browser:never)=>boolean;
+  let closed=0;
+  const noTransportCases=[
+    {name:'missing _connection',browser:{}},
+    {name:'missing toImpl with conn.close',browser:{_connection:{close:()=>{closed++;}}}},
+    {name:'throwing toImpl with conn.close',browser:{_connection:{toImpl:()=>{throw new Error('toImpl boom');},close:()=>{closed++;}}}},
+    {name:'toImpl returns empty impl',browser:{_connection:{toImpl:()=>({})}}},
+  ];
+  for(const item of noTransportCases){
+    let released:boolean|undefined;
+    const stderr=await captureStderr(async()=>{
+      released=releaseBrowserTransport(item.browser as never);
+    });
+    assert.equal(released,false,`expected released=false for ${item.name}`);
+    assert.equal(stderr.length,1,`expected one stderr line for ${item.name}, got ${JSON.stringify(stderr)}`);
+    assert.match(stderr[0],/could not release browser transport/i);
+  }
+  assert.equal(closed,2,'conn.close still runs as fallback when toImpl is absent or throws');
+
+  let destroyed=0;
+  const working={_connection:{toImpl:()=>({_connection:{_transport:{_pipeRead:{destroy:()=>{destroyed++;}}}}})}};
+  let released:boolean|undefined;
+  const stderr=await captureStderr(async()=>{
+    released=releaseBrowserTransport(working as never);
+  });
+  assert.equal(released,true);
+  assert.equal(destroyed,1);
+  assert.deepEqual(stderr,[],'releasing a transport must write nothing to stderr');
+});
+
+test('keyboardBrowser openPage serves the editor in an isolated context so fake clocks never touch the shared page',async()=>{
+  const rig=await keyboardBrowser();
+  try{
+    const openPage=(rig as unknown as {openPage?:()=>Promise<{page:typeof rig.page;close:()=>Promise<void>}>}).openPage;
+    assert.equal(typeof openPage,'function','keyboardBrowser exposes openPage');
+    await rig.page.goto('http://localhost/');
+    const isolated=await openPage!();
+    try{
+      assert.notEqual(isolated.page.context(),rig.page.context());
+      await isolated.page.clock.install({time:new Date('2035-01-01T00:00:00Z')});
+      await isolated.page.goto('http://localhost/');
+      assert.equal(await isolated.page.evaluate(()=>new Date().getUTCFullYear()),2035);
+      assert.equal(await isolated.page.evaluate(()=>typeof (window as unknown as {scene?:unknown}).scene),'object');
+    }finally{await isolated.close();}
+    await rig.page.goto('http://localhost/');
+    assert.notEqual(await rig.page.evaluate(()=>new Date().getUTCFullYear()),2035,'shared context keeps its real clock');
+  }finally{await rig.close();}
+});
+
+test('killBrowserProcess treats ESRCH as already exited and teardown does not throw when pid exits between wait and kill',async()=>{
+  const realKill=process.kill;
+  try{
+    process.kill=(()=>{throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});}) as typeof process.kill;
+    assert.equal(killBrowserProcess(424242),true,'ESRCH means the process is already gone');
+    process.kill=(()=>{throw Object.assign(new Error('EPERM'),{code:'EPERM'});}) as typeof process.kill;
+    assert.equal(killBrowserProcess(424242),false,'EPERM means the process could not be killed');
+  }finally{process.kill=realKill;}
+
+  const rig=await keyboardBrowser();
+  const pid=await readBrowserPid(rig.browser);
+  assert.ok(pid&&pid>1,'Chromium reports its browser pid');
+  const realClose=rig.browser.close.bind(rig.browser);
+  const realIsConnected=rig.browser.isConnected.bind(rig.browser);
+  let exitedBetweenWaitAndKill=false;
+  try{
+    disableDriverKill(rig.browser);
+    rig.browser.isConnected=()=>false;
+    rig.browser.close=()=>new Promise(()=>{});
+    process.kill=((target:number,signal?:string|number)=>{
+      if(signal===0){
+        if(exitedBetweenWaitAndKill)throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});
+        return true;
+      }
+      if(target===-pid&&signal==='SIGKILL'){
+        exitedBetweenWaitAndKill=true;
+        throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});
+      }
+      return realKill(target,signal as never);
+    }) as typeof process.kill;
+    let outcome='';
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close({browserCloseMs:100,exitMs:100},600_000),25_000);});
+    assert.equal(exitedBetweenWaitAndKill,true,'teardown attempted SIGKILL after exit wait');
+    assert.equal(outcome,'done','teardown must succeed when the process exited before SIGKILL');
+    assert.equal(stderr.length,1,`expected one stderr line, got ${JSON.stringify(stderr)}`);
+    assert.match(stderr[0],/killing chromium/);
+  }finally{
+    process.kill=realKill;
+    rig.browser.close=realClose;
+    rig.browser.isConnected=realIsConnected;
+    await within(realClose().catch(()=>{}),1000);
+    if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
+    await waitForProcessExit(pid,2000);
+  }
 });
