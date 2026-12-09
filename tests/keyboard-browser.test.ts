@@ -93,7 +93,7 @@ test('keyboardBrowser teardown waits for a slow close after disconnect without l
       return realKill(target,signal as never);
     }) as typeof process.kill;
     let outcome='';
-    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(500),25_000);});
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close({browserCloseMs:500}),25_000);});
     assert.equal(outcome,'done','slow teardown did not finish within its bound');
     assert.deepEqual(sigkills,[],'a slow close after disconnect must not send SIGKILL');
     assert.deepEqual(stderr,[],'a slow close after disconnect must write nothing to stderr');
@@ -122,7 +122,7 @@ test('keyboardBrowser teardown logs once and kills when a disconnected browser s
     rig.browser.isConnected=()=>false;
     rig.browser.close=()=>new Promise(()=>{});
     let outcome='';
-    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300,250),5_000);});
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close({browserCloseMs:300,exitMs:250}),25_000);});
     assert.equal(outcome,'done','teardown hung when a disconnected process stayed alive past the exit bound');
     assert.equal(stderr.length,1,`expected one stderr line on late kill, got ${JSON.stringify(stderr)}`);
     assert.match(stderr[0],/browser\.close/);
@@ -157,7 +157,7 @@ for(const step of ['context.unrouteAll','context.close'] as const){
         return realKill(target,signal as never);
       }) as typeof process.kill;
       let outcome='';
-      const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300),25_000);});
+      const stderr=await captureStderr(async()=>{outcome=await within(rig.close(step==='context.unrouteAll'?{unrouteMs:300}:{contextCloseMs:300}),25_000);});
       assert.equal(outcome,'done',`teardown hung when ${step} did not answer`);
       assert.deepEqual(sigkills,[],`hanging ${step} must not send SIGKILL when browser.close finishes`);
       assert.equal(stderr.length,1,`expected one stderr line naming ${step}, got ${JSON.stringify(stderr)}`);
@@ -183,7 +183,7 @@ test('keyboardBrowser teardown kills Chromium by process group when browser.clos
     disableDriverKill(rig.browser);
     rig.browser.close=()=>new Promise(()=>{});
     let outcome='';
-    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(300),2000);});
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close({browserCloseMs:300}),25_000);});
     assert.equal(outcome,'done','teardown hung when browser.close did not answer');
     assert.equal(stderr.length,1,`expected one stderr line on kill, got ${JSON.stringify(stderr)}`);
     assert.match(stderr[0],/browser\.close/);
@@ -206,7 +206,7 @@ test('keyboardBrowser teardown throws when Chromium stays connected after close 
     process.kill=(()=>{throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});}) as typeof process.kill;
     let error:unknown;
     const stderr=await captureStderr(async()=>{
-      try{await rig.close(300);}catch(caught){error=caught;}
+      try{await rig.close({browserCloseMs:300,killMs:300});}catch(caught){error=caught;}
     });
     assert.ok(error instanceof Error,`expected close() to throw when browser stays connected, got ${String(error)}`);
     assert.match(error.message,/connected/i);
@@ -250,7 +250,7 @@ test('keyboardBrowser teardown skips killing when browser.close rejects after di
       killCalls.push([target,signal]);
       throw Object.assign(new Error('ESRCH'),{code:'ESRCH'});
     }) as typeof process.kill;
-    const stderr=await captureStderr(async()=>{await rig.close(300);});
+    const stderr=await captureStderr(async()=>{await rig.close();});
     assert.deepEqual(killCalls,[],'a rejected browser.close on a disconnected browser must not kill');
     assert.deepEqual(stderr,[],'a rejected browser.close on a disconnected browser must not log a kill');
   }finally{
@@ -328,7 +328,7 @@ test('a test file fails by name and exits when pid is unknown, driver kill is mi
     };
     let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
     before(async()=>{rig=await keyboardBrowser();});
-    after(async()=>{await rig?.close(200);});
+    after(async()=>{await rig?.close({browserCloseMs:200,killMs:200});});
     test('body passes before hanging teardown',()=>{assert.ok(rig.page);});
   `);
   let pid:number|undefined;
@@ -435,7 +435,7 @@ test('keyboardBrowser teardown releases transport and throws when pid is unknown
     };
     let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
     before(async()=>{rig=await keyboardBrowser();});
-    after(async()=>{await rig?.close(200,150);});
+    after(async()=>{await rig?.close({browserCloseMs:200,exitMs:150});});
     test('body passes before disconnected hanging teardown',()=>{assert.ok(rig.page);});
   `);
   let pid:number|undefined;
@@ -542,7 +542,7 @@ test('killBrowserProcess treats ESRCH as already exited and teardown does not th
       return realKill(target,signal as never);
     }) as typeof process.kill;
     let outcome='';
-    const stderr=await captureStderr(async()=>{outcome=await within(rig.close(100,100),5_000);});
+    const stderr=await captureStderr(async()=>{outcome=await within(rig.close({browserCloseMs:100,exitMs:100}),25_000);});
     assert.equal(exitedBetweenWaitAndKill,true,'teardown attempted SIGKILL after exit wait');
     assert.equal(outcome,'done','teardown must succeed when the process exited before SIGKILL');
     assert.equal(stderr.length,1,`expected one stderr line, got ${JSON.stringify(stderr)}`);

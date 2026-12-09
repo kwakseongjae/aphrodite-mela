@@ -4,6 +4,14 @@ import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {chromium,type Browser,type BrowserContext,type LaunchOptions} from 'playwright-core';
 
+export type CloseTimeouts={
+  unrouteMs?:number;
+  contextCloseMs?:number;
+  browserCloseMs?:number;
+  exitMs?:number;
+  killMs?:number;
+};
+
 type BoundedResult<T>={state:'done';value:T}|{state:'rejected';error:unknown}|{state:'timeout'};
 async function bounded<T>(task:Promise<T>,ms:number):Promise<BoundedResult<T>>{
   let timer:ReturnType<typeof setTimeout>|undefined;
@@ -175,21 +183,28 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
     ignoreDefaultArgs:launch.ignoreDefaultArgs,args:[...args,...(launch.args??[])]});
   const pid=await readBrowserPid(browser);
   let closing:Promise<void>|undefined;
-  const close=(timeoutMs=3_000,exitTimeoutMs=20_000)=>{
+  const close=(timeout:number|CloseTimeouts=3_000,exitTimeoutMs=20_000)=>{
+    const opts=typeof timeout==='number'?{}:timeout;
+    const fallback=typeof timeout==='number'?timeout:3_000;
+    const unrouteMs=opts.unrouteMs??fallback;
+    const contextCloseMs=opts.contextCloseMs??fallback;
+    const browserCloseMs=opts.browserCloseMs??fallback;
+    const exitMs=opts.exitMs??exitTimeoutMs;
+    const killMs=opts.killMs??fallback;
     closing??=(async()=>{
       const hung:string[]=[];
       const noteHung=(step:string)=>{if(!hung.includes(step))hung.push(step);};
       for(const context of browser.contexts()){
-        if((await bounded(context.unrouteAll({behavior:'ignoreErrors'}),timeoutMs)).state==='timeout')noteHung('context.unrouteAll');
-        if((await bounded(context.close(),timeoutMs)).state==='timeout')noteHung('context.close');
+        if((await bounded(context.unrouteAll({behavior:'ignoreErrors'}),unrouteMs)).state==='timeout')noteHung('context.unrouteAll');
+        if((await bounded(context.close(),contextCloseMs)).state==='timeout')noteHung('context.close');
       }
       const closeTask=browser.close();
-      const closed=await bounded(closeTask,timeoutMs);
+      const closed=await bounded(closeTask,browserCloseMs);
       let needsKill=browser.isConnected();
       if(closed.state==='timeout'&&!needsKill){
         const exited=pid!==undefined&&Number.isInteger(pid)&&pid>1
-          ?await waitForProcessExit(pid,exitTimeoutMs)
-          :(await bounded(closeTask,exitTimeoutMs)).state!=='timeout';
+          ?await waitForProcessExit(pid,exitMs)
+          :(await bounded(closeTask,exitMs)).state!=='timeout';
         if(!exited)needsKill=true;
       }
       if(needsKill){
@@ -198,15 +213,15 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
         process.stderr.write(`[keyboard-browser] teardown hung at ${step}; killing chromium pid=${pid??'unknown'}\n`);
         const waitDisconnect=()=>new Promise<void>(resolve=>browser.once('disconnected',()=>resolve()));
         const killed=killBrowserProcess(pid);
-        if(killed&&browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
+        if(killed&&browser.isConnected())await bounded(waitDisconnect(),killMs);
         const kill=(browser as unknown as {_channel?:{killForTests?:()=>Promise<unknown>}})._channel?.killForTests;
         let driverKilled=false;
         if((browser.isConnected()||!killed)&&kill){
-          driverKilled=(await bounded(kill(),timeoutMs)).state==='done';
+          driverKilled=(await bounded(kill(),killMs)).state==='done';
         }
-        if(browser.isConnected())await bounded(waitDisconnect(),timeoutMs);
+        if(browser.isConnected())await bounded(waitDisconnect(),killMs);
         if(killed&&!browser.isConnected()&&pid!==undefined&&Number.isInteger(pid)&&pid>1){
-          await waitForProcessExit(pid,Math.min(timeoutMs,1000));
+          await waitForProcessExit(pid,Math.min(killMs,1000));
         }
         if(browser.isConnected()){
           releaseBrowserTransport(browser);
