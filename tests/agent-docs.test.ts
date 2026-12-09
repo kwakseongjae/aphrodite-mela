@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {agentCommandRefusal, agentControlRefusal, commands, commandById, defaultAgentControlRefusal, filePickerNotice, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
+import {agentCommandRefusal, agentControlRefusal, agentMayPress, commands, commandById, defaultAgentControlRefusal, filePickerNotice, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
 import * as commandsMod from '../src/agent/commands.mjs';
 import * as authorityMod from '../src/agent/authority';
 import {DOOR_ERROR, doorActions, HUMAN_ONLY_ERROR} from '../src/agent/authority';
@@ -168,8 +168,38 @@ test('generated documents and the judge share one person-only predicate and agre
   const channelDoc = channel();
   const readmeDoc = readme();
   const chromeRows = commands.filter(r => r.grade === 'chrome');
-  assert.equal(chromeRows.filter(r => !isPersonOnly!(r)).length, 15, 'fifteen chrome rows are usable by agents');
-  assert.equal(isPersonOnly!(commandById['chrome.view-only']), true, 'chrome.view-only is person-only');
+  assert.deepEqual(
+    chromeRows.filter(r => isPersonOnly!(r)).map(r => r.id),
+    ['chrome.view-only'],
+    'only chrome.view-only is a person-only chrome row',
+  );
+  assert.equal(
+    chromeRows.filter(r => !isPersonOnly!(r)).length,
+    chromeRows.length - 1,
+    'every other chrome row (15 of 16, including chrome.shortcuts) is not person-only',
+  );
+  assert.equal(isPersonOnly!(commandById['chrome.shortcuts']), false, 'chrome.shortcuts is not person-only');
+  assert.equal(agentMayPress('shortcuts'), false, 'chrome.shortcuts cannot be pressed by an agent');
+  const pressableRows = commands
+    .map(r => ({id: r.id, controls: [...new Set(r.controls.flatMap(c => c.kind === 'action' && c.agentPress === true ? [c.name] : []))]}))
+    .filter(x => x.controls.length > 0);
+  assert.deepEqual(
+    pressableRows,
+    [
+      {id: 'edit.page-switch', controls: ['page']},
+      {id: 'edit.undo', controls: ['undo']},
+      {id: 'edit.redo', controls: ['redo']},
+      {id: 'outside.project-open', controls: ['hub-open']},
+      {id: 'chrome.select', controls: ['select']},
+      {id: 'chrome.zoom', controls: ['zoom-fit']},
+    ],
+    'only the six rows holding an agentPress control can be acted on by agents',
+  );
+  assert.deepEqual(
+    chromeRows.filter(r => r.controls.some(c => c.kind === 'action' && agentMayPress(c.name))).map(r => r.id),
+    ['chrome.select', 'chrome.zoom'],
+    'among chrome rows, only chrome.select and chrome.zoom hold a control an agent can act on',
+  );
 
   for (const row of commands) {
     const judgePersonOnly = isPersonOnly!(row);
@@ -178,8 +208,8 @@ test('generated documents and the judge share one person-only predicate and agre
       for (const a of actions) assert.equal(personOnlyRow(a.name), row.id, `${row.id}/${a.name} refused as person-only by judge`);
     }
     if (!judgePersonOnly && actions.length > 0) {
-      const usable = actions.filter(a => a.author !== 'person-only');
-      for (const a of usable) assert.equal(personOnlyRow(a.name), undefined, `${row.id}/${a.name} is usable by agents`);
+      const nonPersonOnly = actions.filter(a => a.author !== 'person-only');
+      for (const a of nonPersonOnly) assert.equal(personOnlyRow(a.name), undefined, `${row.id}/${a.name} is not person-only`);
     }
 
     const pressControls = [...new Set(row.controls.flatMap(c => c.kind === 'action' && c.agentPress === true ? [c.name] : []))];

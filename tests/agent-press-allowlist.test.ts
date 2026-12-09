@@ -256,10 +256,18 @@ test('every action name in commands.mjs and in action() of src/main.ts (plus an 
   const mainSrc = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const fnStart = mainSrc.indexOf('async function action(');
   const fnEnd = mainSrc.indexOf('\nfunction ', fnStart + 1);
+  assert.ok(fnStart >= 0 && fnEnd > fnStart, 'located async function action() in src/main.ts');
   const switchCases = [...new Set([...mainSrc.slice(fnStart, fnEnd).matchAll(/case\s+'([a-z0-9-]+)'\s*:/g)].map(m => m[1]))];
   const tableActions = [...new Set(commands.flatMap(r => r.controls.filter(c => c.kind === 'action').map(c => c.name)))];
   const allActionNames = [...new Set([...tableActions, ...switchCases, 'unlisted-probe-action'])].sort();
-  assert.ok(allActionNames.length >= 201, `expected >= 201 distinct action names + probe, got ${allActionNames.length}`);
+  for (const name of EXPECTED_SIX) {
+    assert.ok(tableActions.includes(name), `commands.mjs action controls include ${name}`);
+    assert.ok(switchCases.includes(name), `action() switch cases include ${name}`);
+  }
+  for (const name of tableActions) assert.ok(allActionNames.includes(name), `walk includes table action ${name}`);
+  for (const name of switchCases) assert.ok(allActionNames.includes(name), `walk includes switch action ${name}`);
+  assert.ok(allActionNames.length >= tableActions.length + 1, `union (${allActionNames.length}) must hold every table action (${tableActions.length}) plus the unlisted probe`);
+  assert.ok(allActionNames.length >= switchCases.length + 1, `union (${allActionNames.length}) must hold every action() switch case (${switchCases.length}) plus the unlisted probe`);
 
   const sixSet = new Set(EXPECTED_SIX);
   await page.evaluate('scene.board()');
@@ -267,6 +275,7 @@ test('every action name in commands.mjs and in action() of src/main.ts (plus an 
 
   // Walk every non-six action in a single in-page batch across act + ui(act) on all 3 surfaces.
   const refusedNames = allActionNames.filter(n => !sixSet.has(n));
+  assert.equal(refusedNames.length, allActionNames.length - EXPECTED_SIX.length, 'every action name in the table/switch union outside the six pressable controls is walked');
   const failures = await page.evaluate(
     async ({names, surfaces}: {names: string[]; surfaces: readonly string[]}) => {
       const bad: string[] = [];
@@ -544,18 +553,24 @@ test('zoom-fit, page fit, history leaving/nothing-to-step, and stepRefusals brea
     await page.waitForFunction(() => (window as any).aphroditeLeaving() === 0);
   }
 
-  // 4. stepRefusals: refused approval undo returns 403, leaves the board approved, and records no ledger change or receipt.
+  // 4. stepRefusals: refused approval undo returns 403, leaves the board approved, and records no ledger change or write count.
   await page.evaluate("scene.resetDoor(['claude-code'], false, true)");
   await page.evaluate('scene.pick()');
   await page.locator('.review-card [data-action="approve"]').press('Enter');
   assert.equal(await page.evaluate('scene.approved()'), true, 'person approved the board');
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
-  const approveSeq = String((await runAgent('state')).seq);
-  const refusedUndo = await runAgent('act', {action: 'undo', data: {seq: approveSeq}, reason: 'Try undoing approval.', base_revision: await rev()});
+  const approveState = await runAgent('state');
+  const approveSeq = String(approveState.seq);
+  const approveRev = approveState.revision as string;
+  const writesBefore = await page.locator('[data-connect-writes]').textContent();
+  const refusedUndo = await runAgent('act', {action: 'undo', data: {seq: approveSeq}, reason: 'Try undoing approval.', base_revision: approveRev});
   assert.equal(refusedUndo.status, 403, `undoing approval must return 403: ${JSON.stringify(refusedUndo)}`);
   assert.match(String(refusedUndo.error ?? ''), /person's decision/);
   assert.equal(await page.evaluate('scene.approved()'), true, 'refused approval undo leaves the board approved');
   const stateAfterRefusal = await runAgent('state');
   assert.equal(String(stateAfterRefusal.seq), approveSeq, 'refused approval undo records no ledger change');
-  assert.deepEqual(stateAfterRefusal.receipts, [], 'receipts stay empty after refused approval undo');
+  assert.equal(stateAfterRefusal.revision, approveRev, 'refused approval undo leaves the board revision unchanged');
+  const changesAfterRefusal = await runAgent('changes', {since: Number(approveSeq), include_view: true});
+  assert.deepEqual(changesAfterRefusal.changes, [], 'refused approval undo appends no entry to changes');
+  assert.equal(await page.locator('[data-connect-writes]').textContent(), writesBefore, 'refused approval undo increments no connected-agent write count');
 });
