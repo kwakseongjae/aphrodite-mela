@@ -1915,7 +1915,7 @@ export function agentPressableActions() {
 }
 
 /** One-sentence English refusal for `command` and `ui command`, projected from the marked pressable controls. */
-export const agentCommandRefusal = `Agents cannot run palette commands; press by name with act (${agentPressableActions().join(', ')}) and edit with aphrodite_apply_edits.`;
+export const agentCommandRefusal = `Agents cannot run a command by its name; press with act (${agentPressableActions().join(', ')}) and edit with aphrodite_apply_edits.`;
 
 /** One-sentence English refusal for any action control not marked `agentPress: true` (and not person-only). */
 export function agentControlRefusal(actionName) {
