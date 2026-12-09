@@ -4,6 +4,7 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {keyboardBrowser} from './support/keyboard-browser';
+import {agentCommandRefusal} from '../src/agent/commands.mjs';
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});
@@ -69,7 +70,7 @@ test('a disabled palette row stays disabled for the person while agent command i
   assert.match(why,/nothing to undo/i);
   await page.keyboard.press('Escape');
   const got=await page.evaluate(()=>(window as any).aphroditeAgent.run('command',{query:'Undo',reason:'Undo nothing'},'astra'));
-  assert.equal(got.status,403);assert.match(String(got.error??''),/Agents cannot run palette commands/);assert.deepEqual(await board(),was);
+  assert.equal(got.status,403);assert.equal(got.error,agentCommandRefusal);assert.doesNotMatch(String(got.error??''),/\bpalette\b/i);assert.deepEqual(await board(),was);
   const rev=await page.evaluate(async()=>(await (window as any).aphroditeAgent.run('state')).revision);
   const actUndo=await page.evaluate((r)=>(window as any).aphroditeAgent.run('act',{action:'undo',data:{seq:'1'},reason:'Undo nothing',base_revision:r},'astra'),rev);
   assert.equal(actUndo.status,409);assert.match(String(actUndo.error??''),/nothing to undo/i);assert.deepEqual(await board(),was);

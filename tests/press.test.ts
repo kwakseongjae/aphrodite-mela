@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type {Dialog,Locator} from 'playwright-core';
 import {keyboardBrowser} from './support/keyboard-browser';
 import {BLANKET_READ} from './support/blanket-read';
-import {commands,defaultAgentControlRefusal} from '../src/agent/commands.mjs';
+import {agentCommandRefusal,commands,defaultAgentControlRefusal} from '../src/agent/commands.mjs';
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
@@ -885,7 +885,8 @@ test('named edits require reasons, check revisions and leave chrome free of edit
   ] as const){
     const refused=await agentCall(kind,payload);
     assert.equal(refused.status,403);
-    assert.match(refused.error??'',/Agents cannot run palette commands/);
+    assert.equal(refused.error,agentCommandRefusal);
+    assert.doesNotMatch(refused.error??'',/\bpalette\b/i);
   }
   // O1: literal "selection" and omitted edit blockId are refused on every surface; reading contract and editing by id succeeds even if the person picks another block meanwhile.
   await agentCall('act',{action:'page',data:{id:pageId},reason:'Return to the initial page',base_revision:(await agentCall('state')).revision});
