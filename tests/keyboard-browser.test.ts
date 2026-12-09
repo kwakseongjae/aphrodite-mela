@@ -142,11 +142,16 @@ for(const step of ['context.unrouteAll','context.close'] as const){
     const rig=await keyboardBrowser();
     const pid=await readBrowserPid(rig.browser);
     assert.ok(pid&&pid>1,'Chromium reports its browser pid');
+    const realClose=rig.browser.close.bind(rig.browser);
     const realKill=process.kill;
     const sigkills:[number,string|number|undefined][]=[];
+    let closeTimer:ReturnType<typeof setTimeout>|undefined;
     try{
       if(step==='context.unrouteAll')rig.page.context().unrouteAll=()=>new Promise(()=>{});
       else rig.page.context().close=()=>new Promise(()=>{});
+      rig.browser.close=()=>new Promise<void>((resolve,reject)=>{
+        closeTimer=setTimeout(()=>{realClose().then(resolve,reject);},800);
+      });
       process.kill=((target:number,signal?:string|number)=>{
         if(signal!==0)sigkills.push([target,signal]);
         return realKill(target,signal as never);
@@ -161,7 +166,10 @@ for(const step of ['context.unrouteAll','context.close'] as const){
       assert.equal(rig.browser.isConnected(),false);
       assert.equal(await waitForProcessExit(pid,2000),true,`Chromium pid ${pid} stayed alive`);
     }finally{
+      clearTimeout(closeTimer);
       process.kill=realKill;
+      rig.browser.close=realClose;
+      await within(realClose().catch(()=>{}),1000);
       if(pid>1&&processAlive(pid))try{process.kill(-pid,'SIGKILL');}catch{}
     }
   });
