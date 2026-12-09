@@ -75,13 +75,20 @@ const before:Record<string,string[]>={
   storage:["copy-storage-path","hub-backup","hub-recovery"],
 };
 
+/** Controls deliberately removed from home (0.3-N7b: the taste row left both help menus). */
+const removed=new Set(['taste']);
+
 export function dropped(){
-  return Object.entries(before).flatMap(([state,was])=>{const now=new Set(reachable(states[state]()));return was.filter(x=>!now.has(x)).map(x=>state+': '+x);});
+  return Object.entries(before).flatMap(([state,was])=>{const now=new Set(reachable(states[state]()));return was.filter(x=>!removed.has(x)&&!now.has(x)).map(x=>state+': '+x);});
 }
 
 test('every state of home still offers everything it offered before it moved onto the system',()=>{
   assert.deepEqual(Object.keys(states).sort(),Object.keys(before).sort());
   assert.deepEqual(dropped(),[]);
+  for(const [state,draw] of Object.entries(states)){
+    const now=new Set(reachable(draw()));
+    for(const gone of removed)assert.ok(!now.has(gone),`${state} no longer carries ${gone}`);
+  }
 });
 
 test('the check notices a control that goes missing',()=>{

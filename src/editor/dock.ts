@@ -1,3 +1,5 @@
+import {shortcutKeys} from './shortcuts';
+
 export type DockItem={id:string;action:string;data?:Record<string,string>;icon:string;en:string;ko:string;key:string};
 export type DockTool=DockItem;
 export type DockGroup={id:string;items:readonly DockItem[]};
@@ -5,19 +7,19 @@ export type DockGroup={id:string;items:readonly DockItem[]};
 /** The board's tools and their single keys (0.3-N4: the rail and its menus show them; the keys work from anywhere on the board). */
 export const dockGroups:readonly DockGroup[]=[
   {id:'pointer',items:[
-    {id:'select',action:'dock-select',icon:'mouse-pointer-2',en:'Select',ko:'선택',key:'V'},
-    {id:'hand',action:'dock-hand',icon:'hand',en:'Hand',ko:'손',key:'H'},
+    {id:'select',action:'dock-select',icon:'mouse-pointer-2',en:'Select',ko:'선택',key:shortcutKeys('tool-select')},
+    {id:'hand',action:'dock-hand',icon:'hand',en:'Hand',ko:'손',key:shortcutKeys('tool-hand')},
   ]},
   {id:'insert',items:[
-    {id:'add',action:'component-explorer',icon:'plus',en:'Add component',ko:'컴포넌트 추가',key:'A'},
-    {id:'frame',action:'new-frame',icon:'frame',en:'New frame · a page on the space',ko:'새 프레임 · 공간 위의 페이지',key:'F'},
+    {id:'add',action:'component-explorer',icon:'plus',en:'Add component',ko:'컴포넌트 추가',key:shortcutKeys('add-component')},
+    {id:'frame',action:'new-frame',icon:'frame',en:'New frame · a page on the space',ko:'새 프레임 · 공간 위의 페이지',key:shortcutKeys('new-frame')},
   ]},
   {id:'media',items:[
-    {id:'reference',action:'reference',icon:'image-plus',en:'Reference · 3 directions',ko:'레퍼런스 · 3안',key:'R'},
-    {id:'vibe',action:'autofill',icon:'sparkles',en:'Get Vibe',ko:'Get Vibe',key:'G'},
+    {id:'reference',action:'reference',icon:'image-plus',en:'Reference · 3 directions',ko:'레퍼런스 · 3안',key:shortcutKeys('reference')},
+    {id:'vibe',action:'autofill',icon:'sparkles',en:'Get Vibe',ko:'Get Vibe',key:shortcutKeys('vibe')},
   ]},
   {id:'run',items:[
-    {id:'preview',action:'preview',icon:'play',en:'Preview',ko:'미리보기',key:'P'},
+    {id:'preview',action:'preview',icon:'play',en:'Preview',ko:'미리보기',key:shortcutKeys('preview')},
   ]},
 ];
 

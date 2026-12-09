@@ -74,25 +74,23 @@ test('palette navigation leaves a focused toast alone',async()=>{
   await page.keyboard.press('ArrowDown');assert.ok(await toast.evaluate(el=>el===document.activeElement));
   await page.keyboard.press('Enter');assert.equal(await page.locator('#command-list').count(),1);
 });
-test('Help, the command palette and the console title share one name (0.3-N4: the panel\'s console button is gone)',async()=>{
+test('Help and the keyboard shortcuts sheet title share one name, and the assembly console is gone',async()=>{
   const {page}=rig;
-  for(const [lang,name] of [['en','Assembly console'],['ko','조립 콘솔']]){
+  for(const [lang,name] of [['en','Keyboard shortcuts'],['ko','키보드 단축키']]){
     await scene('welcome');
     await page.locator(`#modal-root [data-action="set-language"][data-lang="${lang}"]`).click();
     await page.keyboard.press('Escape');
     await page.locator('.help-fab [data-pop="help"]').click();
-    assert.equal(await page.locator('.ui-frame-panel [data-action="agent"]').count(),0);
-    const helpRow=page.locator('.ui-pop [data-action="agent"]');
+    assert.equal(await page.locator('.ui-pop [data-action="agent"]').count(),0,'assembly console left the help menu');
+    const helpRow=page.locator('.ui-pop [data-action="shortcuts"]');
     assert.equal(await helpRow.count(),1);
-    const help=await helpRow.textContent();
+    const help=await helpRow.locator('span').first().textContent();
+    await helpRow.click();
+    const title=await page.locator('#modal-title').textContent();
+    assert.deepEqual({help,title},{help:name,title:name},lang);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Control+k');
-    // Once run, the row is also among the recent ones at the top of the window: either is the same row.
-    const entry=page.locator('[data-palette][data-action="agent"]').last();
-    const palette=await entry.textContent();
-    await entry.click();
-    const title=await page.locator('#modal-title').textContent();
-    assert.deepEqual({help,palette,title},{help:name,palette:name,title:name},lang);
+    assert.equal(await page.locator('[data-palette][data-action="agent"]').count(),0,'assembly console left quick actions');
     await page.keyboard.press('Escape');
   }
 });

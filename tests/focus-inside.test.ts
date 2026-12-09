@@ -130,7 +130,7 @@ test('a menu draws the focus of each row inside the row',async()=>{
   assert.deepEqual(menu.cuts,[],report(menu.cuts));
 });
 
-for(const action of ['project','language-settings','export','agent-connect','agent','new-frame','preview','taste']){
+for(const action of ['project','language-settings','export','agent-connect','shortcuts','new-frame','preview']){
   test('the '+action+' dialog draws every focus inside the control',async()=>{
     const {page}=rig;
     await page.goto('http://localhost/');

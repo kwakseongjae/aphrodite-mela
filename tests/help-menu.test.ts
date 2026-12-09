@@ -5,15 +5,17 @@ import {helpItems,homeHelpItems,helpMenuHtml,type HelpItem} from '../src/editor/
 
 const entries=helpItems.filter((item):item is HelpItem=>item!=='separator');
 
-test('help items keep Figma-like order with two separators',()=>{
+test('help items keep the slimmed order with two separators and nine rows with theme',()=>{
   assert.deepEqual(helpItems.map(item=>item==='separator'?'separator':item.id),[
-    'commands','tour-start','agent','agent-connect','taste','separator','brand-kit','release-notes','report-issue','separator','language-settings',
+    'commands','shortcuts','separator','brand-kit','release-notes','report-issue','separator','language-settings',
   ]);
-  assert.equal(entries.length,9);
+  assert.equal(entries.length,6);
   assert.equal(helpItems.filter(item=>item==='separator').length,2);
+  const withTheme=helpMenuHtml('ko',helpItems,'help-menu','system');
+  assert.equal((withTheme.match(/class="ui-menu-item/g)??[]).length,9);
 });
 
-test('helpMenuHtml renders separators, action buttons, blank-target links, and ⌘K once',()=>{
+test('helpMenuHtml renders separators, action buttons, blank-target links, ⌘K once, and ⌘/ once',()=>{
   const html=helpMenuHtml('en');
   assert.match(html,/<div class="help-menu ui-menu" role="menu">/);
   assert.equal((html.match(/class="help-sep ui-menu-sep"/g)??[]).length,2);
@@ -27,7 +29,10 @@ test('helpMenuHtml renders separators, action buttons, blank-target links, and �
     assert.ok(html.includes(esc(item.en)));
   }
   assert.equal((html.match(/⌘K/g)??[]).length,1);
-  assert.match(html,/<span class="ui-menu-key">⌘K \/<\/span>/);
+  assert.equal((html.match(/⌘\//g)??[]).length,1);
+  assert.match(html,/<span class="ui-menu-key">⌘K<\/span>/);
+  assert.match(html,/<span class="ui-menu-key">⌘\/<\/span>/);
+  assert.doesNotMatch(html,/⌘K \//);
 });
 
 test('Korean labels differ from English',()=>{
@@ -56,22 +61,20 @@ test('an injected quote or angle bracket in a label cannot break out',()=>{
   assert.match(ko,/href="https:\/\/example\.test\/&quot;onclick=1"/);
 });
 
-test('the home menu drops what needs a canvas and what has its own control',()=>{
+test('the home menu has only the three rows that work from home and no shortcuts or taste row',()=>{
   const ids=homeHelpItems.map(item=>item==='separator'?'separator':item.id);
-  assert.ok(!ids.includes('commands'),'no command palette on home');
-  assert.ok(!ids.includes('tour-start'),'no editor tour on home');
-  assert.ok(!ids.includes('agent-connect'),'the connection is a top-row control, not a help entry');
-  assert.ok(!ids.includes('language-settings'),'language is a top-row control too');
-  assert.ok(!ids.includes('agent'),'the assembly console describes a page home does not have');
-  assert.deepEqual(ids.filter(id=>id!=='separator'),['taste','brand-kit','release-notes','report-issue'],'only what works from home — taste is a file, not a canvas');
+  assert.deepEqual(ids,['brand-kit','release-notes','report-issue'],'three rows and no dangling separators');
   const html=helpMenuHtml('ko',homeHelpItems,'folio-menu');
   assert.match(html,/<div class="folio-menu ui-menu"/,'a caller can name its own menu, and it is still the system menu');
   assert.doesNotMatch(html,/data-action="commands"/);
+  assert.doesNotMatch(html,/data-action="shortcuts"/);
+  assert.doesNotMatch(html,/data-action="taste"/);
 });
 
-test('the editor menu still carries everything, including the connection',()=>{
+test('the editor menu carries commands and shortcuts and omits removed or moved rows',()=>{
   const ids=helpItems.map(item=>item==='separator'?'separator':item.id);
-  assert.ok(ids.includes('agent-connect'));
   assert.ok(ids.includes('commands'));
+  assert.ok(ids.includes('shortcuts'));
+  for(const gone of ['tour-start','agent','agent-connect','taste'])assert.ok(!ids.includes(gone),`${gone} is out of the help menu`);
   assert.match(helpMenuHtml('en'),/<div class="help-menu ui-menu"/,'and keeps its own chrome by default');
 });

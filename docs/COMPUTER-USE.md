@@ -17,13 +17,12 @@ The controls and shortcuts below are for the person using the desktop app or bro
 
 ## Discover what you can do (added 2026-09-10)
 
-- **Command palette**: press **⌘K** (Ctrl-K) or **?** in the editor, or press **Quick actions** on the left rail. It lists every action available on the page (add each component kind, edit, design, review, file) with its shortcut, filterable in English or Korean. Items are ordinary buttons with the same `data-action` hooks as the visible UI. **Approve direction is intentionally not listed** — it must be a direct click after a human decision.
+- **Command palette**: press **⌘K** (Ctrl-K) in the editor, or press **Quick actions** on the left rail. It lists every action available on the page (add each component kind, edit, design, review, file) with its shortcut, filterable in English or Korean. Items are ordinary buttons with the same `data-action` hooks as the visible UI. **Approve direction is intentionally not listed** — it must be a direct click after a human decision.
 - **Status line** (screen reader text, `#editor-state`, `role=status`): `Page · N components · Selected <kind> · <design system> · Draft/Approved · Desktop/Mobile · Saved/Unsaved`. Read it after every action instead of guessing.
 - **Machine-readable state** on `#app` (updated after every render and modal change): `data-screen`, `data-language`, `data-saved`, `data-storage`, `data-project`, `data-page`, `data-page-count`, `data-block-count`, `data-selected-id`, `data-selected-kind`, `data-selected-provider`, `data-system`, `data-accent`, `data-approval`, `data-viewport`, `data-modal` (title of the open dialog or empty), `data-undo`, `data-redo`, `data-page-view` (the id of the page seen on its own, or empty).
 - **Naming**: the auto-fill feature is labelled **Get Vibe** in the UI (this document previously said "Auto fill"). Design system presets live under **Choose design system** (`data-action="systems"`); per-token colours are the three colour inputs in the inspector's **Look & feel** card and apply to every page.
 - **Catalog** (`data-action="component-explorer"`): the index lists `implementations · options` per kind; each card shows every variation as a chip (`data-action="explorer-variant-pick"`), **Pin to shelf** and **Add to page**.
-- **Assembly console** opens from Help or Quick actions (`agent`).
-- **Keyboard**: `/` opens Quick actions, Enter select the focused block, ⌘Z / ⇧⌘Z undo/redo, ⌥↑ / ⌥↓ move the selected component, Esc closes any dialog, Tab/Shift-Tab wrap inside dialogs.
+- **Keyboard**: **⌘K** opens Quick actions, **⌘/** opens the Keyboard shortcuts sheet (`shortcuts`), Enter selects and edits the focused block, ⌘Z / ⇧⌘Z undo/redo, ⌥↑ / ⌥↓ reorder a focused layer in the Layers list, Esc closes any dialog, Tab/Shift-Tab wrap inside dialogs. Bare `/` and `?` open nothing on the board; `/` on Home focuses search.
 
 ## Stable state and error signals
 
@@ -35,7 +34,7 @@ The controls and shortcuts below are for the person using the desktop app or bro
 - `[role=status]`: success or failure text, including storage errors.
 - `[role=dialog][aria-modal=true]`: modal scope; Escape closes it and focus is restored where possible.
 
-Keyboard: Tab/Shift-Tab, Enter to select focused block, slash to search, Cmd/Ctrl-Z for Undo, Shift-Cmd/Ctrl-Z for Redo. Page and block removal can be undone. Desktop editor minimum recommended width is 1000px; exported mobile pages reflow at 375px.
+Keyboard: Tab/Shift-Tab, Enter to select the focused block, `/` to search on Home, Cmd/Ctrl-/ for Keyboard shortcuts, Cmd/Ctrl-Z for Undo, Shift-Cmd/Ctrl-Z for Redo. Page and block removal can be undone. Desktop editor minimum recommended width is 1000px; exported mobile pages reflow at 375px.
 
 ## Extension boundary
 
@@ -115,7 +114,7 @@ Home is `#app[data-screen="home"]`, rendered by `src/workspace/home.ts`. Everyth
 - **Storage**: `data-action="storage-info"`. Its dot is `i.folio-dot` (plus `.folio-dot-warn` when unsaved) and `small[data-storage-state]` reads Saved / Not saved — the same fact as `#app[data-saved]`. The dialog shows the storage path (`copy-storage-path`), what each file is, and the two downloads `hub-backup` and `hub-recovery`.
 - **Import project**: `data-action="import-project"` opens a file picker for a project `.json` (20 MB limit), files it under the active workspace and opens it. Existing projects are kept; a duplicate id is imported as a copy.
 - **Agent connection**: `button.folio-toggle[data-action="agent-connect-toggle"]` with `role="switch"` and `aria-checked="true|false"`. On means agents the person let in may edit alongside them: the names they allowed when asked, or any agent if they turned this switch on. It is remembered across relaunches with no expiry until they turn it off or disconnect; while on, the button carries `small.folio-toggle-left` naming who is let in and says the same in its `title`. **This switch is the person's to press.** An agent's `act` / `click` / `command` / `ui` on it — or on Allow, Not now, Disconnect — comes back **403** in every mode, even for an agent already let in. Ask instead: `POST /agent/connect` puts a dialog with the caller's name in the middle of the person's screen (`docs/AGENT-CHANNEL.md`).
-- **Help**: `details.folio-help > summary` (the `?`), menu `.folio-menu[role=menu]` with **Aphrodite Brand Kit** (`brand-kit`), **Release notes** and **Report an issue**. The editor-only entries (palette, tour, computer-use guide, agent connection, language) are deliberately absent: two of them need a canvas, and the other two already have their own control in this row.
+- **Help**: `details.folio-help > summary` (the `?`), menu `.folio-menu[role=menu]` with **Brand kit** (`brand-kit`), **Release notes** and **Report an issue** (three rows; no shortcuts row and no taste row). The editor's help menu (`data-pop="help"`) holds **Quick actions** (`⌘K`), **Keyboard shortcuts** (`⌘/`), **Brand kit**, **Release notes**, **Report an issue**, **Language**, and the three theme rows.
 
 **Sidebar** (`aside.folio-sidebar`): the wordmark is `a.folio-wordmark[data-action="home"]`; the workspace switcher is `details.folio-ws` (see Workspaces above); **Aphrodite Brand Kit** is also `data-action="brand-kit"` in `.folio-side-note`. `data-action="home-sidebar"` collapses and expands it, `.folio-home[data-sidebar="open|collapsed"]` reports which, and when collapsed `button.folio-side-tab` (same action) brings it back.
 

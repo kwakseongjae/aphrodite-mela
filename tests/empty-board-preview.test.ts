@@ -24,7 +24,7 @@ test('Preview on a board with no shown page tells the person why and opens nothi
   for(const uiLanguage of ['en','ko'] as const){
     const project=newBoard('Empty');assert.equal(visiblePages(project).length,0);
     const toasts:string[]=[],opened:string[]=[];
-    const screen={...editorActions(project),uiLanguage,visiblePages,nothingToPreview,toast:(m:string)=>toasts.push(m),showModal:(html:string)=>opened.push(html),recordRun:(k:string)=>opened.push(k)};
+    const screen={...editorActions(project),uiLanguage,visiblePages,nothingToPreview,toast:(m:string)=>toasts.push(m),showModal:(html:string)=>opened.push(html)};
     editorCalls(['async function action('],screen);
     await (screen as typeof screen & {action:Function}).action({dataset:{action:'preview'}},personAt({isTrusted:true}),true);
     assert.deepEqual(toasts,[nothingToPreview(uiLanguage==='ko')]);

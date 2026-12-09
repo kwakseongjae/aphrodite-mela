@@ -1,4 +1,5 @@
 import {word} from './words';
+import {shortcutLabel} from '../editor/shortcuts';
 /**
  * Where a notice goes (0.3-G2b). There are four places and no fifth:
  *
@@ -189,7 +190,7 @@ export function connectMarkHtml(s: ConnectState, ko: boolean): string {
 }
 export function connectionMenuHtml(s: ConnectState, ko: boolean): string {
   return '<p class="ui-popover-title">' + word('connection.explanation',ko?'ko':'en') + '</p>'
-    + '<p class="ui-popover-text">' + word('connection.undoHelp',ko?'ko':'en') + '</p>'
+    + '<p class="ui-popover-text">' + word('connection.undoHelp',ko?'ko':'en',{undo:shortcutLabel('undo')}) + '</p>'
     + '<dl class="ui-notice-facts"><dt>' + word('connection.allowed',ko?'ko':'en') + '</dt><dd>' + esc(s.allowed || word('connection.none',ko?'ko':'en')) + '</dd><dt>' + word('connection.channel',ko?'ko':'en') + '</dt><dd><code class="ui-mono">' + esc(s.channel) + '</code></dd></dl>'
     + '<div class="ui-popover-foot"><button type="button" role="menuitem" class="ui-btn ui-btn-secondary" data-action="agent-disconnect">' + icon('unplug', 'ui-icon ui-icon-sm') + word('connection.disconnect',ko?'ko':'en') + '</button></div>';
 }

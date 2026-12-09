@@ -14,7 +14,6 @@ mod reference;
 mod references;
 mod skills;
 mod snapshot;
-mod taste;
 mod update;
 mod vault;
 mod workspace;
@@ -96,9 +95,6 @@ fn main() {
             skills::skills_install,
             skills::skills_remove,
             skills::skills_read,
-            taste::taste_read,
-            taste::taste_write,
-            taste::taste_forget,
             fonts::fonts_installed,
             fonts::fonts_has_family,
             fonts::fonts_install,
