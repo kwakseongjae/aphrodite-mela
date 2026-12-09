@@ -16,6 +16,10 @@ test('parseAgentCommand validates every kind and rejects junk',()=>{
     assert.deepEqual(parseAgentCommand('ui',{action:kind}),gone);
   }
   assert.deepEqual(parseAgentCommand('ui',{action:'bogus'}),{error:'ui action must be act'});
+  assert.deepEqual(parseAgentCommand('act',{action:'delegation-return'}),{command:{kind:'act',action:'delegation-return',data:{}}},'retired control names under act follow the one order instead of 410');
+  assert.deepEqual(parseAgentCommand('act',{action:'editor-mode',data:{mode:'agent'}}),{command:{kind:'act',action:'editor-mode',data:{mode:'agent'}}},'editor-mode under act follows the one order instead of 410');
+  assert.deepEqual(parseAgentCommand('ui',{action:'act',name:'delegation-return'}),{command:{kind:'act',action:'delegation-return',data:{}}},'delegation-return under ui act follows the one order');
+  assert.deepEqual(parseAgentCommand('ui',{action:'act',name:'editor-mode',data:{mode:'agent'}}),{command:{kind:'act',action:'editor-mode',data:{mode:'agent'}}},'editor-mode under ui act follows the one order');
   assert.deepEqual(parseAgentCommand('command',{query:'mode-agent'}),{command:{kind:'command',query:'mode-agent'}},'retired queries under command flow through judgeScreenVerb in the one order');
   assert.deepEqual(parseAgentCommand('command',{query:' 버튼 추가 '}),{command:{kind:'command',query:'버튼 추가'}});
   assert.match((parseAgentCommand('edit',{field:'title',text:'Hello',reason:' Why. ',base_revision:'1:a:b'}) as {error:string}).error,/aphrodite_get_contract/);

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import type {Dialog,Locator} from 'playwright-core';
 import {keyboardBrowser} from './support/keyboard-browser';
 import {BLANKET_READ} from './support/blanket-read';
-import {commands} from '../src/agent/commands.mjs';
+import {commands,defaultAgentControlRefusal} from '../src/agent/commands.mjs';
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
@@ -817,10 +817,19 @@ test('retired commands leave the board and ledger alone through each agent door'
       assert.deepEqual(await agentCall('contract'),before);
     }
   }
-  for(const payload of [{action:'act',name:'delegation-return'},{action:'act',name:'editor-mode',data:{mode:'agent'}}]){
-    const reply=await agentCall('ui',payload,'mcp');
-    assert.equal(reply.status,410);
-    assert.match(reply.error??'',/no longer exists.*use act/i);
+  // Retired control names under act / ui act follow the one order (403 non-pressable when open, 423 when door shut, never 410).
+  for(const [kind,payload,surface] of [
+    ['act',{action:'delegation-return'},'loopback'],
+    ['act',{action:'editor-mode',data:{mode:'agent'}},'loopback'],
+    ['ui',{action:'act',name:'delegation-return'},'mcp'],
+    ['ui',{action:'act',name:'editor-mode',data:{mode:'agent'}},'mcp'],
+    ['act',{action:'editor-mode',data:{mode:'agent'}},'inApp'],
+  ] as const){
+    const reply=await agentCall(kind,payload,surface);
+    assert.equal(reply.status,403,`${kind} ${JSON.stringify(payload)} [${surface}] must answer 403 in the one order: ${JSON.stringify(reply)}`);
+    assert.equal((reply as {code?:string}).code,undefined);
+    assert.equal(reply.error,defaultAgentControlRefusal);
+    assert.doesNotMatch(reply.error??'',/no longer exists/i);
     assert.deepEqual(await agentCall('contract'),before);
   }
   // A retired query sent to command / ui command answers in the one order (403 refusal when open, never 410).
@@ -828,6 +837,18 @@ test('retired commands leave the board and ledger alone through each agent door'
     const reply=await agentCall(kind,payload,'loopback');
     assert.equal(reply.status,403,`${kind} mode-agent must answer 403 in the one order: ${JSON.stringify(reply)}`);
     assert.doesNotMatch(reply.error??'',/no longer exists/i);
+    assert.deepEqual(await agentCall('contract'),before);
+  }
+  // With the door shut, retired control names under act / ui act return 423 before non-pressable refusal.
+  await rig.page.evaluate('scene.resetDoor([], false)');
+  for(const [kind,payload,surface] of [
+    ['act',{action:'delegation-return'},'loopback'],
+    ['act',{action:'editor-mode',data:{mode:'agent'}},'loopback'],
+    ['ui',{action:'act',name:'delegation-return'},'mcp'],
+    ['ui',{action:'act',name:'editor-mode',data:{mode:'agent'}},'mcp'],
+  ] as const){
+    const reply=await agentCall(kind,payload,surface);
+    assert.equal(reply.status,423,`closed-door ${kind} ${JSON.stringify(payload)} must return 423: ${JSON.stringify(reply)}`);
     assert.deepEqual(await agentCall('contract'),before);
   }
 });
