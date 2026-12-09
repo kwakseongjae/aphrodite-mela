@@ -49,6 +49,7 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
 
   const agentCommandRefusal = mod.agentCommandRefusal as string;
   assert.equal(agentCommandRefusal.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length, 1, `agentCommandRefusal must be one sentence: ${agentCommandRefusal}`);
+  assert.doesNotMatch(agentCommandRefusal, /\bpalette\b/i, `agentCommandRefusal must not mention palette: ${agentCommandRefusal}`);
   assert.match(agentCommandRefusal, /\bact\b/);
   assert.match(agentCommandRefusal, /aphrodite_apply_edits/);
   for (const name of EXPECTED_SIX) {

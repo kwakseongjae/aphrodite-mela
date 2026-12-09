@@ -1,13 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {commands, commandById, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
+import {agentCommandRefusal, agentControlRefusal, commands, commandById, defaultAgentControlRefusal, filePickerNotice, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
 import * as commandsMod from '../src/agent/commands.mjs';
 import * as authorityMod from '../src/agent/authority';
-import {doorActions} from '../src/agent/authority';
-import {parseAgentCommand} from '../src/agent/bridge';
-import {syncAgentChannel, syncMcpReadme} from '../src/agent/docs.mjs';
-import {guideFor, toolList} from '../src/agent/guide';
+import {DOOR_ERROR, doorActions, HUMAN_ONLY_ERROR} from '../src/agent/authority';
+import {parseAgentCommand, REMOVED_COMMAND} from '../src/agent/bridge';
+import {renderApplyOps, renderChannelRoutes, renderChannelSummary, renderCommandTableMarkdown, renderGuideTools, renderMcpReadmeTools, syncAgentChannel, syncMcpReadme} from '../src/agent/docs.mjs';
+import {guideFor, playbook, toolList} from '../src/agent/guide';
+import {prompts} from '../mcp/aphrodite-mcp/prompts.mjs';
 import {opKinds} from '../src/agent/ops';
 import {BLANKET_READ, BLANKET_READ_SAMPLES} from './support/blanket-read';
 
@@ -224,4 +225,49 @@ test('connection docs, authority errors, word catalogue, and dialogs do not clai
   const guideBullet = channelDoc.split('\n').find(l => l.includes('GET /agent/guide')) ?? '';
   assert.ok(guideBullet, 'AGENT-CHANNEL.md has GET /agent/guide bullet');
   assert.doesNotMatch(guideBullet, /지금 상태\(어느 프로젝트,/, 'AGENT-CHANNEL.md must not claim guide unconditionally names the project on Home');
+});
+
+test('no agent-facing string (refusals, tool titles and descriptions, schemas, playbook, prompts, or generated docs) mentions palette', () => {
+  const entries: Array<[string, string]> = [
+    ['agentCommandRefusal', agentCommandRefusal],
+    ['defaultAgentControlRefusal', defaultAgentControlRefusal],
+    ['filePickerNotice', filePickerNotice],
+    ['HUMAN_ONLY_ERROR', HUMAN_ONLY_ERROR],
+    ['DOOR_ERROR', DOOR_ERROR],
+    ['REMOVED_COMMAND', REMOVED_COMMAND],
+    ['playbook', playbook],
+    ['toolList', toolList],
+    ['renderGuideTools()', renderGuideTools()],
+    ['renderMcpReadmeTools()', renderMcpReadmeTools()],
+    ['renderCommandTableMarkdown()', renderCommandTableMarkdown()],
+    ['renderChannelRoutes()', renderChannelRoutes()],
+    ['renderChannelSummary()', renderChannelSummary()],
+    ['renderApplyOps()', renderApplyOps()],
+    ['mcp/aphrodite-mcp/README.md', readme()],
+    ['docs/AGENT-CHANNEL.md', channel()],
+  ];
+  for (const row of commands) {
+    entries.push([`${row.id}.label`, JSON.stringify(row.label)]);
+    entries.push([`${row.id}.input`, JSON.stringify(row.input)]);
+    if (row.mcp) {
+      entries.push([`${row.id}.mcp.title`, row.mcp.title]);
+      entries.push([`${row.id}.mcp.description`, row.mcp.description]);
+      entries.push([`${row.id}.mcp.annotations.title`, row.mcp.annotations.title]);
+    }
+    for (const c of row.controls) {
+      if (c.refusal) entries.push([`${row.id}/${c.name}.refusal`, JSON.stringify(c.refusal)]);
+      if (c.agentRefusal) entries.push([`${row.id}/${c.name}.agentRefusal`, c.agentRefusal]);
+      if (c.kind === 'action') {
+        const msg = agentControlRefusal(c.name);
+        if (msg) entries.push([`agentControlRefusal(${c.name})`, msg]);
+      }
+    }
+  }
+  for (const prompt of prompts) {
+    entries.push([`prompt:${prompt.name}.description`, prompt.description]);
+    entries.push([`prompt:${prompt.name}.body`, JSON.stringify(prompt.build({}))]);
+  }
+  for (const [label, text] of entries) {
+    assert.doesNotMatch(text, /\bpalette\b/i, `${label} must not mention "palette" to agents: ${text}`);
+  }
 });
