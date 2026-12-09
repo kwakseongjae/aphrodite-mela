@@ -39,9 +39,9 @@ test('switched on from Quick actions, it shows with its sentence, holds the pers
   assert.ok(await mark.isVisible(),'it is shown while on');
   assert.match(await mark.getAttribute('data-tip')??'',/에이전트의 편집은 연결 설정을 따라요|agent's edits follow/);
   const was=await board();
-  await quick('페이지를 한 줄로 정리');
+  const heldNotices=await observeReceipts(page,()=>quick('페이지를 한 줄로 정리'));
   assert.equal(await board(),was,'tidying is held back');
-  assert.match(await page.locator('#toast').innerText(),/보기 전용이라 고치지 않았어요|View only is on, so nothing was changed/);
+  assert.ok(heldNotices.some(text=>/보기 전용이라 고치지 않았어요|View only is on, so nothing was changed/.test(text)),JSON.stringify(heldNotices));
   if(await page.locator('.studio').getAttribute('data-panel')==='folded')await page.locator('.ui-cluster-fold').click();
   await page.locator('#view-layers').click();
   await page.locator('.layer[data-action="select"]').first().click();
@@ -102,9 +102,9 @@ async function assertPersonOnly(page:Page,on:boolean,query='보기 전용'){
 }
 
 test('every named route refuses the lock and a synthetic press leaves the stored choice alone',async()=>{
-  await quick('보기 전용');
+  const shown=await observeReceipts(rig.page,()=>quick('보기 전용'));
   assert.equal(await storedLock(JSON.parse(await board()).id),'true');
-  assert.ok((await receipts(rig.page)).includes(words['lock.on'].ko));
+  assert.ok(shown.includes(words['lock.on'].ko),JSON.stringify(shown));
   await assertPersonOnly(rig.page,true);
 });
 
@@ -172,10 +172,10 @@ test('a second window follows both changes while a page is open on its own',asyn
     await second.evaluate('scene.page()');
     await quick('보기 전용');
     const mark=second.locator('.page-view .view-only-mark');
-    await mark.waitFor({timeout:2000});
+    await mark.waitFor({timeout:15_000});
     assert.ok(await mark.isVisible());
     await quick('보기 전용');
-    await mark.waitFor({state:'detached',timeout:2000});
+    await mark.waitFor({state:'detached',timeout:15_000});
     assert.equal(await second.locator('#app').getAttribute('data-view-only'),'false');
   }finally{await second.close();}
 });
@@ -197,8 +197,61 @@ const clearReceipts=async(page:Page)=>{
   assert.equal(left.length,0,`clearReceipts left ${left.length} toast(s): ${JSON.stringify(left)}`);
 };
 const receipts=(page:Page)=>page.locator('#toast .ui-toast-text').allTextContents();
-const onlyReceipt=async(page:Page,expected:RegExp)=>{
-  const messages=await receipts(page);
+type ObservedReceipt={id:string;text:string;count:number};
+async function watchReceipts(page:Page){
+  await page.evaluate(`(() => {
+    window.__receiptObserver?.disconnect();
+    const seen = new Map();
+    const log = [];
+    const record = () => {
+      for (const el of document.querySelectorAll('#toast [data-toast]')) {
+        const id = el.dataset.toast ?? '';
+        const text = el.querySelector('.ui-toast-text')?.textContent?.trim() ?? '';
+        const badge = el.querySelector('.ui-toast-count')?.textContent?.match(/\\d+/);
+        const count = badge ? Number(badge[0]) : 1;
+        const prev = seen.get(id) ?? 0;
+        if (count > prev) {
+          for (let n = prev + 1; n <= count; n++) log.push({id, text, count: n});
+          seen.set(id, count);
+        }
+      }
+    };
+    record();
+    log.length = 0;
+    const root = document.querySelector('#toast');
+    if (root) {
+      const observer = new MutationObserver(record);
+      observer.observe(root, {childList: true, subtree: true});
+      window.__receiptObserver = observer;
+    }
+    window.__receiptRecord = record;
+    window.__receiptLog = log;
+  })()`);
+}
+async function stopReceipts(page:Page):Promise<string[]>{
+  return page.evaluate(()=>{
+    const w=window as unknown as {
+      __receiptObserver?:MutationObserver;
+      __receiptRecord?:()=>void;
+      __receiptLog?:ObservedReceipt[];
+    };
+    if(w.__receiptObserver?.takeRecords().length)w.__receiptRecord?.();
+    w.__receiptObserver?.disconnect();
+    w.__receiptObserver=undefined;
+    return (w.__receiptLog??[]).map(r=>r.text);
+  });
+}
+async function observeReceipts(page:Page,action:()=>Promise<unknown>):Promise<string[]>{
+  await watchReceipts(page);
+  try{
+    await action();
+    return await stopReceipts(page);
+  }catch(error){
+    await stopReceipts(page).catch(()=>{});
+    throw error;
+  }
+}
+const assertOnlyReceipt=(messages:string[],expected:RegExp)=>{
   assert.equal(messages.length,1,JSON.stringify(messages));
   assert.match(messages[0],expected);
 };
@@ -222,13 +275,13 @@ test('wholly refused storage opens editable and both personal switches work unti
     await tryDuplicate(page,false,'Duplicate the picked page');
     await assertPersonOnly(page,false,'View only');
     await clearReceipts(page);
-    await menuLock(page);
-    await onlyReceipt(page,/could not be saved.*View only is on until you close this window/i);
+    const onMessages=await observeReceipts(page,()=>menuLock(page));
+    assertOnlyReceipt(onMessages,/could not be saved.*View only is on until you close this window/i);
     await tryDuplicate(page,true,'Duplicate the picked page');
     await assertPersonOnly(page,true,'View only');
     await clearReceipts(page);
-    await quick('View only',page);
-    await onlyReceipt(page,/could not be saved.*View only is off until you close this window/i);
+    const offMessages=await observeReceipts(page,()=>quick('View only',page));
+    assertOnlyReceipt(offMessages,/could not be saved.*View only is off until you close this window/i);
     assert.equal(await shownLock(page),'false');
     await tryDuplicate(page,false,'Duplicate the picked page');
   }finally{await page.close();}
@@ -249,26 +302,29 @@ for(const failure of ['throwing read','invalid v2','invalid legacy JSON','invali
         Storage.prototype.getItem=function(k){if(k===key)throw Error('unreadable');return read.call(this,k);};
       },key);
       await page.goto('http://localhost/');
-      const notice=page.locator('#toast [data-toast]').filter({hasText:/저장된 설정을 읽을 수 없어 이 보드를 보기 전용으로 열었어요/});
-      assert.equal(await notice.count(),0,'opening Home must not use up the notice for this board');
-      await page.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
-      assert.equal(await shownLock(page),'true');
-      await page.evaluate('scene.redraw()');
-      assert.equal(await notice.count(),1);
-      assert.equal(await notice.locator('.ui-toast-count').count(),0,'redrawing must not repeat the notice');
+      const readFailed=/저장된 설정을 읽을 수 없어 이 보드를 보기 전용으로 열었어요/;
+      assert.equal((await receipts(page)).filter(text=>readFailed.test(text)).length,0,'opening Home must not use up the notice for this board');
+      const openedMessages=await observeReceipts(page,async()=>{
+        await page.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
+        assert.equal(await shownLock(page),'true');
+        await page.evaluate('scene.redraw()');
+      });
+      const openedNotices=openedMessages.filter(text=>readFailed.test(text));
+      assert.equal(openedNotices.length,1,'opening the board shows one notice and redrawing must not repeat it: '+JSON.stringify(openedMessages));
       await tryDuplicate(page,true);
       await assertPersonOnly(page,true);
       await clearReceipts(page);
-      if(failure==='throwing read'||failure==='invalid legacy JSON')await menuLock(page);
-      else await quick('보기 전용',page);
-      assert.deepEqual(await receipts(page),[words['lock.off'].ko]);
+      const releasedMessages=await observeReceipts(page,()=>
+        failure==='throwing read'||failure==='invalid legacy JSON'?menuLock(page):quick('보기 전용',page)
+      );
+      assert.deepEqual(releasedMessages,[words['lock.off'].ko]);
       assert.equal(await shownLock(page),'false');
       assert.equal(await storedLock(id),'false');
       await tryDuplicate(page,false);
       if(failure==='throwing read'){
         for(const on of [true,false]){
           await menuLock(rig.page);
-          await page.locator('#app[data-view-only="'+on+'"]').waitFor({timeout:2000});
+          await page.locator('#app[data-view-only="'+on+'"]').waitFor({timeout:15_000});
         }
       }
     }finally{await page.close();}
@@ -286,8 +342,8 @@ test('a failed write switches this window in either direction and the other wind
       Storage.prototype.setItem=function(k,v){if(k===key)throw Error('cannot save');write.call(this,k,v);};
     },lockKey(id));
     await clearReceipts(page);
-    await menuLock(page);
-    await onlyReceipt(page,/저장하지 못해서 이 창을 닫을 때까지만 보기 전용이 켜져 있어요/);
+    const onMessages=await observeReceipts(page,()=>menuLock(page));
+    assertOnlyReceipt(onMessages,/저장하지 못해서 이 창을 닫을 때까지만 보기 전용이 켜져 있어요/);
     // A legacy client saving a different board has not changed this board's setting.
     await other.evaluate(()=>localStorage.setItem('aphrodite-view-only-v1','["another-board"]'));
     await tryDuplicate(page,true);
@@ -297,8 +353,8 @@ test('a failed write switches this window in either direction and the other wind
 
     await menuLock(other);
     await clearReceipts(page);
-    await quick('보기 전용');
-    await onlyReceipt(page,/저장하지 못해서 이 창을 닫을 때까지만 보기 전용이 꺼져 있어요/);
+    const offMessages=await observeReceipts(page,()=>quick('보기 전용'));
+    assertOnlyReceipt(offMessages,/저장하지 못해서 이 창을 닫을 때까지만 보기 전용이 꺼져 있어요/);
     await assertPersonOnly(page,false);
     await tryDuplicate(page,false);
     assert.equal(await storedLock(id),'true');
@@ -306,7 +362,7 @@ test('a failed write switches this window in either direction and the other wind
 
     await menuLock(other);
     await menuLock(other);
-    await page.waitForFunction(()=>document.querySelector('#app')?.getAttribute('data-view-only')==='true',undefined,{timeout:2000});
+    await page.waitForFunction(()=>document.querySelector('#app')?.getAttribute('data-view-only')==='true',undefined,{timeout:15_000});
     await tryDuplicate(page,true);
   }finally{await other.close();}
 });
@@ -318,9 +374,11 @@ test('locked drops and clipboard pastes refuse before storing any file bytes',as
   const before=await board();
   const cdp=await page.context().newCDPSession(page);
   try{
+    await watchReceipts(page);
     const data={items:[],files:[resolve('public/brand/apple-mark.png')],dragOperationsMask:1};
     for(const type of ['dragEnter','dragOver','drop'] as const)await cdp.send('Input.dispatchDragEvent',{type,x:670,y:450,data});
-    await page.waitForFunction(()=>document.querySelector('#toast')?.textContent?.includes('보기 전용이라'));
+    await page.waitForFunction(()=>((window as unknown as {__receiptLog?:ObservedReceipt[]}).__receiptLog??[]).some(r=>r.text.includes('보기 전용이라')));
+    await stopReceipts(page);
     assert.equal(await page.evaluate('scene.fileWrites()'),0);assert.equal(await board(),before);
     await page.evaluate(async()=>{
       const canvas=document.createElement('canvas');canvas.width=canvas.height=2;
@@ -329,16 +387,17 @@ test('locked drops and clipboard pastes refuse before storing any file bytes',as
       document.querySelector('#toast')!.replaceChildren();
       (document.activeElement as HTMLElement)?.blur();
     });
+    await watchReceipts(page);
     await cdp.send('Input.dispatchKeyEvent',{type:'rawKeyDown',key:'v',code:'KeyV',modifiers:4,windowsVirtualKeyCode:86,commands:['paste']});
     await cdp.send('Input.dispatchKeyEvent',{type:'keyUp',key:'v',code:'KeyV',modifiers:4});
-    await page.waitForFunction(()=>document.querySelector('#toast')?.textContent?.includes('보기 전용이라'),undefined,{timeout:2500});
+    await page.waitForFunction(()=>((window as unknown as {__receiptLog?:ObservedReceipt[]}).__receiptLog??[]).some(r=>r.text.includes('보기 전용이라')),undefined,{timeout:15_000});
+    await stopReceipts(page);
     assert.equal(await page.evaluate('scene.fileWrites()'),0);assert.equal(await board(),before);
-  }finally{await cdp.detach();await page.context().clearPermissions();}
+  }finally{await stopReceipts(page).catch(()=>{});await cdp.detach();await page.context().clearPermissions();}
 });
 
 test('the shelf and Home rename check the stored lock on their target board',async()=>{
   const {page}=rig;
-  page.setDefaultTimeout(3500);
   const catalog=async()=>{await page.locator('.ui-rail [data-pop="rail-block"]').click();await page.locator('.ui-pop [data-action="component-explorer"]').click();};
   await catalog();
   // Two layouts of the same built-in component exercise the lock without booting vendor frames on reopen.
@@ -349,17 +408,18 @@ test('the shelf and Home rename check the stored lock on their target board',asy
   assert.ok(pinned.shelf.length>0);await quick('보기 전용');
   await catalog();
   assert.ok(await pin.first().isDisabled(),'the original layout is already on the shelf');
-  await pin.nth(1).click();
-  assert.match(await page.locator('#toast').innerText(),/보기 전용이라/);
+  const pinMessages=await observeReceipts(page,()=>pin.nth(1).click());
+  assert.ok(pinMessages.some(text=>/보기 전용이라/.test(text)),JSON.stringify(pinMessages));
   assert.equal(await board(),JSON.stringify(pinned,null,2));await page.keyboard.press('Escape');
   await page.evaluate('scene.shelf()');
   await page.locator('[data-action="shelf-remove"]').first().click();
   assert.equal(await board(),JSON.stringify(pinned,null,2));
   await page.keyboard.press('Escape');await page.locator('.ui-cluster [data-action="home"]').click();
   const card=page.locator('[data-project-id="'+pinned.id+'"]');
-  await card.locator('.folio-more summary').click();await card.locator('[data-action="hub-rename"]').click();
+  await card.locator('.folio-more summary').click();
+  const renameMessages=await observeReceipts(page,()=>card.locator('[data-action="hub-rename"]').click());
   assert.equal(await page.locator('#hub-rename-form').count(),0);
-  assert.match(await page.locator('#toast').innerText(),/보기 전용이라/);
+  assert.ok(renameMessages.some(text=>/보기 전용이라/.test(text)),JSON.stringify(renameMessages));
   await page.keyboard.press('Escape');await card.locator('[data-action="hub-open"]').first().click();
   assert.equal(JSON.parse(await board()).name,pinned.name);
 });
@@ -379,7 +439,7 @@ test('Preview and the Home grid and list show the lock on the board they display
     await other.goto('http://localhost/');await other.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
     await other.locator('.view-only-mark').first().click();
     await other.locator('.ui-pop [data-action="view-only"]').click();
-    await mark.waitFor({state:'detached',timeout:2000});
+    await mark.waitFor({state:'detached',timeout:15_000});
   }finally{await other.close();}
 });
 

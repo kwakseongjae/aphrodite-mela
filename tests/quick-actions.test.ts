@@ -35,15 +35,22 @@ test('between the field and esc there is nothing drawn: no border, no element, a
 });
 
 test('Enter resolves the edited query immediately and reopening cancels the previous search',async()=>{
-  const {page}=rig;await page.clock.install();
-  await page.keyboard.press('Meta+k');
-  await page.locator('#command-search').fill('View only');
-  await page.keyboard.press('Enter');
-  assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
-  await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('zzyyxwx');
-  await page.keyboard.press('Escape');await page.keyboard.press('Meta+k');await page.clock.runFor(150);
-  assert.equal(await page.locator('#command-search').inputValue(),'');
-  assert.ok(await page.locator('#command-list [data-action="new-frame"]').count()>0);
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated;
+    await page.setViewportSize({width:1440,height:900});
+    await page.goto('http://localhost/');
+    await page.evaluate('scene.board()');
+    await page.clock.install();
+    await page.keyboard.press('Meta+k');
+    await page.locator('#command-search').fill('View only');
+    await page.keyboard.press('Enter');
+    assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
+    await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('zzyyxwx');
+    await page.keyboard.press('Escape');await page.keyboard.press('Meta+k');await page.clock.runFor(150);
+    assert.equal(await page.locator('#command-search').inputValue(),'');
+    assert.ok(await page.locator('#command-list [data-action="new-frame"]').count()>0);
+  }finally{await isolated.close();}
 });
 test('unmatched words go to the request bar, and its shortcut works inside Quick actions',async()=>{
   const {page}=rig;

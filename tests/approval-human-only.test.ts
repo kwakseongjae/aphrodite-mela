@@ -261,7 +261,7 @@ test('a library whose read tidied an approval is written back once, and a store 
 
 test('the skill book reserves all four personal decisions on every agent transport',async()=>{
   const {keyboardBrowser}=await import('./support/keyboard-browser');
-  const {browser,page}=await keyboardBrowser();
+  const {page,close}=await keyboardBrowser();
   try {
     await page.goto('http://localhost/');
     await page.evaluate('scene.board()');
@@ -279,12 +279,12 @@ test('the skill book reserves all four personal decisions on every agent transpo
         }
       }
     }
-  }finally{await browser.close();}
+  }finally{await close();}
 });
 
 test('the two skill reads reach the native adapter with the door closed and never act on the author’s words',async()=>{
   const {keyboardBrowser}=await import('./support/keyboard-browser');
-  const {browser,page}=await keyboardBrowser();
+  const {page,close}=await keyboardBrowser();
   try{
     await page.goto('http://localhost/');await page.evaluate('scene.board()');
     const result=await page.evaluate(async()=>{
@@ -310,5 +310,5 @@ test('the two skill reads reach the native adapter with the door closed and neve
     assert.deepEqual(result.list.skills.map((s:{name:string;on:boolean})=>[s.name,s.on]),[['two',true],['one',false]]);
     assert.match(result.read.note,/board.*contract/i);assert.equal(result.read.text,result.author);
     assert.equal(result.missing.code,'missing');assert.equal(result.approved,false);
-  }finally{await browser.close();}
+  }finally{await close();}
 });

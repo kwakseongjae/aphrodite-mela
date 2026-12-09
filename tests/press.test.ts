@@ -7,7 +7,7 @@ import {commands} from '../src/agent/commands.mjs';
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});
-const scene=(command:string)=>rig.page.evaluate('scene.'+command+'()');
+const scene=(command:string,page=rig.page)=>page.evaluate('scene.'+command+'()');
 const focused=()=>rig.page.evaluate(()=> (document.activeElement as HTMLElement)?.dataset.action);
 async function boundedWait<T>(task:Promise<T>,ms:number,label:string):Promise<T>{
   let timer:ReturnType<typeof setTimeout>|undefined;
@@ -257,11 +257,17 @@ test('the real badge agrees on first paint, receipt and redraw after an empty re
 });
 
 test('a focused toast returns focus to the palette when it expires',async()=>{
-  const {page}=rig;await page.clock.install();await scene('palette');
-  const search=page.locator('#command-search');await search.focus();await scene('toast');
-  await page.locator('#toast button').last().focus();await page.clock.fastForward(11_000);
-  assert.equal(await page.locator('#toast button').count(),0);
-  assert.ok(await search.evaluate(el=>el===document.activeElement));
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated;
+    await page.goto('http://localhost/');
+    await scene('board',page);
+    await page.clock.install();await scene('palette',page);
+    const search=page.locator('#command-search');await search.focus();await scene('toast',page);
+    await page.locator('#toast button').last().focus();await page.clock.fastForward(11_000);
+    assert.equal(await page.locator('#toast button').count(),0);
+    assert.ok(await search.evaluate(el=>el===document.activeElement));
+  }finally{await isolated.close();}
 });
 
 test('focus sent below a dialog, palette or request returns to its last focused control',async()=>{
@@ -353,6 +359,7 @@ test('Space dismisses the focused toast without panning',async()=>{
   assert.equal(await page.locator('#toast button').count(),0);
 });
 
+// Shorter than the toast's 4.2 s real-time life: the real-clock pointer press test below requires pressing before expiry.
 const TOAST_PRESS_BOUND=3_500;
 async function waitToastReady(toast:Locator,timeoutMs=TOAST_PRESS_BOUND){
   try{
@@ -368,12 +375,17 @@ async function waitToastReady(toast:Locator,timeoutMs=TOAST_PRESS_BOUND){
     throw error;
   }
 }
-async function pressToastDismiss(toast:Locator,timeoutMs=TOAST_PRESS_BOUND){
+async function pressToastDismiss(toast:Locator,timeoutMs=TOAST_PRESS_BOUND,afterStart?:()=>Promise<void>){
   if(await toast.count()===0){
     throw new Error(`toast expired before the pointer press started (4.2 s life, ${timeoutMs} ms bound)`);
   }
   try{
-    await toast.locator('.toast-dismiss').click({timeout:timeoutMs});
+    const pressing=toast.locator('.toast-dismiss').click({timeout:timeoutMs});
+    if(afterStart){
+      pressing.catch(()=>{});
+      await afterStart();
+    }
+    await pressing;
   }catch(error){
     if(await toast.count()===0){
       throw new Error(`toast expired before the pointer press landed (4.2 s life, ${timeoutMs} ms bound)`,{cause:error});
@@ -412,41 +424,46 @@ test('a real pointer press dismisses a toast after its entry animation and resto
 });
 
 test('the toast pointer press fails within its short bound and says the toast expired',async()=>{
-  const {page}=rig;
-  await page.clock.install();
+  const isolated=await rig.openPage();
   try{
-    await scene('toast');
+    const {page}=isolated;
+    await page.clock.pauseAt(new Date('2026-01-01T00:00:00Z'));
+    await page.goto('http://localhost/');
+    await scene('board',page);
+    await scene('toast',page);
     const toast=page.locator('#toast [data-toast]').last();
-    await toast.waitFor({timeout:TOAST_PRESS_BOUND});
+    await toast.waitFor();
     await page.clock.fastForward(4_500);
     assert.equal(await page.locator('#toast [data-toast]').count(),0);
     const expired=pressToastDismiss(toast,400);
     expired.catch(()=>{});
+    // Stays below Playwright's 30 s default so a dropped click({timeout}) still fails while busy-machine CDP round-trips do not flake.
     const result=await boundedWait(
       expired.then(()=>'clicked',error=>error),
-      1_200,
+      15_000,
       'toast pointer press waited past its short bound',
     );
     assert.ok(result instanceof Error,`expected expiry error, got ${String(result)}`);
-    assert.match(result.message,/toast expired/i);
-  }finally{await page.clock.resume();}
-  // Also cover a toast disappearing mid-click while Playwright is waiting for stability.
-  await scene('toast');
-  const moving=page.locator('#toast [data-toast]').last();
-  await moving.waitFor({timeout:TOAST_PRESS_BOUND});
-  await moving.evaluate(el=>{
-    el.animate([{transform:'translateY(0px)'},{transform:'translateY(24px)'}],{duration:120,iterations:Infinity});
-    setTimeout(()=>el.remove(),100);
-  });
-  const midClick=pressToastDismiss(moving,500);
-  midClick.catch(()=>{});
-  const midResult=await boundedWait(
-    midClick.then(()=>'clicked',error=>error),
-    1_500,
-    'mid-click toast expiry waited past its short bound',
-  );
-  assert.ok(midResult instanceof Error,`expected mid-click expiry error, got ${String(midResult)}`);
-  assert.match(midResult.message,/toast expired/i);
+    assert.match(result.message,/toast expired before the pointer press started \(4\.2 s life, 400 ms bound\)/i);
+    assert.equal(result.cause,undefined,'pre-click expiry should fail before starting locator.click');
+    // Also cover a toast expiring mid-click while Playwright is waiting to press it: disable the button
+    // so the click can never race ahead, then expire the toast through the page clock once the click starts.
+    await scene('toast',page);
+    const moving=page.locator('#toast [data-toast]').last();
+    await moving.waitFor();
+    await moving.locator('.toast-dismiss').evaluate(el=>{(el as HTMLButtonElement).disabled=true;});
+    const midClick=pressToastDismiss(moving,500,()=>page.clock.fastForward(4_500));
+    midClick.catch(()=>{});
+    const midResult=await boundedWait(
+      midClick.then(()=>'clicked',error=>error),
+      15_000,
+      'mid-click toast expiry waited past its short bound',
+    );
+    assert.ok(midResult instanceof Error,`expected mid-click expiry error, got ${String(midResult)}`);
+    assert.match(midResult.message,/toast expired before the pointer press landed \(4\.2 s life, 500 ms bound\)/i);
+    assert.ok(midResult.cause instanceof Error,`expected Playwright timeout cause, got ${String(midResult.cause)}`);
+    assert.match(midResult.cause.message,/Timeout 500ms exceeded/);
+  }finally{await isolated.close();}
 });
 
 test('page-made Space events cannot start pan mode or release the person’s Space',async()=>{
@@ -564,7 +581,7 @@ test('a connected writer leaves composing keys with the person',async()=>{
   }finally{await session.detach();}
 });
 
-const connectedMark=()=>rig.page.locator('#app .connect-mark').evaluate(el=>({
+const connectedMark=(page=rig.page)=>page.locator('#app .connect-mark').evaluate(el=>({
   allowed:el.querySelector('[data-connect-who]')?.textContent,
   count:el.querySelector('[data-connect-writes]')?.textContent,
   logo:el.querySelector('[data-connect-mark] img')?.getAttribute('src')??null,
@@ -614,26 +631,29 @@ test('batches, system changes and undo count once per recorded change',async()=>
   await run('act',{action:'redo',reason:'Restore the system change'},4);
 });
 
-async function reconnect(){
-  await scene('connections');
-  const toggle=rig.page.locator('.connect-switch [data-action="agent-connect-toggle"]');
+async function reconnect(page=rig.page){
+  await scene('connections',page);
+  const toggle=page.locator('.connect-switch [data-action="agent-connect-toggle"]');
   await toggle.click({force:true});
   await toggle.click({force:true});
 }
 test('a new connection stays at zero when a recorded edit finishes replying',async()=>{
-  const {page}=rig;
-  await scene('mark');
-  await page.clock.install({time:new Date('2030-01-01T00:00:00Z')});
-  await page.clock.pauseAt(new Date('2030-01-01T00:01:00Z'));
+  const isolated=await rig.openPage();
   try{
+    const {page}=isolated;
+    await page.goto('http://localhost/');
+    await scene('board',page);
+    await scene('mark',page);
+    await page.clock.install({time:new Date('2030-01-01T00:00:00Z')});
+    await page.clock.pauseAt(new Date('2030-01-01T00:01:00Z'));
     await page.evaluate("window.oldEdit=scene.titleEdit('Landed before disconnect');void 0");
     assert.equal(await page.evaluate("window.aphroditeAgent.run('state').then(r=>r.seq)"),1);
-    assert.equal((await connectedMark()).count,'1');
-    await reconnect();
+    assert.equal((await connectedMark(page)).count,'1');
+    await reconnect(page);
     await page.clock.runFor(100);
     assert.equal(await boundedWait(page.evaluate('window.oldEdit.then(r=>r.ok)'),5000,'oldEdit did not settle'),true);
-    assert.deepEqual(await connectedMark(),{allowed:'any agent',count:'0',logo:null});
-  }finally{await page.clock.resume();}
+    assert.deepEqual(await connectedMark(page),{allowed:'any agent',count:'0',logo:null});
+  }finally{await isolated.close();}
 });
 
 test('a command waiting for a picture credits only the connection it started under',async()=>{

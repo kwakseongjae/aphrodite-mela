@@ -10,7 +10,7 @@ after(async()=>{await rig?.close();});
 beforeEach(async()=>{
   const {page}=rig;await page.goto('http://localhost/');await page.evaluate(()=>localStorage.clear());
   await page.reload();await page.locator('[data-action="welcome-sample"]').click();
-  await page.evaluate('scene.board()');page.setDefaultTimeout(4000);
+  await page.evaluate('scene.board()');
 });
 const board=async()=>JSON.parse(await rig.page.evaluate('scene.boardJson()') as string);
 async function quick(action:string){

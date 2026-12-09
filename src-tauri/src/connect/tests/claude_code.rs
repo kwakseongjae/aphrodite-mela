@@ -2,6 +2,7 @@ use super::*;
 use serde_json::{json, Value};
 use std::{
     process::{Command, Stdio},
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 
@@ -9,6 +10,42 @@ const CLAUDE: Tool = Tool::ClaudeCode;
 const STABLE_SIDECAR: &str = "/Applications/Aphrodite.app/Contents/MacOS/aphrodite-mcp";
 const PREVIEW_SIDECAR: &str = "/Applications/Aphrodite Preview.app/Contents/MacOS/aphrodite-mcp";
 const SCRIPT: &str = include_str!("../../../../tests/support/claude-registration.sh");
+
+fn rewrite_playback_script(script: &str, direct: Option<&str>) -> std::result::Result<String, String> {
+    const SHIM: &str = "exec /usr/bin/python3 ";
+    if !script.contains(SHIM) {
+        return Err(format!(
+            "claude-registration.sh no longer contains {SHIM:?}; update the python3 shim bypass"
+        ));
+    }
+    let exe = direct
+        .filter(|p| !p.is_empty() && !p.contains('\'') && Path::new(p).is_file())
+        .ok_or_else(|| {
+            format!(
+                "could not resolve a direct python3 executable from /usr/bin/python3 (got {direct:?}); shim bypass is off"
+            )
+        })?;
+    Ok(script.replacen(SHIM, &format!("exec '{exe}' "), 1))
+}
+
+fn playback_script() -> &'static str {
+    static RESOLVED: OnceLock<String> = OnceLock::new();
+    RESOLVED.get_or_init(|| {
+        let direct = Command::new("/usr/bin/python3")
+            .args([
+                "-I",
+                "-c",
+                "import os, sys; print(os.path.realpath(sys.executable))",
+            ])
+            .output()
+            .ok()
+            .filter(|o| o.status.success())
+            .and_then(|o| String::from_utf8(o.stdout).ok())
+            .map(|s| s.trim().to_owned());
+        rewrite_playback_script(SCRIPT, direct.as_deref())
+            .unwrap_or_else(|msg| panic!("{msg}"))
+    })
+}
 
 struct Fixture(Home);
 impl Fixture {
@@ -28,7 +65,7 @@ impl Fixture {
             fs::copy(file.path(), fixtures.join(file.file_name())).unwrap();
         }
         let program = dir.join("playback");
-        fs::write(&program, SCRIPT).unwrap();
+        fs::write(&program, playback_script()).unwrap();
         fs::set_permissions(&program, fs::Permissions::from_mode(0o700)).unwrap();
         symlink(program, dir.join("claude")).unwrap();
         fs::write(home.engine.home.join("fake-cli-home"), []).unwrap();
@@ -91,12 +128,10 @@ fn preview_for(engine: &Engine, action: Action) -> Value {
     wire(engine.prepare(CLAUDE, action, 123))
 }
 fn apply_for(engine: &Engine, action: Action, preview: &Value, confirm: bool) -> Value {
-    wire(engine.execute(
-        CLAUDE,
-        action,
-        preview["fingerprint"].as_str().unwrap(),
-        confirm,
-    ))
+    let fingerprint = preview["fingerprint"]
+        .as_str()
+        .unwrap_or_else(|| panic!("preview missing fingerprint for {action:?}: {preview}"));
+    wire(engine.execute(CLAUDE, action, fingerprint, confirm))
 }
 
 #[test]
@@ -444,12 +479,14 @@ fn discovery_skips_non_executables_and_dangling_links_and_notices_a_retargeted_l
 #[test]
 fn hanging_or_oversized_get_and_generic_get_failure_never_mean_missing() {
     let mut f = Fixture::new();
+    let default_timeout = f.0.engine.cli_timeout;
+    // Only this single hanging get runs under 250 ms so the test can assert it cuts off the 30 s hang quickly.
     f.0.engine.cli_timeout = Duration::from_millis(250);
     let start = Instant::now();
     f.override_reply("get", json!({"hang":true,"exit":0}));
     assert_eq!(f.status()["error"], "cli_timeout");
     assert!(start.elapsed() < Duration::from_secs(3));
-    f.0.engine.cli_timeout = Duration::from_secs(5);
+    f.0.engine.cli_timeout = default_timeout;
     for stream in ["err", "out"] {
         f.override_reply(
             "get",
@@ -973,8 +1010,7 @@ fn opus_9_add_and_remove_limits_recheck_what_the_program_actually_changed() {
         (json!({"signal":9}), "signal"),
         (json!({"exit":23}), "nonzero"),
     ] {
-        let mut f = Fixture::new();
-        f.0.engine.cli_timeout = Duration::from_secs(2);
+        let f = Fixture::new();
         for (action, verb) in [(Action::Connect, "add"), (Action::Remove, "remove")] {
             let p = f.proposal(action);
             let mut reply = json!({"exit":0,"afterWrite":true,"once":true});
@@ -1009,7 +1045,6 @@ fn opus_7_an_add_that_wrote_before_timeout_never_restores_over_the_new_entry() {
     let p = f.proposal(Action::Connect);
     f.apply(Action::Connect, &p, false);
     f.0.engine.exe = "/new path/aphrodite-mcp".into();
-    f.0.engine.cli_timeout = Duration::from_secs(2);
     let p = f.proposal(Action::Connect);
     f.override_reply(
         "add",
@@ -1235,7 +1270,6 @@ fn astra_5_remove_that_commits_then_times_out_is_checked_before_restoration() {
     let p = f.proposal(Action::Connect);
     f.apply(Action::Connect, &p, false);
     f.0.engine.exe = "/moved/aphrodite-mcp".into();
-    f.0.engine.cli_timeout = Duration::from_secs(2);
     let p = f.proposal(Action::Connect);
     f.override_reply(
         "remove",
@@ -2432,4 +2466,30 @@ fn fix1_claude_disconnect_preserves_foreign_and_sibling_definition_bytes() {
         assert_eq!(outcome["code"], "foreign_entry");
         assert!(f.calls()[calls..].iter().all(|c| c["args"][1] == "get"));
     }
+}
+
+#[test]
+fn playback_script_shim_bypass_reports_when_marker_or_interpreter_is_missing() {
+    let missing_marker = rewrite_playback_script("#!/bin/sh\necho hi\n", Some("/bin/sh"))
+        .expect_err("missing exec /usr/bin/python3 marker must not fall back silently");
+    assert!(
+        missing_marker.contains("exec /usr/bin/python3 "),
+        "unexpected error: {missing_marker}"
+    );
+    let unresolved = rewrite_playback_script(SCRIPT, None)
+        .expect_err("unresolved python3 interpreter must not fall back silently");
+    assert!(
+        unresolved.contains("/usr/bin/python3"),
+        "unexpected error: {unresolved}"
+    );
+    let nonexistent = rewrite_playback_script(SCRIPT, Some("/nonexistent/python3"))
+        .expect_err("nonexistent python3 path must not fall back silently");
+    assert!(
+        nonexistent.contains("/usr/bin/python3"),
+        "unexpected error: {nonexistent}"
+    );
+    let rewritten = rewrite_playback_script(SCRIPT, Some("/bin/sh"))
+        .expect("valid marker and file path rewrite the shim line");
+    assert!(rewritten.contains("exec '/bin/sh' -I -"));
+    assert!(!rewritten.contains("exec /usr/bin/python3 "));
 }
