@@ -1726,23 +1726,15 @@ function bindDragAndDrop() {
   canvas.addEventListener('dragleave', e => { if (!canvas.contains(e.relatedTarget as Node)) { canvas.classList.remove('drop-active'); canvas.querySelectorAll('.drop-before').forEach(el => el.classList.remove('drop-before')); } });
   canvas.addEventListener('drop', e => { e.preventDefault(); const kind = e.dataTransfer?.getData('application/aphrodite-component') as BlockKind; const before = (e.target as HTMLElement).closest<HTMLElement>('[data-block-id]')?.dataset.blockId; const d = who(e); if (catalog.some(c => c.kind === kind)) { if (d) addBlock(kind, d, before); } else { canvas.classList.remove('drop-active'); canvas.querySelectorAll('.drop-before').forEach(el => el.classList.remove('drop-before')); } });
 }
-function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<void>) {
+function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<void>, opts?: {multiple?: boolean; directory?: boolean; onFiles?: (files: File[]) => Promise<void>}) {
   if(d.surface!=='ui'){d.outcome={status:403,error:filePickerNotice};return;}
   if(refusal(d))return;
-  const input = document.createElement('input'); input.type = 'file'; input.accept = accept; input.hidden = true; input.dataset.upload = accept;
+  const input = document.createElement('input'); input.type = 'file'; if (accept) input.accept = accept; input.hidden = true;
+  if (opts?.multiple) input.multiple = true;
+  if (opts?.directory) input.setAttribute('webkitdirectory', '');
+  input.dataset.upload = opts?.directory ? 'folder' : (accept || 'files');
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
-  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
-}
-function pickBrowserFiles(d: Dispatch, opts: {accept?: string; multiple?: boolean; directory?: boolean}, handler: (files: File[]) => Promise<void>) {
-  if(d.surface!=='ui'){d.outcome={status:403,error:filePickerNotice};return;}
-  if(refusal(d))return;
-  const input = document.createElement('input'); input.type = 'file'; input.hidden = true;
-  if(opts.accept) input.accept = opts.accept;
-  if(opts.multiple) input.multiple = true;
-  if(opts.directory) input.setAttribute('webkitdirectory', '');
-  input.dataset.upload = opts.directory ? 'folder' : (opts.accept ?? 'files');
-  document.querySelector('[data-upload]')?.remove(); document.body.append(input);
-  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { const list = [...(input.files ?? [])]; if (list.length) await handler(list); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
+  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { const list = [...(input.files ?? [])]; if (opts?.onFiles) { if (list.length) await opts.onFiles(list); } else if (list[0]) await handler(list[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
 type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
 let bringInState:BringInSession|null=null;
@@ -2058,9 +2050,9 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
         const chosen=await pickProjectHtml(mode,d);
         if(chosen)await runSource(chosen);
       }else if(mode==='files'){
-        pickBrowserFiles(d,{accept:'.html,.htm,text/html',multiple:true},async files=>runSource(files));
+        pickFile(d,'.html,.htm,text/html',async()=>{},{multiple:true,onFiles:async files=>runSource(files)});
       }else{
-        pickBrowserFiles(d,{multiple:true,directory:true},async files=>runSource(selectionFromBrowserDirectory(files,mode==='tree',blob=>frameHost.put(blob))));
+        pickFile(d,'',async()=>{},{multiple:true,directory:true,onFiles:async files=>runSource(selectionFromBrowserDirectory(files,mode==='tree',blob=>frameHost.put(blob)))});
       }
       break;
     }
@@ -2106,8 +2098,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       s.busy=true;s.abort=abort;s.stopped=false;
       s.progress={percent:5,text:word('bring.busyOne',uiLanguage,{board:names[targets[0].id]??targets[0].name}),canStop:totalBoards>1,boardStates};
       paintBringInModal(true);
-      let committedChange:Change|null=null;
-      const target=bringInPlanTarget((change,dd,row)=>{committedChange=commit(change,dd,row);});
+      let done:Change|null=null;
+      const target=bringInPlanTarget((change,dd,row)=>{done=commit(change,dd,row);});
       const result=await applyHtmlPlan(s.plan,d,target,{
         acceptSplit:s.plan.splits.length>0,
         signal:abort.signal,
@@ -2153,7 +2145,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
         if(madeCurrent.pages.length>1)fitAll(d);
         else if(firstId)fitFrame(firstId,d);
         const n=madeCurrent.pages.length;
-        undoable(n===1?word('bring.toastPageOne',uiLanguage):word('bring.toastPages',uiLanguage,{n:String(n)}),committedChange);
+        undoable(n===1?word('bring.toastPageOne',uiLanguage):word('bring.toastPages',uiLanguage,{n:String(n)}),done);
       }else if(madeNew.length===1&&!madeCurrent){
         const entry=library.entries.find(e=>e.project.id===madeNew[0].id);
         if(entry)openProject(entry.project,d);

@@ -108,7 +108,6 @@ import {
   FolderDown,
   FolderX,
   Folders,
-  LoaderCircle,
   TriangleAlert,
   WifiOff,
 } from 'lucide';
@@ -223,7 +222,6 @@ export const icons = {
   FolderDown,
   FolderX,
   Folders,
-  LoaderCircle,
   TriangleAlert,
   WifiOff,
 };

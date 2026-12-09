@@ -191,7 +191,7 @@ export type RefusalView = {
   kind: 'refusal';
   title: string;
   message: string;
-  iconName: string;
+  icon: string;
   pickerAction?: 'pick-folder' | 'pick-html';
   pickerLabel?: string;
   details: StaysOutItem[];
@@ -201,7 +201,7 @@ export type LookView = {
   kind: 'look';
   title: string;
   kindLabel: string;
-  iconName: string;
+  icon: string;
   summary: string;
   splitNotice?: string;
   needsSplitConfirm: boolean;
@@ -330,7 +330,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
     if (first?.code === 'folder_picker_required') {
       return {
         kind: 'refusal',
-        iconName: 'folder-down',
+        icon: 'folder-down',
         title: word('bring.refusalDropFolderTitle', language),
         message: reasonSentence('folder_picker_required', language, {name: first.name}),
         pickerAction: 'pick-folder',
@@ -341,7 +341,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
     if (first?.code === 'project_picker_required') {
       return {
         kind: 'refusal',
-        iconName: 'folder-down',
+        icon: 'folder-down',
         title: word('bring.refusalDropTitle', language),
         message: reasonSentence('project_picker_required', language),
         pickerAction: 'pick-folder',
@@ -352,7 +352,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
     if (first?.code === 'folder_limit' || first?.code === 'project_limit') {
       return {
         kind: 'refusal',
-        iconName: 'folder-x',
+        icon: 'folder-x',
         title: word('bring.refusalFolderTitle', language),
         message: reasonSentence(first.code, language, {name: first.name}),
         details: [],
@@ -363,7 +363,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
       const only = nonEmptyIssues[0];
       return {
         kind: 'refusal',
-        iconName: 'circle-minus',
+        icon: 'circle-minus',
         title: only.name || word('bring.refusalFileTitle', language),
         message: reasonSentence(only.code, language, {name: only.name, fileKind: only.fileKind}),
         details: [],
@@ -373,7 +373,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
       const primary = nonEmptyIssues[0];
       return {
         kind: 'refusal',
-        iconName: 'folder-x',
+        icon: 'folder-x',
         title: word('bring.refusalFileTitle', language),
         message: reasonSentence(primary.code, language, {name: primary.name, fileKind: primary.fileKind}),
         details: nonEmptyIssues.length > 1 ? buildStaysOut(nonEmptyIssues, [], language) : [],
@@ -381,7 +381,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
     }
     return {
       kind: 'refusal',
-      iconName: 'folder-x',
+      icon: 'folder-x',
       title: word('bring.refusalEmptyTitle', language),
       message: reasonSentence('no_html', language),
       details: [],
@@ -603,7 +603,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
     kind: 'look',
     title: defaultTitle,
     kindLabel,
-    iconName,
+    icon: iconName,
     summary,
     splitNotice,
     needsSplitConfirm,
@@ -648,7 +648,7 @@ export function bringInSheetHtml(vm: BringInView, language: Language): string {
     const actions = vm.pickerAction
       ? `<button type="button" class="ui-btn ui-btn-quiet ui-btn-md" data-action="close-modal">${esc(word('bring.cancel', language))}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="${esc(vm.pickerAction)}">${esc(vm.pickerLabel ?? word('bring.pickFolderBtn', language))}</button>`
       : `<button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="close-modal">${esc(word('bring.close', language))}</button>`;
-    return `<div class="ui-bi-sheet ui-bi-refusal" data-bring-in-sheet="refusal"><div class="ui-bi-refusal-body">${icon(vm.iconName, 'ui-icon ui-bi-refusal-ic')}<h2 class="ui-bi-refusal-title">${esc(vm.title)}</h2><p class="ui-bi-refusal-text">${esc(vm.message)}</p>${details}</div><footer class="ui-bi-foot"><span class="ui-bi-push"></span>${actions}</footer></div>`;
+    return `<div class="ui-bi-sheet ui-bi-refusal" data-bring-in-sheet="refusal"><div class="ui-bi-refusal-body">${icon(vm.icon, 'ui-icon ui-bi-refusal-ic')}<h2 class="ui-bi-refusal-title">${esc(vm.title)}</h2><p class="ui-bi-refusal-text">${esc(vm.message)}</p>${details}</div><footer class="ui-bi-foot"><span class="ui-bi-push"></span>${actions}</footer></div>`;
   }
 
   if (vm.kind === 'tree') {
@@ -666,7 +666,7 @@ export function bringInSheetHtml(vm: BringInView, language: Language): string {
 
   // Look sheet
   const busy = !!vm.progress;
-  const head = `<header class="ui-bi-head"><span class="ui-bi-ic">${icon(vm.iconName, 'ui-icon ui-icon-sm')}</span><span class="ui-bi-title"><h2>${esc(vm.title)}</h2><small>${esc(vm.kindLabel)}</small></span>${busy ? '' : `<button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${esc(word('bring.close', language))}">${icon('x', 'ui-icon')}</button>`}</header>`;
+  const head = `<header class="ui-bi-head"><span class="ui-bi-ic">${icon(vm.icon, 'ui-icon ui-icon-sm')}</span><span class="ui-bi-title"><h2>${esc(vm.title)}</h2><small>${esc(vm.kindLabel)}</small></span>${busy ? '' : `<button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${esc(word('bring.close', language))}">${icon('x', 'ui-icon')}</button>`}</header>`;
   if (vm.outcome) {
     return `<div class="ui-bi-sheet" data-bring-in-sheet="look">${head}<div class="ui-bi-body">${outcomeBodyHtml(vm.outcome)}</div>${outcomeFootHtml(vm.outcome, language)}</div>`;
   }
