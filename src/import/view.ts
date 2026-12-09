@@ -306,7 +306,9 @@ function buildOutcomeView(outcomes: readonly Outcome[], boards: readonly BoardDe
     const status: 'done' | 'stopped' | 'failed' = o.code === 'made' ? 'done' : o.code === 'cancelled' || o.code === 'not_started' ? 'stopped' : 'failed';
     const detail = o.code === 'made'
       ? word('bring.treeDone', language)
-      : reasonSentence(o.code, language);
+      : o.code === 'cancelled'
+        ? word('bring.treeStopped', language)
+        : reasonSentence(o.code, language);
     return {name: o.name, status, detail};
   });
   return {
@@ -631,9 +633,13 @@ function staysOutListHtml(items: readonly StaysOutItem[], title: string): string
   return `<section class="ui-bi-sec ui-bi-sec-out"><h3 class="ui-bi-sec-title"><span>${esc(title)}</span><span class="ui-bi-count">${items.length}</span></h3><ul class="ui-bi-outs">${items.map(it => `<li class="ui-bi-out">${icon('circle-minus', 'ui-icon ui-icon-sm')}<span>${it.name ? `<code>${esc(it.name)}</code>` : ''}<span class="ui-bi-out-why">${esc(it.sentence)}</span>${it.by ? `<small>${esc(it.by)}</small>` : ''}</span></li>`).join('')}</ul></section>`;
 }
 
-function outcomeHtml(outcome: BringInOutcomeView, language: Language): string {
+function outcomeBodyHtml(outcome: BringInOutcomeView): string {
   const rows = outcome.rows.map(r => `<li class="ui-bi-res is-${r.status}">${icon(r.status === 'done' ? 'circle-check' : r.status === 'stopped' ? 'circle-minus' : 'triangle-alert', 'ui-icon ui-icon-sm')}<span><b>${esc(r.name)}</b><small>${esc(r.detail)}</small></span></li>`).join('');
-  return `<div class="ui-bi-outcome" data-bring-in-outcome="partial"><div class="ui-banner ui-banner-warn">${icon('triangle-alert', 'ui-icon ui-icon-sm')}<div class="ui-banner-body"><strong class="ui-banner-title">${esc(outcome.title)}</strong><span class="ui-banner-text">${esc(outcome.note)}</span></div></div><ul class="ui-bi-res-list">${rows}</ul></div><footer class="ui-bi-foot"><span class="ui-bi-push"></span>${outcome.hasNewBoards ? `<button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="home">${esc(word('bring.goHome', language))}</button>` : ''}<button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="close-modal">${esc(word('bring.close', language))}</button></footer>`;
+  return `<div class="ui-bi-outcome" data-bring-in-outcome="partial"><div class="ui-banner ui-banner-warn">${icon('triangle-alert', 'ui-icon ui-icon-sm')}<div class="ui-banner-body ui-bi-banner-stack"><strong class="ui-banner-title">${esc(outcome.title)}</strong><span class="ui-banner-text">${esc(outcome.note)}</span></div></div><ul class="ui-bi-res-list">${rows}</ul></div>`;
+}
+
+function outcomeFootHtml(outcome: BringInOutcomeView, language: Language): string {
+  return `<footer class="ui-bi-foot"><span class="ui-bi-push"></span>${outcome.hasNewBoards ? `<button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="home">${esc(word('bring.goHome', language))}</button>` : ''}<button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="close-modal">${esc(word('bring.close', language))}</button></footer>`;
 }
 
 export function bringInSheetHtml(vm: BringInView, language: Language): string {
@@ -649,7 +655,7 @@ export function bringInSheetHtml(vm: BringInView, language: Language): string {
     const busy = !!vm.progress;
     const head = `<header class="ui-bi-head"><span class="ui-bi-ic">${icon('folders', 'ui-icon ui-icon-sm')}</span><span class="ui-bi-title"><h2>${esc(vm.title)}</h2><small>${esc(vm.kindLabel)}</small></span>${busy ? '' : `<button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${esc(word('bring.close', language))}">${icon('x', 'ui-icon')}</button>`}</header>`;
     if (vm.outcome) {
-      return `<div class="ui-bi-sheet" data-bring-in-sheet="tree">${head}<div class="ui-bi-body">${outcomeHtml(vm.outcome, language)}</div></div>`;
+      return `<div class="ui-bi-sheet" data-bring-in-sheet="tree">${head}<div class="ui-bi-body">${outcomeBodyHtml(vm.outcome)}</div>${outcomeFootHtml(vm.outcome, language)}</div>`;
     }
     const rows = vm.rows.map(r => `<li class="ui-bi-prow${r.disabled ? ' is-off' : ''}${r.isWarn ? ' is-warn' : ''}${r.stateKind ? ` is-${r.stateKind}` : ''}" data-bring-in-row="${esc(r.key)}"><label class="ui-check"><input type="checkbox" class="ui-check-input" data-bring-in-folder="${esc(r.key)}"${r.checked ? ' checked' : ''}${r.disabled || busy ? ' disabled' : ''}><span class="ui-check-box">${icon('check', 'ui-icon ui-icon-xs')}</span><span class="ui-check-label"><b>${esc(r.label)}</b><small>${esc(r.pagesLabel)}</small></span></label>${r.stateLabel ? `<span class="ui-bi-pstate">${esc(r.stateLabel)}</span>` : ''}${r.note ? `<p class="ui-bi-pnote">${icon(r.isWarn ? 'triangle-alert' : 'info', 'ui-icon ui-icon-xs')}<span>${esc(r.note)}</span></p>` : ''}</li>`).join('');
     const foot = busy
@@ -662,7 +668,7 @@ export function bringInSheetHtml(vm: BringInView, language: Language): string {
   const busy = !!vm.progress;
   const head = `<header class="ui-bi-head"><span class="ui-bi-ic">${icon(vm.iconName, 'ui-icon ui-icon-sm')}</span><span class="ui-bi-title"><h2>${esc(vm.title)}</h2><small>${esc(vm.kindLabel)}</small></span>${busy ? '' : `<button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${esc(word('bring.close', language))}">${icon('x', 'ui-icon')}</button>`}</header>`;
   if (vm.outcome) {
-    return `<div class="ui-bi-sheet" data-bring-in-sheet="look">${head}<div class="ui-bi-body">${outcomeHtml(vm.outcome, language)}</div></div>`;
+    return `<div class="ui-bi-sheet" data-bring-in-sheet="look">${head}<div class="ui-bi-body">${outcomeBodyHtml(vm.outcome)}</div>${outcomeFootHtml(vm.outcome, language)}</div>`;
   }
   const splitBanner = vm.splitNotice
     ? `<div class="ui-banner ui-banner-warn ui-bi-split">${icon('triangle-alert', 'ui-icon ui-icon-sm')}<div class="ui-banner-body"><span class="ui-banner-text">${esc(vm.splitNotice)}</span></div></div>`

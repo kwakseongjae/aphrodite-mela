@@ -88,6 +88,7 @@
 
 /* Partial outcome summary */
 .ui-bi-outcome { display: flex; flex-direction: column; gap: var(--ui-space-3); }
+.ui-bi-banner-stack { display: flex; flex-direction: column; gap: calc(var(--ui-space-1) / 2); }
 .ui-bi-res-list { display: flex; flex-direction: column; gap: var(--ui-space-2); margin: 0; padding: 0; list-style: none; }
 .ui-bi-res { display: flex; align-items: flex-start; gap: var(--ui-space-2); padding: var(--ui-space-2) var(--ui-space-3); border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); color: var(--ui-text-1); }
 .ui-bi-res.is-done { background: var(--ui-ok-soft); color: var(--ui-text-1); }
