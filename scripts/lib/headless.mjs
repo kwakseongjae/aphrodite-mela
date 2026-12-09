@@ -35,7 +35,7 @@ export const sleep = ms => new Promise(r => setTimeout(r, ms));
  * most 1.3 s; with the page's CPU slowed six times the slowest took 2.3 s, sixty times 12 s. The one was 27.6 s and unexplained.
  */
 const envTimeout = Number(process.env.APHRODITE_CDP_TIMEOUT_MS);
-const CDP_TIMEOUT_MS = Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 20_000;
+export const CDP_TIMEOUT_MS = Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 20_000;
 
 function openSocket(url, timeoutMs = CDP_TIMEOUT_MS) {
   return new Promise((resolve, reject) => {
@@ -50,7 +50,7 @@ function openSocket(url, timeoutMs = CDP_TIMEOUT_MS) {
 }
 
 function attachCdp(ws) {
-  let id = 0, heard = Date.now();
+  let id = 0, heard = performance.now();
   const pending = new Map();
   const listeners = new Map();
   const failAll = reason => {
@@ -61,7 +61,7 @@ function attachCdp(ws) {
     pending.clear();
   };
   ws.onmessage = event => {
-    heard = Date.now();
+    heard = performance.now();
     const msg = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data));
     if (msg.id && pending.has(msg.id)) {
       const entry = pending.get(msg.id);
@@ -81,8 +81,8 @@ function attachCdp(ws) {
     const timer = setTimeout(() => {
       pending.delete(mine);
       // What the call carried, how long this socket has been quiet (any message counts, the browser's own events too) and what else waits.
-      const what = typeof params?.expression === 'string' ? ` (${params.expression.replace(/\s+/g, ' ').trim().slice(0, 100)})` : params?.type ? ` (${params.type})` : '';
-      reject(new Error(`CDP ${method} timed out after ${timeoutMs}ms${what}; nothing has arrived on this socket for ${Date.now() - heard} ms, ${pending.size} other calls waiting`));
+      const what = typeof params?.expression === 'string' ? ` (${params.expression.replace(/\s+/g, ' ').trim().slice(0, 100)})` : typeof params?.type === 'string' ? ` (${params.type})` : '';
+      reject(new Error(`CDP ${method} timed out after ${timeoutMs}ms${what}; nothing has arrived on this socket for ${Math.round(performance.now() - heard)} ms, ${pending.size} other calls waiting`));
     }, timeoutMs);
     pending.set(mine, {resolve, reject, timer});
     try {

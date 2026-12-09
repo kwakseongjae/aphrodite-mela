@@ -15,7 +15,7 @@ import {createServer} from 'node:http';
 import dgram from 'node:dgram';
 import {createServer as createNetServer} from 'node:net';
 import {createHash} from 'node:crypto';
-import {openApp, openPage, runChecks, sleep, waitFor} from './lib/headless.mjs';
+import {openApp, openPage, runChecks, sleep, waitFor, CDP_TIMEOUT_MS} from './lib/headless.mjs';
 import {appPolicy} from '../src/csp.mjs';
 import {framedDocument, renderShell, FRAME_PREFIX_END, FRAME_ALLOW} from '../src/free-page.ts';
 import {requestProbe} from './wall/probes.mjs';
@@ -56,8 +56,8 @@ udp.on('message', message => packets.push(message.length));
 await new Promise(resolve => udp.bind(UDP, '127.0.0.1', resolve));
 
 const {pressVisible, chooseQuick, chooseView, evaluate, send, agent, personClicks, personPresses, personSubmits, presses, close} = await openApp({port: PORT, cdp: 9383, profile: '/tmp/aphrodite-pages-profile'});
-// Calls that carry megabytes back over CDP, or wait while a board of large files is read, get a minute of their own: on 2026-12-09 at load 180 they took up to 6.8 s here, where no call in theme, poster, wall or ledger took over 1.2 s, and CI's runner is slower.
-const BIG_REPLY_MS = 60_000;
+// Calls that carry megabytes back over CDP, or wait while a board of large files is read, get a minute of their own, and never less than the bound every other call has: on 2026-12-09 at load 180 they took up to 6.8 s here, where no call in theme, poster, wall or ledger took over 1.2 s, and CI's runner is slower.
+const BIG_REPLY_MS = Math.max(60_000, CDP_TIMEOUT_MS);
 /** Preconnect opens a TCP connection and sends nothing: a listener that counts them. */
 const TCP = TRAP + 6;
 const connections = [];
