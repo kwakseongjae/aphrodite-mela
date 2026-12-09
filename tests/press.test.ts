@@ -444,7 +444,8 @@ test('the toast pointer press fails within its short bound and says the toast ex
       'toast pointer press waited past its short bound',
     );
     assert.ok(result instanceof Error,`expected expiry error, got ${String(result)}`);
-    assert.match(result.message,/toast expired before the pointer press started/i);
+    assert.match(result.message,/toast expired before the pointer press started \(4\.2 s life, 400 ms bound\)/i);
+    assert.equal(result.cause,undefined,'pre-click expiry should fail before starting locator.click');
     // Also cover a toast expiring mid-click while Playwright is waiting to press it: disable the button
     // so the click can never race ahead, then expire the toast through the page clock once the click starts.
     await scene('toast',page);
@@ -459,7 +460,9 @@ test('the toast pointer press fails within its short bound and says the toast ex
       'mid-click toast expiry waited past its short bound',
     );
     assert.ok(midResult instanceof Error,`expected mid-click expiry error, got ${String(midResult)}`);
-    assert.match(midResult.message,/toast expired before the pointer press landed/i);
+    assert.match(midResult.message,/toast expired before the pointer press landed \(4\.2 s life, 500 ms bound\)/i);
+    assert.ok(midResult.cause instanceof Error,`expected Playwright timeout cause, got ${String(midResult.cause)}`);
+    assert.match(midResult.cause.message,/Timeout 500ms exceeded/);
   }finally{await isolated.close();}
 });
 
