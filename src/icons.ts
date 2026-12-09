@@ -104,6 +104,13 @@ import {
   Layers,
   Pin,
   Maximize,
+  CircleMinus,
+  FolderDown,
+  FolderX,
+  Folders,
+  LoaderCircle,
+  TriangleAlert,
+  WifiOff,
 } from 'lucide';
 
 export const icons = {
@@ -212,4 +219,11 @@ export const icons = {
   Layers,
   Pin,
   Maximize,
+  CircleMinus,
+  FolderDown,
+  FolderX,
+  Folders,
+  LoaderCircle,
+  TriangleAlert,
+  WifiOff,
 };

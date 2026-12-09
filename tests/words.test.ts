@@ -18,7 +18,7 @@ import {importReport} from '../src/import/report';
  * A pair with a side missing fails; so does a Korean letter written into a surface module, which is how a
  * sentence that skipped the catalogue shows up (the English one has its Korean twin somewhere, or none).
  */
-export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/shortcuts.ts','src/editor/state-line.ts','src/editor/save-badge.ts','src/connect/index.ts'];
+export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/shortcuts.ts','src/editor/state-line.ts','src/editor/save-badge.ts','src/connect/index.ts','src/import/view.ts'];
 
 test('every catalogue entry has both languages, including the shared frame notation',()=>{
   const same=new Set(['frame.autoHeight','frame.blockLabel','item.width','item.height','item.x','item.y','qa.autofill']);
@@ -117,6 +117,41 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'agent.noticeRenamed':{agent:'Claude Code',from:'Old Board',board:'Light Atelier'},
     'agent.noticeArchived':{agent:'Claude Code',board:'Light Atelier'},
     'agent.noticeRestored':{agent:'Claude Code',board:'Light Atelier'},
+    'bring.lookSumWithFiles':{pages:'6',files:'5'},
+    'bring.lookSumOneWithFiles':{files:'3'},
+    'bring.lookSumPagesOnly':{pages:'4'},
+    'bring.morePages':{n:'12'},
+    'bring.filesTotal':{parts:'Pictures 4 · font 1',size:'2.9 MB'},
+    'bring.filesJustSize':{n:'3',size:'1.2 MB'},
+    'bring.kindPictures':{n:'4'},
+    'bring.kindFonts':{n:'2'},
+    'bring.kindStyles':{n:'3'},
+    'bring.kindScripts':{n:'2'},
+    'bring.kindMedia':{n:'1'},
+    'bring.kindOtherFiles':{n:'1'},
+    'bring.usedBy':{name:'Landing'},
+    'bring.goNewMany':{n:'2'},
+    'bring.goHereAndNew':{first:'5',boards:'1'},
+    'bring.goTree':{n:'5'},
+    'bring.undoNote':{undo:shortcutLabel('undo')},
+    'bring.splitHere':{total:'41',first:'29',remaining:'12',boards:'1'},
+    'bring.splitFull':{total:'3',boards:'1'},
+    'bring.splitNew':{total:'41',boards:'2',breakdown:'30 in "A", 11 in "A (2)"'},
+    'bring.splitPart':{count:'30',name:'A'},
+    'bring.treeTopNote':{n:'2',name:'Artifacts'},
+    'bring.treePages':{n:'6'},
+    'bring.treeSplit':{boards:'2',counts:'30 + 11'},
+    'bring.busyPages':{index:'2',total:'6'},
+    'bring.busyBoards':{index:'1',total:'5',board:'Spring'},
+    'bring.busyOne':{board:'Spring'},
+    'bring.partialTitle':{made:'2'},
+    'bring.toastPages':{n:'6'},
+    'bring.toastBoardOne':{name:'Spring'},
+    'bring.toastBoards':{n:'5'},
+    'bring.r.folder_picker_named':{name:'Spring'},
+    'bring.r.depth_limit':{name:'old'},
+    'bring.r.document_limit':{n:'4'},
+    'bring.r.diagnostic_limit':{n:'7'},
   };
   for(const [k,fill] of Object.entries(fills) as [WordKey,Record<string,string>][]){
     for(const lang of ['en','ko'] as const)check(word(k,lang,fill),`fill(${k},${lang})`);

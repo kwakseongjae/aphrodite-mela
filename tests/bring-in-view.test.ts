@@ -73,8 +73,8 @@ test('single folder look view lists pages, sibling file summary, stays-out reaso
   const vmKo = buildBringInView(onBoard, {language: 'ko', onBoard: true, destination: 'current', boardName: ''});
   assert.equal(vmKo.kind, 'look');
   assert.equal(vmKo.pages.length, 2);
-  assert.equal(vmKo.pages[0].name, '봄 신제품 소개');
-  assert.equal(vmKo.pages[0].hasRemoteScript, true);
+  assert.deepEqual(vmKo.pages.map(p => p.name), ['매장 이벤트 안내', '봄 신제품 소개']);
+  assert.equal(vmKo.pages.find(p => p.name === '봄 신제품 소개')?.hasRemoteScript, true);
   assert.equal(vmKo.canChooseDestination, true);
   assert.equal(vmKo.destination, 'current');
   assert.equal(vmKo.primaryLabel, '이 보드에 넣기');
