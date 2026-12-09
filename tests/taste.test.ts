@@ -82,7 +82,22 @@ test('unreachable taste UI, dead taste.ts, pointer-editor report option, Rust IP
   assert.doesNotMatch(style, /\.taste-/, 'src/style.css has no .taste-* rules');
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   assert.doesNotMatch(main, /archive\.readTaste|archive\.taste\(|taste_read|taste_write|taste_forget/, 'main.ts never reads or writes taste files');
-  assert.match(playbook, /aphrodite_get_taste.*paused/i, 'agent guide says taste is paused');
-  assert.match(readFileSync(new URL('../mcp/aphrodite-mcp/README.md', import.meta.url), 'utf8'), /aphrodite_get_taste[^\n]*paused/i, 'MCP README says taste is paused');
-  assert.match(readFileSync(new URL('../docs/AGENT-CHANNEL.md', import.meta.url), 'utf8'), /\/agent\/taste[^\n]*(일시 중지|paused)/i, 'AGENT-CHANNEL.md says taste is paused');
+  const tasteDesc = commandById['read.taste'].mcp?.description ?? '';
+  assert.match(tasteDesc, /\bpaused\b/i, 'read.taste tool description says taste is paused');
+  assert.doesNotMatch(tasteDesc, /Use it to choose defaults/i, 'read.taste tool description does not tell agents to use a dormant feature');
+
+  const playbookLine = playbook.split('\n').find(l => l.includes('aphrodite_get_taste')) ?? '';
+  assert.match(playbookLine, /\bpaused\b/i, 'playbook line says taste is paused');
+  assert.doesNotMatch(playbook, /Use it to choose defaults/i, 'playbook does not tell agents to use dormant taste');
+
+  const readmeDoc = readFileSync(new URL('../mcp/aphrodite-mcp/README.md', import.meta.url), 'utf8');
+  const readmeToolRow = readmeDoc.split('\n').find(l => l.startsWith('| `aphrodite_get_taste` |')) ?? '';
+  const readmeTableRow = readmeDoc.split('\n').find(l => l.startsWith('| `read.taste` |')) ?? '';
+  assert.match(readmeToolRow, /\bpaused\b/i, 'MCP README tool row says taste is paused');
+  assert.match(readmeTableRow, /\bpaused\b/i, 'MCP README command table row says taste is paused');
+  assert.doesNotMatch(readmeDoc, /Use it to choose defaults/i, 'MCP README does not tell agents to use dormant taste');
+
+  const channelDoc = readFileSync(new URL('../docs/AGENT-CHANNEL.md', import.meta.url), 'utf8');
+  assert.match(channelDoc, /\/agent\/taste[^\n]*(일시 중지|paused)/i, 'AGENT-CHANNEL.md says taste is paused');
+  assert.doesNotMatch(channelDoc, /Use it to choose defaults/i, 'AGENT-CHANNEL.md does not tell agents to use dormant taste');
 });
