@@ -37,16 +37,58 @@ test('the agent tour step follows the visible connection control on a sample boa
   while(await next.count())await next.click();
   assert.equal(await page.locator('#app').getAttribute('data-tour'),'agent');
   const anchor=page.locator('.tour-target');
-  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > [data-pop]')),true,'Help opens the connection menu');
+  assert.equal(await anchor.evaluate(el=>el.matches('.ui-bar [data-action="agent-connect"]')),true,'the request bar carries the connection control');
   await anchor.click();
-  const entry=page.locator('.ui-pop [data-action="agent-connect"].tour-target');
-  await entry.click();
   await page.locator('#modal-root [data-action="agent-connect-toggle"]').click();
   await page.keyboard.press('Escape');
   const mark=page.locator('.connect-mark > button.tour-target');
   await mark.click();
   await page.locator('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]').click();
-  assert.equal(await anchor.evaluate(el=>el.matches('.help-fab > [data-pop]')),true);
+  assert.equal(await anchor.evaluate(el=>el.matches('.ui-bar [data-action="agent-connect"]')),true);
+});
+
+test('the last tour card clears the request bar panel with the standard gap in both languages, themes, and a 1024×640 window',async()=>{
+  const {page}=rig;
+  for(const [lang,theme,vp] of [
+    ['ko','light',{width:1440,height:900}],
+    ['ko','dark',{width:1440,height:900}],
+    ['en','light',{width:1440,height:900}],
+    ['en','dark',{width:1440,height:900}],
+    ['ko','light',{width:1024,height:640}],
+    ['en','dark',{width:1024,height:640}],
+  ] as const){
+    await page.setViewportSize(vp);
+    await page.evaluate(([l,t])=>{
+      localStorage.clear();
+      localStorage.setItem('aphrodite-ui-language',l);
+      localStorage.setItem('aphrodite-theme',t);
+    },[lang,theme]);
+    await page.goto('http://localhost/');
+    await page.locator('[data-action="welcome-sample"]').click();
+    const card=page.locator('.tour-card');
+    await card.waitFor();
+    const next=card.locator('[data-action="tour-next"]');
+    while(await next.count())await next.click();
+    assert.equal(await page.locator('#app').getAttribute('data-tour'),'agent');
+    await card.evaluate(async el=>{await Promise.all(el.getAnimations().map(a=>a.finished));});
+    const geom=await page.evaluate(([w,h])=>{
+      const c=document.querySelector<HTMLElement>('.tour-card')!.getBoundingClientRect();
+      const bar=document.querySelector<HTMLElement>('.ui-bar')!.getBoundingClientRect();
+      const target=document.querySelector<HTMLElement>('.tour-target')!;
+      const intersects=c.left<bar.right&&c.right>bar.left&&c.top<bar.bottom&&c.bottom>bar.top;
+      return {
+        marksButton:target.matches('.ui-bar [data-action="agent-connect"]'),
+        intersects,
+        gap:Math.round(bar.top-c.bottom),
+        inWindow:c.left>=0&&c.top>=0&&c.right<=w+0.5&&c.bottom<=h+0.5,
+      };
+    },[vp.width,vp.height]);
+    const label=`${lang}/${theme}/${vp.width}×${vp.height}`;
+    assert.equal(geom.marksButton,true,`${label}: pointer still marks the connect button`);
+    assert.equal(geom.intersects,false,`${label}: card must not intersect the request bar panel (gap=${geom.gap})`);
+    assert.ok(geom.gap>=13&&geom.gap<=15,`${label}: gap above request bar panel should be 14px (got ${geom.gap})`);
+    assert.equal(geom.inWindow,true,`${label}: card stays inside the window`);
+  }
 });
 
 test('Escape during the first tour delay leaves it pending and one Escape on the visible card ends it',async t=>{

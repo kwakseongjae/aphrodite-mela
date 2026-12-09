@@ -50,12 +50,14 @@ const moved:Record<string,[string,string]>={
   'dock-group[group=pointer]':['palette','dock-hand[palette]'],'dock-group[group=insert]':['rail','pop:rail-new'],'dock-group[group=media]':['rail','pop:rail-block'],'dock-group[group=zoom]':['clusterRight','pop:zoom'],
   'panel-toggle[palette,side=left]':['palette','panels-all[palette]'],'panel-toggle[palette,side=right]':['palette','card-tab[palette,tab=props]'],
   'zoom-fit':['zoomMenu','zoom-fit'],'zoom-100':['zoomMenu','zoom-100'],'zoom-frame':['zoomMenu','zoom-frame'],'zoom-in':['zoomMenu','zoom-in'],'zoom-out':['zoomMenu','zoom-out'],
+  // 0.3-N7b: tour-start stays in rail "…", agent-connect stays in the request bar and quick actions.
+  'tour-start':['railMore','tour-start'],'agent-connect':['palette','agent-connect[palette]'],
 };
 /** 0.3-N4: the frame's own parts, as they first offered things; from here on they may only gain. */
 const frameBefore:Record<string,string[]>={"clusterLeft":["home","panels-all","pop:board"],"clusterRight":["export","pop:help","pop:zoom","preview"],"rail":["commands","pop:rail-block","pop:rail-file","pop:rail-more","pop:rail-new"],"panelHead":["panel-pin","panel-view[view=assets]","panel-view[view=chat]","panel-view[view=layers]"],"cardTools":["card-pin","pop:card-more"],"railNew":["new-frame","new-frame-preset[preset=desktop]","new-frame-preset[preset=mobile]","new-frame-preset[preset=tablet]"],"railFile":["pick-html","pick-media"],"railBlock":["autofill","component-explorer","reference"],"railMore":["board-only","panels-all","preview","tidy-frames","tour-start"],"boardMenu":["home","project","save-project","view-only"],"zoomMenu":["zoom-100","zoom-fit","zoom-frame","zoom-in","zoom-out"],"cardMore":["delete-page","download-page-html","duplicate-page","page-menu","preview"]};
 
-/** 0.3-N4: the mode cells are gone by decision (plan §20.4 rule 1); what the Dev mode showed is the card's 코드 tab (card-tab, main.ts). */
-const removed=new Set(['editor-mode[mode=design]','editor-mode[mode=dev]','editor-mode[mode=design,palette]','editor-mode[mode=dev,palette]']);
+/** 0.3-N4: mode cells gone (plan §20.4 rule 1). 0.3-N7b: assembly console and taste menu row gone. */
+const removed=new Set(['editor-mode[mode=design]','editor-mode[mode=dev]','editor-mode[mode=design,palette]','editor-mode[mode=dev,palette]','agent','agent[palette]','taste']);
 export function dropped(){
   const gone=Object.entries(dockBefore).flatMap(([state,was])=>was.filter(x=>!removed.has(x)).filter(x=>{const to=moved[x];return !to||!reachable(states[to[0]]()).includes(to[1]);}).map(x=>state+': '+x));
   return [...gone,...Object.entries({...before,...frameBefore}).flatMap(([state,was])=>{const now=new Set(reachable(states[state]()));return was.filter(x=>!now.has(x)&&!removed.has(x)&&!(moved[x]&&reachable(states[moved[x][0]]()).includes(moved[x][1]))).map(x=>state+': '+x);})];
@@ -67,6 +69,8 @@ test('a removed control is gone from every surface, not left behind in one',()=>
 test('every surface still offers everything it offered before it moved onto the system',()=>{
   assert.deepEqual(Object.keys(states).sort(),Object.keys({...before,...frameBefore}).sort());
   assert.deepEqual(dropped(),[]);
+  assert.ok(reachable(states.helpEn()).includes('shortcuts'),'EN help menu offers shortcuts');
+  assert.ok(reachable(states.helpKo()).includes('shortcuts'),'KO help menu offers shortcuts');
 });
 
 test('the check notices a control that goes missing',()=>{

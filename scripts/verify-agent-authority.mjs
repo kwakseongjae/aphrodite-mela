@@ -294,7 +294,7 @@ check('the person allows an agent by name, and a restart remembers it', async ()
   await personClicks('agent-connect');
   await sleep(250);
   const listed = await evaluate(`document.querySelector('#modal-root .connect-allowed')?.textContent ?? ''`);
-  assert.match(listed, /Claude Code/, 'Help → Agent connection lists it the same way');
+  assert.match(listed, /Claude Code/, 'Connect an agent lists it the same way');
   assert.match(listed, /claude-code/, 'with the name it sent');
   await key('Escape', 'Escape', 27);
 });

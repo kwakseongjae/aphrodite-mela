@@ -9,7 +9,7 @@ const i18n=readFileSync(new URL('../src/i18n.ts',import.meta.url),'utf8');
 
 const chrome=[
   'Look & feel','Component properties','Layout & nesting','Preview','Export',
-  'Approve direction','Assembly console','Pin selected frame','Insert at page root',
+  'Approve direction','Keyboard shortcuts','Quick actions','Agent connection',
   'Get Vibe','Choose design system',
   'Selected component','Color palette','Ready to export','Import your DESIGN.md',
   'Add a section','Click to edit · Drag to move the frame',
@@ -43,5 +43,9 @@ test('editor chrome strings are wrapped in ui/control or listed in controls, not
   for(const phrase of chrome){
     assert.ok(wrapped(phrase),`expected ${phrase} inside ui(/control( or controls`);
     assert.equal(main.includes(`>${phrase}<`),false,`bare HTML text ${phrase}`);
+  }
+  for(const gone of ['Assembly console','Pin selected frame','Insert at page root']){
+    assert.equal(main.includes(gone),false,`removed assembly chrome ${gone}`);
+    assert.equal(i18n.includes(gone),false,`removed assembly control ${gone}`);
   }
 });

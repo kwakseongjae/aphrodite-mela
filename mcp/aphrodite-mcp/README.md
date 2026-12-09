@@ -57,7 +57,7 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 | `aphrodite_list_references` | read | Read the reference archive |
 | `aphrodite_list_skills` | read | Lists the skills on for this board first, then other installed prompts. |
 | `aphrodite_read_skill` | read | Reads an installed Markdown file in parts with its licence and the board contract note. |
-| `aphrodite_get_taste` | read | Read the taste profile when shared |
+| `aphrodite_get_taste` | read | Paused until board memory replaces it (always returns `consent: "off"`) |
 | `aphrodite_keep_reference` | write | Add a reference to the archive |
 | `aphrodite_forget_reference` | write | Remove an archived reference |
 | `aphrodite_set_design_system` | write | Change the design system with a reason |
