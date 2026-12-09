@@ -1,0 +1,327 @@
+import {after, before, beforeEach, test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+import {keyboardBrowser} from './support/keyboard-browser';
+
+let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
+before(async () => { rig = await keyboardBrowser(); });
+after(async () => { await rig?.close(); });
+
+beforeEach(async () => {
+  const {page} = rig;
+  await page.setViewportSize({width: 1440, height: 900});
+  await page.goto('http://localhost/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('aphrodite-ui-language', 'ko');
+    localStorage.setItem('aphrodite-theme', 'light');
+    localStorage.setItem('aphrodite-onboarding-v1', JSON.stringify({welcomed: true, toured: true}));
+  });
+  await page.reload();
+  await page.evaluate('scene.board("빛공방 가을 주문")');
+});
+
+type NativeMock = {
+  pick?: Record<'files' | 'folder' | 'tree', unknown>;
+  files?: Record<string, Record<string, string>>;
+  media?: Record<string, Record<string, {sha: string; bytes: number; mime: string}>>;
+  publishDelayMs?: number;
+};
+
+async function installNativeMock(mock: NativeMock) {
+  await rig.page.evaluate(`(() => {
+    window.__APHRODITE_IMPORT__ = 'test-shell';
+    window.__MOCK_IMPORT__ = ${JSON.stringify(mock)};
+    window.__TAURI_INTERNALS__ = {
+      invoke(cmd, args = {}) {
+        const state = window.__MOCK_IMPORT__;
+        if (cmd === 'html_project_pick') {
+          const mode = args.tree ? 'tree' : args.folder ? 'folder' : 'files';
+          return Promise.resolve(state.pick?.[mode] ?? null);
+        }
+        if (cmd === 'html_import_read') {
+          const text = state.files?.[args.grant]?.[args.name];
+          if (text === undefined) return Promise.reject('missing');
+          return Promise.resolve(new TextEncoder().encode(text).buffer);
+        }
+        if (cmd === 'html_project_inspect') {
+          const m = state.media?.[args.grant]?.[args.name];
+          if (!m) return Promise.reject('missing');
+          return Promise.resolve(m);
+        }
+        if (cmd === 'html_project_check') return Promise.resolve(null);
+        if (cmd === 'html_project_publish') {
+          if (state.publishDelayMs) return new Promise(r => setTimeout(() => r(null), state.publishDelayMs));
+          return Promise.resolve(null);
+        }
+        return Promise.reject('unexpected invoke: ' + cmd);
+      },
+    };
+  })()`);
+}
+
+const board = async () => JSON.parse(await rig.page.evaluate('scene.boardJson()') as string);
+
+test('rail and Home menus say Bring in / 넣기, have no address row, and empty Home shows the quiet invite', async () => {
+  const {page} = rig;
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  const railMenu = page.locator('[data-pop-menu="rail-file"]');
+  await railMenu.waitFor({state: 'visible'});
+  const railText = await railMenu.innerText();
+  assert.doesNotMatch(railText, /주소…|An address…/);
+  assert.ok(await railMenu.locator('[data-action="pick-html"]').isVisible());
+  assert.ok(await railMenu.locator('[data-action="pick-folder"]').isVisible());
+  assert.ok(await railMenu.locator('[data-action="pick-tree"]').isVisible());
+  await page.keyboard.press('Escape');
+
+  await page.evaluate(() => {
+    localStorage.setItem('aphrodite-project-library-v1', JSON.stringify({version: 1, entries: []}));
+  });
+  await page.reload();
+  assert.ok(await page.locator('.folio-empty').isVisible());
+  assert.match(await page.locator('.folio-empty').innerText(), /HTML 파일이나 폴더/);
+  await page.locator('.folio-bring-in > summary').click();
+  const homeMenu = page.locator('.folio-bring-in .ui-menu');
+  assert.ok(await homeMenu.isVisible());
+  assert.doesNotMatch(await homeMenu.innerText(), /주소…|An address…/);
+});
+
+test('look before it lands on board: shows pages, siblings, stays-out, won’t-move, Escape cancels without writing, apply lands with origin and one-step undo', async () => {
+  const {page} = rig;
+  await installNativeMock({
+    pick: {
+      folder: {
+        issues: [],
+        folders: [{
+          grant: 'g1',
+          name: '봄 시즌 아티팩트',
+          names: ['spring.html', 'event.html'],
+          overflow: 0,
+          issues: [{name: 'launch.jsx', code: 'not_html'}, {name: 'memo.pdf', code: 'not_html'}],
+        }],
+      },
+    },
+    files: {
+      g1: {
+        'spring.html': '<title>봄 신제품 소개</title><img src="hero.png"><script src="https://cdn.example.invalid/gsap.min.js"></script><p>Spring</p>',
+        'event.html': '<title>매장 이벤트 안내</title><link rel="stylesheet" href="../outside/brand.css"><p>Event</p>',
+      },
+    },
+    media: {
+      g1: {'hero.png': {sha: 'a'.repeat(64), bytes: 420_000, mime: 'image/png'}},
+    },
+  });
+
+  const before = await board();
+  const trigger = page.locator('.ui-rail [data-pop="rail-file"]');
+  await trigger.click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  const text = await sheet.innerText();
+  assert.match(text, /봄 신제품 소개/);
+  assert.match(text, /매장 이벤트 안내/);
+  assert.match(text, /launch\.jsx/);
+  assert.match(text, /React/);
+  assert.match(text, /brand\.css/);
+  assert.match(text, /gsap\.min\.js/);
+  assert.match(text, /인터넷에 접속하지 않아요/);
+  assert.equal(await sheet.locator('[data-action="bring-in-apply"]').innerText(), '이 보드에 넣기');
+
+  // Escape closes without recording anything and restores focus
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({state: 'detached'});
+  assert.equal((await board()).pages.length, before.pages.length);
+
+  // Open again and apply onto current board
+  await trigger.click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  await sheet.waitFor({state: 'visible'});
+  await sheet.locator('[data-action="bring-in-apply"]').click();
+  await sheet.waitFor({state: 'detached'});
+
+  const after = await board();
+  assert.equal(after.pages.length, before.pages.length + 2);
+  const landed = after.pages.find((p: any) => p.name === '봄 신제품 소개');
+  assert.ok(landed);
+  assert.equal(landed.importOrigin?.file, 'spring.html');
+  assert.equal(landed.importOrigin?.folder, '봄 시즌 아티팩트');
+
+  // Properties card shows where it came from
+  await page.keyboard.press('Meta+k');
+  await page.locator('#command-list [data-action="card-tab"][data-tab="props"]').first().click();
+  assert.match(await page.locator('.card-body').innerText(), /들어온 곳/);
+  assert.match(await page.locator('.card-body').innerText(), /spring\.html/);
+  assert.match(await page.locator('.card-body').innerText(), /봄 시즌 아티팩트/);
+
+  // One undo takes the whole bring-in back
+  await page.locator('#toast [data-action="undo"]').click();
+  assert.equal((await board()).pages.length, before.pages.length);
+});
+
+test('more than 30 pages shows split notice and creates multiple boards via acceptSplit', async () => {
+  const {page} = rig;
+  const names = Array.from({length: 34}, (_, i) => `p${String(i + 1).padStart(2, '0')}.html`);
+  const files = Object.fromEntries(names.map((n, i) => [n, `<title>시안 ${i + 1}</title><p>${i}</p>`]));
+  await installNativeMock({
+    pick: {
+      folder: {issues: [], folders: [{grant: 'g34', name: '랜딩 시안 모음', names, overflow: 0, issues: []}]},
+    },
+    files: {g34: files},
+  });
+
+  await page.evaluate('scene.home()');
+  await page.locator('.folio-bring-in > summary').click();
+  await page.locator('.folio-bring-in [data-action="pick-folder"]').click();
+
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  assert.match(await sheet.innerText(), /30/);
+  assert.equal(await sheet.locator('[data-action="bring-in-apply"]').innerText(), '새 보드 2개 만들기');
+  await sheet.locator('[data-action="bring-in-apply"]').click();
+  await sheet.waitFor({state: 'detached'});
+
+  // Several boards created -> stays on Home and shows both new boards
+  assert.ok(await page.locator('.folio-home').isVisible());
+  assert.match(await page.locator('#project-grid').innerText(), /랜딩 시안 모음/);
+});
+
+test('folder of folders shows checklist, updates count on uncheck, allows stopping between boards, and keeps landed boards whole', async () => {
+  const {page} = rig;
+  await installNativeMock({
+    publishDelayMs: 60,
+    pick: {
+      tree: {
+        issues: [],
+        folders: [
+          {grant: 'root', name: '내 아티팩트', names: ['top.html'], overflow: 0, issues: []},
+          {grant: 'c1', name: '봄 시즌', directory: '봄 시즌', names: ['a.html'], overflow: 0, issues: []},
+          {grant: 'c2', name: '주간 브리핑', directory: '주간 브리핑', names: ['b.html'], overflow: 0, issues: []},
+          {grant: 'c3', name: '리서치 노트', directory: '리서치 노트', names: ['r.html'], overflow: 0, issues: [{name: 'old', code: 'depth_limit'}]},
+          {grant: 'c4', name: '보관', directory: '보관', names: [], overflow: 0, issues: []},
+        ],
+      },
+    },
+    files: {
+      root: {'top.html': '<title>Top</title><img src="t.png">'},
+      c1: {'a.html': '<title>A</title><img src="a.png">'},
+      c2: {'b.html': '<title>B</title><img src="b.png">'},
+      c3: {'r.html': '<title>R</title><img src="r.png">'},
+      c4: {},
+    },
+    media: {
+      root: {'t.png': {sha: '1'.repeat(64), bytes: 100, mime: 'image/png'}},
+      c1: {'a.png': {sha: '2'.repeat(64), bytes: 100, mime: 'image/png'}},
+      c2: {'b.png': {sha: '3'.repeat(64), bytes: 100, mime: 'image/png'}},
+      c3: {'r.png': {sha: '4'.repeat(64), bytes: 100, mime: 'image/png'}},
+    },
+  });
+
+  await page.evaluate('scene.home()');
+  await page.locator('.folio-bring-in > summary').click();
+  await page.locator('.folio-bring-in [data-action="pick-tree"]').click();
+
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="tree"]');
+  await sheet.waitFor({state: 'visible'});
+  assert.match(await sheet.innerText(), /old/);
+  assert.equal(await sheet.locator('[data-action="bring-in-apply"]').innerText(), '보드 4개 만들기');
+
+  // Empty folder checkbox is disabled
+  assert.equal(await sheet.locator('input[data-bring-in-folder]:disabled').count(), 1);
+
+  // Uncheck one folder -> CTA count drops from 4 to 3
+  await sheet.locator('input[data-bring-in-folder]:not(:disabled)').nth(1).uncheck();
+  assert.equal(await sheet.locator('[data-action="bring-in-apply"]').innerText(), '보드 3개 만들기');
+
+  // Start and press Stop between boards
+  await sheet.locator('[data-action="bring-in-apply"]').click();
+  await sheet.locator('[data-action="bring-in-stop"]').click();
+  await page.waitForFunction(() => !!document.querySelector('#modal-root [data-bring-in-outcome="partial"]'));
+  assert.match(await sheet.innerText(), /그대로 남아요|stay whole/);
+});
+
+test('dropping loose HTML opens look sheet; dropping a folder opens picker fallback; dropping a PDF shows its reason only', async () => {
+  const {page} = rig;
+  const dir = await mkdtemp(join(tmpdir(), 'l2a-drop-'));
+  const cdp = await page.context().newCDPSession(page);
+  const dropPath = async (selector: string, filePath: string) => {
+    const box = await page.locator(selector).boundingBox();
+    assert.ok(box, `missing drop target ${selector}`);
+    const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+    const data = {items: [], files: [filePath], dragOperationsMask: 1};
+    await cdp.send('Input.dispatchMouseEvent', {type: 'mouseMoved', x, y});
+    await cdp.send('Input.dispatchDragEvent', {type: 'dragEnter', x, y, data});
+    await cdp.send('Input.dispatchDragEvent', {type: 'dragOver', x, y, data});
+    await cdp.send('Input.dispatchDragEvent', {type: 'drop', x, y, data});
+  };
+  try {
+    const htmlFile = join(dir, 'dropped.html');
+    const folderPath = join(dir, '봄 폴더');
+    const pdfFile = join(dir, 'report.pdf');
+    await writeFile(htmlFile, '<title>Dropped Page</title><p>Hello</p>');
+    await mkdir(folderPath);
+    await writeFile(join(folderPath, 'index.html'), '<title>Inside</title><p>Hi</p>');
+    await writeFile(pdfFile, '%PDF-1.4\n');
+
+    // 1. Loose HTML drop onto board -> look sheet
+    await dropPath('#canvas-scroll', htmlFile);
+    const look = page.locator('#modal-root [data-bring-in-sheet="look"]');
+    await look.waitFor({state: 'visible'});
+    assert.match(await look.innerText(), /Dropped Page/);
+    await page.keyboard.press('Escape');
+    await look.waitFor({state: 'detached'});
+
+    // 2. Folder drop onto Home -> folder_picker_required fallback with picker button
+    await page.evaluate('scene.home()');
+    await dropPath('.folio-main', folderPath);
+    const fallback = page.locator('#modal-root [data-bring-in-sheet="refusal"]');
+    await fallback.waitFor({state: 'visible'});
+    assert.match(await fallback.innerText(), /봄 폴더/);
+    assert.ok(await fallback.locator('[data-action="pick-folder"]').isVisible());
+    await page.keyboard.press('Escape');
+    await fallback.waitFor({state: 'detached'});
+
+    // 3. Unsupported PDF drop -> reason only, no apply button
+    await dropPath('.folio-main', pdfFile);
+    await fallback.waitFor({state: 'visible'});
+    assert.match(await fallback.innerText(), /PDF/);
+    assert.equal(await fallback.locator('[data-action="bring-in-apply"]').count(), 0);
+    await page.keyboard.press('Escape');
+  } finally {
+    await cdp.detach().catch(() => {});
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
+test('look sheet scrolls inside itself with primary button visible at 1024x640, and agents get 403 on every bring-in action', async () => {
+  const {page} = rig;
+  await page.setViewportSize({width: 1024, height: 640});
+  const dir = await mkdtemp(join(tmpdir(), 'l2a-scroll-'));
+  try {
+    const file = join(dir, 'page.html');
+    await writeFile(file, '<title>Tall Look</title><img src="a.png"><img src="b.png"><img src="c.png"><img src="d.png"><img src="e.png"><script src="https://cdn.invalid/x.js"></script><p>hi</p>');
+    await page.locator('.ui-rail [data-pop="rail-file"]').click();
+    const [chooser] = await Promise.all([
+      page.waitForEvent('filechooser'),
+      page.locator('.ui-pop [data-action="pick-html"]').click(),
+    ]);
+    await chooser.setFiles(file);
+    const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+    await sheet.waitFor({state: 'visible'});
+    const box = await sheet.locator('[data-action="bring-in-apply"]').boundingBox();
+    assert.ok(box && box.y + box.height <= 640, `primary button must stay inside 1024x640 viewport: ${JSON.stringify(box)}`);
+    await page.keyboard.press('Escape');
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
+
+  // Agents get 403 on every new bring-in control
+  await page.evaluate('scene.mark()');
+  for (const act of ['pick-html', 'pick-folder', 'pick-tree', 'bring-in-apply', 'bring-in-where', 'bring-in-stop']) {
+    const reply = await page.evaluate(action => (window as any).aphroditeAgent.run('act', {action}, 'astra'), act);
+    assert.equal(reply.status, 403, `agent act ${act} must return 403, got ${JSON.stringify(reply)}`);
+  }
+});
