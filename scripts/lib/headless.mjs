@@ -7,7 +7,7 @@
  * exercise the code that tells the two apart.
  */
 import {spawn} from 'node:child_process';
-import {rmSync, existsSync, statSync, readdirSync} from 'node:fs';
+import {rmSync, existsSync, statSync, readdirSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 
@@ -27,6 +27,11 @@ const VITE = new URL('../../node_modules/.bin/vite', import.meta.url).pathname;
 function blankProfile(profile) {
   if (!profile.startsWith('/tmp/')) throw new Error(`refusing to wipe a profile outside /tmp: ${profile}`);
   rmSync(profile, {recursive: true, force: true});
+  // Chrome's own autofill off. A value the person typed and submitted is offered again under the next field of the same name
+  // (#rename-form and #page-form both use name="name"); on CI's x86_64 runner that dropdown left the window counted as occluded
+  // and the tab hidden for the rest of the run, so each mouseMoved waited 5 s to past the 20 s bound for a frame (0.3-N1b fix 9g).
+  mkdirSync(join(profile, 'Default'), {recursive: true});
+  writeFileSync(join(profile, 'Default', 'Preferences'), JSON.stringify({autofill: {profile_enabled: false, credit_card_enabled: false}}));
 }
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
 /**
