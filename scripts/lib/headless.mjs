@@ -88,13 +88,12 @@ function attachCdp(ws, endpoint) {
     }
   };
   const send = (method, params = {}, timeoutMs = CDP_TIMEOUT_MS) => new Promise((resolve, reject) => {
-    const mine = ++id, sent = Date.now();
+    const mine = ++id;
     const timer = setTimeout(async () => {
       pending.delete(mine);
       // Named by what it carried, with how long the page has been silent and whether the browser still answers, so the next stall says what it was.
       const what = typeof params.expression === 'string' ? ` (${params.expression.replace(/\s+/g, ' ').trim().slice(0, 100)})` : params.type ? ` (${params.type})` : '';
       const error = new Error(`CDP ${method} timed out after ${timeoutMs}ms${what}; nothing from the page for ${Date.now() - heard} ms, ${pending.size} other calls waiting${await browserNow()}`);
-      error.stalled = {since: sent, answers};
       reject(error);
     }, timeoutMs);
     pending.set(mine, {resolve, reject, timer});
@@ -106,8 +105,6 @@ function attachCdp(ws, endpoint) {
       reject(error);
     }
   });
-  /** Whether the page answers a call that does nothing within `ms`. */
-  const answers = ms => send('Runtime.evaluate', {expression: '1', returnByValue: true}, ms).then(() => true, () => false);
   const on = (method, fn) => {
     if (!listeners.has(method)) listeners.set(method, new Set());
     listeners.get(method).add(fn);
@@ -347,41 +344,14 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
   }
 }
 
-/**
- * Runs named checks in order, reporting each, and exits non-zero if any failed.
- *
- * A check that failed because the page left a call unanswered is followed by a wait for the page to answer again, not by the
- * next check. Without it one freeze fails every check that starts inside it, and the checks after those run on a board the
- * failed ones never changed: on 2026-12-09 one freeze at edit.content-language failed five rows of the ledger gate and then
- * its drag check. A page that has not answered for three minutes stops the run, so a dead page costs the bound and those
- * minutes while the gate lock is held, not the bound once for every check left.
- */
+/** Runs named checks in order, reporting each, and exits non-zero if any failed. */
 export async function runChecks(checks, close) {
-  let failed = 0, notRun = 0;
-  for (const [at, [name, fn]] of checks.entries()) {
+  let failed = 0;
+  for (const [name, fn] of checks) {
     try { await fn(); console.log(`  ok   ${name}`); }
-    catch (error) {
-      failed++;
-      console.log(`  FAIL ${name}\n       ${error.message}`);
-      if (error.stalled && !await answersAgain(error.stalled)) { notRun = checks.length - at - 1; break; }
-    }
+    catch (error) { failed++; console.log(`  FAIL ${name}\n       ${error.message}`); }
   }
-  console.log(failed ? `\n${failed} of ${checks.length} checks failed${notRun ? ` and ${notRun} were not run` : ''}` : `\nall ${checks.length} checks passed`);
+  console.log(failed ? `\n${failed} of ${checks.length} checks failed` : `\nall ${checks.length} checks passed`);
   close();
   process.exit(failed ? 1 : 0);
-}
-
-const ANSWER_AGAIN_MS = 180_000;
-/** Waits for a page that left a call unanswered to answer one again, and says after how long, or that it did not. */
-async function answersAgain({since, answers}) {
-  for (let left; (left = since + ANSWER_AGAIN_MS - Date.now()) > 0;) {
-    const asked = Date.now();
-    if (await answers(Math.max(1_000, Math.min(CDP_TIMEOUT_MS, left)))) {
-      console.log(`       the page answered again ${((Date.now() - since) / 1000).toFixed(1)} s after the call it left unanswered`);
-      return true;
-    }
-    if (Date.now() - asked < 500) await sleep(500);
-  }
-  console.log(`  STOP the page has not answered for ${Math.round((Date.now() - since) / 1000)} s`);
-  return false;
 }
