@@ -1734,7 +1734,7 @@ function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<
   if (opts?.directory) input.setAttribute('webkitdirectory', '');
   input.dataset.upload = opts?.directory ? 'folder' : (accept || 'files');
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
-  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { const list = [...(input.files ?? [])]; if (opts?.onFiles) { if (list.length) await opts.onFiles(list); } else if (list[0]) await handler(list[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
+  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (opts?.onFiles) { if (input.files?.length) await opts.onFiles([...input.files]); } else if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
 type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
 let bringInState:BringInSession|null=null;
