@@ -145,7 +145,7 @@ test('each person write path consults the board lock before its first persistent
     commit:'change();',history:'stepForScreen(',putMedia:'frameHost.put(',
     'action explorer-pin':'pinShelf(','action shelf-remove':'project.shelf=',
     'Home rename form':'changeAside(','action apply-local':'carriedNow(',
-    'action pick-html':'importHtml(source','action pick-media':'putMedia(',
+    'action bring-in-apply':'applyHtmlPlan(','action pick-media':'putMedia(',
     'action local-delete-confirm':"invoke('image_library_delete'",'action local-import':"invoke<{id:string}>('image_library_import'",
   };
   for(const [path,effect] of Object.entries(effects)){

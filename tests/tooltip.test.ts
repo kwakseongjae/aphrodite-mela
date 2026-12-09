@@ -72,7 +72,7 @@ test('the first tooltip waits, a neighbour shows at once, and pressing hides it 
     assert.match((await tip(page))?.text??'',/New page|새 페이지/);
     await b.hover();
     await page.clock.runFor(0);
-    assert.match((await tip(page))?.text??'',/Add a file|파일 넣기/,'a neighbour at once');
+    assert.match((await tip(page))?.text??'',/Bring in|넣기/,'a neighbour at once');
     await page.evaluate(()=>{const p=document.createElement('button');p.id='probe';p.dataset.tip='Probe';p.style.cssText='position:fixed;left:600px;top:300px;width:30px;height:30px';document.body.append(p);});
     await page.locator('#probe').hover();await page.clock.runFor(600);
     assert.equal((await tip(page))?.text,'Probe');

@@ -1821,15 +1821,16 @@ function classifyDrag(dt:DataTransfer,where:'board'|'home'):{state:'valid'|'refu
 function isMediaDropFile(file:File){return mediaMimes.includes(file.type)||/\.(?:png|jpe?g|gif|webp|mp4|webm)$/i.test(file.name);}
 function handleFileDrop(e:DragEvent,where:'board'|'home'){
   clearDropOverlay();
-  if(!e.dataTransfer?.types.includes('Files'))return;
+  const dt=e.dataTransfer;
+  if(!dt||(!dt.types?.includes('Files')&&!(dt.files?.length)))return;
   e.preventDefault();
-  const dropFallback=describeHtmlDrop(e.dataTransfer);
+  const dropFallback=dt.types?.includes('Files')&&dt.items?describeHtmlDrop(dt):null;
   const d=who(e);if(!d)return;
   if(dropFallback?.issues.some(i=>i.code==='folder_picker_required')){
     if(!refusal(d,'edit.import-html'))void openBringIn(dropFallback,where==='board','drop');
     return;
   }
-  const all=[...(e.dataTransfer.files??[])];
+  const all=[...(dt.files??[])];
   if(!all.length){
     if(dropFallback&&!refusal(d,'edit.import-html'))void openBringIn(dropFallback,where==='board','drop');
     return;
