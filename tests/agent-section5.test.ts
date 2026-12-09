@@ -230,7 +230,6 @@ test('not-allowed caller on Home sees blank state.viewport, does not poison loca
             });
           }
           if (cmd === 'references_list') return Promise.resolve({entries: []});
-          if (cmd === 'taste_read') return Promise.resolve({markdown: ''});
           if (cmd === 'image_library_read') return Promise.resolve({mime: 'image/png', base64: 'iVBORw0KGgo='});
           if (cmd === 'workspace_read') return Promise.resolve({revision: 0, path: '/tmp/test', data: null});
           if (cmd === 'workspace_write') return Promise.resolve({revision: 1});

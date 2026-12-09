@@ -246,9 +246,6 @@ button{transition:background .15s,color .15s}
   .inspector-title{grid-row:1;height:44px;min-height:44px;padding:0 88px 0 19px}
   .inspector-section{min-width:0}
   .canvas-scroll{min-width:0}
-  .assembly-bar,.assembly-bar-header,.assembly-context{min-width:0;max-width:100%}
-  .assembly-bar{overflow:auto}
-  .assembly-bar-header{flex-wrap:wrap}
 }
 @media(max-width:650px){
   .library{max-height:360px;border-bottom:1px solid var(--ui-line)}
@@ -286,9 +283,6 @@ input[type=color]:not(:where(.design-page *))::-webkit-color-swatch{border:1px s
 .token-row b{display:inline-flex;align-items:center;gap:6px;font-weight:400;font-family:var(--ui-font-mono)}
 .token-row i{width:14px;height:14px;border-radius:4px;border:1px solid var(--ui-swatch-edge)}
 .token-row small{color:var(--ui-text-3)}
-.assembly-collapsed{display:flex;align-items:center;gap:14px;padding:6px 0}
-.assembly-collapsed .assembly-hint{flex:1;min-width:0;font-size:11px;color:var(--ui-text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.assembly-collapsed button,.assembly-bar-header button[data-action=assembly-toggle]{border:1px solid var(--ui-line-strong);border-radius:5px;padding:6px 10px;font-size:11px;background:var(--ui-bg-raised)}
 .vibe-start{display:grid;gap:8px;margin:12px 0}
 .vibe-start button{justify-content:flex-start;text-align:left}
 .storage-path{display:flex;align-items:center;gap:10px;background:var(--ui-bg-sunken);border:1px solid var(--ui-line);border-radius:8px;padding:10px 12px;margin-bottom:14px}
@@ -523,22 +517,6 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 /* A dead link keeps its card — the poster is why we saved the bytes — but stops pretending. */
 .reference-gone{opacity:.62}
 .reference-gone .reference-source::after{content:" ·";}
-/* The taste consent sheet. Three states side by side, because "off" has to be as easy to pick as
-   the other two — a default nobody can find is not a default. */
-.taste-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
-.taste-choice{display:grid;gap:4px;padding:11px 12px;border:1px solid var(--ui-line-strong);border-radius:9px;background:var(--ui-bg-raised);text-align:left;cursor:pointer}
-.taste-choice strong{font-size:12.5px;font-weight:600}
-.taste-choice small{font-size:11px;line-height:1.45;color:var(--ui-text-2)}
-.taste-choice[aria-pressed=true]{border-color:var(--ui-accent);background:var(--ui-accent-soft)}
-/* The file itself, shown as it is written. Reading it is the point: a hidden profile is the thing
-   this is not. */
-.taste-file{margin:0;padding:12px 14px;border:1px solid var(--ui-line);border-radius:9px;background:var(--ui-bg-panel);font:11.5px/1.65 var(--ui-font-mono);color:var(--ui-text-1);white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
-@media(max-width:650px){
-  .taste-choices{grid-template-columns:1fr}
-}
-/* The direction we deliberately put last. Said out loud, because a nudge nobody can see is just
-   a hidden hand on the scale. */
-.direction-against{display:block;margin-top:5px;font:italic 11.5px/1.4 var(--ui-font-sans);color:var(--ui-mark)}
 /* A provider preview whose runtime has not arrived yet. Says what it is waiting for: an empty box
    in its place reads as a component that failed rather than one that is still coming. */
 .official-pending{display:grid;place-items:center;min-height:110px;border:1px dashed var(--ui-line);border-radius:9px;background:repeating-linear-gradient(45deg,var(--ui-bg-sunken) 0 8px,var(--ui-bg-panel) 8px 16px)}

@@ -10,9 +10,6 @@ const ALSO_CLOSED_SHORTCUTS: Array<{control: string; mustMention: RegExp; palett
   {control: 'export-tab', mustMention: /aphrodite_export_contract.*aphrodite_export_files/i},
   {control: 'preview', mustMention: /aphrodite_get_render/i, paletteQuery: 'Preview'},
   {control: 'zoom-frame', mustMention: /zoom-fit|page/i, paletteQuery: 'Zoom to the picked page'},
-  {control: 'pin-frame', mustMention: /before_block_id|aphrodite_apply_edits/i},
-  {control: 'assembly-brief', mustMention: /not available to agents yet/i},
-  {control: 'agent', mustMention: /not available to agents yet/i, paletteQuery: 'Assembly console'},
   {control: 'dev-copy', mustMention: /aphrodite_get_contract/i},
   {control: 'card-tab', mustMention: /aphrodite_get_contract/i, paletteQuery: 'Show code'},
   {control: 'commands', mustMention: /aphrodite_use_interface/i},
@@ -141,9 +138,9 @@ test('the six pressable controls never return ok:true silently when precondition
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
   for (const name of [
     'frame-preset', 'choose-system', 'proposal-apply', 'proposal-export', 'proposal-accept',
-    'brief-preset', 'reference-promote', 'assembly-log', 'assembly-review', 'vault-open',
+    'brief-preset', 'reference-promote', 'vault-open', 'shortcuts',
     'font-install', 'update-install', 'panel-view', 'page-view', 'notice-open', 'set-language',
-    'tour-next', 'shelf-remove', 'ws-switch', 'download-bundle', 'insert-root', 'request-focus',
+    'tour-next', 'shelf-remove', 'ws-switch', 'download-bundle', 'request-focus',
   ]) {
     const res = await run('act', {action: name, data: {}}, 'loopback');
     assert.equal(res.status, 403, `${name} must now be refused 403, got ${JSON.stringify(res)}`);

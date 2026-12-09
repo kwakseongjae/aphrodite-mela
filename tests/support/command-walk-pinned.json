@@ -387,17 +387,6 @@
       "inApp": false
     }
   },
-  "human.assembly-end": {
-    "grade": "human",
-    "author": "person-only",
-    "personOnly": true,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
   "human.render-failed": {
     "grade": "human",
     "author": "person-only",
@@ -1004,17 +993,6 @@
       "inApp": false
     }
   },
-  "outside.taste": {
-    "grade": "outside",
-    "author": "transport",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
   "outside.update": {
     "grade": "outside",
     "author": "transport",
@@ -1041,17 +1019,6 @@
     "grade": "outside",
     "author": "person-only",
     "personOnly": true,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
-  "outside.assembly-run": {
-    "grade": "outside",
-    "author": "transport",
-    "personOnly": false,
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -1143,6 +1110,17 @@
     }
   },
   "chrome.dialogs": {
+    "grade": "chrome",
+    "author": "person-only",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "chrome.shortcuts": {
     "grade": "chrome",
     "author": "person-only",
     "personOnly": false,

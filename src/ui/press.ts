@@ -47,16 +47,62 @@ export function focusOnSurface(el:HTMLElement|null|undefined){
   return document.activeElement===el;
 }
 
+const NON_IDENTITY_DATA=new Set(['data-action','data-pop','data-tip','data-why','data-keys','data-tip-side','data-pop-label','data-pop-side','data-pop-stay','data-first-focus','data-palette','data-mounted','data-save-badge','data-discard-generation','data-shown']);
+const FOCUS_LANDMARKS=['.page-view','.ui-frame-panel','.ui-rail','.ui-cluster-left','.ui-cluster-right','.ui-cluster','.ui-frame-card','.help-fab','.ui-heading','.ui-empty','.folio-sidebar','.ui-bar'] as const;
+type FocusIdentity={selector:string;index:number;count?:number};
 const returns=new Map<Kind,HTMLElement>();
 const lastFocus=new WeakMap<HTMLElement,HTMLElement>();
+const focusIdentities=new WeakMap<HTMLElement,FocusIdentity|null>();
+function focusLandmark(el:HTMLElement){
+  let best:HTMLElement|null=null,bestSel='';
+  for(const sel of FOCUS_LANDMARKS){
+    const hit=el.closest<HTMLElement>(sel);
+    if(hit&&(!best||(best!==hit&&best.contains(hit)))){best=hit;bestSel=sel;}
+  }
+  return bestSel?bestSel+' ':'';
+}
+function identityDataSelector(el:HTMLElement){
+  return [...el.attributes]
+    .filter(a=>a.name.startsWith('data-')&&!NON_IDENTITY_DATA.has(a.name))
+    .sort((a,b)=>a.name.localeCompare(b.name))
+    .map(a=>`[${a.name}="${CSS.escape(a.value)}"]`).join('');
+}
+function captureFocusIdentity(el:HTMLElement,root:HTMLElement):FocusIdentity|null{
+  if(!el.isConnected||!root.contains(el))return null;
+  if(el.id){
+    const extra=(el.dataset.pop?`[data-pop="${CSS.escape(el.dataset.pop)}"]`:'')+(el.dataset.action?`[data-action="${CSS.escape(el.dataset.action)}"]`:'');
+    return {selector:'#'+CSS.escape(el.id)+extra,index:0};
+  }
+  const key=el.dataset.pop?`[data-pop="${CSS.escape(el.dataset.pop)}"]`:el.dataset.action?`[data-action="${CSS.escape(el.dataset.action)}"]`:'';
+  if(!key)return null;
+  const attrs=identityDataSelector(el);
+  const selector=focusLandmark(el)+key+attrs;
+  const matches=[...root.querySelectorAll<HTMLElement>(selector)];
+  const index=matches.indexOf(el);
+  if(index<0)return null;
+  return attrs?{selector,index}:{selector,index,count:matches.length};
+}
+function liveFocus(el:HTMLElement|null|undefined){
+  if(!el)return null;
+  if(el.isConnected)return el;
+  const id=focusIdentities.get(el);
+  if(!id)return null;
+  const matches=[...topSurface().root.querySelectorAll<HTMLElement>(id.selector)];
+  if(id.count!==undefined&&matches.length!==id.count)return null;
+  const hit=matches[id.index];
+  return hit&&visible(hit)?hit:null;
+}
 export function rememberFocus(kind:Kind){
-  if(!returns.has(kind)&&document.activeElement instanceof HTMLElement)returns.set(kind,document.activeElement);
+  if(!returns.has(kind)&&document.activeElement instanceof HTMLElement){
+    returns.set(kind,document.activeElement);
+    focusIdentities.set(document.activeElement,captureFocusIdentity(document.activeElement,topSurface().root));
+  }
 }
 export function takeReturnFocus(kind:Kind){
-  const el=returns.get(kind);returns.delete(kind);return el;
+  const el=returns.get(kind);returns.delete(kind);return liveFocus(el)??el;
 }
 export function restoreFocus(preferred?:HTMLElement|null){
-  return focusOnSurface(preferred)||focusOnSurface(lastFocus.get(topSurface().root));
+  return focusOnSurface(liveFocus(preferred))||focusOnSurface(liveFocus(lastFocus.get(topSurface().root)));
 }
 
 function cycle(root:HTMLElement,back:boolean){
@@ -131,8 +177,8 @@ export function installPress(actions:Actions){
   document.addEventListener('focusin',e=>{
     const surface=topSurface(),el=e.target;
     if(!(el instanceof HTMLElement))return;
-    if(surface.root.contains(el))lastFocus.set(surface.root,el);
-    else if(['sheet','ask','dialog','palette','page'].includes(surface.kind)&&!restoreFocus()){
+    if(surface.root.contains(el)){lastFocus.set(surface.root,el);focusIdentities.set(el,captureFocusIdentity(el,surface.root));}
+    else if(['sheet','ask','dialog','palette','page'].includes(surface.kind)&&!(surface.kind==='ask'?focusOnSurface(lastFocus.get(surface.root)):restoreFocus())){
       const first=surface.kind==='ask'?surface.root:surface.root.querySelector<HTMLElement>('[data-action="fatal-redraw"],[data-first-focus]');
       focusOnSurface(first)||focusOnSurface(surface.root);
     }

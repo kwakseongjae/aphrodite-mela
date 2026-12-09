@@ -166,7 +166,7 @@ test('generated documents and the judge share one person-only predicate and agre
   const channelDoc = channel();
   const readmeDoc = readme();
   const chromeRows = commands.filter(r => r.grade === 'chrome');
-  assert.equal(chromeRows.filter(r => !isPersonOnly!(r)).length, 14, 'fourteen chrome rows are usable by agents');
+  assert.equal(chromeRows.filter(r => !isPersonOnly!(r)).length, 15, 'fifteen chrome rows are usable by agents');
   assert.equal(isPersonOnly!(commandById['chrome.view-only']), true, 'chrome.view-only is person-only');
 
   for (const row of commands) {

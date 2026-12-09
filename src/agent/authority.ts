@@ -271,7 +271,7 @@ export function judge(kind: string, caller: string, a: Authority): Verdict {
     return {
       allow: false,
       status: 423,
-      error: 'writing is off. Ask the person to turn on Connected mode — the switch in the home top row, or Help → Agent connection with a project open. Reading the open board works without it.',
+      error: 'writing is off. Ask the person to turn on Connected mode — the switch in the home top row, or Connect an agent in the request bar with a project open. Reading the open board works without it.',
     };
   }
   const who = normalizeCaller(caller);

@@ -818,8 +818,6 @@ test('agents cannot press hub-archive or other toggle/shortcut controls around n
     ['local-delete', /aphrodite_delete_image/],
     ['local-delete-confirm', /aphrodite_delete_image/],
     ['reference-delete', /aphrodite_forget_reference/],
-    ['taste-consent', /taste/i],
-    ['taste-forget', /taste/i],
   ];
   for (const [actName, pattern] of shortcuts) {
     assert.ok(agentControlRefusal!(actName), `table defines agentControlRefusal for ${actName}`);

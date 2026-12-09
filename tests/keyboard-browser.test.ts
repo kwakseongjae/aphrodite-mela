@@ -5,7 +5,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {fileURLToPath,pathToFileURL} from 'node:url';
-import {keyboardBrowser,killBrowserProcess,readBrowserPid} from './support/keyboard-browser';
+import {browserLaunchArgs,keyboardBrowser,killBrowserProcess,readBrowserPid} from './support/keyboard-browser';
 
 function processAlive(pid:number){
   try{process.kill(pid,0);return true;}catch(error){return (error as NodeJS.ErrnoException).code==='EPERM';}
@@ -359,4 +359,38 @@ test('a bound awaited when nothing else is alive still resolves and clears its t
   const lines=result.stderr.split('\n').filter(Boolean);
   assert.equal(lines.length,1,`expected one stderr line, got ${JSON.stringify(lines)}`);
   assert.match(lines[0],/newBrowserCDPSession timeout/);
+});
+
+test('browserLaunchArgs returns single-process flags only when passed a headless-shell path, leaving the default Playwright headless shell multi-process and ignoring CHROME_BIN',()=>{
+  assert.deepEqual(browserLaunchArgs(undefined),[]);
+  assert.deepEqual(browserLaunchArgs('/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'),[]);
+  assert.deepEqual(browserLaunchArgs('/tmp/chrome-headless-shell/chrome-headless-shell'),['--single-process','--no-zygote','--disable-gpu']);
+  const previous=process.env.CHROME_BIN;
+  process.env.CHROME_BIN='/tmp/chrome-headless-shell/chrome-headless-shell';
+  try{
+    assert.deepEqual(browserLaunchArgs(undefined),[]);
+  }finally{
+    if(previous===undefined)delete process.env.CHROME_BIN;
+    else process.env.CHROME_BIN=previous;
+  }
+});
+
+test('keyboardBrowser runs the default Playwright headless shell (or Chrome channel) with a separate renderer process unless CHROME_BIN names a headless-shell',async(t)=>{
+  if(process.env.CHROME_BIN?.includes('headless-shell')){
+    t.skip('CHROME_BIN names a headless-shell binary, which opts into --single-process');
+    return;
+  }
+  const rig=await keyboardBrowser();
+  try{
+    await rig.page.goto('http://localhost/');
+    const cdp=await rig.browser.newBrowserCDPSession();
+    try{
+      const {processInfo}=await cdp.send('SystemInfo.getProcessInfo');
+      const browser=processInfo.find(p=>p.type==='browser');
+      const renderer=processInfo.find(p=>p.type==='renderer');
+      assert.ok(browser&&browser.id>1,'Chromium reports its browser pid');
+      assert.ok(renderer&&renderer.id>1,'Chromium reports a renderer pid');
+      assert.notEqual(renderer.id,browser.id,'renderer must run in its own process, not --single-process');
+    }finally{await cdp.detach();}
+  }finally{await rig.close();}
 });

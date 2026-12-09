@@ -68,7 +68,6 @@ const hubMoveRefusal = "Moving boards between workspaces on Home is the person's
 const workspaceControlRefusal = 'Agents cannot manage workspaces through screen controls; pass workspace_id to aphrodite_create_board or ask the person on Home.';
 const localDeleteRefusal = 'Agents cannot press local-delete controls; call aphrodite_delete_image instead.';
 const referenceDeleteRefusal = 'Agents cannot press reference-delete; call aphrodite_forget_reference instead.';
-const tasteControlRefusal = 'Only the person can change taste recording consent or forget taste observations.';
 const addControlRefusal = 'Agents cannot press component-add controls; call aphrodite_apply_edits with {"op":"add","component_kind":…} and page_id instead.';
 const moveControlRefusal = 'Agents cannot press move-up or move-down; call aphrodite_apply_edits with {"op":"move","block_id":…,"direction":…} and page_id instead.';
 const duplicateBlockRefusal = 'Agents cannot press duplicate-block; there is no named op for duplicating a component yet.';
@@ -83,9 +82,6 @@ const directionControlRefusal = 'Reference analysis and direction comparison are
 const exportDialogRefusal = 'Agents cannot press export or export-tab; call aphrodite_export_contract or aphrodite_export_files instead.';
 const previewControlRefusal = 'Agents cannot press preview; call aphrodite_get_render with page_id instead.';
 const zoomFrameRefusal = 'Agents cannot press zoom-frame; call act page with the page\'s id and nav: "fit" (with reason and base_revision) to show one page, or act zoom-fit for the whole board.';
-const pinFrameRefusal = 'Agents cannot press pin-frame; pass before_block_id to aphrodite_apply_edits instead.';
-const assemblyBriefRefusal = 'Agents cannot press assembly-brief; it is not available to agents yet.';
-const assemblyConsoleRefusal = 'Agents cannot press agent; it is not available to agents yet.';
 const devCopyRefusal = 'Agents cannot press dev-copy; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
 const cardTabRefusal = 'Agents cannot press card-tab; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
 const commandsModalRefusal = 'Agents cannot press commands; call aphrodite_use_interface with action "act" for allowed controls or aphrodite_apply_edits to edit.';
@@ -755,10 +751,9 @@ const commandsForScheme = scheme => {
       name: 'aphrodite_get_taste',
       title: 'Read what the app has observed about their taste',
       description: [
-        'The taste file: what this person keeps choosing, each line with a count and the evidence behind it. Returns `consent: "off"` and nothing else when they have not turned it on, which is the default.',
+        'Paused until board memory replaces it (always returns `consent: "off"`). No taste file is read or written while this feature is dormant.',
         '',
-        'Use it to choose defaults — a starting font, an order to propose things in. Never use it to narrow what you offer: showing someone only what they already like is the failure mode this whole feature is built around, so keep offering the thing they would not have picked, and say that is what it is.',
-        'When consent is off, work from your own judgement. Do not ask them to turn it on.',
+        'Work from your own judgement and the reference archive instead. Do not ask the person to turn taste on.',
         '',
         'Example: {}',
       ].join('\n'),
@@ -1201,16 +1196,6 @@ const commandsForScheme = scheme => {
     controls: [action('ask-allow'), action('ask-decline'), action('agent-connect'), action('agent-connect-toggle'), action('agent-disconnect'), action('agent-forget')],
   },
   {
-    id: 'human.assembly-end',
-    label: {en: 'End an assembly run', ko: '조립 실행 종료'},
-    grade: 'human',
-    input: NOTHING,
-    ...plain,
-    author: 'person-only',
-    surfaces: UI,
-    controls: [action('assembly-end')],
-  },
-  {
     /* The sheet over a screen that could not be drawn stays until the person has read it: only they draw again or put it away. */
     id: 'human.render-failed',
     label: {en: 'Draw the screen again, or put away what said it stopped', ko: '멈춘 화면 다시 그리기, 알림 닫기'},
@@ -1412,7 +1397,7 @@ const commandsForScheme = scheme => {
     ledger: sources('editor:change', 'assembly:new-page'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('add-page'), form('page-form'), action('new-frame'), form('frame-form'), action('assembly-empty'),
+    controls: [action('add-page'), form('page-form'), action('new-frame'), form('frame-form'),
       action('new-frame-preset', {preset: 'desktop'}), action('new-frame-preset', {preset: 'tablet'}), action('new-frame-preset', {preset: 'mobile'})],
   },
   {
@@ -1606,8 +1591,8 @@ const commandsForScheme = scheme => {
     ...plain,
     surfaces: UI,
     controls: [
-      action('save-project'), action('disk-backup'), action('save-design'), action('save-omd-issue'), screenShortcut('assembly-brief', assemblyBriefRefusal),
-      action('assembly-log'), action('proposal-export'), action('hub-backup'), action('hub-recovery'), action('vault-download'), action('vault-export'),
+      action('save-project'), action('disk-backup'), action('save-design'), action('save-omd-issue'),
+      action('proposal-export'), action('hub-backup'), action('hub-recovery'), action('vault-download'), action('vault-export'),
       /* The person's answer to a close that could not save (0.3-R ⑤): keep the board as a file, then close. */
       listener('close-keep'),
     ],
@@ -1758,15 +1743,6 @@ const commandsForScheme = scheme => {
     controls: [action('font-install')],
   },
   {
-    id: 'outside.taste',
-    label: {en: 'Turn taste on or off, or forget it', ko: '취향 기록 켜기·끄기·잊기'},
-    grade: 'outside',
-    input: {type: 'object', properties: {consent: {type: 'string'}}, additionalProperties: false},
-    ...plain,
-    surfaces: UI,
-    controls: [screenShortcut('taste-consent', tasteControlRefusal), screenShortcut('taste-forget', tasteControlRefusal)],
-  },
-  {
     id: 'outside.update',
     label: {en: 'Install, open or skip an update', ko: '업데이트 설치·열기·건너뛰기'},
     grade: 'outside',
@@ -1801,15 +1777,6 @@ const commandsForScheme = scheme => {
     surfaces: UI,
     controls: [action('disk-reload')],
   },
-  {
-    id: 'outside.assembly-run',
-    label: {en: 'Start an assembly run or ask for its review', ko: '조립 실행 시작·검토 요청'},
-    grade: 'outside',
-    input: {type: 'object', properties: {intent: {type: 'string'}, model: {type: 'string'}}, additionalProperties: false},
-    ...plain,
-    surfaces: UI,
-    controls: [form('assembly-run-form'), action('assembly-review')],
-  },
 
   /* ---- The interface around the design. ---- */
   chrome('chrome.home', 'Move around Home', '홈 둘러보기', [
@@ -1817,7 +1784,7 @@ const commandsForScheme = scheme => {
   ]),
   chrome('chrome.select', 'Select, pick a tool, or find a component', '선택·도구·컴포넌트 찾기', [
     agentAction('select'), action('dock-select'), action('dock-hand'), action('tab'), action('focus-component-search'),
-    action('add-section'), screenShortcut('pin-frame', pinFrameRefusal), action('insert-root'), field('component-search'),
+    action('add-section'), field('component-search'),
   ], {type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false}),
   chrome('chrome.zoom', 'Zoom and fit', '확대·맞춤', [
     agentAction('zoom-fit'), screenShortcut('zoom-frame', zoomFrameRefusal), action('zoom-100'), action('zoom-in'), action('zoom-out'),
@@ -1834,8 +1801,11 @@ const commandsForScheme = scheme => {
     screenShortcut('card-tab', cardTabRefusal, {tab: 'props'}), screenShortcut('card-tab', cardTabRefusal, {tab: 'code'}), action('approval-show'),
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
-    screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'), screenShortcut('agent', assemblyConsoleRefusal),
+    screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'),
     action('design-md'), action('project'), action('omd-issue'), screenShortcut('preview', previewControlRefusal), action('notice-open'),
+  ]),
+  chrome('chrome.shortcuts', 'Show keyboard shortcuts', '키보드 단축키 보기', [
+    action('shortcuts'),
   ]),
   chrome('chrome.page-view', 'See a page on its own, or go back to the board', '페이지만 보기·보드로 돌아가기', [
     action('page-view'), action('page-view-close'),
@@ -1846,7 +1816,7 @@ const commandsForScheme = scheme => {
     field('explorer-kind'), field('explorer-variant'), field('inspection-width'),
   ]),
   chrome('chrome.library', 'Browse pictures and references', '사진·레퍼런스 둘러보기', [
-    action('asset-category'), action('local-scope'), action('local-refresh'), action('reference-scope'), action('taste'),
+    action('asset-category'), action('local-scope'), action('local-refresh'), action('reference-scope'),
   ]),
   chrome('chrome.vault', 'Read a file from the project’s files', '프로젝트 파일 읽기', [
     action('vault-read'),

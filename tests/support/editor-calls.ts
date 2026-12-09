@@ -32,7 +32,7 @@ export function editorBoard(project:Project){
   editorCalls(['function boardLocked(','function heldBack(','function viewOnlyNow('],policy);
   ensureSpace(project);
   return {edits:newHistory(project),begin,end,placeNewFrames,ensureSpace,revealStarter,refusal,sourceFor,
-    persist:noop,countConnectedChange:noop,...policy as typeof policy & {heldBack:Function;viewOnlyNow:Function},recordRun:noop,changeReceipt:noop,saveTyping:noop,render:noop,app:{},rerenderPreservingScroll:noop,saves:{saved:true}};
+    persist:noop,countConnectedChange:noop,...policy as typeof policy & {heldBack:Function;viewOnlyNow:Function},changeReceipt:noop,saveTyping:noop,render:noop,app:{},rerenderPreservingScroll:noop,saves:{saved:true}};
 }
 
 /** Dependencies shared by the editor action dispatcher before it reaches the chosen control. */

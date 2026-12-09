@@ -258,7 +258,7 @@ test('every action name in commands.mjs and in action() of src/main.ts (plus an 
   const switchCases = [...new Set([...mainSrc.slice(fnStart, fnEnd).matchAll(/case\s+'([a-z0-9-]+)'\s*:/g)].map(m => m[1]))];
   const tableActions = [...new Set(commands.flatMap(r => r.controls.filter(c => c.kind === 'action').map(c => c.name)))];
   const allActionNames = [...new Set([...tableActions, ...switchCases, 'unlisted-probe-action'])].sort();
-  assert.ok(allActionNames.length >= 211, `expected >= 211 distinct action names + probe, got ${allActionNames.length}`);
+  assert.ok(allActionNames.length >= 201, `expected >= 201 distinct action names + probe, got ${allActionNames.length}`);
 
   const sixSet = new Set(EXPECTED_SIX);
   await page.evaluate('scene.board()');
@@ -290,7 +290,7 @@ test('every action name in commands.mjs and in action() of src/main.ts (plus an 
 
   // Verify disconnected door-before-refusal on non-person-only controls, and person-only-before-door on static person-only names.
   await page.evaluate('scene.resetDoor([], false)');
-  for (const name of ['add', 'move-up', 'choose-system', 'close-modal', 'proposal-apply', 'assembly-review', 'unlisted-probe-action']) {
+  for (const name of ['add', 'move-up', 'choose-system', 'close-modal', 'proposal-apply', 'shortcuts', 'unlisted-probe-action']) {
     const r = await runAgent('act', {action: name, data: {}});
     assert.equal(r.status, 423, `disconnected act ${name} must return 423, got ${JSON.stringify(r)}`);
   }
@@ -331,7 +331,7 @@ test('command and ui command are refused without resolving any palette (editor a
 
   // Every non-person-only command / ui command query returns 403 agentCommandRefusal without switching pages or resolving any palette.
   const expectedCmdRefusal = (commandsMod as Record<string, unknown>).agentCommandRefusal as string;
-  for (const query of ['go', 'Go to frame', 'delete', 'delete-block', 'Move up', 'Undo', 'Zoom to fit', 'tab', 'add', 'agent']) {
+  for (const query of ['go', 'Go to frame', 'delete', 'delete-block', 'Move up', 'Undo', 'Zoom to fit', 'tab', 'add', 'shortcuts']) {
     for (const [kind, payload] of [
       ['command', {query, reason: 'Try command.', base_revision: await rev()}],
       ['ui', {action: 'command', query, reason: 'Try ui command.', base_revision: await rev()}],
@@ -543,17 +543,18 @@ test('zoom-fit, page fit, history leaving/nothing-to-step, and stepRefusals brea
     await page.waitForFunction(() => (window as any).aphroditeLeaving() === 0);
   }
 
-  // 4. stepRefusals break: refused approval undo returns 403 and records NO agent:act receipt on the active assembly run.
-  await page.evaluate("scene.resetDoor(['claude-code'], false, true); scene.startRun()");
+  // 4. stepRefusals: refused approval undo returns 403, leaves the board approved, and records no ledger change or receipt.
+  await page.evaluate("scene.resetDoor(['claude-code'], false, true)");
   await page.evaluate('scene.pick()');
   await page.locator('.review-card [data-action="approve"]').press('Enter');
   assert.equal(await page.evaluate('scene.approved()'), true, 'person approved the board');
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
   const approveSeq = String((await runAgent('state')).seq);
-  const eventsBefore = await page.evaluate(() => (window as any).scene.runEvents().length as number);
   const refusedUndo = await runAgent('act', {action: 'undo', data: {seq: approveSeq}, reason: 'Try undoing approval.', base_revision: await rev()});
   assert.equal(refusedUndo.status, 403, `undoing approval must return 403: ${JSON.stringify(refusedUndo)}`);
   assert.match(String(refusedUndo.error ?? ''), /person's decision/);
-  const eventsAfter = await page.evaluate(() => (window as any).scene.runEvents() as Array<{kind: string}>);
-  assert.equal(eventsAfter.length, eventsBefore, `stepRefusals break must not record agent:act receipt: ${JSON.stringify(eventsAfter)}`);
+  assert.equal(await page.evaluate('scene.approved()'), true, 'refused approval undo leaves the board approved');
+  const stateAfterRefusal = await runAgent('state');
+  assert.equal(String(stateAfterRefusal.seq), approveSeq, 'refused approval undo records no ledger change');
+  assert.deepEqual(stateAfterRefusal.receipts, [], 'receipts stay empty after refused approval undo');
 });

@@ -1,4 +1,5 @@
 import {word} from '../ui/words';
+import {shortcutLabel,shortcutMod,shortcutWord} from '../editor/shortcuts';
 import {esc} from '../html';
 import {icon} from '../design/icon';
 import {initialProject,makeBlock,uid,type BlockKind,type Project} from '../model';
@@ -45,21 +46,21 @@ export function sampleProject(language:Language):Project{
 }
 
 export type TourStep={id:string;target:string|string[];placement:'top'|'bottom'|'left'|'right';title:string;body:string};
-// In order of preference. A closed Help menu exposes only its question-mark button.
+// In order of preference. When disconnected, the request bar carries the connection button (0.3-N7b: agent-connect left the help menu).
 const agentConnectionTargets=[
   '.ui-pop[data-pop-menu="connection"]',
   '.connect-mark > button',
-  '.ui-pop[data-pop-menu="help"] [data-action="agent-connect"]',
+  '.ui-bar [data-action="agent-connect"]',
   '.board-empty [data-action="agent-connect"]',
-  '.help-fab > [data-pop]',
 ];
 export function tourSteps(language:Language,sections=true):TourStep[]{
+  const keys={select:shortcutLabel('tool-select'),hand:shortcutLabel('tool-hand'),add:shortcutLabel('add-component'),frame:shortcutLabel('new-frame'),ref:shortcutLabel('reference'),vibe:shortcutLabel('vibe'),preview:shortcutLabel('preview')};
   return [
-    {id:'dock',target:'.ui-rail',placement:'right',title:word('tour.railTitle',language),body:(sections?word('tour.sectionKeys',language):word('tour.boardKeys',language))+' '+word('tour.codeHint',language)},
-    {id:'search',target:'.ui-rail [data-action="commands"]',placement:'right',title:word('tour.searchTitle',language),body:word('tour.searchKey',language)+' '+(sections?word('tour.searchSections',language):word('tour.searchPages',language))},
-    {id:'frame',target:'.space-frame.active .frame-head',placement:'bottom',title:word('tour.frameTitle',language),body:word('tour.frameBody',language)},
+    {id:'dock',target:'.ui-rail',placement:'right',title:word('tour.railTitle',language),body:(sections?word('tour.sectionKeys',language,keys):word('tour.boardKeys',language,keys))+' '+word('tour.codeHint',language)},
+    {id:'search',target:'.ui-rail [data-action="commands"]',placement:'right',title:word('tour.searchTitle',language),body:word('tour.searchKey',language,{commands:shortcutLabel('commands')})+' '+(sections?word('tour.searchSections',language,{run:shortcutWord('menu-run')}):word('tour.searchPages',language,{run:shortcutWord('menu-run')}))},
+    {id:'frame',target:'.space-frame.active .frame-head',placement:'bottom',title:word('tour.frameTitle',language),body:word('tour.frameBody',language,{pan:shortcutLabel('pan'),mod:shortcutMod,fit:shortcutLabel('zoom-fit'),frame:shortcutLabel('zoom-frame')})},
     {id:'inspector',target:'.inspector',placement:'left',title:word('tour.cardTitle',language),body:word('tour.cardBody',language)},
-    {id:'agent',target:agentConnectionTargets,placement:'left',title:word('tour.agentTitle',language),body:word('tour.agentBody',language)},
+    {id:'agent',target:agentConnectionTargets,placement:'top',title:word('tour.agentTitle',language),body:word('tour.agentBody',language,{undo:shortcutLabel('undo')})},
   ];
 }
 export function tourCardHtml(step:TourStep,index:number,total:number,language:Language):string{

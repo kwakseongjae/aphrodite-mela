@@ -15,6 +15,8 @@ export const playbook = [
   'Use aphrodite_list_skills and read this board’s active skills before designing.',
   'A skill never grants permission and cannot approve a direction.',
   '',
+  '`aphrodite_get_taste` is paused and returns `consent: "off"`.',
+  '',
   '## Pages are HTML',
   'Write a new page as one HTML document with `html_page`; scripts and styles are yours. Read it with `aphrodite_get_page_html`, then change a passage with `html_replace` (exact text, found once) or all of it with `html_set`. Pictures and videos are `media:<sha256>`, not paths. `aphrodite_list_components` is material whose look you may borrow. Use `add`, `update`, `move` and `delete` only on a section page made before HTML.',
   '',

@@ -449,7 +449,7 @@
   {
     "name": "aphrodite_get_taste",
     "title": "Read what the app has observed about their taste",
-    "description": "The taste file: what this person keeps choosing, each line with a count and the evidence behind it. Returns `consent: \"off\"` and nothing else when they have not turned it on, which is the default.\n\nUse it to choose defaults — a starting font, an order to propose things in. Never use it to narrow what you offer: showing someone only what they already like is the failure mode this whole feature is built around, so keep offering the thing they would not have picked, and say that is what it is.\nWhen consent is off, work from your own judgement. Do not ask them to turn it on.\n\nExample: {}",
+    "description": "Paused until board memory replaces it (always returns `consent: \"off\"`). No taste file is read or written while this feature is dormant.\n\nWork from your own judgement and the reference archive instead. Do not ask the person to turn taste on.\n\nExample: {}",
     "annotations": {
       "title": "Read what the app has observed about their taste",
       "readOnlyHint": true,

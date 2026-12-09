@@ -48,7 +48,6 @@ const DOCUMENTED_BROWSER_REFUSAL: Record<string, RegExp> = {
   'outside.image-import': /the image library is desktop only/,
   'outside.image-delete': /the image library is desktop only/,
   'read.references': /the reference archive is desktop only/,
-  'read.taste': /taste\.md is desktop only/,
   'read.skills': /The skill folder is available in the desktop app\./,
   'read.skill': /The skill folder is available in the desktop app\./,
   'outside.keep': /the reference archive is desktop only/,
@@ -71,7 +70,8 @@ function assertAllowedRoutedReply(rowId: string, label: string, reply: Record<st
   const succeeded =
     reply.ok === true
     || (rowId === 'edit.system' && typeof reply.system === 'object' && reply.system !== null)
-    || (rowId === 'read.export-contract' && typeof reply.prompt === 'string');
+    || (rowId === 'read.export-contract' && typeof reply.prompt === 'string')
+    || (rowId === 'read.taste' && reply.consent === 'off' && reply.taste === null);
   assert.ok(succeeded, `${label}: expected documented success payload, got ${JSON.stringify(reply)}`);
 }
 

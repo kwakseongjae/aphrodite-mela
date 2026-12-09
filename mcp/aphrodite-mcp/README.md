@@ -53,7 +53,7 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 | `aphrodite_get_render` | read | `{width?, height?, page_id?}` | Look at the page — A picture of the page as it will actually be seen, drawn at the width you ask for. |
 | `aphrodite_list_components` | read | `{}` | List the component vocabulary — The section catalogue: every component kind, with the variants and providers each one accepts. |
 | `aphrodite_list_references` | read | `{}` | List the reference archive — What this person has kept as reference — pictures, addresses, notes — with the tag, the source and who put each one there. |
-| `aphrodite_get_taste` | read | `{}` | Read what the app has observed about their taste — The taste file: what this person keeps choosing, each line with a count and the evidence behind it. |
+| `aphrodite_get_taste` | read | `{}` | Read what the app has observed about their taste — Paused until board memory replaces it (always returns `consent: "off"`). |
 | `aphrodite_keep_reference` | write | `{url?, title?, note?, tags?, scope?: "project"\|"global"}` | Keep something in the reference archive — Files one thing in the archive: an address, a note about why it works, or both, with tags. |
 | `aphrodite_forget_reference` | write | `{id}` | Take something back out of the reference archive — Removes one entry by its id, which you get from aphrodite_list_references. |
 | `aphrodite_set_design_system` | write | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. |
@@ -127,7 +127,7 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `outside.image-import` | `aphrodite_add_image` · `POST /agent/library` | outside | ui, loopback, mcp, inApp | `{name, base64, scope?: "project"\|"global"}` | Add a picture to the library — Put an image into the local picture library so the design can use it. |
 | `outside.image-delete` | `aphrodite_delete_image` · `POST /agent/library` | outside | ui, loopback, mcp | `{image_id, scope?: "project"\|"global"}` | Delete a picture from the library — Remove a picture from the local library by its id. |
 | `read.references` | `aphrodite_list_references` · `GET /agent/references` | read | loopback, mcp, inApp | `{}` | List the reference archive — What this person has kept as reference — pictures, addresses, notes — with the tag, the source and who put each one there. |
-| `read.taste` | `aphrodite_get_taste` · `GET /agent/taste` | read | loopback, mcp, inApp | `{}` | Read what the app has observed about their taste — The taste file: what this person keeps choosing, each line with a count and the evidence behind it. |
+| `read.taste` | `aphrodite_get_taste` · `GET /agent/taste` | read | loopback, mcp, inApp | `{}` | Read what the app has observed about their taste — Paused until board memory replaces it (always returns `consent: "off"`). |
 | `outside.keep` | `aphrodite_keep_reference` · `POST /agent/keep` | outside | ui, loopback, mcp | `{url?, title?, note?, tags?, scope?: "project"\|"global"}` | Keep something in the reference archive — Files one thing in the archive: an address, a note about why it works, or both, with tags. |
 | `outside.unkeep` | `aphrodite_forget_reference` · `POST /agent/unkeep` | outside | ui, loopback, mcp | `{id}` | Take something back out of the reference archive — Removes one entry by its id, which you get from aphrodite_list_references. |
 | `edit.system` | `aphrodite_set_design_system` · `POST /agent/system` | edit | ui, loopback, mcp, inApp | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. |
@@ -143,7 +143,6 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `read.screenshot` | `aphrodite_get_screenshot` · `GET /agent/screenshot` | read (allowed) | loopback, mcp, inApp | `{scale?: 1\|2}` | Screenshot the main app window — A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission. |
 | `human.approve` | screen (person-only) | human | ui | `{}` | Approve the direction |
 | `human.door` | screen (person-only) | human | ui | `{}` | Decide who may edit |
-| `human.assembly-end` | screen (person-only) | human | ui | `{}` | End an assembly run |
 | `human.render-failed` | screen (person-only) | human | ui | `{}` | Draw the screen again, or put away what said it stopped |
 | `human.start-fresh` | screen (person-only) | human | ui | `{}` | Start a fresh workspace when the old folder is gone |
 | `human.skill-install` | screen (person-only) | human | ui | `{name}` | Install a skill |
@@ -198,11 +197,9 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `outside.vault` | screen | outside | ui | `{name?, text?}` | Open the project’s files, or write a document into them |
 | `outside.open-elsewhere` | screen | outside | ui | `{id?}` | Open an address or a folder in another app |
 | `outside.fonts` | screen | outside | ui | `{id}` | Install a free font |
-| `outside.taste` | screen | outside | ui | `{consent?}` | Turn taste on or off, or forget it |
 | `outside.update` | screen | outside | ui | `{}` | Install, open or skip an update |
 | `outside.relaunch` | screen (person-only) | outside | ui | `{}` | Restart into the new version |
 | `outside.disk-reload` | screen (person-only) | outside | ui | `{}` | Reload the saved copy from disk |
-| `outside.assembly-run` | screen | outside | ui | `{intent?, model?}` | Start an assembly run or ask for its review |
 | `chrome.home` | screen | chrome | ui | `{}` | Move around Home |
 | `chrome.select` | screen (agent press: `select`) | chrome | ui | `{id}` | Select, pick a tool, or find a component |
 | `chrome.zoom` | screen (agent press: `zoom-fit`) | chrome | ui | `{}` | Zoom and fit |
@@ -211,6 +208,7 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `chrome.view-only` | screen (person-only) | chrome | ui | `{}` | View only on this board, for the person's own hands |
 | `chrome.card-tab` | screen | chrome | ui | `{}` | Properties or Code on the card |
 | `chrome.dialogs` | screen | chrome | ui | `{}` | Open or close a dialog |
+| `chrome.shortcuts` | screen | chrome | ui | `{}` | Show keyboard shortcuts |
 | `chrome.page-view` | screen | chrome | ui | `{}` | See a page on its own, or go back to the board |
 | `chrome.catalog` | screen | chrome | ui | `{}` | Browse and compare components |
 | `chrome.library` | screen | chrome | ui | `{}` | Browse pictures and references |

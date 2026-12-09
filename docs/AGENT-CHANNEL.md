@@ -4,11 +4,11 @@ The channel is **open from launch**. An agent on this Mac can read the open boar
 
 편집을 허용하기 전에도 열린 보드 읽기는 할 수 있다(`GET /agent/find`·`GET /agent/screenshot`과 쓰기는 허용된 연결이 필요해 미허용 시 423으로 거절된다). 연결 후에는 사람과 에이전트가 같은 보드를 편집한다. 다른 작성자가 쓰기 리스를 가지고 있으면 409와 함께 이름을 돌려준다.
 
-- **연결 모드**는 이름별로 열린다. 에이전트가 요청하고 사람이 **허용**을 누르면 그 이름(`X-Aphrodite-Agent`)을 기억한다 — 기한 없이, 앱을 껐다 켜도 그대로다(`aphrodite-allowed-agents`, `src/agent/authority.ts`). 같은 이름은 다시 묻지 않고, 다른 이름은 묻는다. 도움말(`?`) → **에이전트 연결**의 스위치는 누구에게나 연다(`*`). 사람은 화면을 계속 쓰고, 에이전트의 편집은 상단 한 줄 배너에 집계되며 ⌘Z로 되돌아간다. 배너의 **연결 끊기**나 스위치 끄기는 모두를 잊고, 에이전트 연결 창에서는 한 이름씩 끊을 수 있다. 끊긴 이름은 다음 요청 때 다시 묻는다.
+- **연결 모드**는 이름별로 열린다. 에이전트가 요청하고 사람이 **허용**을 누르면 그 이름(`X-Aphrodite-Agent`)을 기억한다 — 기한 없이, 앱을 껐다 켜도 그대로다(`aphrodite-allowed-agents`, `src/agent/authority.ts`). 같은 이름은 다시 묻지 않고, 다른 이름은 묻는다. 보드 아래 요청창(또는 빠른 실행)의 **에이전트 연결** 스위치는 누구에게나 연다(`*`). 사람은 화면을 계속 쓰고, 에이전트의 편집은 상단 한 줄 배너에 집계되며 ⌘Z로 되돌아간다. 배너의 **연결 끊기**나 스위치 끄기는 모두를 잊고, 에이전트 연결 창에서는 한 이름씩 끊을 수 있다. 끊긴 이름은 다음 요청 때 다시 묻는다.
 - **허용 목록은 사람만 바꾼다.** 허용·거절·연결 창·스위치·연결 끊기(<!-- generated:door-actions:start -->`ask-allow`·`ask-decline`·`agent-connect`·`agent-connect-toggle`·`agent-disconnect`·`agent-forget`<!-- generated:door-actions:end -->)에 닿는 에이전트 명령(`act`·`command`·`ui`)은 어느 모드에서든, 이미 허용된 에이전트라도 **403**이다. 대신 **요청할 수는 있다** — `POST /agent/connect`는 사람 화면에 요청자 이름이 박힌 요청을 띄우고, 사람이 한 번 눌러 허용하거나 거절한다. 요청은 한 번에 하나만 서 있고 거절은 그 이름에 5분간 유지된다.
 - **`GET /agent/guide`**는 권한 없이 언제나 읽을 수 있다. 작업 방식과 지금 상태(쓰기 가능 여부, 에디터에 보드가 열려 있거나 허용된 호출자일 때의 보드 이름·쓰기 리스 보유자)를 함께 알려준다. 에이전트는 여기서 시작하면 된다.
 - **사람이 항상 이긴다.** 연결 모드에서 사람이 타이핑하거나 클릭하면 리스가 즉시 사람에게 돌아가고, 에이전트의 다음 쓰기는 409를 받는다. 몇 초 조용하면 다시 열린다. 에이전트의 리스도 90초 무활동이면 풀린다.
-- **호출자 이름**: `X-Aphrodite-Agent: claude-code` 헤더로 자기 이름을 밝힌다. 영수증마다 `by`로 남는다. `human`은 쓸 수 없다.
+- **호출자 이름**: `X-Aphrodite-Agent: claude-code` 헤더로 자기 이름을 밝힌다. 보드 변경마다 원장(`GET /agent/changes`)의 `author.name`으로 남고, 아카이브 항목에는 `addedBy`로 남는다. `human`은 쓸 수 없다.
 - 방향 승인은 사람이 직접 눌러야 한다.
 - **알려진 한계(0.3-R):** 화면을 직접 조작하는 도구(컴퓨터 사용, 손쉬운 사용 API 등 OS 수준의 마우스·키보드)의 누름은 앱이 사람의 손과 구별하지 못한다. 그런 도구로 승인 단추나 ⌘Z를 누르면 사람의 것으로 기록된다. 승인이 사람만의 것이라는 규칙이 막는 것은 앱의 에이전트 연결(MCP·loopback HTTP·앱 안 에이전트)로 들어온 명령이다.
 
@@ -48,7 +48,7 @@ Every request needs `Authorization: Bearer <token>` and JSON bodies, and should 
 | `POST /agent/edit` | `{field: "title"\|"text"\|"label"\|"eyebrow"\|"description", text, blockId, reason, base_revision}` | Edit a component’s words | 쓰기 |
 | `POST /agent/library` | `{action?: "list"\|"delete"\|"import", scope?: "project"\|"global", name?, base64?, image_id?}` | List the local picture library — The pictures the project can use — the fifty the app ships with (scope `sample`) and whatever is in the local folder — with the id to reference each one, its size and whether it belongs to this project or is shared across all of them. · Add a picture to the library — Put an image into the local picture library so the design can use it. · Delete a picture from the library — Remove a picture from the local library by its id. | 읽기 / 쓰기 |
 | `GET /agent/references` | `{}` | List the reference archive — What this person has kept as reference — pictures, addresses, notes — with the tag, the source and who put each one there. | 읽기 |
-| `GET /agent/taste` | `{}` | Read what the app has observed about their taste — The taste file: what this person keeps choosing, each line with a count and the evidence behind it. | 읽기 |
+| `GET /agent/taste` | `{}` | Read what the app has observed about their taste — Paused until board memory replaces it (always returns `consent: "off"`). | 읽기 |
 | `POST /agent/keep` | `{url?, title?, note?, tags?, scope?: "project"\|"global"}` | Keep something in the reference archive — Files one thing in the archive: an address, a note about why it works, or both, with tags. | 쓰기 |
 | `POST /agent/unkeep` | `{id}` | Take something back out of the reference archive — Removes one entry by its id, which you get from aphrodite_list_references. | 쓰기 |
 | `POST /agent/system` | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. | 쓰기 |
@@ -144,7 +144,7 @@ await window.aphroditeAgent.run('state');
 | `outside.image-import` | `aphrodite_add_image` · `POST /agent/library` | outside | ui, loopback, mcp, inApp | `{name, base64, scope?: "project"\|"global"}` | Add a picture to the library — Put an image into the local picture library so the design can use it. |
 | `outside.image-delete` | `aphrodite_delete_image` · `POST /agent/library` | outside | ui, loopback, mcp | `{image_id, scope?: "project"\|"global"}` | Delete a picture from the library — Remove a picture from the local library by its id. |
 | `read.references` | `aphrodite_list_references` · `GET /agent/references` | read | loopback, mcp, inApp | `{}` | List the reference archive — What this person has kept as reference — pictures, addresses, notes — with the tag, the source and who put each one there. |
-| `read.taste` | `aphrodite_get_taste` · `GET /agent/taste` | read | loopback, mcp, inApp | `{}` | Read what the app has observed about their taste — The taste file: what this person keeps choosing, each line with a count and the evidence behind it. |
+| `read.taste` | `aphrodite_get_taste` · `GET /agent/taste` | read | loopback, mcp, inApp | `{}` | Read what the app has observed about their taste — Paused until board memory replaces it (always returns `consent: "off"`). |
 | `outside.keep` | `aphrodite_keep_reference` · `POST /agent/keep` | outside | ui, loopback, mcp | `{url?, title?, note?, tags?, scope?: "project"\|"global"}` | Keep something in the reference archive — Files one thing in the archive: an address, a note about why it works, or both, with tags. |
 | `outside.unkeep` | `aphrodite_forget_reference` · `POST /agent/unkeep` | outside | ui, loopback, mcp | `{id}` | Take something back out of the reference archive — Removes one entry by its id, which you get from aphrodite_list_references. |
 | `edit.system` | `aphrodite_set_design_system` · `POST /agent/system` | edit | ui, loopback, mcp, inApp | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. |
@@ -160,7 +160,6 @@ await window.aphroditeAgent.run('state');
 | `read.screenshot` | `aphrodite_get_screenshot` · `GET /agent/screenshot` | read (allowed) | loopback, mcp, inApp | `{scale?: 1\|2}` | Screenshot the main app window — A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission. |
 | `human.approve` | screen (person-only) | human | ui | `{}` | Approve the direction |
 | `human.door` | screen (person-only) | human | ui | `{}` | Decide who may edit |
-| `human.assembly-end` | screen (person-only) | human | ui | `{}` | End an assembly run |
 | `human.render-failed` | screen (person-only) | human | ui | `{}` | Draw the screen again, or put away what said it stopped |
 | `human.start-fresh` | screen (person-only) | human | ui | `{}` | Start a fresh workspace when the old folder is gone |
 | `human.skill-install` | screen (person-only) | human | ui | `{name}` | Install a skill |
@@ -215,11 +214,9 @@ await window.aphroditeAgent.run('state');
 | `outside.vault` | screen | outside | ui | `{name?, text?}` | Open the project’s files, or write a document into them |
 | `outside.open-elsewhere` | screen | outside | ui | `{id?}` | Open an address or a folder in another app |
 | `outside.fonts` | screen | outside | ui | `{id}` | Install a free font |
-| `outside.taste` | screen | outside | ui | `{consent?}` | Turn taste on or off, or forget it |
 | `outside.update` | screen | outside | ui | `{}` | Install, open or skip an update |
 | `outside.relaunch` | screen (person-only) | outside | ui | `{}` | Restart into the new version |
 | `outside.disk-reload` | screen (person-only) | outside | ui | `{}` | Reload the saved copy from disk |
-| `outside.assembly-run` | screen | outside | ui | `{intent?, model?}` | Start an assembly run or ask for its review |
 | `chrome.home` | screen | chrome | ui | `{}` | Move around Home |
 | `chrome.select` | screen (agent press: `select`) | chrome | ui | `{id}` | Select, pick a tool, or find a component |
 | `chrome.zoom` | screen (agent press: `zoom-fit`) | chrome | ui | `{}` | Zoom and fit |
@@ -228,6 +225,7 @@ await window.aphroditeAgent.run('state');
 | `chrome.view-only` | screen (person-only) | chrome | ui | `{}` | View only on this board, for the person's own hands |
 | `chrome.card-tab` | screen | chrome | ui | `{}` | Properties or Code on the card |
 | `chrome.dialogs` | screen | chrome | ui | `{}` | Open or close a dialog |
+| `chrome.shortcuts` | screen | chrome | ui | `{}` | Show keyboard shortcuts |
 | `chrome.page-view` | screen | chrome | ui | `{}` | See a page on its own, or go back to the board |
 | `chrome.catalog` | screen | chrome | ui | `{}` | Browse and compare components |
 | `chrome.library` | screen | chrome | ui | `{}` | Browse pictures and references |
