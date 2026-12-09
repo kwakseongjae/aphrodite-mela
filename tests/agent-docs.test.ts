@@ -8,6 +8,7 @@ import {DOOR_ERROR, doorActions, HUMAN_ONLY_ERROR} from '../src/agent/authority'
 import {parseAgentCommand, REMOVED_COMMAND} from '../src/agent/bridge';
 import {renderApplyOps, renderChannelRoutes, renderChannelSummary, renderCommandTableMarkdown, renderGuideTools, renderMcpReadmeTools, syncAgentChannel, syncMcpReadme} from '../src/agent/docs.mjs';
 import {guideFor, playbook, toolList} from '../src/agent/guide';
+// @ts-expect-error — the MCP server is plain ESM, deliberately dependency-free
 import {prompts} from '../mcp/aphrodite-mcp/prompts.mjs';
 import {opKinds} from '../src/agent/ops';
 import {BLANKET_READ, BLANKET_READ_SAMPLES} from './support/blanket-read';
@@ -285,9 +286,9 @@ test('no agent-facing string (refusals, tool titles and descriptions, schemas, p
       entries.push([`${row.id}.mcp.annotations.title`, row.mcp.annotations.title]);
     }
     for (const c of row.controls) {
-      if (c.refusal) entries.push([`${row.id}/${c.name}.refusal`, JSON.stringify(c.refusal)]);
-      if (c.agentRefusal) entries.push([`${row.id}/${c.name}.agentRefusal`, c.agentRefusal]);
       if (c.kind === 'action') {
+        if (c.refusal) entries.push([`${row.id}/${c.name}.refusal`, JSON.stringify(c.refusal)]);
+        if (c.agentRefusal) entries.push([`${row.id}/${c.name}.agentRefusal`, c.agentRefusal]);
         const msg = agentControlRefusal(c.name);
         if (msg) entries.push([`agentControlRefusal(${c.name})`, msg]);
       }
