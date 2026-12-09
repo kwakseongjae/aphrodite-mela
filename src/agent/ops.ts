@@ -317,7 +317,7 @@ function parsePatchOne(raw: unknown, index: number): {op: PatchOp} | {error: str
       if (on === 'system') return {op: {op: 'set', on: 'system', field, ...tail}};
       const page = id('page_id');
       if (typeof page !== 'string') return page;
-      if (on === 'page') { if (!PAGE_KEYS.has(field) || field === 'id' || field === 'blocks') return {error: `${where} sets "${field}", which is not a page field an op sets.`}; return {op: {op: 'set', on: 'page', page_id: page, field: field as never, ...tail}}; }
+      if (on === 'page') { if (!PAGE_KEYS.has(field) || field === 'id' || field === 'blocks' || field === 'importOrigin') return {error: `${where} sets "${field}", which is not a page field an op sets.`}; return {op: {op: 'set', on: 'page', page_id: page, field: field as never, ...tail}}; }
       const block = id('block_id');
       if (typeof block !== 'string') return block;
       return {op: {op: 'set', on: 'block', page_id: page, block_id: block, field, ...tail}};
