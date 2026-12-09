@@ -98,7 +98,9 @@ import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
-import {importReport} from './import/report';
+import {describeHtmlDrop,planHtmlImport,applyHtmlPlan,type HtmlPlan,type Outcome,type PlanTarget,type ProjectSelection} from './import/plan';
+import {buildBringInView,bringInSheetHtml,dropOverlayHtml,pageOriginHtml,reasonSentence,type BringInProgress} from './import/view';
+import {selectionFromBrowserDirectory} from './import/browser-folder';
 import {pageStorage} from './storage';
 import {boardWords} from './workspace/board-words';
 /** Everything the app keeps in the browser goes through this: a browser that refuses storage starts the app on its defaults (src/storage.ts). */
@@ -124,6 +126,7 @@ import './ui/screens/home.css';
 import './ui/screens/surfaces.css';
 import './ui/screens/shell.css';
 import './ui/screens/frame.css';
+import './ui/screens/bring-in.css';
 import {invoke,isTauri,convertFileSrc} from '@tauri-apps/api/core';
 import {brandLockup} from './design/logo';
 import {vaultHtml,type Vault} from './workspace/vault';
@@ -1129,7 +1132,7 @@ function render(d?:Dispatch) {
      check is cheap and self-limiting: once it is here, `libraryRuntimeReady` is true for good. */
   if(!libraryRuntimeReady()&&needsLibraryRuntime(project))void loadLibraryRuntime().then(()=>render(d));
   document.documentElement.lang=uiLanguage;
-  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();hydrateIcons();syncStateAttributes();return;}
+  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();bindHomeDrop();hydrateIcons();syncStateAttributes();return;}
   const page = currentPage(project), approved = isApproved(project);
   // A board is one project's: what the person had gone into, and the frames kept by page id, stay with it (a copy has the same ids).
   // A page wall that did not answer is asked again when a board is opened (src/free-page.ts WALL_ASKS); one that read back no answers at once.
@@ -1289,10 +1292,11 @@ function requestLine(){
 /** A free page or a file on the board: what it is, its size and place, and what can be done with it here. */
 function itemFactsHtml(page:Page){
   const l=uiLanguage,f=project.space?.frames[page.id],media=page.media;
-  const kind=media?word(media.mime.startsWith('video/')?'item.video':'item.picture',l):word('item.free',l);
+  const kind=media?word(media.mime.startsWith('video/')?'item.video':'item.picture',l):page.importOrigin?word('bring.originKind',l):word('item.free',l);
+  const origin=!media&&page.importOrigin?pageOriginHtml(page.importOrigin,l):'';
   const box=f?`<div class="ui-frame-facts">${[[word('item.width',l),media?.width??frameWidth(f)],[word('item.height',l),media?.height??f.height??FREE_PAGE_HEIGHT],[word('item.x',l),Math.round(f.x)],[word('item.y',l),Math.round(f.y)]].map(([k,v])=>`<span><b>${k}</b>${esc(String(v))}</span>`).join('')}</div>`:'';
   const file=media?`<section class="inspector-section"><h2>${esc(word('item.file',l))}</h2><dl class="ui-frame-dl"><dt>${esc(word('item.format',l))}</dt><dd>${esc(media.mime)}</dd>${media.duration?`<dt>${esc(word('item.length',l))}</dt><dd>${Math.floor(media.duration/60)}:${String(Math.round(media.duration%60)).padStart(2,'0')}</dd>`:''}</dl><p class="ui-help">${esc(word('item.mediaWhy',l))}</p></section>`:`<section class="inspector-section"><p class="ui-help">${icon('info','ui-icon ui-icon-sm')}${esc(word('item.freeWhy',l))}</p><p class="ui-help">${esc(word('item.unpack',l))}</p></section>`;
-  return `<div class="ui-frame-item"><div class="inspector-title"><span>${esc(page.name)}</span><span class="inspector-kicker">${esc(kind)}</span></div><section class="inspector-section"><h2>${esc(word('item.sizePlace',l))}</h2>${box}</section>${file}</div>`;
+  return `<div class="ui-frame-item"><div class="inspector-title"><span>${esc(page.name)}</span><span class="inspector-kicker">${esc(kind)}</span></div>${origin}<section class="inspector-section"><h2>${esc(word('item.sizePlace',l))}</h2>${box}</section>${file}</div>`;
 }
 /** The card's tab moved: the thumb slides on the tabs already drawn, and only what the tab shows is drawn again. */
 function paintCard(){
@@ -1496,7 +1500,7 @@ function focusModal(){
   focusOnSurface(first??modal);
 }
 /** A dialog in the system's frame: confirm (420) for a yes-or-no, the usual 560, and wide (960) for two columns side by side. `lead` sits above the title. */
-function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick'|'keys' = false, lead = '', titleId = 'modal-title') {
+function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick'|'keys'|'bring-in' = false, lead = '', titleId = 'modal-title') {
   dismissMenus();
   comparisonObserver?.disconnect(); comparisonObserver = null;
   if (!modalRoot.children.length) rememberFocus('dialog');
@@ -1504,8 +1508,8 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
      continuation after an await, a script's click — which goes under it and shows once it is answered.
      The person's own keys or clicks (⌘K, say) still take the screen; the request comes back when they close it. */
   const ask=askOpen()&&(window.event as Event|undefined)?.isTrusted!==true?modalRoot.querySelector('.ask-modal')?.closest('.modal-backdrop'):null;
-  // 빠른 실행 has no title and no description: its field is the header, and the title only names the dialog.
-  const markup = wide==='quick'?`<div class="modal-backdrop ui-scrim ui-quick-scrim"${ask?' inert':''}><section class="modal ui-modal ui-quick" role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(title)}">${body}</section></div>`:`<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ${wide === 'confirm' ? '' : wide === 'keys' ? 'ui-keys-modal' : wide ? 'ui-modal-xl wide' : 'ui-modal-md'}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="${esc(titleId)}"><header class="modal-heading ui-modal-head"><div class="ui-modal-heading">${lead}<h2 id="${esc(titleId)}" class="ui-modal-title">${title}</h2>${subtitle ? `<p class="ui-modal-text">${subtitle}</p>` : ''}</div><button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${control('Close dialog')}" data-tip="${control('Close dialog')}">${icon('x', 'ui-icon')}</button></header><div class="modal-content ui-modal-body">${body}</div></section></div>`;
+  // 빠른 실행 and bring-in carry their own header inside body; title names the dialog.
+  const markup = wide==='quick'?`<div class="modal-backdrop ui-scrim ui-quick-scrim"${ask?' inert':''}><section class="modal ui-modal ui-quick" role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(title)}">${body}</section></div>`:wide==='bring-in'?`<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ui-bi-modal" role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(title)}">${body}</section></div>`:`<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ${wide === 'confirm' ? '' : wide === 'keys' ? 'ui-keys-modal' : wide ? 'ui-modal-xl wide' : 'ui-modal-md'}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="${esc(titleId)}"><header class="modal-heading ui-modal-head"><div class="ui-modal-heading">${lead}<h2 id="${esc(titleId)}" class="ui-modal-title">${title}</h2>${subtitle ? `<p class="ui-modal-text">${subtitle}</p>` : ''}</div><button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${control('Close dialog')}" data-tip="${control('Close dialog')}">${icon('x', 'ui-icon')}</button></header><div class="modal-content ui-modal-body">${body}</div></section></div>`;
   if(ask){
     // Keep the request and its focused control mounted. The covered dialog cannot take focus.
     ask.previousElementSibling?.remove();
@@ -1515,7 +1519,7 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
   hydrateNativeLibraries(modalRoot);
   syncStateAttributes();
 }
-function closeModal() { cancelPaletteRepaint();analysisGeneration++; comparisonObserver?.disconnect(); comparisonObserver = null; modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
+function closeModal() { if(bringInState?.busy)return; bringInState=null; cancelPaletteRepaint();analysisGeneration++; comparisonObserver?.disconnect(); comparisonObserver = null; modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
   // A request closed by anything but the person's answer (answerAsk) is still waiting: it comes back.
   offerAsk();
   offerTrouble();
@@ -1729,6 +1733,134 @@ function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
   input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
+function pickBrowserFiles(d: Dispatch, opts: {accept?: string; multiple?: boolean; directory?: boolean}, handler: (files: File[]) => Promise<void>) {
+  if(d.surface!=='ui'){d.outcome={status:403,error:filePickerNotice};return;}
+  if(refusal(d))return;
+  const input = document.createElement('input'); input.type = 'file'; input.hidden = true;
+  if(opts.accept) input.accept = opts.accept;
+  if(opts.multiple) input.multiple = true;
+  if(opts.directory) input.setAttribute('webkitdirectory', '');
+  input.dataset.upload = opts.directory ? 'folder' : (opts.accept ?? 'files');
+  document.querySelector('[data-upload]')?.remove(); document.body.append(input);
+  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { const list = [...(input.files ?? [])]; if (list.length) await handler(list); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
+}
+type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
+let bringInState:BringInSession|null=null;
+function hasNativeImport(){const w=window as unknown as {__APHRODITE_IMPORT__?:unknown;__TAURI_INTERNALS__?:{invoke?:unknown}};return typeof w.__APHRODITE_IMPORT__==='string'&&typeof w.__TAURI_INTERNALS__?.invoke==='function';}
+function bringInPlanTarget(commitFn?:PlanTarget['commit']):PlanTarget{
+  return {
+    current:()=>project,
+    storage:()=>({library:liveLibrary(),workspaceId:workspaces.activeId,limit:(saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'}) as LibraryLimit}),
+    defaultName:(n:number)=>word('import.name',uiLanguage,{n:String(n)}),
+    commit:commitFn??(()=>{throw 'commit_refused';}),
+    saveNew:update=>{saveLibrary(()=>update(library));},
+  };
+}
+function bringInViewNow(){
+  const s=bringInState!;
+  return buildBringInView(s.plan,{language:uiLanguage,onBoard:s.onBoard,destination:s.destination,boardName:s.boardName,currentBoardDisabledWhy:s.onBoard&&viewOnlyNow()?word('lock.says',uiLanguage):undefined,uncheckedFolders:s.unchecked,progress:s.progress,outcome:s.outcome,stopped:s.stopped});
+}
+function paintBringInModal(inPlace=false){
+  if(!bringInState)return;
+  const vm=bringInViewNow(),html=bringInSheetHtml(vm,uiLanguage);
+  const host=modalRoot.querySelector<HTMLElement>('.ui-bi-modal');
+  if(inPlace&&host){host.innerHTML=html;hydrateIconsIn(host);syncStateAttributes();return;}
+  showModal(vm.title,'',html,'bring-in');
+}
+function updateBringInProgress(){
+  if(!bringInState?.progress)return;
+  const host=modalRoot.querySelector<HTMLElement>('.ui-bi-modal');
+  const bar=host?.querySelector<HTMLElement>('.ui-progress-bar');
+  const label=host?.querySelector<HTMLElement>('.ui-bi-busy-text');
+  if(!host||!bar||!label){paintBringInModal(true);return;}
+  bar.style.width=`${bringInState.progress.percent}%`;
+  label.textContent=bringInState.progress.text;
+  const vm=bringInViewNow();
+  if(vm.kind==='tree'){
+    for(const r of vm.rows){
+      const row=host.querySelector<HTMLElement>(`[data-bring-in-row="${CSS.escape(r.key)}"]`);
+      if(!row)continue;
+      row.classList.remove('is-wait','is-making','is-done','is-stopped','is-failed');
+      if(r.stateKind)row.classList.add(`is-${r.stateKind}`);
+      const st=row.querySelector<HTMLElement>('.ui-bi-pstate');
+      if(st&&r.stateLabel)st.textContent=r.stateLabel;
+    }
+  }
+}
+async function openBringIn(source:ProjectSelection|File[],onBoard:boolean,via:'pick'|'drop'|'open'){
+  const tree='folders' in source&&source.folders.some(f=>f.directory!==undefined);
+  const destination:'current'|'new'=(!onBoard||tree||viewOnlyNow())?'new':'current';
+  const at=new Date().toISOString();
+  const plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});
+  const boardName=plan.boards.find(b=>b.destination==='new')?.name??'';
+  bringInState={source,plan,onBoard,boardId:project.id,destination,boardName,via,at,unchecked:new Set(),busy:false};
+  paintBringInModal(false);
+}
+function showDropOverlay(where:'board'|'home',state:'valid'|'refused',reason?:string){
+  let layer=document.getElementById('bring-in-drop-layer');
+  if(!layer){layer=document.createElement('div');layer.id='bring-in-drop-layer';document.body.append(layer);}
+  const key=`${where}:${state}:${reason??''}`;
+  if(layer.dataset.key===key)return;
+  layer.dataset.key=key;
+  layer.innerHTML=dropOverlayHtml(where,state,uiLanguage,reason);
+  hydrateIconsIn(layer);
+}
+function clearDropOverlay(){document.getElementById('bring-in-drop-layer')?.remove();}
+function classifyDrag(dt:DataTransfer,where:'board'|'home'):{state:'valid'|'refused';reason?:string}|null{
+  if(!dt.types.includes('Files'))return null;
+  const items=[...dt.items].filter(i=>i.kind==='file');
+  if(items.length&&items.every(i=>!!i.type)){
+    const ok=(t:string)=>where==='home'?t==='text/html'||t==='application/json':t==='text/html'||t.startsWith('image/')||t.startsWith('video/')||t==='application/json';
+    if(!items.some(i=>ok(i.type))){
+      const pdf=items.every(i=>i.type==='application/pdf');
+      return {state:'refused',reason:pdf?reasonSentence('not_html',uiLanguage,{fileKind:'pdf'}):undefined};
+    }
+  }
+  return {state:'valid'};
+}
+function isMediaDropFile(file:File){return mediaMimes.includes(file.type)||/\.(?:png|jpe?g|gif|webp|mp4|webm)$/i.test(file.name);}
+function handleFileDrop(e:DragEvent,where:'board'|'home'){
+  clearDropOverlay();
+  if(!e.dataTransfer?.types.includes('Files'))return;
+  e.preventDefault();
+  const dropFallback=describeHtmlDrop(e.dataTransfer);
+  const d=who(e);if(!d)return;
+  if(dropFallback?.issues.some(i=>i.code==='folder_picker_required')){
+    if(!refusal(d,'edit.import-html'))void openBringIn(dropFallback,where==='board','drop');
+    return;
+  }
+  const all=[...(e.dataTransfer.files??[])];
+  if(!all.length){
+    if(dropFallback&&!refusal(d,'edit.import-html'))void openBringIn(dropFallback,where==='board','drop');
+    return;
+  }
+  const boards=all.filter(f=>isBoardFileName(f.name)),rest=all.filter(f=>!isBoardFileName(f.name));
+  if(boards.length&&!refusal(d,'outside.import'))for(const board of boards)void opening(async()=>openBoardFileNow(await boardFileBytes(board))).catch(error=>channel(error)(`${board.name}: ${error instanceof Error?error.message:String(error)}`));
+  if(!rest.length)return;
+  if(where==='board'){
+    const media=rest.filter(isMediaDropFile),other=rest.filter(f=>!isMediaDropFile(f));
+    if(media.length)void putMedia(media,screenToWorld(camera,spaceLocal(e)),d,'media:drop');
+    if(other.length&&!refusal(d,'edit.import-html'))void openBringIn(other,true,'drop');
+  }else if(!refusal(d,'edit.import-html'))void openBringIn(rest,false,'drop');
+}
+function bindHomeDrop(){
+  const home=app.querySelector<HTMLElement>('.folio-home');
+  if(!home)return;
+  home.addEventListener('dragover',e=>{const hit=e.dataTransfer&&classifyDrag(e.dataTransfer,'home');if(!hit)return;e.preventDefault();e.dataTransfer!.dropEffect='copy';showDropOverlay('home',hit.state,hit.reason);});
+  home.addEventListener('dragleave',e=>{if(!home.contains(e.relatedTarget as Node))clearDropOverlay();});
+  home.addEventListener('drop',e=>handleFileDrop(e,'home'));
+}
+async function takeHtmlOpened(){
+  if(!hasNativeImport())return;
+  try{
+    const {takeGrantedHtml,describeHtmlChoice}=await import('./import/native');
+    const items=await takeGrantedHtml();
+    for(const item of items){
+      const sel=await describeHtmlChoice(item,false);
+      await openBringIn(sel,screen==='editor','open');
+    }
+  }catch(error){toast(reasonSentence(typeof error==='string'?error:'io',uiLanguage));}
+}
 async function readImage(file: File, agent = false): Promise<string> {
   const lang=agent?'en':uiLanguage;
   if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type) || file.size > 2_000_000) throw new Error(word('msg.imageRule',lang));
@@ -1910,26 +2042,129 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'panel-view': {const next=el.dataset.view;if(!isPanelView(next)){fail('panel-view requires data.view ("chat", "layers", or "assets").',400);break;}showView(next);render(d);break;}
     // "+ 파일": a picture or a video chosen from this Mac goes where a dropped one would, at the middle of the board in view.
     case 'pick-media': if(heldBack(d,'edit.media'))break;pickFile(d,mediaMimes.join(','),async file=>{if(!here()||heldBack(d,'edit.media'))return;const space=spaceEl();await putMedia([file],screenToWorld(camera,{x:(space?.clientWidth??0)/2,y:(space?.clientHeight??0)/2}),d,'media:pick');});break;
-    // "+ 파일" → HTML: the file comes through the same engine and wall as everything else brought in (PR #25), loaded only when asked for.
-    case 'pick-html': {if(refusal(d,'edit.import-html')||heldBack(d,'edit.import-html'))break;const {importHtml}=await import('./import/html');
-      const check=()=>{
-        if(!here())throw new Held(word('import.changed',uiLanguage));
-        if(heldBack(d,'edit.import-html'))throw new Held(word('lock.held',uiLanguage));
-        return project;
+    // "넣기" → HTML files, folder, or folder of project folders: opens the look-before-it-lands sheet before anything is recorded.
+    case 'pick-html': case 'pick-folder': case 'pick-tree': {
+      if(refusal(d,'edit.import-html'))break;
+      document.querySelectorAll<HTMLDetailsElement>('details.folio-bring-in[open]').forEach(el=>{el.open=false;});
+      const mode=act==='pick-tree'?'tree':act==='pick-folder'?'folder':'files';
+      const wasOnBoard=screen==='editor',wasBoardId=project.id;
+      const runSource=async(source:ProjectSelection|File[])=>{
+        if(wasOnBoard&&(screen!=='editor'||project.id!==wasBoardId)){toast(word('import.changed',uiLanguage));return;}
+        await openBringIn(source,wasOnBoard,'pick');
       };
-      const target={current:check,storage:()=>({library,limit:(saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'}) as LibraryLimit}),defaultName:(n:number)=>word('import.name',uiLanguage,{n:String(n)}),commit:(change:()=>void,dd:Dispatch,row:string)=>{check();commit(change,dd,row);}};
-      const run=async(input:Parameters<typeof importHtml>[0])=>{
-        try{
-          check();
-          const source='media' in input?{...input,media:(name:string,limit:number)=>{check();return input.media(name,limit);}}:input;
-          const report=await importHtml(source,d,target);
-          toast(importReport(report,uiLanguage));
-          if(report.pages.length&&here()){render(d);fitFrame(report.pages[0].id,d);}
-        }catch(error){if(!(error instanceof Held))throw error;}
-      };
-      if(nativeDesktop){const {pickHtml}=await import('./import/native');const granted=await pickHtml(false,d);if(granted)await run(granted);}
-      else pickFile(d,'.html,.htm,text/html',async file=>run({text:file,name:file.name}));
-      break;}
+      if(hasNativeImport()){
+        const {pickProjectHtml}=await import('./import/native');
+        const chosen=await pickProjectHtml(mode,d);
+        if(chosen)await runSource(chosen);
+      }else if(mode==='files'){
+        pickBrowserFiles(d,{accept:'.html,.htm,text/html',multiple:true},async files=>runSource(files));
+      }else{
+        pickBrowserFiles(d,{multiple:true,directory:true},async files=>runSource(selectionFromBrowserDirectory(files,mode==='tree',blob=>frameHost.put(blob))));
+      }
+      break;
+    }
+    case 'bring-in-where': {
+      if(refusal(d,'edit.import-html')||!bringInState||bringInState.busy)break;
+      const nextDest=el.dataset.where==='new'?'new':'current';
+      if(nextDest===bringInState.destination)break;
+      if(nextDest==='current'&&(!bringInState.onBoard||viewOnlyNow()))break;
+      const nextPlan=await planHtmlImport(bringInState.source,nextDest,bringInPlanTarget(),{via:bringInState.via,at:bringInState.at});
+      bringInState.destination=nextDest;
+      bringInState.plan=nextPlan;
+      if(!bringInState.boardName)bringInState.boardName=nextPlan.boards.find(b=>b.destination==='new')?.name??'';
+      paintBringInModal(true);
+      modalRoot.querySelector<HTMLElement>(`[data-action="bring-in-where"][data-where="${nextDest}"]`)?.focus();
+      break;
+    }
+    case 'bring-in-stop': {
+      if(refusal(d,'edit.import-html')||!bringInState?.busy)break;
+      bringInState.stopped=true;
+      bringInState.abort?.abort();
+      break;
+    }
+    case 'bring-in-apply': {
+      if(refusal(d,'edit.import-html')||!bringInState||bringInState.busy)break;
+      const s=bringInState,vm=bringInViewNow();
+      if(vm.kind==='refusal'||vm.primaryDisabled)break;
+      const isTree=vm.kind==='tree';
+      const selectedIds=isTree?vm.selectedBoardIds:s.plan.boards.filter(b=>!b.code&&b.pages.length>0).map(b=>b.id);
+      if(!selectedIds.length)break;
+      const selectedSet=new Set(selectedIds);
+      const targets=s.plan.boards.filter(b=>selectedSet.has(b.id));
+      const touchesCurrent=targets.some(b=>b.destination==='current');
+      if(touchesCurrent&&heldBack(d,'edit.import-html'))break;
+      if(touchesCurrent&&(screen!=='editor'||project.id!==s.boardId)){toast(word('import.changed',uiLanguage));closeModal();break;}
+      const names:Record<string,string>={};
+      if(!isTree&&s.destination==='new'&&targets.length===1&&s.boardName.trim())names[targets[0].id]=s.boardName.trim();
+      const boardStates:Record<string,'wait'|'making'|'done'|'stopped'|'failed'>={};
+      const idByName=new Map<string,string>();
+      for(const b of targets){boardStates[b.id]='wait';idByName.set(names[b.id]??b.name,b.id);}
+      const totalBoards=targets.length;
+      let boardIndex=0;
+      const abort=new AbortController();
+      s.busy=true;s.abort=abort;s.stopped=false;
+      s.progress={percent:5,text:word('bring.busyOne',uiLanguage,{board:names[targets[0].id]??targets[0].name}),canStop:totalBoards>1,boardStates};
+      paintBringInModal(true);
+      let committedChange:Change|null=null;
+      const target=bringInPlanTarget((change,dd,row)=>{committedChange=commit(change,dd,row);});
+      const result=await applyHtmlPlan(s.plan,d,target,{
+        acceptSplit:s.plan.splits.length>0,
+        signal:abort.signal,
+        boardIds:isTree?selectedIds:undefined,
+        names:Object.keys(names).length?names:undefined,
+        onProgress:ev=>{
+          const id=idByName.get(ev.board);
+          if(ev.kind==='board'){
+            boardIndex++;
+            if(id)boardStates[id]='making';
+            const pct=Math.max(5,Math.round(((boardIndex-1)/totalBoards)*100));
+            s.progress={percent:pct,text:totalBoards>1?word('bring.busyBoards',uiLanguage,{index:String(boardIndex),total:String(totalBoards),board:ev.board}):word('bring.busyOne',uiLanguage,{board:ev.board}),canStop:totalBoards>1,boardStates};
+          }else if(ev.kind==='page'){
+            const frac=(boardIndex-1+ev.index/Math.max(1,ev.total))/totalBoards;
+            s.progress={percent:Math.min(99,Math.max(5,Math.round(frac*100))),text:totalBoards>1?word('bring.busyBoards',uiLanguage,{index:String(boardIndex),total:String(totalBoards),board:ev.board}):word('bring.busyPages',uiLanguage,{index:String(ev.index),total:String(ev.total)}),canStop:totalBoards>1,boardStates};
+          }else if(ev.kind==='finished'){
+            if(id)boardStates[id]='done';
+            s.progress={percent:Math.round((boardIndex/totalBoards)*100),text:totalBoards>1?word('bring.busyBoards',uiLanguage,{index:String(boardIndex),total:String(totalBoards),board:ev.board}):word('bring.treeDone',uiLanguage),canStop:totalBoards>1,boardStates};
+          }
+          updateBringInProgress();
+        },
+      });
+      s.busy=false;s.abort=undefined;s.progress=undefined;
+      const activeOutcomes=isTree?result.boards.filter(b=>selectedSet.has(b.id)):result.boards;
+      const made=activeOutcomes.filter(b=>b.code==='made');
+      const partial=activeOutcomes.some(b=>b.code!=='made');
+      if(partial){
+        s.outcome=activeOutcomes;
+        if(made.length&&screen==='home')hubRefresh(d);
+        else if(made.some(b=>s.plan.boards.find(pb=>pb.id===b.id)?.destination==='current')&&screen==='editor')render(d);
+        paintBringInModal(true);
+        break;
+      }
+      bringInState=null;
+      closeModal();
+      const destOf=(id:string)=>s.plan.boards.find(b=>b.id===id)?.destination;
+      const madeCurrent=made.find(b=>destOf(b.id)==='current');
+      const madeNew=made.filter(b=>destOf(b.id)==='new');
+      if(madeCurrent&&!madeNew.length&&screen==='editor'){
+        const firstId=madeCurrent.pages[0]?.id;
+        if(firstId){selected='';pagePicked=firstId;}
+        render(d);
+        if(madeCurrent.pages.length>1)fitAll(d);
+        else if(firstId)fitFrame(firstId,d);
+        const n=madeCurrent.pages.length;
+        undoable(n===1?word('bring.toastPageOne',uiLanguage):word('bring.toastPages',uiLanguage,{n:String(n)}),committedChange);
+      }else if(madeNew.length===1&&!madeCurrent){
+        const entry=library.entries.find(e=>e.project.id===madeNew[0].id);
+        if(entry)openProject(entry.project,d);
+        else{screen='home';render(d);}
+        toast(word('bring.toastBoardOne',uiLanguage,{name:madeNew[0].name}));
+      }else{
+        screen='home';
+        render(d);
+        toast(word('bring.toastBoards',uiLanguage,{n:String(made.length)}));
+      }
+      break;
+    }
     case 'board-only': {bare=!bare;closePops();render(d);break;}
     case 'request-focus': {focusRequest(el.dataset.request,d);break;}
     case 'request-copy': {if(!requestText().trim()){toast(word('bar.empty',uiLanguage));focusOnSurface(app.querySelector<HTMLElement>('#request-text'));break;}try{await navigator.clipboard.writeText(requestLine());toast(word('bar.copied',uiLanguage));}catch{toast(word('bar.copyFailed',uiLanguage));}break;}
@@ -2208,7 +2443,7 @@ app.addEventListener('pointerdown',e=>{
 document.addEventListener('click', e => {
   if(performance.now()<suppressClickUntil){e.stopPropagation();e.preventDefault();suppressClickUntil=0;return;}
   const target = e.target as HTMLElement;
-  document.querySelectorAll<HTMLDetailsElement>('details.folio-more[open],details.folio-lang[open],details.folio-theme[open],details.top-lang[open],details.folio-help[open]').forEach(d=>{if(!d.contains(target))d.open=false;});
+  document.querySelectorAll<HTMLDetailsElement>('details.folio-more[open],details.folio-lang[open],details.folio-theme[open],details.top-lang[open],details.folio-help[open],details.folio-bring-in[open]').forEach(d=>{if(!d.contains(target))d.open=false;});
   const link=target.closest<HTMLAnchorElement>('a[href^="https://github.com/"]');
   if(link&&nativeDesktop){e.preventDefault();void invoke('open_external',{url:link.href}).catch(()=>toast(ui('Could not open that link.','링크를 열지 못했습니다.')));return;}
   if (target.classList.contains('modal-backdrop')) { if(askOpen()){if(e.isTrusted)answerAsk(false);return;} closeModal(); return; }
@@ -2238,6 +2473,7 @@ document.addEventListener('input', e => {
   if((e.target as HTMLElement).id==='command-search'){const value=(e.target as HTMLInputElement).value;clearTimeout(paletteDebounce);paletteDebounce=window.setTimeout(flushPaletteQuery,value?90:0);return;}
   const target = e.target as HTMLInputElement;
   if(target.id==='proposal-color'||target.id==='proposal-font'){themeDraft=themeProposal(project,target.id==='proposal-color'?target.value:themeDraft!.candidate.system.accent,target.id==='proposal-font'?target.value as 'serif'|'sans':themeDraft!.candidate.system.font);themeReview();return;}
+  if(target.id==='bring-in-board-name'&&bringInState&&!bringInState.busy){bringInState.boardName=target.value;return;}
   if(target.id==='project-search'){hubQuery=target.value;hubRefresh();return;}
   if (target.id === 'component-search') { query = target.value; document.querySelector('.component-list')!.innerHTML = componentCards(); hydrateIcons(); bindDragAndDrop(); }
 });
@@ -2302,8 +2538,15 @@ function paintFieldReview(){
   approve.dataset.shown = shownState();
 }
 document.addEventListener('change', e => {
-  if(screen==='home')return;
   const target = e.target as HTMLInputElement;
+  if(target.dataset.bringInFolder&&bringInState&&!bringInState.busy){
+    const key=target.dataset.bringInFolder;
+    if(target.checked)bringInState.unchecked.delete(key);else bringInState.unchecked.add(key);
+    paintBringInModal(true);
+    modalRoot.querySelector<HTMLInputElement>(`[data-bring-in-folder="${CSS.escape(key)}"]`)?.focus();
+    return;
+  }
+  if(screen==='home')return;
   if(target.id==='explorer-kind'){explorerKind=target.value as BlockKind;explorerModal();modalRoot.querySelector<HTMLElement>('#explorer-kind')?.focus();return;}
   if(target.id==='inspection-width'&&inspection){const width=Number(target.value);if([375,768,960,1440].includes(width)){inspection.width=width;inspectionModal();modalRoot.querySelector<HTMLElement>('#inspection-width')?.focus();}return;}
   if(target.id==='explorer-variant'){explorerVariant=target.value;explorerModal();modalRoot.querySelector<HTMLElement>('#explorer-variant')?.focus();return;}
@@ -3121,12 +3364,9 @@ function mountSpace(d?:Dispatch){
     space.addEventListener('pointermove',onMove,{signal});space.addEventListener('pointerup',onUp,{signal});space.addEventListener('pointercancel',onUp,{signal});
   },{capture:true,signal});
   // Files from the Finder, dropped where they should land.
-  space.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';}},{signal});
-  space.addEventListener('drop',e=>{const all=[...(e.dataTransfer?.files??[])];if(!all.length)return;e.preventDefault();const d=who(e);if(!d)return;
-    // A board file dropped on the board is opened as a board, the person's to do, in the line of what comes in (0.3-P3-fix3 #7).
-    const boards=all.filter(f=>isBoardFileName(f.name)),files=all.filter(f=>!isBoardFileName(f.name));
-    if(boards.length&&!refusal(d,'outside.import'))for(const board of boards)void opening(async()=>openBoardFileNow(await boardFileBytes(board))).catch(error=>channel(error)(`${board.name}: ${error instanceof Error?error.message:String(error)}`));
-    if(files.length)void putMedia(files,screenToWorld(camera,spaceLocal(e)),d,'media:drop');},{signal});
+  space.addEventListener('dragover',e=>{const hit=e.dataTransfer&&classifyDrag(e.dataTransfer,'board');if(!hit)return;e.preventDefault();e.dataTransfer!.dropEffect='copy';showDropOverlay('board',hit.state,hit.reason);},{signal});
+  space.addEventListener('dragleave',e=>{if(!space.contains(e.relatedTarget as Node))clearDropOverlay();},{signal});
+  space.addEventListener('drop',e=>handleFileDrop(e,'board'),{signal});
 }
 document.addEventListener('keydown', e => {
   if(fatalUp())return;
@@ -3265,7 +3505,7 @@ async function boot(){
   void paintPaper();
   if(nativeDesktop){void loadLocalLibrary();void updates.check();}
   // What macOS opened is opened in the line of what comes in.
-  if(nativeDesktop){void tauriListen('aphrodite-opened',()=>void takeOpened());void takeOpened();}
+  if(nativeDesktop){void tauriListen('aphrodite-opened',()=>void takeOpened());void takeOpened();void tauriListen('aphrodite-html-opened',()=>void takeHtmlOpened());void takeHtmlOpened();}
   // The browser build has no macOS to hand it links; a check follows one through the same door.
   else{// It hands the link to the line of what comes in and returns at once, as macOS does: the check waits on the screen.
     (window as unknown as {aphroditeOpenLink?:(href:string)=>void}).aphroditeOpenLink=href=>{void followOpenLink(readOpenLink(href)).catch(error=>channel(error)(String(error instanceof Error?error.message:error)));};

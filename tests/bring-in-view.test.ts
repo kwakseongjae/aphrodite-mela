@@ -106,10 +106,12 @@ test('split plan (>30 pages) describes how pages divide and sets the multi-board
   assert.ok(vmNewKo.splitNotice && /30/.test(vmNewKo.splitNotice) && /11/.test(vmNewKo.splitNotice));
 
   const vmNewEn = buildBringInView(asNew, {language: 'en', onBoard: false, destination: 'new', boardName: ''});
+  assert.equal(vmNewEn.kind, 'look');
   assert.equal(vmNewEn.primaryLabel, 'Make 2 boards');
 
   const asCurrent = await planHtmlImport({folders: [src], issues: []}, 'current', target);
   const vmCurKo = buildBringInView(asCurrent, {language: 'ko', onBoard: true, destination: 'current', boardName: ''});
+  assert.equal(vmCurKo.kind, 'look');
   assert.equal(vmCurKo.needsSplitConfirm, true);
   assert.ok(vmCurKo.splitNotice && /29/.test(vmCurKo.splitNotice) && /12/.test(vmCurKo.splitNotice));
   assert.match(vmCurKo.primaryLabel, /보드/);

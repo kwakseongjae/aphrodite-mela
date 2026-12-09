@@ -24,7 +24,7 @@ beforeEach(async () => {
 });
 
 type NativeMock = {
-  pick?: Record<'files' | 'folder' | 'tree', unknown>;
+  pick?: Partial<Record<'files' | 'folder' | 'tree', unknown>>;
   files?: Record<string, Record<string, string>>;
   media?: Record<string, Record<string, {sha: string; bytes: number; mime: string}>>;
   publishDelayMs?: number;
@@ -150,11 +150,11 @@ test('look before it lands on board: shows pages, siblings, stays-out, won’t-m
   assert.equal(landed.importOrigin?.file, 'spring.html');
   assert.equal(landed.importOrigin?.folder, '봄 시즌 아티팩트');
 
-  // Properties card shows where it came from
+  // Properties card shows where the first landed page (alphabetical: event.html) came from
   await page.keyboard.press('Meta+k');
   await page.locator('#command-list [data-action="card-tab"][data-tab="props"]').first().click();
   assert.match(await page.locator('.card-body').innerText(), /들어온 곳/);
-  assert.match(await page.locator('.card-body').innerText(), /spring\.html/);
+  assert.match(await page.locator('.card-body').innerText(), /event\.html/);
   assert.match(await page.locator('.card-body').innerText(), /봄 시즌 아티팩트/);
 
   // One undo takes the whole bring-in back
@@ -192,7 +192,7 @@ test('more than 30 pages shows split notice and creates multiple boards via acce
 test('folder of folders shows checklist, updates count on uncheck, allows stopping between boards, and keeps landed boards whole', async () => {
   const {page} = rig;
   await installNativeMock({
-    publishDelayMs: 60,
+    publishDelayMs: 250,
     pick: {
       tree: {
         issues: [],

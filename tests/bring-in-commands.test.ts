@@ -27,7 +27,7 @@ const BRING_IN_FIELDS = [
 ] as const;
 
 test('every bring-in control lives on edit.import-html, stays person-only on every transport, and adds no agentPress control', () => {
-  const row = commandById('edit.import-html');
+  const row = commandById['edit.import-html'];
   assert.ok(row);
   assert.equal(row.author, 'person-only');
   assert.deepEqual(row.surfaces, {ui: true, mcp: false, loopback: false, inApp: false});
