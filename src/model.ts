@@ -183,9 +183,12 @@ export function parseProject(raw: string, lang: 'ko' | 'en' = 'ko'): Project {
     if (evidence && (!['Apple Vision + pixels', 'Pixels only'].includes(evidence.engine) || !str(evidence.sourceFingerprint, 100) || !Number.isInteger(evidence.textLines) || evidence.textLines < 0 || evidence.textLines > 200 || !Number.isFinite(evidence.elapsedMs) || evidence.elapsedMs < 0 || !['split', 'image-left', 'stacked'].includes(evidence.direction) || typeof evidence.mediaUsed !== 'boolean' || !Array.isArray(evidence.palette) || evidence.palette.length > 8 || !evidence.palette.every(c => /^#[a-fA-F0-9]{6}$/.test(c)))) throw err('레퍼런스 분석 기록이 올바르지 않습니다.', 'Invalid reference analysis record.');
     if (page.importOrigin !== undefined) {
       const o = page.importOrigin as unknown as Record<string, unknown>;
-      const rel = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 260 && !/^[/\\]|[\x00-\x1f\x7f]|\\/.test(v);
-      if (!o || typeof o !== 'object' || Array.isArray(o) || !rel(o.file) || (o.folder !== undefined && !rel(o.folder)) || (o.via !== undefined && !['pick', 'drop', 'open'].includes(o.via as string)) || (o.at !== undefined && !str(o.at, 40)) || (o.files !== undefined && (!Array.isArray(o.files) || o.files.length > 500 || !o.files.every(rel)))) throw err('페이지 출처 기록이 올바르지 않습니다.', 'Invalid page import origin.');
-      page.importOrigin = {
+      // A name relative to what was brought in: never a drive, a home folder or a root, and no control or direction-turning character.
+      const rel = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 260 && !/^[/\\~]|^[A-Za-z]:|[\x00-\x1f\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]|\\/.test(v);
+      const name = (v: unknown) => rel(v) && !(v as string).includes('/');
+      // Where a page came from is a note beside the design: one this version cannot read is left out, and the board opens without it.
+      if (!o || typeof o !== 'object' || Array.isArray(o) || !name(o.file) || (o.folder !== undefined && !name(o.folder)) || (o.via !== undefined && !['pick', 'drop', 'open'].includes(o.via as string)) || (o.at !== undefined && !str(o.at, 40)) || (o.files !== undefined && (!Array.isArray(o.files) || o.files.length > 500 || !o.files.every(rel)))) delete page.importOrigin;
+      else page.importOrigin = {
         file: o.file as string,
         ...(o.folder !== undefined ? {folder: o.folder as string} : {}),
         ...(o.via !== undefined ? {via: o.via as PageImportOrigin['via']} : {}),
