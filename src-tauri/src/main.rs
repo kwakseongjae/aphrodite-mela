@@ -12,6 +12,7 @@ mod opened;
 mod page_wall;
 mod reference;
 mod references;
+mod site;
 mod skills;
 mod snapshot;
 mod snapshot_capture;
@@ -48,6 +49,7 @@ fn main() {
         .manage(connect::LimitsCache::default())
         .manage(agent::AgentBridge::default())
         .manage(opened::OpenedState(Default::default()))
+        .manage(site::SiteState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(import::plugin())
         .plugin(tauri_plugin_fs::init())
@@ -129,6 +131,13 @@ fn main() {
             import::html_project_check,
             import::html_project_inspect,
             import::html_project_publish,
+            site::site_open,
+            site::site_style,
+            site::site_file,
+            site::site_media,
+            site::site_stage,
+            site::site_finish,
+            site::site_close,
             opened::opened_take,
             opened::opened_file_read
         ])
