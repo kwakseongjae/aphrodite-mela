@@ -107,7 +107,8 @@ function parseOne(raw: unknown, index: number): {op: Op} | {error: string} {
   const o = raw as Record<string, unknown>;
   const kind = str(o.op, 20);
   if (!kind || !(opKinds as readonly string[]).includes(kind)) {
-    return {error: unknownValue(`${where}.op`, String(o.op ?? ''), opKinds)};
+    // Every op is named: an agent that guessed a name learns the one there is (0.3-N1c fix 1).
+    return {error: unknownValue(`${where}.op`, String(o.op ?? ''), opKinds, undefined, opKinds.length)};
   }
   switch (kind as OpKind) {
     /* A free page: made with its whole document, replaced whole, or changed one exact passage at a time.

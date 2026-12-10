@@ -26,6 +26,10 @@ function distance(a: string, b: string): number {
 export function didYouMean(value: string, valid: readonly string[]): string | undefined {
   const needle = value.trim().toLowerCase();
   if (!needle) return undefined;
+  // The same name written without its separators ("deletepage", "delete-page") is that name.
+  const flat = (s: string) => s.toLowerCase().replace(/[\s_-]/g, '');
+  const same = valid.find(candidate => flat(candidate) === flat(needle));
+  if (same) return same;
   // A valid value sitting inside what was sent ("hero-large", "footer-bar") is a near miss no edit
   // distance would forgive, and it is the mistake agents actually make. Longest wins.
   let contained: string | undefined;
@@ -45,9 +49,9 @@ export function didYouMean(value: string, valid: readonly string[]): string | un
 }
 
 /** The standard shape: what you sent, what is accepted, the nearest hit, and what to call next. */
-export function unknownValue(field: string, value: string, valid: readonly string[], next?: string): string {
-  const shown = valid.slice(0, LIST_LIMIT).join(', ');
-  const more = valid.length > LIST_LIMIT ? `, … (${valid.length} in all)` : '';
+export function unknownValue(field: string, value: string, valid: readonly string[], next?: string, limit = LIST_LIMIT): string {
+  const shown = valid.slice(0, limit).join(', ');
+  const more = valid.length > limit ? `, … (${valid.length} in all)` : '';
   const near = didYouMean(value, valid);
   return [
     `unknown ${field} "${value}".`,
