@@ -15,13 +15,22 @@ import {editorBundle,serveEditor,readBrowserPid,killBrowserProcess} from './supp
  * profile of its own, under this test's temporary folder, with Chrome's form history on: the full build (Playwright's
  * Chromium when it is installed, the machine's Chrome otherwise, as on CI). The headless shell keeps none, so where
  * no full build is here the test is skipped and says why; on CI that is a failure by name instead.
- * What Chrome kept is read from the profile's Web Data after it has closed, the way the review measured it
- * (lab/review-board/evidence/reviews/2026-12-09-N1b-fix9g-neon-review.md, section 2).
  *
- * A form of the test's own, with a field no app field shares and no autocomplete attribute, is submitted first in the
- * same profile: its row is what shows Chrome kept form history at all, so an empty table cannot pass by itself.
+ * Both sides are measured. Keeping: what Chrome kept is read from the profile's Web Data after it has closed, the way
+ * the review measured it (lab/review-board/evidence/reviews/2026-12-09-N1b-fix9g-neon-review.md, section 2).
+ * Offering: a trace of the press on the page form's field, where Chrome asks its form history for earlier values of a
+ * field it may offer them to (GetFormValuesForElementName) and asks nothing for a field that says autocomplete="off".
+ * Headless Chrome never shows the dropdown itself, so the ask is what can be seen.
+ *
+ * Two forms of the test's own, with fields no app field shares and no autocomplete attribute, are the controls: the
+ * first is pressed while tracing until the ask shows (so an empty trace cannot pass by itself) and submitted before
+ * the app's forms, the second is submitted after them; both rows must be in Web Data, so a table that never received
+ * the later writes cannot pass by itself either. Neither control is pressed once it holds a value, so no dropdown opens.
  */
-test('a board name submitted in Chrome with its form history on is never kept for the page form beside it',async t=>{
+const ask='GetFormValuesForElementName';
+const categories=['toplevel','toplevel.flow','browser','mojom','ui','views','input','blink'];
+
+test('a board name submitted in Chrome with its form history on is never kept, and the page form never asks for one',async t=>{
   const none=(why:string)=>{if(process.env.CI)assert.fail(`${why}; on CI this test must run`);t.skip(why);};
   const executablePath=process.env.CHROME_BIN;
   if(executablePath?.includes('headless-shell'))return none('CHROME_BIN names the headless shell, which keeps no form history, and no full Chrome is asked for');
@@ -32,7 +41,10 @@ test('a board name submitted in Chrome with its form history on is never kept fo
     let context;
     try{context=await chromium.launchPersistentContext(join(dir,'profile'),{executablePath,channel,headless:true,viewport:{width:1440,height:900}});}
     catch(error){if(channel==='chrome'&&/Chromium distribution 'chrome' is not found/.test(String(error)))return none('no full Chrome here: neither Playwright\'s Chromium nor Google Chrome is installed, and the headless shell keeps no form history');throw error;}
-    const pid=context.browser()?await readBrowserPid(context.browser()!,15_000):undefined;
+    const browser=context.browser();
+    assert.ok(browser,'the persistent context gives no browser to trace');
+    const pid=await readBrowserPid(browser,15_000);
+    const traced=async(press:()=>Promise<unknown>,ms:number)=>{await browser.startTracing(undefined,{categories});await press();await new Promise(r=>setTimeout(r,ms));return (await browser.stopTracing()).toString().split(ask).length-1;};
     let closed=false;
     try{
       await serveEditor(context,output);
@@ -41,11 +53,15 @@ test('a board name submitted in Chrome with its form history on is never kept fo
       await page.waitForFunction(()=>Boolean((window as any).scene));
       await page.evaluate("scene.board('Field history board')");
       await page.evaluate(()=>{
-        document.body.insertAdjacentHTML('beforeend','<form id="history-control" style="position:fixed;left:8px;bottom:8px;z-index:2147483647"><input name="history-control"><button type="submit">Keep</button></form>');
-        const form=document.querySelector('#history-control')!;
-        form.addEventListener('submit',e=>{e.preventDefault();e.stopPropagation();form.remove();});
+        for(const [id,bottom] of [['history-control',8],['history-late',48]] as const){
+          document.body.insertAdjacentHTML('beforeend',`<form id="${id}" style="position:fixed;left:8px;bottom:${bottom}px;z-index:2147483647"><input name="${id}"><button type="submit">Keep</button></form>`);
+          const form=document.querySelector('#'+id)!;
+          form.addEventListener('submit',e=>{e.preventDefault();e.stopPropagation();form.remove();});
+        }
       });
-      await page.locator('#history-control input').click();
+      let asked=0;
+      for(let i=0;i<8&&!asked;i++)asked=await traced(()=>page.locator('#history-control input').click(),1_000);
+      assert.ok(asked>0,`this browser's trace never showed ${ask}, even for a field that allows it, so the test cannot see the page form asking`);
       await page.keyboard.type('Kept by the browser');
       await page.keyboard.press('Enter');
       await page.locator('#history-control').waitFor({state:'detached'});
@@ -60,8 +76,14 @@ test('a board name submitted in Chrome with its form history on is never kept fo
 
       await page.evaluate("scene.view('layers')");
       await page.locator('[data-action="add-page"]').click();
-      await page.locator('#page-form input[name="name"]').click();
-      await page.waitForTimeout(500);
+      assert.equal(await traced(()=>page.locator('#page-form input[name="name"]').click(),3_000),0,'the page form\'s name field asked the browser for earlier values to offer');
+
+      await page.keyboard.press('Escape');
+      await page.locator('#page-form').waitFor({state:'detached'});
+      await page.locator('#history-late input').click();
+      await page.keyboard.type('Written last');
+      await page.keyboard.press('Enter');
+      await page.locator('#history-late').waitFor({state:'detached'});
     }finally{
       let timer:ReturnType<typeof setTimeout>|undefined;
       closed=await Promise.race([context.close().then(()=>true),new Promise<boolean>(r=>{timer=setTimeout(()=>r(false),60_000);})]);
@@ -72,9 +94,10 @@ test('a board name submitted in Chrome with its form history on is never kept fo
     const webData=join(dir,'profile','Default','Web Data');
     assert.ok(existsSync(webData),'this browser kept no form history (its profile has no Web Data), so the test shows nothing');
     const db=new DatabaseSync(webData,{readOnly:true});
-    const rows=db.prepare('SELECT name,value FROM autofill').all() as {name:string,value:string}[];
+    const rows=(db.prepare('SELECT name,value FROM autofill').all() as {name:string,value:string}[]).map(r=>`${r.name}: ${r.value}`);
     db.close();
-    assert.ok(rows.some(r=>r.name==='history-control'&&r.value==='Kept by the browser'),`this browser kept no form history, so the test shows nothing: ${JSON.stringify(rows)}`);
-    assert.deepEqual(rows.filter(r=>r.name!=='history-control').map(r=>`${r.name}: ${r.value}`),[],'no field of the app is kept by the browser');
+    const controls=['history-control: Kept by the browser','history-late: Written last'];
+    assert.deepEqual(controls.filter(c=>!rows.includes(c)),[],`this browser did not keep the controls, so the test shows nothing: ${JSON.stringify(rows)}`);
+    assert.deepEqual(rows.filter(r=>!controls.includes(r)),[],'no field of the app is kept by the browser');
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
