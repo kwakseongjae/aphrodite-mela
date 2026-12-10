@@ -6,7 +6,7 @@ Nothing here runs the site's code. The engine reads HTML and stylesheets as text
 
 ## Who can use it
 
-Only the person. Every native command is accepted from the app's main window with the shell credential, and from nothing else (`src-tauri/src/site.rs`, `src-tauri/src/references.rs`). The credential is only in the main window's top frame. Any other window, any frame, and any caller without it gets `person_only` before a request is made. The TypeScript entry points (`src/site/read.ts`) refuse an agent's dispatch, a forged person and a missing dispatch the same way, before they call anything. They use the two person-only rows the HTML import uses (`edit.import-html`, `outside.import`).
+Only the person. Every native command is accepted from the app's main window with the shell credential, and from nothing else (`src-tauri/src/site.rs`, `src-tauri/src/references.rs`). The credential is only in the main window's top frame. Any other window, any frame, and any caller without it gets `person_only` before a request is made. The window and the credential cannot tell an agent's command run inside the main window from the person. So the TypeScript side checks the author too: the entry points (`src/site/read.ts`) and every native call in the adapter (`src/site/native.ts`) refuse an agent's dispatch, a forged person and a missing dispatch before they call anything. They use the two person-only rows the HTML import uses (`edit.import-html`, `outside.import`).
 
 No agent transport has a path in. The command table has no row, route, tool or control for any of it. Loopback, MCP, the in-app bridge and quick actions all run through that table. `tests/site-channel.test.ts` and `tests/command-effects.test.ts` hold this.
 
@@ -22,7 +22,7 @@ No agent transport has a path in. The command table has no row, route, tool or c
 
 **Inline scripts.** A page's own `<script>` blocks and `on…` attributes stay in the page. On the board they run inside the free page's wall, as any free page's scripts do (`script-src 'unsafe-inline'`, `connect-src 'none'`, no network). The report counts external scripts, inline scripts and event handlers separately. Whether a page from another site keeps its inline scripts is an open decision for the planner.
 
-A page from the web cannot name a file on the person's board or machine. A `media:`, `page:`, `file:` or `asset:` reference in it is refused as `outside` and written as `#`.
+A page from the web cannot name a file on the person's board or machine, or one of their pages. A `media:`, `page:`, `file:` or `asset:` address in an attribute (`src`, `href`, `poster`, `data`, `action` and the like), a `srcset` or a CSS `url()` is refused as `outside` and written as `#`.
 
 ## The checks on every request
 
@@ -92,7 +92,7 @@ The import engine's own codes pass through as it names them, for example `css_cy
 
 Inside, each fetched address becomes a file of the import engine, keyed by that address. Relative references resolve against the final address after redirects, a stylesheet's against its own final address, and the page's against any `<base href>`. `resolvePage` and `rewriteCss` then do what they do for a person's own files. Each fetched stylesheet's references are made absolute before the engine reads it. So a reference left as written means the same thing once its sheet is inlined, and one missing picture never drops a whole stylesheet.
 
-`landSite(prepared, dispatch, target)` lands the page on the current board as a free page. It does this in one undoable change, on the person's `edit.import-html` row, through the import engine's own placement. Its pictures and fonts are staged at that moment, published when the change lands, and let go if it does not. Land within the reading's 5 minutes. Otherwise the reading has ended (`no_session`), and the page has to be opened again. `transport.close()` lets a reading go that will not land.
+`landSite(prepared, dispatch, target)` lands the page on the current board as a free page. It does this in one undoable change, on the person's `edit.import-html` row, through the import engine's own placement. Its pictures and fonts are staged at that moment, published when the change lands, and let go if it does not. If they cannot be settled after the page has landed, the page stays and the result carries a `finishIssue` code, as with the HTML import. Land within the reading's 5 minutes. Otherwise the reading has ended (`no_session`), and the page has to be opened again. `transport.close()` lets a reading go that will not land.
 
 **Which page field carries the origin is not decided yet.** Until it is, `landSite` gives the origin back in its result.
 
