@@ -135,6 +135,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'bring.landedMany':{n:'3'},
     'bring.nameTaken':{name:'Spring'},
     'bring.originDay':{month:'11',day:'30'},
+    'pop.boardFile':{ext:'aph'},
     'bring.splitNew':{total:'41',boards:'2',breakdown:'30 in "A", 11 in "A (2)"'},
     'bring.splitPart':{count:'30',name:'A'},
     'bring.treeTopNote':{n:'2',name:'Artifacts'},
@@ -253,3 +254,4 @@ test('bring-in sentences write the singular and the plural, and no particle is l
   assert.match(words['bring.busyOne'].ko, /요…$/, 'busyOne is a sentence');
   assert.equal(words['bring.originViaOpen'].ko, '파일을 열어서 넣음');
 });
+

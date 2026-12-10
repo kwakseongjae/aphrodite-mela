@@ -11,11 +11,11 @@ import {frameMenus, railHtml} from '../src/editor/frame';
 import {workspaceHome} from '../src/workspace/home';
 import {initialProject} from '../src/model';
 import {entryFor} from '../src/workspace/library';
+import {BOARD_FILE} from '../src/board-file';
 
 const BRING_IN_ACTIONS = [
   'pick-html',
   'pick-folder',
-  'pick-tree',
   'bring-in-where',
   'bring-in-apply',
   'bring-in-stop',
@@ -68,7 +68,8 @@ test('the rail entry reads Bring in / 넣기 and omits any address entry', () =>
     const menu = frameMenus({language, panelOpen: true, viewOnly: false, media: false, theme: 'system'}, '')['rail-file'];
     assert.match(menu, /data-action="pick-html"/);
     assert.match(menu, /data-action="pick-folder"/);
-    assert.match(menu, /data-action="pick-tree"/);
+    assert.doesNotMatch(menu, /data-action="pick-tree"/, 'a folder of projects is read from what the folder holds, not a row of its own');
+    assert.doesNotMatch(menu, /…/, 'no bring-in row ends in "…"');
     assert.match(menu, /data-action="pick-media"/);
     assert.ok(!menu.includes(forbidden), `rail-file (${language}) must not draw "${forbidden}"`);
   }
@@ -86,7 +87,8 @@ test('Home exposes the Bring in menu without an address entry and draws the quie
     assert.ok(htmlEmpty.includes(label), `Home (${language}) must show "${label}"`);
     assert.match(htmlEmpty, /data-action="pick-html"/);
     assert.match(htmlEmpty, /data-action="pick-folder"/);
-    assert.match(htmlEmpty, /data-action="pick-tree"/);
+    assert.doesNotMatch(htmlEmpty, /data-action="pick-tree"/);
+    assert.ok(htmlEmpty.includes(`.${BOARD_FILE.extension} ${language === 'ko' ? '파일' : 'file'}`), 'the board file row is named by its extension');
     assert.match(htmlEmpty, /data-action="import-project"/);
     assert.ok(!htmlEmpty.includes(forbidden), `Home (${language}) must not draw "${forbidden}"`);
     assert.ok(htmlEmpty.includes(emptyInvite), `Empty Home (${language}) must include the quiet bring-in invite`);

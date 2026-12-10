@@ -24,7 +24,7 @@ beforeEach(async () => {
 });
 
 type NativeMock = {
-  pick?: Partial<Record<'files' | 'folder' | 'tree', unknown>>;
+  pick?: Partial<Record<'files' | 'folder' | 'tree' | 'treeLater', unknown>>;
   files?: Record<string, Record<string, string>>;
   media?: Record<string, Record<string, {sha: string; bytes: number; mime: string}>>;
   publishDelayMs?: number;
@@ -38,8 +38,9 @@ async function installNativeMock(mock: NativeMock) {
       async invoke(cmd, args = {}) {
         const state = window.__MOCK_IMPORT__;
         if (cmd === 'html_project_pick') {
-          const mode = args.tree ? 'tree' : args.folder ? 'folder' : 'files';
-          return state.pick?.[mode] ?? null;
+          // The one "폴더" row picks a folder deeper (tree) and the app reads from what it holds whether it is one board or several.
+          if (args.tree) return state.pick?.tree ?? state.pick?.folder ?? null;
+          return state.pick?.[args.folder ? 'folder' : 'files'] ?? null;
         }
         if (cmd === 'html_import_read') {
           // A test holds every read on this latch while it presses something mid-plan.
@@ -82,9 +83,12 @@ test('rail and Home menus say Bring in / 넣기, have no address row, and empty 
   await railMenu.waitFor({state: 'visible'});
   const railText = await railMenu.innerText();
   assert.doesNotMatch(railText, /주소…|An address…/);
-  assert.ok(await railMenu.locator('[data-action="pick-html"]').isVisible());
-  assert.ok(await railMenu.locator('[data-action="pick-folder"]').isVisible());
-  assert.ok(await railMenu.locator('[data-action="pick-tree"]').isVisible());
+  // Two bring-in rows (owner 2026-12-10 D1): 파일 and 폴더, with no trailing "…"; a folder of projects is read from what the folder holds.
+  const rowText = async (menu: typeof railMenu, act: string) => (await menu.locator(`[data-action="${act}"]`).innerText()).trim();
+  assert.equal(await rowText(railMenu, 'pick-html'), '파일');
+  assert.equal(await rowText(railMenu, 'pick-folder'), '폴더');
+  assert.equal(await railMenu.locator('[data-action="pick-tree"]').count(), 0);
+  assert.doesNotMatch(railText, /…/);
   await page.keyboard.press('Escape');
 
   await page.evaluate(() => {
@@ -96,7 +100,11 @@ test('rail and Home menus say Bring in / 넣기, have no address row, and empty 
   await page.locator('.folio-bring-in > summary').click();
   const homeMenu = page.locator('.folio-bring-in .ui-menu');
   assert.ok(await homeMenu.isVisible());
-  assert.doesNotMatch(await homeMenu.innerText(), /주소…|An address…/);
+  assert.doesNotMatch(await homeMenu.innerText(), /주소…|An address…|…/);
+  assert.equal(await rowText(homeMenu, 'pick-html'), '파일');
+  assert.equal(await rowText(homeMenu, 'pick-folder'), '폴더');
+  assert.equal(await rowText(homeMenu, 'import-project'), '.aph 파일', 'the board file row is named by the extension the export writes');
+  assert.equal(await homeMenu.locator('[data-action="pick-tree"]').count(), 0);
 });
 
 test('look before it lands on board: shows pages, siblings, stays-out, won’t-move, Escape cancels without writing, apply lands with origin and one-step undo', async () => {
@@ -233,7 +241,7 @@ test('folder of folders shows checklist, updates count on uncheck, allows stoppi
 
   await page.evaluate('scene.home()');
   await page.locator('.folio-bring-in > summary').click();
-  await page.locator('.folio-bring-in [data-action="pick-tree"]').click();
+  await page.locator('.folio-bring-in [data-action="pick-folder"]').click();
 
   const sheet = page.locator('#modal-root [data-bring-in-sheet="tree"]');
   await sheet.waitFor({state: 'visible'});
@@ -331,7 +339,7 @@ test('look sheet scrolls inside itself with primary button visible at 1024x640, 
 
   // Agents get 403 on every new bring-in control
   await page.evaluate('scene.mark()');
-  for (const act of ['pick-html', 'pick-folder', 'pick-tree', 'bring-in-apply', 'bring-in-where', 'bring-in-stop']) {
+  for (const act of ['pick-html', 'pick-folder', 'bring-in-apply', 'bring-in-where', 'bring-in-stop']) {
     const reply = await page.evaluate(action => (window as any).aphroditeAgent.run('act', {action}, 'astra'), act);
     assert.equal(reply.status, 403, `agent act ${act} must return 403, got ${JSON.stringify(reply)}`);
   }
@@ -444,7 +452,7 @@ test('focus enters each bring-in sheet on its first control, not its close butto
     publishDelayMs: 250,
     pick: {
       folder: twoPageFolder.pick!.folder,
-      tree: {issues: [], folders: [
+      treeLater: {issues: [], folders: [
         {grant: 'root', name: '묶음', names: [], overflow: 0, issues: []},
         {grant: 'c1', name: '가', directory: '가', names: ['a.html'], overflow: 0, issues: []},
         {grant: 'c2', name: '나', directory: '나', names: ['b.html'], overflow: 0, issues: []},
@@ -494,9 +502,10 @@ test('focus enters each bring-in sheet on its first control, not its close butto
     await rm(dir, {recursive: true, force: true});
   }
 
-  // Tree, then its outcome after Stop
+  // Tree, then its outcome after Stop: the same 폴더 row, on a folder whose inner folders hold the pages
+  await page.evaluate(() => { const p = (window as any).__MOCK_IMPORT__.pick; p.tree = p.treeLater; });
   await page.locator('.folio-bring-in > summary').click();
-  await page.locator('.folio-bring-in [data-action="pick-tree"]').click();
+  await page.locator('.folio-bring-in [data-action="pick-folder"]').click();
   const tree = page.locator('#modal-root [data-bring-in-sheet="tree"]');
   await tree.waitFor({state: 'visible'});
   await page.waitForFunction(() => !!document.activeElement?.closest('#modal-root .ui-bi-modal'));
@@ -522,7 +531,7 @@ test('while a bring-in runs, the keys that open a dialog do nothing, and Stop st
     media: {c1: {'1.png': {sha: '1'.repeat(64), bytes: 9, mime: 'image/png'}}, c2: {'2.png': {sha: '2'.repeat(64), bytes: 9, mime: 'image/png'}}, c3: {'3.png': {sha: '3'.repeat(64), bytes: 9, mime: 'image/png'}}},
   });
   await page.locator('.ui-rail [data-pop="rail-file"]').click();
-  await page.locator('.ui-pop [data-action="pick-tree"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
   const sheet = page.locator('#modal-root [data-bring-in-sheet="tree"]');
   await sheet.waitFor({state: 'visible'});
   await sheet.locator('[data-action="bring-in-apply"]').click();
@@ -644,7 +653,7 @@ test('a hand-over that arrives while a bring-in runs waits until it ends, then o
     media: {c1: {'1.png': {sha: '1'.repeat(64), bytes: 9, mime: 'image/png'}}, c2: {'2.png': {sha: '2'.repeat(64), bytes: 9, mime: 'image/png'}}},
   });
   await page.locator('.ui-rail [data-pop="rail-file"]').click();
-  await page.locator('.ui-pop [data-action="pick-tree"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
   const tree = page.locator('#modal-root [data-bring-in-sheet="tree"]');
   await tree.waitFor({state: 'visible'});
   await tree.locator('[data-action="bring-in-apply"]').click();
@@ -792,7 +801,7 @@ test('Stop: the boards already made are whole, and the boards not started do not
     media: {c1: {'1.png': {sha: '1'.repeat(64), bytes: 9, mime: 'image/png'}}, c2: {'2.png': {sha: '2'.repeat(64), bytes: 9, mime: 'image/png'}}, c3: {'3.png': {sha: '3'.repeat(64), bytes: 9, mime: 'image/png'}}},
   });
   await page.locator('.ui-rail [data-pop="rail-file"]').click();
-  await page.locator('.ui-pop [data-action="pick-tree"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
   const sheet = page.locator('#modal-root [data-bring-in-sheet="tree"]');
   await sheet.waitFor({state: 'visible'});
   await sheet.locator('[data-action="bring-in-apply"]').click();
@@ -815,14 +824,14 @@ test('Stop: the boards already made are whole, and the boards not started do not
 test('each bring-in handler checks for itself that a person pressed it, even past the gate in front of it', async () => {
   const {page} = rig;
   const press = (act: string, data: Record<string, string> = {}) => page.evaluate(([a, d]) => (window as any).scene.agentPress(a, d).then(() => 'quiet', (e: unknown) => `threw ${String(e)}`), [act, data] as const);
-  await installNativeMock({...twoPageFolder, publishDelayMs: 300, pick: {...twoPageFolder.pick, tree: {issues: [], folders: [
+  await installNativeMock({...twoPageFolder, publishDelayMs: 300, pick: {...twoPageFolder.pick, treeLater: {issues: [], folders: [
     {grant: 'root', name: '묶음', names: [], overflow: 0, issues: []},
     {grant: 'c1', name: '가', directory: '가', names: ['a.html'], overflow: 0, issues: []},
     {grant: 'c2', name: '나', directory: '나', names: ['b.html'], overflow: 0, issues: []},
   ]}}, files: {...twoPageFolder.files, c1: {'a.html': '<img src="1.png">'}, c2: {'b.html': '<img src="2.png">'}},
   media: {...twoPageFolder.media, c1: {'1.png': {sha: '1'.repeat(64), bytes: 9, mime: 'image/png'}}, c2: {'2.png': {sha: '2'.repeat(64), bytes: 9, mime: 'image/png'}}}});
   const calls = await countCalls();
-  for (const act of ['pick-html', 'pick-folder', 'pick-tree']) assert.equal(await press(act), 'quiet', `${act} is refused by its handler before anything runs`);
+  for (const act of ['pick-html', 'pick-folder']) assert.equal(await press(act), 'quiet', `${act} is refused by its handler before anything runs`);
   assert.equal((await calls()).html_project_pick ?? 0, 0, 'no picker opened for an agent');
   assert.equal(await page.locator('input[data-upload]').count(), 0, 'no browser picker either');
 
@@ -839,8 +848,9 @@ test('each bring-in handler checks for itself that a person pressed it, even pas
   assert.equal(await sheet.count(), 1, 'the person\'s sheet is still open');
   await page.keyboard.press('Escape');
 
+  await page.evaluate(() => { const p = (window as any).__MOCK_IMPORT__.pick; p.tree = p.treeLater; });
   await page.locator('.ui-rail [data-pop="rail-file"]').click();
-  await page.locator('.ui-pop [data-action="pick-tree"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
   const tree = page.locator('#modal-root [data-bring-in-sheet="tree"]');
   await tree.waitFor({state: 'visible'});
   await tree.locator('[data-action="bring-in-apply"]').click();

@@ -148,6 +148,17 @@ export function describeHtmlDrop(transfer: DataTransfer): ProjectSelection | nul
   return {folders: [], issues: [{name: '', code: 'project_picker_required'}]};
 }
 
+/**
+ * One "폴더" row (0.3-L2a fix 1 D1): a picked folder is a folder of projects (a board per inner folder, its own
+ * top-level pages a board of their own) when an inner folder holds pages, and one board when none does.
+ * Takes a selection picked a folder deeper.
+ */
+export function folderOrProjects(selection: ProjectSelection): ProjectSelection {
+  const [root, ...inner] = selection.folders;
+  if (!root || inner.some(folder => folder.names.length)) return selection;
+  return {folders: [root], issues: selection.issues};
+}
+
 /** The selection is made by the panel or delivered by the OS. Only relative display names leave here. */
 export async function planHtmlImport(input: ProjectSelection | File | readonly File[], destination: Destination, target: PlanTarget, options: PlanOptions = {}): Promise<HtmlPlan> {
   const selection = 'folders' in input ? input : fromFiles('arrayBuffer' in input ? [input] : input);

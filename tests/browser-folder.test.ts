@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import {personAt} from '../src/agent/dispatch';
 import {newBoard} from '../src/editor/starter';
 import {upsertProject, type Library} from '../src/workspace/library';
-import {applyHtmlPlan, planHtmlImport, type PlanTarget} from '../src/import/plan';
+import {applyHtmlPlan, folderOrProjects, planHtmlImport, type PlanTarget} from '../src/import/plan';
 import {selectionFromBrowserDirectory} from '../src/import/browser-folder';
 
 const person = personAt({isTrusted: true})!;
@@ -70,4 +70,14 @@ test('a folder of projects: each child folder is its own folder, deeper folders 
   assert.deepEqual(selection.folders[2].issues, [{name: 'old', code: 'depth_limit'}]);
   const flat = selectionFromBrowserDirectory(files, false, async () => { throw new Error('unused'); });
   assert.deepEqual(flat.folders.map(f => f.names), [['top.html']], 'one folder looks no further than its own pages');
+});
+
+test('the one 폴더 row: a folder whose inner folders hold pages is a folder of projects, and one board otherwise', () => {
+  const site = selectionFromBrowserDirectory([at('사이트/index.html', '<p>i</p>', 'text/html'), at('사이트/img/a.png', 'x', 'image/png')], true, async () => { throw new Error('unused'); });
+  assert.deepEqual(folderOrProjects(site).folders.map(f => f.name), ['사이트'], 'no inner folder holds pages: one board');
+  const both = selectionFromBrowserDirectory([at('모음/top.html', '<p>t</p>', 'text/html'), at('모음/가/a.html', '<p>a</p>', 'text/html')], true, async () => { throw new Error('unused'); });
+  assert.equal(folderOrProjects(both), both, 'an inner folder holds pages: a folder of projects, its own pages a board of their own');
+  const projects = selectionFromBrowserDirectory([at('묶음/가/a.html', '<p>a</p>', 'text/html'), at('묶음/나/b.html', '<p>b</p>', 'text/html')], true, async () => { throw new Error('unused'); });
+  assert.equal(folderOrProjects(projects), projects, 'only inner folders hold pages: a board per folder');
+  assert.deepEqual(projects.folders.map(f => f.name), ['묶음', '가', '나']);
 });

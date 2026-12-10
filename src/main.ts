@@ -98,7 +98,7 @@ import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord,opensDialog} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
-import {describeHtmlDrop,planHtmlImport,applyHtmlPlan,type HtmlPlan,type Outcome,type PlanTarget,type ProjectSelection} from './import/plan';
+import {describeHtmlDrop,folderOrProjects,planHtmlImport,applyHtmlPlan,type HtmlPlan,type Outcome,type PlanTarget,type ProjectSelection} from './import/plan';
 import {ALL_ENGINE_CODES,buildBringInView,bringInSheetHtml,dropOverlayHtml,pageOriginHtml,reasonSentence,wontFitHere,type BringInProgress} from './import/view';
 import {selectionFromBrowserDirectory} from './import/browser-folder';
 import {pageStorage} from './storage';
@@ -2063,11 +2063,11 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'panel-view': {const next=el.dataset.view;if(!isPanelView(next)){fail('panel-view requires data.view ("chat", "layers", or "assets").',400);break;}showView(next);render(d);break;}
     // "+ 파일": a picture or a video chosen from this Mac goes where a dropped one would, at the middle of the board in view.
     case 'pick-media': if(heldBack(d,'edit.media'))break;pickFile(d,mediaMimes.join(','),async file=>{if(!here()||heldBack(d,'edit.media'))return;const space=spaceEl();await putMedia([file],screenToWorld(camera,{x:(space?.clientWidth??0)/2,y:(space?.clientHeight??0)/2}),d,'media:pick');});break;
-    // "넣기" → HTML files, folder, or folder of project folders: opens the look-before-it-lands sheet before anything is recorded.
-    case 'pick-html': case 'pick-folder': case 'pick-tree': {
+    // "넣기" → HTML files, or a folder (one board, or a folder of projects, as what it holds says): opens the look-before-it-lands sheet before anything is recorded.
+    case 'pick-html': case 'pick-folder': {
       if(refusal(d,'edit.import-html'))break;
       document.querySelectorAll<HTMLDetailsElement>('details.folio-bring-in[open]').forEach(el=>{el.open=false;});
-      const mode=act==='pick-tree'?'tree':act==='pick-folder'?'folder':'files';
+      const mode=act==='pick-folder'?'tree':'files';
       const wasOnBoard=screen==='editor',wasBoardId=project.id;
       const runSource=async(source:ProjectSelection|File[])=>{
         if(wasOnBoard&&(screen!=='editor'||project.id!==wasBoardId)){toast(word('import.changed',uiLanguage));return;}
@@ -2076,11 +2076,11 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       if(hasNativeImport()){
         const {pickProjectHtml}=await import('./import/native');
         const chosen=await pickProjectHtml(mode,d);
-        if(chosen)await runSource(chosen);
+        if(chosen)await runSource(mode==='tree'?folderOrProjects(chosen):chosen);
       }else if(mode==='files'){
         pickFile(d,'.html,.htm,text/html',async()=>{},{multiple:true,onFiles:async files=>runSource(files)});
       }else{
-        pickFile(d,'',async()=>{},{multiple:true,directory:true,onFiles:async files=>runSource(selectionFromBrowserDirectory(files,mode==='tree',blob=>frameHost.put(blob)))});
+        pickFile(d,'',async()=>{},{multiple:true,directory:true,onFiles:async files=>{const deeper=selectionFromBrowserDirectory(files,true,blob=>frameHost.put(blob));await runSource(folderOrProjects(deeper)===deeper?deeper:selectionFromBrowserDirectory(files,false,blob=>frameHost.put(blob)));}});
       }
       break;
     }

@@ -1482,7 +1482,6 @@ const commandsForScheme = scheme => {
     controls: [
       filePicker('pick-html'),
       filePicker('pick-folder'),
-      filePicker('pick-tree'),
       action('bring-in-where'),
       action('bring-in-apply'),
       action('bring-in-stop'),
