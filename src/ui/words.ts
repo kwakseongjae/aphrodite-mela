@@ -72,6 +72,7 @@ export const words={
   'status.noSelection':pair("No selection","고른 것 없음"),
   'status.selected':pair("Selected","고른 것"),
   'status.components':pair("blocks","블록"),
+  'status.selectedPage':pair("Selected page {name}","고른 페이지 {name}"),
   'status.page':pair("Page","페이지"),
   'save.unsaved':pair("Not saved yet","아직 저장되지 않음"),
   'save.saving':pair("Saving to this Mac…","이 Mac에 저장하는 중…"),

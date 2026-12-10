@@ -38,6 +38,10 @@ test('state line summarises page, selection, system, approval, viewport and save
   assert.match(en,/Page Home/);assert.match(en,/7 blocks/);assert.match(en,/Selected Editorial hero/);assert.match(en,/Draft/);assert.match(en,/Mobile 390px/);assert.match(en,/Saved/);
   const ko=stateLine({page:'홈',blocks:0,system:'Toss inspired',approved:true,viewport:'desktop',saved:false,language:'ko'});
   assert.match(ko,/0 블록/);assert.match(ko,/고른 것 없음/);assert.match(ko,/승인됨/);assert.match(ko,/저장 안 됨/);
+  // 0.3-N7c fix 1: a page picked by its name tag is what is selected, in both languages.
+  const pageKo=stateLine({page:'홈',blocks:3,selectedPage:'홈',system:'x',approved:false,viewport:'desktop',saved:true,language:'ko'});
+  assert.match(pageKo,/고른 페이지 홈/);assert.doesNotMatch(pageKo,/고른 것 없음/);
+  assert.match(stateLine({page:'Home',blocks:3,selectedPage:'Home',system:'x',approved:false,viewport:'desktop',saved:true,language:'en'}),/Selected page Home/);
   assert.doesNotMatch(stateLine({page:'<b>',blocks:1,system:'x',approved:false,viewport:'desktop',saved:true,language:'en'}),/<b>/);
 });
 

@@ -105,6 +105,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'bar.agent':{name:'Claude Code'},
     'bar.line':{request:'Tighten spacing',board:'Light Atelier',pick:''},
     'bar.linePick':{name:'Hero'},
+    'status.selectedPage':{name:'Home'},
     'bar.last':{name:'Claude Code',reason:'Tighten spacing'},
     'msg.approveYours':{commands:shortcutLabel('commands')},
     'layers.reorderTip':{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')},
