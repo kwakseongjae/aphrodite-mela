@@ -6,41 +6,56 @@ import {fileURLToPath} from 'node:url';
 import {commands} from '../src/agent/commands.mjs';
 
 /**
- * 0.3-H4: reading another site is the person's. No agent transport (loopback, MCP, in-app, a quick action over a table
- * control) has a path to a site command or a site card: no row, route, tool or control names one, and nothing an agent's
- * command reaches imports the site module. Handing cards to agents is designed with the agent tool in the next chunk.
+ * 0.3-H4: reading another site, and its card, are the person's. No agent route, tool or transport reaches a site command or a
+ * card: not loopback (src-tauri/src/agent.rs), not MCP (mcp/), not the in-app agent (src/connect, src/agent, the agent route in
+ * src/main.ts), not a quick action over a table control. In Rust the fetch path is not even visible outside the archive module,
+ * so no transport's code can call it: the compiler holds that, and the last test holds the visibility.
  */
 const root = fileURLToPath(new URL('../', import.meta.url));
 const read = (path: string) => readFileSync(join(root, path), 'utf8');
 function files(dir: string, ext: RegExp): string[] {
   return readdirSync(join(root, dir)).flatMap(name => {
     const path = join(dir, name);
-    if (name === 'node_modules' || name === 'vendor') return [];
+    if (name === 'node_modules' || name === 'vendor' || name === 'target') return [];
     return statSync(join(root, path)).isDirectory() ? files(path, ext) : ext.test(name) ? [path] : [];
   });
 }
-const SITE = /\b(?:site_(?:open|style|file|media|stage|finish|close)|references_card(?:_keep)?)\b/;
+const SITE = /\b(?:site_(?:open|style|file|media|stage|finish|close)|references_card(?:_keep)?|SiteState|take_web|fetch::Operation|references::site)\b/;
 const SITE_MODULE = /from\s+['"](?:\.{1,2}\/)+(?:src\/)?site\/|import\(\s*['"](?:\.{1,2}\/)+(?:src\/)?site\//;
+const SITE_CALLS = /\b(?:openSite|prepareSite|landSite|readSite|keepSiteCard|keepCard|readCard)\s*\(/;
 
 test('no row, route, tool or control of the command table reaches a site command', () => {
   for (const row of commands) {
-    const text = JSON.stringify(row);
-    assert.doesNotMatch(text, SITE, row.id);
+    assert.doesNotMatch(JSON.stringify(row), SITE, row.id);
     assert.doesNotMatch(row.id, /(?:^|\.)(?:site|read-site|bring-site)(?:$|-)/, row.id);
   }
 });
 
-test('the agent transports and the modules they reach name no site command and import no site module', () => {
-  const agentSide = ['src/main.ts', ...files('src/agent', /\.(?:ts|mjs)$/), 'src-tauri/src/channel.rs', 'src-tauri/src/agent.rs',
-    ...files('mcp', /\.(?:mjs|js|json|ts)$/), ...files('src/connect', /\.ts$/)];
-  for (const path of agentSide) {
+test('no agent transport names a site command, the site module or the fetch path', () => {
+  const transports = ['src-tauri/src/agent.rs', ...files('src-tauri/src/connect', /\.rs$/), ...files('mcp', /\.(?:mjs|js|json|ts|rs)$/),
+    ...files('src/agent', /\.(?:ts|mjs)$/), ...files('src/connect', /\.ts$/)];
+  assert.ok(transports.length > 10, 'the transports are where they were');
+  for (const path of transports) {
     const text = read(path);
     assert.doesNotMatch(text, SITE, path);
     assert.doesNotMatch(text, SITE_MODULE, path);
+    assert.doesNotMatch(text, SITE_CALLS, path);
   }
-  // Only the site module itself imports the site module, until the screens chunk gives it a person's control.
-  const importers = files('src', /\.ts$/).filter(path => !path.startsWith('src/site/') && SITE_MODULE.test(read(path)));
-  assert.deepEqual(importers, []);
+  const main = read('src/main.ts'), start = main.indexOf('async function runAgentCommand('), end = main.indexOf('(window as unknown as {aphroditeAgent');
+  assert.ok(start > 0 && end > start, 'the agent route is where it was');
+  const route = main.slice(start, end);
+  assert.doesNotMatch(route, SITE);
+  assert.doesNotMatch(route, SITE_CALLS);
+});
+
+test('in Rust the fetch path is visible only inside the archive module', () => {
+  const references = read('src-tauri/src/references.rs'), fetch = read('src-tauri/src/references/fetch.rs');
+  assert.match(references, /^mod fetch;$/m, 'the fetch module is private to the archive');
+  assert.match(references, /^pub\(crate\) mod site;$/m, 'the site commands live inside the archive module');
+  for (const item of ['enum Refusal', 'enum Want', 'struct Got', 'enum Purpose', 'struct Operation']) {
+    assert.match(fetch, new RegExp('^pub\\(super\\) ' + item, 'm'), item + ' is visible to the archive module and no further');
+  }
+  assert.doesNotMatch(fetch, /^pub(?:\(crate\))? (?:async )?fn|^\s+pub(?:\(crate\))? (?:async )?fn/m, 'nothing in the fetch path is public to the crate');
 });
 
 test('what an agent reads of the reference archive is the same fields, with no card', () => {
@@ -49,4 +64,12 @@ test('what an agent reads of the reference archive is the same fields, with no c
   assert.ok(route.length > 100, 'the references route is where it was');
   assert.match(route, /\.map\(r=>\(\{id:r\.id,kind:r\.kind,scope:r\.scope,url:r\.url,title:r\.title,note:r\.note,tags:r\.tags,addedAt:r\.addedAt,addedBy:r\.addedBy,alive:r\.alive\}\)\)/);
   assert.doesNotMatch(route, /card/i);
+});
+
+test('only the person\'s own delete carries the shell credential, so only it takes a card with the entry', () => {
+  const archive = read('src/workspace/archive.ts'), main = read('src/main.ts');
+  const own = archive.slice(archive.indexOf("case 'reference-delete'"), archive.indexOf("default: return false;"));
+  assert.match(own, /invoke\('references_delete',\{id,project:scope,shell\}\)/, 'the person\'s delete in the archive panel');
+  const agent = main.slice(main.indexOf("case 'unkeep':{"), main.indexOf("case 'unkeep':{") + 800);
+  assert.match(agent, /invoke\('references_delete',\{id:c\.id,project:scope\}\)/, 'the agent\'s unkeep sends no credential');
 });

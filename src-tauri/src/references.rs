@@ -279,8 +279,9 @@ fn add(dir: &Path, item: &Value) -> Result<Value, String> {
 
 /// Removes an entry, and the poster with it when nothing else points at those bytes.
 #[tauri::command]
-pub fn references_delete<R: tauri::Runtime>(app: AppHandle<R>, id: String, project: Option<String>) -> Result<Value, String> {
-    let dir = scope_dir(&app, project.as_deref())?;
+pub fn references_delete<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, import: tauri::State<'_, crate::import::ImportState>, id: String, project: Option<String>, shell: Option<String>) -> Result<Value, String> {
+    let _ = (&import, &shell);
+    let dir = scope_dir(window.app_handle(), project.as_deref())?;
     let mut entries = read_index(&dir);
     let Some(position) = entries.iter().position(|e| e.get("id").and_then(Value::as_str) == Some(id.as_str())) else {
         return Err("no reference with that id in this scope".into());
@@ -577,9 +578,52 @@ mod tests {
         // An agent keeps the same address again through references_add, as its keep route does: the card stays the person's.
         references_add(app.handle().clone(), json!({"url": "https://site.example/", "title": "Mine now", "addedBy": "agent"}), None).unwrap();
         assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card);
-        references_delete(app.handle().clone(), id.clone(), None).unwrap();
+        references_delete(main.clone(), app.state(), id.clone(), None, Some("shell".into())).unwrap();
         assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).err().as_deref(), Some("no card with that id"));
         assert!(!data.path().join(FOLDER).join(CARDS).join(format!("{id}.json")).exists(), "deleting the entry takes its card");
+    }
+
+    #[test]
+    fn keeping_a_card_leaves_the_person_s_own_entry_as_it_was() {
+        let data = tempfile::tempdir().unwrap();
+        let (app, main, _) = archive_app(data.path());
+        let png = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13];
+        let mine = json!({"kind": "link", "url": "https://site.example", "title": "Mine", "note": "the type I liked", "tags": ["type", "serif"],
+            "poster": base64_encode(&png), "addedBy": "human"});
+        let entry = references_add(app.handle().clone(), mine, None).unwrap();
+        let before = references_list(app.handle().clone(), None).unwrap();
+        let card = json!({"schema": CARD_SCHEMA, "identity": {}});
+        // The card's address is the reader's normal form of the same address.
+        let kept = references_card_keep(main.clone(), app.state(), "shell".into(), json!({"url": "https://site.example/", "title": "Site", "addedBy": "human"}), card.clone(), None).unwrap();
+        assert_eq!(kept["id"], entry["id"], "the card goes beside the person's entry, not into a second one");
+        assert_eq!(references_list(app.handle().clone(), None).unwrap(), before, "note, tags, poster, title and when it was kept all stay");
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), entry["id"].as_str().unwrap().into(), None).unwrap(), card);
+    }
+
+    #[test]
+    fn an_agent_s_unkeep_leaves_the_person_s_card_and_its_reply_says_nothing_of_it() {
+        let data = tempfile::tempdir().unwrap();
+        let (app, main, _) = archive_app(data.path());
+        let card = json!({"schema": CARD_SCHEMA, "identity": {}});
+        let with = references_card_keep(main.clone(), app.state(), "shell".into(), json!({"url": "https://carded.example/"}), card.clone(), None).unwrap();
+        let without = references_add(app.handle().clone(), json!({"kind": "link", "url": "https://plain.example/"}), None).unwrap();
+        let id = with["id"].as_str().unwrap().to_string();
+        // The agent's unkeep reaches this command with no credential (src/main.ts, unkeep).
+        let reply = references_delete(main.clone(), app.state(), id.clone(), None, None).unwrap();
+        let plain = references_delete(main.clone(), app.state(), without["id"].as_str().unwrap().into(), None, None).unwrap();
+        assert_eq!(reply, json!({"removed": id}));
+        assert_eq!(plain.as_object().unwrap().keys().collect::<Vec<_>>(), reply.as_object().unwrap().keys().collect::<Vec<_>>(), "the same reply with a card or without");
+        assert!(card_file(&data.path().join(FOLDER), &id).unwrap().exists(), "the person's card is still kept for that address");
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).err().as_deref(), Some("no card with that id"), "while no entry holds it");
+        // Kept again, by anyone, the address has its card again.
+        references_add(app.handle().clone(), json!({"kind": "link", "url": "https://carded.example/", "addedBy": "agent"}), None).unwrap();
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card);
+        // A credential that is not the shell's removes nothing.
+        assert_eq!(references_delete(main.clone(), app.state(), id.clone(), None, Some("forged".into())).err().as_deref(), Some("person_only"));
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card);
+        // Only the person's own delete takes the card with the entry.
+        references_delete(main.clone(), app.state(), id.clone(), None, Some("shell".into())).unwrap();
+        assert!(!card_file(&data.path().join(FOLDER), &id).unwrap().exists());
     }
 
     #[test]

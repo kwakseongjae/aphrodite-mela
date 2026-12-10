@@ -285,7 +285,7 @@ async fn destinations(net: &mut impl Network, url: &Url) -> Result<Vec<SocketAdd
 }
 
 /// The redirect loop every reader shares: each hop is checked again from the start, the client follows none, at most five.
-async fn hops(net: &mut impl Network, mut url: Url, accept: &str) -> Result<(Url, Response), Refusal> {
+async fn hops(net: &mut impl Network, mut url: Url, accept: &str, _until: Option<Instant>) -> Result<(Url, Response), Refusal> {
     for redirects in 0..=MAX_REDIRECTS {
         let addresses = destinations(net, &url).await?;
         let response = net
@@ -316,7 +316,7 @@ async fn fetch(
     accept: &str,
     limit: usize,
 ) -> Result<(Url, Vec<u8>), LookupError> {
-    let (url, mut response) = hops(net, url, accept).await.map_err(Refusal::lookup)?;
+    let (url, mut response) = hops(net, url, accept, None).await.map_err(Refusal::lookup)?;
     if !response.status().is_success() {
         return Err(LookupError::Unavailable);
     }
@@ -442,8 +442,9 @@ async fn take(
     want: Want,
     cap: usize,
     charge: &(dyn Fn(usize) -> bool + Sync),
+    until: Option<Instant>,
 ) -> Result<Got, Refusal> {
-    let (url, mut response) = hops(net, asked.clone(), want.accept()).await?;
+    let (url, mut response) = hops(net, asked.clone(), want.accept(), until).await?;
     match response.status().as_u16() {
         200..=299 => {}
         // A sign-in or a wall: not guessed at further.
@@ -576,7 +577,7 @@ impl Operation {
         };
         timeout_at(self.deadline, async {
             let _turn = self.at_once.acquire().await.map_err(|_| Refusal::Unreachable)?;
-            take(net, url, want, cap, &charge).await
+            take(net, url, want, cap, &charge, Some(self.deadline)).await
         })
         .await
         .map_err(|_| Refusal::TimedOut)?

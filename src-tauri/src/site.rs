@@ -198,6 +198,20 @@ mod tests {
     }
 
     #[test]
+    fn an_address_that_is_refused_lets_no_open_reading_go() {
+        let (app, main, _) = app();
+        let live = app.state::<SiteState>();
+        let now = Instant::now();
+        let (first, second) = (live.open(Purpose::Bring, now), live.open(Purpose::Bring, now));
+        tauri::async_runtime::block_on(async {
+            for address in ["http://page.example/", "https://site.localhost/", "https://10.0.0.1/"] {
+                assert!(site_open(main.clone(), app.state(), app.state(), "shell".into(), address.into(), Purpose::Read).await.is_err());
+            }
+        });
+        assert!(live.get(&first.id, now).is_ok() && live.get(&second.id, now).is_ok(), "both readings the person is looking at are still there");
+    }
+
+    #[test]
     fn a_reading_is_held_for_a_while_and_at_most_two_at_once() {
         let state = SiteState::default();
         let now = Instant::now();

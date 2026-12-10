@@ -79,6 +79,7 @@ struct Script {
     dns: VecDeque<(&'static str, Vec<SocketAddr>)>,
     requests: VecDeque<(&'static str, Vec<SocketAddr>, reqwest::Response)>,
     dns_delay: Duration,
+    get_delay: Duration,
 }
 
 fn sockets(values: &[&str]) -> Vec<SocketAddr> {
@@ -123,6 +124,9 @@ impl Network for Script {
             self.requests.pop_front().expect("unexpected connection");
         assert_eq!(url.as_str(), expected);
         assert_eq!(addresses, pinned);
+        if !self.get_delay.is_zero() {
+            tokio::time::sleep(self.get_delay).await;
+        }
         Ok(response)
     }
 }
@@ -485,7 +489,7 @@ fn typed(mime: &str, bytes: &[u8]) -> Response<Vec<u8>> {
 
 impl Script {
     fn take(&mut self, url: &str, want: Want, cap: usize) -> Result<Got, Refusal> {
-        let result = block_on(take(self, Url::parse(url).unwrap(), want, cap, &|_| true));
+        let result = block_on(take(self, Url::parse(url).unwrap(), want, cap, &|_| true, None));
         assert!(self.dns.is_empty(), "expected another DNS lookup");
         assert!(self.requests.is_empty(), "expected another request");
         result
@@ -588,7 +592,7 @@ fn a_compressed_body_is_refused_with_its_own_code_and_never_read() {
         let result = block_on(take(&mut script, Url::parse(PAGE).unwrap(), Want::Page, 64, &|n| {
             charged.fetch_add(n, std::sync::atomic::Ordering::SeqCst);
             true
-        }));
+        }, None));
         assert_eq!(result.err(), Some(Refusal::Encoded), "{encoding}");
         assert_eq!(charged.into_inner(), 0, "{encoding}: not one byte of the body was read");
     }
@@ -898,4 +902,121 @@ fn at_most_four_requests_of_an_operation_are_on_the_wire_at_once() {
         let flight: &(std::sync::atomic::AtomicUsize, std::sync::atomic::AtomicUsize) = &flight;
         assert_eq!(flight.1.load(std::sync::atomic::Ordering::SeqCst), 4);
     });
+}
+
+// ── Fix 1: no DNS after the deadline, five redirects per resource, and a body of unknown length charged as it arrives ──
+
+#[test]
+fn no_lookup_starts_after_the_operation_s_deadline() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .start_paused(true)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        // Between requests: the page uses the whole budget, and the next request asks DNS nothing.
+        let op = Operation::new(Purpose::Read, Instant::now());
+        let mut script = Script { dns_delay: Duration::from_secs(30), ..Default::default() };
+        script.answer("page.example", &[PUBLIC]);
+        assert_eq!(op.take(&mut script, PAGE, Want::Page).await.err(), Some(Refusal::TimedOut));
+        script.answer("cdn.example", &[PUBLIC]);
+        script.dns_delay = Duration::ZERO;
+        assert_eq!(op.take(&mut script, "https://cdn.example/a.css", Want::Style).await.err(), Some(Refusal::TimedOut));
+        assert_eq!(script.dns.len(), 1, "the lookup for cdn.example was never made");
+        // Between hops: a redirect that arrives exactly at the deadline is not followed to a new lookup.
+        let op = Operation::new(Purpose::Read, Instant::now());
+        let mut script = Script { get_delay: Duration::from_secs(30), ..Default::default() };
+        script.answer("page.example", &[PUBLIC]);
+        script.hop(PAGE, &[PUBLIC], redirect("https://next.example/"));
+        script.answer("next.example", &[OTHER]);
+        assert_eq!(op.take(&mut script, PAGE, Want::Page).await.err(), Some(Refusal::TimedOut));
+        assert_eq!(script.dns.len(), 1, "the lookup for next.example was never made");
+    });
+}
+
+#[test]
+fn one_resource_follows_at_most_five_redirects_and_counts_once() {
+    for (redirects, expected) in [(5, Ok(())), (6, Err(Refusal::TooManyRedirects))] {
+        let op = Operation::new(Purpose::Read, Instant::now());
+        let mut script = Script::default();
+        for _ in 0..redirects.min(MAX_REDIRECTS + 1) {
+            script.answer("cdn.example", &[PUBLIC]);
+            script.hop("https://cdn.example/a.css", &[PUBLIC], redirect("/a.css"));
+        }
+        if redirects <= MAX_REDIRECTS {
+            script.answer("cdn.example", &[PUBLIC]);
+            script.hop("https://cdn.example/a.css", &[PUBLIC], typed("text/css", b"a{}"));
+        }
+        assert_eq!(run(&op, &mut script, "https://cdn.example/a.css", Want::Style).map(|_| ()), expected, "{redirects}");
+        assert!(script.dns.is_empty() && script.requests.is_empty(), "no seventh request");
+        // However many hops it took, it was one of the twelve stylesheets.
+        css_hops(&mut script, 11);
+        for _ in 0..11 {
+            assert!(run(&op, &mut script, "https://cdn.example/a.css", Want::Style).is_ok());
+        }
+        assert_eq!(run(&op, &mut script, "https://cdn.example/a.css", Want::Style).err(), Some(Refusal::RequestLimit));
+    }
+}
+
+// The production request on a plaintext loopback transport, for whatever address the hop loop asks for.
+struct Loopback(Url);
+
+impl Network for Loopback {
+    async fn resolve(&mut self, _: &str) -> Result<Vec<SocketAddr>, LookupError> {
+        Ok(sockets(&[PUBLIC]))
+    }
+
+    async fn get(&mut self, _: &Url, _: &[SocketAddr], accept: &str) -> Result<reqwest::Response, LookupError> {
+        request_on(webpki_transport()?, &self.0, &[], "Aphrodite/test", accept)?
+            .timeout(LOCAL_WAIT)
+            .send()
+            .await
+            .map_err(|_| LookupError::Unavailable)
+    }
+}
+
+fn chunked_server(body: Vec<u8>) -> (Url, std::thread::JoinHandle<()>) {
+    let origin = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = Url::parse(&format!("http://{}/", origin.server_addr())).unwrap();
+    let server = std::thread::spawn(move || {
+        let request = origin.recv_timeout(LOCAL_WAIT).unwrap().expect("no request at origin");
+        // No length given, so the body goes out chunked and the reader never knows its size in advance.
+        let response = tiny_http::Response::new(
+            tiny_http::StatusCode(200),
+            vec![tiny_http::Header::from_bytes("Content-Type", "text/css").unwrap()],
+            std::io::Cursor::new(body),
+            None,
+            None,
+        );
+        // The reader may stop mid-body; the server's write then fails, and that is the point.
+        let _ = request.respond(response);
+    });
+    (url, server)
+}
+
+#[test]
+fn a_body_of_unknown_length_is_charged_as_it_arrives() {
+    let body = vec![b'a'; 200_000];
+    let (url, server) = chunked_server(body.clone());
+    let charged = std::sync::atomic::AtomicUsize::new(0);
+    let got = block_on(take(&mut Loopback(url), Url::parse("https://cdn.example/a.css").unwrap(), Want::Style, TEXT_BYTES, &|n| {
+        charged.fetch_add(n, std::sync::atomic::Ordering::SeqCst);
+        true
+    }, None))
+    .unwrap();
+    server.join().unwrap();
+    assert_eq!(got.bytes, body);
+    assert_eq!(charged.into_inner(), body.len(), "every byte was charged, with no length declared");
+
+    let (url, server) = chunked_server(body.clone());
+    let left = std::sync::atomic::AtomicUsize::new(150_000);
+    let result = block_on(take(&mut Loopback(url), Url::parse("https://cdn.example/a.css").unwrap(), Want::Style, TEXT_BYTES, &|n| {
+        let mut room = left.load(std::sync::atomic::Ordering::SeqCst);
+        if n > room { return false; }
+        room -= n;
+        left.store(room, std::sync::atomic::Ordering::SeqCst);
+        true
+    }, None));
+    server.join().unwrap();
+    assert_eq!(result.err(), Some(Refusal::ByteLimit), "past the operation's bytes, mid-body");
 }
