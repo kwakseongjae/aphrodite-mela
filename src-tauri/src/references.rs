@@ -310,21 +310,55 @@ fn card_file(dir: &Path, id: &str) -> Option<PathBuf> {
     safe_scope(id).map(|id| dir.join(CARDS).join(format!("{id}.json")))
 }
 
-fn forget_card(_dir: &Path, _id: &str) {}
+fn forget_card(dir: &Path, id: &str) {
+    if let Some(path) = card_file(dir, id) {
+        let _ = fs::remove_file(path);
+    }
+}
 
 /// Keeps a site card with its address's entry (0.3-H4). The entry is the one `references_add` writes, so the list, and what an
 /// agent reads of it, are the same with a card or without one. The card sits beside it, and only the person's shell writes or
 /// reads it. Handing cards to agents is the next chunk's, with the marking its page text already carries.
 #[tauri::command]
 pub fn references_card_keep<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, import: tauri::State<'_, crate::import::ImportState>, shell: String, item: Value, card: Value, project: Option<String>) -> Result<Value, String> {
-    let _ = (window, import, shell, item, card, project, MAX_CARD_BYTES, CARD_SCHEMA);
-    Err("unbuilt".into())
+    import.shell(&window, &shell)?;
+    if card.get("schema").and_then(Value::as_str) != Some(CARD_SCHEMA) {
+        return Err("invalid_card".into());
+    }
+    let body = serde_json::to_vec(&card).map_err(|e| e.to_string())?;
+    if body.len() > MAX_CARD_BYTES {
+        return Err("card_too_large".into());
+    }
+    let mut item = item;
+    item["kind"] = json!("link");
+    let dir = scope_dir(window.app_handle(), project.as_deref())?;
+    let entry = add(&dir, &item)?;
+    let path = card_file(&dir, entry["id"].as_str().unwrap_or_default()).ok_or("invalid card id")?;
+    let folder = dir.join(CARDS);
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let mut tmp = tempfile::NamedTempFile::new_in(&folder).map_err(|e| e.to_string())?;
+    tmp.write_all(&body).map_err(|e| e.to_string())?;
+    tmp.as_file().sync_all().map_err(|e| e.to_string())?;
+    tmp.persist(path).map_err(|e| e.to_string())?;
+    Ok(entry)
 }
 
+/// One entry's site card, nearest scope first.
 #[tauri::command]
 pub fn references_card<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, import: tauri::State<'_, crate::import::ImportState>, shell: String, id: String, project: Option<String>) -> Result<Value, String> {
-    let _ = (window, import, shell, id, project);
-    Err("unbuilt".into())
+    import.shell(&window, &shell)?;
+    if safe_scope(&id).is_none() {
+        return Err("invalid card id".into());
+    }
+    for (_, dir) in scopes(window.app_handle(), project.as_deref())? {
+        let Some(path) = card_file(&dir, &id) else { continue };
+        let Ok(text) = fs::read_to_string(&path) else { continue };
+        if text.len() > MAX_CARD_BYTES {
+            return Err("card_too_large".into());
+        }
+        return serde_json::from_str(&text).map_err(|_| "the card is damaged".into());
+    }
+    Err("no card with that id".into())
 }
 
 // ── Looking a link up ────────────────────────────────────────────────────────────────────────────
@@ -526,7 +560,7 @@ mod tests {
     fn a_site_card_sits_beside_its_entry_and_what_an_agent_lists_does_not_change() {
         let data = tempfile::tempdir().unwrap();
         let (app, main, other) = archive_app(data.path());
-        let item = json!({"url": "https://site.example/", "title": "Site", "addedBy": "you"});
+        let item = json!({"kind": "link", "url": "https://site.example/", "title": "Site", "addedBy": "you"});
         let card = json!({"schema": CARD_SCHEMA, "identity": {"title": {"value": "Site", "from": "page-words"}}});
         for (window, shell) in [(&other, "shell"), (&main, "not-the-shell")] {
             let kept = references_card_keep(window.clone(), app.state(), shell.into(), item.clone(), card.clone(), None);
