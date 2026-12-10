@@ -362,16 +362,6 @@ pub fn route_file(url: &tauri::Url, inspect: impl FnOnce(&Path) -> bool) -> bool
 }
 
 #[tauri::command]
-pub async fn html_import_pick(window: WebviewWindow, state: tauri::State<'_, ImportState>, shell: String, folder: bool) -> Result<Option<Chosen>, Code> {
-    state.shell(&window, &shell)?;
-    let dialog = window.app_handle().dialog().file().set_parent(&window);
-    let path = tauri::async_runtime::spawn_blocking(move || {
-        if folder { dialog.blocking_pick_folder() } else { dialog.blocking_pick_file() }
-    }).await.map_err(|_| "io")?;
-    path.map(|p| state.grants.give(&p.into_path().map_err(|_| "outside")?, Instant::now(), false)).transpose()
-}
-
-#[tauri::command]
 pub fn html_import_take(window: WebviewWindow, state: tauri::State<'_, ImportState>, shell: String) -> Result<Vec<Chosen>, Code> {
     state.shell(&window, &shell)?;
     let mut grants = state.grants.0.lock().unwrap();

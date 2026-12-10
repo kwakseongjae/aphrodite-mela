@@ -119,7 +119,6 @@ fn main() {
             board::board_media_release,
             board::board_media_path,
             board::free_page_write,
-            import::html_import_pick,
             import::html_import_take,
             import::html_import_read,
             import::html_import_media,

@@ -6,7 +6,7 @@ The editor’s existing loose-file import carries the supplied HTML. For a proje
 
 ## Looking before bringing files in
 
-The shell calls `pickProjectHtml('files' | 'folder' | 'tree', dispatch)`. Cancel returns `null`. A file selection may include several files. The shell can also call `describeHtmlChoice(choice, tree)` on a choice from `pickHtml` or `takeGrantedHtml`. The latter reads the OS handover queue. Describing a choice keeps its original deadline.
+The shell calls `pickProjectHtml('files' | 'folder' | 'tree', dispatch)`. Cancel returns `null`. A file selection may include several files. The one "폴더" row calls `pickFolderHtml(dispatch)`: it picks a folder one level deep and, when no inner folder holds pages, describes the same grant again as one folder. The shell can also call `describeHtmlChoice(choice, tree)` on a choice from `takeGrantedHtml`. The latter reads the OS handover queue. Describing a choice keeps its original deadline.
 
 For **a project dropped on the window**, call `describeHtmlDrop(event.dataTransfer)` synchronously in the trusted drop handler. A non-file drag returns `null`. Pass a returned selection to `planHtmlImport`. If a directory is identified, the plan has zero boards and a `folder_picker_required` issue. The screen can say “폴더는 넣기 단추로 골라 주세요.” A file-only or unidentified project drop yields `project_picker_required`. Use the person’s next press to open the files, folder or tree picker. The fallback covers the entire drop, including mixed files and folders. This handler reads no dropped bytes, requests no native grant and never infers a directory from a `File` name. The independent loose-HTML operation already accepts one or several explicitly supplied `File` objects.
 
