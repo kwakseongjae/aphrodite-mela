@@ -101,3 +101,11 @@ test('the tour calls pages, blocks and the zoom keys by the names the shortcuts 
       assert.doesNotMatch(step.title+' '+step.body,/\bframes?\b|\bcomponents?\b|everything;|프레임|컴포넌트|선택/i,language+' '+step.id);
   }
 });
+
+test('tour step 3 in Korean carries the two command names inside a full sentence that ends in a verb (0.3-N7c fix 1)',()=>{
+  const body=tourSteps('ko',true).find(s=>s.id==='frame')!.body;
+  const last=body.split(/(?<=요\.) /).at(-1)!;
+  assert.ok(last.includes(word('qa.zoom-fit','ko'))&&last.includes(word('qa.zoom-frame','ko')),last);
+  assert.match(last,/(?:어|아|여|져)요\.$/,'it ends in a verb');
+  assert.doesNotMatch(last,/(?:보기|맞춤)이에요/,'not a list of names');
+});

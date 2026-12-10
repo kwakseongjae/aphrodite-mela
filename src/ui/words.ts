@@ -139,7 +139,7 @@ export const words={
   'tour.agentTitle':pair("Agents work on this board too","에이전트도 이 보드에서 일해요"),
   'tour.cardBody':pair("Properties holds the tokens, copy and layout of what you picked, and Code its CSS and markup to read. Pin the card to keep it open.","속성에는 고른 것의 토큰, 문구, 배치가 있고, 코드에는 읽어 볼 CSS와 마크업이 있어요. 핀을 꽂으면 카드가 계속 열려 있어요."),
   'tour.cardTitle':pair("The card at the right shows what you picked","오른쪽 카드는 고른 것을 보여 줘요"),
-  'tour.frameBody':pair("Drag a page by its name and change its width beside it. Move around with {pan} and drag or the wheel, and zoom with {mod} and the wheel. Use {fit} to zoom to fit and {frame} to zoom to the picked page.","이름표를 끌어 페이지를 옮기고, 옆에서 너비를 바꿔요. {pan}를 누른 채 끌거나 휠로 움직이고, {mod}와 휠로 확대해요. {fit}은 전체 보기, {frame}는 고른 페이지 맞춤이에요."),
+  'tour.frameBody':pair("Drag a page by its name and change its width beside it. Move around with {pan} and drag or the wheel, and zoom with {mod} and the wheel. Use {fit} to zoom to fit and {frame} to zoom to the picked page.","이름표를 끌어 페이지를 옮기고, 옆에서 너비를 바꿔요. {pan}를 누른 채 끌거나 휠로 움직이고, {mod}와 휠로 확대해요. {fit}(전체 보기)을 누르면 보드 전체가, {frame}(고른 페이지 맞춤)를 누르면 고른 페이지가 화면에 맞춰져요."),
   'tour.frameTitle':pair("Pages sit on the board","페이지는 보드 위에 놓여요"),
   'tour.searchPages':pair("Type the name of an action or a page, and press {run} to run it or go there.","기능이나 페이지의 이름을 적고 {run}를 누르면 실행하거나 그리로 가요."),
   'tour.searchSections':pair("Type the name of an action, a block or a page, and press {run} to run it or go there.","기능, 블록, 페이지의 이름을 적고 {run}를 누르면 실행하거나 그리로 가요."),
