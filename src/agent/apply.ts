@@ -120,6 +120,7 @@ function runPageOp(project: Project, op: Extract<Op, {op: 'duplicate_page' | 'de
   if (onScreen) project.activePageId = firstShown(project).id;
   if (source.blocks.some(b => b.id === focus.selected)) focus.selected = '';
   focus.created = focus.created.filter(id => id !== source.id);
+  focus.duplicated = focus.duplicated.filter(d => d.page_id !== source.id);
   return undefined;
 }
 

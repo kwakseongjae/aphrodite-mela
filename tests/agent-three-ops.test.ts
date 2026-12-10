@@ -252,6 +252,9 @@ test('a batch lands whole or not at all, and a page deleted earlier in it is not
   assert.equal(later.index, 1);
   assert.equal(later.status, 404);
   assert.match(later.error, new RegExp(`no page ${b.id}`));
+  // What a page deleted later in the batch held is not named in the reply.
+  const gone = landed(p, {page_id: b.id, ops: [{op: 'duplicate', block_id: b.blocks[0].id}, {op: 'delete_page', page_id: b.id}]});
+  assert.deepEqual(gone.duplicated, [], 'no copy is named on a page that went');
   const twice = ran(p, {ops: [{op: 'delete_page', page_id: c.id}, {op: 'duplicate_page', page_id: c.id}]});
   assert.ok(!twice.ok);
   assert.equal(twice.status, 404);
