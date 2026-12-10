@@ -615,8 +615,9 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
   const defaultBoardName = opts.boardName || newBoards[0]?.name || defaultTitle;
   const showBoardNameInput = opts.destination === 'new' && newBoards.length === 1;
   const nameTaken = showBoardNameInput ? boardNameTaken(defaultBoardName, opts.takenNames, language) : undefined;
+  // Only the undo it gives: what a mixed drop placed first is a change of its own (0.3-L2a fix 2 M-b).
   const undoNote = opts.destination === 'current' && usableBoards.every(b => b.destination === 'current')
-    ? word('bring.undoNote', language, {undo: shortcutLabel('undo')})
+    ? word(landed ? 'bring.undoNoteLanded' : 'bring.undoNote', language, {undo: shortcutLabel('undo')})
     : undefined;
 
   return {

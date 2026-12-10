@@ -129,6 +129,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'bring.goNewMany':{n:'2'},
     'bring.goTree':{n:'5'},
     'bring.undoNote':{undo:shortcutLabel('undo')},
+    'bring.undoNoteLanded':{undo:shortcutLabel('undo')},
     'bring.hereTooMany':{total:'41'},
     'bring.hereRoom':{room:'5',total:'12'},
     'bring.splitInto':{boards:'2',breakdown:'29 in "A 1" and 12 in "A 2"'},

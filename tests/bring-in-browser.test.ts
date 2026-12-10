@@ -993,3 +993,31 @@ test('from Home, a running bring-in is not left for a board, by an agent press o
   assert.equal(await page.locator('#modal-root [data-action="bring-in-stop"]').count(), 1, 'the bring-in still runs with its Stop');
   await page.waitForFunction(() => !document.querySelector('#modal-root .ui-bi-busy'), null, {timeout: 30000});
 });
+
+test('a mixed drop promises only the undo it gives: one undo takes the pages, the picture placed first needs one more (fix 2 M-b)', async () => {
+  const {page} = rig;
+  const dir = await mkdtemp(join(tmpdir(), 'l2a-undo-'));
+  try {
+    await writeFile(join(dir, 'dot.png'), DOT_PNG);
+    await writeFile(join(dir, 'page.html'), '<title>Dropped Page</title><p>Hello</p>');
+    const before = await board();
+    await dropOnBoard([join(dir, 'dot.png'), join(dir, 'page.html')]);
+    const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+    await sheet.waitFor({state: 'visible'});
+    const note = (await sheet.locator('.ui-bi-foot-note').innerText()).trim();
+    assert.equal(note, '넣은 뒤 ⌘Z 한 번이면 페이지가 빠져요. 먼저 놓인 그림·영상은 ⌘Z 한 번을 더 눌러야 빠져요.');
+    await sheet.locator('[data-action="bring-in-apply"]').click();
+    await sheet.waitFor({state: 'detached'});
+    assert.equal((await board()).pages.length, before.pages.length + 2);
+    await page.locator('#toast [data-action="undo"]').click();
+    const once = await board();
+    assert.equal(once.pages.length, before.pages.length + 1, 'one undo takes the page back out');
+    assert.ok(!once.pages.some((p: any) => p.name === 'Dropped Page'));
+    assert.ok(once.pages.some((p: any) => p.kind === 'media'), 'the picture is still there, as the sheet said');
+    await page.locator('#canvas-scroll').click({position: {x: 5, y: 5}});
+    await page.keyboard.press('Meta+z');
+    assert.equal((await board()).pages.length, before.pages.length, 'one more undo takes the picture');
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
+});

@@ -384,6 +384,7 @@ export const words={
   'bring.cancel':pair('Cancel','그만두기'),
   'bring.close':pair('Close','닫기'),
   'bring.stop':pair('Stop','멈춤'),
+  'bring.undoNoteLanded':pair('Afterwards, one {undo} takes the pages back out. The pictures and videos placed first need one {undo} more.','넣은 뒤 {undo} 한 번이면 페이지가 빠져요. 먼저 놓인 그림·영상은 {undo} 한 번을 더 눌러야 빠져요.'),
   'bring.undoNote':pair('Afterwards, one {undo} takes it all back.','넣은 뒤에도 {undo} 한 번이면 모두 되돌아가요.'),
   'bring.hereTooMany':pair('A board holds up to 30. With {total} pages, they won’t all fit here.','한 보드에는 30개까지 놓여요. 페이지가 {total}개라 이 보드에 다 놓을 수 없어요.'),
   'bring.hereRoom':pair('This board has room for {room} more pages, so the {total} pages won’t all fit here.','이 보드에는 페이지를 {room}개만 더 놓을 수 있어서 {total}개를 다 놓을 수 없어요.'),
