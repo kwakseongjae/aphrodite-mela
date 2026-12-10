@@ -507,3 +507,32 @@ test('focus enters each bring-in sheet on its first control, not its close butto
   await page.waitForFunction(() => !!document.activeElement?.closest('#modal-root .ui-bi-modal'));
   assert.deepEqual(await focusInSheet(), {inside: true, action: 'close-modal', close: false});
 });
+
+test('while a bring-in runs, the keys that open a dialog do nothing, and Stop stays on top until it ends', async () => {
+  const {page} = rig;
+  await installNativeMock({
+    publishDelayMs: 600,
+    pick: {tree: {issues: [], folders: [
+      {grant: 'root', name: '묶음', names: [], overflow: 0, issues: []},
+      {grant: 'c1', name: '가', directory: '가', names: ['a.html'], overflow: 0, issues: []},
+      {grant: 'c2', name: '나', directory: '나', names: ['b.html'], overflow: 0, issues: []},
+      {grant: 'c3', name: '다', directory: '다', names: ['c.html'], overflow: 0, issues: []},
+    ]}},
+    files: {c1: {'a.html': '<img src="1.png">'}, c2: {'b.html': '<img src="2.png">'}, c3: {'c.html': '<img src="3.png">'}},
+    media: {c1: {'1.png': {sha: '1'.repeat(64), bytes: 9, mime: 'image/png'}}, c2: {'2.png': {sha: '2'.repeat(64), bytes: 9, mime: 'image/png'}}, c3: {'3.png': {sha: '3'.repeat(64), bytes: 9, mime: 'image/png'}}},
+  });
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-tree"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="tree"]');
+  await sheet.waitFor({state: 'visible'});
+  await sheet.locator('[data-action="bring-in-apply"]').click();
+  await page.locator('#modal-root .ui-bi-busy').waitFor({state: 'visible'});
+  for (const key of ['Meta+k', 'Meta+/', 'Control+k']) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(100);
+    assert.equal(await page.locator('#command-search').count(), 0, `${key} opens no quick actions over the bring-in`);
+    assert.equal(await page.locator('.ui-keys-modal').count(), 0, `${key} opens no shortcuts sheet over the bring-in`);
+    assert.equal(await page.locator('#modal-root [data-action="bring-in-stop"]').count(), 1, `Stop is still there after ${key}`);
+  }
+  await page.waitForFunction(() => !document.querySelector('#modal-root .ui-bi-busy'), null, {timeout: 20000});
+});
