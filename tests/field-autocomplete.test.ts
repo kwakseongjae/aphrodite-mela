@@ -94,3 +94,16 @@ test('only files that draw the person\'s design are left out of the walk',()=>{
   const render=readFileSync(new URL('render.ts',src),'utf8');
   for(const f of design)assert.match(render,new RegExp(`from '\\./${f.replace(/\.ts$/,'')}'`),`${f} is not drawn by src/render.ts, so it is the app's and must be walked`);
 });
+
+test('an input whose type takes typed text, or that the browser does not know, is read as a text field',()=>{
+  const main=readFileSync(new URL('main.ts',src),'utf8');
+  const at=main.indexOf('id="rename-form"'),start=main.indexOf('<input',at),end=main.indexOf('>',start)+1;
+  const tag=main.slice(start,end).replace(/\sautocomplete="[^"]*"/,''),line=main.slice(0,start).split('\n').length;
+  for(const type of ['txt','',' text ','TEXT','date','time','datetime-local','month','week']){
+    const changed=main.slice(0,start)+tag.replace('<input',`<input type="${type}"`)+main.slice(end);
+    assert.deepEqual(asking(fieldsIn('src/main.ts',changed)),[`src/main.ts:${line} input[name=name] autocomplete=(none)`],`type="${type}"`);
+  }
+  const untyped=['checkbox','radio','file','range','color','button','submit','reset','image','hidden'];
+  assert.deepEqual(asking(fieldsIn('x.ts',`const a=\`${untyped.map(t=>`<input type="${t}">`).join('')}\`;`)),[]);
+  assert.deepEqual(asking(fieldsIn('x.ts',"function f(){const a=document.createElement('input');a.type='txt';const b=document.createElement('input');b.type='checkbox';}")),["x.ts:1 createElement('input') a autocomplete=(none)"]);
+});
