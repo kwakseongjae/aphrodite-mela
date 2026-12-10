@@ -40,3 +40,8 @@ test('single-letter shortcuts map to tools; digits and unknown keys map to null'
   assert.deepEqual(dockTools.map(t=>t.id),dockGroups.flatMap(g=>g.items.map(i=>i.id)));
   assert.deepEqual(dockTools.map(t=>t.id),['select','hand','add','frame','reference','vibe','preview']);
 });
+
+test('the dock\'s tools carry no words of their own: nothing draws them (0.3-N7c fix 1)',async()=>{
+  const {dockTools}=await import('../src/editor/dock');
+  for(const tool of dockTools)assert.ok(!('en' in tool)&&!('ko' in tool),tool.id);
+});
