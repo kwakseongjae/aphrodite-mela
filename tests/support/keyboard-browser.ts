@@ -115,17 +115,18 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
     async function waitForCardNudge(){
       while(nudgeTimer||pendingNudgeFrames)await new Promise(requestAnimationFrame);
     }
+    let capturedDraft=null;
     Object.assign(window,{scene:{
       board:(name)=>{markWelcomed();endTour();closeModal();openProject(name?newBoard(name):project);},
       welcome:()=>welcomeModal(),
       sheet:()=>showFatal('test diagnostic'),
       request:()=>window.aphroditeAgent.run('connect',{},'keyboard-test'),
       palette:()=>commandsModal(),
-      toast:()=>notice('The board was changed.'),
+      toast:(m)=>notice(m??'The board was changed.'),
       mark:()=>{setAllowed([ANYONE]);refreshConnection();},
       connections:()=>agentConnectModal(),
       titleEdit:(title)=>{const block=currentPage(project).blocks[0];return window.aphroditeAgent.run('edit',
-        {blockId:block.id,field:'title',text:title??block.title,reason:'Set the block title'},'claude-code');},
+        {blockId:block.id,field:'title',text:title??block.title,reason:'Set the block title',base_revision:agentRevision(project)},'claude-code');},
       wrote:()=>bumpConnect('claude-code'),
       page:()=>openPageView(project.activePageId),
       disk:(data=null)=>{window.__TAURI_INTERNALS__={invoke:async cmd=>{
@@ -142,7 +143,12 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       waitForCardNudge,
       dispatchBoard:async(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();
-        await waitForCardNudge();return {blockId:selected,pageId:project.activePageId};},
+        await waitForCardNudge();return {blockId:selected,pageId:project.activePageId,revision:agentRevision(project)};},
+      resetDoor:(names=[],home=false,fresh=false)=>{askState=null;lease=null;closeModal();setAllowed(names);refreshConnection();
+        if(fresh){markWelcomed();endTour();const base=initialProject();base.id=project.id;openProject(base);const first=currentPage(project).blocks[0];if(first)selectBlock(first.id);}
+        if(home){if(screen!=='home'){screen='home';render();}}else if(screen!=='editor'){openProject(project);const first=currentPage(project).blocks[0];if(first)selectBlock(first.id);}
+        return {blockId:selected,pageId:project.activePageId,projectId:project.id,revision:agentRevision(project)};},
+      palettePersonOnly:()=>commandTable(paletteContext()).filter(c=>personOnlyRow(c.action)).map(c=>({id:c.id,action:c.action,query:c.en})),
       onePage:()=>{project.pages=[currentPage(project)];render();},
       item:(kind,html='<p>Page</p>')=>{
         const p=currentPage(project);
@@ -168,9 +174,14 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       pick:()=>selectBlock(currentPage(project).blocks[0].id),
       search:()=>{tab='components';showView('assets');render();},
       view:(v)=>{showView(v);render();},
+      localLib:()=>localLibrary,
+      themeDraftProject:()=>themeDraft?.projectId??null,
+      captureThemeDraft:()=>{capturedDraft=themeDraft;return themeDraft?.projectId??null;},
+      restoreThemeDraft:()=>{themeDraft=capturedDraft;return themeDraft?.projectId??null;},
+      drift:(name)=>{project.name=name;},
     }});
   `;
-  const output=await build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',
+  const output=await build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';import {personOnlyRow} from './agent/commands.mjs';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',
     define:{__APP_VERSION__:'"test"',__BOARD_SCHEME__:'"aphrodite"','process.env.NODE_ENV':'"production"'},
     external:['/assets/*','/fonts/*','/brand/*'],plugins:[{name:'raw-text',setup(build){
       build.onLoad({filter:/.*/},async args=>args.suffix==='?raw'?{contents:await readFile(args.path,'utf8'),loader:'text'}:undefined);

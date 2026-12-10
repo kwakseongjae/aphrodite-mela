@@ -142,7 +142,7 @@ export function diffProject(before: Project, after: Project): PatchOp[] {
 }
 
 export class PatchError extends Error {
-  constructor(readonly index: number, message: string) { super(message); }
+  constructor(readonly index: number, message: string, readonly status?: number) { super(message); }
 }
 
 function position(index: number, size: number, where: number): number {
@@ -159,7 +159,7 @@ export function applyPatch(project: Project, ops: readonly PatchOp[]): Project {
   ops.forEach((op, index) => {
     const page = (id: string) => {
       const found = next.pages.find(p => p.id === id);
-      if (!found) throw new PatchError(index, `no page ${id}`);
+      if (!found) throw new PatchError(index, `no page ${id}`, 404);
       return found;
     };
     const assign = (target: Record<string, unknown>, field: string, value: unknown, unset?: true) => {
@@ -180,7 +180,7 @@ export function applyPatch(project: Project, ops: readonly PatchOp[]): Project {
         } else {
           if (op.field === 'id') throw new PatchError(index, 'a block keeps its id');
           const block = page(op.page_id).blocks.find(b => b.id === op.block_id);
-          if (!block) throw new PatchError(index, `no block ${op.block_id} on page ${op.page_id}`);
+          if (!block) throw new PatchError(index, `no block ${op.block_id} on page ${op.page_id}`, 404);
           assign(block as unknown as Record<string, unknown>, op.field, op.value, op.unset);
         }
         return;
@@ -210,14 +210,14 @@ export function applyPatch(project: Project, ops: readonly PatchOp[]): Project {
       case 'remove_block': {
         const blocks = page(op.page_id).blocks;
         const i = blocks.findIndex(b => b.id === op.block_id);
-        if (i < 0) throw new PatchError(index, `no block ${op.block_id} on page ${op.page_id}`);
+        if (i < 0) throw new PatchError(index, `no block ${op.block_id} on page ${op.page_id}`, 404);
         blocks.splice(i, 1);
         return;
       }
       case 'move_block': {
         const blocks = page(op.page_id).blocks;
         const i = blocks.findIndex(b => b.id === op.block_id);
-        if (i < 0) throw new PatchError(index, `no block ${op.block_id} on page ${op.page_id}`);
+        if (i < 0) throw new PatchError(index, `no block ${op.block_id} on page ${op.page_id}`, 404);
         const [moving] = blocks.splice(i, 1);
         blocks.splice(position(op.index, blocks.length, index), 0, moving);
         return;

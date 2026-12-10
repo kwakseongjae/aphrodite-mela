@@ -203,20 +203,20 @@ check('the lock file is present, because the rotation depends on it', () => {
  * shut we say so and stop at code 2; we do not report a pass for checks that never ran.
  */
 const doorOpen = state.writes === 'on';
+let latestState = state;
 
 /** The library as the file has it, plus the entry we are about to nudge. */
 function entries() {
   return JSON.parse(readEnvelope('library.json').value.data).entries ?? [];
 }
-function pinnedOf(id) {
-  return entries().find(e => e.project?.id === id)?.pinned;
+function archivedOf(id) {
+  return Boolean(entries().find(e => e.project?.id === id)?.archived);
 }
 
 /**
- * Pinning is the smallest real write there is: one boolean on one entry, reachable from the home
- * screen, and reversible. An `edit` would have been the obvious choice and is the wrong one — it
- * needs a project open and a block selected, and its field vocabulary is
- * title|text|label|eyebrow|description, so it says nothing about the library file at all.
+ * Archiving and restoring a non-open board by name is the smallest reversible library write an
+ * agent can run: one boolean on one entry in `library.json`, through the named board routes
+ * (`POST /agent/archive` and `POST /agent/restore`).
  *
  * The assertion is deliberately on the bytes rather than on the reply. The bridge answering "ok"
  * only proves the app accepted the command; the whole question here is whether it reached disk.
@@ -224,14 +224,21 @@ function pinnedOf(id) {
 check('a real change reaches the bytes on disk, and the revision moves with it', async () => {
   if (!doorOpen) throw new Error('SKIP');
   const list = entries();
-  const target = list.find(e => e.project?.id);
-  if (!target) throw new Error('SKIP:EMPTY');
+  if (!list.some(e => e.project?.id)) throw new Error('SKIP:EMPTY');
+  const refreshed = (await agent('state'))?.state;
+  if (refreshed) latestState = refreshed;
+  const liveScreen = latestState.screen;
+  const openId = liveScreen === 'editor' ? (await agent('contract'))?.project?.project_id : undefined;
+  const target = list.find(e => e.project?.id && e.project.id !== openId);
+  if (!target) throw new Error('SKIP:OPEN_ONLY');
 
   const id = target.project.id;
   const before = readEnvelope('library.json').value.revision;
-  const wasPinned = pinnedOf(id);
+  const wasArchived = archivedOf(id);
+  const firstRoute = wasArchived ? 'restore' : 'archive';
+  const backRoute = wasArchived ? 'archive' : 'restore';
 
-  const out = await agent('act', {method: 'POST', body: {action: 'hub-pin', data: {id}}});
+  const out = await agent(firstRoute, {method: 'POST', body: {project_id: id}});
   if (out?.error) throw new Error(`the change was refused: ${out.error}`);
 
   // The queue is serial and async, so the file lags the reply. Poll rather than guess a delay.
@@ -243,20 +250,21 @@ check('a real change reaches the bytes on disk, and the revision moves with it',
   if (after === before) {
     throw new Error(`revision stayed at ${before} after an accepted change — the queue never reached disk`);
   }
-  if (pinnedOf(id) === wasPinned) {
+  if (archivedOf(id) === wasArchived) {
     throw new Error('the revision moved but the value did not — something else wrote, not this change');
   }
-  notes.push(`write path moved revision ${before} → ${after} and flipped pinned on ${id.slice(0, 8)}`);
+  notes.push(`write path moved revision ${before} → ${after} and flipped archived on ${id.slice(0, 8)} via /agent/${firstRoute}`);
 
   // Put it back. A gate that leaves the person's library changed is a gate they will stop running.
-  await agent('act', {method: 'POST', body: {action: 'hub-pin', data: {id}}});
-  for (let i = 0; i < 25 && pinnedOf(id) !== wasPinned; i++) {
+  const back = await agent(backRoute, {method: 'POST', body: {project_id: id}});
+  if (back?.error) throw new Error(`could not restore archived=${wasArchived} on ${id}: ${back.error}`);
+  for (let i = 0; i < 25 && archivedOf(id) !== wasArchived; i++) {
     await new Promise(r => setTimeout(r, 200));
   }
-  if (pinnedOf(id) !== wasPinned) {
-    throw new Error(`could not restore pinned=${wasPinned} on ${id} — please check that project`);
+  if (archivedOf(id) !== wasArchived) {
+    throw new Error(`could not restore archived=${wasArchived} on ${id} — please check that project`);
   }
-  notes.push('and put it back');
+  notes.push(`and put it back via /agent/${backRoute}`);
 });
 
 // ---------------------------------------------------------------------- run
@@ -278,6 +286,11 @@ for (const [name, fn] of checks) {
       console.log(`  SKIP  ${name}\n        no project in this library to nudge — make one, then run again`);
       continue;
     }
+    if (error.message === 'SKIP:OPEN_ONLY') {
+      skipped += 1;
+      console.log(`  SKIP  ${name}\n        the only project in this library is open in the editor — return to Home or add another board, then run again`);
+      continue;
+    }
     failed += 1;
     console.log(`  FAIL  ${name}\n        ${error.message}`);
   }
@@ -291,14 +304,22 @@ if (failed) {
 }
 
 if (skipped) {
+  try {
+    const refreshed = (await agent('state'))?.state;
+    if (refreshed) latestState = refreshed;
+  } catch {}
   console.error(
     `\n  The read side held, but ${skipped} write check${skipped > 1 ? 's were' : ' was'} not run: ` +
-      `writes are "${state.writes}".`,
+      `writes are "${latestState.writes}".`,
   );
   cannotVerify(
-    'The write path is unverified because the door is shut.',
-    'Turn on Connected mode in the app (a person has to press it), then run this again.',
+    doorOpen
+      ? 'The write path could not be exercised because no non-open board was available to archive/restore.'
+      : 'The write path is unverified because the door is shut.',
+    doorOpen
+      ? 'Return to Home or create a second board in the app, then run this again.'
+      : 'Turn on Connected mode in the app (a person has to press it), then run this again.',
   );
 }
 
-console.log(`\n  The disk path held. storage=${state.storage}, writes=${state.writes}.`);
+console.log(`\n  The disk path held. storage=${state.storage}, writes=${latestState.writes}.`);

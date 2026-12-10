@@ -23,7 +23,7 @@ test('a page renders in Node with its styles and its words', () => {
 test('an edit made without the app shows up in a render made without the app', () => {
   const p = initialProject();
   p.pages[0].blocks.push(makeBlock('stats', true), makeBlock('table', true));
-  const parsed = parseBatch({reason: 'The page needs a way to get in touch.', ops: [{op: 'add', component_kind: 'cta', content: {title: 'Visit the studio', label: 'Book a visit'}}]});
+  const parsed = parseBatch({reason: 'The page needs a way to get in touch.', base_revision: 'r2:1:2:3', page_id: p.pages[0].id, ops: [{op: 'add', component_kind: 'cta', content: {title: 'Visit the studio', label: 'Book a visit'}}]});
   assert.ok('batch' in parsed);
   if (!('batch' in parsed)) return;
   const result = runBatch(p, parsed.batch, '');

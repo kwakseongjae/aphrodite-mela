@@ -1,20 +1,29 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import * as bridgeMod from '../src/agent/bridge';
 import {parseAgentCommand,bridgeExamples,libraryActions} from '../src/agent/bridge';
 
 test('parseAgentCommand validates every kind and rejects junk',()=>{
+  assert.equal('reachedControl' in bridgeMod,false,'reachedControl is removed from bridge.ts');
   assert.deepEqual(parseAgentCommand('state',null),{command:{kind:'state'}});
   assert.deepEqual(parseAgentCommand('act',{action:'add',data:{kind:'hero'}}),{command:{kind:'act',action:'add',data:{kind:'hero'}}});
   assert.match((parseAgentCommand('act',{action:'Add Thing'}) as {error:string}).error,/kebab-case/);
   assert.match((parseAgentCommand('act',{action:'add',data:{'bad key':'x'}}) as {error:string}).error,/bad data key/);
   for(const key of ['action','Action','ACTION'])assert.match((parseAgentCommand('act',{action:'preview',data:{[key]:'ask-allow'}}) as {error:string}).error,/may not name an action/,'data cannot swap in an action the gate never judged');
   for(const kind of ['click','type','key','end']){
-    const gone={error:'This command no longer exists, so use command or act instead.'};
+    const gone={error:'This command no longer exists, so use act instead.'};
     assert.deepEqual(parseAgentCommand(kind,{}),gone);
     assert.deepEqual(parseAgentCommand('ui',{action:kind}),gone);
   }
+  assert.deepEqual(parseAgentCommand('ui',{action:'bogus'}),{error:'ui action must be act'});
+  assert.deepEqual(parseAgentCommand('act',{action:'delegation-return'}),{command:{kind:'act',action:'delegation-return',data:{}}},'retired control names under act follow the one order instead of 410');
+  assert.deepEqual(parseAgentCommand('act',{action:'editor-mode',data:{mode:'agent'}}),{command:{kind:'act',action:'editor-mode',data:{mode:'agent'}}},'editor-mode under act follows the one order instead of 410');
+  assert.deepEqual(parseAgentCommand('ui',{action:'act',name:'delegation-return'}),{command:{kind:'act',action:'delegation-return',data:{}}},'delegation-return under ui act follows the one order');
+  assert.deepEqual(parseAgentCommand('ui',{action:'act',name:'editor-mode',data:{mode:'agent'}}),{command:{kind:'act',action:'editor-mode',data:{mode:'agent'}}},'editor-mode under ui act follows the one order');
+  assert.deepEqual(parseAgentCommand('command',{query:'mode-agent'}),{command:{kind:'command',query:'mode-agent'}},'retired queries under command flow through judgeScreenVerb in the one order');
   assert.deepEqual(parseAgentCommand('command',{query:' 버튼 추가 '}),{command:{kind:'command',query:'버튼 추가'}});
-  assert.deepEqual(parseAgentCommand('edit',{field:'title',text:'Hello',reason:' Why. '}),{command:{kind:'edit',field:'title',text:'Hello',reason:'Why.'}});
+  assert.match((parseAgentCommand('edit',{field:'title',text:'Hello',reason:' Why. ',base_revision:'1:a:b'}) as {error:string}).error,/aphrodite_get_contract/);
+  assert.match((parseAgentCommand('edit',{blockId:'selection',field:'title',text:'Hello',reason:' Why. ',base_revision:'1:a:b'}) as {error:string}).error,/aphrodite_get_contract/);
   assert.deepEqual(parseAgentCommand('edit',{field:'text',text:'x',blockId:'abc-1',reason:'Why.',base_revision:'1:a:b'}),{command:{kind:'edit',field:'text',text:'x',blockId:'abc-1',reason:'Why.',baseRevision:'1:a:b'}});
   assert.match((parseAgentCommand('edit',{field:'image',text:'x'}) as {error:string}).error,/field/);
   assert.match((parseAgentCommand('dance',{}) as {error:string}).error,/unknown command kind/);

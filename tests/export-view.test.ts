@@ -61,7 +61,7 @@ test('a stale index.html tab returns to board export after an agent removes the 
   commit(()=>project.pages.push({id:'article',name:'Article',kind:'html',html:'<p>Article</p>',blocks:[]}),person,'edit.page-add');
   await action({dataset:{action:'export'}},person,true);
   assert.match(body,/data-action="export-tab" data-view="html"/);assert.equal(tab.textContent,'index.html');
-  const parsed=parseBatch({reason:agent.reason,patch:[{op:'remove_page',page_id:active},{op:'set',on:'project',field:'activePageId',value:'article'}]});
+  const parsed=parseBatch({reason:agent.reason,base_revision:'r2:1:2:3',patch:[{op:'remove_page',page_id:active},{op:'set',on:'project',field:'activePageId',value:'article'}]});
   if('error' in parsed)throw new Error(parsed.error);
   commit(()=>{
     const result=runBatch(screen.project,parsed.batch,'');

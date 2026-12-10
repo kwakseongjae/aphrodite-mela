@@ -61,3 +61,6 @@ export function unknownValue(field: string, value: string, valid: readonly strin
 export function missingField(field: string, example: string): string {
   return `${field} is required. For example: ${example}`;
 }
+
+/** One-sentence refusal when any edit row is called without the revision the agent last read. */
+export const MISSING_BASE_REVISION = 'base_revision is required: read the current revision from aphrodite_get_contract or aphrodite_get_changes first.';

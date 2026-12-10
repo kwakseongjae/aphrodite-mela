@@ -81,16 +81,17 @@ function uploadsMarkdown(p: Project, uploads: { name: string; dataUrl: string }[
   }).join('\n');
 }
 /** `media` gives an html page's and a media item's files; without it, what they name is left as named. */
-export async function exportBundle(p: Project, resolveLocal?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>, media?: Pick<FrameHost, 'stat' | 'read'>): Promise<Uint8Array> {
+export async function exportBundle(p: Project, resolveLocal?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>, media?: Pick<FrameHost, 'stat' | 'read'>, options?: {withoutHistory?: boolean}): Promise<Uint8Array> {
   // The exported HTML has to stand alone on someone else's machine, so the vendor runtime must be
   // here before a single page is rendered — a lazy chunk that has not arrived would ship a
   // placeholder into the handoff.
   await loadLibraryRuntime();
   const entry = handoffEntry(p);
+  const boardJson = options?.withoutHistory ? (({ledger: _ledger, ...rest}) => rest)(p) : p;
   const files: Record<string, Uint8Array> = {
     'DESIGN.md': strToU8(designMarkdown(p)),
     'PROMPT.md': strToU8(buildPrompt(p)),
-    'project.aphrodite.json': strToU8(JSON.stringify(p, null, 2)),
+    'project.aphrodite.json': strToU8(JSON.stringify(boardJson, null, 2)),
     'SCENE.json': strToU8(JSON.stringify(sceneManifest(p), null, 2)),
     'CAPABILITIES.json': strToU8(JSON.stringify(capabilityReport(p), null, 2)),
     'PATTERNS.json': strToU8(JSON.stringify(patternSpecs, null, 2)),
@@ -129,14 +130,14 @@ export async function exportBundle(p: Project, resolveLocal?: (id: string) => Pr
     const used=Object.entries(files).some(([name,content])=>(name.endsWith('.html')||name==='project.aphrodite.json')&&new TextDecoder().decode(content).includes(path));
     if(!used)continue;
     const res=await fetch(`/${path}`);
-    if(!res.ok)throw new Error(`에셋을 묶지 못했습니다: ${sample.id}`);
+    if(!res.ok)throw new Error(`Could not bundle asset: ${sample.id}`);
     files[path]=new Uint8Array(await res.arrayBuffer());
   }
   for (const asset of ['interior', 'chair', 'living']) {
     const used = Object.entries(files).some(([name,content]) => (name.endsWith('.html') || name === 'project.aphrodite.json') && new TextDecoder().decode(content).includes(`assets/${asset}.jpg`));
     if (!used) continue;
     const res = await fetch(`/assets/${asset}.jpg`);
-    if (!res.ok) throw new Error(`에셋을 묶지 못했습니다: ${asset}`);
+    if (!res.ok) throw new Error(`Could not bundle asset: ${asset}`);
     files[`assets/${asset}.jpg`] = new Uint8Array(await res.arrayBuffer());
   }
   if(hasLibraries)for(const [name,bytes] of Object.entries(files)){

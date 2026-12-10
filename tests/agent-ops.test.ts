@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {parseOps,opControl,opKinds,MAX_OPS,SELECTION,type Op} from '../src/agent/ops';
+import {parseOps,opControl,opKinds,MAX_OPS,type Op} from '../src/agent/ops';
 
 const ok=(payload:unknown)=>{const r=parseOps(payload);assert.ok(!('error' in r),`expected ops, got ${JSON.stringify(r)}`);return r as {ops:Op[];pageId?:string};};
 const bad=(payload:unknown)=>{const r=parseOps(payload);assert.ok('error' in r,`expected an error, got ${JSON.stringify(r)}`);return (r as {error:string}).error;};
@@ -8,7 +8,7 @@ const bad=(payload:unknown)=>{const r=parseOps(payload);assert.ok('error' in r,`
 test('a batch of every operation parses into a typed list',()=>{
   const {ops,pageId}=ok({page_id:'page-1',ops:[
     {op:'add',component_kind:'hero',variant:'stacked',content:{title:'빛으로 완성하는 공간'}},
-    {op:'update',block_id:SELECTION,fields:{label:'자세히 보기'}},
+    {op:'update',block_id:'abc-0',fields:{label:'자세히 보기'}},
     {op:'move',block_id:'abc-1',direction:'up'},
     {op:'delete',block_id:'abc-2'},
     {op:'frame',preset:'mobile'},
@@ -63,11 +63,12 @@ test('only fields the inspector can edit may be written',()=>{
   assert.match(bad({ops:[{op:'update',block_id:'a',fields:{title:'x'.repeat(5000)}}]}),/must be a string of at most/);
 });
 
-test('a block id is an id or the person\'s selection, never anything else',()=>{
-  ok({ops:[{op:'update',block_id:SELECTION,fields:{title:'x'}}]});
+test('a block id is an explicit id from the contract, never literal selection or junk',()=>{
+  ok({ops:[{op:'update',block_id:'block-1',fields:{title:'x'}}]});
+  assert.match(bad({ops:[{op:'update',block_id:'selection',fields:{title:'x'}}]}),/aphrodite_get_contract/);
   assert.match(bad({ops:[{op:'update',fields:{title:'x'}}]}),/block_id is required/);
   assert.match(bad({ops:[{op:'update',block_id:'../etc/passwd',fields:{title:'x'}}]}),/is not an id/);
-  assert.match(bad({ops:[{op:'add',component_kind:'hero',before_block_id:SELECTION}]}),/must be a real block_id/);
+  assert.match(bad({ops:[{op:'add',component_kind:'hero',before_block_id:'selection'}]}),/aphrodite_get_contract/);
 });
 
 test('move and frame take the values the UI offers',()=>{
@@ -92,21 +93,21 @@ test('the whole batch is refused when one op is wrong, so nothing half-applies',
    trip for what is a change of layout. Found in evaluation run 4. */
 test('update changes the layout as well as the words',()=>{
   const one=(op:Record<string,unknown>)=>parseOps({ops:[op]});
-  const restyle=one({op:'update',block_id:'selection',variant:'editorial-wide'});
+  const restyle=one({op:'update',block_id:'block-1',variant:'editorial-wide'});
   assert.ok(!('error' in restyle),JSON.stringify(restyle));
-  assert.deepEqual((restyle as {ops:unknown[]}).ops[0],{op:'update',block_id:'selection',fields:{},variant:'editorial-wide'});
+  assert.deepEqual((restyle as {ops:unknown[]}).ops[0],{op:'update',block_id:'block-1',fields:{},variant:'editorial-wide'});
 
-  const both=one({op:'update',block_id:'selection',variant:'stacked',fields:{title:'빛으로 완성하는 공간'}});
-  assert.deepEqual((both as {ops:unknown[]}).ops[0],{op:'update',block_id:'selection',fields:{title:'빛으로 완성하는 공간'},variant:'stacked'});
+  const both=one({op:'update',block_id:'block-1',variant:'stacked',fields:{title:'빛으로 완성하는 공간'}});
+  assert.deepEqual((both as {ops:unknown[]}).ops[0],{op:'update',block_id:'block-1',fields:{title:'빛으로 완성하는 공간'},variant:'stacked'});
 
   // An update that would do nothing is a mistake worth naming rather than a silent no-op.
-  const empty=one({op:'update',block_id:'selection'}) as {error:string};
+  const empty=one({op:'update',block_id:'block-1'}) as {error:string};
   assert.match(empty.error,/changes nothing/);
   assert.match(empty.error,/variant/,'and it says what the other key is for');
 
   // The kind decides which names are legal, and only the app knows the kind, so parsing keeps the
   // string and the check happens where the block is.
-  const anything=one({op:'update',block_id:'selection',variant:'not-a-real-variant'});
+  const anything=one({op:'update',block_id:'block-1',variant:'not-a-real-variant'});
   assert.ok(!('error' in anything),'parsing does not guess the kind');
 });
 
@@ -162,16 +163,16 @@ test('a batch that makes a page carries on inside it',()=>{
    A picture is neither copy nor layout, so update carries it under its own key. */
 test('update carries a picture, by an id the list gives out',()=>{
   const one=(op:Record<string,unknown>)=>parseOps({ops:[op]});
-  const sample=one({op:'update',block_id:'selection',image:'sample:desk-lamp'}) as {ops:unknown[]};
-  assert.deepEqual(sample.ops[0],{op:'update',block_id:'selection',fields:{},image:'sample:desk-lamp'});
+  const sample=one({op:'update',block_id:'block-1',image:'sample:desk-lamp'}) as {ops:unknown[]};
+  assert.deepEqual(sample.ops[0],{op:'update',block_id:'block-1',fields:{},image:'sample:desk-lamp'});
 
-  const cleared=one({op:'update',block_id:'selection',image:''}) as {ops:unknown[]};
-  assert.deepEqual(cleared.ops[0],{op:'update',block_id:'selection',fields:{},image:''},'"" clears the slot');
+  const cleared=one({op:'update',block_id:'block-1',image:''}) as {ops:unknown[]};
+  assert.deepEqual(cleared.ops[0],{op:'update',block_id:'block-1',fields:{},image:''},'"" clears the slot');
 
-  const all=one({op:'update',block_id:'selection',image:'sample:desk-lamp',variant:'stacked',fields:{title:'빛'}}) as {ops:unknown[]};
-  assert.deepEqual(all.ops[0],{op:'update',block_id:'selection',fields:{title:'빛'},variant:'stacked',image:'sample:desk-lamp'},
+  const all=one({op:'update',block_id:'block-1',image:'sample:desk-lamp',variant:'stacked',fields:{title:'빛'}}) as {ops:unknown[]};
+  assert.deepEqual(all.ops[0],{op:'update',block_id:'block-1',fields:{title:'빛'},variant:'stacked',image:'sample:desk-lamp'},
     'words, layout and picture in one operation');
 
-  assert.match((one({op:'update',block_id:'selection'}) as {error:string}).error,/image to change the picture/,
+  assert.match((one({op:'update',block_id:'block-1'}) as {error:string}).error,/image to change the picture/,
     'the empty update names all three things it could have carried');
 });

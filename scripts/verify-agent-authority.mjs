@@ -12,11 +12,28 @@
 import assert from 'node:assert/strict';
 import {openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
 
-const {pressVisible, chooseQuick, chooseView, agent, personClicks, personPresses, personSubmits, personTypes, evaluate, send, close} = await openApp({port: 4183, cdp: 9334, profile: '/tmp/aphrodite-authority-profile'});
+const {pressVisible, chooseQuick, chooseView, agent, reload, personClicks, personPresses, personSubmits, personTypes, evaluate, send, close} = await openApp({port: 4183, cdp: 9334, profile: '/tmp/aphrodite-authority-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 /** `edit` needs a reason since 0.3-2b; what is checked here is the door, not the reason. */
 const WHY = 'verify-agent-authority: checking who may write.';
+const rev = async (who = 'claude-code') => (await agent('state', {}, who)).revision ?? 'r2:1:2:3';
+const firstBlock = async (who = 'claude-code') => {
+  const c = await agent('contract', {}, who);
+  assert.equal(c.screen, 'editor', `expected an open board in editor: ${JSON.stringify(c)}`);
+  const page = c.pages.find(p => p.page_id === c.active_page_id) ?? c.pages[0];
+  const block = page?.blocks?.find(b => b.block_id);
+  assert.ok(block?.block_id, `expected a real block on the open page: ${JSON.stringify(page)}`);
+  return {blockId: block.block_id, pageId: page.page_id, title: block.title};
+};
+const titleOf = async (blockId, who = 'claude-code') => {
+  const c = await agent('contract', {}, who);
+  for (const p of c.pages ?? []) {
+    const b = (p.blocks ?? []).find(x => x.block_id === blockId);
+    if (b) return b.title;
+  }
+  return undefined;
+};
 
 check('reading works with nobody at the door', async () => {
   const state = await agent('state');
@@ -25,7 +42,7 @@ check('reading works with nobody at the door', async () => {
 });
 
 check('writing is refused with 423 and told how to proceed', async () => {
-  const refused = await agent('edit', {reason: WHY, field: 'title', text: 'x'});
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: 'block-1', field: 'title', text: 'x'});
   assert.equal(refused.status, 423, JSON.stringify(refused));
   assert.match(refused.error, /Connected mode/);
 });
@@ -69,7 +86,7 @@ check('the request reaches the person with its name on it, in the middle of the 
   const text = await dialog();
   assert.match(text, /claude-code/, 'the request is on their screen once the welcome closes');
   // The person reads which program it is and where it runs; the raw name it sent stays, small, in code type.
-  assert.match(await evaluate(`document.querySelector('#modal-root .ask-modal #modal-title').textContent`), /^Claude Code/, 'the heading names the program');
+  assert.match(await evaluate(`document.querySelector('#modal-root .ask-modal #ask-modal-title').textContent`), /^Claude Code/, 'the heading names the program');
   assert.match(text, /터미널|terminal/, 'and where it runs');
   assert.match(text, /MCP/);
   assert.match(text, /새로 켜지는 것은 없습니다|starts nothing new/, 'allowing launches nothing');
@@ -77,7 +94,7 @@ check('the request reaches the person with its name on it, in the middle of the 
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('#modal-root .ask-name')).fontFamily.includes('monospace')`), true, 'the name is set in code type');
   assert.match(text, /⌘Z/);
   assert.match(text, /not be asked again|다음부터는 묻지 않습니다/);
-  assert.equal(await evaluate(`document.activeElement?.dataset.action`), 'ask-allow', 'Allow has the focus, so Enter allows');
+  assert.equal(await evaluate(`document.activeElement?.classList.contains('ask-modal')`), true, 'the dialog container has the focus, so a stray Enter or Space answers nothing');
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false, 'asking did not open anything');
   const again = await agent('connect', {}, 'claude-code');
   assert.equal(again.status, 'waiting', 'asking twice does not put up a second request');
@@ -95,30 +112,52 @@ check('the person allows it with one click, and the agent may write', async () =
   await press('ask-allow');
   assert.equal(await dialog(), '', 'the request is answered and gone');
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), true, 'connected mode is on');
-  const allowed = await agent('edit', {reason: WHY, field: 'title', text: 'Asked and allowed'});
+  await openBoard();
+  const target = await firstBlock();
+  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: target.blockId, field: 'title', text: 'Asked and allowed'});
+  assert.equal(allowed.ok, true, JSON.stringify(allowed));
+  assert.equal(allowed.error, undefined, JSON.stringify(allowed));
   assert.equal(allowed.status, undefined, JSON.stringify(allowed));
+  assert.equal(await titleOf(target.blockId), 'Asked and allowed', 'the edit landed on the live block');
   // 0.3-G2b fix 1: the person opens the mark and presses its own Disconnect, as they would.
   await pressOn('.connect-mark > button');
   assert.equal(await evaluate(`!!document.querySelector('.ui-pop[data-pop-menu="connection"]')`), true, 'the mark opens under the person\'s press');
   await pressOn('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]');
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false, 'Disconnect on the mark closed the door');
-  assert.equal((await agent('edit', {reason: WHY, field: 'title', text: 'After the door closed'})).status, 423, 'and the agent can no longer write');
+  assert.equal((await agent('edit', {reason: WHY, base_revision: await rev(), blockId: target.blockId, field: 'title', text: 'After the door closed'})).status, 423, 'and the agent can no longer write');
   await sleep(200);
 });
 
-check('Enter allows and Esc is Not now, from the person\'s keyboard', async () => {
+check('a stray Enter or Space answers nothing, Tab reaches Not now then Allow, and Esc declines, from the person\'s keyboard', async () => {
   await agent('connect', {}, 'claude-code');
   await sleep(200);
   await key('Enter', 'Enter', 13);
+  await key(' ', 'Space', 32);
+  assert.notEqual(await dialog(), '', 'stray Enter and Space keep the request open');
+  assert.equal((await agent('state', {}, 'claude-code')).state.writes, 'off', 'stray keys did not allow');
+  assert.equal((await agent('connect', {}, 'claude-code')).status, 'waiting', 'stray keys did not decline or start cooldown');
+  await key('Tab', 'Tab', 9);
+  assert.equal(await evaluate(`document.activeElement?.dataset.action`), 'ask-decline', 'first Tab reaches Not now');
+  await key('Enter', 'Enter', 13);
   assert.equal(await dialog(), '');
-  assert.equal((await agent('state', {}, 'claude-code')).state.writes, 'on', 'Enter allowed it');
+  assert.equal((await agent('state', {}, 'claude-code')).state.writes, 'off', 'Tab then Enter declined it');
+  assert.equal((await agent('connect', {}, 'claude-code')).status, 'declined');
+  await agent('connect', {}, 'codex');
+  await sleep(200);
+  await key('Tab', 'Tab', 9);
+  assert.equal(await evaluate(`document.activeElement?.dataset.action`), 'ask-decline');
+  await key('Tab', 'Tab', 9);
+  assert.equal(await evaluate(`document.activeElement?.dataset.action`), 'ask-allow', 'second Tab reaches Allow');
+  await key('Enter', 'Enter', 13);
+  assert.equal(await dialog(), '');
+  assert.equal((await agent('state', {}, 'codex')).state.writes, 'on', 'two Tabs then Enter allowed it');
   await personPresses('agent-disconnect');
   await sleep(200);
-  await agent('connect', {}, 'codex');
+  await agent('connect', {}, 'aider');
   await sleep(200);
   await key('Escape', 'Escape', 27);
   assert.equal(await dialog(), '');
-  assert.equal((await agent('connect', {}, 'codex')).status, 'declined', 'Esc declined it');
+  assert.equal((await agent('connect', {}, 'aider')).status, 'declined', 'Esc declined it');
 });
 
 check('a request that arrives mid-press waits for the release', async () => {
@@ -131,6 +170,7 @@ check('a request that arrives mid-press waits for the release', async () => {
   await sleep(250);
   assert.match(await dialog(), /cursor/, 'and it shows once the press is over');
   await key('Escape', 'Escape', 27);
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Request dialog closed cleanly');
 });
 
 check('a request left open is not replaced by the next asker, and Allow lets in the name on screen', async () => {
@@ -163,7 +203,7 @@ check('a dialog that opens late, from anything but the person, goes under the re
   await sleep(900);
   assert.match(await dialog(), /cline/, 'the request is still on screen');
   assert.equal(await evaluate(`document.querySelectorAll('#modal-root .modal').length`), 2, 'with the late dialog under it');
-  assert.equal(await evaluate(`document.activeElement?.dataset.action`), 'ask-allow', 'and the focus still on Allow');
+  assert.equal(await evaluate(`document.activeElement?.classList.contains('ask-modal')`), true, 'and the focus stays on the dialog container, off Allow');
   assert.equal(await evaluate(`!!document.querySelector('#modal-root .modal-backdrop:last-child .ask-modal')`), true, 'the request is the one on top');
   await press('ask-allow');
   assert.equal((await agent('state', {}, 'cline')).state.writes, 'on', 'the person answered the request they saw');
@@ -183,16 +223,22 @@ check('while a request is open, nothing but the person answers or closes it', as
   await sleep(200);
   assert.match(await dialog(), /kiro/);
   assert.match(await dialog(), /알 수 없는 프로그램|unknown program/, 'a name the app does not know is said to be unknown');
-  // An allowed agent driving buttons that would close or replace a dialog.
-  for (const action of ['welcome-dismiss', 'systems', 'home']) {
-    const r = await agent('act', {action}, 'claude-code');
-    assert.equal(r.status, 409, `${action} waits for the person's answer: ${JSON.stringify(r)}`);
+  // An allowed agent pressing controls that agents may press still waits 409 for the person's answer.
+  const target = await firstBlock('claude-code');
+  for (const [label, payload] of [
+    ['zoom-fit', {action: 'zoom-fit'}],
+    ['select', {action: 'select', data: {id: target.blockId}}],
+    ['page', {action: 'page', data: {id: target.pageId, nav: 'fit'}, reason: WHY, base_revision: await rev('claude-code')}],
+  ]) {
+    const r = await agent('act', payload, 'claude-code');
+    assert.equal(r.status, 409, `${label} waits for the person's answer: ${JSON.stringify(r)}`);
   }
-  assert.equal((await agent('command', {query: 'commands'}, 'claude-code')).status, 409);
-  assert.equal((await agent('ui', {action: 'act', name: 'commands'}, 'claude-code')).status, 409);
+  assert.equal((await agent('command', {query: 'Zoom to fit'}, 'claude-code')).status, 403);
+  assert.equal((await agent('ui', {action: 'act', name: 'zoom-fit'}, 'claude-code')).status, 409);
   // Its edits are not dialogs, so they go on — and leave the request where it is.
-  const edit = await agent('apply', {reason: 'still working', ops: []}, 'claude-code');
-  assert.notEqual(edit.status, 409, JSON.stringify(edit));
+  const edit = await agent('apply', {reason: 'still working', base_revision: await rev('claude-code'), page_id: target.pageId, ops: [{op: 'update', block_id: target.blockId, fields: {title: 'While asked'}}]}, 'claude-code');
+  assert.equal(edit.ok, true, JSON.stringify(edit));
+  assert.equal(edit.error, undefined, JSON.stringify(edit));
   await sleep(150);
   assert.match(await dialog(), /kiro/, 'the request is still on screen');
   // Script in the page closing it is not the person either: the request comes back, still unanswered.
@@ -216,7 +262,8 @@ check('the person declines, and the agent is told to stop asking', async () => {
   const refused = await agent('connect', {}, 'gemini');
   assert.equal(refused.status, 'declined');
   assert.match(refused.message, /Do not ask again/);
-  const write = await agent('edit', {reason: WHY, field: 'title', text: 'x'}, 'gemini');
+  const target = await firstBlock('gemini');
+  const write = await agent('edit', {reason: WHY, base_revision: await rev('gemini'), blockId: target.blockId, field: 'title', text: 'x'}, 'gemini');
   assert.equal(write.status, 423, 'and the door is still shut');
 });
 
@@ -234,36 +281,51 @@ check('the person turns it on, and the banner says so', async () => {
 });
 
 check('now the agent may write, and the write is not refused by the rule', async () => {
-  const allowed = await agent('edit', {reason: WHY, field: 'title', text: 'Hello from the agent'});
-  assert.equal(allowed.status, undefined, `the permission rule let it through: ${JSON.stringify(allowed)}`);
+  const target = await firstBlock();
+  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: target.blockId, field: 'title', text: 'Hello from the agent'});
+  assert.equal(allowed.ok, true, `the permission rule let it through: ${JSON.stringify(allowed)}`);
+  assert.equal(allowed.error, undefined, JSON.stringify(allowed));
+  assert.equal(allowed.status, undefined, JSON.stringify(allowed));
+  assert.equal(await titleOf(target.blockId), 'Hello from the agent', 'the edit landed on the board');
 });
 
 check('the person types, and takes the screen back', async () => {
-  await personTypes('a');
+  const target = await firstBlock();
+  // Use a non-shortcut key ('q') so typing in the editor does not open a dock modal (such as 'a' -> Component catalog).
+  await personTypes('q');
   await sleep(60);
-  const refused = await agent('edit', {reason: WHY, field: 'title', text: 'while you were typing'});
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'typing a non-shortcut key leaves no modal open');
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: target.blockId, field: 'title', text: 'while you were typing'});
   assert.equal(refused.status, 409, JSON.stringify(refused));
   assert.match(refused.error, /the person is using the screen/);
 });
 
 check('a few quiet seconds and the agent may write again', async () => {
   await sleep(5_400);
-  const allowed = await agent('edit', {reason: WHY, field: 'title', text: 'back to work'});
-  assert.equal(allowed.status, undefined, `expected the hold to have expired: ${JSON.stringify(allowed)}`);
+  const target = await firstBlock();
+  const allowed = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: target.blockId, field: 'title', text: 'back to work'});
+  assert.equal(allowed.ok, true, `expected the hold to have expired: ${JSON.stringify(allowed)}`);
+  assert.equal(allowed.error, undefined, JSON.stringify(allowed));
+  assert.equal(allowed.status, undefined, JSON.stringify(allowed));
+  assert.equal(await titleOf(target.blockId), 'back to work', 'the edit landed after the hold expired');
 });
 
 check('a second agent is refused by name while the first holds it', async () => {
-  await agent('edit', {reason: WHY, field: 'title', text: 'mine'}, 'claude-code');
-  const refused = await agent('edit', {reason: WHY, field: 'title', text: 'mine too'}, 'astra');
+  const target = await firstBlock('claude-code');
+  const first = await agent('edit', {reason: WHY, base_revision: await rev('claude-code'), blockId: target.blockId, field: 'title', text: 'mine'}, 'claude-code');
+  assert.equal(first.ok, true, JSON.stringify(first));
+  assert.equal(await titleOf(target.blockId, 'claude-code'), 'mine', 'first agent edit landed');
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev('astra'), blockId: target.blockId, field: 'title', text: 'mine too'}, 'astra');
   assert.equal(refused.status, 409, JSON.stringify(refused));
   assert.match(refused.error, /claude-code/);
 });
 
 check('disconnecting closes the door again', async () => {
+  const target = await firstBlock();
   await personPresses('agent-disconnect');
   await sleep(120);
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false);
-  const refused = await agent('edit', {reason: WHY, field: 'title', text: 'x'});
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: target.blockId, field: 'title', text: 'x'});
   assert.equal(refused.status, 423);
 });
 
@@ -271,9 +333,7 @@ check('disconnecting closes the door again', async () => {
    disconnect it. A reload of the page stands in for the restart: the app reads its state back from
    storage exactly as it does at launch. */
 const restart = async () => {
-  await send('Page.reload', {ignoreCache: true});
-  await sleep(800);
-  await waitFor(() => evaluate('!!window.aphroditeAgent && !!document.querySelector("#app")'), 'the app to boot again');
+  await reload({acceptUnload: true});
 };
 const writes = async caller => (await agent('state', {}, caller)).state.writes;
 
@@ -288,20 +348,27 @@ check('the person allows an agent by name, and a restart remembers it', async ()
   assert.equal(await writes('claude-code'), 'on', 'still let in after the restart');
   const again = await agent('connect', {}, 'claude-code');
   assert.equal(again.status, 'already-open', 'and it is not asked again');
-  const write = await agent('edit', {reason: WHY, field: 'title', text: 'remembered'}, 'claude-code');
-  assert.notEqual(write.status, 423, JSON.stringify(write));
+  await openBoard();
+  const target = await firstBlock('claude-code');
+  const write = await agent('edit', {reason: WHY, base_revision: await rev('claude-code'), blockId: target.blockId, field: 'title', text: 'remembered'}, 'claude-code');
+  assert.equal(write.ok, true, JSON.stringify(write));
+  assert.equal(write.error, undefined, JSON.stringify(write));
+  assert.equal(write.status, undefined, JSON.stringify(write));
+  assert.equal(await titleOf(target.blockId, 'claude-code'), 'remembered', 'the remembered agent edit landed on the open board');
   assert.equal(await evaluate(`document.querySelector('.connect-mark > button')?.textContent ?? ''`).then(t => t.includes('Claude Code')), true, 'the mark itself, not only what opens under it, names who is let in, as a person knows it');
-  await personClicks('agent-connect');
+  await personPresses('agent-connect');
   await sleep(250);
   const listed = await evaluate(`document.querySelector('#modal-root .connect-allowed')?.textContent ?? ''`);
   assert.match(listed, /Claude Code/, 'Connect an agent lists it the same way');
   assert.match(listed, /claude-code/, 'with the name it sent');
   await key('Escape', 'Escape', 27);
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Agent connection dialog closed cleanly');
 });
 
 check('a different name is still asked, and cannot write meanwhile', async () => {
   assert.equal(await writes('astra'), 'off');
-  const refused = await agent('edit', {reason: WHY, field: 'title', text: 'x'}, 'astra');
+  const target = await firstBlock('astra');
+  const refused = await agent('edit', {reason: WHY, base_revision: await rev('astra'), blockId: target.blockId, field: 'title', text: 'x'}, 'astra');
   assert.equal(refused.status, 423, JSON.stringify(refused));
   assert.match(refused.error, /writing is off for astra/);
   const asked = await agent('connect', {}, 'astra');
@@ -310,7 +377,7 @@ check('a different name is still asked, and cannot write meanwhile', async () =>
 
 check('no agent can answer for the person or change the list — not even an allowed one', async () => {
   for (const caller of ['astra', 'claude-code']) {
-    for (const action of ['ask-allow', 'ask-decline', 'agent-connect-toggle', 'agent-disconnect', 'agent-forget']) {
+    for (const action of ['ask-allow', 'ask-decline', 'agent-connect', 'agent-connect-toggle', 'agent-disconnect', 'agent-forget']) {
       const refused = await agent('act', {action, data: {name: 'claude-code'}}, caller);
       assert.equal(refused.status, 403, `${caller} ${action}: ${JSON.stringify(refused)}`);
     }
@@ -319,8 +386,9 @@ check('no agent can answer for the person or change the list — not even an all
   }
   // The gate judges `action`; `data` must not be able to swap in another one underneath it.
   for (const data of [{action: 'ask-allow'}, {Action: 'ask-allow'}, {action: 'agent-connect-toggle'}, {action: 'agent-disconnect'}]) {
-    const r = await agent('act', {action: 'preview', data}, 'claude-code');
-    assert.ok(r.error, `an act whose data names an action is refused: ${JSON.stringify(data)} → ${JSON.stringify(r)}`);
+    const r = await agent('act', {action: 'zoom-fit', data}, 'claude-code');
+    assert.equal(r.status, 400, `an act whose data names an action is refused 400: ${JSON.stringify(data)} → ${JSON.stringify(r)}`);
+    assert.match(r.error ?? '', /data may not name an action/i);
   }
   // And whatever reaches a door button without the person's own input — script in the page, a built
   // button, a programmatic click — is refused by the interface itself, like approving.
@@ -329,10 +397,10 @@ check('no agent can answer for the person or change the list — not even an all
   await sleep(150);
   for (const name of ['ask-allow', 'ask-decline'])
     assert.equal((await agent('ui', {action: 'act', name}, 'claude-code')).status, 403);
-  for (const payload of [{action: 'act', name: 'close-modal'}, {action: 'command', query: 'systems'}]) {
-    const r = await agent('ui', payload, 'claude-code');
-    assert.equal(r.status, 409, `the request stays open: ${JSON.stringify(r)}`);
-  }
+  const waitFit = await agent('ui', {action: 'act', name: 'zoom-fit'}, 'claude-code');
+  assert.equal(waitFit.status, 409, `the request stays open: ${JSON.stringify(waitFit)}`);
+  const refusedCmd = await agent('ui', {action: 'command', query: 'Zoom to fit'}, 'claude-code');
+  assert.equal(refusedCmd.status, 403, `ui command is refused 403: ${JSON.stringify(refusedCmd)}`);
   await sleep(200);
   assert.match(await dialog(), /astra/, 'the request is still waiting for the person');
   assert.equal(await writes('astra'), 'off', 'astra is still out');
@@ -416,7 +484,7 @@ const personUndo = async (shift = false) => {
 const brief = async () => (await agent('contract', {format: 'detailed'}, 'claude-code')).project.brief;
 const setBrief = async text => {
   await sleep(5_200); // the person's last press holds the screen for a moment
-  const r = await agent('apply', {reason: WHY, patch: [{op: 'set', on: 'project', field: 'brief', value: text}]}, 'claude-code');
+  const r = await agent('apply', {reason: WHY, base_revision: await rev('claude-code'), patch: [{op: 'set', on: 'project', field: 'brief', value: text}]}, 'claude-code');
   assert.ok(r.ok, JSON.stringify(r).slice(0, 300));
   return r;
 };
@@ -465,15 +533,18 @@ check('Codex route 2: the person\'s own ⌘Z brings the approval back; an agent\
   await personUndo();
   assert.equal(await brief(), originalBrief);
   assert.equal(await approval(), 'approved', 'their own undo is theirs to bring an approval back with');
-  await setBrief('Changed by the agent again');
-  const undone = await agent('act', {action: 'undo', reason: WHY}, 'claude-code');
+  const changed = await setBrief('Changed by the agent again');
+  const changeSeq = String(changed.seq);
+  const undone = await agent('act', {action: 'undo', data: {seq: changeSeq}, reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
   assert.ok(!undone.error, `an agent may take back an edit on an approved board: ${JSON.stringify(undone).slice(0, 200)}`);
   assert.equal(await brief(), originalBrief, 'the content came back');
   assert.equal(await approval(), 'draft', 'the approval did not');
-  await agent('command', {query: 'Redo', reason: WHY}, 'claude-code');
+  const redone = await agent('act', {action: 'redo', data: {seq: changeSeq}, reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
+  assert.ok(!redone.error, `its redo naming the undone change seq: ${JSON.stringify(redone).slice(0, 200)}`);
   await sleep(200);
   assert.equal(await brief(), 'Changed by the agent again', 'its redo');
-  await agent('command', {query: 'Undo', reason: WHY}, 'claude-code');
+  const undoneAgain = await agent('act', {action: 'undo', data: {seq: changeSeq}, reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
+  assert.ok(!undoneAgain.error, `its undo after redo: ${JSON.stringify(undoneAgain).slice(0, 200)}`);
   await sleep(200);
   assert.equal(await brief(), originalBrief);
   assert.equal(await approval(), 'draft', 'and its undo after the redo, content only');
@@ -494,6 +565,7 @@ check('the export window\'s Approve now approves only the board it showed (0.2.5
   await pressOn('#modal-root [data-action="approve-export"]');
   await waitFor(async () => (await approval()) === 'approved', 'drawn again, the next press approves what is shown');
   await key('Escape', 'Escape', 27);
+  assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'Export dialog closed cleanly');
 });
 
 /* 0.3-R fix 1 #4: an edit in the inspector redraws the canvas alone; the card follows it, so the person's first press approves. */
@@ -518,7 +590,7 @@ check('off the editor no board is open: a rename on Home stays, and nothing an a
   const stored = () => evaluate(`(() => { const e = JSON.parse(localStorage.getItem('aphrodite-project-library-v1')).entries.find(e => e.project.id === ${JSON.stringify(id)}); return e && {name: e.project.name, approved: e.project.approvedFingerprint ?? null, last: e.project.ledger?.changes.at(-1) ?? null}; })()`);
   await sleep(5_200);
   const refused = await agent('act', {action: 'hub-delete-confirm', data: {id}}, 'claude-code');
-  assert.equal(refused.status, 409, `Home's delete is not run from the editor: ${JSON.stringify(refused)}`);
+  assert.equal(refused.status, 403, `Home's delete is person-only everywhere: ${JSON.stringify(refused)}`);
   // 0.3-R fix 1 #5: nor Home's open, which would switch boards under the person.
   assert.equal((await agent('act', {action: 'hub-open', data: {id}}, 'claude-code')).status, 409, 'Home\'s open is not run from the editor');
   assert.ok(await stored(), 'the board is still in the library');
@@ -534,7 +606,7 @@ check('off the editor no board is open: a rename on Home stays, and nothing an a
   assert.equal(entry.last.source, 'home:rename', 'and the rename is in that board\'s ledger');
   assert.match(entry.last.reason, /Approval cleared/);
   await sleep(5_200);
-  for (const [kind, payload] of [['act', {action: 'page', data: {id: page}}], ['act', {action: 'export'}], ['command', {query: 'undo'}], ['apply', {reason: WHY, ops: [{op: 'frame', preset: 'mobile'}]}]]) {
+  for (const [kind, payload] of [['act', {action: 'page', data: {id: page}}], ['act', {action: 'zoom-fit'}], ['command', {query: 'undo'}], ['apply', {reason: WHY, ops: [{op: 'frame', preset: 'mobile'}]}]]) {
     const r = await agent(kind, payload, 'claude-code');
     assert.ok(r.error, `${kind} ${JSON.stringify(payload)} on Home reaches no board: ${JSON.stringify(r).slice(0, 200)}`);
   }

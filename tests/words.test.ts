@@ -111,6 +111,12 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'import.name':{n:'1'},
     'import.left':{n:'2'},
     'connect.prompt':{path:'/Applications/Aphrodite.app/Contents/MacOS/aphrodite-mcp'},
+    'agent.alreadyArchived':{board:'Light Atelier'},
+    'agent.notArchived':{board:'Light Atelier'},
+    'agent.noticeCreated':{agent:'Claude Code',board:'Light Atelier'},
+    'agent.noticeRenamed':{agent:'Claude Code',from:'Old Board',board:'Light Atelier'},
+    'agent.noticeArchived':{agent:'Claude Code',board:'Light Atelier'},
+    'agent.noticeRestored':{agent:'Claude Code',board:'Light Atelier'},
   };
   for(const [k,fill] of Object.entries(fills) as [WordKey,Record<string,string>][]){
     for(const lang of ['en','ko'] as const)check(word(k,lang,fill),`fill(${k},${lang})`);

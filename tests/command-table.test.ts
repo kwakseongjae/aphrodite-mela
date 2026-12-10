@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {personOnlyRow,personRefusal,lookupNotice,commands,grades,surfaceNames,commandById,gradeOfKind,kindsOfGrade,loopbackRoutes,mcpTools,type Row} from '../src/agent/commands.mjs';
 import {tools,toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
-import {parseAgentCommand,reachedControl} from '../src/agent/bridge';
-import {judge,gateFor,isRead,isWrite,isAsk,readKinds,askKinds,writeKinds,HUMAN_ONLY_KIND,DOOR_KIND,type Authority} from '../src/agent/authority';
+import {parseAgentCommand} from '../src/agent/bridge';
+import {judge,judgeScreenVerb,gateFor,isRead,isWrite,isAsk,readKinds,askKinds,writeKinds,HUMAN_ONLY_KIND,DOOR_KIND,type Authority} from '../src/agent/authority';
 
 /**
  * 0.3-2: one command = one row of src/agent/commands.mjs. These tests hold the table to its own rules
@@ -50,6 +50,7 @@ test('every edit an agent makes by name needs a reason and checks the revision; 
     assert.equal(row.reason,'required',`${row.id} needs a reason`);
     assert.equal(row.revision,'checked',`${row.id} checks the revision`);
     assert.ok((row.input.required as string[]|undefined)?.includes('reason'),`${row.id}'s schema says the reason is required`);
+    assert.ok((row.input.required as string[]|undefined)?.includes('base_revision'),`${row.id}'s schema says base_revision is required`);
     assert.ok((row.input.properties as Record<string,unknown>).base_revision,`${row.id}'s schema takes base_revision`);
     assert.equal(row.ledger!.sources.filter(s=>s.startsWith('agent:')).length,1,`${row.id} names the one source an agent's call writes`);
   }
@@ -82,24 +83,26 @@ test('what only the person may do is reachable only from the screen, by the pers
     assert.equal('command' in parseAgentCommand(row.id,{}),false);
   }
   for(const name of ['approve','approve-export'])assert.ok(commandById['human.approve'].controls.some(c=>c.kind==='action'&&c.name===name),name);
-  for(const name of ['ask-allow','ask-decline','agent-connect-toggle','agent-disconnect','agent-forget'])assert.ok(commandById['human.door'].controls.some(c=>c.kind==='action'&&c.name===name),name);
+  for(const name of ['ask-allow','ask-decline','agent-connect','agent-connect-toggle','agent-disconnect','agent-forget'])assert.ok(commandById['human.door'].controls.some(c=>c.kind==='action'&&c.name===name),name);
 });
 
-test('Recheck Opus 8 and Astra 8 protect ask and active preview through direct action, MCP action and palette',()=>{
+test('Recheck Opus 8 and Astra 8 protect human.tool-* controls through judgeScreenVerb across every screen verb',()=>{
+  const open:Authority={mode:'connected',holder:null,now:NOW,allowed:['claude-code']};
+  const closed:Authority={mode:'design',holder:null,now:NOW};
   for(const verb of ['ask','preview','connect','repoint','remove']){
     const row=commandById['human.tool-'+verb];
     // Stand in for the settings control until the screen binds its own action.
     const name='fixture-tool-'+verb;
     row.controls.push({kind:'action',name});
     try{
-      const look=()=>({action:name});
-      const requests:[string,Record<string,string>][]=[
-        ['act',{action:name}],['ui',{action:'act',name}],['ui',{action:'command',query:name}],
-      ];
-      for(const [kind,payload] of requests){
-        const parsed=parseAgentCommand(kind,payload);
-        assert.ok('command' in parsed);
-        assert.equal(personOnlyRow(reachedControl(parsed.command,look)?.action),row.id);
+      assert.equal(personOnlyRow(name),row.id);
+      for(const auth of [closed,open]){
+        for(const screenVerb of ['act','ui-act','command','ui-command'] as const){
+          const v=judgeScreenVerb(screenVerb,name,'claude-code',auth);
+          assert.equal(v.allow,false,`${screenVerb}/${name}`);
+          assert.equal(!v.allow&&v.status,403,`${screenVerb}/${name}`);
+          assert.equal(!v.allow&&v.code,'person_only',`${screenVerb}/${name}`);
+        }
       }
     }finally{row.controls.pop();}
   }
@@ -112,11 +115,11 @@ test('the interface around the design is offered to no agent surface',()=>{
   }
   // 0.3-P3-fix1: besides approving, the door and the chrome, three rows are the person's alone: files out and in (with links), and Edit in the app.
   // 0.3-R fix 1 and fix 2: and reloading the saved copy from disk or restarting the app, either of which can put an approved board back over a draft.
-  assert.deepEqual(commands.filter(r=>r.author==='person-only'&&!['human','chrome'].includes(r.grade)).map(r=>r.id).sort(),['edit.import-html','edit.page-view-edit','outside.copy-diagnostics','outside.disk-reload','outside.export-page','outside.import','outside.relaunch','outside.render-failed-backup']);
+  assert.deepEqual(commands.filter(r=>r.author==='person-only'&&!['human','chrome'].includes(r.grade)).map(r=>r.id).sort(),['edit.import-html','edit.page-view-edit','outside.copy-diagnostics','outside.disk-reload','outside.export-page','outside.import','outside.project-delete','outside.relaunch','outside.render-failed-backup','outside.workspace-delete']);
 });
 
 test('a screen action only the person does is found by its name, and the chrome an agent may still act is not',()=>{
-  for(const [action,row] of [['page-view-edit','edit.page-view-edit'],['download-page-html','outside.export-page'],['download-board-file','outside.export-page'],['import-project','outside.import'],[' Import-Project ','outside.import'],['fatal-copy','outside.copy-diagnostics'],['fatal-redraw','human.render-failed'],['fatal-close','human.render-failed']])assert.equal(personOnlyRow(action),row,action);
+  for(const [action,row] of [['agent-connect','human.door'],['page-view-edit','edit.page-view-edit'],['download-page-html','outside.export-page'],['download-board-file','outside.export-page'],['import-project','outside.import'],[' Import-Project ','outside.import'],['fatal-copy','outside.copy-diagnostics'],['fatal-redraw','human.render-failed'],['fatal-close','human.render-failed']])assert.equal(personOnlyRow(action),row,action);
   for(const action of ['zoom-fit','page-view','export','download-bundle','page',undefined,42])assert.equal(personOnlyRow(action),undefined,String(action));
   for(const row of ['edit.import-html','edit.page-view-edit','outside.export-page','outside.import'])assert.deepEqual(commandById[row].surfaces,{ui:true,mcp:false,loopback:false,inApp:false},row);
 });
@@ -152,7 +155,7 @@ test('the in-app agent is offered every tool but the five the panel leaves out',
   const offered=commands.filter(r=>r.surfaces.inApp).map(r=>r.mcp!.name).sort();
   const left=commands.filter(r=>r.surfaces.mcp&&!r.surfaces.inApp).map(r=>r.mcp!.name).sort();
   assert.deepEqual(left,['aphrodite_delete_image','aphrodite_forget_reference','aphrodite_keep_reference','aphrodite_request_connection','aphrodite_use_interface']);
-  assert.equal(offered.length,17);
+  assert.equal(offered.length,commands.filter(r=>r.surfaces.mcp).length-left.length);
   for(const row of commands.filter(r=>r.surfaces.inApp))assert.notEqual(row.grade,'human');
 });
 
@@ -178,7 +181,8 @@ test('each grade meets the permission rule the way the grade says, with nobody a
   const closed:Authority={mode:'design',holder:null,now:NOW};
   for(const row of commands.filter(r=>r.kind&&r.kind!=='end')){
     const v=judge(row.kind!,'claude-code',closed);
-    if(row.grade==='read'||row.grade==='choose')assert.equal(v.allow,true,`${row.id} is allowed with the door closed`);
+    if(row.grade==='read'&&row.needsAllowed)assert.deepEqual([v.allow,!v.allow&&v.status],[false,423],`${row.id} needs an allowed connection`);
+    else if(row.grade==='read'||row.grade==='choose')assert.equal(v.allow,true,`${row.id} is allowed with the door closed`);
     else if(row.grade==='edit'||row.grade==='outside')assert.deepEqual([v.allow,!v.allow&&v.status],[false,423],`${row.id} waits for the door`);
     else if(row.grade==='human')assert.deepEqual([v.allow,!v.allow&&v.status],[false,403],`${row.id} is refused outright`);
     else assert.fail(`${row.id}: a ${row.grade} row has no gate kind`);
@@ -273,9 +277,13 @@ test('looking a kept link up answers only to the person, with its own sentence, 
   assert.match(lookupNotice.ko,/[가-힣]/);
   for(const name of ['reference-add-link','reference-add-image','zoom-fit'])assert.equal(personRefusal(name),undefined,name);
   assert.ok(commandById['outside.keep'].surfaces.mcp,'aphrodite_keep_reference still records');
-  for(const [kind,payload] of [['act',{action:'reference-lookup'}],['ui',{action:'act',name:'reference-lookup'}]] as const){
-    const parsed=parseAgentCommand(kind,payload as Record<string,string>);
-    assert.ok('command' in parsed);
-    assert.equal(personOnlyRow(reachedControl(parsed.command,()=>undefined)?.action),'outside.keep',kind);
+  for(const auth of [{mode:'design' as const,holder:null,now:NOW},{mode:'connected' as const,holder:null,now:NOW,allowed:['claude-code']}]){
+    for(const verb of ['act','ui-act'] as const){
+      const v=judgeScreenVerb(verb,'reference-lookup','claude-code',auth);
+      assert.equal(v.allow,false,`${verb} reference-lookup`);
+      assert.equal(!v.allow&&v.status,403);
+      assert.equal(!v.allow&&v.code,'person_only');
+      assert.ok(!v.allow&&v.error.includes(lookupNotice.en));
+    }
   }
 });

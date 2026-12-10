@@ -1,0 +1,13 @@
+export declare function formatInput(schema: Record<string, unknown> | undefined): string;
+export declare function applyOpSpecs(): Array<{op: string; fields: string[]}>;
+export declare function renderGuideTools(): string;
+export declare function renderMcpReadmeTools(): string;
+export declare function renderCommandTableMarkdown(): string;
+export declare function renderChannelSummary(): string;
+export declare function renderChannelRoutes(): string;
+export declare function renderApplyOps(): string;
+export declare function renderMcpCount(): string;
+export declare function extractGeneratedSection(doc: string, name: string, inline?: boolean): string | null;
+export declare function replaceGeneratedSection(doc: string, name: string, content: string, inline?: boolean): string;
+export declare function syncMcpReadme(doc: string): string;
+export declare function syncAgentChannel(doc: string): string;

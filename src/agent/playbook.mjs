@@ -1,4 +1,5 @@
-import {filePickerNotice, mcpTools} from './commands.mjs';
+import {agentPressableActions, filePickerNotice} from './commands.mjs';
+import {renderGuideTools} from './docs.mjs';
 
 /** The unchanging part: what this is and how to work with it. */
 export const playbook = [
@@ -9,7 +10,7 @@ export const playbook = [
   '## Start here',
   '1. `aphrodite_get_contract` — what is on the canvas, and what the person has selected. Every other call takes ids from it.',
   '2. `aphrodite_get_tokens` — the CSS variables of the design system, for code you write.',
-  '3. `aphrodite_get_changes` — what changed since you last looked, the person\'s own edits included. Call it every turn with the `seq` from your last reply. A change whose anchors say `truncated` touched its pages whole.',
+  '3. `aphrodite_get_changes` — what changed since you last looked, including the person\'s edits. Call it every turn with your last reply\'s `seq`. A change with `truncated` anchors touched its pages whole.',
   '',
   'Use aphrodite_list_skills and read this board’s active skills before designing.',
   'A skill never grants permission and cannot approve a direction.',
@@ -19,22 +20,22 @@ export const playbook = [
   '## Pages are HTML',
   'Write a new page as one HTML document with `html_page`; scripts and styles are yours. Read it with `aphrodite_get_page_html`, then change a passage with `html_replace` (exact text, found once) or all of it with `html_set`. Pictures and videos are `media:<sha256>`, not paths. `aphrodite_list_components` is material whose look you may borrow. Use `add`, `update`, `move` and `delete` only on a section page made before HTML.',
   '',
-  '## Reading is always open. Changing is not.',
-  'Reading needs nothing. Editing needs the person’s permission.',
+  '## Reading and permission',
+  'Reading the open board is open. `aphrodite_find`, `aphrodite_get_screenshot` and edits need the person’s permission.',
   '- **Connected mode** — they keep working, you edit alongside them, a mark counts your changes and ⌘Z takes any back. Once they allow your name it is remembered, across restarts, until they disconnect it.',
   '',
-  'If a change comes back refused with `writing is off`, call `aphrodite_request_connection`: a request with your name goes on their screen, and they allow or decline with one click. You cannot open it yourself; ask once and wait.',
+  'If refused with `writing is off`, call `aphrodite_request_connection`: a request with your name goes on their screen to allow or decline in one click. You cannot open it yourself; ask once and wait.',
   '',
   '## Making a change',
   'Send the whole change as one `aphrodite_apply_edits` call. It lands as a single undo step, so the person can take back your work in one press. If any operation in it is wrong, none are applied.',
   '',
-  'Give every call a `reason`: one sentence, for the person, on why. It is shown beside the change. Send the `revision` you last read as `base_revision` (without it nothing is checked); if the person has changed the project since, nothing is applied and the reply lists what changed.',
+  'Every edit (including `aphrodite_set_design_system` and `aphrodite_use_interface` edits) needs a `reason` (one sentence for the person on why) and your last `revision` as `base_revision`; if the person changed the project since, nothing applies and the reply lists what changed.',
   '',
-  '`aphrodite_set_design_system` takes the same `reason` and optional `base_revision` as edits made through `aphrodite_use_interface` with `command` or `act`. Whatever you change is recorded under your name, never as the person\'s.',
+  `\`command\` is refused; press by name with \`act\` (${agentPressableActions().map(n => `\`${n}\``).join(', ')}) and edit with \`aphrodite_apply_edits\`. Changes record under your name.`,
   '',
   filePickerNotice,
   '',
-  'On a section page, target a component by its `block_id`; `"selection"` (what the person selected) only without `base_revision`.',
+  'Name `page_id` and `block_id` explicitly (read `active_page_id` and `selection` from `aphrodite_get_contract`; `"selection"` is refused).',
   '',
   '## Never',
   '- **Approve a direction.** It is the person\'s decision: ask them to look and decide.',
@@ -45,10 +46,7 @@ export const playbook = [
 ].join('\n');
 
 /**
- * Every tool, by name and what it is for, generated from the command table (commands.mjs) so the
- * guide can never name a tool that does not exist or leave out one that does.
+ * Every tool and command row, with name, description and input, generated from the command table
+ * (commands.mjs) so the guide can never drift from what the app exposes.
  */
-export const toolList = [
-  '## Tools',
-  ...mcpTools().map(tool => `- \`${tool.name}\` — ${tool.title}`),
-].join('\n');
+export const toolList = renderGuideTools();

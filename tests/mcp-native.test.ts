@@ -143,7 +143,7 @@ test('both stdio servers return identical lines and send identical loopback call
   assert.equal(calls.at(-1),calls.at(-2),'the JSON body uses the same number spelling');
   await line('{"id":1e-7,"method":"ping"}');
   endpoint(process.pid,'rotated');
-  const migration='This command no longer exists, so use command or act instead.';
+  const migration='This command no longer exists, so use act instead.';
   status=410;response={error:migration};
   for(const action of ['click','type','key']){
     const retired=await call('aphrodite_use_interface',{action});

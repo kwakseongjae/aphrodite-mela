@@ -8,18 +8,19 @@ import {parseBatch} from '../src/agent/ops.ts';
 const REASON = 'Checking a batch with one half wrong.';
 
 test('a batch whose ops are good and whose patch is not a list is refused whole, and the other way round', () => {
+  const REV = 'r2:1:2:3';
   for (const payload of [
-    {reason: REASON, ops: [{op: 'add', component_kind: 'hero'}], patch: {op: 'move_page'}},
-    {reason: REASON, ops: [{op: 'add', component_kind: 'hero'}], patch: 'nope'},
-    {reason: REASON, ops: {op: 'add', component_kind: 'hero'}, patch: [{op: 'set', on: 'project', field: 'brief', value: 'x'}]},
-    {reason: REASON, ops: null, patch: [{op: 'set', on: 'project', field: 'brief', value: 'x'}]},
+    {reason: REASON, base_revision: REV, page_id: 'p1', ops: [{op: 'add', component_kind: 'hero'}], patch: {op: 'move_page'}},
+    {reason: REASON, base_revision: REV, page_id: 'p1', ops: [{op: 'add', component_kind: 'hero'}], patch: 'nope'},
+    {reason: REASON, base_revision: REV, ops: {op: 'add', component_kind: 'hero'}, patch: [{op: 'set', on: 'project', field: 'brief', value: 'x'}]},
+    {reason: REASON, base_revision: REV, ops: null, patch: [{op: 'set', on: 'project', field: 'brief', value: 'x'}]},
   ]) {
     const got = parseBatch(payload);
     assert.ok('error' in got, `${JSON.stringify(payload)} was taken as ${JSON.stringify(got)}`);
     assert.match((got as {error: string}).error, /must be a list/);
   }
-  assert.ok('batch' in parseBatch({reason: REASON, ops: [{op: 'add', component_kind: 'hero'}], patch: []}), 'an empty list on one side is still fine');
-  assert.ok('batch' in parseBatch({reason: REASON, ops: [], patch: [{op: 'set', on: 'project', field: 'brief', value: 'x'}]}));
+  assert.ok('batch' in parseBatch({reason: REASON, base_revision: REV, page_id: 'p1', ops: [{op: 'add', component_kind: 'hero'}], patch: []}), 'an empty list on one side is still fine');
+  assert.ok('batch' in parseBatch({reason: REASON, base_revision: REV, ops: [], patch: [{op: 'set', on: 'project', field: 'brief', value: 'x'}]}));
 });
 
 import * as apply from '../src/agent/apply.ts';

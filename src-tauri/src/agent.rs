@@ -95,6 +95,12 @@ pub const ROUTES: &[&str] = &[
     "POST /agent/export",
     "GET /agent/skills",
     "GET /agent/skill",
+    "GET /agent/find",
+    "POST /agent/board",
+    "POST /agent/rename",
+    "POST /agent/archive",
+    "POST /agent/restore",
+    "GET /agent/screenshot",
 ];
 
 /// The command kind a request names, read off ROUTES: `/agent/<kind>`, with the method ROUTES gives
@@ -122,18 +128,83 @@ fn unknown_route(path: &str) -> (u16, Value) {
     }
 }
 
-/// A GET route's query string as a payload object, so `?format=detailed` reaches the app the same
-/// way a POST body would. Values are taken literally; the app validates every one of them.
-fn query_params(query: &str) -> Value {
-    let mut map = serde_json::Map::new();
-    for pair in query.split('&').filter(|p| !p.is_empty()).take(10) {
-        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
-        if key.is_empty() || key.len() > 40 || value.len() > 300 {
-            continue;
-        }
-        map.insert(key.to_string(), Value::String(value.to_string()));
+const MAX_QUERY_PARAMS: usize = 10;
+const MAX_QUERY_KEY_LEN: usize = 40;
+const MAX_QUERY_CHARS: usize = 200;
+/// 200 Unicode scalar values, worst-case 4 UTF-8 bytes each, percent-encoded as %XX (3 bytes per byte).
+const MAX_ENCODED_QUERY_VALUE: usize = MAX_QUERY_CHARS * 4 * 3;
+
+/// Decodes percent-encoded UTF-8 query values. `+` stays literal `+` (spaces use `%20`).
+fn percent_decode(raw: &str) -> Result<String, String> {
+    if raw.len() > MAX_ENCODED_QUERY_VALUE {
+        return Err("Query parameter is too long; values hold at most 200 characters.".into());
     }
-    Value::Object(map)
+    let bytes = raw.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            if i + 2 >= bytes.len() {
+                return Err("Query parameter has malformed percent-encoding; encode '%' as '%25' and spaces as '%20'.".into());
+            }
+            let Some(hi) = (bytes[i + 1] as char).to_digit(16) else {
+                return Err("Query parameter has malformed percent-encoding; encode '%' as '%25' and spaces as '%20'.".into());
+            };
+            let Some(lo) = (bytes[i + 2] as char).to_digit(16) else {
+                return Err("Query parameter has malformed percent-encoding; encode '%' as '%25' and spaces as '%20'.".into());
+            };
+            out.push(((hi << 4) | lo) as u8);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    let decoded = String::from_utf8(out).map_err(|_| "Query parameter is not valid UTF-8.".to_string())?;
+    if decoded.chars().count() > MAX_QUERY_CHARS {
+        return Err("Query parameter is too long; values hold at most 200 characters.".into());
+    }
+    Ok(decoded)
+}
+
+/// A GET route's query string as a payload object, so `?format=detailed` reaches the app the same
+/// way a POST body would. Oversized or malformed parameters return an error (400), never dropped silently.
+fn query_params(query: &str) -> Result<Value, String> {
+    let mut map = serde_json::Map::new();
+    let mut count = 0usize;
+    for pair in query.split('&').filter(|p| !p.is_empty()) {
+        count += 1;
+        if count > MAX_QUERY_PARAMS {
+            return Err("Too many query parameters; send at most 10.".into());
+        }
+        let (key, value) = pair.split_once('=').unwrap_or((pair, ""));
+        if key.is_empty() || key.len() > MAX_QUERY_KEY_LEN {
+            return Err("Query parameter names must be between 1 and 40 characters.".into());
+        }
+        let decoded = percent_decode(value)?;
+        map.insert(key.to_string(), Value::String(decoded));
+    }
+    Ok(Value::Object(map))
+}
+
+fn parse_request_payload(query: &str, body: &str) -> Result<Value, (u16, Value)> {
+    let query_payload = query_params(query).map_err(|msg| (400, json!({"error": msg})))?;
+    if body.trim().is_empty() {
+        Ok(query_payload)
+    } else {
+        serde_json::from_str(body).map_err(|e| (400, json!({"error": format!("Invalid JSON body: {e}.")})))
+    }
+}
+
+fn reply_status(result: &Value) -> u16 {
+    // The app decides the status; 409 stays the default refusal for older replies.
+    let asked = result.get("status").and_then(|v| v.as_u64()).unwrap_or(0);
+    match (asked, result.get("error").is_some()) {
+        // 400: what was sent is not well formed (0.3-R fix 2 #6), and it is the sender's to fix.
+        (400 | 403 | 404 | 409 | 410 | 423 | 500, _) => asked as u16,
+        (_, true) => 409,
+        (_, false) => 200,
+    }
 }
 
 fn respond(request: tiny_http::Request, status: u16, body: Value) {
@@ -243,18 +314,13 @@ pub fn agent_bridge_start(app: AppHandle, bridge: State<'_, AgentBridge>) -> Res
                     continue;
                 }
             };
-            let query_payload = query_params(query);
             let mut body = String::new();
             let _ = request.as_reader().read_to_string(&mut body);
-            let payload: Value = if body.trim().is_empty() {
-                query_payload
-            } else {
-                match serde_json::from_str(&body) {
-                    Ok(v) => v,
-                    Err(e) => {
-                        respond(request, 400, json!({"error": format!("invalid JSON: {e}")}));
-                        continue;
-                    }
+            let payload: Value = match parse_request_payload(query, &body) {
+                Ok(v) => v,
+                Err((status, reply)) => {
+                    respond(request, status, reply);
+                    continue;
                 }
             };
             let id = next_id.fetch_add(1, Ordering::SeqCst);
@@ -277,15 +343,7 @@ pub fn agent_bridge_start(app: AppHandle, bridge: State<'_, AgentBridge>) -> Res
                 // the app is asked to do.
                 match rx.recv_timeout(Duration::from_secs(30)) {
                     Ok(result) => {
-                        // The app decides the status; 409 stays the default refusal for older replies.
-                        let asked = result.get("status").and_then(|v| v.as_u64()).unwrap_or(0);
-                        let status = match (asked, result.get("error").is_some()) {
-                            // 400: what was sent is not well formed (0.3-R fix 2 #6), and it is the sender's to fix.
-                            (400 | 403 | 409 | 410 | 423, _) => asked as u16,
-                            (_, true) => 409,
-                            (_, false) => 200,
-                        };
-                        respond(request, status, result);
+                        respond(request, reply_status(&result), result);
                     }
                     Err(_) => {
                         if let Ok(mut map) = pending.lock() {
@@ -381,7 +439,52 @@ mod tests {
             let kind = path.strip_prefix("/agent/").expect("an /agent/ path");
             assert_eq!(route_kind(&method, path), Some(kind), "{route}");
         }
-        assert_eq!(ROUTES.len(), 24);
+        assert_eq!(ROUTES.len(), 30);
+    }
+
+    #[test]
+    fn routes_in_rust_match_the_command_table() {
+        let table = include_str!("../../src/agent/commands.mjs");
+        let mut expected: Vec<String> = Vec::new();
+        let needle = "route:";
+        let mut rest = table;
+        while let Some(pos) = rest.find(needle) {
+            let after_route = rest[pos + needle.len()..].trim_start();
+            let Some(after_brace) = after_route.strip_prefix('{') else {
+                rest = &rest[pos + needle.len()..];
+                continue;
+            };
+            let after_mkey = after_brace.trim_start();
+            let Some(after_method_kw) = after_mkey.strip_prefix("method:") else {
+                rest = after_brace;
+                continue;
+            };
+            let after_method_q = after_method_kw.trim_start();
+            let Some(after_method) = after_method_q.strip_prefix('\'') else {
+                rest = after_method_q;
+                continue;
+            };
+            let Some(m_end) = after_method.find('\'') else { break };
+            let method = &after_method[..m_end];
+            let Some(p_pos) = after_method.find("path:") else { break };
+            let after_path_q = after_method[p_pos + "path:".len()..].trim_start();
+            let Some(after_path) = after_path_q.strip_prefix('\'') else {
+                rest = after_path_q;
+                continue;
+            };
+            let Some(p_end) = after_path.find('\'') else { break };
+            let path = &after_path[..p_end];
+            let entry = format!("{method} {path}");
+            if !expected.contains(&entry) {
+                expected.push(entry);
+            }
+            rest = &after_path[p_end + 1..];
+        }
+        let actual: Vec<String> = ROUTES.iter().map(|s| (*s).to_string()).collect();
+        assert_eq!(actual, expected, "src-tauri/src/agent.rs ROUTES must match src/agent/commands.mjs");
+        for forbidden in ["approve", "allow", "decline", "disconnect", "forget", "repoint", "delete", "connect_ask", "connect_preview", "connect_apply", "connect_remove"] {
+            assert!(!ROUTES.iter().any(|r| r.contains(forbidden)), "person-only verb {forbidden} must not have an agent route");
+        }
     }
 
     #[test]
@@ -398,12 +501,73 @@ mod tests {
     }
 
     #[test]
-    fn a_get_routes_query_string_becomes_the_payload() {
-        assert_eq!(query_params("format=detailed&pageId=abc"), json!({"format": "detailed", "pageId": "abc"}));
-        assert_eq!(query_params(""), json!({}));
-        assert_eq!(query_params("flag"), json!({"flag": ""}));
-        assert_eq!(query_params(&format!("big={}", "x".repeat(400))), json!({}), "an overlong value is dropped, not truncated into something else");
-        assert_eq!(query_params("a=1&a=2"), json!({"a": "2"}), "the last one wins, as query strings usually go");
+    fn a_get_routes_query_string_becomes_the_payload_and_refuses_malformed_or_oversized_values() {
+        let pct = |s: &str| -> String {
+            let mut out = String::new();
+            for &b in s.as_bytes() {
+                if b.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&b) {
+                    out.push(char::from(b));
+                } else {
+                    use std::fmt::Write;
+                    write!(out, "%{b:02X}").unwrap();
+                }
+            }
+            out
+        };
+        assert_eq!(query_params("format=detailed&pageId=abc").unwrap(), json!({"format": "detailed", "pageId": "abc"}));
+        assert_eq!(query_params("").unwrap(), json!({}));
+        assert_eq!(query_params("flag").unwrap(), json!({"flag": ""}));
+        assert_eq!(query_params("a=1&a=2").unwrap(), json!({"a": "2"}), "the last one wins, as query strings usually go");
+        assert_eq!(query_params("query=Tea%20House&include_archived=true").unwrap(), json!({"query": "Tea House", "include_archived": "true"}));
+        assert_eq!(query_params("query=Tea+House").unwrap(), json!({"query": "Tea+House"}), "+ stays literal rather than becoming a space");
+        assert_eq!(query_params("query=%EC%B0%BE%EA%B8%B0%20%EB%B3%B4%EB%93%9C").unwrap(), json!({"query": "찾기 보드"}));
+
+        // O4 / H3: 200 ASCII, 134 & 200 Korean, and 101 & 200 four-byte characters all decode intact.
+        let ascii200 = "a".repeat(200);
+        assert_eq!(query_params(&format!("query={ascii200}")).unwrap(), json!({"query": ascii200}));
+        let ko134 = "가".repeat(134);
+        assert_eq!(query_params(&format!("query={}", pct(&ko134))).unwrap(), json!({"query": ko134}));
+        let ko200 = "가".repeat(200);
+        assert_eq!(query_params(&format!("query={}", pct(&ko200))).unwrap(), json!({"query": ko200}));
+        let emoji101 = "🎨".repeat(101);
+        assert_eq!(query_params(&format!("query={}", pct(&emoji101))).unwrap(), json!({"query": emoji101}));
+        let emoji200 = "🎨".repeat(200);
+        assert_eq!(query_params(&format!("query={}", pct(&emoji200))).unwrap(), json!({"query": emoji200}));
+
+        // Oversized or malformed parameters are refused with one sentence (400), never silently dropped.
+        for bad in [
+            format!("query={}", "a".repeat(201)),
+            format!("query={}", "a".repeat(301)),
+            format!("query={}", pct(&"가".repeat(201))),
+            format!("query={}", pct(&"🎨".repeat(201))),
+            "query=100%".to_string(),
+            "query=100%2".to_string(),
+            "query=100%ZZ".to_string(),
+            "query=%FF".to_string(),
+            "query=%C0%AF".to_string(),
+            "=missing-key".to_string(),
+            format!("{}=ok", "k".repeat(41)),
+            (0..11).map(|i| format!("k{i}=v")).collect::<Vec<_>>().join("&"),
+        ] {
+            let err = query_params(&bad).expect_err(&format!("must refuse {bad}"));
+            assert!(!err.is_empty() && err.ends_with('.'), "one sentence for {bad}: {err}");
+            let route_err = parse_request_payload(&bad, "").expect_err(&format!("route must refuse {bad}"));
+            assert_eq!(route_err.0, 400, "route answers 400 for {bad}");
+            assert!(route_err.1["error"].as_str().is_some_and(|s| s.ends_with('.')));
+        }
+    }
+
+    #[test]
+    fn bridge_status_passes_404_and_500_through() {
+        assert_eq!(reply_status(&json!({"ok": true})), 200);
+        assert_eq!(reply_status(&json!({"error": "bad", "status": 400})), 400);
+        assert_eq!(reply_status(&json!({"error": "person", "status": 403})), 403);
+        assert_eq!(reply_status(&json!({"error": "missing", "status": 404})), 404);
+        assert_eq!(reply_status(&json!({"error": "stale", "status": 409})), 409);
+        assert_eq!(reply_status(&json!({"error": "gone", "status": 410})), 410);
+        assert_eq!(reply_status(&json!({"error": "closed", "status": 423})), 423);
+        assert_eq!(reply_status(&json!({"error": "failed", "status": 500})), 500);
+        assert_eq!(reply_status(&json!({"error": "legacy refusal"})), 409);
     }
 
     #[test]

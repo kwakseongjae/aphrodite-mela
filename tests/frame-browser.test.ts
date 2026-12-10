@@ -72,7 +72,7 @@ test('a double press where the card comes goes to the board: the card takes no p
   await page.setViewportSize({width:1100,height:800});
   await page.evaluate('scene.board()');
   await page.evaluate('scene.mark()');
-  const added=await page.evaluate(()=>(window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'Article',html:'<p>Hello</p>'}],reason:'Add a page to open'},'astra'));
+  const added=await page.evaluate(async()=>{const rev=(await (window as any).aphroditeAgent.run('state')).revision;return (window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'Article',html:'<p>Hello</p>'}],reason:'Add a page to open',base_revision:rev},'astra');});
   assert.ok(added.ok,JSON.stringify(added));
   const shield=page.locator('[data-board-shield]').last();
   const id=await shield.getAttribute('data-id');assert.ok(id);
@@ -186,7 +186,7 @@ test('빠른 실행 takes the person to the approval card and approves nothing, 
 
 test('a second page picked beside the open card is moved clear too',async()=>{
   const {page}=rig;await page.evaluate('scene.mark()');
-  const ans=await page.evaluate(()=>(window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'Second',html:'<p>Second</p>'}],reason:'Show another page'},'astra'));
+  const ans=await page.evaluate(async()=>{const rev=(await (window as any).aphroditeAgent.run('state')).revision;return (window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'Second',html:'<p>Second</p>'}],reason:'Show another page',base_revision:rev},'astra');});
   assert.ok(ans.ok,JSON.stringify(ans));await page.evaluate('scene.pick()');
   await page.waitForTimeout(500);
   const id=await page.locator('[data-board-shield]').last().getAttribute('data-id');
@@ -214,13 +214,13 @@ test('Layers keeps its page rows at 650px and frame state follows each visible s
 
 test('an agent page switch moves the covered pick without sending a delayed scroll event',async()=>{
   const {page}=rig;await page.evaluate('scene.mark()');
-  const result=await page.evaluate(()=>(window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'A',html:'<p>A</p>'}],reason:'Add a page'},'astra'));
+  const result=await page.evaluate(async()=>{const rev=(await (window as any).aphroditeAgent.run('state')).revision;return (window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'A',html:'<p>A</p>'}],reason:'Add a page',base_revision:rev},'astra');});
   assert.ok(result.ok,JSON.stringify(result));
   const id=result.created_pages[0].page_id;
   await page.evaluate(id=>(window as any).scene.placeUnderCard(id),id);
   const was=await page.locator('#app').getAttribute('data-camera');
   await page.evaluate(()=>{document.addEventListener('scroll',e=>{if(!e.isTrusted)document.body.dataset.synthetic='yes';},true);});
-  const got=await page.evaluate(id=>(window as any).aphroditeAgent.run('act',{action:'page',data:{id},reason:'Show page A'},'astra'),id);
+  const got=await page.evaluate(async id=>{const rev=(await (window as any).aphroditeAgent.run('state')).revision;return (window as any).aphroditeAgent.run('act',{action:'page',data:{id},reason:'Show page A',base_revision:rev},'astra');},id);
   assert.ok(got.ok,JSON.stringify(got));
   await page.waitForFunction(w=>document.querySelector('#app')?.getAttribute('data-camera')!==w,was);
   assert.equal(await page.locator('body').getAttribute('data-synthetic'),null);

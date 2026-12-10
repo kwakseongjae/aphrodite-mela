@@ -18,7 +18,7 @@ const PERSON = {kind: 'person' as const, name: 'you'};
 const AGENT = {kind: 'agent' as const, name: 'claude-code'};
 const PAGE = '<!doctype html><html><head><style>h1{font:600 32px serif}</style></head><body>\n<h1>Briefing</h1>\n<p id="lead">Three things changed this week.</p>\n<p>Row</p>\n<p>Row</p>\n<script>document.body.dataset.ready = "1";</script>\n</body></html>';
 const batch = (payload: Record<string, unknown>): Batch => {
-  const parsed = parseBatch({reason: REASON, ...payload});
+  const parsed = parseBatch({reason: REASON, base_revision: 'r2:1:2:3', ...payload});
   if ('error' in parsed) throw new Error(parsed.error);
   return parsed.batch;
 };
@@ -122,7 +122,7 @@ test('no html path writes the approval: a changed page is simply not the one the
     if (!result.ok) continue;
     assert.equal(isApproved(result.project), false, 'the changed page is not the approved one');
   }
-  assert.ok('error' in parseBatch({reason: REASON, patch: [{op: 'text', on: 'project', page_id: id, field: 'approvedFingerprint', hunks: [{at: 0, remove: '', insert: 'x'}]}]}), 'a text diff cannot reach the approval');
+  assert.ok('error' in parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [{op: 'text', on: 'project', page_id: id, field: 'approvedFingerprint', hunks: [{at: 0, remove: '', insert: 'x'}]}]}), 'a text diff cannot reach the approval');
   project.ledger = emptyLedger();
   const history = newHistory(project), before = begin(project, history);
   const changed = runBatch(project, batch(payloads[0]), '');
@@ -171,7 +171,7 @@ test('a text diff or a set that would grow a page past 2MB is refused as an ordi
   const big = 'x'.repeat(1_000_000);
   const hunks = runBatch(project, batch({patch: [0, 1, 2].map(() => ({op: 'text', on: 'page', page_id: id, field: 'html', hunks: [{at: 0, remove: '', insert: big}]}))}), '');
   assert.ok(!hunks.ok && /2,000,000/.test(hunks.error), hunks.ok ? 'landed' : hunks.error);
-  const set = parseBatch({reason: REASON, patch: [{op: 'set', on: 'page', page_id: id, field: 'html', value: 'y'.repeat(2_100_000)}]});
+  const set = parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [{op: 'set', on: 'page', page_id: id, field: 'html', value: 'y'.repeat(2_100_000)}]});
   assert.ok('error' in set && /2,000,000/.test(set.error), 'error' in set ? set.error : 'parsed');
 });
 

@@ -212,3 +212,11 @@ test('a cut-off staging folder explains that installation stopped and stays off 
   assert.deepEqual(personRow.reasons,[reason]);
   assert.equal((await book.list('a')).skills.some(r=>r.name==='.install-torn'),false);
 });
+
+test('explainSkillError leaves status off for desktop-only refusals while keeping 403 and 409',()=>{
+  const desktop=explainSkillError([{code:'desktop',file:''}]);
+  assert.equal(desktop.code,'desktop');
+  assert.equal('status' in desktop,false,'desktop-only refusal carries no HTTP status');
+  assert.equal(explainSkillError([{code:'person_only',file:''}]).status,403);
+  assert.equal(explainSkillError([{code:'io',file:'SKILL.md'}]).status,409);
+});

@@ -12,7 +12,7 @@ function demoCalls(markdown) {
     const route = line.match(/\$BASE\/agent\/([a-z]+)"/);
     const body = line.match(/-d '(\{.*\})'\s*$/);
     if (!route || !body) continue;
-    calls.push({route: route[1], payload: JSON.parse(body[1].replace(`'"$HERO"'`, 'HERO_ID')), line: line.trim()});
+    calls.push({route: route[1], payload: JSON.parse(body[1].replaceAll(`'"$HERO"'`, 'HERO_ID').replaceAll(`'"$PAGE"'`, 'PAGE_ID').replaceAll(`'"$REV"'`, 'REV_ID')), line: line.trim()});
   }
   return calls;
 }
@@ -56,11 +56,15 @@ check('the presenter can edit while Astra is connected', async () => {
 
 for (const {route, payload, line} of calls) {
   check(`the demo's ${route} call lands: ${line}`, async () => {
-    if (payload.data?.id === 'HERO_ID') {
-      const {pages} = await run('contract');
-      payload.data.id = pages.find(p => p.active).blocks.find(b => b.kind === 'hero').block_id;
+    if (payload.data?.id === 'HERO_ID' || payload.page_id === 'PAGE_ID' || payload.ops?.some(op => op.block_id === 'HERO_ID')) {
+      const contract = await run('contract');
+      const heroId = contract.pages.find(p => p.active).blocks.find(b => b.kind === 'hero').block_id;
+      if (payload.data?.id === 'HERO_ID') payload.data.id = heroId;
+      if (payload.page_id === 'PAGE_ID') payload.page_id = contract.active_page_id;
+      for (const op of payload.ops ?? []) if (op.block_id === 'HERO_ID') op.block_id = heroId;
     }
     const before = await run('state');
+    if (payload.base_revision === 'REV_ID') payload.base_revision = before.revision;
     const reply = await run(route, payload);
     assert.equal(reply.ok, true, JSON.stringify(reply));
     if (payload.reason) {

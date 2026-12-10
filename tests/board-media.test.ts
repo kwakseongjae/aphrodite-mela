@@ -59,13 +59,14 @@ test('a media item sits in a frame of its own shape, at most desktop width', () 
    library (library_id). The host puts the file on the board first, then the batch places it; the batch
    alone cannot point an item at a file. */
 test('media_add names one file, by an absolute path or a library id', () => {
-  const ok = parseBatch({reason: 'The screenshot goes beside the brief.', ops: [{op: 'media_add', path: '/Users/me/Desktop/shot.png', name: 'Shot'}]});
+  const REV = 'r2:1:2:3';
+  const ok = parseBatch({reason: 'The screenshot goes beside the brief.', base_revision: REV, ops: [{op: 'media_add', path: '/Users/me/Desktop/shot.png', name: 'Shot'}]});
   assert.ok('batch' in ok, JSON.stringify(ok));
   assert.deepEqual(ok.batch.ops[0], {op: 'media_add', path: '/Users/me/Desktop/shot.png', name: 'Shot'});
-  const lib = parseBatch({reason: 'r', ops: [{op: 'media_add', library_id: '0123456789abcdef'}]});
+  const lib = parseBatch({reason: 'r', base_revision: REV, ops: [{op: 'media_add', library_id: '0123456789abcdef'}]});
   assert.ok('batch' in lib && lib.batch.ops[0].op === 'media_add');
   for (const [why, op] of [['relative', {op: 'media_add', path: 'shot.png'}], ['both', {op: 'media_add', path: '/a.png', library_id: '0123456789abcdef'}], ['neither', {op: 'media_add'}], ['not an id', {op: 'media_add', library_id: '../x'}]] as const) {
-    const bad = parseBatch({reason: 'r', ops: [op]});
+    const bad = parseBatch({reason: 'r', base_revision: REV, ops: [op]});
     assert.ok('error' in bad, why);
   }
 });
@@ -174,26 +175,32 @@ test('media_add by path from a surface that may not read files is refused before
   assert.deepEqual(asked, ['0123456789abcdef', '/Users/me/shot.png']);
 });
 
-/* 0.3-P2-fix4 #3: a batch with files waits while they are copied, and a page picked meanwhile must not take
-   it. It is held to the page it arrived on; one without files runs at once (src/main.ts applyBatch). */
-test('a batch with files is held to the page it arrived on, and lands there after another page is picked', () => {
+/* O1: unnamed targets are refused; a named batch with files lands on its named page and block even after the person picks another page or block. */
+test('an unnamed batch is refused, and a named batch with files lands where it says after another page or block is picked', () => {
   const project = initialProject();
-  const first = project.pages[0]!.id;
+  const first = project.pages[0]!.id, targetBlock = project.pages[0]!.blocks[0]!.id, otherBlock = project.pages[0]!.blocks[1]!.id;
   project.pages.push({id: 'second', name: 'Second', blocks: []});
-  const withFiles = parseBatch({reason: 'r', ops: [{op: 'add', component_kind: 'cta'}, {op: 'media_add', library_id: '0123456789abcdef'}]});
-  const plain = parseBatch({reason: 'r', ops: [{op: 'add', component_kind: 'cta'}]});
-  const named = parseBatch({reason: 'r', page_id: 'second', ops: [{op: 'media_add', library_id: '0123456789abcdef'}]});
+  const REV = 'r2:1:2:3';
+  const unnamedSelection = parseBatch({reason: 'r', base_revision: REV, ops: [{op: 'update', block_id: 'selection', fields: {title: 'Held title'}}, {op: 'media_add', library_id: '0123456789abcdef'}]});
+  assert.ok('error' in unnamedSelection && /aphrodite_get_contract/.test(unnamedSelection.error));
+  const unnamedPage = parseBatch({reason: 'r', base_revision: REV, ops: [{op: 'update', block_id: targetBlock, fields: {title: 'Plain title'}}]});
+  assert.ok('error' in unnamedPage && /page_id/.test(unnamedPage.error));
+  const withFiles = parseBatch({reason: 'r', base_revision: REV, page_id: first, ops: [{op: 'update', block_id: targetBlock, fields: {title: 'Held title'}}, {op: 'media_add', library_id: '0123456789abcdef'}]});
+  const plain = parseBatch({reason: 'r', base_revision: REV, page_id: first, ops: [{op: 'update', block_id: targetBlock, fields: {title: 'Plain title'}}]});
+  const named = parseBatch({reason: 'r', base_revision: REV, page_id: 'second', ops: [{op: 'media_add', library_id: '0123456789abcdef'}]});
   if ('error' in withFiles || 'error' in plain || 'error' in named) throw new Error('parse');
   const held = heldBatch(withFiles.batch, project);
-  assert.equal(held.pageId, first, 'held to the page open when it arrived');
+  assert.equal(held.pageId, first, 'keeps the named page');
   assert.equal(heldBatch(plain.batch, project), plain.batch, 'a batch without files is left as it is: it does not wait');
   assert.equal(heldBatch(named.batch, project).pageId, 'second', 'a page the batch names stays its page');
+  // The person picks another page and another block while the files are copied.
   project.activePageId = 'second';
   const media = {1: {src: 'media:' + 'a'.repeat(64), mime: 'image/png', width: 10, height: 10}};
-  const result = runBatch(project, held, '', media);
+  const result = runBatch(project, held, otherBlock, media);
   assert.ok(result.ok, JSON.stringify(result));
   const page = (id: string) => result.project.pages.find(p => p.id === id)!;
-  assert.equal(page(first).blocks.filter(b => b.kind === 'cta').length, initialProject().pages[0]!.blocks.filter(b => b.kind === 'cta').length + 1, 'the component landed on the page it arrived on');
+  assert.equal(page(first).blocks[0]!.title, 'Held title', 'the named update landed on its named page and block');
+  assert.notEqual(page(first).blocks[1]!.title, 'Held title', 'the newly selected block was untouched');
   assert.equal(page('second').blocks.length, 0);
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   // 0.3-R: a batch with files is run ahead (preflightBatch) and the door asked before the copy; neither waits.

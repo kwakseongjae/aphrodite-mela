@@ -15,7 +15,7 @@ import {createServer} from 'node:http';
 import dgram from 'node:dgram';
 import {createServer as createNetServer} from 'node:net';
 import {createHash} from 'node:crypto';
-import {openApp, openPage, runChecks, sleep, waitFor} from './lib/headless.mjs';
+import {openApp, openPage, runChecks, sleep, waitFor, CDP_TIMEOUT_MS} from './lib/headless.mjs';
 import {appPolicy} from '../src/csp.mjs';
 import {framedDocument, renderShell, FRAME_PREFIX_END, FRAME_ALLOW} from '../src/free-page.ts';
 import {requestProbe} from './wall/probes.mjs';
@@ -56,6 +56,8 @@ udp.on('message', message => packets.push(message.length));
 await new Promise(resolve => udp.bind(UDP, '127.0.0.1', resolve));
 
 const {pressVisible, chooseQuick, chooseView, evaluate, send, agent, personClicks, personPresses, personSubmits, presses, close} = await openApp({port: PORT, cdp: 9383, profile: '/tmp/aphrodite-pages-profile'});
+// Calls that carry megabytes back over CDP, or wait while a board of large files is read, get a minute of their own, and never less than the bound every other call has: on 2026-12-09 at load 180 they took up to 6.8 s here, where no call in theme, poster, wall or ledger took over 1.2 s, and CI's runner is slower.
+const BIG_REPLY_MS = Math.max(60_000, CDP_TIMEOUT_MS);
 /** Preconnect opens a TCP connection and sends nothing: a listener that counts them. */
 const TCP = TRAP + 6;
 const connections = [];
@@ -441,14 +443,18 @@ check('a screenshot and an mp4 dropped from the Finder land on the board as one 
     paint(0);
     const png = await new Promise(r => c.toBlob(r, 'image/png'));
     const type = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm';
-    const rec = new MediaRecorder(c.captureStream(15), {mimeType: type}); const parts = []; rec.ondataavailable = e => parts.push(e.data);
-    rec.start(); for (let t = 0; t < 30; t++) { paint(t); await new Promise(r => setTimeout(r, 66)); } rec.stop(); await new Promise(r => rec.onstop = r);
+    const record = async () => { const rec = new MediaRecorder(c.captureStream(15), {mimeType: type}); const parts = []; rec.ondataavailable = e => parts.push(e.data);
+      rec.start(); for (let t = 0; t < 30; t++) { paint(t); await new Promise(r => setTimeout(r, 66)); } rec.stop(); await new Promise(r => rec.onstop = r); return new Blob(parts, {type}); };
+    // On CI's x86_64 runner the recorder has handed back an empty clip (seen once in about 420 recordings, 0.3-N1b fix 9h), which the app rightly refuses: record again.
+    let clip = await record(), tries = 1; while (!clip.size && tries < 3) { clip = await record(); tries++; }
     const b64 = async b => { const s = new Uint8Array(await b.arrayBuffer()); let out = ''; for (let i = 0; i < s.length; i += 32768) out += String.fromCharCode(...s.subarray(i, i + 32768)); return btoa(out); };
-    return {png: await b64(png), video: await b64(new Blob(parts, {type})), ext: type === 'video/mp4' ? 'mp4' : 'webm'};
-  })()`);
+    return {png: await b64(png), video: await b64(clip), ext: type === 'video/mp4' ? 'mp4' : 'webm', tries};
+  })()`, BIG_REPLY_MS);
+  assert.ok(made.video.length, `the browser's recorder gave back an empty clip ${made.tries} times`);
   writeFileSync(fileAt('screenshot.png'), Buffer.from(made.png, 'base64'));
   writeFileSync(fileAt(`clip.${made.ext}`), Buffer.from(made.video, 'base64'));
   result.videoKind = made.ext;
+  result.clipTries = made.tries;
   await personClicks('zoom-fit');
   await sleep(400);
   const before = await seq();
@@ -543,7 +549,7 @@ check('an agent’s media_add in the browser build is refused with the reason, a
   const got = await agent('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'media_add', path: '/tmp/x.png'}]});
   assert.match(got.error ?? '', /browser build cannot read files/);
   // A model in the app may not name a path at all; it is told to name a library picture instead.
-  const inApp = await evaluate(`window.aphroditeAgent.run('apply', ${JSON.stringify({reason: WHY, ops: [{op: 'media_add', path: '/tmp/x.png'}]})}, 'claude-code', 'inApp')`);
+  const inApp = await evaluate(`window.aphroditeAgent.run('apply', ${JSON.stringify({reason: WHY, base_revision: await revision(), ops: [{op: 'media_add', path: '/tmp/x.png'}]})}, 'claude-code', 'inApp')`);
   assert.match(inApp.error ?? '', /only for an agent running on this Mac.*library_id/);
   assert.equal(await seq(), before);
 });
@@ -628,7 +634,7 @@ check('files read while the person moves to another project are placed nowhere',
   await sleep(300);
   await personPresses('home'); await sleep(400);
   await personPresses('hub-open', {id: original}); await sleep(3500);
-  await evaluate('window.__restoreOnload(), true');
+  await evaluate('window.__restoreOnload(), true', BIG_REPLY_MS);
   assert.match(await evaluate(`document.querySelector('#toast').textContent`), /board changed while the files were read|보드가 바뀌어/);
   const lib = JSON.parse(await evaluate(`localStorage.getItem('aphrodite-project-library-v1')`));
   const counts = Object.fromEntries(lib.entries.map(e => [e.project.id, e.project.pages.filter(p => p.kind === 'media').length]));
@@ -644,7 +650,7 @@ check('files read while the person moves to another project are placed nowhere',
 /* 0.3-P2-fix2 #5: the browser build cannot put a file past 8 MB into a frame. A page naming one is drawn
    once without it; selecting does not draw it again, since drawing again would not change it. */
 check('a page naming a picture too big to put in its frame starts once, however often the person selects', async () => {
-  const big = await evaluate(`(async () => { const c = document.createElement('canvas'); c.width = 1800; c.height = 1800; const g = c.getContext('2d'); const d = g.createImageData(1800, 1800); for (let i = 0; i < d.data.length; i += 65536) crypto.getRandomValues(d.data.subarray(i, i + 65536)); for (let i = 3; i < d.data.length; i += 4) d.data[i] = 255; g.putImageData(d, 0, 0); const b = await new Promise(r => c.toBlob(r, 'image/png')); const s = new Uint8Array(await b.arrayBuffer()); let out = ''; for (let i = 0; i < s.length; i += 32768) out += String.fromCharCode(...s.subarray(i, i + 32768)); return btoa(out); })()`);
+  const big = await evaluate(`(async () => { const c = document.createElement('canvas'); c.width = 1800; c.height = 1800; const g = c.getContext('2d'); const d = g.createImageData(1800, 1800); for (let i = 0; i < d.data.length; i += 65536) crypto.getRandomValues(d.data.subarray(i, i + 65536)); for (let i = 3; i < d.data.length; i += 4) d.data[i] = 255; g.putImageData(d, 0, 0); const b = await new Promise(r => c.toBlob(r, 'image/png')); const s = new Uint8Array(await b.arrayBuffer()); let out = ''; for (let i = 0; i < s.length; i += 32768) out += String.fromCharCode(...s.subarray(i, i + 32768)); return btoa(out); })()`, BIG_REPLY_MS);
   const bytes = Buffer.from(big, 'base64');
   assert.ok(bytes.length > 8 * 1024 * 1024, `${bytes.length} bytes`);
   writeFileSync(fileAt('big.png'), bytes);
@@ -688,7 +694,7 @@ check('a drop that finishes while the person is typing keeps what they typed, an
     Object.defineProperty(HTMLImageElement.prototype, 'onload', {set(f) { d.set.call(this, f && (e => setTimeout(() => f.call(this, e), 1500))); }, get() { return d.get.call(this); }, configurable: true}); return true; })()`);
   await dropFiles(['typing.png'], await emptySpot());
   await waitFor(async () => (await seq()) >= before + 2, 'the text and the picture to be recorded', 20);
-  await evaluate('window.__restoreOnload(), true');
+  await evaluate('window.__restoreOnload(), true', BIG_REPLY_MS);
   assert.equal(await evaluate(`document.activeElement?.dataset.field ?? document.querySelector('[data-field="title"]')?.value`) !== undefined, true);
   const {changes} = await agent('changes', {since: before, include_view: true, limit: 10});
   const media = changes.find(c => c.source === 'media:drop');
@@ -709,21 +715,27 @@ check('an agent batch written against the revision before the person’s typing 
   assert.ok(!changes.some(c => c.source === 'agent:apply' && JSON.stringify(c.ops).includes('Written by the agent')), 'nothing of the agent’s landed');
 });
 
-/* 0.3-P2-fix4 #3: a batch that names no page lands on the page that was open when it arrived. Only a batch
-   with files waits before it runs, and it holds its page while it waits. */
-check('a batch without page_id lands on the page open when it arrived, though another page is picked before it answers', async () => {
+/* O1: an unnamed batch is refused; a named batch lands on its page even after another page is picked without moving the revision. */
+check('an unnamed batch is refused, and a named batch lands on its page after another page is picked', async () => {
   const pages = (await agent('contract', {})).pages;
   const section = pages.find(p => p.block_count > 0).page_id, other = pages.find(p => p.page_id !== section).page_id;
   await personPresses('page', {id: section}); await sleep(5_200); // the person's press holds the screen for five seconds
   assert.equal(await active(), section);
-  const got = await evaluate(`(async () => { const answer = window.aphroditeAgent.run('apply', {reason: ${JSON.stringify(WHY)}, ops: [{op: 'add', component_kind: 'cta'}]}, 'claude-code');
-    const picked = window.aphroditeAgent.run('act', {action: 'page', data: {id: ${JSON.stringify(other)}}, reason: ${JSON.stringify(WHY)}}, 'claude-code');
-    return [await answer, await picked]; })()`).then(([batch, picked]) => (assert.ok(picked.ok !== false && !picked.error, JSON.stringify(picked)), batch));
+  const rev = await revision();
+  const unnamed = await agent('apply', {reason: WHY, base_revision: rev, ops: [{op: 'add', component_kind: 'cta'}]});
+  assert.equal(unnamed.status, 400, JSON.stringify(unnamed).slice(0, 300));
+  assert.match(unnamed.error ?? '', /page_id/);
+  // Switching pages is view-only and does not move the revision; the named batch still lands on `section`.
+  const picked = await agent('act', {action: 'page', data: {id: other}, reason: WHY, base_revision: rev});
+  assert.ok(picked.ok !== false && !picked.error, JSON.stringify(picked));
+  assert.equal(await active(), other);
+  const got = await agent('apply', {reason: WHY, base_revision: rev, page_id: section, ops: [{op: 'add', component_kind: 'cta'}]});
   assert.ok(got.ok, JSON.stringify(got).slice(0, 300));
   const added = got.receipt.changedNodes.find(n => n.fields.includes('added'))?.id;
   assert.ok(added, JSON.stringify(got.receipt).slice(0, 300));
   const on = (await agent('contract', {page_id: section})).pages.find(p => p.page_id === section);
-  assert.ok(JSON.stringify(on).includes(added), 'the component is on the page that was open when the batch arrived');
+  assert.ok(JSON.stringify(on).includes(added), 'the component is on the named page');
+  assert.equal(await active(), other, 'the open page stayed on the page picked meanwhile');
 });
 
 /* 0.3-P2-fix4 #4: what an agent is told its batch changed is read after the person's typing is saved, so their words are not in it. */
@@ -731,7 +743,10 @@ check('an agent’s receipt holds only its own change, not the words the person 
   const since = (await agent('changes', {limit: 1})).seq;
   const id = await typeIntoTitle(' 사람이 치는 중');
   await sleep(5_200);
-  const got = await agent('apply', {reason: WHY, ops: [{op: 'add', component_kind: 'cta'}]});
+  const page_id = await evaluate(`document.querySelector('[data-block-id="${id}"]')?.closest('[data-page-id]')?.dataset.pageId`);
+  const stale = await agent('apply', {reason: WHY, base_revision: await revision(), page_id, ops: [{op: 'add', component_kind: 'cta'}]});
+  assert.equal(stale.status, 409, JSON.stringify(stale).slice(0, 300));
+  const got = await agent('apply', {reason: WHY, base_revision: stale.revision, page_id, ops: [{op: 'add', component_kind: 'cta'}]});
   assert.ok(got.ok, JSON.stringify(got).slice(0, 300));
   assert.deepEqual(got.receipt.changedNodes.filter(n => n.id === id), [], `the receipt names the person’s block: ${JSON.stringify(got.receipt.changedNodes).slice(0, 300)}`);
   assert.match(await titleOf(id) ?? '', / 사람이 치는 중$/, 'the person’s words are kept');
@@ -768,7 +783,7 @@ check('a free page captures nothing: every frame refuses camera, microphone, scr
 const downloads = async () => {
   // What saveFile hands the browser to download, taken from the blob it makes (the app's policy lets it fetch no blob: address).
   await evaluate(`(() => { if (window.__downloads) return true; window.__downloads = []; const blobs = new Map(); const make = URL.createObjectURL; URL.createObjectURL = blob => { const url = make.call(URL, blob); blobs.set(url, blob); return url; }; const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { const blob = this.download && blobs.get(this.href); if (blob) { const name = this.download; if (window.__toggleOnSave) { window.__toggleOnSave = false; document.querySelector('[data-export-scripts]')?.click(); } blob.arrayBuffer().then(b => { const s = new Uint8Array(b); let out = ''; for (let i = 0; i < s.length; i += 32768) out += String.fromCharCode(...s.subarray(i, i + 32768)); window.__downloads.push({name, b64: btoa(out)}); }); return; } return click.call(this); }; return true; })()`);
-  return async (action, data) => { const n = await evaluate('window.__downloads.length'); await personPresses(action, data); await waitFor(async () => (await evaluate('window.__downloads.length')) > n, `the download from ${action}`, 40).catch(async error => { throw new Error(`${error.message}; the app said: ${await evaluate(`document.querySelector('#toast')?.textContent ?? ''`)}`); }); const got = await evaluate('window.__downloads.at(-1)'); return {name: got.name, bytes: Buffer.from(got.b64, 'base64')}; };
+  return async (action, data) => { const n = await evaluate('window.__downloads.length'); await personPresses(action, data); await waitFor(async () => (await evaluate('window.__downloads.length')) > n, `the download from ${action}`, 40).catch(async error => { throw new Error(`${error.message}; the app said: ${await evaluate(`document.querySelector('#toast')?.textContent ?? ''`)}`); }); const got = await evaluate('window.__downloads.at(-1)', BIG_REPLY_MS); return {name: got.name, bytes: Buffer.from(got.b64, 'base64')}; };
 };
 const pageView = () => evaluate('document.querySelector("#app").dataset.pageView');
 let viewId;
@@ -1035,9 +1050,11 @@ check('a page sent as one file runs nothing and reaches nothing where it is open
   await evaluate('window.__toggleOnSave = true');
   await personPresses('download-page-html');
   await waitFor(async () => (await evaluate('window.__downloads.length')) > n, 'the download pressed with the scripts');
-  await waitFor(() => evaluate(`/Page exported|페이지를 내보냈습니다/.test(document.querySelector('#toast').textContent)`), 'the toast');
+  await waitFor(() => evaluate(`/Page exported|페이지를 내보냈습니다/.test(document.querySelector('#toast').textContent)`), 'the toast').catch(async error => {
+    throw new Error(`${error.message}; #toast=${JSON.stringify(await evaluate(`document.querySelector('#toast')?.textContent ?? ''`))}`);
+  });
   assert.match(await evaluate(`document.querySelector('#toast').textContent`), /Page exported with its scripts|스크립트를 포함해 페이지를 내보냈습니다/, 'the toast says what was saved');
-  assert.equal(Buffer.from(await evaluate('window.__downloads.at(-1).b64'), 'base64').toString('utf8'), '\ufeff' + hostile, 'the file is the one chosen when Save was pressed');
+  assert.equal(Buffer.from(await evaluate('window.__downloads.at(-1).b64', BIG_REPLY_MS), 'base64').toString('utf8'), '\ufeff' + hostile, 'the file is the one chosen when Save was pressed');
   // 0.3-N7b: the assembly console and run record were removed; file bytes and toast above verify what was saved.
   await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
   // Every way into the dialog starts with the scripts left out: Export, and Ready to export on an approved board.
@@ -1815,7 +1832,7 @@ check('two closes asked while the write is held are one: refused, the person is 
     await evaluate('window.aphroditeCloseWindow(), true');
     await waitFor(async () => (await evaluate('window.__closed ?? 0')) === closed + 1, 'the close that keeps a file to go');
     assert.ok((await evaluate('window.__downloads.length')) > files, 'the board was kept as a file before the window went');
-    assert.ok(Buffer.from((await evaluate('window.__downloads.at(-1)')).b64, 'base64').toString('utf8').includes(' 닫기 실패'), 'the board as it is on screen');
+    assert.ok(Buffer.from((await evaluate('window.__downloads.at(-1)', BIG_REPLY_MS)).b64, 'base64').toString('utf8').includes(' 닫기 실패'), 'the board as it is on screen');
     await evaluate('window.__answers = [false, true], true');
     await evaluate('window.aphroditeCloseWindow(), true');
     await waitFor(async () => (await evaluate('window.__closed ?? 0')) === closed + 2, 'close without saving to go');

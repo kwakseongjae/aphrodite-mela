@@ -14,8 +14,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {parseAgentCommand,type AgentCommand} from '../src/agent/bridge';
-import {judge,gateFor,type Authority,type Verdict} from '../src/agent/authority';
+import {parseAgentCommand,REMOVED_COMMAND} from '../src/agent/bridge';
+import {judgeScreenVerb,screenVerbCall,type Authority,type ScreenGateOutcome} from '../src/agent/authority';
 import {tools} from '../mcp/aphrodite-mcp/tools.mjs';
 
 const NOW=1_700_000_000_000;
@@ -31,16 +31,14 @@ const states:[string,Authority][]=[
   ['Connected by name',{mode:'connected',allowed:[AGENT],holder:null,now:NOW}],
 ];
 
-type Look={palette:(query:string)=>string|undefined};
-const look:Look={palette:query=>/export/i.test(query)?'export':undefined};
-async function gate(kind:string,payload:unknown,a:Authority,l:Look=look):Promise<Verdict>{
-  const parsed=parseAgentCommand(kind,payload);
-  if('error' in parsed)throw new Error(parsed.error);
-  const {reachedControl}=await import('../src/agent/bridge');
-  const control=reachedControl(parsed.command,query=>{
-    const action=l.palette(query);return action?{action}:undefined;
+function gate(kind:string,payload:unknown,a:Authority):ScreenGateOutcome{
+  const call=screenVerbCall(kind,payload);
+  assert.ok(call,`expected screen verb for ${kind}: ${JSON.stringify(payload)}`);
+  return judgeScreenVerb(call.verb,call.input,AGENT,a,()=>{
+    const parsed=parseAgentCommand(kind,payload);
+    if('error' in parsed)return {error:parsed.error,status:parsed.error===REMOVED_COMMAND?410:400};
+    return undefined;
   });
-  return judge(gateFor(parsed.command,control?.action),AGENT,a);
 }
 
 /* Path 3 is built from the MCP tool's own body, so the payload is the one a client really sends. */
@@ -54,47 +52,72 @@ const approvals:[string,string,unknown][]=[
   ...['approve','approve-export','approve-human-only'].map((name):[string,string,unknown]=>
     ['MCP named '+name,'ui',viaMcp({action:'act',name})]),
   ...['approve','approve-export'].map((name):[string,string,unknown]=>
-    ['MCP palette '+name,'ui',viaMcp({action:'command',query:name})]),
+    ['loopback ui command '+name,'ui',{action:'command',query:name}]),
 ];
 for(const [name,kind,payload] of approvals)for(const [where,a] of states){
-  test(`${name} is refused — ${where}`,async()=>{
-    const v=await gate(kind,payload,a,{palette:q=>q});
+  test(`${name} is refused — ${where}`,()=>{
+    const v=gate(kind,payload,a);
     assert.equal(v.allow,false,`${name} was allowed in ${where}`);
     if(!v.allow){
       assert.equal(v.status,403);
+      assert.equal(v.code,'person_only');
       assert.match(v.error,/person's decision/);
     }
   });
 }
 
-test('a palette entry that approved would be refused too (none exists today)',async()=>{
+test('a command query naming approve is refused person_only before anything runs',()=>{
   for(const [where,a] of states){
-    const v=await gate('command',{query:'approve'},a,{...look,palette:()=>'approve'});
+    const v=gate('command',{query:'approve'},a);
     assert.equal(v.allow,false,where);
-  }
-});
-
-test('every approval remains person-only with the door closed and a named writer waiting',async()=>{
-  for(const action of ['approve','approve-export','approve-human-only']){
-    for(const mode of ['design','connected'] as const){
-      const v=await gate('act',{action},{mode,holder:{label:'other-agent',since:NOW},now:NOW});
-      assert.ok(!v.allow&&v.status===403);
+    if(!v.allow){
+      assert.equal(v.status,403);
+      assert.equal(v.code,'person_only');
     }
   }
 });
 
-/* Nothing else may get caught in the net: an agent keeps every door it had. */
-const ordinary:[string,string,unknown][]=[
-  ['act add-section','act',{action:'add-section'}],
-  ['act export (opens the dialog; approving there is still a click)','act',{action:'export'}],
-  ['MCP named section action','ui',viaMcp({action:'act',name:'add-section'})],
-  ['MCP command "Export"','ui',viaMcp({action:'command',query:'Export'})],
+test('every approval remains person-only with the door closed and a named writer waiting',()=>{
+  for(const action of ['approve','approve-export','approve-human-only']){
+    for(const mode of ['design','connected'] as const){
+      const v=gate('act',{action},{mode,holder:{label:'other-agent',since:NOW},now:NOW});
+      assert.ok(!v.allow&&v.status===403&&v.code==='person_only');
+    }
+  }
+});
+
+/* The six pressable controls still work for an agent that may write; non-pressable controls and command are refused 403. */
+const allowedControls:[string,string,unknown][]=[
+  ['act zoom-fit','act',{action:'zoom-fit'}],
+  ['act select','act',{action:'select',data:{id:'b1'}}],
+  ['act page','act',{action:'page',data:{id:'p1'}}],
+  ['act undo','act',{action:'undo',data:{seq:'1'}}],
+  ['act redo','act',{action:'redo',data:{seq:'1'}}],
+  ['act hub-open','act',{action:'hub-open',data:{id:'board-1'}}],
   ['MCP fit all','ui',viaMcp({action:'act',name:'zoom-fit'})],
 ];
-for(const [name,kind,payload] of ordinary)test(`${name} still works for an agent that may write`,async()=>{
+for(const [name,kind,payload] of allowedControls)test(`${name} still works for an agent that may write`,()=>{
   for(const [where,a] of states){
-    const v=await gate(kind,payload,a,{palette:q=>q});
-    assert.equal(v.allow,true,`${name} was refused in ${where}`);
+    const v=gate(kind,payload,a);
+    assert.equal(v.allow,true,`${name} was refused in ${where}: ${JSON.stringify(v)}`);
+  }
+});
+
+const refusedControls:[string,string,unknown][]=[
+  ['act add-section','act',{action:'add-section'}],
+  ['act export','act',{action:'export'}],
+  ['MCP named section action','ui',viaMcp({action:'act',name:'add-section'})],
+  ['loopback ui command "Export"','ui',{action:'command',query:'Export'}],
+];
+for(const [name,kind,payload] of refusedControls)test(`${name} is refused 403 (not person_only) through judgeScreenVerb`,()=>{
+  for(const [where,a] of states){
+    const v=gate(kind,payload,a);
+    assert.equal(v.allow,false,`${name} must be refused in ${where}`);
+    if(!v.allow){
+      assert.equal(v.status,403);
+      assert.equal(v.code,undefined);
+      assert.doesNotMatch(v.error,/person's decision/);
+    }
   }
 });
 
@@ -154,17 +177,69 @@ test('removed selectors cannot activate approval through either transport',()=>{
   }
 });
 
-/* Wiring in main.ts, which the tests above cannot load. */
-test('runAgentCommand judges what a command reaches before anything runs',()=>{
-  const start=main.indexOf('async function runAgentCommand');
-  assert.ok(start>0);
-  const head=main.slice(start,main.indexOf('switch(c.kind)',start));
-  assert.ok(head.indexOf('gateFor(c,control?.action)')<head.indexOf('judge(gate,who,currentAuthority())'));
+/* Behavioural verification of runAgentCommand's gating order in the running app. */
+test('runAgentCommand gates screen verbs and non-screen commands before parsing or mutating the board',async()=>{
+  const {keyboardBrowser}=await import('./support/keyboard-browser');
+  const {page,close}=await keyboardBrowser();
+  try{
+    await page.goto('http://localhost/');
+    await page.evaluate('scene.board()');
+    const run=(kind:string,payload:unknown={},caller=AGENT)=>
+      page.evaluate(([k,p,c])=>(window as any).aphroditeAgent.run(k,p,c,'loopback'),[kind,payload,caller] as const) as Promise<Record<string,any>>;
+
+    // Door closed: static person-only -> 403 person_only; screen verbs and writes (even malformed) -> 423; reads still work.
+    await page.evaluate('scene.resetDoor([], false)');
+    const seqClosed=(await run('state')).seq as number;
+    const closedApprove=await run('act',{action:'approve'});
+    assert.equal(closedApprove.status,403);
+    assert.equal(closedApprove.code,'person_only');
+    assert.equal(await page.evaluate('scene.approved()'),false);
+    for(const [kind,payload] of [
+      ['act',{action:'add'}],
+      ['command',{query:''}],
+      ['ui',{action:'act',name:'zoom-fit'}],
+      ['ui',{action:'command',query:''}],
+      ['apply',{ops:'not-an-array'}],
+      ['edit',{field:'bogus'}],
+      ['system',{tokens:'not-an-object'}],
+    ] as const){
+      const r=await run(kind,payload);
+      assert.equal(r.status,423,`${kind} ${JSON.stringify(payload)} with closed door must be 423 before parsing: ${JSON.stringify(r)}`);
+    }
+    assert.equal((await run('state')).ok,true,'plain reads remain allowed when closed');
+    assert.equal((await run('state')).seq,seqClosed,'refused closed-door calls mutate nothing');
+
+    // Door open: command and non-pressable act -> 403; approve -> 403 person_only; allowed write succeeds; lease conflict -> 409 before mutating.
+    await page.evaluate("scene.resetDoor(['claude-code','other-agent'], false)");
+    const seqOpen=(await run('state')).seq as number;
+    const cmdRefused=await run('command',{query:'Zoom to fit'});
+    assert.equal(cmdRefused.status,403);
+    assert.equal(cmdRefused.code,undefined);
+    const uiCmdRefused=await run('ui',{action:'command',query:'Zoom to fit'});
+    assert.equal(uiCmdRefused.status,403);
+    assert.equal(uiCmdRefused.error,cmdRefused.error);
+    const addRefused=await run('act',{action:'add-section'});
+    assert.equal(addRefused.status,403);
+    const openApprove=await run('act',{action:'approve'});
+    assert.equal(openApprove.status,403);
+    assert.equal(openApprove.code,'person_only');
+    assert.equal(await page.evaluate('scene.approved()'),false);
+    assert.equal((await run('state')).seq,seqOpen,'refused open-door screen verbs mutate nothing');
+
+    const c0=await run('contract');
+    const applied=await run('apply',{reason:'Verify non-screen write after gate.',base_revision:c0.revision,ops:[{op:'page',name:'Gate Check'}]});
+    assert.equal(applied.ok,true,JSON.stringify(applied));
+    const seqAfterApply=(await run('state')).seq as number;
+    assert.equal(seqAfterApply,seqOpen+1);
+    const contested=await run('apply',{reason:'Try write while lease held.',base_revision:applied.revision,ops:[{op:'page',name:'Should Not Land'}]},'other-agent');
+    assert.equal(contested.status,409,JSON.stringify(contested));
+    assert.equal((await run('state')).seq,seqAfterApply,'lease-contested write mutates nothing');
+  }finally{await close();}
 });
 
-test('the gate and executor use the same palette match',()=>{
-  assert.match(main,/const control=reachedControl\(c,query=>filterCommands\(commandTable\(paletteContext\(\)\),query,uiLanguage\)\[0\]\)/);
-  assert.match(main,/await actViaButton\(control.action,control.data\?\?\{\},d\)/);
+test('runAgentCommand resolves no palette for agents and runs actViaButton only after judgeScreenVerb',()=>{
+  assert.doesNotMatch(main,/\bresolveAgentPalette\b/);
+  assert.match(main,/await actViaButton\(control\.action,control\.data\?\?\{\},d\)/);
 });
 
 test('the click listener tells action() whether a person clicked, and who pressed',()=>{
@@ -221,7 +296,7 @@ test('undo and redo name who asked: the key handler by the event, action() befor
   const start=main.indexOf('async function action(');
   const asked=main.indexOf('const d=given??NOBODY;',start);
   assert.ok(asked>start&&asked<main.indexOf('await ',start),'read before an agent\'s click returns');
-  assert.match(main,/case 'undo': history\('undo',d,el\.dataset\.undoFor\); break;\n\s*case 'redo': history\('redo',d\); break;/);
+  assert.match(main,/case 'undo': history\('undo',d,el\.dataset\.undoFor,el\.dataset\.seq\?Number\(el\.dataset\.seq\):undefined\); break;\n\s*case 'redo': history\('redo',d,undefined,el\.dataset\.seq\?Number\(el\.dataset\.seq\):undefined\); break;/);
 });
 
 test('the MCP interface tool and every bridge route funnel into runAgentCommand',()=>{
@@ -237,10 +312,10 @@ test('the MCP interface tool and every bridge route funnel into runAgentCommand'
 test('the ledger\'s patch, accepted back through apply_edits, cannot set the approval either',async()=>{
   const {parseBatch}=await import('../src/agent/ops');
   for(const value of ['anything',null,{}]){
-    const parsed=parseBatch({reason:'Replaying a change.',patch:[{op:'set',on:'project',field:'approvedFingerprint',value}]});
+    const parsed=parseBatch({reason:'Replaying a change.',base_revision:'r2:1:2:3',patch:[{op:'set',on:'project',field:'approvedFingerprint',value}]});
     assert.ok('error' in parsed,'a patch op that sets approvedFingerprint is refused before anything runs');
   }
-  const unset=parseBatch({reason:'Replaying a change.',patch:[{op:'set',on:'project',field:'approvedFingerprint',unset:true}]});
+  const unset=parseBatch({reason:'Replaying a change.',base_revision:'r2:1:2:3',patch:[{op:'set',on:'project',field:'approvedFingerprint',unset:true}]});
   assert.ok('error' in unset,'nor can a patch clear it');
 });
 
@@ -271,10 +346,31 @@ test('the skill book reserves all four personal decisions on every agent transpo
         const action='skill-'+verb;
         for(const [kind,payload] of [
           [action,{}],['act',{action}],['command',{query:action}],
-          ['ui',viaMcp({action:'act',name:action})],['ui',viaMcp({action:'command',query:action})],
+          ['ui',viaMcp({action:'act',name:action})],['ui',{action:'command',query:action}],
         ] as const){
           const r=await page.evaluate(([k,p,s])=>(window as any).aphroditeAgent.run(k,p,'astra',s),[kind,payload,surface] as const);
           assert.equal(r.status,403,JSON.stringify([connected,surface,kind,payload]));
+          assert.equal(r.code,'person_only',JSON.stringify([connected,surface,kind,payload,r]));
+          assert.match(r.error,/person's to do/);
+        }
+      }
+      for(const surface of ['loopback','mcp','inApp'])for(const [verb,en,ko] of [
+        ['ask','Check a tool connection','도구 연결 확인'],
+        ['preview','Preview a tool connection','도구 연결 미리보기'],
+        ['connect','Connect a tool','도구 연결'],
+        ['repoint','Update a tool connection','도구 연결 경로 변경'],
+        ['remove','Remove a tool connection','도구 연결 해제'],
+      ] as const){
+        const action='tool-'+verb;
+        for(const [kind,payload] of [
+          [action,{}],['human.'+action,{}],
+          ['act',{action}],['command',{query:action}],
+          ['command',{query:'human.'+action}],['command',{query:en}],['command',{query:ko}],
+          ['ui',viaMcp({action:'act',name:action})],['ui',{action:'command',query:action}],
+        ] as const){
+          const r=await page.evaluate(([k,p,s])=>(window as any).aphroditeAgent.run(k,p,'astra',s),[kind,payload,surface] as const);
+          assert.equal(r.status,403,JSON.stringify([connected,surface,kind,payload,r]));
+          assert.equal(r.code,'person_only',JSON.stringify([connected,surface,kind,payload,r]));
           assert.match(r.error,/person's to do/);
         }
       }

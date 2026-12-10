@@ -3,10 +3,13 @@
  *
  * Every command — over the loopback HTTP bridge or through `window.aphroditeAgent` — passes this
  * judgement before it runs, so a client's own approval UI can never be the thing that gates a write:
- * the same request made with `curl` meets the same answer. Reading is always allowed; writing needs
+ * the same request made with `curl` meets the same answer. Reading the open board is always allowed; writing needs
  * the person to have opened the door (Connected mode).
  */
-import {gradeOfKind, kindsOfGrade, personalSkillRow} from './commands.mjs';
+import {agentCommandRefusal, agentControlRefusal, agentMayPress, defaultAgentControlRefusal, gradeOfKind, isPersonOnlyRow, kindsOfGrade, personOnlyRow, personRefusal, personalSkillRow, readNeedsAllowed} from './commands.mjs';
+import {word} from '../ui/words';
+
+export {isPersonOnlyRow};
 
 export type Mode = 'design' | 'connected';
 export type Holder = {label: string; since: number};
@@ -60,7 +63,7 @@ export const HUMAN_ONLY_ERROR =
  * and answering a request all change that list or answer for them, so no agent command may run one —
  * not even an agent that is already allowed, which could otherwise let a second one in.
  */
-export const doorActions = ['ask-allow', 'ask-decline', 'agent-connect-toggle', 'agent-disconnect', 'agent-forget'] as const;
+export const doorActions = ['ask-allow', 'ask-decline', 'agent-connect', 'agent-connect-toggle', 'agent-disconnect', 'agent-forget'] as const;
 /** The gate's name for "this command would change who may edit". Like HUMAN_ONLY_KIND, never a command kind. */
 export const DOOR_KIND = 'door';
 export const DOOR_ERROR =
@@ -119,12 +122,13 @@ export function humanOnlyBlocked(action: string | undefined, origin: {trusted: b
  * `reaches` names the control resolved by act or a palette query. Both follow the same approval
  * and connection rules as a direct request for that action.
  */
-export function gateFor(command: {kind: string; action?: string; query?: string}, reaches?: string): string {
+export function gateFor(command: {kind: string; action?: string; format?: string; query?: string}, reaches?: string): string {
   const skill = personalSkillRow(reaches) ?? personalSkillRow(command.kind === 'command' ? command.query : command.action);
   if (skill) return skill;
   if (isHumanOnlyAction(reaches) || (command.kind === 'act' && isHumanOnlyAction(command.action))) return HUMAN_ONLY_KIND;
   if (isDoorAction(reaches) || (command.kind === 'act' && isDoorAction(command.action))) return DOOR_KIND;
   if (command.kind === 'library') return command.action === 'list' ? 'images' : 'library';
+  if (command.kind === 'export') return command.format === 'files' ? 'export' : 'export-contract';
   return command.kind;
 }
 export function isWrite(kind: string): boolean {
@@ -164,23 +168,110 @@ export function connectionState(mode: Mode): {connection: Mode; writes: 'on' | '
 }
 
 export function personalSkillRefusal(row:string) {
-  return {code:'person_only', status:403 as const, error:`${row} is the person's to do, from their own screen. Tell them what you would like and let them press it.`};
+  return {code:'person_only' as const, status:403 as const, error:`${row} is the person's to do, from their own screen. Tell them what you would like and let them press it.`};
+}
+export function personOnlyReply(actionName: string, rowId: string) {
+  const name = `${actionName} on ${rowId}`, own = personRefusal(actionName);
+  return {
+    code: 'person_only' as const,
+    status: 403 as const,
+    error: own ? `${own.en} (${name}) Tell them what you would like and let them press it.` : `${name} is the person's to do, from their own screen. Tell them what you would like and let them press it.`,
+  };
+}
+
+export type ScreenVerb = 'act' | 'command' | 'ui-act' | 'ui-command';
+export type ScreenGateOutcome =
+  | {allow: true; hold: Holder | null; action?: string}
+  | {allow: false; status: 400 | 403 | 409 | 410 | 423; error: string; code?: string};
+
+/** Picks the screen verb and its raw control/query input from an agent call, or undefined for non-screen kinds. */
+export function screenVerbCall(kind: unknown, payload: unknown): {verb: ScreenVerb; input: string} | undefined {
+  const raw = (payload && typeof payload === 'object' ? payload : {}) as Record<string, unknown>;
+  if (kind === 'act') return {verb: 'act', input: typeof raw.action === 'string' ? raw.action : ''};
+  if (kind === 'command') return {verb: 'command', input: typeof raw.query === 'string' ? raw.query : ''};
+  if (kind === 'ui' && raw.action === 'act') return {verb: 'ui-act', input: typeof raw.name === 'string' ? raw.name : ''};
+  if (kind === 'ui' && raw.action === 'command') return {verb: 'ui-command', input: typeof raw.query === 'string' ? raw.query : ''};
+  return undefined;
+}
+
+function personOnlyControlDecision(name: string): {allow: false; status: 403; code: 'person_only'; error: string} | undefined {
+  const skill = personalSkillRow(name);
+  if (skill) return {allow: false, ...personalSkillRefusal(skill)};
+  if (isHumanOnlyAction(name)) return {allow: false, status: 403, code: 'person_only', error: HUMAN_ONLY_ERROR};
+  if (isDoorAction(name)) return {allow: false, status: 403, code: 'person_only', error: DOOR_ERROR};
+  const theirs = personOnlyRow(name);
+  if (theirs) return {allow: false, ...personOnlyReply(name, theirs)};
+  return undefined;
+}
+
+/**
+ * One order for the three screen verbs (`act`, `command`, and `ui` carrying `act` or `command`):
+ * 1. A person-only decision named statically -> 403 with `code: 'person_only'`, whatever the door state.
+ * 2. The door -> 423 for a caller that may not write, before input parsing or board state is read.
+ * 3. `command` / `ui command` -> 403 with `agentCommandRefusal` (no palette is ever resolved for an agent);
+ *    an `act` control without explicit `agentPress: true` -> 403 with its refusal sentence.
+ * 4. Everything else (lease 409 or allow) as today.
+ */
+export function judgeScreenVerb(
+  verb: ScreenVerb,
+  input: string,
+  caller: string,
+  authority: Authority,
+  beforeResolve?: () => {error: string; status: 400 | 410; code?: string} | undefined,
+): ScreenGateOutcome {
+  const trimmed = typeof input === 'string' ? input.trim().toLowerCase() : '';
+  // Step 1: statically named person-only decision -> 403 person_only regardless of door state.
+  if (trimmed) {
+    const staticPerson = personOnlyControlDecision(trimmed);
+    if (staticPerson) return staticPerson;
+  }
+
+  // Step 2: the door -> 423 before parsing or board state.
+  const verbKind = verb === 'act' || verb === 'ui-act' ? 'act' : 'command';
+  const door = judge(verbKind, caller, authority);
+  if (!door.allow && door.status === 423) return door;
+
+  // Optional input validation (surrogates, kebab-case, data keys, retired commands) after the door is open.
+  const bad = beforeResolve?.();
+  if (bad) return {allow: false, ...bad};
+
+  // Step 3: agents never run palette commands, and default-refuse every act control not marked `agentPress: true`.
+  if (verbKind === 'command') {
+    return {allow: false, status: 403, error: agentCommandRefusal};
+  }
+  if (trimmed && !agentMayPress(trimmed)) {
+    return {allow: false, status: 403, error: agentControlRefusal(trimmed) ?? defaultAgentControlRefusal};
+  }
+
+  // Step 4: lease check (409) or allow.
+  if (!door.allow) return door;
+  return {allow: true, hold: door.hold, ...(trimmed ? {action: trimmed} : {})};
 }
 export function judge(kind: string, caller: string, a: Authority): Verdict {
   // A connected writer still cannot make the person’s decisions.
   if (kind === HUMAN_ONLY_KIND) return {allow: false, status: 403, error: HUMAN_ONLY_ERROR};
   if (kind === DOOR_KIND) return {allow: false, status: 403, error: DOOR_ERROR};
-  if (personalSkillRow(kind)) return {allow:false, ...personalSkillRefusal(kind)};
+  const personal = personalSkillRow(kind);
+  if (personal) return {allow: false, ...personalSkillRefusal(personal)};
   const grade = gradeOfKind(kind);
   // A row graded human that is not one of the two above is refused the same way.
   if (grade === 'human') return {allow: false, status: 403, error: HUMAN_ONLY_ERROR};
-  if (grade === 'read' || grade === 'choose') return {allow: true, hold: a.holder};
+  if (grade === 'read') {
+    if (readNeedsAllowed(kind)) {
+      const who = normalizeCaller(caller);
+      if (a.mode === 'design' || !mayWrite(who, a.allowed)) {
+        return {allow: false, status: 423, error: word('agent.readNeedsConnection', 'en')};
+      }
+    }
+    return {allow: true, hold: a.holder};
+  }
+  if (grade === 'choose') return {allow: true, hold: a.holder};
   if (grade !== 'edit' && grade !== 'outside') return {allow: false, status: 403, error: `unknown command kind "${kind}".`};
   if (a.mode === 'design') {
     return {
       allow: false,
       status: 423,
-      error: 'writing is off. Ask the person to turn on Connected mode — the switch in the home top row, or Connect an agent in the request bar with a project open. Reading works without it.',
+      error: 'writing is off. Ask the person to turn on Connected mode — the switch in the home top row, or Connect an agent in the request bar with a project open. Reading the open board works without it.',
     };
   }
   const who = normalizeCaller(caller);
@@ -188,7 +279,7 @@ export function judge(kind: string, caller: string, a: Authority): Verdict {
     return {
       allow: false,
       status: 423,
-      error: `writing is off for ${who}: the person has let other agents in, not this one. Call aphrodite_request_connection once and let them answer. Reading works without it.`,
+      error: `writing is off for ${who}: the person has let other agents in, not this one. Call aphrodite_request_connection once and let them answer. Reading the open board works without it.`,
     };
   }
   const held = leaseHeld(a);

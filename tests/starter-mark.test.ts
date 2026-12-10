@@ -26,7 +26,7 @@ function edit(h: History, p: Project, change: (p: Project) => void, author = YOU
 }
 /** An agent's batch as applyBatch in main.ts runs it: the batch inside the change, its result in place of the board. */
 function apply(h: History, p: Project, payload: Record<string, unknown>): Project {
-  const parsed = parseBatch({reason: 'The person asked for this.', ...payload});
+  const parsed = parseBatch({reason: 'The person asked for this.', base_revision: agentRevision(p), ...payload});
   if ('error' in parsed) throw new Error(parsed.error);
   const before = begin(p, h);
   const done = runBatch(p, parsed.batch, '');
@@ -130,8 +130,8 @@ test('a section an agent adds to the hidden page shows it beside the page alread
     p = apply(h, p, {ops: [{op: 'html_page', name: 'Briefing', html: PAGE}]});
     const [starter, html] = [p.pages[0].id, p.pages[1].id];
     assert.deepEqual([p.space!.frames[html].x, p.space!.frames[html].y], [0, 0], 'the agent\'s page took the place the starter would have');
-    p = apply(h, p, {ops: [{op: 'add', component_kind: 'hero'}], ...extra});
-    assert.equal(p.pages[0].blocks.length, 1, 'with no page named, the section went to the open page, the starter');
+    p = apply(h, p, {page_id: starter, ops: [{op: 'add', component_kind: 'hero'}], ...extra});
+    assert.equal(p.pages[0].blocks.length, 1, 'the section went to the starter page');
     assert.equal(p.starter, undefined);
     assert.equal(overlap(p, starter, html), false, 'it shows beside the page, not under it');
     assert.ok(p.space!.frames[starter].x > 0);
@@ -143,7 +143,7 @@ test('one undo takes back the reveal edit and keeps the shown starter clear thro
   let p = opened(newBoard('Empty'));
   p = apply(h, p, {ops: [{op: 'html_page', name: 'Briefing', html: PAGE}]});
   const [starter, html] = p.pages.map(page => page.id);
-  p = apply(h, p, {ops: [{op: 'add', component_kind: 'hero'}]});
+  p = apply(h, p, {page_id: starter, ops: [{op: 'add', component_kind: 'hero'}]});
   const beside = {...p.space!.frames[starter]}, reveal = p.ledger!.seq;
   p = stepForScreen(p, 'undo', h, YOU)!.project;
   assert.equal(p.pages[0].blocks.length, 0);

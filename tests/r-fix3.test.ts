@@ -145,7 +145,7 @@ test('the browser build puts in what is being typed before it decides whether to
 import {parseAgentCommand} from '../src/agent/bridge.ts';
 import {parseBatch} from '../src/agent/ops.ts';
 import {mcpTools} from '../src/agent/commands.mjs';
-test('a page_id that is not an id is refused as sent, and the tool tells "selection" apart with base_revision', () => {
+test('a page_id that is not an id is refused as sent, and the tool says literal selection is refused', () => {
   for (const page_id of [42, 'x'.repeat(201)]) {
     const parsed = parseAgentCommand('apply', {reason: 'r', base_revision: 'r2:1:2:3', page_id, ops: [{op: 'page', name: 'New'}, {op: 'add', component_kind: 'hero'}]});
     assert.ok('command' in parsed, JSON.stringify(parsed));
@@ -154,7 +154,8 @@ test('a page_id that is not an id is refused as sent, and the tool tells "select
     assert.ok('error' in batch && /page_id/.test(batch.error), `${String(page_id).slice(0, 12)}: refused, not dropped`);
   }
   const apply = JSON.stringify(mcpTools().find(t => t.name === 'aphrodite_apply_edits'));
-  for (const said of apply.match(/[^."]*\\"selection\\"[^."]*/g) ?? []) assert.match(said, /base_revision/, said);
+  assert.match(apply, /selection.*refused/i);
+  assert.doesNotMatch(apply, /Defaults to the one the person is on/i);
 });
 
 /* 11: the export window counts by the lookups the exports make: a library picture whose file is gone is not counted, and

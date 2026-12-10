@@ -4,6 +4,7 @@ import {mkdtemp,writeFile,rm} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {keyboardBrowser} from './support/keyboard-browser';
+import {agentCommandRefusal} from '../src/agent/commands.mjs';
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});
@@ -54,21 +55,25 @@ test('the card menu closes when a connected writer selects a different page',asy
   await page.locator('[data-pop="card-more"]').click();
   assert.ok(await page.locator('[data-pop-menu="card-more"]').isVisible());
   const a=await board(),id=a.pages.find((p:{id:string})=>p.id!==a.activePageId).id;
-  const answer=await page.evaluate(id=>(window as any).aphroditeAgent.run('act',{action:'page',data:{id},reason:'Show the other page'},'astra'),id);
+  const answer=await page.evaluate(async id=>{const rev=(await (window as any).aphroditeAgent.run('state')).revision;return (window as any).aphroditeAgent.run('act',{action:'page',data:{id},reason:'Show the other page',base_revision:rev},'astra');},id);
   assert.ok(answer.ok,JSON.stringify(answer));assert.equal((await board()).activePageId,id);
   assert.equal(await page.locator('[data-pop-menu="card-more"]').count(),0);
 });
 
-test('an agent command receives the reason on the disabled row and changes nothing',async()=>{
+test('a disabled palette row stays disabled for the person while agent command is refused 403 and act undo reports nothing to undo',async()=>{
   const {page}=rig;await page.evaluate('scene.board("Empty")');await page.evaluate('scene.mark()');
   const was=await board();
   await page.keyboard.press('Meta+k');
-  const row=page.locator('[data-palette][data-action="duplicate-page"]');
+  const row=page.locator('[data-palette][data-action="undo"]');
   assert.equal(await row.getAttribute('aria-disabled'),'true');
   const why=await row.locator('.ui-quick-why').innerText();
+  assert.match(why,/nothing to undo/i);
   await page.keyboard.press('Escape');
-  const got=await page.evaluate(()=>(window as any).aphroditeAgent.run('command',{query:'Duplicate page',reason:'Duplicate the page'},'astra'));
-  assert.equal(got.error,why);assert.deepEqual(await board(),was);
+  const got=await page.evaluate(()=>(window as any).aphroditeAgent.run('command',{query:'Undo',reason:'Undo nothing'},'astra'));
+  assert.equal(got.status,403);assert.equal(got.error,agentCommandRefusal);assert.doesNotMatch(String(got.error??''),/\bpalette\b/i);assert.deepEqual(await board(),was);
+  const rev=await page.evaluate(async()=>(await (window as any).aphroditeAgent.run('state')).revision);
+  const actUndo=await page.evaluate((r)=>(window as any).aphroditeAgent.run('act',{action:'undo',data:{seq:'1'},reason:'Undo nothing',base_revision:r},'astra'),rev);
+  assert.equal(actUndo.status,409);assert.match(String(actUndo.error??''),/nothing to undo/i);assert.deepEqual(await board(),was);
 });
 
 test('copying the request requires the person at the board',async()=>{

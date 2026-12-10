@@ -13,12 +13,13 @@ import {catalog, isApproved, type Block, type Page, type Project} from '../model
 import {implementations, catalogGroup} from '../design/component-explorer';
 import {patternVariants} from '../patterns';
 import {frameWidth} from '../editor/space';
+import {shownPage} from '../editor/starter';
 import {fontStack} from '../design/fonts';
 import {htmlWindow, isFreePage, pageText, HTML_WINDOW} from '../free-page';
 import {clip} from '../text';
 
 export type ContractFormat = 'concise' | 'detailed';
-export type ContractOptions = {format?: ContractFormat; pageId?: string; maxPages?: number; maxBlocks?: number};
+export type ContractOptions = {format?: ContractFormat; pageId?: string; pageViewId?: string; maxPages?: number; maxBlocks?: number};
 
 export const MAX_PAGES = 8;
 export const MAX_BLOCKS = 60;
@@ -27,14 +28,14 @@ const BRIEF_CHARS = 400;
 /** What the channel says when the window is the project list, not a canvas. */
 export const HOME_CANVAS_HINT = 'The window is on Home, the list of projects. Nothing here is on screen. Open a project before reading a page or asking for a picture of one.';
 
-/** A last project may still be in memory. It is named, and it is not the canvas. */
-export function closedCanvas(project: Project) {
+/** A last project may still be in memory. Only an allowed caller sees it; it is never the canvas. */
+export function closedCanvas(project: Project, allowed = false) {
   return {
     ok: true as const,
     screen: 'home' as const,
     visible: false as const,
     hint: HOME_CANVAS_HINT,
-    last_project: {project_id: project.id, name: project.name},
+    ...(allowed ? {last_project: {project_id: project.id, name: project.name}} : {}),
   };
 }
 
@@ -78,7 +79,7 @@ function blockJson(block: Block, format: ContractFormat): Record<string, unknown
   return out;
 }
 
-function pageJson(page: Page, project: Project, format: ContractFormat, maxBlocks: number) {
+function pageJson(page: Page, project: Project, activePageId: string, format: ContractFormat, maxBlocks: number) {
   // Every page is a frame in the Space. A project that has not been opened in the editor yet has no
   // stored layout, so report the default rather than leaving an agent to guess the page is sizeless.
   const frame = project.space?.frames[page.id] ?? {x: 0, y: 0, preset: 'desktop' as const};
@@ -86,7 +87,7 @@ function pageJson(page: Page, project: Project, format: ContractFormat, maxBlock
   const out: Record<string, unknown> = {
     page_id: page.id,
     name: page.name,
-    active: page.id === project.activePageId,
+    active: page.id === activePageId,
     block_count: page.blocks.length,
     blocks: blocks.map(b => blockJson(b, format)),
   };
@@ -100,6 +101,17 @@ function pageJson(page: Page, project: Project, format: ContractFormat, maxBlock
   return out;
 }
 
+/** The one page currently shown on screen: Page View when open, otherwise shownPage(project). */
+export function screenPage(project: Project, pageViewId?: string): Page {
+  return (pageViewId ? project.pages.find(p => p.id === pageViewId) : undefined) ?? shownPage(project);
+}
+
+/** The selected block on the page currently shown on screen (none while in Page View). */
+export function screenSelectedBlock(project: Project, selectedId: string, pageViewId?: string): Block | undefined {
+  if (pageViewId && project.pages.some(p => p.id === pageViewId)) return undefined;
+  return screenPage(project, pageViewId).blocks.find(b => b.id === selectedId);
+}
+
 /** The whole contract. `selectedId` is what the person has selected — an agent's shared pointer. */
 export function designContract(project: Project, selectedId: string, options: ContractOptions = {}) {
   const format: ContractFormat = options.format === 'detailed' ? 'detailed' : 'concise';
@@ -107,10 +119,11 @@ export function designContract(project: Project, selectedId: string, options: Co
   const maxBlocks = Math.max(1, options.maxBlocks ?? MAX_BLOCKS);
   const asked = options.pageId ? project.pages.filter(p => p.id === options.pageId) : project.pages;
   if (options.pageId && !asked.length) {
-    return {error: `no page "${options.pageId}". Pages on this project: ${project.pages.map(p => p.id).join(', ')}`};
+    return {error: `no page "${options.pageId}". Pages on this project: ${project.pages.map(p => p.id).join(', ')}`, status: 404 as const};
   }
   const pages = asked.slice(0, maxPages);
-  const selected = project.pages.flatMap(p => p.blocks).find(b => b.id === selectedId);
+  const openPage = screenPage(project, options.pageViewId);
+  const selected = screenSelectedBlock(project, selectedId, options.pageViewId);
   const brief = format === 'detailed' ? project.brief : clip(project.brief, BRIEF_CHARS);
   const out: Record<string, unknown> = {
     schema: 'aphrodite.contract/1',
@@ -133,8 +146,9 @@ export function designContract(project: Project, selectedId: string, options: Co
       heading_family: project.system.headingFamily ?? null,
       body_family: project.system.bodyFamily ?? null,
     },
-    selection: selected ? {block_id: selected.id, kind: selected.kind, page_id: project.pages.find(p => p.blocks.includes(selected))?.id ?? null} : null,
-    pages: pages.map(p => pageJson(p, project, format, maxBlocks)),
+    active_page_id: openPage.id,
+    selection: selected ? {block_id: selected.id, kind: selected.kind, page_id: openPage.id} : null,
+    pages: pages.map(p => pageJson(p, project, openPage.id, format, maxBlocks)),
   };
   const trimmedPages = pages.length < asked.length;
   const trimmedBlocks = pages.some(p => p.blocks.length > maxBlocks);
@@ -179,9 +193,9 @@ export function designTokens(project: Project, css: string) {
 }
 
 /** The html page an agent asked to read, or the sentence that says why it cannot be read that way. */
-function freePage(project: Project, pageId: string): {page: Page & {html: string}} | {error: string} {
+function freePage(project: Project, pageId: string): {page: Page & {html: string}} | {error: string; status?: number} {
   const page = project.pages.find(p => p.id === pageId);
-  if (!page) return {error: `no page "${pageId}". Pages on this project: ${project.pages.map(p => p.id).join(', ')}`};
+  if (!page) return {error: `no page "${pageId}". Pages on this project: ${project.pages.map(p => p.id).join(', ')}`, status: 404};
   if (!isFreePage(page)) return {error: `page ${pageId} is a section page, which has no html of its own. Read it with aphrodite_get_contract.`};
   return {page};
 }

@@ -1,7 +1,8 @@
 /** Parse agent calls from all transports before judging or executing them. */
-import {words} from '../ui/words';
-import {missingField} from './errors';
+import {missingField, MISSING_BASE_REVISION} from './errors';
 import {MAX_REASON} from '../ledger/types';
+import {clip} from '../text';
+import {words} from '../ui/words';
 
 export type AgentCommand=
   |{kind:'skills'}
@@ -19,14 +20,20 @@ export type AgentCommand=
   |{kind:'changes';since?:number|string;includeView?:boolean;limit?:number}
   |{kind:'act';action:string;data:Record<string,string>;reason?:string;baseRevision?:string}
   |{kind:'command';query:string;reason?:string;baseRevision?:string}
-  |{kind:'edit';field:EditableField;text:string;blockId?:string;reason:string;baseRevision?:string}
+  |{kind:'edit';field:EditableField;text:string;blockId:string;reason:string;baseRevision:string}
   |{kind:'library';action:LibraryAction;id?:string;name?:string;base64?:string;scope?:'project'|'global'}
   |{kind:'references'}
   |{kind:'taste'}
   |{kind:'keep';url?:string;title?:string;note?:string;tags?:string[];scope?:'project'|'global'}
   |{kind:'unkeep';id:string}
-  |{kind:'system';id?:string;markdown?:string;name?:string;tokens?:Record<string,unknown>;reason:string;baseRevision?:string}
-  |{kind:'export';format?:'contract'|'files'}
+  |{kind:'system';id?:string;markdown?:string;name?:string;tokens?:Record<string,unknown>;reason:string;baseRevision:string}
+  |{kind:'export';format?:'contract'|'files';withoutHistory?:boolean}
+  |{kind:'find';query:string;scope:'all'|'boards'|'pages'|'text';projectId?:string;includeArchived?:boolean;limit?:number;offset?:number}
+  |{kind:'board';name:string;workspaceId?:string}
+  |{kind:'rename';projectId?:string;name:string;reason:string;baseRevision:string}
+  |{kind:'archive';projectId:string}
+  |{kind:'restore';projectId:string}
+  |{kind:'screenshot';scale:1|2}
 ;
 
 export const libraryActions=['list','delete','import'] as const;
@@ -43,15 +50,15 @@ export function reasonOf(raw:unknown,required:boolean):{reason?:string;baseRevis
   if(reason.length>MAX_REASON)return {error:`reason is ${reason.length} characters; keep it under ${MAX_REASON}.`};
   return {reason};
 }
-/** The revision the agent last read, when it sent one: a change against an older one is refused with what changed. */
-function revisionOf(p:Record<string,unknown>):{baseRevision?:string}|{error:string}{
+/** The revision the agent last read: required on every edit row, refused with what changed when stale. */
+function revisionOf(p:Record<string,unknown>,required=false):{baseRevision?:string}|{error:string}{
   const raw=p.base_revision??p.baseRevision;
-  if(raw===undefined)return {};
+  if(raw===undefined||raw===null)return required?{error:MISSING_BASE_REVISION}:{};
   if(typeof raw!=='string'||!raw||raw.length>100)return {error:'base_revision must be the revision string from aphrodite_get_contract or aphrodite_get_changes.'};
   return {baseRevision:raw};
 }
 
-export const REMOVED_COMMAND = 'This command no longer exists, so use command or act instead.';
+export const REMOVED_COMMAND = 'This command no longer exists, so use act instead.';
 const SAFE_ACTION=/^[a-z][a-z0-9-]{0,60}$/;
 
 function characterRange(kind:string,p:Record<string,unknown>):{error:string}|{start?:number;end?:number}{
@@ -85,7 +92,7 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       if(p.action==='act')return parseAgentCommand('act',{...p,action:p.name});
       if(p.action==='command')return parseAgentCommand('command',p);
       if(typeof p.action==='string'&&['click','type','key','end'].includes(p.action))return {error:REMOVED_COMMAND};
-      return {error:'ui action must be command or act'};
+      return {error:'ui action must be act'};
     }
     case 'components':return {command:{kind:'components'}};
     case 'contract':{
@@ -134,15 +141,13 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       if(!action||!SAFE_ACTION.test(action))return {error:'act needs "action" (kebab-case data-action name)'};
       const data:Record<string,string>={};
       if(p.data&&typeof p.data==='object')for(const [k,v] of Object.entries(p.data as Record<string,unknown>)){if(!/^[a-zA-Z][\w-]{0,40}$/.test(k))return {error:`bad data key "${k}"`};if(k.toLowerCase()==='action')return {error:'data may not name an action: the gate judges "action", so data cannot swap in another'};const s=str(v,2000);if(s===undefined)return {error:`data.${k} must be a string`};data[k]=s;}
-      if(action==='delegation-return'||action==='editor-mode')return {error:REMOVED_COMMAND};
       const why=reasonOf(p.reason,false);if('error' in why)return why;
       const read=revisionOf(p);if('error' in read)return read;
       return {command:{kind:'act',action,data,...why,...read}};
     }
     case 'command':{
       const query=str(p.query,200);
-      if(query&&['mode-agent','agent mode','에이전트 모드'].includes(query.trim().toLowerCase()))return {error:REMOVED_COMMAND};
-      if(!query||!query.trim())return {error:'command needs "query" (palette search text)'};
+      if(!query||!query.trim())return {error:'command needs "query"'};
       const why=reasonOf(p.reason,false);if('error' in why)return why;
       const read=revisionOf(p);if('error' in read)return read;
       return {command:{kind:'command',query:query.trim(),...why,...read}};
@@ -165,7 +170,7 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       if(url&&!/^https?:\/\//i.test(url))return {error:'keep needs an http or https "url", or no url at all'};
       if(!url&&!title&&!note)return {error:'keep needs a "url", a "title" or a "note" — something to keep'};
       const rawTags=Array.isArray(p.tags)?p.tags:[];
-      const tags=rawTags.filter((t):t is string=>typeof t==='string').map(t=>t.trim().slice(0,40)).filter(Boolean).slice(0,12);
+      const tags=rawTags.filter((t):t is string=>typeof t==='string').map(t=>clip(t.trim(),40)).filter(Boolean).slice(0,12);
       const scope=p.scope==='global'?'global' as const:'project' as const;
       return {command:{kind:'keep',url,title,note,tags,scope}};
     }
@@ -194,23 +199,78 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
         for(const [key,value] of Object.entries(tokens)){
           if(colours.includes(key)&&!(typeof value==='string'&&/^#[0-9a-fA-F]{6}$/.test(value)))
             return {error:`"${key}" has to be a six-digit hex colour like "#344e41", not ${JSON.stringify(value)}`};
-          if(key==='radius'&&!(typeof value==='number'&&value>=0&&value<=64))
-            return {error:'"radius" has to be a number of pixels between 0 and 64'};
+          if(key==='radius'&&!(typeof value==='number'&&Number.isFinite(value)&&value>=0&&value<=48))
+            return {error:'"radius" has to be a number of pixels between 0 and 48'};
           if(key==='font'&&value!=='serif'&&value!=='sans')
             return {error:'"font" has to be "serif" or "sans"'};
         }
       }
       if(id&&!/^[a-z0-9-]{1,40}$/.test(id))return {error:'a system id is lowercase letters, digits and hyphens'};
       const why=reasonOf(p.reason,true);if('error' in why)return why;
-      const read=revisionOf(p);if('error' in read)return read;
-      return {command:{kind:'system',id,markdown,name,tokens,reason:why.reason!,...read}};
+      const read=revisionOf(p,true);if('error' in read)return read;
+      return {command:{kind:'system',id,markdown,name,tokens,reason:why.reason!,baseRevision:read.baseRevision!}};
     }
     /* The contract by default, because an agent reading it needs the words, not a zip it cannot
        open. `files` writes the bundle the person would have downloaded. */
     case 'export':{
       const format=p.format===undefined?'contract':p.format==='contract'||p.format==='files'?p.format:undefined;
       if(!format)return {error:'export format must be "contract" or "files"'};
-      return {command:{kind:'export',format}};
+      const rawHistory=p.without_history??p.withoutHistory;
+      if(rawHistory!==undefined&&typeof rawHistory!=='boolean')return {error:'export without_history must be true or false'};
+      if(rawHistory!==undefined&&format!=='files')return {error:'without_history belongs to format "files", not "contract".'};
+      return {command:{kind:'export',format,...(rawHistory?{withoutHistory:true}:{})}};
+    }
+    case 'find':{
+      const rawQuery=p.query===undefined?'':typeof p.query==='string'&&[...p.query].length<=200?p.query:undefined;
+      if(rawQuery===undefined)return {error:'Find query must be text up to 200 characters.'};
+      const rawScope=p.scope===undefined||p.scope===''?'all':p.scope;
+      if(rawScope!=='all'&&rawScope!=='boards'&&rawScope!=='pages'&&rawScope!=='text')return {error:'find scope must be "all", "boards", "pages" or "text"'};
+      const rawPid=p.project_id??p.projectId;
+      const projectId=rawPid===undefined||rawPid===''?undefined:str(rawPid,200);
+      if(rawPid!==undefined&&rawPid!==''&&(!projectId||!/^[a-zA-Z0-9_-]{1,200}$/.test(projectId)))return {error:'find project_id must be a board id from aphrodite_find or aphrodite_get_contract'};
+      const rawArch=p.include_archived??p.includeArchived;
+      let includeArchived:boolean|undefined;
+      if(rawArch!==undefined&&rawArch!==''){
+        if(rawArch===true||rawArch==='true')includeArchived=true;
+        else if(rawArch===false||rawArch==='false')includeArchived=false;
+        else return {error:'find include_archived must be true or false'};
+      }
+      const parseIntArg=(v:unknown)=>v===undefined||v===''?undefined:typeof v==='number'?v:typeof v==='string'&&/^\d{1,9}$/.test(v)?Number(v):NaN;
+      const limit=parseIntArg(p.limit),offset=parseIntArg(p.offset);
+      if(limit!==undefined&&(!Number.isInteger(limit)||limit<1||limit>50))return {error:'find limit must be a whole number between 1 and 50'};
+      if(offset!==undefined&&(!Number.isInteger(offset)||offset<0))return {error:'find offset must be a whole number, 0 or more'};
+      return {command:{kind:'find',query:rawQuery.trim(),scope:rawScope,...(projectId?{projectId}:{}),...(includeArchived?{includeArchived}:{}),...(limit!==undefined?{limit}:{}),...(offset!==undefined?{offset}:{})}};
+    }
+    case 'board':{
+      const raw=str(p.name,100),name=raw?.trim();
+      if(!name)return {error:'board needs a non-empty "name" (up to 100 characters)'};
+      const rawWs=p.workspace_id??p.workspaceId;
+      const workspaceId=rawWs===undefined||rawWs===''?undefined:str(rawWs,60);
+      if(rawWs!==undefined&&rawWs!==''&&(!workspaceId||!/^[a-zA-Z0-9_-]{1,60}$/.test(workspaceId)))return {error:'board workspace_id must be a valid workspace id'};
+      return {command:{kind:'board',name,...(workspaceId?{workspaceId}:{})}};
+    }
+    case 'rename':{
+      const raw=str(p.name,100),name=raw?.trim();
+      if(!name)return {error:'rename needs a non-empty "name" (up to 100 characters)'};
+      const rawPid=p.project_id??p.projectId;
+      const projectId=rawPid===undefined||rawPid===''?undefined:str(rawPid,200);
+      if(rawPid!==undefined&&rawPid!==''&&(!projectId||!/^[a-zA-Z0-9_-]{1,200}$/.test(projectId)))return {error:'rename project_id must be a board id from aphrodite_find or aphrodite_get_contract'};
+      const why=reasonOf(p.reason,true);if('error' in why)return why;
+      const read=revisionOf(p,true);if('error' in read)return read;
+      return {command:{kind:'rename',...(projectId?{projectId}:{}),name,reason:why.reason!,baseRevision:read.baseRevision!}};
+    }
+    case 'archive':case 'restore':{
+      const rawPid=p.project_id??p.projectId;
+      const projectId=str(rawPid,200);
+      if(!projectId||!/^[a-zA-Z0-9_-]{1,200}$/.test(projectId))return {error:`${kind} needs "project_id": a board id from aphrodite_find or aphrodite_get_contract`};
+      return {command:{kind,projectId}};
+    }
+    case 'screenshot':{
+      const raw=p.scale;
+      if(raw===undefined||raw==='')return {command:{kind:'screenshot',scale:1}};
+      const n=typeof raw==='number'?raw:typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):NaN;
+      if(n!==1&&n!==2)return {error:'screenshot scale must be 1 or 2.'};
+      return {command:{kind:'screenshot',scale:n}};
     }
     case 'library':{
       const action=(str(p.action,10)??'list') as LibraryAction;
@@ -235,22 +295,15 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
       if(!field||!editableFields.includes(field))return {error:`edit needs "field" (${editableFields.join('|')})`};
       if(text===undefined)return {error:'edit needs "text"'};
       const blockId=str(p.blockId,200);
-      if(blockId!==undefined&&!/^[a-zA-Z0-9_-]{1,200}$/.test(blockId))return {error:'bad blockId'};
+      if(!blockId)return {error:words['agent.editBlockIdRequired'].en};
+      if(blockId==='selection')return {error:words['agent.selectionRefused'].en};
+      if(!/^[a-zA-Z0-9_-]{1,200}$/.test(blockId))return {error:'edit blockId must be a block_id from aphrodite_get_contract.'};
       const why=reasonOf(p.reason,true);if('error' in why)return why;
-      const read=revisionOf(p);if('error' in read)return read;
-      // Sent with the revision it read, an edit names its block: the selection can move without the revision moving (0.3-R fix 1 #6).
-      if(read.baseRevision&&!blockId)return {error:'edit sent with base_revision names its block: add "blockId" from aphrodite_get_contract rather than leaning on the selection.'};
-      return {command:{kind:'edit',field,text,...(blockId?{blockId}:{}),reason:why.reason!,...read}};
+      const read=revisionOf(p,true);if('error' in read)return read;
+      return {command:{kind:'edit',field,text,blockId,reason:why.reason!,baseRevision:read.baseRevision!}};
     }
     default:return {error:`unknown command kind "${String(kind)}"`};
   }
-}
-
-export type NamedControl={action:string;data?:Record<string,string>;off?:{en:string;ko:string}};
-export function reachedControl(c:AgentCommand,palette:(query:string)=>NamedControl|undefined):NamedControl|undefined{
-  if(c.kind==='act')return {action:c.action,data:c.data};
-  if(c.kind==='command')return palette(c.query);
-  return undefined;
 }
 
 /**
@@ -267,9 +320,9 @@ export function bridgeExamples(base:string,endpointFile:string):string{
     `T=$(python3 -c "import json;print(json.load(open('$E'))['token'])")`,
     '',
     `curl -s $B/agent/state ${auth}`,
-    `curl -s -X POST $B/agent/command ${auth} -d '{"query":"zoom-fit"}'`,
-    `curl -s -X POST $B/agent/act ${auth} -d '{"action":"add","data":{"kind":"cta"},"reason":"Give the page a next step."}'`,
-    `curl -s -X POST $B/agent/edit ${auth} -d '{"field":"title","text":"빛으로 완성하는 공간","reason":"Use the heading from the brief."}'`,
+    `curl -s -X POST $B/agent/act ${auth} -d '{"action":"zoom-fit"}'`,
+    `curl -s -X POST $B/agent/apply ${auth} -d '{"page_id":"<page_id>","ops":[{"op":"add","component_kind":"cta"}],"reason":"Give the page a next step.","base_revision":"<revision>"}'`,
+    `curl -s -X POST $B/agent/edit ${auth} -d '{"blockId":"<block_id>","field":"title","text":"빛으로 완성하는 공간","reason":"Use the heading from the brief.","base_revision":"<revision>"}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"list"}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"import","scope":"project","name":"hero","base64":"<png bytes>"}'`,
     `curl -s -X POST $B/agent/library ${auth} -d '{"action":"delete","id":"0123456789abcdef"}'`,

@@ -51,12 +51,17 @@ E=$(cat ~/Library/Application\ Support/studio.aphrodite.mela/agent-endpoint.json
 BASE=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["base"])')
 TOKEN=$(echo "$E" | python3 -c 'import json,sys;print(json.load(sys.stdin)["token"])')
 H=(-H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'X-Aphrodite-Agent: astra')
+PAGE=$(curl -s "$BASE/agent/contract" "${H[@]}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["active_page_id"])')
 HERO=$(curl -s "$BASE/agent/contract" "${H[@]}" | python3 -c 'import json,sys; p=next(p for p in json.load(sys.stdin)["pages"] if p["active"]);print(next(b["block_id"] for b in p["blocks"] if b["kind"]=="hero"))')
-curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"Add Features","reason":"Show what makes the collection distinct."}'
-curl -s -X POST "$BASE/agent/act" "${H[@]}" -d '{"action":"add","data":{"kind":"cta"},"reason":"Give the visitor a next step."}'
+rev(){ curl -s "$BASE/agent/state" "${H[@]}" | python3 -c 'import json,sys;print(json.load(sys.stdin)["revision"])'; }
+REV=$(rev)
+curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"page_id":"'"$PAGE"'","ops":[{"op":"add","component_kind":"features"}],"reason":"Show what makes the collection distinct.","base_revision":"'"$REV"'"}'
+REV=$(rev)
+curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"page_id":"'"$PAGE"'","ops":[{"op":"add","component_kind":"cta"}],"reason":"Give the visitor a next step.","base_revision":"'"$REV"'"}'
 curl -s -X POST "$BASE/agent/act" "${H[@]}" -d '{"action":"select","data":{"id":"'"$HERO"'"}}'
-curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"ops":[{"op":"update","block_id":"selection","fields":{"eyebrow":"A NEW PERSPECTIVE ON LIGHT"}}],"reason":"Name the direction the presenter chose."}'
-curl -s -X POST "$BASE/agent/command" "${H[@]}" -d '{"query":"zoom-fit"}'
+REV=$(rev)
+curl -s -X POST "$BASE/agent/apply" "${H[@]}" -d '{"page_id":"'"$PAGE"'","ops":[{"op":"update","block_id":"'"$HERO"'","fields":{"eyebrow":"A NEW PERSPECTIVE ON LIGHT"}}],"reason":"Name the direction the presenter chose.","base_revision":"'"$REV"'"}'
+curl -s -X POST "$BASE/agent/act" "${H[@]}" -d '{"action":"zoom-fit"}'
 ```
 
 - 변경 기록에서 각 편집의 작성자와 이유를 확인한다. 연결 표시에서 연결을 끊으면 Astra의 편집 권한이 끝난다.

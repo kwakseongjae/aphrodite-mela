@@ -18,7 +18,13 @@ test('the contract names pages, frames and components in design words',()=>{
   assert.equal(c.project.name,'빛공방');
   assert.equal(c.project.page_count,1);
   assert.equal(c.system.id,p.system.id);
+  assert.equal(c.active_page_id,p.activePageId,'contract names the open page id alongside selection');
   assert.deepEqual(c.selection,{block_id:p.pages[0].blocks[1].id,kind:'features',page_id:p.pages[0].id});
+  const second={id:'other-page',name:'Other',blocks:[]};
+  p.pages.push(second);
+  const filtered=designContract(p,p.pages[0].blocks[1].id,{pageId:second.id}) as Record<string,any>;
+  assert.equal(filtered.active_page_id,p.activePageId,'active_page_id stays present even when filtered to another page');
+  assert.equal(filtered.selection.block_id,p.pages[0].blocks[1].id);
   const page=c.pages[0];
   assert.equal(page.page_id,p.pages[0].id);
   assert.equal(page.active,true);
@@ -80,9 +86,10 @@ test('too many components on one page are trimmed and flagged',()=>{
   assert.equal(c.truncated,true);
 });
 
-test('asking for a page that is not there says which ones are',()=>{
+test('asking for a page that is not there says which ones are and answers 404',()=>{
   const p=project();
   const c=designContract(p,'',{pageId:'nope'}) as Record<string,any>;
+  assert.equal(c.status,404,'missing page in contract returns 404');
   assert.match(c.error,/no page "nope"/);
   assert.match(c.error,new RegExp(p.pages[0].id));
 });
@@ -115,10 +122,43 @@ test('home does not hand over the project that happens to be in memory',()=>{
   const closed=closedCanvas(p);
   assert.equal(closed.screen,'home');
   assert.equal(closed.visible,false);
-  assert.equal(closed.last_project.name,'빛공방');
+  assert.equal((closed as {last_project?:unknown}).last_project,undefined,'unallowed caller on Home gets no last_project');
   assert.equal((closed as {pages?:unknown}).pages,undefined);
+  const allowed=closedCanvas(p,true);
+  assert.equal(allowed.last_project?.name,'빛공방');
   const picture=closedRender();
   assert.equal(picture.visible,false);
   assert.equal((picture as {png?:unknown}).png,undefined);
   assert.match(picture.error,/Home/);
+});
+
+test('designContract reports the page on screen for Page View and hidden starter boards',async()=>{
+  const {newBoard}=await import('../src/editor/starter');
+  const p=project();
+  const second={id:'page-2',name:'Second',blocks:[makeBlock('cta',true)]};
+  p.pages.push(second);
+  const bgBlock=p.pages[0].blocks[0].id;
+
+  // Viewing page-2 on its own reports page-2 as active_page_id, marks only page-2 active, and clears selection.
+  const viewed=designContract(p,bgBlock,{pageViewId:second.id} as Record<string,unknown>) as Record<string,any>;
+  assert.equal(viewed.active_page_id,second.id);
+  assert.equal(viewed.selection,null,'nothing is selectable while viewing a page on its own');
+  assert.equal(viewed.pages.find((x:any)=>x.page_id===p.pages[0].id).active,false);
+  assert.equal(viewed.pages.find((x:any)=>x.page_id===second.id).active,true);
+
+  // Hidden starter board: activePageId still points at hidden starter while an HTML page is shown on screen.
+  const fresh=newBoard('Fresh');
+  const starterId=fresh.activePageId;
+  const htmlPage={id:'html-1',name:'Briefing',blocks:[],kind:'html' as const,html:'<p>Hello</p>'};
+  fresh.pages.push(htmlPage);
+  const shown=designContract(fresh,'') as Record<string,any>;
+  assert.equal(shown.active_page_id,htmlPage.id,'hidden starter defers active_page_id to shownPage');
+  assert.equal(shown.pages.find((x:any)=>x.page_id===starterId).active,false);
+  assert.equal(shown.pages.find((x:any)=>x.page_id===htmlPage.id).active,true);
+  assert.equal(shown.selection,null);
+
+  // Opening the hidden starter itself in Page View reports the starter as active_page_id.
+  const starterViewed=designContract(fresh,'',{pageViewId:starterId} as Record<string,unknown>) as Record<string,any>;
+  assert.equal(starterViewed.active_page_id,starterId);
+  assert.equal(starterViewed.selection,null);
 });

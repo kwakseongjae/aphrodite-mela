@@ -36,7 +36,7 @@ Aphrodite ships an MCP server with no dependencies, so Claude Code or Codex can 
 - **Anywhere else.** `claude mcp add --transport stdio aphrodite -- node /path/to/aphrodite-mela/mcp/aphrodite-mcp/index.mjs`
 - **Codex.** `codex mcp add aphrodite -- node /path/to/aphrodite-mela/mcp/aphrodite-mcp/index.mjs`
 
-Reading works whenever the app is open. Changing the design needs **Connected mode** — the switch in the home top row, which only you can turn on; an agent may ask for it and you allow with one click. Every edit is receipted, ⌘Z takes it back, and the permission is remembered until you disconnect it. The twenty tools are listed in [aphrodite-mcp/README.md](../mcp/aphrodite-mcp/README.md).
+Reading works whenever the app is open. Changing the design needs **Connected mode** — the switch in the home top row, which only you can turn on; an agent may ask for it and you allow with one click. Every edit is receipted, ⌘Z takes it back, and the permission is remembered until you disconnect it. All tools are listed in [aphrodite-mcp/README.md](../mcp/aphrodite-mcp/README.md).
 
 ## 5 · Shortcuts
 

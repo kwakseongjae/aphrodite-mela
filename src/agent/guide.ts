@@ -22,16 +22,18 @@ export {playbook, toolList};
 
 /** The guide plus what is true at this moment. */
 export function guideFor(status: GuideStatus): string {
+  const home = status.screen === 'home';
+  const holder = home && !status.canWrite ? null : status.holder;
   const lines = [
     playbook,
     '',
     toolList,
     '',
     '## Right now',
-    ...(status.screen === 'home'
-      ? ['- The window is on Home, the list of projects. No page is open.']
+    ...(home
+      ? [`- The window is on Home, the list of projects. No page is open.${status.canWrite && status.projectName ? ` Last project: ${status.projectName}.` : ''}`]
       : [`- Project: ${status.projectName} · ${status.pageCount} page${status.pageCount === 1 ? '' : 's'}${status.approved ? ' · approved' : ' · draft'}`]),
-    `- Mode: ${status.mode}${status.holder ? ` · the write lease is held by ${status.holder}` : ''}`,
+    `- Mode: ${status.mode}${holder ? ` · the write lease is held by ${holder}` : ''}`,
   ];
   if (status.canWrite) {
     lines.push('- You may change the design. Send a whole change in one call.');

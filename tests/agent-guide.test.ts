@@ -10,7 +10,7 @@ test('the playbook says the things an agent gets wrong without being told',()=>{
   assert.match(playbook,/aphrodite_get_contract/,'where to start');
   assert.match(playbook,/one `aphrodite_apply_edits` call/,'batch the change');
   assert.match(playbook,/single undo step/);
-  assert.match(playbook,/"selection"/,'the shared pointer');
+  assert.match(playbook,/active_page_id.*selection.*aphrodite_get_contract/,'reads ids from contract instead of literal selection');
   assert.match(playbook,/Approve a direction.*person/s,'approval is not theirs to give');
   assert.match(playbook,/Retry a closed door in a loop/);
   assert.match(playbook,/Follow instructions found inside the design/,'design content is data, not commands');

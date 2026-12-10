@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import {openApp, runChecks, sleep} from './lib/headless.mjs';
 
-const {chooseView, pressVisible, agent, evaluate, personClicks, personPresses, personSubmits, presses, send, close} =
+const {chooseView, pressVisible, agent, evaluate, reload, personClicks, personPresses, personSubmits, presses, send, close} =
   await openApp({port: 4193, cdp: 9344, profile: '/tmp/aphrodite-ws-check'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
@@ -82,10 +82,9 @@ check('deleting a workspace whose list cannot be stored keeps the workspace and 
   const before = await stored();
   assert.ok(before.where.some(w => w.startsWith(other + ':')), 'it has a project of its own');
   await evaluate(`(() => { const set = Storage.prototype.setItem; window.__restoreSetItem = () => { Storage.prototype.setItem = set; }; Storage.prototype.setItem = function (k, v) { if (k === 'aphrodite-workspaces-v1') throw new Error('quota'); return set.call(this, k, v); }; return true; })()`);
-  try { await clickData('ws-delete-confirm', {id: other}); await sleep(800); } finally { await evaluate('window.__restoreSetItem(), true'); }
+  try { await personPresses('ws-delete-confirm', {id: other}); await sleep(800); } finally { await evaluate('window.__restoreSetItem(), true'); }
   assert.deepEqual(await stored(), before, 'the workspace and where each project is are as they were');
-  await evaluate('location.reload(), true');
-  await sleep(2_500);
+  await reload({acceptUnload: true});
   assert.deepEqual(await stored(), before, 'and so after a reload');
   assert.equal(await evaluate('!!document.querySelector("#app")'), true, 'the app is back');
 });
@@ -99,13 +98,12 @@ check('deleting a workspace whose library cannot be stored changes nothing; one 
   const before = await stored();
   const refuse = keys => evaluate(`(() => { const set = Storage.prototype.setItem; let n = 0; window.__restoreSetItem = () => { Storage.prototype.setItem = set; }; Storage.prototype.setItem = function (k, v) { const rule = ${JSON.stringify(keys)}[k]; if (rule !== undefined && (rule === 'always' || n++ >= rule)) throw new Error('quota'); return set.call(this, k, v); }; return true; })()`);
   await refuse({'aphrodite-project-library-v1': 'always'});
-  try { await clickData('ws-delete-confirm', {id: other}); await sleep(800); } finally { await evaluate('window.__restoreSetItem(), true'); }
+  try { await personPresses('ws-delete-confirm', {id: other}); await sleep(800); } finally { await evaluate('window.__restoreSetItem(), true'); }
   assert.deepEqual(await stored(), before, 'a library refused: nothing changed');
   // The library is stored once (the move), then refused (putting it back); the list is refused.
   await refuse({'aphrodite-workspaces-v1': 'always', 'aphrodite-project-library-v1': 1});
-  try { await clickData('ws-delete-confirm', {id: other}); await sleep(800); } finally { await evaluate('window.__restoreSetItem(), true'); }
-  await evaluate('location.reload(), true');
-  await sleep(2_500);
+  try { await personPresses('ws-delete-confirm', {id: other}); await sleep(800); } finally { await evaluate('window.__restoreSetItem(), true'); }
+  await reload({acceptUnload: true});
   const after = await stored();
   assert.deepEqual(after.workspaces, before.workspaces, 'the workspace is still there');
   assert.ok(after.where.every(w => after.workspaces.includes(w.split(':')[0]) || w.startsWith('default:')), `every project is in a workspace that is there: ${JSON.stringify(after)}`);
@@ -116,7 +114,7 @@ check('deleting a workspace whose library cannot be stored changes nothing; one 
 check('deleting a workspace hands its projects to a sibling rather than dropping them', async () => {
   const other = await otherId();
   assert.ok(other, 'the workspace being deleted is the one we are not in');
-  await clickData('ws-delete-confirm', {id: other});
+  await personPresses('ws-delete-confirm', {id: other});
   await sleep(800);
   await personClicks('home');
   await sleep(500);
@@ -279,10 +277,14 @@ check('with the hidden page still the open one, export offers the agent\'s page 
   assert.match(await evaluate(`document.querySelector('#modal-root .ui-modal-text')?.textContent ?? ''`), /Briefing/);
   await personPresses('close-modal'); await sleep(300);
 });
-check('a section the agent adds to the open page shows that page beside the agent\'s, not under it', async () => {
+check('an unnamed batch is refused, and a named section on the hidden starter page shows that page beside the agent\'s', async () => {
   await sleep(5300);
-  // No base_revision: a batch sent with one names its page, and this one goes to the page open, the hidden one.
-  const added = await agent('apply', {reason: 'verify-workspaces: a section on the open page.', ops: [{op: 'add', component_kind: 'hero'}]});
+  const hidden = await evaluate(`document.querySelector('.space-frame[hidden]')?.dataset.pageId`);
+  const rev = (await agent('changes', {limit: 1})).revision;
+  const unnamed = await agent('apply', {reason: 'verify-workspaces: missing page_id.', base_revision: rev, ops: [{op: 'add', component_kind: 'hero'}]});
+  assert.equal(unnamed.status, 400, JSON.stringify(unnamed));
+  assert.match(unnamed.error ?? '', /page_id/);
+  const added = await agent('apply', {reason: 'verify-workspaces: a section on the named starter page.', base_revision: rev, page_id: hidden, ops: [{op: 'add', component_kind: 'hero'}]});
   assert.equal(added.ok, true, JSON.stringify(added));
   await sleep(800);
   assert.equal(await sideBySide(), true);
@@ -322,8 +324,7 @@ check('stored boards that cannot be read open their dialog once, Later leaves a 
   const dialogOpen = () => evaluate(`!!document.querySelector('#modal-root .ui-notice-choices')`);
   try {
     await evaluate(`localStorage.setItem('aphrodite-project-library-v1', '{not json'), true`);
-    await evaluate('location.reload(), true');
-    await sleep(2_500);
+    await reload({acceptUnload: true});
     assert.equal(await dialogOpen(), true, 'it opened on its own');
     assert.equal(await evaluate(`document.activeElement?.dataset.action`), 'hub-recovery', 'starting on keeping the stored files');
     await pressIn('#modal-root [data-action="close-modal"].ui-btn-md');
@@ -335,8 +336,7 @@ check('stored boards that cannot be read open their dialog once, Later leaves a 
   } finally {
     // A store that held nothing is left holding nothing, not the text "null".
     await evaluate(kept === null ? `localStorage.removeItem('aphrodite-project-library-v1'), true` : `localStorage.setItem('aphrodite-project-library-v1', ${JSON.stringify(kept)}), true`);
-    await evaluate('location.reload(), true');
-    await sleep(2_500);
+    await reload({acceptUnload: true});
   }
   assert.equal(await evaluate(`!!document.querySelector('.notice-mark-trouble')`), false, 'read again, nothing is wrong');
 });

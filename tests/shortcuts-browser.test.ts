@@ -457,17 +457,24 @@ test('the shortcuts sheet focuses its named dialog container synchronously on op
     assert.equal(await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.help-fab > [data-pop="help"]')), true, `${lang} Escape returns focus to Help trigger`);
   }
 
-  // 3. An open sheet follows an agent's set-language and still restores focus to the original opener.
+  // 3. Agents are refused set-language (403); a person-side set-language redraws the open sheet and still restores focus to the original opener.
   await page.evaluate('scene.mark()');
   await page.locator('#request-text').focus();
   await page.keyboard.press('Meta+Slash');
   await page.locator('#modal-root .ui-keys-modal').waitFor();
   assert.equal(await page.locator('#modal-title').textContent(), 'Keyboard shortcuts');
-  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown) => Promise<unknown>}}).aphroditeAgent.run('act', {action: 'set-language', data: {lang: 'ko'}}));
-  assert.equal(await page.locator('#modal-title').textContent(), '키보드 단축키', 'open sheet redraws into Korean on agent set-language');
+  const refusedLang = await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown) => Promise<{status?: number}>}}).aphroditeAgent.run('act', {action: 'set-language', data: {lang: 'ko'}}));
+  assert.equal(refusedLang.status, 403, 'agent act set-language is refused (not in the six agentPress controls)');
+  assert.equal(await page.locator('#modal-title').textContent(), 'Keyboard shortcuts', 'refused agent set-language leaves the open sheet unchanged');
+  const setLang = (lang: 'ko' | 'en') => page.evaluate(l => {
+    const b = document.createElement('button'); b.dataset.action = 'set-language'; b.dataset.lang = l;
+    document.body.append(b); b.click(); b.remove();
+  }, lang);
+  await setLang('ko');
+  assert.equal(await page.locator('#modal-title').textContent(), '키보드 단축키', 'open sheet redraws into Korean on set-language');
   assert.match(await page.locator('#modal-root .ui-keys-modal').innerText(), /보드에서 움직이기/);
   assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('ui-keys-modal')), true, 'focus stays on the sheet container after redraw');
-  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown) => Promise<unknown>}}).aphroditeAgent.run('act', {action: 'set-language', data: {lang: 'en'}}));
+  await setLang('en');
   assert.equal(await page.locator('#modal-title').textContent(), 'Keyboard shortcuts', 'open sheet redraws back into English');
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'request-text', 'closing after language redraw still returns focus to request bar');
@@ -508,9 +515,13 @@ test('the rail blocks menu shows Get Vibe with its quiet second line in both lan
   }
 });
 
-test('closing a dialog after an agent set-language redraw returns focus to the replacement data-pop or data-action control', async () => {
+test('closing a dialog after a set-language redraw returns focus to the replacement data-pop or data-action control', async () => {
   const {page} = rig;
   await page.evaluate('scene.mark()');
+  const setLang = (lang: 'ko' | 'en') => page.evaluate(l => {
+    const b = document.createElement('button'); b.dataset.action = 'set-language'; b.dataset.lang = l;
+    document.body.append(b); b.click(); b.remove();
+  }, lang);
 
   // 1. Shortcuts sheet opened from the Help button (data-pop="help"), redrawn by set-language, then closed with Esc.
   await page.locator('.help-fab > [data-pop="help"]').focus();
@@ -519,7 +530,7 @@ test('closing a dialog after an agent set-language redraw returns focus to the r
   await page.keyboard.press('ArrowDown');
   await page.keyboard.press('Enter');
   await page.locator('#modal-root .ui-keys-modal').waitFor();
-  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown) => Promise<unknown>}}).aphroditeAgent.run('act', {action: 'set-language', data: {lang: 'ko'}}));
+  await setLang('ko');
   assert.equal(await page.locator('#modal-title').textContent(), '키보드 단축키');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#modal-root .modal').count(), 0);
@@ -533,7 +544,7 @@ test('closing a dialog after an agent set-language redraw returns focus to the r
   await page.locator('.ui-cluster-right [data-action="export"]').focus();
   await page.keyboard.press('Enter');
   await page.locator('#modal-root .modal').waitFor();
-  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown) => Promise<unknown>}}).aphroditeAgent.run('act', {action: 'set-language', data: {lang: 'en'}}));
+  await setLang('en');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#modal-root .modal').count(), 0);
   assert.equal(
@@ -616,10 +627,16 @@ test('focus returns only to the exact same control after a redraw (two-button em
   );
 
   // 2. Opener whose item was removed: focus a layer row [data-action="select"][data-id="..."], open shortcuts sheet, agent deletes that block, press Esc -> focus must NOT jump to another layer row.
+  const applyAsAgent = (ops: unknown[], reason: string) => page.evaluate(async ([o, r]) => {
+    const run = (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown, c: string) => Promise<Record<string, unknown>>}}).aphroditeAgent.run;
+    const c = await run('contract', {}, 'claude-code') as {active_page_id: string; revision: string};
+    return await run('apply', {page_id: c.active_page_id, base_revision: c.revision, ops: o, reason: r}, 'claude-code') as {ok?: boolean; error?: string};
+  }, [ops, reason] as const);
   await page.evaluate(() => localStorage.clear());
   await page.goto('http://localhost/');
   await page.evaluate('scene.board(); scene.mark();');
-  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown, c: string) => Promise<unknown>}}).aphroditeAgent.run('apply', {ops: [{op: 'add', component_kind: 'cta'}], reason: 'Add second block for test'}, 'claude-code'));
+  const add1 = await applyAsAgent([{op: 'add', component_kind: 'cta'}], 'Add second block for test');
+  assert.equal(add1.ok, true, add1.error);
   await page.evaluate("scene.view('layers')");
   const layerIds = await page.locator('.layer-list [data-action="select"][data-id]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.id!));
   assert.ok(layerIds.length >= 2, 'layers list has at least two rows');
@@ -628,7 +645,7 @@ test('focus returns only to the exact same control after a redraw (two-button em
   await page.locator(`.layer-list [data-action="select"][data-id="${targetId}"]`).focus();
   await page.evaluate('scene.welcome()');
   await page.locator('#modal-root .modal').waitFor();
-  const del = await page.evaluate(id => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown, c: string) => Promise<{ok?: boolean; error?: string}>}}).aphroditeAgent.run('apply', {ops: [{op: 'delete', block_id: id}], reason: 'Remove focused layer'}, 'claude-code'), targetId);
+  const del = await applyAsAgent([{op: 'delete', block_id: targetId}], 'Remove focused layer');
   assert.equal(del.ok, true, del.error);
   assert.equal(await page.locator(`.layer-list [data-action="select"][data-id="${targetId}"]`).count(), 0, 'deleted layer row is gone');
   assert.ok(await page.locator('.layer-list [data-action="select"][data-id]').count() >= 1, 'other layer rows remain visible');
@@ -644,14 +661,15 @@ test('focus returns only to the exact same control after a redraw (two-button em
   await page.evaluate(() => localStorage.clear());
   await page.goto('http://localhost/');
   await page.evaluate('scene.board(); scene.mark();');
-  await page.evaluate(() => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown, c: string) => Promise<unknown>}}).aphroditeAgent.run('apply', {ops: [{op: 'add', component_kind: 'cta'}], reason: 'Add second block for toast test'}, 'claude-code'));
+  const add2 = await applyAsAgent([{op: 'add', component_kind: 'cta'}], 'Add second block for toast test');
+  assert.equal(add2.ok, true, add2.error);
   await page.evaluate("scene.view('layers')");
   const toastLayerIds = await page.locator('.layer-list [data-action="select"][data-id]').evaluateAll(els => els.map(el => (el as HTMLElement).dataset.id!));
   const toastTargetId = toastLayerIds[toastLayerIds.length - 1];
   await page.locator(`.layer-list [data-action="select"][data-id="${toastTargetId}"]`).focus();
   await page.evaluate('scene.toast()');
   await page.locator('#toast button').last().focus();
-  const del2 = await page.evaluate(id => (window as unknown as {aphroditeAgent: {run: (k: string, p: unknown, c: string) => Promise<{ok?: boolean; error?: string}>}}).aphroditeAgent.run('apply', {ops: [{op: 'delete', block_id: id}], reason: 'Remove focused layer during toast'}, 'claude-code'), toastTargetId);
+  const del2 = await applyAsAgent([{op: 'delete', block_id: toastTargetId}], 'Remove focused layer during toast');
   assert.equal(del2.ok, true, del2.error);
   await page.keyboard.press('Space');
   assert.equal(await page.locator('#toast button').count(), 0);

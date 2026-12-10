@@ -19,7 +19,7 @@ import {referencesPanelHtml, type Reference} from '../src/design/references.ts';
 import {ensureSpace} from '../src/editor/space.ts';
 
 const REASON = 'The person asked for this.';
-const batch = (payload: Record<string, unknown>): Batch => { const parsed = parseBatch({reason: REASON, ...payload}); if ('error' in parsed) throw new Error(parsed.error); return parsed.batch; };
+const batch = (payload: Record<string, unknown>): Batch => { const parsed = parseBatch({reason: REASON, base_revision: 'r2:1:2:3', ...payload}); if ('error' in parsed) throw new Error(parsed.error); return parsed.batch; };
 /** A project as the new-project form makes one: the starter section page, with no sections. */
 function fresh(): Project { const p = newBoard('Empty'); ensureSpace(p); return p; }
 const PAGE = '<!doctype html><html><body><h1>Briefing</h1></body></html>';

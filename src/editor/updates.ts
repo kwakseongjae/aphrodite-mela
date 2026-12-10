@@ -81,10 +81,10 @@ export function createUpdates(host: UpdateHost) {
   /* Connected mode: the person keeps the screen and an agent may edit alongside them. The allow lasts
 
   /** The `update-*` actions. Returns false for anything that is not ours. */
-  async function handle(action: string): Promise<boolean> {
+  async function handle(action: string, fail?: (error: string, status?: number) => void): Promise<boolean> {
     switch(action){
           case 'update-install': {
-            if(!updateInfo||updateInfo.stableDownload||updateState==='working'||updateState==='installing'||updateState==='restart')break;
+            if(!updateInfo||updateInfo.stableDownload||updateState==='working'||updateState==='installing'||updateState==='restart'){fail?.('No installable update is available.',409);break;}
             updateState='working';updateDetail='';paintUpdate();
             try{
               const {check}=await import('@tauri-apps/plugin-updater');
@@ -109,14 +109,14 @@ export function createUpdates(host: UpdateHost) {
           }
           case 'update-later': closeUpdate();host.toast(host.ui('The new version starts the next time you open Aphrodite.','새 버전은 다음에 열 때 시작합니다.'));break;
           case 'update-download': {
-            if(!updateInfo?.url||!updateInfo.name||updateState==='working')break;
+            if(!updateInfo?.url||!updateInfo.name||updateState==='working'){fail?.('No update download is available.',409);break;}
             updateState='working';updateDetail='';paintUpdate();
             try{const got=await invoke<{path:string}>('update_download',{url:updateInfo.url,name:updateInfo.name});updateFile=got.path;updateState='ready';}
-            catch(error){updateState='failed';updateDetail=String(error);}
+            catch(error){updateState='failed';updateDetail=String(error);fail?.(String(error));}
             paintUpdate();break;
           }
-          case 'update-open': if(updateFile)try{await invoke('update_open',{path:updateFile});}catch(error){host.toast(String(error));}break;
-          case 'update-notes': if(updateInfo?.notes)try{await invoke('update_notes',{url:updateInfo.notes});}catch(error){host.toast(String(error));}break;
+          case 'update-open': if(!updateFile){fail?.('No downloaded update file is ready to open.',409);break;}try{await invoke('update_open',{path:updateFile});}catch(error){fail?.(String(error));host.toast(String(error));}break;
+          case 'update-notes': if(!updateInfo?.notes){fail?.('No update release notes are available.',409);break;}try{await invoke('update_notes',{url:updateInfo.notes});}catch(error){fail?.(String(error));host.toast(String(error));}break;
           case 'update-dismiss': {const skipped=updateInfo?.latest;try{if(skipped && !updateInfo?.stableDownload)localStorage.setItem(SKIP_KEY,skipped);}catch{/* not remembered */}closeUpdate();if(skipped)host.toast(host.korean()?`${skipped}${koParticle(skipped,'은는')} 건너뜁니다. 다음 버전이 나오면 다시 알려드립니다.`:`Skipping ${skipped}. You will hear about the next one.`);break;}
           case 'update-never': try{localStorage.setItem(OFF_KEY,'1');}catch{/* not remembered */}closeUpdate();host.toast(host.ui('Aphrodite will stop checking for updates.','업데이트 확인을 끕니다.'));break;
       default: return false;

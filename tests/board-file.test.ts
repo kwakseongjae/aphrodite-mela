@@ -483,7 +483,7 @@ test('an approval in a received history cannot be sent back: the patch that woul
   const got = await readBoardFile(await written(), store().host);
   const approval = got.project.ledger!.changes.flatMap(c => c.ops).find(op => (op as {field?: string}).field === 'approvedFingerprint');
   assert.ok(approval, 'the history someone sent holds their approval');
-  const replay = parseBatch({reason: 'Replaying what they did.', patch: [{...approval, value: fingerprint(got.project)}]});
+  const replay = parseBatch({reason: 'Replaying what they did.', base_revision: 'r2:1:2:3', patch: [{...approval, value: fingerprint(got.project)}]});
   assert.ok('error' in replay && /Approving a direction is the person's decision/.test(replay.error), JSON.stringify(replay));
 });
 

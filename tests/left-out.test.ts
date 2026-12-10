@@ -99,7 +99,7 @@ test('a file put on the board directly comes off the list', () => {
 test('every way a board goes out holds back what it came without, and every way a file is put on it takes it off the list', async () => {
   const {readFileSync} = await import('node:fs');
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  assert.equal((main.match(/exportBundle\(board,/g) ?? []).length, (main.match(/exportBundle\(board,go\.local,go\.host\)/g) ?? []).length, 'every handoff of a board');
+  assert.equal((main.match(/exportBundle\(board,/g) ?? []).length, (main.match(/exportBundle\(board,go\.local,go\.host(?:,[^)]+)?\)/g) ?? []).length, 'every handoff of a board');
   assert.match(main, /writeBoardFile\(board,\{\.\.\.go\.host,local:go\.local\}\)/, 'the board file');
   assert.match(main, /exportPage\(pageSource\(page\),choice,go\.host\),name,go\.host\)/, 'the page, and the videos beside it');
   assert.match(main, /exportPage\(pageSource\(page\), exportChoice, outgoing\(project, frameHost\)\.host/, 'and the page the export window shows');

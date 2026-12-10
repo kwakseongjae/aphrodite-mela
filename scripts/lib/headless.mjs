@@ -7,7 +7,7 @@
  * exercise the code that tells the two apart.
  */
 import {spawn} from 'node:child_process';
-import {rmSync, existsSync, statSync, readdirSync} from 'node:fs';
+import {rmSync, existsSync, statSync, readdirSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 
@@ -27,8 +27,84 @@ const VITE = new URL('../../node_modules/.bin/vite', import.meta.url).pathname;
 function blankProfile(profile) {
   if (!profile.startsWith('/tmp/')) throw new Error(`refusing to wipe a profile outside /tmp: ${profile}`);
   rmSync(profile, {recursive: true, force: true});
+  // Chrome's own autofill off. A value the person typed and submitted is offered again under the next field of the same name
+  // (#rename-form and #page-form both use name="name"); on CI's x86_64 runner that dropdown left the window counted as occluded
+  // and the tab hidden for the rest of the run, so each mouseMoved waited 5 s to past the 20 s bound for a frame (0.3-N1b fix 9g).
+  mkdirSync(join(profile, 'Default'), {recursive: true});
+  writeFileSync(join(profile, 'Default', 'Preferences'), JSON.stringify({autofill: {profile_enabled: false, credit_card_enabled: false}}));
 }
 export const sleep = ms => new Promise(r => setTimeout(r, ms));
+/**
+ * How long one CDP call may go unanswered before it fails: a bound that turns a hang into a failure, not a measure of speed.
+ * Timed call by call on 2026-12-09 on an 18-core Mac at load 45-190, six runs of the ledger gate: every call but one took at
+ * most 1.3 s; with the page's CPU slowed six times the slowest took 2.3 s, sixty times 12 s. The one was 27.6 s and unexplained.
+ */
+const envTimeout = Number(process.env.APHRODITE_CDP_TIMEOUT_MS);
+export const CDP_TIMEOUT_MS = Number.isFinite(envTimeout) && envTimeout > 0 ? envTimeout : 20_000;
+
+function openSocket(url, timeoutMs = CDP_TIMEOUT_MS) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(url);
+    const timer = setTimeout(() => {
+      try { ws.close(); } catch {}
+      reject(new Error(`CDP websocket open timed out after ${timeoutMs}ms (${url})`));
+    }, timeoutMs);
+    ws.onopen = () => { clearTimeout(timer); resolve(ws); };
+    ws.onerror = error => { clearTimeout(timer); reject(error instanceof Error ? error : new Error(`CDP websocket failed to open (${url})`)); };
+  });
+}
+
+function attachCdp(ws) {
+  let id = 0, heard = performance.now();
+  const pending = new Map();
+  const listeners = new Map();
+  const failAll = reason => {
+    for (const entry of pending.values()) {
+      clearTimeout(entry.timer);
+      entry.reject(new Error(reason));
+    }
+    pending.clear();
+  };
+  ws.onmessage = event => {
+    heard = performance.now();
+    const msg = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data));
+    if (msg.id && pending.has(msg.id)) {
+      const entry = pending.get(msg.id);
+      pending.delete(msg.id);
+      clearTimeout(entry.timer);
+      entry.resolve(msg);
+      return;
+    }
+    if (msg.method && listeners.has(msg.method)) {
+      for (const fn of [...listeners.get(msg.method)]) fn(msg.params ?? {});
+    }
+  };
+  ws.onclose = () => failAll('CDP websocket closed');
+  ws.onerror = () => failAll('CDP websocket errored');
+  const send = (method, params = {}, timeoutMs = CDP_TIMEOUT_MS) => new Promise((resolve, reject) => {
+    const mine = ++id;
+    const timer = setTimeout(() => {
+      pending.delete(mine);
+      // What the call carried, how long this socket has been quiet (any message counts, the browser's own events too) and what else waits.
+      const what = typeof params?.expression === 'string' ? ` (${params.expression.replace(/\s+/g, ' ').trim().slice(0, 100)})` : typeof params?.type === 'string' ? ` (${params.type})` : '';
+      reject(new Error(`CDP ${method} timed out after ${timeoutMs}ms${what}; nothing has arrived on this socket for ${Math.round(performance.now() - heard)} ms, ${pending.size} other calls waiting`));
+    }, timeoutMs);
+    pending.set(mine, {resolve, reject, timer});
+    try {
+      ws.send(JSON.stringify({id: mine, method, params}));
+    } catch (error) {
+      clearTimeout(timer);
+      pending.delete(mine);
+      reject(error);
+    }
+  });
+  const on = (method, fn) => {
+    if (!listeners.has(method)) listeners.set(method, new Set());
+    listeners.get(method).add(fn);
+    return () => listeners.get(method)?.delete(fn);
+  };
+  return {send, on};
+}
 
 export async function waitFor(fn, what, tries = 60) {
   for (let i = 0; i < tries; i++) {
@@ -58,19 +134,8 @@ export async function openPage(url, {cdp = 9340, profile = '/tmp/aphrodite-page-
       const list = await fetch(`http://127.0.0.1:${cdp}/json/list`).then(r => r.json());
       return list.find(t => t.type === 'page');
     }, 'the page target');
-    const ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-    let id = 0;
-    const pending = new Map();
-    ws.onmessage = event => {
-      const msg = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data));
-      if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
-    };
-    const send = (method, params = {}) => new Promise(resolve => {
-      const mine = ++id;
-      pending.set(mine, resolve);
-      ws.send(JSON.stringify({id: mine, method, params}));
-    });
+    const ws = await openSocket(target.webSocketDebuggerUrl);
+    const {send, on} = attachCdp(ws);
     const evaluate = async expression => {
       const message = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true});
       const thrown = message.result?.exceptionDetails;
@@ -81,7 +146,7 @@ export async function openPage(url, {cdp = 9340, profile = '/tmp/aphrodite-page-
     // `send` goes out too: evaluate covers most of what a gate needs, but anything that is a CDP
     // domain rather than page JS — capturing beyond the viewport, emulating a device — has no other
     // way in.
-    return {evaluate, send, close};
+    return {evaluate, send, on, close};
   } catch (error) {
     close();
     throw error;
@@ -147,22 +212,11 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
       return list.find(t => t.type === 'page' && t.url.includes(String(port)));
     }, 'the page target');
 
-    const ws = new WebSocket(target.webSocketDebuggerUrl);
-    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
-    let id = 0;
-    const pending = new Map();
-    ws.onmessage = event => {
-      const msg = JSON.parse(typeof event.data === 'string' ? event.data : String(event.data));
-      if (msg.id && pending.has(msg.id)) { pending.get(msg.id)(msg); pending.delete(msg.id); }
-    };
-    const send = (method, params = {}) => new Promise(resolve => {
-      const mine = ++id;
-      pending.set(mine, resolve);
-      ws.send(JSON.stringify({id: mine, method, params}));
-    });
-    const evaluate = async expression => {
+    const ws = await openSocket(target.webSocketDebuggerUrl);
+    const {send, on} = attachCdp(ws);
+    const evaluate = async (expression, timeoutMs = CDP_TIMEOUT_MS) => {
       // CDP nests the return value: message.result is the command result, whose .result is the value.
-      const message = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true});
+      const message = await send('Runtime.evaluate', {expression, awaitPromise: true, returnByValue: true}, timeoutMs);
       const thrown = message.result?.exceptionDetails;
       if (thrown) throw new Error(thrown.exception?.description ?? thrown.text);
       return message.result?.result?.value;
@@ -238,7 +292,45 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
       if (await evaluate("document.querySelector('.studio')?.dataset.panel === 'folded'")) await pressVisible('.ui-cluster-left [data-action="panels-all"]');
       await pressVisible('[data-action="panel-view"][data-view="'+view+'"]');
     };
-    return {pressVisible,chooseQuick,chooseView,evaluate, send, agent, personClicks, personPresses, personSubmits, personTypes, presses, close};
+    const reload = async ({acceptUnload = false, timeoutMs = 60_000} = {}) => {
+      const deadline = Date.now() + timeoutMs;
+      const stepTimeout = what => {
+        const left = deadline - Date.now();
+        if (left <= 0) throw new Error(`reload timed out after ${timeoutMs}ms waiting for ${what}`);
+        return Math.min(CDP_TIMEOUT_MS, left);
+      };
+      await send('Page.enable', {}, stepTimeout('Page.enable'));
+      await evaluate('window.__aphroditeReloading = true', stepTimeout('reload marker')).catch(() => {});
+      let off;
+      if (acceptUnload) {
+        off = on('Page.javascriptDialogOpening', () => {
+          send('Page.handleJavaScriptDialog', {accept: true}, Math.min(CDP_TIMEOUT_MS, Math.max(1_000, deadline - Date.now()))).catch(() => {});
+        });
+      }
+      try {
+        await send('Page.reload', {ignoreCache: true}, stepTimeout('Page.reload'));
+        let lastError = 'app did not report ready';
+        while (Date.now() < deadline) {
+          const left = deadline - Date.now();
+          try {
+            const ready = await evaluate(
+              '!window.__aphroditeReloading && !!window.aphroditeAgent && !!document.querySelector("#app") && document.readyState === "complete"',
+              Math.min(CDP_TIMEOUT_MS, Math.max(200, left)),
+            );
+            if (ready) return;
+            lastError = 'ready condition remained false';
+          } catch (error) {
+            lastError = error instanceof Error ? error.message : String(error);
+          }
+          const pause = Math.min(500, deadline - Date.now());
+          if (pause > 0) await sleep(pause);
+        }
+        throw new Error(`reload timed out after ${timeoutMs}ms waiting for the app to boot after reload (last error: ${lastError})`);
+      } finally {
+        off?.();
+      }
+    };
+    return {pressVisible,chooseQuick,chooseView,evaluate, send, on, reload, agent, personClicks, personPresses, personSubmits, personTypes, presses, close};
   } catch (error) {
     close();
     throw error;

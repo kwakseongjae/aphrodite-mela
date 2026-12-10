@@ -135,14 +135,15 @@ const renamedVariants: Record<string, Record<string, string>> = {
 };
 /** What a saved project holds at most, design and history together, in characters of JSON. */
 export const MAX_PROJECT = 20_000_000;
-export function parseProject(raw: string): Project {
-  if (raw.length > MAX_PROJECT) throw new Error('프로젝트는 20MB 이하여야 합니다.');
+export function parseProject(raw: string, lang: 'ko' | 'en' = 'ko'): Project {
+  const err = (ko: string, en: string) => new Error(lang === 'en' ? en : ko);
+  if (raw.length > MAX_PROJECT) throw err('프로젝트는 20MB 이하여야 합니다.', 'Project must be 20MB or smaller.');
   const p = JSON.parse(raw) as Project;
   // Judged on the content as it came, before anything below tidies it: what was approved stays approved, in the form key order cannot break.
   const approved = typeof p?.approvedFingerprint === 'string' && isApproved(p);
   const str = (v: unknown, max = 20000) => typeof v === 'string' && v.length <= max;
   const validId = (v: unknown) => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,200}$/.test(v);
-  if (!p || p.version !== 1 || !str(p.id, 200) || !str(p.name, 200) || !str(p.brief) || !p.system || !Array.isArray(p.pages) || !p.pages.length || p.pages.length > MAX_PAGES) throw new Error('지원하지 않는 프로젝트 형식입니다.');
+  if (!p || p.version !== 1 || !str(p.id, 200) || !str(p.name, 200) || !str(p.brief) || !p.system || !Array.isArray(p.pages) || !p.pages.length || p.pages.length > MAX_PAGES) throw err('지원하지 않는 프로젝트 형식입니다.', 'Unsupported project structure.');
   const s = p.system;
   if(p.shelf!==undefined&&!validShelf(p.shelf))throw new Error('Invalid project assembly shelf');
   if(p.contentLanguage!==undefined&&!['en','ko'].includes(p.contentLanguage))throw new Error('Unsupported content language');
@@ -165,40 +166,40 @@ export function parseProject(raw: string): Project {
     }
     if (Object.keys(kept).length) s.carried = kept; else delete s.carried;
   }
-  if (![s.accent, s.background, s.foreground].every(v => /^#[a-fA-F0-9]{6}$/.test(v)) || !Number.isFinite(s.radius) || s.radius < 0 || s.radius > 48 || !['serif', 'sans'].includes(s.font) || ![s.name, s.id, s.description, s.source].every(v => str(v)) || (s.originalMarkdown !== undefined && !str(s.originalMarkdown, 200000))) throw new Error('디자인 토큰 형식이 올바르지 않습니다.');
+  if (![s.accent, s.background, s.foreground].every(v => /^#[a-fA-F0-9]{6}$/.test(v)) || !Number.isFinite(s.radius) || s.radius < 0 || s.radius > 48 || !['serif', 'sans'].includes(s.font) || ![s.name, s.id, s.description, s.source].every(v => str(v)) || (s.originalMarkdown !== undefined && !str(s.originalMarkdown, 200000))) throw err('디자인 토큰 형식이 올바르지 않습니다.', 'Invalid design tokens.');
   const ids = new Set<string>();
   for (const page of p.pages) {
-    if (!page || !validId(page.id) || ids.has(page.id) || !str(page.name, MAX_PAGE_NAME) || !Array.isArray(page.blocks) || page.blocks.length > 100) throw new Error('페이지 형식이 올바르지 않습니다.');
+    if (!page || !validId(page.id) || ids.has(page.id) || !str(page.name, MAX_PAGE_NAME) || !Array.isArray(page.blocks) || page.blocks.length > 100) throw err('페이지 형식이 올바르지 않습니다.', 'Invalid page structure.');
     ids.add(page.id);
     // A page keeps what a page has and nothing else (0.3-R fix 1 #3): a change's record sees every field it keeps, so an undo gives back exactly what was approved.
     for (const key of Object.keys(page)) if (!PAGE_KEYS.has(key)) delete (page as Record<string, unknown>)[key];
     const shape = pageShapeProblem(page);
-    if (shape) throw new Error(`페이지 형식이 올바르지 않습니다: ${shape}.`);
-    if(page.proposal!==undefined&&(!validId(page.proposal.fromPageId)||!str(page.proposal.label,100)||!['reference-direction','vibe','agent'].includes(page.proposal.kind)))throw new Error('페이지 제안 형식이 올바르지 않습니다.');
+    if (shape) throw err(`페이지 형식이 올바르지 않습니다: ${shape}.`, `Invalid page structure: ${shape}.`);
+    if(page.proposal!==undefined&&(!validId(page.proposal.fromPageId)||!str(page.proposal.label,100)||!['reference-direction','vibe','agent'].includes(page.proposal.kind)))throw err('페이지 제안 형식이 올바르지 않습니다.', 'Invalid page proposal structure.');
     const vibe=page.vibeReceipt;
-    if(vibe&&(!str(vibe.packId,100)||!Number.isInteger(vibe.changedFields)||vibe.changedFields<0||vibe.changedFields>400||vibe.source!=='local-authored-demo'||!['user-upload','bundled-generated','none'].includes(vibe.imageSource)||vibe.modelCalled!==false))throw new Error('Get Vibe 기록이 올바르지 않습니다.');
+    if(vibe&&(!str(vibe.packId,100)||!Number.isInteger(vibe.changedFields)||vibe.changedFields<0||vibe.changedFields>400||vibe.source!=='local-authored-demo'||!['user-upload','bundled-generated','none'].includes(vibe.imageSource)||vibe.modelCalled!==false))throw err('Get Vibe 기록이 올바르지 않습니다.', 'Invalid Get Vibe receipt.');
     const evidence = page.referenceEvidence;
-    if (evidence && (!['Apple Vision + pixels', 'Pixels only'].includes(evidence.engine) || !str(evidence.sourceFingerprint, 100) || !Number.isInteger(evidence.textLines) || evidence.textLines < 0 || evidence.textLines > 200 || !Number.isFinite(evidence.elapsedMs) || evidence.elapsedMs < 0 || !['split', 'image-left', 'stacked'].includes(evidence.direction) || typeof evidence.mediaUsed !== 'boolean' || !Array.isArray(evidence.palette) || evidence.palette.length > 8 || !evidence.palette.every(c => /^#[a-fA-F0-9]{6}$/.test(c)))) throw new Error('레퍼런스 분석 기록이 올바르지 않습니다.');
+    if (evidence && (!['Apple Vision + pixels', 'Pixels only'].includes(evidence.engine) || !str(evidence.sourceFingerprint, 100) || !Number.isInteger(evidence.textLines) || evidence.textLines < 0 || evidence.textLines > 200 || !Number.isFinite(evidence.elapsedMs) || evidence.elapsedMs < 0 || !['split', 'image-left', 'stacked'].includes(evidence.direction) || typeof evidence.mediaUsed !== 'boolean' || !Array.isArray(evidence.palette) || evidence.palette.length > 8 || !evidence.palette.every(c => /^#[a-fA-F0-9]{6}$/.test(c)))) throw err('레퍼런스 분석 기록이 올바르지 않습니다.', 'Invalid reference analysis record.');
     for (const b of page.blocks) {
-      if (!b || !validId(b.id) || ids.has(b.id) || !catalog.some(c => c.kind === b.kind) || ![b.title, b.text, b.label].every(v => str(v)) || !str(b.image, 4_000_000) || (b.image !== '' && !safeImage(b.image)) || typeof b.filled !== 'boolean') throw new Error('컴포넌트 형식이 올바르지 않습니다.');
+      if (!b || !validId(b.id) || ids.has(b.id) || !catalog.some(c => c.kind === b.kind) || ![b.title, b.text, b.label].every(v => str(v)) || !str(b.image, 4_000_000) || (b.image !== '' && !safeImage(b.image)) || typeof b.filled !== 'boolean') throw err('컴포넌트 형식이 올바르지 않습니다.', 'Invalid component structure.');
       ids.add(b.id);
       if(b.theme!==undefined&&!validComponentTheme(b.theme,b))throw new Error('Invalid component theme policy');
       if(b.description!==undefined&&(b.kind!=='products'||!str(b.description,2000)))throw new Error('Invalid collection description');
       if(b.itemImages!==undefined&&(b.kind!=='products'||!Array.isArray(b.itemImages)||b.itemImages.length>30||!b.itemImages.every(image=>str(image,4_000_000)&&(image===''||!!safeImage(image)))))throw new Error('Invalid collection images');
-      if ((b.provider!==undefined && !supportsProvider(b.provider,b.kind)) || (b.layout!==undefined && !validLayout(b.layout)) || (b.parentId!==undefined && !validId(b.parentId))) throw new Error('라이브러리 또는 레이아웃 설정이 올바르지 않습니다.');
+      if ((b.provider!==undefined && !supportsProvider(b.provider,b.kind)) || (b.layout!==undefined && !validLayout(b.layout)) || (b.parentId!==undefined && !validId(b.parentId))) throw err('라이브러리 또는 레이아웃 설정이 올바르지 않습니다.', 'Invalid provider or layout settings.');
       // Renaming a layout is a migration, not a loosening: a name we retired is rewritten so the
       // saved project still opens, while anything else unknown is still refused below — a button
       // may not carry a calendar's variant, and a variant may not carry an onclick.
       if (typeof b.variant === 'string' && renamedVariants[b.kind]?.[b.variant]) b.variant = renamedVariants[b.kind][b.variant];
-      if ((b.variant !== undefined && !patternVariants(b.kind).includes(b.variant)) || (b.eyebrow !== undefined && !str(b.eyebrow, 200)) || (b.options !== undefined && !validOptions(b.options, b.kind))) throw new Error('컴포넌트 변형이 올바르지 않습니다.');
+      if ((b.variant !== undefined && !patternVariants(b.kind).includes(b.variant)) || (b.eyebrow !== undefined && !str(b.eyebrow, 200)) || (b.options !== undefined && !validOptions(b.options, b.kind))) throw err('컴포넌트 변형이 올바르지 않습니다.', 'Invalid component variant or options.');
     }
-    if (!validateTree(page.blocks)) throw new Error('프레임 중첩이 올바르지 않습니다 (순환/누락/깊이 초과).');
+    if (!validateTree(page.blocks)) throw err('프레임 중첩이 올바르지 않습니다 (순환/누락/깊이 초과).', 'Invalid frame nesting (cycle, missing parent, or depth exceeded).');
   }
   // A saved ledger that does not hold together is dropped, never a reason to refuse the project.
   const ledger = p.ledger === undefined ? undefined : readLedger(p.ledger);
   // The mark of a new board's empty page (src/editor/starter.ts) is kept while it names an empty section page, and dropped, to the side of showing, otherwise.
   const starter = typeof p.starter === 'string' ? p.pages.find(page => page.id === p.starter && page.kind === undefined && !page.blocks.length) : undefined;
-  if (!p.pages.some(page => page.id === p.activePageId) || (p.reference !== undefined && (!str(p.reference, 4_000_000) || !safeImage(p.reference)))) throw new Error('프로젝트 참조가 올바르지 않습니다.');
+  if (!p.pages.some(page => page.id === p.activePageId) || (p.reference !== undefined && (!str(p.reference, 4_000_000) || !safeImage(p.reference)))) throw err('프로젝트 참조가 올바르지 않습니다.', 'Invalid activePageId or project reference.');
   const read: Project = { version: 1, id: p.id, name: p.name, brief: p.brief, system: { ...s }, pages: p.pages, activePageId: p.activePageId, reference: p.reference, approvedFingerprint: undefined as string | undefined, ...(p.contentLanguage?{contentLanguage:p.contentLanguage}:{}), ...(p.shelf?{shelf:p.shelf}:{}) ,...(p.space?{space:p.space}:{}),...(ledger?{ledger}:{}),...(p.leftOut?.length?{leftOut:[...new Set(p.leftOut)]}:{}),...(starter?{starter:starter.id}:{})};
   // A fingerprint written before 0.3-R was checked by the reader after it tidied the design (a type role's keys, say):
   // it is checked against the design as read too, so what an older reader showed as approved stays approved (fix 1 #8).
@@ -210,14 +211,15 @@ export function parseProject(raw: string): Project {
 export function canonicalSystem(system: DesignSystem): DesignSystem {
   return parseProject(JSON.stringify({ version: 1, id: 'system', name: 'system', brief: '', system, pages: [{ id: 'page', name: 'page', blocks: [] }], activePageId: 'page' })).system;
 }
-export function importDesignMarkdown(markdown: string, name: string, base: DesignSystem): DesignSystem {
-  if (markdown.length > 200000) throw new Error('DESIGN.md는 200KB 이하여야 합니다.');
+export function importDesignMarkdown(markdown: string, name: string, base: DesignSystem, lang: 'ko' | 'en' = 'ko'): DesignSystem {
+  const err = (ko: string, en: string) => new Error(lang === 'en' ? en : ko);
+  if (markdown.length > 200000) throw err('DESIGN.md는 200KB 이하여야 합니다.', 'DESIGN.md must be 200KB or smaller.');
   // Deliberately conservative: import only labeled exact colors, never an arbitrary first hex value.
   const token = (names: string) => markdown.match(new RegExp(`(?:^|\\n)\\s*(?:[-*]\\s*)?(?:${names})\\s*:\\s*["'\x60]?(#[a-fA-F0-9]{6})\\b`, 'i'))?.[1];
   const accent = token('primary|accent');
   const background = token('canvas|background');
   const foreground = token('foreground');
-  if (!accent && !background && !foreground) throw new Error('primary: #RRGGBB 같은 명시적인 색상 토큰을 찾지 못했습니다. 원본 형식을 확인해주세요.');
+  if (!accent && !background && !foreground) throw err('primary: #RRGGBB 같은 명시적인 색상 토큰을 찾지 못했습니다. 원본 형식을 확인해주세요.', 'No explicit color tokens (such as primary: #RRGGBB) were found in the DESIGN.md markdown.');
   // The semantic half, and then everything else that was labelled a colour. What this prototype
   // cannot paint is carried rather than dropped: a round trip must not lose someone's design system.
   const semantic: Partial<Record<SemanticToken, string>> = {};

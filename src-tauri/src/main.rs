@@ -14,6 +14,7 @@ mod reference;
 mod references;
 mod skills;
 mod snapshot;
+mod snapshot_capture;
 mod update;
 mod vault;
 mod workspace;
@@ -107,6 +108,7 @@ fn main() {
             update::open_link,
             snapshot::render_page,
             snapshot::render_free_page,
+            snapshot::screenshot_window,
             page_wall::page_wall_status,
             board::board_media_begin,
             board::board_media_chunk,
