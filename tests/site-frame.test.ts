@@ -138,6 +138,35 @@ for (const engine of engines) {
     assert.deepEqual(await tabPage.evaluate(() => (window as unknown as {heard: unknown[]}).heard), [{aphrodite: 'frame', kind: 'escape'}]);
   });
 
+  test(engine.name() + ': an SVG picture written into the page shows and runs nothing of its script, which runs when the same SVG is a document', async () => {
+    const context = await (await browserFor(engine)).browser.newContext();
+    // Every window keeps what reaches it, from before any of its own code runs.
+    await context.addInitScript(() => { const w = window as unknown as {heard: unknown[]}; w.heard = []; addEventListener('message', e => w.heard.push(e.data)); });
+    const tabPage = await context.newPage();
+    const svg = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="red"/><script>top.postMessage("svg-ran","*")</script></svg>');
+    const docs: Record<string, string> = {};
+    await tabPage.route('http://site-frame.test/*', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: docs[new URL(route.request().url()).pathname]}));
+    const heard = () => tabPage.evaluate(() => (window as unknown as {heard: unknown[]}).heard.filter(d => d === 'svg-ran').length);
+    // As a document in a frame with no policy, its script runs and reaches the top: what the next part looks for can be seen.
+    docs['/control'] = '<!doctype html><iframe src="' + svg + '"></iframe>';
+    await tabPage.goto('http://site-frame.test/control', {waitUntil: 'load'});
+    await tabPage.waitForFunction(() => (window as unknown as {heard: unknown[]}).heard.includes('svg-ran'), null, {timeout: 10_000});
+    // As the picture a reading keeps, in the frame a free page gets: it is shown, and nothing of it runs.
+    const person = personAt({isTrusted: true})!;
+    const web = fakeWeb({'https://site.example/': {body: page('<img id="pic" src="' + svg + '">')}});
+    web.install();
+    let html: string;
+    try { html = (await prepareSite('https://site.example/', 'bring', person)).document.html; } finally { web.remove(); }
+    assert.ok(html.includes('src="' + svg + '"'), 'the picture is kept as written');
+    docs['/'] = renderShell(framedDocument(html, {media: () => undefined, origins: []}), []);
+    await tabPage.goto('http://site-frame.test/', {waitUntil: 'load'});
+    const frame = tabPage.frames().find(f => f !== tabPage.mainFrame())!;
+    await frame.waitForFunction(() => { const img = document.getElementById('pic') as HTMLImageElement | null; return !!img && img.complete && img.naturalWidth === 8; }, null, {timeout: 10_000});
+    await tabPage.waitForTimeout(150);
+    assert.equal(await heard(), 0, 'shown as a picture, its script never ran');
+    await context.close();
+  });
+
   test(engine.name() + ': the document a reading hands over runs nothing, for every payload', async () => {
     const tabPage = await tab(engine);
     const person = personAt({isTrusted: true})!;

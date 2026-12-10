@@ -265,8 +265,11 @@ test('a stylesheet is read the same way: its header\'s charset over its @charset
   }
 });
 
-test('every address left in a fetched page is a file it fetched, a web link to follow, or #', async () => {
+test('every address left in a fetched page is a file it fetched, a picture or font written into it where nothing in it can run, a web link to follow, or #', async () => {
   const sha = 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+  // A picture written into the page as a data: address, here an SVG that holds a script: as a picture it cannot run, as a document it could.
+  const svg = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><script>top.postMessage("svg-ran","*")</script></svg>');
+  const png = 'data:image/png;base64,iVBORw0KGgo=', font = 'data:font/woff2;base64,d09GMgABAAA=';
   const own = '/%2FUsers%2Fme%2FLibrary%2FApplication%20Support%2Fstudio.aphrodite.mela%2Fboard-media%2F' + sha + '.png';
   const body = [
     '<img id="own" src="' + own + '">', '<img id="local" src="//localhost/%2FUsers%2Fme%2Fboard-media%2F' + sha + '.png">',
@@ -277,6 +280,18 @@ test('every address left in a fetched page is a file it fetched, a web link to f
     '<form id="form" action="/send"></form>', '<iframe id="frame" src="https://maps.example/"></iframe>', '<video id="video" src="/loop.mp4" poster="/none.png"></video>',
     '<link id="pre" rel="preload" href="/font.woff2">', '<object id="obj" data="/x.swf"></object>', '<svg><image id="svgimg" href="' + own + '"/></svg>',
     '<svg><rect id="mask" mask="url(' + own + ')" filter="url(//localhost/f.svg#f)" fill="url(#grad)" cursor="url(/c.cur), auto"/></svg>',
+    // Pictures and fonts written into the page: kept only where they are shown as a picture or used as a font.
+    '<img id="dsvg" src="' + svg + '">', '<img id="dpng" src="' + png + '" srcset="' + png + ' 1x, data:image/gif;base64,R0lGODlh 2x">',
+    '<picture><source id="dsource" srcset="data:image/webp;base64,UklGRg== 1x"><img id="dpic" src="data:image/jpeg;base64,/9j/"></picture>',
+    '<svg><image id="dimage" href="data:image/avif;base64,AAAA"/></svg>', '<div id="dsty" style="background-image:url(\'data:image/gif;base64,R0lGODlh\')">d</div>',
+    '<style>.d{background:url(' + png + ')}@font-face{font-family:F;src:url(' + font + ') format("woff2"),url(data:application/x-font-ttf;base64,AAEAAA==)}.e{background:url(' + font + ')}.f{background:url("data:text/css,a")}</style>',
+    // … and nowhere else, nor of any other type.
+    '<object id="dobj" data="' + svg + '"></object>', '<iframe id="dframe" src="' + svg + '"></iframe>', '<svg><use id="duse" href="' + svg + '#a"/></svg>',
+    '<embed id="demb" src="' + svg + '">', '<a id="dlink" href="' + png + '">g</a>', '<link id="dicon" rel="icon" href="' + png + '">',
+    '<video><source id="dvsrc" src="' + png + '"></video>', '<img id="dtext" src="data:text/plain,hi">', '<img id="dapp" src="data:application/octet-stream;base64,AA==">',
+    '<img id="dfont" src="' + font + '">',
+    // A mail link and a plain http link are links to follow, on a link only.
+    '<map><area id="marea" href="mailto:c@d.example"></map>', '<img id="himg" src="http://plain.example/x.png">', '<form id="mform" action="mailto:a@b.example"></form>',
   ].join('');
   await withWeb({'https://site.example/': {body: '<!doctype html><title>t</title>' + body}, 'https://site.example/img/hero': {body: PNG}}, async () => {
     const site = await prepareSite('https://site.example/', 'bring', person);
@@ -286,16 +301,25 @@ test('every address left in a fetched page is a file it fetched, a web link to f
     const hero = 'media:' + site.media[0];
     for (const [id, name, value] of [
       ['own', 'src', '#'], ['local', 'src', '#'], ['ctl', 'src', '#'], ['hero', 'src', hero], ['hero', 'srcset', hero + ' 1x, # 2x'],
-      ['rel', 'href', 'https://site.example/about'], ['proto', 'href', 'https://other.example/x'], ['plain', 'href', '#'], ['mail', 'href', '#'],
+      ['rel', 'href', 'https://site.example/about'], ['proto', 'href', 'https://other.example/x'], ['plain', 'href', 'http://plain.example/'], ['mail', 'href', 'mailto:a@b.example'],
       ['frag', 'href', '#top'], ['ws', 'href', 'https://site.example/x'], ['form', 'action', '#'], ['frame', 'src', '#'], ['video', 'src', '#'],
       ['video', 'poster', '#'], ['pre', 'href', '#'], ['obj', 'data', '#'], ['svgimg', 'href', '#'],
       ['mask', 'mask', 'url("#")'], ['mask', 'filter', 'url("#")'], ['mask', 'fill', 'url(#grad)'], ['mask', 'cursor', 'url("#"), auto'],
+      ['dsvg', 'src', svg], ['dpng', 'src', png], ['dpng', 'srcset', png + ' 1x, data:image/gif;base64,R0lGODlh 2x'], ['dsource', 'srcset', 'data:image/webp;base64,UklGRg== 1x'],
+      ['dpic', 'src', 'data:image/jpeg;base64,/9j/'], ['dimage', 'href', 'data:image/avif;base64,AAAA'], ['dsty', 'style', 'background-image:url(\'data:image/gif;base64,R0lGODlh\')'],
+      ['dobj', 'data', '#'], ['dframe', 'src', '#'], ['duse', 'href', '#'], ['demb', 'src', '#'], ['dlink', 'href', '#'], ['dicon', 'href', '#'], ['dvsrc', 'src', '#'],
+      ['dtext', 'src', '#'], ['dapp', 'src', '#'], ['dfont', 'src', '#'], ['marea', 'href', 'mailto:c@d.example'], ['himg', 'src', '#'], ['mform', 'action', '#'],
     ]) assert.equal(at(id, name), value, id + ' ' + name);
+    // In a stylesheet: a picture anywhere, a font only in @font-face, and nothing else written in.
+    assert.ok(html.includes('.d{background:url(' + png + ')}'), 'a picture in a style stays');
+    assert.ok(html.includes('src:url(' + font + ') format("woff2"),url(data:application/x-font-ttf;base64,AAEAAA==)'), 'fonts in @font-face stay');
+    assert.ok(html.includes('.e{background:url("#")}') && html.includes('.f{background:url("#")}'), 'a font outside @font-face, and text, do not');
     assert.match(html, /<div id="sty" style="background:url\(&quot;#&quot;\)">/);
     assert.match(html, /\.a\{background:url\("#"\)\}/);
     assert.doesNotMatch(html, /@import/, 'a sheet the page imports and that did not come is not left to load');
     for (const {name, value} of addresses(html)) {
-      assert.ok(/^media:[0-9a-f]{64}(?:#.*)?$/.test(value) || /^#/.test(value) || /^https:\/\//.test(value) || name === 'srcset', name + '=' + value);
+      assert.ok(/^media:[0-9a-f]{64}(?:#.*)?$/.test(value) || /^#/.test(value) || /^https:\/\//.test(value) || name === 'srcset'
+        || /^data:image\/(?:png|jpeg|gif|webp|avif|svg\+xml)[;,]/.test(value) || /^(?:http:\/\/|mailto:)/.test(value) && name === 'href', name + '=' + value);
     }
     assert.ok(!html.includes(own) && !html.includes('localhost'), 'no shape of the frame\'s own addresses is left');
   });
