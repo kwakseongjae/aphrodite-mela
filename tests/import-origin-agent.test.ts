@@ -38,7 +38,9 @@ async function personBringsIn() {
     const files = {'secret-file-7Q.html': '<title>Neutral</title><p>plain</p>'};
     window.__TAURI_INTERNALS__ = {
       async invoke(cmd, args = {}) {
-        if (cmd === 'html_project_pick') return args.folder ? {issues: [], folders: [{grant: 'g', name: '대표-개인폴더-7Q', names: Object.keys(files), overflow: 0, issues: []}]} : null;
+        const folder = {issues: [], folders: [{grant: 'g', name: '대표-개인폴더-7Q', names: Object.keys(files), overflow: 0, issues: []}]};
+        if (cmd === 'html_project_pick') return args.folder ? folder : null;
+        if (cmd === 'html_project_describe') return folder;
         if (cmd === 'html_import_read') { const t = files[args.name]; if (t === undefined) throw 'missing'; return new TextEncoder().encode(t).buffer; }
         if (cmd === 'html_project_check' || cmd === 'html_project_publish') return null;
         throw 'unexpected invoke: ' + cmd;

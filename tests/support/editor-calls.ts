@@ -19,6 +19,8 @@ export const noop=()=>{};
 
 /** Run the editor's actual functions and event registrations with just the screen surfaces the test exercises. */
 export function editorCalls(starts:string[],screen:Record<string,unknown>){
+  // No bring-in holds the screen unless a test says one does (src/main.ts bringInHolds).
+  if(!('bringInHolds' in screen))screen.bringInHolds=()=>false;
   const code=starts.map(start=>{
     const found=main.statements.filter(s=>s.getText(main).startsWith(start));
     if(found.length!==1)throw new Error(`Expected one editor statement starting with ${start}, found ${found.length}`);

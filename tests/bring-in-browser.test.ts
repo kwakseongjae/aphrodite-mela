@@ -929,7 +929,7 @@ test('a board that fills while the sheet is open is not chosen again: "이 보�
 });
 
 const busyTree: NativeMock = {
-    publishDelayMs: 700,
+    publishDelayMs: 1500,
     pick: {tree: {issues: [], folders: [
       {grant: 'root', name: '묶음', names: [], overflow: 0, issues: []},
       {grant: 'c1', name: '가', directory: '가', names: ['a.html'], overflow: 0, issues: []},
