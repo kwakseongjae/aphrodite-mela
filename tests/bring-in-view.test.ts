@@ -315,3 +315,15 @@ test('every text field a bring-in sheet draws asks the browser not to offer earl
   assert.ok(fields.length >= 1, 'the board name field is drawn');
   for (const tag of fields) assert.match(tag, /autocomplete="off"/, tag);
 });
+
+test('every dialog opens through showModal, and showModal refuses while a bring-in holds the screen (fix 2 M-a)', async () => {
+  const {readFileSync} = await import('node:fs');
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  const lines = main.split('\n');
+  const owner = (i: number) => { for (let j = i; j >= 0; j--) { const m = lines[j].match(/^(?:async )?function (\w+)/); if (m) return m[1]; } return ''; };
+  const writes = lines.flatMap((line, i) => /modalRoot\.(innerHTML\s*=(?!\s*'')|insertAdjacentHTML|append\(|appendChild|prepend|replaceChildren)|pageViewRoot\.innerHTML\s*=(?!\s*'')/.test(line) ? [[i + 1, owner(i)] as const] : []);
+  assert.ok(writes.length >= 1);
+  for (const [n, fn] of writes) assert.ok(['showModal', 'openPageView'].includes(fn), 'main.ts:' + n + ' (' + fn + ') draws a dialog without going through showModal');
+  assert.match(main, /function showModal\([^\n]*\{\n  if\(bringInHolds\(\)&&wide!=='bring-in'\)return;/, 'showModal refuses first');
+  assert.match(main, /function openPageView\([^\n]*\{\n  if\(bringInHolds\(\)\)return;/, 'so does a page seen on its own');
+});

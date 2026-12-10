@@ -96,7 +96,7 @@ import {nothingToPreview,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {helpMenuItems,themeRows} from './editor/help-menu';
-import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord,opensDialog} from './editor/shortcuts';
+import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
 import {describeHtmlDrop,folderOrProjects,planHtmlImport,applyHtmlPlan,type HtmlPlan,type Outcome,type PlanTarget,type ProjectSelection} from './import/plan';
 import {ALL_ENGINE_CODES,buildBringInView,bringInSheetHtml,dropOverlayHtml,pageOriginHtml,reasonSentence,wontFitHere,type BringInProgress} from './import/view';
@@ -234,6 +234,7 @@ function paintHomeLocks(key?:string|null){
   }
 }
 function openPageView(id:string,hop=false,d?:Dispatch){
+  if(bringInHolds())return;
   const page=project.pages.find(p=>p.id===id);if(!page||screen!=='editor')return;
   dismissMenus();leavePage();pageView={project:project.id,page:id,key:pageViewKey(page)};pageViewEntered=false;if(!hop){pageViewStopped=false;pageViewHops.reset();}
   const kind=page.kind==='html'?word('pageView.page',uiLanguage):page.media?(page.media.mime.startsWith('video/')?word('pageView.video',uiLanguage):word('pageView.picture',uiLanguage)):word('pageView.section',uiLanguage);
@@ -630,6 +631,7 @@ function heldBack(d:Dispatch,row:string,board=project.id){
 /** How a refusal is said: one the person must not miss as a notice, any other as a toast (0.3-R fix 5 #4, fix 6 #3). */
 const channel=(error:unknown)=>error instanceof Unmissable?notice:toast;
 function leave<T>(go:()=>T|Promise<T>,agent=false):Promise<T>{
+  if(bringInHolds())return Promise.reject(new Unmissable(agent?'A bring-in is still running; the board can be left once it has finished.':word('bring.holdLeave',uiLanguage)));
   return turn(async()=>{
     // Each wait for the save is bounded, as a close's is (0.3-R fix 3 #8): a leaving whose write does not end gives up and goes nowhere, and the editor takes input again.
     const slow=()=>new Unmissable(agent?`The save did not finish in ${Math.round(SAVE_LIMIT/1000)} seconds, so the board stays open.`:ui(`The save did not finish in ${Math.round(SAVE_LIMIT/1000)} seconds, so the board stays open.`,`저장이 ${Math.round(SAVE_LIMIT/1000)}초 안에 끝나지 않아 보드를 그대로 둡니다.`));
@@ -793,7 +795,7 @@ watchTyping(window);
 /** `expect` is the change a toast's Undo names: compared here, after typing is saved and just before the step, so a change that landed in between is never the one taken back. */
 function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string,expectSeq?:number) {
   // A board being left takes no step (0.3-P3-fix4).
-  if(leaving){if(d?.author.kind==='agent')d.outcome={error:'The board is being saved or left right now; try again in a moment.',status:409};return;}if(screen!=='editor'||!d||refusal(d,direction==='undo'?'edit.undo':'edit.redo'))return;
+  if(leaving){if(d?.author.kind==='agent')d.outcome={error:'The board is being saved or left right now; try again in a moment.',status:409};return;}if(screen!=='editor'||!d||refusal(d,direction==='undo'?'edit.undo':'edit.redo')||(d.author.kind==='person'&&bringInHolds()))return;
   if(heldBack(d,direction==='undo'?'edit.undo':'edit.redo'))return;
   saveTyping();
   if(expect!==undefined&&expect!==undoToken()){paintToasts();return;}
@@ -1503,6 +1505,7 @@ function focusModal(){
 }
 /** A dialog in the system's frame: confirm (420) for a yes-or-no, the usual 560, and wide (960) for two columns side by side. `lead` sits above the title. */
 function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick'|'keys'|'bring-in' = false, lead = '', titleId = 'modal-title') {
+  if(bringInHolds()&&wide!=='bring-in')return;
   dismissMenus();
   comparisonObserver?.disconnect(); comparisonObserver = null;
   if (!modalRoot.children.length) rememberFocus('dialog');
@@ -1741,7 +1744,9 @@ function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<
   input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (opts?.onFiles) { if (input.files?.length) await opts.onFiles([...input.files]); } else if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(failureWords(error,'msg.fileUnread')); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
 type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;replanning?:boolean;hereWontFit?:string;alongside?:{refused:string[];landed:number};abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
-let bringInState:BringInSession|null=null;
+let bringInState:BringInSession|null=null,bringInPlanning=0;
+/** While a bring-in plans or lands, the screen is its own: no dialog opens over it and the board is not left, by any route (0.3-L2a fix 2 M-a). */
+function bringInHolds(){return !!bringInState?.busy||!!bringInState?.replanning||bringInPlanning>0;}
 /** What went wrong, in the person's language: an engine reason by its sentence, an Error by its message, anything else by `fallback`. */
 function failureWords(error:unknown,fallback:WordKey){return typeof error==='string'&&(ALL_ENGINE_CODES as readonly string[]).includes(error)?reasonSentence(error,uiLanguage):error instanceof Error?error.message:word(fallback,uiLanguage);}
 function hasNativeImport(){const w=window as unknown as {__APHRODITE_IMPORT__?:unknown;__TAURI_INTERNALS__?:{invoke?:unknown}};return typeof w.__APHRODITE_IMPORT__==='string'&&typeof w.__TAURI_INTERNALS__?.invoke==='function';}
@@ -1790,10 +1795,14 @@ async function openBringIn(source:ProjectSelection|File[],onBoard:boolean,via:'p
   const tree='folders' in source&&source.folders.some(f=>f.directory!==undefined);
   let destination:'current'|'new'=(!onBoard||tree||viewOnlyNow())?'new':'current';
   const at=new Date().toISOString();
-  let plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});
-  // What does not all fit on this board goes to new boards, and the sheet says why "this board" cannot be chosen.
-  const hereWontFit=destination==='current'?wontFitHere(plan,uiLanguage):undefined;
-  if(hereWontFit){destination='new';plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});}
+  let plan:HtmlPlan,hereWontFit:string|undefined;
+  bringInPlanning++;
+  try{
+    plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});
+    // What does not all fit on this board goes to new boards, and the sheet says why "this board" cannot be chosen.
+    hereWontFit=destination==='current'?wontFitHere(plan,uiLanguage):undefined;
+    if(hereWontFit){destination='new';plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});}
+  }finally{bringInPlanning--;}
   // Planning took a moment: a bring-in that started meanwhile keeps the screen.
   if(bringInState?.busy)return;
   const boardName=plan.boards.find(b=>b.destination==='new')?.name??'';
@@ -3407,8 +3416,6 @@ function mountSpace(d?:Dispatch){
 }
 document.addEventListener('keydown', e => {
   if(fatalUp())return;
-  // While a bring-in runs nothing opens over it: its progress and Stop stay on top until it ends.
-  if(bringInState?.busy&&opensDialog(e)){e.preventDefault();return;}
   // While a board is being left the keyboard changes nothing on it (0.3-P3-fix5 #2): ⌘K opens nothing over it, ⌘Z and ⌘⇧Z
   // take no step (history() refuses too), and with no dialog and no page seen on its own its shortcuts do not run. A dialog
   // the person has open and the page seen on its own keep their keys: Escape, Tab, and Enter or Space on a button.

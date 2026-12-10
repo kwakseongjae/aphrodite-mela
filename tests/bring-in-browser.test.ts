@@ -925,3 +925,71 @@ test('a board that fills while the sheet is open is not chosen again: "이 보�
   assert.equal(await sheet.locator('[data-action="bring-in-where"][data-where="new"]').getAttribute('aria-checked'), 'true');
   assert.equal(await sheet.locator('[data-action="bring-in-apply"]').innerText(), '새 보드 만들기');
 });
+
+const busyTree: NativeMock = {
+    publishDelayMs: 700,
+    pick: {tree: {issues: [], folders: [
+      {grant: 'root', name: '묶음', names: [], overflow: 0, issues: []},
+      {grant: 'c1', name: '가', directory: '가', names: ['a.html'], overflow: 0, issues: []},
+      {grant: 'c2', name: '나', directory: '나', names: ['b.html'], overflow: 0, issues: []},
+      {grant: 'c3', name: '다', directory: '다', names: ['c.html'], overflow: 0, issues: []},
+    ]}},
+    files: {c1: {'a.html': '<img src="1.png">'}, c2: {'b.html': '<img src="2.png">'}, c3: {'c.html': '<img src="3.png">'}},
+    media: {c1: {'1.png': {sha: '1'.repeat(64), bytes: 9, mime: 'image/png'}}, c2: {'2.png': {sha: '2'.repeat(64), bytes: 9, mime: 'image/png'}}, c3: {'3.png': {sha: '3'.repeat(64), bytes: 9, mime: 'image/png'}}},
+  };
+
+test('nothing opens over a running bring-in and the board is not left, by any key, page view or an earlier Undo (fix 2 M-a)', async () => {
+  const {page} = rig;
+  await installNativeMock({...twoPageFolder, ...busyTree, pick: {...twoPageFolder.pick, treeLater: busyTree.pick!.tree}, files: {...twoPageFolder.files, ...busyTree.files}, media: {...twoPageFolder.media, ...busyTree.media}});
+  // An earlier bring-in leaves an Undo in a notice.
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const look = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await look.waitFor({state: 'visible'});
+  await look.locator('[data-action="bring-in-apply"]').click();
+  await look.waitFor({state: 'detached'});
+  const landed = await board();
+  await page.evaluate(() => { const p = (window as any).__MOCK_IMPORT__.pick; p.tree = p.treeLater; });
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const tree = page.locator('#modal-root [data-bring-in-sheet="tree"]');
+  await tree.waitFor({state: 'visible'});
+  await tree.locator('[data-action="bring-in-apply"]').click();
+  await page.locator('#modal-root .ui-bi-busy').waitFor({state: 'visible'});
+  for (const key of ['Meta+Alt+k', 'Control+Alt+k', 'Meta+Shift+k', 'Meta+Alt+/', 'Control+Alt+/', 'Meta+k', 'Meta+/']) {
+    await page.keyboard.press(key);
+    await page.waitForTimeout(80);
+    assert.equal(await page.locator('#command-search').count(), 0, key + ' opens no quick actions over the bring-in');
+    assert.equal(await page.locator('.ui-keys-modal').count(), 0, key + ' opens no shortcuts sheet');
+    assert.equal(await page.locator('#modal-root [data-action="bring-in-stop"]').count(), 1, 'Stop is still there after ' + key);
+  }
+  await page.evaluate('scene.page()');
+  assert.equal(await page.locator('#page-view-root .page-view').count(), 0, 'no page is seen on its own over the bring-in');
+  await page.evaluate(() => (document.querySelector('#toast [data-action="undo"]') as HTMLElement | null)?.click());
+  await page.waitForTimeout(150);
+  assert.equal((await board()).pages.length, landed.pages.length, 'an earlier Undo changes nothing while the bring-in runs (L-d)');
+  await page.waitForFunction(() => !document.querySelector('#modal-root .ui-bi-busy'), null, {timeout: 30000});
+  assert.equal(await page.locator('#modal-root [data-bring-in-outcome]').count(), 0, 'the bring-in ended whole');
+});
+
+test('from Home, a running bring-in is not left for a board, by an agent press or by a link (fix 2 M-a)', async () => {
+  const {page} = rig;
+  await installNativeMock(busyTree);
+  await page.evaluate('scene.edit()');
+  const id = (await board()).id;
+  await page.evaluate('scene.home()');
+  await page.evaluate("scene.resetDoor(['claude-code'], true)");
+  await page.locator('.folio-bring-in > summary').click();
+  await page.locator('.folio-bring-in [data-action="pick-folder"]').click();
+  const tree = page.locator('#modal-root [data-bring-in-sheet="tree"]');
+  await tree.waitFor({state: 'visible'});
+  await tree.locator('[data-action="bring-in-apply"]').click();
+  await page.locator('#modal-root .ui-bi-busy').waitFor({state: 'visible'});
+  const reply = await page.evaluate(i => (window as any).aphroditeAgent.run('act', {action: 'hub-open', data: {id: i}}, 'claude-code', 'loopback'), id);
+  assert.notEqual(reply.ok, true, JSON.stringify(reply));
+  void page.evaluate(i => (window as any).scene.followLink(i), id);
+  await page.waitForTimeout(300);
+  assert.ok(await page.locator('.folio-home').isVisible(), 'still on Home');
+  assert.equal(await page.locator('#modal-root [data-action="bring-in-stop"]').count(), 1, 'the bring-in still runs with its Stop');
+  await page.waitForFunction(() => !document.querySelector('#modal-root .ui-bi-busy'), null, {timeout: 30000});
+});

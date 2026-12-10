@@ -405,6 +405,7 @@ export const words={
   'bring.treeFailed':pair('Not made','만들지 못했어요'),
   'bring.busyPages':pair('Bringing in pages · {index} of {total}','페이지를 넣는 중이에요 · {index}/{total}'),
   'bring.busyBoards':pair('Making boards · {index} of {total} ({board})','보드를 만드는 중이에요 · {index}/{total} ({board})'),
+  'bring.holdLeave':pair('A bring-in is still running. Leave the board once it has finished.','넣기가 아직 진행 중이에요. 끝난 뒤에 다른 곳으로 옮겨 주세요.'),
   'bring.replanning':pair('Looking again','다시 살펴보고 있어요'),
   'bring.busyOne':pair('Getting the board "{board}" ready','"{board}" 보드를 준비하고 있어요'),
   'bring.partialTitleOne':pair('Stopped after making 1 board.','보드 1개를 만들고 멈췄어요.'),

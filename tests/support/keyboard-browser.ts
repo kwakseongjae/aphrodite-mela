@@ -163,6 +163,7 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
         frameHost.put=(...args)=>{writes++;return put(...args);};window.scene.fileWrites=()=>writes;},
       storeLock:(id,on)=>setViewOnly(store,id,on),
       htmlOpened:()=>takeHtmlOpened(),
+      followLink:(board,page)=>followOpenLink(readOpenLink(openLink(board,page))),
       /* A handler reached straight, past the agent gate in front of it, to show the handler's own person-only check. */
       agentPress:async(act,data={})=>{const btn=document.createElement('button');btn.dataset.action=act;Object.assign(btn.dataset,data);const d=agentDispatch('astra','loopback');await action(btn,d);return d.outcome??null;},
       boardJson:()=>JSON.stringify(project,null,2),

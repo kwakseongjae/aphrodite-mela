@@ -10,8 +10,7 @@ import {keyCaps} from '../ui/keys';
  * against the real keydown handlers in both directions.
  */
 export type ShortcutScope='editor'|'home'|'layers'|'drag'|'menu';
-/** `opens: 'dialog'`: the key opens a dialog over whatever is on screen, so it does nothing while a bring-in runs (opensDialog). */
-export type KeyBinding={scope:ShortcutScope;key:string;mod?:boolean;shift?:boolean;alt?:boolean;opens?:'dialog'};
+export type KeyBinding={scope:ShortcutScope;key:string;mod?:boolean;shift?:boolean;alt?:boolean};
 export type ShortcutEntry<Id extends string=string>={id:Id;caps:readonly string[];after?:WordKey;binding:KeyBinding};
 
 const KEY_CAP:Record<string,string>={Space:'Space',Escape:'esc',Enter:'↵',ArrowUp:'↑',ArrowDown:'↓',ArrowLeft:'←',ArrowRight:'→','-':'−',Alt:'⌥'};
@@ -39,9 +38,9 @@ export const shortcuts=[
   define('panels-all',{scope:'editor',mod:true,key:'\\'}),
   define('board-only',{scope:'editor',mod:true,shift:true,key:'\\'}),
   define('card-hide',{scope:'editor',key:'Escape'}),
-  define('commands',{scope:'editor',mod:true,key:'K',opens:'dialog'}),
+  define('commands',{scope:'editor',mod:true,key:'K'}),
   define('request-focus',{scope:'editor',mod:true,key:'L'}),
-  define('shortcuts',{scope:'editor',mod:true,key:'/',opens:'dialog'}),
+  define('shortcuts',{scope:'editor',mod:true,key:'/'}),
   define('menu-up',{scope:'menu',key:'ArrowUp'}),
   define('menu-down',{scope:'menu',key:'ArrowDown'}),
   define('menu-run',{scope:'menu',key:'Enter'}),
@@ -73,15 +72,6 @@ export function shortcutKeysPair(a:ShortcutId,b:ShortcutId):string{return [...by
 export function shortcutLabel(id:ShortcutId):string{return byId[id].caps.join('');}
 /** Prose name of a shortcut for sentences (e.g. "Esc", "Enter", "⌘Z", "Space"). */
 export function shortcutWord(id:ShortcutId):string{const k=byId[id].binding.key;return k==='Escape'?'Esc':k==='Enter'?'Enter':shortcutLabel(id);}
-/** The table's shortcut that opens a dialog, if this key is one: the one place that says which keys stay quiet while a bring-in runs. */
-export function opensDialog(e:{key:string;code:string;metaKey:boolean;ctrlKey:boolean;altKey:boolean}):ShortcutId|undefined{
-  return shortcuts.find(s=>{
-    const b:KeyBinding=s.binding;
-    if(b.opens!=='dialog'||!!b.mod!==(e.metaKey||e.ctrlKey)||(!b.alt&&e.altKey))return false;
-    const k=b.key.toLowerCase();
-    return e.key.toLowerCase()===k||e.code===(/^[a-z]$/.test(k)?`Key${b.key}`:k==='/'?'Slash':'');
-  })?.id;
-}
 /** Primary modifier symbol derived from the table ("⌘"). */
 export const shortcutMod:string=byId['zoom-in'].caps[0];
 
