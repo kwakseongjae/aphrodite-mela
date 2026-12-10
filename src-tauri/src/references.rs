@@ -605,7 +605,7 @@ mod tests {
         references_add(app.handle().clone(), json!({"url": "https://site.example/", "title": "Mine now", "addedBy": "agent"}), None).unwrap();
         assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card);
         references_delete(main.clone(), app.state(), id.clone(), None, Some("shell".into())).unwrap();
-        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).err().as_deref(), Some("no card with that id"));
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).err().as_deref(), Some("no_card"));
         assert!(!data.path().join(FOLDER).join(CARDS).join(format!("{id}.json")).exists(), "deleting the entry takes its card");
     }
 
@@ -640,7 +640,7 @@ mod tests {
         assert_eq!(reply, json!({"removed": id}));
         assert_eq!(plain.as_object().unwrap().keys().collect::<Vec<_>>(), reply.as_object().unwrap().keys().collect::<Vec<_>>(), "the same reply with a card or without");
         assert!(card_file(&data.path().join(FOLDER), &id).unwrap().exists(), "the person's card is still kept for that address");
-        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).err().as_deref(), Some("no card with that id"), "while no entry holds it");
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).err().as_deref(), Some("no_card"), "while no entry holds it");
         // Kept again, by anyone, the address has its card again.
         references_add(app.handle().clone(), json!({"kind": "link", "url": "https://carded.example/", "addedBy": "agent"}), None).unwrap();
         assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card);
@@ -660,7 +660,7 @@ mod tests {
         let card = json!({"schema": CARD_SCHEMA, "identity": {}});
         for url in [json!(""), json!(null), json!("javascript:a()"), json!("file:///etc/hosts")] {
             let kept = references_card_keep(main.clone(), app.state(), "shell".into(), json!({"url": url}), card.clone(), None);
-            assert!(kept.is_err(), "{url}");
+            assert_eq!(kept.err().as_deref(), Some("no_address"), "{url}");
         }
         assert!(!data.path().join(FOLDER).join(CARDS).exists() || fs::read_dir(data.path().join(FOLDER).join(CARDS)).unwrap().next().is_none(), "no card was written");
         assert_eq!(read_index(&data.path().join(FOLDER)), vec![note], "the note is as it was");
@@ -682,14 +682,16 @@ mod tests {
         assert_eq!(keep(json!("a card")).as_deref(), Some("invalid_card"));
         assert!(read_index(&data.path().join(FOLDER)).is_empty(), "a refused card files no entry");
         for id in ["../index", "a/b", ""] {
-            assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.into(), None).err().as_deref(), Some("invalid card id"), "{id}");
+            assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.into(), None).err().as_deref(), Some("invalid_card_id"), "{id}");
         }
         // 16,384 bytes is kept and read back; one byte more is refused on the way in and on the way out.
         let entry = references_card_keep(main.clone(), app.state(), "shell".into(), item.clone(), card_of(16_384), None).unwrap();
         let id = entry["id"].as_str().unwrap().to_string();
         assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card_of(16_384));
         fs::write(card_file(&data.path().join(FOLDER), &id).unwrap(), serde_json::to_vec(&card_of(16_385)).unwrap()).unwrap();
-        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id, None).err().as_deref(), Some("card_too_large"));
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).err().as_deref(), Some("card_too_large"));
+        fs::write(card_file(&data.path().join(FOLDER), &id).unwrap(), "{ not json").unwrap();
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id, None).err().as_deref(), Some("damaged_card"), "codes, not sentences");
     }
 
     #[test]
