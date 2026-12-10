@@ -33,8 +33,9 @@ export type SiteCard = {
 };
 export type CardInput = {page: string; sheets: {url: string; text: string}[]; address: string; finalAddress: string; readAt: string};
 
-const NAMED: Record<string, string> = {white: '#ffffff', black: '#000000', gray: '#808080', grey: '#808080', silver: '#c0c0c0',
-  red: '#ff0000', blue: '#0000ff', green: '#008000', navy: '#000080', orange: '#ffa500', yellow: '#ffff00', purple: '#800080'};
+/** The CSS colour words sites most often write, as the channels they mean: a reader's table, nothing here is drawn. */
+const NAMED: Record<string, [number, number, number]> = {white: [255, 255, 255], black: [0, 0, 0], gray: [128, 128, 128], grey: [128, 128, 128],
+  silver: [192, 192, 192], red: [255, 0, 0], blue: [0, 0, 255], green: [0, 128, 0], navy: [0, 0, 128], orange: [255, 165, 0], yellow: [255, 255, 0], purple: [128, 0, 128]};
 const PAGE = /(?:^|[\s,>+~])(?:html|body|:root)(?=$|[\s,.:#[>+~])/i;
 const HEADING = /(?:^|[\s,>+~.])(?:h1|hero|display|headline|title)\b/i;
 const BUTTON = /(?:^|[\s,>+~])(?:button|\.btn|\.button|\.cta)\b|\[type=["']?(?:submit|button)/i;
@@ -55,7 +56,7 @@ function channel(text: string, max: number) {
   return text.trim().endsWith('%') ? n / 100 * max : n;
 }
 
-function hsl(h: number, s: number, l: number): [number, number, number] {
+function fromHsl(h: number, s: number, l: number): [number, number, number] {
   const f = (n: number) => { const k = (n + h / 30) % 12, a = s * Math.min(l, 1 - l); return 255 * (l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))); };
   return [f(0), f(8), f(4)];
 }
@@ -69,7 +70,7 @@ function color(node: values.Node): string | undefined {
       const h = m[1].length <= 4 ? [...m[1]].map(c => c + c).join('') : m[1];
       return hexOf(parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16), h.length === 8 ? parseInt(h.slice(6, 8), 16) / 255 : 1);
     }
-    return NAMED[word];
+    return NAMED[word] && hexOf(...NAMED[word]);
   }
   if (node.type !== 'function') return;
   const name = node.value.toLowerCase();
@@ -79,7 +80,7 @@ function color(node: values.Node): string | undefined {
     return hexOf(channel(args[0], 255), channel(args[1], 255), channel(args[2], 255), a);
   }
   if (/^hsla?$/.test(name) && args.length >= 3) {
-    const [r, g, b] = hsl(parseFloat(args[0]), channel(args[1], 1), channel(args[2], 1));
+    const [r, g, b] = fromHsl(parseFloat(args[0]), channel(args[1], 1), channel(args[2], 1));
     return hexOf(r, g, b, args[3] !== undefined ? channel(args[3], 1) : 1);
   }
 }
