@@ -344,6 +344,10 @@ pub fn references_card_keep<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, 
     // An address the person keeps already keeps its entry as it is: the card goes beside it. Addresses are compared as a
     // browser reads them, so "https://site.example" and "https://site.example/" are one address.
     let url = item.get("url").and_then(Value::as_str).unwrap_or_default().to_string();
+    // A card is for a web address: without one it could match any entry with no address, such as a note.
+    if url.is_empty() || !safe_url(&url) {
+        return Err("a link reference needs an address".into());
+    }
     let same = |kept: &str| match (tauri::Url::parse(kept), tauri::Url::parse(&url)) {
         (Ok(a), Ok(b)) => a == b,
         _ => kept == url,
