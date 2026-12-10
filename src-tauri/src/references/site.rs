@@ -228,6 +228,16 @@ mod tests {
     }
 
     #[test]
+    fn a_reading_is_kept_five_minutes_from_its_start_and_its_bytes_go_when_it_ends() {
+        let state = SiteState::default();
+        let now = Instant::now();
+        let reading = state.open(Purpose::Bring, now);
+        assert!(state.get(&reading.id, now + Duration::from_secs(299)).is_ok());
+        assert_eq!(state.get(&reading.id, now + Duration::from_secs(300)).err(), Some("no_session"));
+        assert!(state.0.lock().unwrap().is_empty(), "a reading found to have ended lets its bytes go then, not at the next reading");
+    }
+
+    #[test]
     fn a_new_reading_lets_every_ended_one_go() {
         let state = SiteState::default();
         let now = Instant::now();
