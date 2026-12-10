@@ -451,6 +451,7 @@ export const words={
   'bring.originFile':pair('File','파일'),
   'bring.originFolder':pair('Folder','폴더'),
   'bring.originWhen':pair('Brought in','넣은 때'),
+  'bring.originDay':pair('{day} {month}','{month}월 {day}일'),
   'bring.originWith':pair('Came with it','함께 온 파일'),
   'bring.originViaPick':pair('picked','골라서 넣음'),
   'bring.originViaDrop':pair('dropped','끌어다 놓음'),

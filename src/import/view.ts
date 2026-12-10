@@ -727,7 +727,7 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 export function localDay(at: string, language: Language): string | undefined {
   const when = /^\d{4}-\d{2}-\d{2}T/.test(at) ? new Date(at) : undefined;
   if (!when || Number.isNaN(when.getTime())) return undefined;
-  return language === 'ko' ? `${when.getMonth() + 1}월 ${when.getDate()}일` : `${when.getDate()} ${MONTHS[when.getMonth()]}`;
+  return word('bring.originDay', language, {month: language === 'ko' ? String(when.getMonth() + 1) : MONTHS[when.getMonth()], day: String(when.getDate())});
 }
 
 export function pageOriginHtml(origin: PageImportOrigin, language: Language): string {

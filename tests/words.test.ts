@@ -138,6 +138,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'bring.splitInto':{boards:'2',breakdown:'29 in "A 1" and 12 in "A 2"'},
     'bring.landedMany':{n:'3'},
     'bring.nameTaken':{name:'Spring'},
+    'bring.originDay':{month:'11',day:'30'},
     'bring.splitNew':{total:'41',boards:'2',breakdown:'30 in "A", 11 in "A (2)"'},
     'bring.splitPart':{count:'30',name:'A'},
     'bring.treeTopNote':{n:'2',name:'Artifacts'},
