@@ -12,7 +12,7 @@ const chrome=[
   'Approve direction','Keyboard shortcuts','Quick actions','Agent connection',
   'Get Vibe','Choose design system',
   'Picked block','Color palette','Ready to export','Import your DESIGN.md',
-  'Add a section','Click to edit · Drag to move the page',
+  'Add a block','Click to edit · Drag to move the page',
   'Direction, decided.','Like where this is going?','Reference','Manage board',
   'Page options','Block variation','Parent frame','Page root',
 ];
@@ -86,3 +86,4 @@ test('every pair written outside the catalogue that still says frame or componen
   }
   assert.deepEqual(left,[]);
 });
+
