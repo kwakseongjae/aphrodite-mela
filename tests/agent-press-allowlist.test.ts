@@ -83,11 +83,17 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   const applyImg = agentControlRefusal('apply-sample') ?? '';
   assert.doesNotMatch(applyImg, /reference picture/i, `applyImageRefusal must not mention board reference picture: ${applyImg}`);
   assert.match(applyImg, /aphrodite_apply_edits/);
-  for (const action of ['duplicate-block', 'duplicate-page', 'delete-page', 'collection-image-clear', 'collection-image-demo']) {
+  for (const action of ['collection-image-clear', 'collection-image-demo']) {
     const msg = agentControlRefusal(action) ?? '';
     assert.doesNotMatch(msg, /not available to agents yet|cannot be set by an agent yet/i, `${action} must not claim unavailability while patch exists: ${msg}`);
     assert.doesNotMatch(msg, /\bpatch\b/i, `${action} must not advertise patch: ${msg}`);
     assert.match(msg, /no named op/i, `${action} must say there is no named op yet: ${msg}`);
+  }
+  // 0.3-N1c: these three have a named op now, and their refusals point at it.
+  for (const [action, op] of [['duplicate-block', 'duplicate'], ['duplicate-page', 'duplicate_page'], ['delete-page', 'delete_page']]) {
+    const msg = agentControlRefusal(action) ?? '';
+    assert.doesNotMatch(msg, /\bpatch\b|no named op/i, `${action} must not advertise patch or say there is no op: ${msg}`);
+    assert.match(msg, new RegExp(`aphrodite_apply_edits with \\{"op":"${op}"`), `${action} must point at the ${op} op: ${msg}`);
   }
   const cmdsRefusal = agentControlRefusal('commands') ?? '';
   assert.doesNotMatch(cmdsRefusal, /action "command"/i, `commandsModalRefusal must not point at action "command": ${cmdsRefusal}`);
