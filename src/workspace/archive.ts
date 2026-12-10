@@ -88,7 +88,7 @@ export function createArchive(host: ArchiveHost) {
           });break;
           case 'reference-add-link': {
             host.showModal(host.ui('Keep a reference','레퍼런스 넣기'),host.ui('The address, and a line about why it is here. Nothing is fetched yet — this saves what you typed.','주소와, 왜 넣는지 한 줄. 아직 아무것도 가져오지 않습니다 — 적은 것만 저장합니다.'),
-              `<form id="reference-form"><label class="form-label">${host.ui('Address','주소')}<input name="url" type="url" placeholder="https://" required></label><label class="form-label">${host.ui('Title','제목')}<input name="title" type="text"></label><label class="form-label">${host.ui('Why it is here','왜 넣는지')}<textarea name="note" rows="3"></textarea></label><label class="form-label">${host.ui('Tags, separated by commas','태그, 쉼표로 구분')}<input name="tags" type="text"></label><div class="modal-actions"><button type="submit" class="primary-button">${host.ui('Keep it','넣기')}</button></div></form>`);
+              `<form id="reference-form"><label class="form-label">${host.ui('Address','주소')}<input name="url" type="url" autocomplete="off" placeholder="https://" required></label><label class="form-label">${host.ui('Title','제목')}<input name="title" type="text" autocomplete="off"></label><label class="form-label">${host.ui('Why it is here','왜 넣는지')}<textarea name="note" rows="3" autocomplete="off"></textarea></label><label class="form-label">${host.ui('Tags, separated by commas','태그, 쉼표로 구분')}<input name="tags" type="text" autocomplete="off"></label><div class="modal-actions"><button type="submit" class="primary-button">${host.ui('Keep it','넣기')}</button></div></form>`);
             break;
           }
           case 'reference-promote': {
