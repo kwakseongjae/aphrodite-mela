@@ -115,7 +115,7 @@ export const words={
   'frame.connectHelp':pair("How to connect an agent","에이전트 연결 방법 보기"),
   'frame.emptyHint':pair("Drop pictures or videos here, or let an agent put pages on it.","그림이나 영상을 여기에 끌어다 놓거나, 에이전트가 페이지를 올리게 하세요."),
   'frame.emptyTitle':pair("This board is empty.","아직 빈 보드예요."),
-  'frame.firstComponent':pair("Start with a component from the library","라이브러리에서 컴포넌트를 추가하세요"),
+  'frame.firstComponent':pair("Start with a block from the library","라이브러리에서 블록을 추가하세요"),
   'frame.addASection':pair("Add a section","섹션 추가"),
   'frame.discard':pair("Discard","버리기"),
   'frame.keepAsPage':pair("Keep as page","페이지로 유지"),

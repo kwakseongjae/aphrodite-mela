@@ -213,7 +213,6 @@ test('an interpolated English label is scanned at its declaration',()=>{
 const retired={en:[/\bframes?\b/i,/\bcomponents?\b/i,/shows everything/i],ko:[/프레임/,/컴포넌트/,/구성 요소/,/선택/,/지금 (?:페이지|프레임)/]};
 const otherThing:Record<string,string>={
   'frame.cannotDraw':'the sandboxed frame a page is drawn in, not the page',
-  'frame.firstComponent':'the library\'s components, which a block is made from',
   'msg.tooDeep':'the Frame block, a container block from the library',
   'msg.nesting':'the Frame block, a container block from the library',
   'msg.imageRule':'선택 is choosing a picture file',

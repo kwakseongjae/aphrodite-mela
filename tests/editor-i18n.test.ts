@@ -56,7 +56,7 @@ const retiredPhrases:Record<string,readonly string[]>={
   'src/i18n.ts':['Move component up','Move component down','Duplicate component','Delete component'],
   'src/editor/pointer-editor.ts':['The component was moved','컴포넌트를 옮겼어요'],
   'src/editor/dev-panel.ts':["'Blocks', '컴포넌트'"],
-  'src/design/vibe-language-form.ts':['no components yet','into components that are already','unsupported components','Components this pack','아직 컴포넌트가','놓인 컴포넌트에','미지원 컴포넌트','샘플이 없는 컴포넌트'],
+  'src/design/vibe-language-form.ts':['no components yet','into components that are already','unsupported components','Components this pack','Add components from the catalog','카탈로그에서 컴포넌트 추가','아직 컴포넌트가','놓인 컴포넌트에','미지원 컴포넌트','샘플이 없는 컴포넌트'],
 };
 test('the sentences outside the catalogue name pages and blocks with the same words (0.3-N7c)',()=>{
   for(const [file,phrases] of Object.entries(retiredPhrases)){
