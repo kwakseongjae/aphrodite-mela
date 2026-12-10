@@ -34,6 +34,16 @@ async function press(action: string, data: Record<string, string> = {}) {
   await rig.page.evaluate(() => document.querySelector('#n1c-probe')?.remove());
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
 }
+const lastToast = async () => (await rig.page.evaluate(() => [...document.querySelectorAll('#toast .ui-toast-text')].map(e => e.textContent ?? ''))).at(-1) ?? '';
+const KEEP_GONE = 'The page this proposal was made from is gone. The proposal is now a page of its own.';
+const USE_GONE = 'The page this proposal was made from is gone, so nothing was replaced. The proposal is now a page of its own.';
+/** A press that leaves what it opened open: the person's hold on the screen is waited out instead of cleared. */
+async function pressAndWait(action: string) {
+  await rig.page.evaluate((a) => { const b = document.createElement('button'); b.id = 'n1c-probe'; b.dataset.action = a; Object.assign(b.style, {position: 'fixed', left: '0', top: '0', width: '24px', height: '24px', zIndex: '2147483647'}); document.body.append(b); }, action);
+  await rig.page.locator('#n1c-probe').click();
+  await rig.page.evaluate(() => document.querySelector('#n1c-probe')?.remove());
+  await new Promise(resolve => setTimeout(resolve, 5_200)); // the person's press holds the screen for five seconds
+}
 async function personUndo() {
   await rig.page.keyboard.press('Meta+z');
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
@@ -160,6 +170,13 @@ test('with a page seen on its own: it stays in view until it is the page deleted
   const {p1, p2, x} = await twoPages();
   await press('page-view', {id: p2});
   assert.equal((await shown()).pageView, p2);
+  // Ruling 6: the person stays on the page; when the page itself changes, it is drawn again with the change.
+  await rig.page.evaluate(() => { (document.querySelector('.page-view') as HTMLElement).dataset.n1c = 'before'; });
+  const twin = await apply({page_id: p2, ops: [{op: 'duplicate', block_id: 'n1c-hero'}]});
+  assert.equal(twin.ok, true, JSON.stringify(twin).slice(0, 400));
+  assert.equal((await shown()).pageView, p2, 'still the same page, seen on its own');
+  assert.equal(await rig.page.evaluate(() => document.querySelectorAll('.page-view[data-n1c="before"]').length), 0, 'drawn again with the change');
+  assert.equal(await rig.page.evaluate((id) => document.querySelectorAll(`.page-view[data-page-view="${id}"]`).length, p2), 1);
   let copy = '';
   for (const payload of [
     {page_id: p2, ops: [{op: 'duplicate', block_id: 'n1c-hero'}]},
@@ -187,15 +204,50 @@ test('with a page seen on its own: it stays in view until it is the page deleted
   assert.ok(now.pages.some((p: Any) => p.id === now.activePageId) && now.activePageId !== p1, 'behind it, the board opened a page it still has');
 });
 
-test('on a new board whose first page is hidden', async () => {
+test('on a new board, the hidden first page is not a target, and the person\'s undo takes the board back to before the agent\'s page', async () => {
+  await rig.page.evaluate("scene.board('Starter')");
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const start = await board();
+  const c0 = await run('contract');
+  const starter = c0.active_page_id as string;
+  assert.equal(start.starter, starter);
+  const made = await run('apply', {reason: WHY, base_revision: c0.revision, ops: [{op: 'html_page', name: 'Briefing', html: '<h1>Week 47</h1>'}]});
+  assert.equal(made.ok, true, JSON.stringify(made));
+  const at = await seq();
+  for (const op of ['delete_page', 'duplicate_page']) {
+    const refused = await apply({ops: [{op, page_id: starter}]});
+    assert.equal(refused.status, 409, `${op}: ${JSON.stringify(refused).slice(0, 300)}`);
+    assert.match(String(refused.error), /not shown yet/);
+  }
+  assert.equal(await seq(), at, 'nothing reached the ledger');
+  assert.equal((await shown()).frame, made.created_pages[0].page_id, 'nothing moved on screen');
+  await personUndo();
+  const back = await board();
+  assert.deepEqual(design(start, back, true), design(start, start, true), 'the board is as it was before the agent\'s html page');
+  assert.equal(back.starter, starter, 'the first page is hidden again');
+});
+
+test('on a new board whose first page is hidden, the visible pages are targets as the person\'s presses leave them', async () => {
   await rig.page.evaluate("scene.board('Starter')");
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
   const c0 = await run('contract');
   const starter = c0.active_page_id as string;
-  const made = await run('apply', {reason: WHY, base_revision: c0.revision, ops: [{op: 'html_page', name: 'Briefing', html: '<h1>Week 47</h1>'}]});
+  const made = await run('apply', {reason: WHY, base_revision: c0.revision, ops: [{op: 'html_page', name: 'X', html: '<h1>X</h1>'}, {op: 'html_page', name: 'Y', html: '<h1>Y</h1>'}]});
   assert.equal(made.ok, true, JSON.stringify(made));
-  const h = made.created_pages[0].page_id as string;
-  assert.equal((await shown()).frame, h, 'the board shows the html page');
+  const [x, y] = made.created_pages.map((p: Any) => p.page_id as string);
+  assert.equal((await shown()).frame, x, 'the board shows the first html page while the hidden page is open');
+  // Ruling 7: the person's delete of the page on screen against the op on the same page, the open page compared too.
+  const start = await board();
+  assert.equal(start.activePageId, starter);
+  await press('delete-page');
+  const byPerson = await board();
+  assert.equal(byPerson.activePageId, y, 'the person\'s delete opens the next page shown');
+  await personUndo();
+  assert.deepEqual(design(start, await board(), true), design(start, start, true));
+  const gone = await apply({ops: [{op: 'delete_page', page_id: x}]});
+  assert.equal(gone.ok, true, JSON.stringify(gone).slice(0, 400));
+  assert.deepEqual(design(start, await board(), true), design(start, byPerson, true), 'the op leaves what the person\'s delete leaves, open page and all');
+  const h = y;
   const section = await run('apply', {reason: WHY, base_revision: await revision(), patch: [{op: 'insert_page', index: 2, page: {id: 'n1c-sec', name: 'Sections', blocks: [
     {id: 'n1c-sec-hero', kind: 'hero', title: 'Hero', text: '', label: 'Go', image: '', filled: false},
   ]}}]});
@@ -213,20 +265,74 @@ test('on a new board whose first page is hidden', async () => {
   assert.equal(copy.ok, true, JSON.stringify(copy));
   const c = copy.created_pages[0].page_id as string;
   assert.equal((await shown()).frame, h, 'the copy does not take the screen');
-  assert.equal((await board()).starter, starter, 'the empty first page stays hidden');
-  const gone = await apply({ops: [{op: 'delete_page', page_id: h}]});
-  assert.equal(gone.ok, true, JSON.stringify(gone));
+  const shownGone = await apply({ops: [{op: 'delete_page', page_id: h}]});
+  assert.equal(shownGone.ok, true, JSON.stringify(shownGone));
   assert.equal((await shown()).frame, c, 'the page on screen went; the board shows the first page it has left');
   assert.equal((await board()).starter, starter);
-  const hidden = await apply({ops: [{op: 'delete_page', page_id: starter}]});
-  assert.equal(hidden.ok, true, JSON.stringify(hidden));
-  const after = await board();
-  assert.deepEqual(after.pages.map((p: Any) => p.id), [c]);
-  assert.equal(after.starter, undefined, 'the hidden mark went with its page');
-  assert.equal((await shown()).frame, c, 'what the person sees did not move');
   const last = await apply({ops: [{op: 'delete_page', page_id: c}]});
-  assert.equal(last.status, 409, JSON.stringify(last));
-  assert.match(String(last.error), /only page/);
+  assert.equal(last.ok, true, JSON.stringify(last));
+  const empty = await board();
+  assert.deepEqual(empty.pages.map((p: Any) => p.id), [starter], 'back to the empty board, its first page still hidden');
+  assert.equal(empty.starter, starter);
+  const none = await apply({ops: [{op: 'delete_page', page_id: starter}]});
+  assert.equal(none.status, 409, JSON.stringify(none));
+});
+
+/* Ruling 3: a proposal whose source page is gone, by the agent's delete_page or by the person's own delete. */
+async function proposalsOnP1() {
+  const {p1} = await twoPages();
+  const seeded = await run('apply', {reason: WHY, base_revision: await revision(), patch: [
+    {op: 'insert_page', index: (await board()).pages.length, page: {id: 'n1c-pr1', name: 'Option A', blocks: [{id: 'n1c-pr1-hero', kind: 'hero', title: 'A', text: '', label: 'Go', image: '', filled: false}], proposal: {fromPageId: p1, label: 'Option A', kind: 'reference-direction'}}},
+    {op: 'insert_page', index: (await board()).pages.length + 1, page: {id: 'n1c-pr2', name: 'Option B', blocks: [{id: 'n1c-pr2-hero', kind: 'hero', title: 'B', text: '', label: 'Go', image: '', filled: false}], proposal: {fromPageId: p1, label: 'Option B', kind: 'reference-direction'}}},
+  ]});
+  assert.equal(seeded.ok, true, JSON.stringify(seeded).slice(0, 400));
+  return p1;
+}
+async function answerAfterSourceGone(p1: string) {
+  const contract = await run('contract');
+  for (const id of ['n1c-pr1', 'n1c-pr2']) assert.deepEqual(contract.pages.find((p: Any) => p.page_id === id).proposal, {label: id === 'n1c-pr1' ? 'Option A' : 'Option B', kind: 'reference-direction', from_page_id: null, from_page_gone: true}, `${id}: the contract does not point at the page that is gone`);
+  assert.equal((await board()).pages.some((p: Any) => p.id === p1), false);
+  for (const [action, id, said] of [['proposal-keep', 'n1c-pr1', KEEP_GONE], ['proposal-accept', 'n1c-pr2', USE_GONE]]) {
+    const at = await seq();
+    await press(action, {id});
+    assert.equal(await lastToast(), said, `${action}: the notice says what happened`);
+    assert.equal(await seq(), at + 1, `${action}: one change`);
+    const page = (await board()).pages.find((p: Any) => p.id === id);
+    assert.equal(page?.proposal, undefined, `${action}: a page of its own`);
+    assert.equal((await run('contract')).pages.find((p: Any) => p.page_id === id).proposal, undefined);
+  }
+}
+
+test('a proposal whose source page an agent deleted answers both buttons truthfully', async () => {
+  const p1 = await proposalsOnP1();
+  const gone = await apply({ops: [{op: 'delete_page', page_id: p1}]});
+  assert.equal(gone.ok, true, JSON.stringify(gone).slice(0, 400));
+  await answerAfterSourceGone(p1);
+});
+
+test('a proposal whose source page the person deleted answers both buttons truthfully', async () => {
+  const p1 = await proposalsOnP1();
+  assert.equal((await shown()).frame, p1);
+  await press('delete-page');
+  await answerAfterSourceGone(p1);
+});
+
+/* Ruling 8: a page menu open while an agent leaves one page tells the truth, and a press of Delete never does nothing silently. */
+test('an open page menu says the only page cannot be deleted once an agent leaves one, and a press says why', async () => {
+  const {p1} = await twoPages();
+  await pressAndWait('page-menu');
+  const row = () => rig.page.evaluate(() => { const b = document.querySelector('#modal-root .project-menu-actions [data-action="delete-page"]') as HTMLElement | null; return b ? {off: b.getAttribute('aria-disabled'), why: b.dataset.why ?? ''} : null; });
+  assert.deepEqual(await row(), {off: null, why: ''}, 'two pages: Delete is offered');
+  const others = (await board()).pages.filter((p: Any) => p.id !== p1).map((p: Any) => ({op: 'delete_page', page_id: p.id}));
+  const left = await apply({ops: others});
+  assert.equal(left.ok, true, JSON.stringify(left).slice(0, 400));
+  assert.equal((await board()).pages.length, 1);
+  assert.deepEqual(await row(), {off: 'true', why: 'This is the only page on the board.'}, 'the open menu says it cannot delete the only page');
+  const at = await seq();
+  await press('delete-page');
+  assert.equal(await lastToast(), 'This is the only page on the board.', 'a press that cannot delete says why');
+  assert.equal(await seq(), at);
+  assert.equal((await board()).pages.length, 1);
 });
 
 test('every agent surface reaches them; behind a closed door, against an older revision, or in a batch that fails last, nothing changes', async () => {

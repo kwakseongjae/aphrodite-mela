@@ -78,8 +78,13 @@ test('move and frame take the values the UI offers',()=>{
 });
 
 test('an unknown operation is named with the ones that exist',()=>{
-  // 0.3-N1c: duplicate is an op now (tests/agent-three-ops.test.ts); a name that is none is answered with the ops there are, the list cut at twelve.
-  assert.match(bad({ops:[{op:'clone',block_id:'a'}]}),/unknown ops\[0\]\.op "clone".*add, update, move, delete, frame.*duplicate, duplicate_page, … \(13 in all\)/s);
+  // 0.3-N1c fix 1 (ruling 5): a name that is no op is answered with every op there is, the three named ones too, and a near miss
+  // of one of them points at it.
+  const clone=bad({ops:[{op:'clone',block_id:'a'}]});
+  assert.match(clone,/unknown ops\[0\]\.op "clone"/);
+  for(const kind of opKinds)assert.match(clone,new RegExp(`[ ,]${kind}[,.]`),`${kind} is named`);
+  assert.doesNotMatch(clone,/…|in all\)/,'nothing is left out');
+  assert.match(bad({ops:[{op:'deletepage',page_id:'a'}]}),/Closest match: "delete_page"/);
   assert.match(bad({ops:[{op:'approve'}]}),/unknown ops\[0\]\.op "approve"/,'approval is not an operation');
   assert.match(bad({ops:['add a hero']}),/must be an object/);
 });

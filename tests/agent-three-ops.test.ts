@@ -16,6 +16,10 @@ import {designOf} from '../src/ledger/ledger.ts';
 import {agentControlRefusal, commandById} from '../src/agent/commands.mjs';
 import {applyOpSpecs} from '../src/agent/docs.mjs';
 import {words} from '../src/ui/words.ts';
+import {createHash} from 'node:crypto';
+import {zipSync, strToU8} from 'fflate';
+import {outgoing, readBoardFile, writeBoardFile} from '../src/board-file.ts';
+import {designContract} from '../src/agent/contract.ts';
 
 const REASON = 'The person asked for a second version of this screen.';
 const REV = 'r2:1:2:3';
@@ -162,18 +166,62 @@ test('duplicate_page carries what a page holds besides its sections, as the pers
   const {p} = board();
   const html: Page = {id: 'page-h', name: 'Briefing', blocks: [], kind: 'html', html: '<h1>Week 47</h1>'};
   const media: Page = {id: 'page-m', name: 'Shot', blocks: [], kind: 'media', media: {src: 'media:' + 'a'.repeat(64), mime: 'image/png', width: 32, height: 24}};
-  const proposal: Page = {id: 'page-p', name: 'Option A', blocks: [makeBlock('hero')], proposal: {fromPageId: p.pages[0].id, label: 'Option A', kind: 'agent'}};
-  p.pages.push(html, media, proposal);
-  p.leftOut = ['a'.repeat(64)];
+  p.pages.push(html, media);
   ensureSpace(p);
-  for (const source of [html, media, proposal]) {
+  for (const source of [html, media]) {
     const r = landed(p, {ops: [{op: 'duplicate_page', page_id: source.id}]});
     const copy = r.project.pages.at(-1)!;
     const {id: _a, name: _b, blocks: _c, ...rest} = copy;
     const {id: _d, name: _e, blocks: _f, ...was} = json(source);
     assert.deepEqual(rest, was, source.name);
-    assert.deepEqual(r.project.leftOut, p.leftOut, 'a file the board came without stays held back');
   }
+});
+
+/* 0.3-N1c fix 1 (ruling 9): the copy of a media page names the file its source names. A board that came without that
+   file must not let it go out through the copy: written out, the board carries no file, even where this Mac has it. */
+test('a copy of a media page whose file the board came without does not let the file go out', async () => {
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7, 7, 7, 7]);
+  const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
+  const MINE = sha(PNG);
+  const host = () => { const kept = new Map<string, Uint8Array>([[MINE, PNG]]); return {maxBytes: 500 * 1024 * 1024, put: async (blob: Blob) => { const b = new Uint8Array(await blob.arrayBuffer()); kept.set(sha(b), b); return {sha: sha(b), mime: blob.type, bytes: b.length}; }, stat: async (s: string) => kept.has(s) ? {mime: 'image/png', bytes: kept.get(s)!.length} : undefined, read: async (s: string) => kept.get(s)}; };
+  const sent = initialProject();
+  sent.pages.push({id: 'shot', name: 'Shot', blocks: [], kind: 'media', media: {src: `media:${MINE}`, mime: 'image/png', width: 32, height: 24}});
+  const got = await readBoardFile(zipSync({'board.json': strToU8(JSON.stringify({...json(sent), aphroditeBoardFile: 1}))}), host());
+  assert.deepEqual(got.project.leftOut, [MINE], 'the board came without the picture');
+  const r = landed(got.project, {ops: [{op: 'duplicate_page', page_id: 'shot'}]});
+  assert.equal(r.project.pages.filter(x => x.media?.src === `media:${MINE}`).length, 2, 'two pages name it now');
+  const out = outgoing(r.project, host());
+  const written = await writeBoardFile(r.project, out.host);
+  const again = await readBoardFile(written.bytes, host());
+  assert.equal(again.files, 0, 'the picture does not go out with the copy');
+  assert.ok(out.withheld.has(MINE), 'and is held back');
+});
+
+test('a proposal page is not a target: the person decides proposals', () => {
+  const {p, a} = board();
+  const proposal: Page = {id: 'page-p', name: 'Option A', blocks: [makeBlock('hero')], proposal: {fromPageId: a.id, label: 'Option A', kind: 'reference-direction'}};
+  p.pages.push(proposal);
+  ensureSpace(p);
+  for (const op of ['duplicate_page', 'delete_page']) {
+    const r = ran(p, {ops: [{op, page_id: proposal.id}]});
+    assert.ok(!r.ok, op);
+    assert.equal(r.status, 409, op);
+    assert.match(r.error, /proposal/, op);
+    assert.match(r.error, /person decides/, op);
+  }
+  // The page a proposal was made from stays the agent's to delete; what the proposal then shows is held below.
+  assert.ok(ran(p, {ops: [{op: 'delete_page', page_id: a.id}]}).ok);
+});
+
+test('after the page a proposal was made from is deleted, the contract does not point at it as if it were there', () => {
+  const {p, a} = board();
+  p.pages.push({id: 'page-p', name: 'Option A', blocks: [makeBlock('hero')], proposal: {fromPageId: a.id, label: 'Option A', kind: 'reference-direction'}});
+  ensureSpace(p);
+  const before = (designContract(p, '') as {pages: {page_id: string; proposal?: unknown}[]}).pages.find(x => x.page_id === 'page-p');
+  assert.deepEqual(before?.proposal, {label: 'Option A', kind: 'reference-direction', from_page_id: a.id});
+  const r = landed(p, {ops: [{op: 'delete_page', page_id: a.id}]});
+  const after = (designContract(r.project, '') as {pages: {page_id: string; proposal?: unknown}[]}).pages.find(x => x.page_id === 'page-p');
+  assert.deepEqual(after?.proposal, {label: 'Option A', kind: 'reference-direction', from_page_id: null, from_page_gone: true});
 });
 
 test('duplicate_page keeps the thirty-page limit, counting the page a new board hides', () => {
@@ -220,7 +268,7 @@ test('delete_page keeps the last page, and says so', () => {
   assert.equal(r.status, 409);
 });
 
-test('on a new board whose first page is hidden: the visible page goes as the person\'s delete takes it, and the hidden page by its id', () => {
+test('on a new board whose first page is hidden: the visible page goes as the person\'s delete takes it', () => {
   const p = newBoard('Starter');
   const starter = p.pages[0].id;
   const shown: Page = {id: 'page-h', name: 'Briefing', blocks: [], kind: 'html', html: '<h1>Hi</h1>'};
@@ -235,13 +283,37 @@ test('on a new board whose first page is hidden: the visible page goes as the pe
   const copy = landed(p, {ops: [{op: 'duplicate_page', page_id: shown.id}]});
   assert.equal(copy.project.activePageId, starter, 'what the person sees does not move');
   assert.equal(shownPage(copy.project).id, shown.id);
-  const hidden = landed(p, {ops: [{op: 'delete_page', page_id: starter}]});
-  assert.deepEqual(hidden.project.pages.map(x => x.id), [shown.id]);
-  assert.equal(hidden.project.activePageId, shown.id, 'the page on screen becomes the open one; the person sees the same page');
-  const h = newHistory(p), before = begin(p, h);
-  const next = {...hidden.project};
-  end(next, before, {author: AGENT, source: 'agent:apply', reason: REASON}, h);
-  assert.equal(next.starter, undefined, 'the hidden mark goes with its page');
+});
+
+/* 0.3-N1c fix 1 (ruling 1): the person cannot press the hidden first page, so there is no press to equal, and deleting it
+   would let the person's undo bring it back shown. Both page ops refuse it and change nothing. */
+test('a new board\'s hidden first page is not a target of either page op, and nothing changes', () => {
+  const p = newBoard('Starter');
+  const starter = p.pages[0].id;
+  p.pages.push({id: 'page-h', name: 'Briefing', blocks: [], kind: 'html', html: '<h1>Hi</h1>'});
+  ensureSpace(p);
+  for (const op of ['delete_page', 'duplicate_page']) {
+    const r = ran(p, {ops: [{op, page_id: starter}]});
+    assert.ok(!r.ok, op);
+    assert.equal(r.status, 409, op);
+    assert.match(r.error, /not shown yet/, op);
+    assert.match(r.error, /"op": ?"page"/, op);
+  }
+});
+
+/* Ruling 7: with the hidden first page open, the page on screen is the first the board shows. Deleting it opens the next
+   one, as the person's delete does; deleting another visible page leaves the open page as it was. */
+test('on a new board whose hidden page is open, deleting the first page shown opens the next, as the person\'s press does', () => {
+  const p = newBoard('Starter');
+  const starter = p.pages[0].id;
+  p.pages.push({id: 'page-x', name: 'X', blocks: [], kind: 'html', html: '<h1>X</h1>'}, {id: 'page-y', name: 'Y', blocks: [], kind: 'html', html: '<h1>Y</h1>'});
+  ensureSpace(p);
+  assert.equal(p.activePageId, starter);
+  assert.equal(shownPage(p).id, 'page-x');
+  const first = landed(p, {ops: [{op: 'delete_page', page_id: 'page-x'}]});
+  assert.equal(first.project.activePageId, 'page-y', 'where the person\'s delete of the page on screen puts it');
+  const other = landed(p, {ops: [{op: 'delete_page', page_id: 'page-y'}]});
+  assert.equal(other.project.activePageId, starter, 'a page off screen goes and the open page stays');
 });
 
 test('a batch lands whole or not at all, and a page deleted earlier in it is not there later', () => {
@@ -264,6 +336,9 @@ test('a batch lands whole or not at all, and a page deleted earlier in it is not
   // What a page deleted later in the batch held is not named in the reply.
   const gone = landed(p, {page_id: b.id, ops: [{op: 'duplicate', block_id: b.blocks[0].id}, {op: 'delete_page', page_id: b.id}]});
   assert.deepEqual(gone.duplicated, [], 'no copy is named on a page that went');
+  // Ruling 4: the reply names only what is on the board at the end, whatever took a page away; here a patch in the same batch.
+  const patched = landed(p, {page_id: b.id, ops: [{op: 'duplicate', block_id: b.blocks[0].id}], patch: [{op: 'remove_page', page_id: b.id}]});
+  assert.deepEqual(patched.duplicated, [], 'no copy is named on a page the patch took away');
   const twice = ran(p, {ops: [{op: 'delete_page', page_id: c.id}, {op: 'duplicate_page', page_id: c.id}]});
   assert.ok(!twice.ok);
   assert.equal(twice.status, 404);
@@ -340,6 +415,10 @@ test('the three refusals point at the ops, and the tool and its docs name them',
   }
   const description = commandById['edit.apply'].mcp!.description;
   for (const op of ['`duplicate`', '`duplicate_page`', '`delete_page`', 'duplicated_blocks']) assert.ok(description.includes(op), `the tool description names ${op}`);
+  // Ruling 6: a page seen on its own is drawn again when it changes, so the tool promises the page, not the picture.
+  assert.doesNotMatch(description, /None of them moves what the person is looking at/);
+  assert.match(description, /None of them takes the person to another page unless the page on screen is the one deleted/);
+  assert.match(description, /drawn again with the change/);
   const specs = applyOpSpecs();
   assert.deepEqual(specs.find(s => s.op === 'duplicate')?.fields, ['block_id']);
   assert.deepEqual(specs.find(s => s.op === 'duplicate_page')?.fields, ['page_id']);

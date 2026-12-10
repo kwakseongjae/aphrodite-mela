@@ -127,6 +127,30 @@ test('resolveProposal keep promotes the chosen page and repairs activePageId whe
   assert.equal(again.pages.find(p=>p.id==='stay')!.name,`${again.pages[0].name} · Mine`);
 });
 
+/* 0.3-N1c fix 1 (ruling 3): a proposal whose source page is gone cannot replace anything. Keep as page and Use this both make
+   it a page of its own, and say so; what was not chosen stays as it was. */
+test('resolveProposal says what it did, and a proposal whose source page is gone becomes a page of its own either way',()=>{
+  const withSource=initialProject();
+  const from=withSource.pages[0].id;
+  placeProposals(withSource,from,[{page:extraPage('a1','A1','A'),label:'One'},{page:extraPage('a2','A2','B'),label:'Two'}],'agent');
+  assert.equal(resolveProposal(structuredClone(withSource),'a1','replace'),'replaced');
+  assert.equal(resolveProposal(structuredClone(withSource),'a1','keep'),'kept');
+  assert.equal(resolveProposal(structuredClone(withSource),from,'keep'),undefined,'not a proposal: nothing done, and it says nothing was');
+  for(const mode of ['replace','keep'] as const){
+    const project=structuredClone(withSource);
+    project.pages=project.pages.filter(p=>p.id!==from);
+    project.activePageId='a2';
+    const before=structuredClone(project);
+    assert.equal(resolveProposal(project,'a1',mode),'source-gone',mode);
+    const chosen=project.pages.find(p=>p.id==='a1')!;
+    assert.equal(chosen.proposal,undefined,`${mode}: a page of its own`);
+    assert.equal(chosen.name,'A1',`${mode}: its name stays`);
+    assert.deepEqual(chosen.blocks,before.pages.find(p=>p.id==='a1')!.blocks);
+    assert.deepEqual(project.pages.find(p=>p.id==='a2'),before.pages.find(p=>p.id==='a2'),`${mode}: the one not chosen stays as it was`);
+    assert.equal(project.activePageId,'a2');
+  }
+});
+
 test('discardProposals removes every proposal of a source and repairs activePageId',()=>{
   const project=initialProject();
   const sourceId=project.pages[0].id;
