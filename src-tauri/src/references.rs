@@ -346,7 +346,7 @@ pub fn references_card_keep<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, 
     let url = item.get("url").and_then(Value::as_str).unwrap_or_default().to_string();
     // A card is for a web address: without one it could match any entry with no address, such as a note.
     if url.is_empty() || !safe_url(&url) {
-        return Err("no_address".into());
+        return Err("no_web_address".into());
     }
     let same = |kept: &str| match (tauri::Url::parse(kept), tauri::Url::parse(&url)) {
         (Ok(a), Ok(b)) => a == b,
@@ -660,7 +660,7 @@ mod tests {
         let card = json!({"schema": CARD_SCHEMA, "identity": {}});
         for url in [json!(""), json!(null), json!("javascript:a()"), json!("file:///etc/hosts")] {
             let kept = references_card_keep(main.clone(), app.state(), "shell".into(), json!({"url": url}), card.clone(), None);
-            assert_eq!(kept.err().as_deref(), Some("no_address"), "{url}");
+            assert_eq!(kept.err().as_deref(), Some("no_web_address"), "{url}");
         }
         assert!(!data.path().join(FOLDER).join(CARDS).exists() || fs::read_dir(data.path().join(FOLDER).join(CARDS)).unwrap().next().is_none(), "no card was written");
         assert_eq!(read_index(&data.path().join(FOLDER)), vec![note], "the note is as it was");
