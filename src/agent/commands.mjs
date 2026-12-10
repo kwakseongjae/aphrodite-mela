@@ -70,12 +70,12 @@ const localDeleteRefusal = 'Agents cannot press local-delete controls; call aphr
 const referenceDeleteRefusal = 'Agents cannot press reference-delete; call aphrodite_forget_reference instead.';
 const addControlRefusal = 'Agents cannot press component-add controls; call aphrodite_apply_edits with {"op":"add","component_kind":…} and page_id instead.';
 const moveControlRefusal = 'Agents cannot press move-up or move-down; call aphrodite_apply_edits with {"op":"move","block_id":…,"direction":…} and page_id instead.';
-const duplicateBlockRefusal = 'Agents cannot press duplicate-block; there is no named op for duplicating a component yet.';
+const duplicateBlockRefusal = 'Agents cannot press duplicate-block; call aphrodite_apply_edits with {"op":"duplicate","block_id":…} and page_id instead.';
 const deleteBlockRefusal = 'Agents cannot press delete-block; call aphrodite_apply_edits with {"op":"delete","block_id":…} and page_id instead.';
 const applyImageRefusal = 'Agents cannot press apply-sample or apply-local; call aphrodite_apply_edits with {"op":"update","block_id":…,"image":…} (ids from aphrodite_list_images) and page_id instead.';
 const collectionImageRefusal = 'Agents cannot press collection-image-clear or collection-image-demo; there is no named op for a picture on one item of a list yet.';
-const duplicatePageRefusal = 'Agents cannot press duplicate-page; there is no named op for duplicating a page yet.';
-const deletePageRefusal = 'Agents cannot press delete-page; there is no named op for deleting a page yet.';
+const duplicatePageRefusal = 'Agents cannot press duplicate-page; call aphrodite_apply_edits with {"op":"duplicate_page","page_id":…} instead.';
+const deletePageRefusal = 'Agents cannot press delete-page; call aphrodite_apply_edits with {"op":"delete_page","page_id":…} instead.';
 const pageRenameRefusal = 'Agents cannot press page-menu; call aphrodite_apply_edits with {"op":"page","page_id":…,"name":…} instead.';
 const vibeControlRefusal = 'Get Vibe is the person\'s control; write words and pictures directly with aphrodite_apply_edits update ops.';
 const directionControlRefusal = 'Reference analysis and direction comparison are the person\'s controls.';
@@ -146,7 +146,7 @@ const commandsForScheme = scheme => {
       name: 'aphrodite_get_contract',
       title: 'Read the design contract',
       description: [
-        'What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected).',
+        'What is on the canvas, in design terms: pages as frames (a new board\'s empty first page, which the board does not show, marked `hidden`; a proposal naming the page it was made from in `from_page_id`, null with `from_page_gone` when that page is gone), the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected).',
         '',
         'Call this first, and again after someone else may have changed the project. Every other tool takes ids from here.',
         'If the window is on Home, the reply says screen "home" and visible false, and does not describe any pages (an allowed caller also receives last_project). Open a project before treating anything as the canvas.',
@@ -468,7 +468,7 @@ const commandsForScheme = scheme => {
           items: {
             type: 'object',
             properties: {
-              op: {type: 'string', enum: ['html_page', 'html_set', 'html_replace', 'media_add', 'add', 'update', 'move', 'delete', 'frame', 'page']},
+              op: {type: 'string', enum: ['html_page', 'html_set', 'html_replace', 'media_add', 'add', 'update', 'move', 'delete', 'frame', 'page', 'duplicate', 'duplicate_page', 'delete_page']},
               name: {type: 'string', description: 'html_page/page/media_add: what to call it, for example "Briefing".'},
               path: {type: 'string', description: 'media_add: the absolute path of a picture or a video on this Mac (PNG, JPEG, GIF, WebP, MP4, WebM; at most 500 MB). It is copied onto the board; the page names it as "media:<sha256>". Desktop app only, and only for an agent running on this Mac (MCP or the local channel).'},
               library_id: {type: 'string', description: 'media_add: instead of path, a picture in the image library, by its id from aphrodite_list_images.'},
@@ -483,16 +483,16 @@ const commandsForScheme = scheme => {
               variant: {type: 'string', description: 'add/update: a variant that kind accepts. On update it changes the layout and keeps the words — you do not delete and re-add to restyle a component.'},
               before_block_id: {type: 'string', description: 'add: place it before this component instead of at the end.'},
               content: {type: 'object', description: 'add: initial copy — title, text, label, eyebrow, description.'},
-              block_id: {type: 'string', description: 'update/move/delete: which component, by block_id from aphrodite_get_contract (literal "selection" is refused).'},
+              block_id: {type: 'string', description: 'update/move/delete/duplicate: which component, by block_id from aphrodite_get_contract (literal "selection" is refused).'},
               fields: {type: 'object', description: 'update: the copy to set — title, text, label, eyebrow, description. Optional when you are only changing the variant.'},
               direction: {type: 'string', enum: ['up', 'down'], description: 'move: which way in the page order.'},
               preset: {type: 'string', enum: ['desktop', 'tablet', 'mobile', 'custom'], description: 'frame/page: the size to give the page.'},
-              page_id: {type: 'string', description: 'html_set/html_replace: the html page to change. frame: which page to resize (required unless top-level page_id is set). page: which page to rename — leave it out to make a new one.'},
+              page_id: {type: 'string', description: 'html_set/html_replace: the html page to change. frame: which page to resize (required unless top-level page_id is set). page: which page to rename — leave it out to make a new one. duplicate_page/delete_page: the page to copy, or to delete with everything on it.'},
             },
             required: ['op'],
           },
         },
-        page_id: {type: 'string', description: 'Required for section ops (add/update/move/delete/frame) unless an earlier page op in this batch created the page; read active_page_id from aphrodite_get_contract.'},
+        page_id: {type: 'string', description: 'Required for section ops (add/update/move/delete/duplicate/frame) unless an earlier page op in this batch created the page; read active_page_id from aphrodite_get_contract.'},
         reason: {type: 'string', maxLength: 500, description: 'Required. One sentence for the person on why you are making this change. It is shown beside the change.'},
         base_revision: {type: 'string', description: 'Required. The revision you last read (aphrodite_get_changes or aphrodite_get_contract). It names this board, its design and its frames: if any has changed since, nothing is applied and the reply lists what changed.'},
         patch: {type: 'array', maxItems: 400, items: {type: 'object'}, description: 'Ops exactly as aphrodite_get_changes returns them, to replay a change. Applied after ops. Cannot approve anything.'},
@@ -520,6 +520,7 @@ const commandsForScheme = scheme => {
         'Change the design with a list of operations that land together. A new page is an html page: make one with `html_page` (the whole document, scripts and styles included), replace it with `html_set`, or change one exact passage with `html_replace` — read the page with aphrodite_get_page_html first and copy the passage. The reply names each page made in `created_pages`, and carries `link`: an ' + scheme + ':// address that opens the page made (or the one open) in the app, to give the person. Opening it changes nothing.',
         'Put a screenshot or a video on the board with `media_add` (`path` on this Mac, or `library_id`); it is placed beside the pages, and a page shows it as <img src="media:<sha256>"> once you read its hash from aphrodite_get_contract.',
         'On a section page made before html: add, update, move, delete a component, resize a page frame, or make and name a section page (`page`). update carries words (`fields`), layout (`variant`) and pictures (`image`) — you never delete and re-add a component to restyle it.',
+        'Copy a component with `duplicate` (the copy lands right after it; the reply names it in `duplicated_blocks`), copy a page with `duplicate_page` ("<name> copy", named in `created_pages`), or delete a page and everything on it with `delete_page`. A new board\'s hidden first page and a proposal page are not targets. None of them takes the person to another page unless the page on screen is the one deleted; a page they are looking at is drawn again with the change, as after any edit.',
         '',
         'Every call needs a `reason` (one sentence, for the person, on why) and `base_revision` (the revision from aphrodite_get_changes or aphrodite_get_contract) so a batch written against an older state is refused with what changed, instead of writing over the person\'s work.',
         'Ops from aphrodite_get_changes can be sent back as `patch` to replay a change; use `ops` for anything you are deciding yourself.',

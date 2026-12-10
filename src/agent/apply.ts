@@ -7,14 +7,14 @@
  * `main.ts` calls it inside `commit()`, which records the result in the ledger as one change.
  */
 import {clip} from '../text';
-import {currentPage, makeBlock, parseProject, safeImage, uid, MAX_PROJECT, MAX_PAGES, MAX_PAGE_NAME, type BlockKind, type Page, type Project} from '../model';
+import {cloneBlocks, currentPage, makeBlock, pagesLeftRefusal, parseProject, safeImage, uid, MAX_PROJECT, MAX_PAGES, MAX_PAGE_NAME, type BlockKind, type Page, type Project} from '../model';
 import {supportsProvider} from '../providers';
 import {canParent} from '../layout';
 import {patternVariants} from '../patterns';
 import {sampleSrc} from '../design/sample-images';
 import {localRef} from '../design/local-images';
 import {ensureSpace, framePresets} from '../editor/space';
-import {placeFrame} from '../editor/starter';
+import {firstShown, isStarterPage, placeFrame, shownPage} from '../editor/starter';
 import {applyPatch, PatchError, type PatchOp} from '../ledger/patch';
 import {designOf, LEDGER_RESERVE} from '../ledger/ledger';
 import {unknownValue} from './errors';
@@ -23,13 +23,26 @@ import {htmlProblem, isFreePage, mediaFrame, noSections, MAX_PAGE_HTML, type Pag
 import {commandById, type Surface} from './commands.mjs';
 
 /**
- * `created` is every page the batch made, in order, so the agent can address what it just made.
+ * `created` is every page the batch made, in order, so the agent can address what it just made; `duplicated` every
+ * component it copied, with the one it was copied from and its page.
  * `designChars` is how long the resulting design serializes to, for measuring what saving takes.
  */
-export type BatchResult = {ok: true; project: Project; selected: string; created: string[]; designChars: number} | {ok: false; index: number; error: string; status?: number; code?: 'design_limit' | 'invalid_project'; part: 'ops' | 'patch'};
-type Focus = {selected: string; created: string[]; place: typeof placeFrame};
+export type Duplicated = {block_id: string; from_block_id: string; page_id: string};
+export type BatchResult = {ok: true; project: Project; selected: string; created: string[]; duplicated: Duplicated[]; designChars: number} | {ok: false; index: number; error: string; status?: number; code?: 'design_limit' | 'invalid_project'; part: 'ops' | 'patch'};
+type Focus = {selected: string; created: string[]; duplicated: Duplicated[]; hidden: ReadonlySet<string>; place: typeof placeFrame};
 type OpError = string | {error: string; status?: number};
 const notFound = (error: string): OpError => ({error, status: 404});
+/** The last op of a patch that removes one of `ids`, and the page it removes. */
+function lastRemoval(patch: readonly PatchOp[], ids: ReadonlySet<string>): {index: number; id: string} {
+  for (let i = patch.length - 1; i >= 0; i--) { const op = patch[i]; if (op.op === 'remove_page' && ids.has(op.page_id)) return {index: i, id: op.page_id}; }
+  return {index: -1, id: [...ids][0] ?? ''};
+}
+/** What an agent is told about a new board's hidden first page, which no agent write removes or copies (0.3-N1c fix 1, fix 2). */
+const hiddenRefusal = (id: string): {error: string; status: number} => ({error: `page ${id} is not shown yet: it is the empty page a new board starts with. Make a page with {"op": "html_page", …}, or {"op": "page", …} for a section page, instead.`, status: 409});
+/** A page hidden when the batch began that the board no longer holds, or undefined. */
+const lostHidden = (hidden: ReadonlySet<string>, project: Project) => [...hidden].find(id => !project.pages.some(p => p.id === id));
+/** What an agent is told when a removal would leave the board without a page, or without one that is not a proposal (src/model.ts pagesLeftRefusal). */
+const keepsOne = (id: string, left: 'no-page' | 'no-plain-page'): {error: string; status: number} => ({error: `page ${id} is the only page on the board${left === 'no-plain-page' ? ' that is not a proposal' : ''}, and a board keeps one.`, status: 409});
 
 /** A free page's html, written by an op: held to what a page may store, or an error sentence. */
 function setHtml(target: Page, html: string): string | undefined {
@@ -93,10 +106,45 @@ function runMediaAdd(project: Project, op: Extract<Op, {op: 'media_add'}>, media
   return undefined;
 }
 
+/**
+ * A page copied or deleted by its id, as the person's own presses leave it (src/main.ts duplicate-page, delete-page): the
+ * copy is "<name> copy", last, with ids of its own, in a desktop frame placed as any new frame is; a page goes with its
+ * frame. Neither moves what the person is looking at, unless the page deleted is the one on screen: then the first page
+ * the board shows opens, as after their own delete. A page the board does not show and a proposal are not targets.
+ */
+function runPageOp(project: Project, op: Extract<Op, {op: 'duplicate_page' | 'delete_page'}>, focus: Focus): OpError | undefined {
+  const source = project.pages.find(p => p.id === op.page_id);
+  if (!source) return notFound(`no page ${op.page_id}. Take an id from the contract.`);
+  // Neither press of the person's reaches these (0.3-N1c fix 1): a new board's hidden first page, and a proposal, which the person settles.
+  // Removing the hidden page is refused where every agent write passes (attempt, 0.3-N1c fix 2); copying it, only this op can.
+  if (op.op === 'duplicate_page' && focus.hidden.has(source.id)) return hiddenRefusal(op.page_id);
+  if (source.proposal) return {error: `page ${op.page_id} is a proposal; the person decides proposals, with Use this, Keep as page or Discard on its frame.`, status: 409};
+  ensureSpace(project);
+  if (op.op === 'duplicate_page') {
+    if (project.pages.length >= 30) return 'this project already has 30 pages, which is the limit.';
+    const copy: Page = {...structuredClone(source), id: uid(), name: `${source.name} copy`.slice(0, MAX_PAGE_NAME), blocks: cloneBlocks(source.blocks)};
+    project.pages.push(copy);
+    project.space!.frames[copy.id] = focus.place(project, 'desktop');
+    focus.created.push(copy.id);
+    return undefined;
+  }
+  const left = pagesLeftRefusal(project.pages, project.pages.filter(p => p !== source));
+  if (left) return keepsOne(op.page_id, left);
+  const onScreen = shownPage(project).id === source.id;
+  project.pages = project.pages.filter(p => p !== source);
+  delete project.space!.frames[source.id];
+  if (onScreen) project.activePageId = firstShown(project).id;
+  if (source.blocks.some(b => b.id === focus.selected)) focus.selected = '';
+  return undefined;
+}
+
 /** One operation against a page of `project`, which it changes in place. Returns an error sentence, or nothing. */
 function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>, focus: Focus): OpError | undefined {
   if (op.op === 'html_page' || op.op === 'html_set' || op.op === 'html_replace') return runHtmlOp(project, op, focus);
-  const sectionless = ['add', 'update', 'move', 'delete'].includes(op.op) ? noSections(page) : undefined;
+  if (op.op === 'duplicate_page' || op.op === 'delete_page') return runPageOp(project, op, focus);
+  // A page an earlier op of the batch deleted is not there for the ops after it.
+  if ((['add', 'update', 'move', 'delete', 'duplicate'].includes(op.op) || (op.op === 'frame' && op.page_id === undefined)) && !project.pages.includes(page)) return notFound(`no page ${page.id}: an earlier op in this batch deleted it.`);
+  const sectionless = ['add', 'update', 'move', 'delete', 'duplicate'].includes(op.op) ? noSections(page) : undefined;
   if (sectionless) return sectionless;
   const blocks = page.blocks;
   const find = (id: string) => blocks.find(b => b.id === id);
@@ -144,6 +192,17 @@ function runOp(project: Project, page: Page, op: Exclude<Op, {op: 'media_add'}>,
     const from = blocks.indexOf(block), to = from + (op.direction === 'up' ? -1 : 1);
     if (to < 0 || to >= blocks.length) return `that component is already ${op.direction === 'up' ? 'first' : 'last'}.`;
     [blocks[from], blocks[to]] = [blocks[to], blocks[from]];
+    return undefined;
+  }
+  if (op.op === 'duplicate') {
+    // As the person's press (src/main.ts duplicate-block): the component alone, right after it, a frame's children staying
+    // with the original. What is selected stays as it is.
+    if (blocks.length >= 100) return 'this page already has 100 components, which is the limit.';
+    const block = find(op.block_id);
+    if (!block) return notFound(`no component ${op.block_id} on this page.`);
+    const copy = {...structuredClone(block), id: uid()};
+    blocks.splice(blocks.indexOf(block) + 1, 0, copy);
+    focus.duplicated.push({block_id: copy.id, from_block_id: block.id, page_id: page.id});
     return undefined;
   }
   if (op.op === 'delete') {
@@ -218,7 +277,8 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
     if (op.op === 'remove_page') removed.add(op.page_id);
     if (op.op === 'insert_page') removed.delete(op.page.id);
   }
-  const focus: Focus = {selected, created: [], place: removed.size
+  // What the board hides is read as the batch found it: an op before in the batch that reaches the hidden page does not make it a target.
+  const focus: Focus = {selected, created: [], duplicated: [], hidden: new Set(next.pages.filter(p => isStarterPage(next, p)).map(p => p.id)), place: removed.size
     ? (p, preset, width) => placeFrame({...p, pages: p.pages.filter(page => !removed.has(page.id))}, preset, width)
     : placeFrame};
   if (batch.ops.length) {
@@ -227,6 +287,9 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
     for (const [index, op] of batch.ops.entries()) {
       const error = op.op === 'media_add' ? runMediaAdd(next, op, media[index], places[index], focus) : runOp(next, target, op, focus);
       if (error) return typeof error === 'string' ? {ok: false, index, part: 'ops', error} : {ok: false, index, part: 'ops', error: error.error, ...(error.status ? {status: error.status} : {})};
+      // No agent write removes the page a new board hides (0.3-N1c fix 2): read as the batch found it, after every op and the patch.
+      const gone = lostHidden(focus.hidden, next);
+      if (gone) return {ok: false, index, part: 'ops', ...hiddenRefusal(gone)};
       /* Making a page moves the batch onto it, the way a person making a frame lands inside it.
          Without this, "make a mobile page and put a hero on it" quietly puts the hero back on the
          page they started from. */
@@ -246,6 +309,15 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
       if (error instanceof PatchError) return {ok: false, index: error.index, part: 'patch', error: error.message, ...(error.status ? {status: error.status} : {})};
       throw error;
     }
+    const goneHidden = lostHidden(focus.hidden, next);
+    if (goneHidden) return {ok: false, index: lastRemoval(batch.patch, new Set([goneHidden])).index, part: 'patch', ...hiddenRefusal(goneHidden)};
+    // What the patch removed is held to what every removal is (src/model.ts pagesLeftRefusal), named by the patch op that removed it.
+    const removed = [...was.keys()].filter(id => !next.pages.some(p => p.id === id));
+    const left = removed.length ? pagesLeftRefusal([...was.values()], next.pages) : undefined;
+    if (left) {
+      const at = lastRemoval(batch.patch, new Set(removed.filter(id => left === 'no-page' || !was.get(id)!.proposal)));
+      return {ok: false, index: at.index, part: 'patch', ...keepsOne(at.id, left)};
+    }
     // A patch can say anything the model can hold, so the result is held to what a saved project must be.
     try { next = parseProject(JSON.stringify(next), 'en'); }
     catch (error) { return {ok: false, index: -1, part: 'patch', error: `the patch would leave the project invalid: ${error instanceof Error ? error.message : String(error)}`}; }
@@ -262,7 +334,10 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
   // saves and opens, whoever records it and with whatever reason.
   const designChars = (batch.patch?.length || !json ? JSON.stringify(next) : json).length;
   if (designChars > MAX_PROJECT - LEDGER_RESERVE) return {ok: false, code: 'design_limit', index: -1, part: batch.ops.length ? 'ops' : 'patch', error: `with this change the design would be ${designChars.toLocaleString('en')} characters; a project holds ${(MAX_PROJECT - LEDGER_RESERVE).toLocaleString('en')} of design beside its history. Make the page smaller, or split the work across pages or another project.`};
-  return {ok: true, project: next, selected: focus.selected, created: focus.created, designChars};
+  // The reply names only what the board holds at the end, whatever took a page or a component away: an op or the patch.
+  const kept = new Map(next.pages.map(p => [p.id, p]));
+  const created = focus.created.filter(id => kept.has(id)), duplicated = focus.duplicated.filter(d => kept.get(d.page_id)?.blocks.some(b => b.id === d.block_id));
+  return {ok: true, project: next, selected: focus.selected, created, duplicated, designChars};
 }
 
 /**

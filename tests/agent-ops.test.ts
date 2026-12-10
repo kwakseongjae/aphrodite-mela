@@ -78,7 +78,15 @@ test('move and frame take the values the UI offers',()=>{
 });
 
 test('an unknown operation is named with the ones that exist',()=>{
-  assert.match(bad({ops:[{op:'duplicate',block_id:'a'}]}),/unknown ops\[0\]\.op "duplicate".*add, update, move, delete, frame/s);
+  // 0.3-N1c fix 1 (ruling 5): a name that is no op is answered with every op there is, the three named ones too, and a near miss
+  // of one of them points at it.
+  const clone=bad({ops:[{op:'clone',block_id:'a'}]});
+  assert.match(clone,/unknown ops\[0\]\.op "clone"/);
+  for(const kind of opKinds)assert.match(clone,new RegExp(`[ ,]${kind}[,.]`),`${kind} is named`);
+  assert.doesNotMatch(clone,/…|in all\)/,'nothing is left out');
+  assert.match(bad({ops:[{op:'deletepage',page_id:'a'}]}),/Closest match: "delete_page"/);
+  // 0.3-N1c fix 2: a patch op's name sent as an op points at the op that does the same.
+  assert.match(bad({ops:[{op:'remove_page',page_id:'a'}]}),/Closest match: "delete_page"/);
   assert.match(bad({ops:[{op:'approve'}]}),/unknown ops\[0\]\.op "approve"/,'approval is not an operation');
   assert.match(bad({ops:['add a hero']}),/must be an object/);
 });

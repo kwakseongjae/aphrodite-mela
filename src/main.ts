@@ -40,6 +40,7 @@ import './reference.css';
 import { analyzeReference, composeDirections, directions, suggestCopy, type ReferenceAnalysis } from './reference';
 import { componentIdentity } from './components';
 import type { Page } from './model';
+import {cloneBlocks,pagesLeftRefusal} from './model';
 import { isPattern, patternSpecs, patternVariants, patternStates, type PatternOptions } from './patterns';
 import { defaultPlanningText } from './pattern-render';
 import { installPatternRuntime } from './pattern-runtime';
@@ -829,10 +830,6 @@ function agentConnectModal(){
     (allowedAgents.length?`<ul class="connect-allowed ui-card" aria-label="${ui('Agents you let in','허용한 에이전트')}">${allowedAgents.map(n=>`<li><span><strong>${esc(callerText(n))}</strong>${n===ANYONE?'':` <code>${esc(n)}</code>`}</span><button type="button" class="ui-btn ui-btn-secondary" data-action="agent-forget" data-name="${esc(n)}">${ui('Disconnect','연결 끊기')}</button></li>`).join('')}</ul>`:'')+
     (nativeDesktop&&channel?`<details><summary>${ui('Channel details','채널 정보')}</summary><pre class="export-code ui-mono">${esc(bridgeExamples(channel,endpointFile))}</pre></details>`:''));
 }
-function cloneBlocks(blocks:Page['blocks']):Page['blocks'] {
- const ids=new Map(blocks.map(b=>[b.id,uid()]));
- return blocks.map(b=>({...structuredClone(b),id:ids.get(b.id)!,parentId:b.parentId?ids.get(b.parentId):undefined}));
-}
 /** Machine-readable state for external agents (DOM readers): mirrors what the screen shows. */
 function syncStateAttributes(){
   const pageViewId=pageView?.project===project.id?pageView.page:undefined;
@@ -1331,11 +1328,20 @@ function bindCardTarget(root:ParentNode,page:Page){
 function currentCardTarget(data:DOMStringMap){
   return screen==='editor'&&data.targetBoard===project.id&&data.targetPage===shownPage(project).id&&data.targetItem===cardItemId(shownPage(project));
 }
+/** Why the person cannot delete page `id` now, in their words, or undefined (0.3-N1c fix 2: src/model.ts pagesLeftRefusal). */
+function deleteWhy(id:string){const no=pagesLeftRefusal(project.pages,project.pages.filter(p=>p.id!==id));return no?word(no==='no-page'?'why.onlyPage':'why.onlyPlainPage',uiLanguage):undefined;}
+/**
+ * Every Delete page row on screen, in the page menu and in the card's "more" menu, says what it can do now (0.3-N1c fix 1,
+ * fix 2): one rule (deleteWhy) and one way for both. A row that cannot be used says why on itself, as its tooltip and as
+ * its description for a screen reader; one that can is offered again.
+ */
+function refreshDeleteRows(){for(const row of document.querySelectorAll<HTMLElement>('#modal-root .project-menu-actions [data-action="delete-page"],.ui-pop [data-action="delete-page"]')){const why=deleteWhy(row.dataset.targetPage??shownPage(project).id);if(why){row.setAttribute('aria-disabled','true');row.dataset.why=why;row.setAttribute('aria-description',why);}else{row.removeAttribute('aria-disabled');delete row.dataset.why;row.removeAttribute('aria-description');}}}
 function dismissStaleCardMenus(){
   const pop=document.querySelector<HTMLElement>('.ui-pop [data-target-board]');
   if(pop&&!currentCardTarget(pop.dataset))closePops();
   const form=modalRoot.querySelector<HTMLElement>('#page-rename-form[data-target-board]');
   if(form&&!currentCardTarget(form.dataset))closeModal();
+  refreshDeleteRows();
 }
 function decorateInspector(page:Page){
   inspectedId=selected;
@@ -1935,9 +1941,9 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'request-copy': {if(!requestText().trim()){toast(word('bar.empty',uiLanguage));focusOnSurface(app.querySelector<HTMLElement>('#request-text'));break;}try{await navigator.clipboard.writeText(requestLine());toast(word('bar.copied',uiLanguage));}catch{toast(word('bar.copyFailed',uiLanguage));}break;}
     case 'new-frame-preset': {const preset=el.dataset.preset;if(!isFramePreset(preset)||preset==='custom'||!d){fail('new-frame-preset requires data.preset ("desktop", "tablet", or "mobile").',400);break;}if(project.pages.length>=30){fail('This board already has 30 pages, which is the limit.',409);toast(fullBoard(project,uiLanguage==='ko'));break;}const name=framePresets.find(o=>o.id===preset);const done=commit(()=>{ensureSpace(project);const created={id:uid(),name:(uiLanguage==='ko'?name?.ko:name?.en)?.split(' ·')[0]??preset,blocks:[]};project.pages.push(created);project.space!.frames[created.id]=placeFrame(project,preset,1200);project.activePageId=created.id;selected='';},d,'edit.page-add');fitFrame(project.activePageId,d);showCard(false,d);undoable(ui('The page was made.','페이지를 만들었어요.'),done);break;}
     case 'propose-directions': {if(!candidatePages.length)break;if(project.pages.length+candidatePages.length>30){toast(fullBoard(project,uiLanguage==='ko'));break;}const from=project.activePageId;const placed=candidatePages;const done=commit(()=>{ensureSpace(project);placeProposals(project,from,placed.map((p,i)=>({page:p,label:directions[i]?.name??`Direction ${i+1}`})),'reference-direction');},d,'edit.direction');candidatePages=[];closeModal();fitAll(d);undoable(ui(`${placed.length} proposals were placed below the frame. Choose one from its frame label.`,`프레임 아래에 ${placed.length}안을 놓았어요. 프레임 이름표에서 하나를 골라 보세요.`),done);break;}
-    case 'proposal-accept': {const id=el.dataset.id;if(!id){fail('proposal-accept requires data.id naming a proposal page.',400);break;}const p=project.pages.find(x=>x.id===id);if(!p?.proposal){fail(`No proposal page "${id}" on this board.`,404);break;}const from=p.proposal.fromPageId;const done=commit(()=>{resolveProposal(project,id,'replace');selected='';},d,'edit.proposal');fitFrame(from,d);undoable(ui('The proposal replaced its source frame.','제안을 원본 프레임에 적용했어요.'),done);break;}
-    case 'proposal-keep': {const id=el.dataset.id;if(!id){fail('proposal-keep requires data.id naming a proposal page.',400);break;}const p=project.pages.find(x=>x.id===id);if(!p?.proposal){fail(`No proposal page "${id}" on this board.`,404);break;}const done=commit(()=>{resolveProposal(project,id,'keep');},d,'edit.proposal');fitFrame(id,d);undoable(ui('The proposal was kept as a page of its own.','제안을 별도 페이지로 남겼어요.'),done);break;}
-    case 'proposal-discard': {const id=el.dataset.id;if(!id){fail('proposal-discard requires data.id naming a proposal page.',400);break;}const p=project.pages.find(x=>x.id===id);if(!p?.proposal){fail(`No proposal page "${id}" on this board.`,404);break;}const from=p.proposal.fromPageId;const done=commit(()=>{project.pages=project.pages.filter(x=>x.id!==id);if(project.space)delete project.space.frames[id];if(project.activePageId===id){project.activePageId=project.pages.some(x=>x.id===from)?from:firstShown(project).id;selected='';}},d,'edit.proposal');undoable(ui('The proposal was discarded.','제안을 버렸어요.'),done);break;}
+    case 'proposal-accept': {const id=el.dataset.id;if(!id){fail('proposal-accept requires data.id naming a proposal page.',400);break;}const p=project.pages.find(x=>x.id===id);if(!p?.proposal){fail(`No proposal page "${id}" on this board.`,404);break;}const from=p.proposal.fromPageId;let did:ReturnType<typeof resolveProposal>;const done=commit(()=>{did=resolveProposal(project,id,'replace');selected='';},d,'edit.proposal');if(!done||!did)break;fitFrame(did==='replaced'?from:id,d);undoable(did==='replaced'?ui('The proposal replaced its source frame.','제안을 원본 프레임에 적용했어요.'):ui('The page this proposal was made from is gone, so nothing was replaced. The proposal is now a page of its own.','이 제안의 원본 페이지가 없어서 바꿀 것이 없었어요. 제안을 별도 페이지로 남겼어요.'),done);break;}
+    case 'proposal-keep': {const id=el.dataset.id;if(!id){fail('proposal-keep requires data.id naming a proposal page.',400);break;}const p=project.pages.find(x=>x.id===id);if(!p?.proposal){fail(`No proposal page "${id}" on this board.`,404);break;}let did:ReturnType<typeof resolveProposal>;const done=commit(()=>{did=resolveProposal(project,id,'keep');},d,'edit.proposal');if(!done||!did)break;fitFrame(id,d);undoable(did==='kept'?ui('The proposal was kept as a page of its own.','제안을 별도 페이지로 남겼어요.'):ui('The page this proposal was made from is gone. The proposal is now a page of its own.','이 제안의 원본 페이지는 없어졌어요. 제안을 별도 페이지로 남겼어요.'),done);break;}
+    case 'proposal-discard': {const id=el.dataset.id;if(!id){fail('proposal-discard requires data.id naming a proposal page.',400);break;}const p=project.pages.find(x=>x.id===id);if(!p?.proposal){fail(`No proposal page "${id}" on this board.`,404);break;}const why=deleteWhy(id);if(why){toast(why);break;}const from=p.proposal.fromPageId;const done=commit(()=>{project.pages=project.pages.filter(x=>x.id!==id);if(project.space)delete project.space.frames[id];if(project.activePageId===id){project.activePageId=project.pages.some(x=>x.id===from)?from:firstShown(project).id;selected='';}},d,'edit.proposal');undoable(ui('The proposal was discarded.','제안을 버렸어요.'),done);break;}
     case 'zoom-fit': if(d.author.kind==='agent'&&pageView?.project===project.id){fail('Cannot zoom-fit while viewing a page on its own.',409);break;}if(!fitAll(d))fail('No visible frames to fit on the canvas right now.',409);break;
     case 'zoom-frame': fitFrame(project.activePageId,d);break;
     case 'zoom-100': zoomCenter(1,d);break;
@@ -2185,9 +2191,9 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(d,`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId));await bounded(flushDisk());openProject(loaded);});toast(ui('Board imported unapproved · 기존 보드는 보존됩니다.','보드를 승인되지 않은 상태로 가져왔습니다 · 기존 보드는 보존됩니다.')); }); break;
     case 'new-project': await guardSwitch();showModal(ui('New board','새 보드'), ui('Your other boards stay in the library. You can open them again any time.','기존 보드는 보관함에 그대로 남습니다. 언제든 다시 열 수 있습니다.'), `<form id="new-project-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" required maxlength="100" placeholder="${ui('Your next idea','다음 아이디어')}" value="Untitled board"></label><button class="primary-button full-width" type="submit">${ui('Create board','보드 만들기')}</button></form>`); break;
     case 'add-page': showModal(ui('New page','새 페이지'), ui('It takes the board\'s design system as it is.','보드의 디자인 시스템을 그대로 이어받습니다.'), `<form id="page-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" required maxlength="60" placeholder="${ui('About, Collection, Contact...','소개, 컬렉션, 연락처…')}"></label><button class="primary-button full-width" type="submit">${ui('Create page','페이지 만들기')}</button></form>`); break;
-    case 'page-menu': {const page=bound?pageForAction:shownPage(project);showModal(word('pageView.page',uiLanguage), ui('Rename the page, or duplicate it to start the next screen.','페이지 이름을 바꾸거나 복제해 다음 화면의 시작점으로 쓰세요.'), `<form id="page-rename-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" required maxlength="60" value="${esc(page.name)}"></label><button class="primary-button" type="submit">${ui('Rename page','페이지 이름 변경')}</button></form><div class="project-menu-actions">${button('duplicate-page', 'copy', 'Duplicate page', 'secondary-button')}${button('delete-page', 'trash-2', 'Delete page', 'secondary-button', project.pages.length === 1 ? `aria-disabled="true" data-why="${esc(word('why.onlyPage',uiLanguage))}"` : '')}</div>`);bindCardTarget(modalRoot,page);break;}
+    case 'page-menu': {const page=bound?pageForAction:shownPage(project);showModal(word('pageView.page',uiLanguage), ui('Rename the page, or duplicate it to start the next screen.','페이지 이름을 바꾸거나 복제해 다음 화면의 시작점으로 쓰세요.'), `<form id="page-rename-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" required maxlength="60" value="${esc(page.name)}"></label><button class="primary-button" type="submit">${ui('Rename page','페이지 이름 변경')}</button></form><div class="project-menu-actions">${button('duplicate-page', 'copy', 'Duplicate page', 'secondary-button')}${button('delete-page', 'trash-2', 'Delete page', 'secondary-button')}</div>`);bindCardTarget(modalRoot,page);refreshDeleteRows();break;}
     case 'duplicate-page': if (project.pages.length >= 30) { toast(fullBoard(project,uiLanguage==='ko')); break; } commit(() => { const source=bound?pageForAction:shownPage(project);const page = { ...source, id: uid(), name: `${source.name} copy`.slice(0, 100), blocks: cloneBlocks(source.blocks) }; project.pages.push(page); project.activePageId = page.id; selected = ''; }, d, 'edit.page-duplicate'); closeModal(); break;
-    case 'delete-page': if (project.pages.length > 1) { const done=commit(() => { const id=bound?pageForAction.id:shownPage(project).id;project.pages = project.pages.filter(p => p.id !== id); project.activePageId = firstShown(project).id; selected = ''; }, d, 'edit.page-delete'); closeModal(); undoable(ui('The page was removed.','페이지를 지웠어요.'),done); } break;
+    case 'delete-page': { const id=bound?pageForAction.id:shownPage(project).id,why=deleteWhy(id); if (why) { toast(why); break; } const done=commit(() => { project.pages = project.pages.filter(p => p.id !== id); project.activePageId = firstShown(project).id; selected = ''; }, d, 'edit.page-delete'); closeModal(); undoable(ui('The page was removed.','페이지를 지웠어요.'),done); break; }
     case 'agent-connect': agentConnectModal();break;
     case 'agent-connect-toggle': {setAllowed(connectMode?[]:[ANYONE]);if(!connectMode)lease=null;const explaining=!!modalRoot.querySelector('.connect-switch');refreshConnection();if(explaining)agentConnectModal();toast(connectMode?ui('Agents may now edit alongside you.','이제 에이전트가 함께 편집할 수 있습니다.'):ui('Agents can read, but no longer edit.','에이전트는 읽기만 할 수 있습니다.'));break;}
     case 'agent-forget': {const name=el.dataset.name??'';setAllowed(forgetAgent(allowedAgents,name));if(!connectMode||lease?.label===name){lease=null;}const explaining=!!modalRoot.querySelector('.connect-switch');refreshConnection();if(explaining)agentConnectModal();toast(`${callerText(name)} · ${ui('disconnected. It will be asked again next time.','연결을 끊었습니다. 다음 요청 때 다시 묻습니다.')}`);break;}
@@ -2594,7 +2600,7 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
       if(screen!=='editor'||project.id!==projectId)return {error:'the project changed while the files were copied, so nothing was placed. Read the contract again and resend.',status:409,applied:0};
       const shut=stillAllowed();if(shut)return {...shut,applied:0};
     }
-    let failure:Extract<BatchResult,{ok:false}>|undefined,created:string[]=[],stale:Record<string,unknown>|undefined,before:Project|undefined;
+    let failure:Extract<BatchResult,{ok:false}>|undefined,created:string[]=[],duplicated:Extract<BatchResult,{ok:true}>['duplicated']=[],stale:Record<string,unknown>|undefined,before:Project|undefined;
     commit(()=>{
       // What the receipt compares against is read here too, once the person's typing is saved: their words are their own change, not the agent's.
       before=JSON.parse(JSON.stringify(designOf(project))) as Project;
@@ -2609,7 +2615,7 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
       // Saving is the last thing a change does, so it is measured first, in the unit the store counts: past what it holds, nothing lands.
       const refused=libraryRefusal(library,project,result.project,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},result.designChars);
       if(refused){failure={ok:false,index:-1,part:batch.ops.length?'ops':'patch',error:refused};return;}
-      created=result.created;
+      created=result.created;duplicated=result.duplicated;
       project={...result.project,...(project.ledger?{ledger:project.ledger}:{})};
       selected=result.selected;
     },d,'edit.apply',{source:'agent:apply'});
@@ -2619,7 +2625,7 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
       return {error:`${where}: ${failure.error}`,failed_at:failure.index,part:failure.part,applied:0,...(failure.status?{status:failure.status}:{})};
     }
     // `link` opens what the batch made, or the page open, in the app: the person can press it in the terminal (src/board-file.ts readOpenLink).
-    return {ok:true,applied:batch.ops.length+batch.patch.length,...(created.length?{created_pages:created.map(id=>({page_id:id,name:project.pages.find(p=>p.id===id)?.name}))}:{}),link:openLink(project.id,created[0]??pageOnScreen().id),receipt:changeReceipt(before??project,project),...revisionInfo(),state:agentState(d.author.name)};
+    return {ok:true,applied:batch.ops.length+batch.patch.length,...(created.length?{created_pages:created.map(id=>({page_id:id,name:project.pages.find(p=>p.id===id)?.name}))}:{}),...(duplicated.length?{duplicated_blocks:duplicated}:{}),link:openLink(project.id,created[0]??pageOnScreen().id),receipt:changeReceipt(before??project,project),...revisionInfo(),state:agentState(d.author.name)};
   // A batch clears its marks as it ends, landed or refused, and its files stay: a saved board may name the same bytes by
   // their hash, so no placed file is removed (0.3-R fix 6 #1, fix 7 #1).
   })();}finally{await frameHost.releaseMedia(staged).catch(()=>{});}
@@ -2969,7 +2975,7 @@ installPops(hydrateIconsIn,()=>positionAgentTour());
 registerPop('connection',()=>connectMarkNow(true));
 registerPop('help',()=>helpMenuItems(uiLanguage,undefined,theme));
 /** The frame's menus (src/editor/frame.ts frameMenus), drawn each time one opens. */
-const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panels.left==='open',viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:project.pages.length===1,theme,pageId:shownPage(project).id},themeRows(theme,uiLanguage));
+const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panels.left==='open',viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:!!deleteWhy(shownPage(project).id),onlyPlainPage:pagesLeftRefusal(project.pages,project.pages.filter(p=>p.id!==shownPage(project).id))==='no-plain-page',theme,pageId:shownPage(project).id},themeRows(theme,uiLanguage));
 for(const id of ['rail-new','rail-file','rail-block','rail-more','theme','board','zoom','card-more'])registerPop(id,()=>menuNow()[id]);
 registerPop('frame-width',widthMenuHtml);
 /** The panel's one highlight sits under its view; set from the tab drawn, so a change of view slides it there. */
