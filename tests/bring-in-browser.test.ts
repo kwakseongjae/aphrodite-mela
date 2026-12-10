@@ -371,7 +371,7 @@ test('a sheet acts on the plan it shows: while "새 보드로" is planning again
   assert.equal(made.project.pages.length, 2);
   assert.equal((await board()).id, made.project.id, 'the person is on the new board');
   const said = await toastTexts();
-  assert.ok(said.some(t => /보드 "봄"/.test(t.text)), JSON.stringify(said));
+  assert.ok(said.some(t => t.text.includes('"봄" 보드를 만들었어요.')), JSON.stringify(said));
   assert.deepEqual(errors, []);
 });
 

@@ -140,6 +140,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'bring.splitNew':{total:'41',boards:'2',breakdown:'30 in "A", 11 in "A (2)"'},
     'bring.splitPart':{count:'30',name:'A'},
     'bring.treeTopNote':{n:'2',name:'Artifacts'},
+    'bring.treeTopNoteOne':{name:'Artifacts'},
     'bring.treePages':{n:'6'},
     'bring.treeSplit':{boards:'2',counts:'30 + 11'},
     'bring.busyPages':{index:'2',total:'6'},
@@ -236,4 +237,21 @@ test('the check notices a sentence written into a surface, in either language, a
 
 test('an interpolated English label is scanned at its declaration',()=>{
   for(const label of ['Add page','Close'])assert.equal(written('x.ts',"const label='"+label+"';const html=`<b>${label}</b>`;").length,1,label);
+});
+
+test('bring-in sentences write the singular and the plural, and no particle is left for the reader to pick (0.3-L2a fix 1 B9)', () => {
+  const keys = (Object.keys(words) as WordKey[]).filter(k => k.startsWith('bring.'));
+  assert.ok(keys.length > 100);
+  for (const k of keys) {
+    for (const lang of ['en', 'ko'] as const) {
+      const text = words[k][lang];
+      assert.doesNotMatch(text, /\(s\)|\(es\)/, `${k} (${lang}) writes "(s)": ${text}`);
+      assert.doesNotMatch(text, /을\(를\)|를\(을\)|은\(는\)|는\(은\)|이\(가\)|가\(이\)|\(으\)로|와\(과\)|과\(와\)/, `${k} (${lang}) leaves a particle to pick: ${text}`);
+      // A particle never follows a filled-in name directly: the sentence puts a fixed noun after it ("{name}" 보드를).
+      if (lang === 'ko') assert.doesNotMatch(text, /\}"?(을|를|은|는|이|가|과|와|으로|로)(\s|$)/, `${k} hangs a particle on a filled-in name: ${text}`);
+    }
+  }
+  for (const k of ['bring.r.stale_revision', 'bring.r.invalid_plan'] as const) assert.doesNotMatch(words[k].en + words[k].ko, /preview|계획/, `${k} speaks the engine's words`);
+  assert.match(words['bring.busyOne'].ko, /요…$/, 'busyOne is a sentence');
+  assert.equal(words['bring.originViaOpen'].ko, '파일을 열어서 넣음');
 });

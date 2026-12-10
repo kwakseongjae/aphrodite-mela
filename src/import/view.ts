@@ -459,7 +459,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
         }
       } else {
         if (isTopLevel) {
-          notes.push(word('bring.treeTopNote', language, {n: String(f.pages), name: f.name}));
+          notes.push(f.pages === 1 ? word('bring.treeTopNoteOne', language, {name: f.name}) : word('bring.treeTopNote', language, {n: String(f.pages), name: f.name}));
         }
         if (validIds.length > 1) {
           const counts = validIds.map(id => String(boardById.get(id)!.pages.length)).join(' + ');
