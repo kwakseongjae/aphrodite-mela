@@ -98,12 +98,12 @@ test('a page brought in inlines its sheets and brings pictures and fonts by hash
     assert.match(html, /<link rel="stylesheet" href="#">/, 'nor in a stylesheet link');
     assert.match(html, /<a href="#">Board<\/a>/, 'and a page: name is not a way to the person\'s own pages');
     assert.match(html, /<video src="\/media\/loop\.mp4" poster="media:[0-9a-f]{64}">/);
-    assert.match(html, /<script src="\/app\.js"><\/script>/);
+    assert.doesNotMatch(html, /<script|onload|go\(\)/, 'a fetched page keeps no script and no handler');
     assert.match(html, /<iframe src="https:\/\/maps\.example\/embed">/);
     assert.match(html, /<link rel="stylesheet" href="https:\/\/locked\.example\/private">/);
     assert.equal(site.media.length, 5, 'the hero, the poster, the paper, the band and the font');
     assert.deepEqual(site.report.notFetched, {script: 1, frame: 1, video: 1, audio: 1});
-    assert.deepEqual(site.report.scripts, {external: 1, inline: 1, handlers: 1});
+    assert.deepEqual(site.report.removed, {externalScripts: 1, inlineScripts: 1, handlers: 1, javascriptUrls: 0, refreshes: 0, bases: 0, srcdocs: 0});
     assert.deepEqual(site.report.fetched.stylesheets, 2);
     const issues = site.report.issues.filter(i => i.code !== 'not_fetched');
     assert.deepEqual(issues, [

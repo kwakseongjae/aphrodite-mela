@@ -78,7 +78,7 @@ test('a shell that scripts draw says it is thin, with what was found, and fetche
   assert.deepEqual(card.thin?.found, {colors: 2, fonts: 1, rules: 2, words: 0, scripts: 3});
   assert.deepEqual(roles(card), {background: '#0f1115', text: '#f4f4f5', accent: undefined, surface: undefined});
   assert.deepEqual(card.firstScreen.outline, []);
-  assert.deepEqual(report.scripts, {external: 2, inline: 1, handlers: 0});
+  assert.deepEqual([report.notFetched.script, report.removed.externalScripts, report.removed.inlineScripts, report.removed.handlers], [2, 2, 1, 0]);
   assert.ok(!web.requested.some(a => a.endsWith('.js')));
 });
 
