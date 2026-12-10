@@ -220,6 +220,7 @@ export type LookView = {
   showBoardNameInput: boolean;
   primaryLabel: string;
   primaryDisabled: boolean;
+  replanning: boolean;
   undoNote?: string;
   progress?: BringInProgress;
   outcome?: BringInOutcomeView;
@@ -254,6 +255,7 @@ export type BuildViewOptions = {
   progress?: BringInProgress;
   outcome?: Outcome[];
   stopped?: boolean;
+  replanning?: boolean;
 };
 
 function isTreePlan(plan: HtmlPlan): boolean {
@@ -620,8 +622,9 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
     destination: opts.destination,
     boardName: defaultBoardName,
     showBoardNameInput,
-    primaryLabel,
-    primaryDisabled: false,
+    primaryLabel: opts.replanning ? word('bring.replanning', language) : primaryLabel,
+    primaryDisabled: !!opts.replanning,
+    replanning: !!opts.replanning,
     undoNote,
     progress: opts.progress,
     outcome: opts.outcome ? buildOutcomeView(opts.outcome, plan.boards, language) : undefined,
@@ -682,11 +685,11 @@ export function bringInSheetHtml(vm: BringInView, language: Language): string {
     ? `<section class="ui-bi-sec ui-bi-sec-out">${vm.wontMove.length ? `<h3 class="ui-bi-sec-title"><span>${esc(word('bring.wontMove', language))}</span><span class="ui-bi-count">${vm.wontMove.length}</span></h3><ul class="ui-bi-outs">${vm.wontMove.map(w => `<li class="ui-bi-out is-half">${icon('triangle-alert', 'ui-icon ui-icon-sm')}<span><code>${esc(w.url)}</code><span class="ui-bi-out-why">${esc(w.sentence)}</span>${w.by ? `<small>${esc(w.by)}</small>` : ''}</span></li>`).join('')}</ul>` : ''}<p class="ui-bi-remote">${icon('wifi-off', 'ui-icon ui-icon-sm')}<span>${esc(word('bring.noNetwork', language))}</span></p></section>`
     : '';
   const whereSec = (vm.canChooseDestination || vm.showBoardNameInput) && !busy
-    ? `<div class="ui-bi-where">${vm.canChooseDestination ? `<span class="ui-bi-where-lb">${esc(word('bring.where', language))}</span><div class="ui-seg ui-bi-seg" role="radiogroup" aria-label="${esc(word('bring.where', language))}"><button type="button" class="ui-seg-item" role="radio" data-action="bring-in-where" data-where="current" aria-checked="${vm.destination === 'current'}"${vm.currentBoardDisabledWhy ? ` aria-disabled="true" data-why="${esc(vm.currentBoardDisabledWhy)}"` : ''}>${esc(word('bring.whereHere', language))}</button><button type="button" class="ui-seg-item" role="radio" data-action="bring-in-where" data-where="new" aria-checked="${vm.destination === 'new'}">${esc(word('bring.whereNew', language))}</button></div>` : ''}${vm.showBoardNameInput ? `<label class="ui-input ui-input-sm ui-bi-name"><span class="ui-bi-field-k">${esc(word('bring.boardName', language))}</span><input id="bring-in-board-name" type="text" maxlength="100" value="${esc(vm.boardName)}"></label>` : ''}</div>`
+    ? `<div class="ui-bi-where">${vm.canChooseDestination ? `<span class="ui-bi-where-lb">${esc(word('bring.where', language))}</span><div class="ui-seg ui-bi-seg" role="radiogroup" aria-label="${esc(word('bring.where', language))}"><button type="button" class="ui-seg-item" role="radio" data-action="bring-in-where" data-where="current" aria-checked="${vm.destination === 'current'}"${vm.currentBoardDisabledWhy ? ` aria-disabled="true" data-why="${esc(vm.currentBoardDisabledWhy)}"` : ''}${vm.replanning ? ' disabled' : ''}>${esc(word('bring.whereHere', language))}</button><button type="button" class="ui-seg-item" role="radio" data-action="bring-in-where" data-where="new" aria-checked="${vm.destination === 'new'}"${vm.replanning ? ' disabled' : ''}>${esc(word('bring.whereNew', language))}</button></div>` : ''}${vm.showBoardNameInput ? `<label class="ui-input ui-input-sm ui-bi-name"><span class="ui-bi-field-k">${esc(word('bring.boardName', language))}</span><input id="bring-in-board-name" type="text" maxlength="100" value="${esc(vm.boardName)}"></label>` : ''}</div>`
     : '';
   const foot = busy
     ? `<footer class="ui-bi-foot"><div class="ui-bi-busy" role="status" aria-live="polite"><span class="ui-progress"><span class="ui-progress-bar" style="width:${vm.progress!.percent}%"></span></span><span class="ui-bi-busy-text">${esc(vm.progress!.text)}</span></div><span class="ui-bi-push"></span>${vm.progress!.canStop ? `<button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="bring-in-stop">${icon('square', 'ui-icon ui-icon-xs')}<span>${esc(word('bring.stop', language))}</span></button>` : ''}</footer>`
-    : `<footer class="ui-bi-foot">${vm.undoNote ? `<span class="ui-bi-foot-note">${icon('undo-2', 'ui-icon ui-icon-sm')}<span>${esc(vm.undoNote)}</span></span>` : '<span class="ui-bi-push"></span>'}<button type="button" class="ui-btn ui-btn-quiet ui-btn-md" data-action="close-modal">${esc(word('bring.cancel', language))}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="bring-in-apply"${vm.primaryDisabled ? ' disabled' : ''}>${esc(vm.primaryLabel)}</button></footer>`;
+    : `<footer class="ui-bi-foot">${vm.undoNote ? `<span class="ui-bi-foot-note">${icon('undo-2', 'ui-icon ui-icon-sm')}<span>${esc(vm.undoNote)}</span></span>` : '<span class="ui-bi-push"></span>'}<button type="button" class="ui-btn ui-btn-quiet ui-btn-md" data-action="close-modal">${esc(word('bring.cancel', language))}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="bring-in-apply"${vm.primaryDisabled ? ' disabled' : ''}${vm.replanning ? ' aria-busy="true"' : ''}>${esc(vm.primaryLabel)}</button></footer>`;
   return `<div class="ui-bi-sheet" data-bring-in-sheet="look">${head}<p class="ui-bi-sum">${esc(vm.summary)}</p>${splitBanner}<div class="ui-bi-body">${pagesList}${filesSec}${staysOutSec}${wontMoveSec}${vm.omittedNote ? `<p class="ui-bi-note">${esc(vm.omittedNote)}</p>` : ''}</div>${whereSec}${foot}</div>`;
 }
 

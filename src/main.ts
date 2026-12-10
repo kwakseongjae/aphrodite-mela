@@ -1736,7 +1736,7 @@ function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
   input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (opts?.onFiles) { if (input.files?.length) await opts.onFiles([...input.files]); } else if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
-type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
+type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;replanning?:boolean;abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
 let bringInState:BringInSession|null=null;
 function hasNativeImport(){const w=window as unknown as {__APHRODITE_IMPORT__?:unknown;__TAURI_INTERNALS__?:{invoke?:unknown}};return typeof w.__APHRODITE_IMPORT__==='string'&&typeof w.__TAURI_INTERNALS__?.invoke==='function';}
 function bringInPlanTarget(commitFn?:PlanTarget['commit']):PlanTarget{
@@ -1750,7 +1750,7 @@ function bringInPlanTarget(commitFn?:PlanTarget['commit']):PlanTarget{
 }
 function bringInViewNow(){
   const s=bringInState!;
-  return buildBringInView(s.plan,{language:uiLanguage,onBoard:s.onBoard,destination:s.destination,boardName:s.boardName,currentBoardDisabledWhy:s.onBoard&&viewOnlyNow()?word('lock.says',uiLanguage):undefined,uncheckedFolders:s.unchecked,progress:s.progress,outcome:s.outcome,stopped:s.stopped});
+  return buildBringInView(s.plan,{language:uiLanguage,onBoard:s.onBoard,destination:s.destination,boardName:s.boardName,currentBoardDisabledWhy:s.onBoard&&viewOnlyNow()?word('lock.says',uiLanguage):undefined,uncheckedFolders:s.unchecked,progress:s.progress,outcome:s.outcome,stopped:s.stopped,replanning:s.replanning});
 }
 function paintBringInModal(inPlace=false){
   if(!bringInState)return;
@@ -2057,14 +2057,21 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       break;
     }
     case 'bring-in-where': {
-      if(refusal(d,'edit.import-html')||!bringInState||bringInState.busy)break;
-      const nextDest=el.dataset.where==='new'?'new':'current';
-      if(nextDest===bringInState.destination)break;
-      if(nextDest==='current'&&(!bringInState.onBoard||viewOnlyNow()))break;
-      const nextPlan=await planHtmlImport(bringInState.source,nextDest,bringInPlanTarget(),{via:bringInState.via,at:bringInState.at});
-      bringInState.destination=nextDest;
-      bringInState.plan=nextPlan;
-      if(!bringInState.boardName)bringInState.boardName=nextPlan.boards.find(b=>b.destination==='new')?.name??'';
+      if(refusal(d,'edit.import-html')||!bringInState||bringInState.busy||bringInState.replanning)break;
+      const s=bringInState,nextDest=el.dataset.where==='new'?'new':'current';
+      if(nextDest===s.destination)break;
+      if(nextDest==='current'&&(!s.onBoard||viewOnlyNow()))break;
+      // While the sheet plans again it cannot be pressed: what it shows is what a press would bring in.
+      s.replanning=true;paintBringInModal(true);
+      let nextPlan:HtmlPlan;
+      try{nextPlan=await planHtmlImport(s.source,nextDest,bringInPlanTarget(),{via:s.via,at:s.at});}
+      catch(error){if(bringInState===s){s.replanning=false;paintBringInModal(true);}toast(reasonSentence(typeof error==='string'?error:'io',uiLanguage));break;}
+      // Closed or replaced while it was planning: nothing to show it on.
+      if(bringInState!==s)break;
+      s.replanning=false;
+      s.destination=nextDest;
+      s.plan=nextPlan;
+      if(!s.boardName)s.boardName=nextPlan.boards.find(b=>b.destination==='new')?.name??'';
       paintBringInModal(true);
       modalRoot.querySelector<HTMLElement>(`[data-action="bring-in-where"][data-where="${nextDest}"]`)?.focus();
       break;
@@ -2076,19 +2083,20 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       break;
     }
     case 'bring-in-apply': {
-      if(refusal(d,'edit.import-html')||!bringInState||bringInState.busy)break;
-      const s=bringInState,vm=bringInViewNow();
+      if(refusal(d,'edit.import-html')||!bringInState||bringInState.busy||bringInState.replanning)break;
+      // The press acts on the plan the sheet shows now, held here to the end.
+      const s=bringInState,vm=bringInViewNow(),plan=s.plan,destination=s.destination,boardName=s.boardName;
       if(vm.kind==='refusal'||vm.primaryDisabled)break;
       const isTree=vm.kind==='tree';
-      const selectedIds=isTree?vm.selectedBoardIds:s.plan.boards.filter(b=>!b.code&&b.pages.length>0).map(b=>b.id);
+      const selectedIds=isTree?vm.selectedBoardIds:plan.boards.filter(b=>!b.code&&b.pages.length>0).map(b=>b.id);
       if(!selectedIds.length)break;
       const selectedSet=new Set(selectedIds);
-      const targets=s.plan.boards.filter(b=>selectedSet.has(b.id));
+      const targets=plan.boards.filter(b=>selectedSet.has(b.id));
       const touchesCurrent=targets.some(b=>b.destination==='current');
       if(touchesCurrent&&heldBack(d,'edit.import-html'))break;
       if(touchesCurrent&&(screen!=='editor'||project.id!==s.boardId)){toast(word('import.changed',uiLanguage));closeModal();break;}
       const names:Record<string,string>={};
-      if(!isTree&&s.destination==='new'&&targets.length===1&&s.boardName.trim())names[targets[0].id]=s.boardName.trim();
+      if(!isTree&&destination==='new'&&targets.length===1&&boardName.trim())names[targets[0].id]=boardName.trim();
       const boardStates:Record<string,'wait'|'making'|'done'|'stopped'|'failed'>={};
       const idByName=new Map<string,string>();
       for(const b of targets){boardStates[b.id]='wait';idByName.set(names[b.id]??b.name,b.id);}
@@ -2100,8 +2108,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       paintBringInModal(true);
       let done:Change|null=null;
       const target=bringInPlanTarget((change,dd,row)=>{done=commit(change,dd,row);});
-      const result=await applyHtmlPlan(s.plan,d,target,{
-        acceptSplit:s.plan.splits.length>0,
+      const result=await applyHtmlPlan(plan,d,target,{
+        acceptSplit:plan.splits.length>0,
         signal:abort.signal,
         boardIds:isTree?selectedIds:undefined,
         names:Object.keys(names).length?names:undefined,
@@ -2126,19 +2134,20 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       const activeOutcomes=isTree?result.boards.filter(b=>selectedSet.has(b.id)):result.boards;
       const made=activeOutcomes.filter(b=>b.code==='made');
       const partial=activeOutcomes.some(b=>b.code!=='made');
-      if(partial){
-        s.outcome=activeOutcomes;
-        if(made.length&&screen==='home')hubRefresh(d);
-        else if(made.some(b=>s.plan.boards.find(pb=>pb.id===b.id)?.destination==='current')&&screen==='editor')render(d);
-        paintBringInModal(true);
-        break;
-      }
-      bringInState=null;
-      closeModal();
-      const destOf=(id:string)=>s.plan.boards.find(b=>b.id===id)?.destination;
+      // Only boards that were made are counted as made; the board in view is never among them (0.3-L2a fix 1 A1).
+      const destOf=(id:string)=>plan.boards.find(b=>b.id===id)?.destination;
       const madeCurrent=made.find(b=>destOf(b.id)==='current');
       const madeNew=made.filter(b=>destOf(b.id)==='new');
-      if(madeCurrent&&!madeNew.length&&screen==='editor'){
+      if(partial){
+        s.outcome=activeOutcomes;
+        if(madeNew.length&&screen==='home')hubRefresh(d);
+        else if(madeCurrent&&screen==='editor')render(d);
+        if(bringInState===s)paintBringInModal(true);
+        break;
+      }
+      if(bringInState===s)bringInState=null;
+      closeModal();
+      if(madeCurrent&&screen==='editor'){
         const firstId=madeCurrent.pages[0]?.id;
         if(firstId){selected='';pagePicked=firstId;}
         render(d);
@@ -2146,15 +2155,11 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
         else if(firstId)fitFrame(firstId,d);
         const n=madeCurrent.pages.length;
         undoable(n===1?word('bring.toastPageOne',uiLanguage):word('bring.toastPages',uiLanguage,{n:String(n)}),done);
-      }else if(madeNew.length===1&&!madeCurrent){
-        const entry=library.entries.find(e=>e.project.id===madeNew[0].id);
-        if(entry)openProject(entry.project,d);
-        else{screen='home';render(d);}
-        toast(word('bring.toastBoardOne',uiLanguage,{name:madeNew[0].name}));
-      }else{
-        screen='home';
-        render(d);
-        toast(word('bring.toastBoards',uiLanguage,{n:String(made.length)}));
+      }else if(madeNew.length){
+        // As the other new-board paths go: the board in view is left and the disk caught up before the next one opens.
+        const entry=madeNew.length===1?library.entries.find(e=>e.project.id===madeNew[0].id):undefined;
+        await leave(async()=>{await bounded(flushDisk());if(entry)openProject(entry.project,d);else{screen='home';closeModal();render(d);}});
+        toast(madeNew.length===1?word('bring.toastBoardOne',uiLanguage,{name:madeNew[0].name}):word('bring.toastBoards',uiLanguage,{n:String(madeNew.length)}));
       }
       break;
     }

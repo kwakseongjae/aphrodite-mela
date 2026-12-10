@@ -415,6 +415,7 @@ export const words={
   'bring.treeFailed':pair('Not made','만들지 못했어요'),
   'bring.busyPages':pair('Bringing in pages · {index} of {total}','페이지를 넣는 중이에요 · {index}/{total}'),
   'bring.busyBoards':pair('Making boards · {index} of {total} ({board})','보드를 만드는 중이에요 · {index}/{total} ({board})'),
+  'bring.replanning':pair('Looking again…','다시 살펴보고 있어요…'),
   'bring.busyOne':pair('Preparing "{board}"…','"{board}" 준비 중…'),
   'bring.partialTitle':pair('Stopped after {made} board(s).','보드 {made}개를 만들고 멈췄어요.'),
   'bring.partialNoneTitle':pair('Nothing was brought in.','아무것도 넣지 않았어요.'),

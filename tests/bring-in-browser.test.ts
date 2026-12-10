@@ -35,16 +35,18 @@ async function installNativeMock(mock: NativeMock) {
     window.__APHRODITE_IMPORT__ = 'test-shell';
     window.__MOCK_IMPORT__ = ${JSON.stringify(mock)};
     window.__TAURI_INTERNALS__ = {
-      invoke(cmd, args = {}) {
+      async invoke(cmd, args = {}) {
         const state = window.__MOCK_IMPORT__;
         if (cmd === 'html_project_pick') {
           const mode = args.tree ? 'tree' : args.folder ? 'folder' : 'files';
-          return Promise.resolve(state.pick?.[mode] ?? null);
+          return state.pick?.[mode] ?? null;
         }
         if (cmd === 'html_import_read') {
+          // A test holds every read on this latch while it presses something mid-plan.
+          if (window.__READ_GATE__) await window.__READ_GATE__.promise;
           const text = state.files?.[args.grant]?.[args.name];
           if (text === undefined) return Promise.reject('missing');
-          return Promise.resolve(new TextEncoder().encode(text).buffer);
+          return new TextEncoder().encode(text).buffer;
         }
         if (cmd === 'html_project_inspect') {
           const m = state.media?.[args.grant]?.[args.name];
@@ -63,6 +65,15 @@ async function installNativeMock(mock: NativeMock) {
 }
 
 const board = async () => JSON.parse(await rig.page.evaluate('scene.boardJson()') as string);
+const library = async () => JSON.parse(await rig.page.evaluate(() => localStorage.getItem('aphrodite-project-library-v1') || '{"entries":[]}'));
+const holdReads = () => rig.page.evaluate(() => { let release!: () => void; const promise = new Promise<void>(r => { release = r; }); (window as any).__READ_GATE__ = {promise, release}; });
+const releaseReads = () => rig.page.evaluate(() => { const gate = (window as any).__READ_GATE__; (window as any).__READ_GATE__ = undefined; gate?.release(); });
+const toastTexts = () => rig.page.evaluate(() => [...document.querySelectorAll('#toast [data-toast]')].map(t => ({text: (t as HTMLElement).innerText, undo: !!t.querySelector('[data-action="undo"]')})));
+const twoPageFolder: NativeMock = {
+  pick: {folder: {issues: [], folders: [{grant: 'g2', name: '봄', names: ['a.html', 'b.html'], overflow: 0, issues: []}]}},
+  files: {g2: {'a.html': '<title>A</title><img src="x.png">', 'b.html': '<title>B</title><p>b</p>'}},
+  media: {g2: {'x.png': {sha: 'c'.repeat(64), bytes: 10, mime: 'image/png'}}},
+};
 
 test('rail and Home menus say Bring in / 넣기, have no address row, and empty Home shows the quiet invite', async () => {
   const {page} = rig;
@@ -324,4 +335,66 @@ test('look sheet scrolls inside itself with primary button visible at 1024x640, 
     const reply = await page.evaluate(action => (window as any).aphroditeAgent.run('act', {action}, 'astra'), act);
     assert.equal(reply.status, 403, `agent act ${act} must return 403, got ${JSON.stringify(reply)}`);
   }
+});
+
+test('a sheet acts on the plan it shows: while "새 보드로" is planning again the primary press does nothing, then it makes the new board and leaves this one alone', async () => {
+  const {page} = rig;
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await installNativeMock(twoPageFolder);
+  const here = (await board()).id;
+  const pagesHere = (await board()).pages.length;
+  const othersBefore = (await library()).entries.filter((e: any) => e.project.id !== here).length;
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  await holdReads();
+  await sheet.locator('[data-action="bring-in-where"][data-where="new"]').click();
+  const apply = sheet.locator('[data-action="bring-in-apply"]');
+  await page.waitForFunction(() => document.querySelector('#modal-root [data-action="bring-in-apply"]')?.hasAttribute('disabled'));
+  assert.equal(await apply.getAttribute('aria-busy'), 'true', 'the primary says it is busy while the sheet plans again');
+  assert.equal(await sheet.locator('[data-action="bring-in-where"][data-where="current"]').isDisabled(), true, 'the destination cannot be switched mid-plan');
+  await apply.click({force: true});
+  await page.waitForTimeout(200);
+  assert.equal(await sheet.count(), 1, 'the press during the re-plan did nothing');
+  await releaseReads();
+  await page.waitForFunction(() => !document.querySelector('#modal-root [data-action="bring-in-apply"]')?.hasAttribute('disabled'));
+  assert.equal(await apply.innerText(), '새 보드 만들기');
+  await apply.click();
+  await sheet.waitFor({state: 'detached'});
+  const entries = (await library()).entries;
+  assert.equal(entries.filter((e: any) => e.project.id !== here).length, othersBefore + 1, 'one new board was made');
+  assert.equal(entries.find((e: any) => e.project.id === here).project.pages.length, pagesHere, 'this board is untouched');
+  const made = entries.find((e: any) => e.project.name === '봄');
+  assert.ok(made, 'the new board carries the folder name');
+  assert.equal(made.project.pages.length, 2);
+  assert.equal((await board()).id, made.project.id, 'the person is on the new board');
+  const said = await toastTexts();
+  assert.ok(said.some(t => /보드 "봄"/.test(t.text)), JSON.stringify(said));
+  assert.deepEqual(errors, []);
+});
+
+test('Escape while the sheet is planning again closes it cleanly and nothing lands', async () => {
+  const {page} = rig;
+  const errors: string[] = [];
+  page.on('pageerror', e => errors.push(String(e)));
+  await installNativeMock(twoPageFolder);
+  const before = await board();
+  const entriesBefore = (await library()).entries.length;
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  await holdReads();
+  await sheet.locator('[data-action="bring-in-where"][data-where="new"]').click();
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({state: 'detached'});
+  await releaseReads();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#modal-root [data-bring-in-sheet]').count(), 0, 'the finished re-plan does not bring the sheet back');
+  assert.deepEqual(await toastTexts(), [], 'nothing is said about a sheet that was closed');
+  assert.equal((await board()).pages.length, before.pages.length);
+  assert.equal((await library()).entries.length, entriesBefore);
+  assert.deepEqual(errors, []);
 });
