@@ -5,7 +5,8 @@ import {newBoard} from '../src/editor/starter';
 import {ensureSpace} from '../src/editor/space';
 import {begin, end, newHistory, stepForScreen} from '../src/ledger/session';
 import type {ImportTarget} from '../src/import/html';
-import {keepSiteCard, landSite, prepareSite, readSite, type PreparedSite} from '../src/site/read';
+import {keepSiteCard, landSite, prepareSite, readSite} from '../src/site/read';
+import {keepCard, openSite, readCard} from '../src/site/native';
 import {fakeWeb, PNG, WOFF2, type Resource} from './support/site-web';
 
 const person = personAt({isTrusted: true})!;
@@ -32,6 +33,7 @@ const STUDIO = `<!doctype html><html lang="en"><head><meta charset="utf-8"><titl
 <link rel="stylesheet" href="css/site.css">
 <link rel="stylesheet" href="https://cdn.example/theme">
 <link rel="stylesheet" href="https://locked.example/private">
+<link rel="stylesheet" href="media:${'b'.repeat(64)}">
 <script src="/app.js"></script><script>document.title = 'changed';</script>
 </head><body onload="go()">
 <img src="/img/hero" alt="">
@@ -39,7 +41,7 @@ const STUDIO = `<!doctype html><html lang="en"><head><meta charset="utf-8"><titl
 <video src="/media/loop.mp4" poster="/media/poster"></video>
 <audio><source src="/media/theme.mp3"></audio>
 <iframe src="https://maps.example/embed"></iframe>
-<a href="/about">About</a>
+<a href="/about">About</a> <a href="page:board-1">Board</a>
 </body></html>`;
 
 const studio: Record<string, Resource> = {
@@ -62,6 +64,10 @@ test('reading another site is the person\'s: an agent, a forged person and nobod
       }
       await assert.rejects(readSite('https://studio.example/work', d), e => e === 'person_only');
       await assert.rejects(keepSiteCard({identity: {address: 'https://studio.example/work', title: {value: null}}} as never, d), e => e === 'person_only');
+      // The adapter itself checks the author at every call: the native side cannot tell an agent's command run in this window from the person.
+      await assert.rejects(openSite('https://studio.example/work', 'bring', d), e => e === 'person_only');
+      await assert.rejects(keepCard({url: 'https://studio.example/work'}, {}, d), e => e === 'person_only');
+      await assert.rejects(readCard('0123456789abcdef', d), e => e === 'person_only');
     }
     assert.deepEqual(web.calls, [], 'not one command was called');
   });
@@ -89,6 +95,8 @@ test('a page brought in inlines its sheets and brings pictures and fonts by hash
     assert.match(html, /<style>@font-face\{font-family:Brand;src:url\("media:[0-9a-f]{64}"\)/);
     assert.match(html, /<img src="media:[0-9a-f]{64}" alt="">/);
     assert.match(html, /<img src="#" alt="">/, 'a media: name from someone else\'s page points nowhere');
+    assert.match(html, /<link rel="stylesheet" href="#">/, 'nor in a stylesheet link');
+    assert.match(html, /<a href="#">Board<\/a>/, 'and a page: name is not a way to the person\'s own pages');
     assert.match(html, /<video src="\/media\/loop\.mp4" poster="media:[0-9a-f]{64}">/);
     assert.match(html, /<script src="\/app\.js"><\/script>/);
     assert.match(html, /<iframe src="https:\/\/maps\.example\/embed">/);
@@ -99,10 +107,12 @@ test('a page brought in inlines its sheets and brings pictures and fonts by hash
     assert.deepEqual(site.report.fetched.stylesheets, 2);
     const issues = site.report.issues.filter(i => i.code !== 'not_fetched');
     assert.deepEqual(issues, [
+      {address: 'media:' + 'b'.repeat(64), code: 'outside'},
+      {address: 'media:' + 'a'.repeat(64), code: 'outside'},
+      {address: 'page:board-1', code: 'outside'},
       {address: 'https://studio.example/work/css/missing.png', code: 'not_found', kind: 'file'},
       {address: 'https://locked.example/private', code: 'forbidden', kind: 'stylesheet'},
-      {address: 'media:' + 'a'.repeat(64), code: 'outside'},
-    ], 'in the order the page names them, each with the code the reader gave');
+    ], 'the page\'s own names for the person\'s files first, then the rest in page order, each with its code');
     assert.deepEqual(site.report.issues.filter(i => i.code === 'not_fetched').map(i => i.kind).sort(), ['audio', 'frame', 'script', 'video']);
     assert.deepEqual([...new Set(progress)], ['page', 'styles', 'files']);
     // The page can be shown behind the wall before anything is recorded: its pictures come from the reading's memory.
@@ -137,6 +147,19 @@ test('landing is one undoable change on the person\'s import row, with the files
     const receipts = web.calls.find(([cmd]) => cmd === 'site_finish')![1].receipts as [string, boolean][];
     assert.equal(receipts.length, 5);
     assert.ok(receipts.every(([, keep]) => keep), 'every file the page names is published');
+  });
+});
+
+test('a page that landed stays landed when its files cannot be settled, and says so', async () => {
+  await withWeb(studio, async web => {
+    const {project, target} = setup();
+    const site = await prepareSite('https://studio.example/work', 'bring', person);
+    site.transport = {...site.transport, finish: async () => { throw 'missing'; }};
+    const landed = await landSite(site, person, target);
+    assert.deepEqual(landed.finishIssue, {code: 'missing'});
+    assert.equal(project.pages.length, 2);
+    assert.equal(project.ledger!.changes.length, 1);
+    void web;
   });
 });
 
