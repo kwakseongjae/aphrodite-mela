@@ -1,0 +1,17 @@
+:root {
+  --paper: #fffaf3;
+  --ink: #1d1b16;
+  --accent: #d4552b;
+  --card: #ffffff;
+  --radius: 12px;
+}
+body { background: var(--paper); color: var(--ink); font-family: "Source Serif 4", Georgia, serif; font-size: 18px; margin: 0; }
+h1 { font-family: "Inter", system-ui, sans-serif; font-size: 4rem; color: var(--ink); }
+h3 { font-family: "Inter", system-ui, sans-serif; font-size: 1.25rem; }
+a { color: var(--accent); }
+.top { padding: 16px 32px; border-bottom: 1px solid #e8e0d4; }
+main { max-width: 1120px; margin: 0 auto; padding: 0 32px; }
+.card { background: var(--card); border-radius: var(--radius); border: 1px solid #e8e0d4; }
+.button { background: var(--accent); color: #ffffff; border-radius: 999px; padding: 12px 24px; }
+.button:hover { background: #b8431d; }
+@font-face { font-family: "Source Serif 4"; src: url("../fonts/serif.woff2") format("woff2"); }

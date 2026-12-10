@@ -48,6 +48,7 @@ fn main() {
         .manage(connect::LimitsCache::default())
         .manage(agent::AgentBridge::default())
         .manage(opened::OpenedState(Default::default()))
+        .manage(references::site::SiteState::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(import::plugin())
         .plugin(tauri_plugin_fs::init())
@@ -92,6 +93,8 @@ fn main() {
             references::references_add,
             references::references_delete,
             references::references_fetch,
+            references::references_card_keep,
+            references::references_card,
             skills::skills_status,
             skills::skills_install,
             skills::skills_remove,
@@ -129,6 +132,13 @@ fn main() {
             import::html_project_check,
             import::html_project_inspect,
             import::html_project_publish,
+            references::site::site_open,
+            references::site::site_style,
+            references::site::site_file,
+            references::site::site_media,
+            references::site::site_stage,
+            references::site::site_finish,
+            references::site::site_close,
             opened::opened_take,
             opened::opened_file_read
         ])
