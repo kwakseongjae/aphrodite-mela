@@ -443,14 +443,18 @@ check('a screenshot and an mp4 dropped from the Finder land on the board as one 
     paint(0);
     const png = await new Promise(r => c.toBlob(r, 'image/png'));
     const type = MediaRecorder.isTypeSupported('video/mp4') ? 'video/mp4' : 'video/webm';
-    const rec = new MediaRecorder(c.captureStream(15), {mimeType: type}); const parts = []; rec.ondataavailable = e => parts.push(e.data);
-    rec.start(); for (let t = 0; t < 30; t++) { paint(t); await new Promise(r => setTimeout(r, 66)); } rec.stop(); await new Promise(r => rec.onstop = r);
+    const record = async () => { const rec = new MediaRecorder(c.captureStream(15), {mimeType: type}); const parts = []; rec.ondataavailable = e => parts.push(e.data);
+      rec.start(); for (let t = 0; t < 30; t++) { paint(t); await new Promise(r => setTimeout(r, 66)); } rec.stop(); await new Promise(r => rec.onstop = r); return new Blob(parts, {type}); };
+    // On CI's x86_64 runner the recorder has handed back an empty clip (seen once in about 420 recordings, 0.3-N1b fix 9h), which the app rightly refuses: record again.
+    let clip = await record(), tries = 1; while (!clip.size && tries < 3) { clip = await record(); tries++; }
     const b64 = async b => { const s = new Uint8Array(await b.arrayBuffer()); let out = ''; for (let i = 0; i < s.length; i += 32768) out += String.fromCharCode(...s.subarray(i, i + 32768)); return btoa(out); };
-    return {png: await b64(png), video: await b64(new Blob(parts, {type})), ext: type === 'video/mp4' ? 'mp4' : 'webm'};
+    return {png: await b64(png), video: await b64(clip), ext: type === 'video/mp4' ? 'mp4' : 'webm', tries};
   })()`, BIG_REPLY_MS);
+  assert.ok(made.video.length, `the browser's recorder gave back an empty clip ${made.tries} times`);
   writeFileSync(fileAt('screenshot.png'), Buffer.from(made.png, 'base64'));
   writeFileSync(fileAt(`clip.${made.ext}`), Buffer.from(made.video, 'base64'));
   result.videoKind = made.ext;
+  result.clipTries = made.tries;
   await personClicks('zoom-fit');
   await sleep(400);
   const before = await seq();
