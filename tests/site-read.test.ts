@@ -1,0 +1,198 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {agentDispatch, personAt, sourceFor, type Dispatch} from '../src/agent/dispatch';
+import {newBoard} from '../src/editor/starter';
+import {ensureSpace} from '../src/editor/space';
+import {begin, end, newHistory} from '../src/ledger/session';
+import type {ImportTarget} from '../src/import/html';
+import {keepSiteCard, landSite, prepareSite, readSite, type PreparedSite} from '../src/site/read';
+import {fakeWeb, PNG, WOFF2, type Resource} from './support/site-web';
+
+const person = personAt({isTrusted: true})!;
+function setup() {
+  const project = newBoard('Test');
+  ensureSpace(project);
+  const history = newHistory(project);
+  const target: ImportTarget = {current: () => project, storage: () => ({library: {version: 1, entries: []}, limit: {unit: 'bytes', limit: 100_000_000}}), defaultName: n => 'Sheet ' + n,
+    commit(change, dispatch, row) {
+      const before = begin(project, history);
+      change();
+      end(project, before, {author: dispatch.author, source: sourceFor(row)}, history);
+    }};
+  return {project, target, history};
+}
+
+async function withWeb<T>(resources: Record<string, Resource>, run: (web: ReturnType<typeof fakeWeb>) => Promise<T>) {
+  const web = fakeWeb(resources);
+  web.install();
+  try { return await run(web); } finally { web.remove(); }
+}
+
+const STUDIO = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>Studio Ono</title>
+<link rel="stylesheet" href="css/site.css">
+<link rel="stylesheet" href="https://cdn.example/theme">
+<link rel="stylesheet" href="https://locked.example/private">
+<script src="/app.js"></script><script>document.title = 'changed';</script>
+</head><body onload="go()">
+<img src="/img/hero" alt="">
+<img src="media:${'a'.repeat(64)}" alt="">
+<video src="/media/loop.mp4" poster="/media/poster"></video>
+<audio><source src="/media/theme.mp3"></audio>
+<iframe src="https://maps.example/embed"></iframe>
+<a href="/about">About</a>
+</body></html>`;
+
+const studio: Record<string, Resource> = {
+  'https://studio.example/work': {final: 'https://studio.example/work/', body: STUDIO},
+  'https://studio.example/work/css/site.css': {body: '@font-face{font-family:Brand;src:url(../fonts/brand.woff2) format("woff2")}\nbody{background:url(/img/paper);font-family:Brand}\n.gone{background:url(missing.png)}'},
+  'https://cdn.example/theme': {final: 'https://assets.example/v2/theme.css', body: '.band{background-image:url(bg)}'},
+  'https://locked.example/private': {refuse: 'forbidden'},
+  'https://studio.example/img/hero': {body: PNG},
+  'https://studio.example/img/paper': {body: Uint8Array.from([...PNG, 1])},
+  'https://studio.example/work/fonts/brand.woff2': {mime: 'font/woff2', body: WOFF2},
+  'https://assets.example/v2/bg': {body: Uint8Array.from([...PNG, 2])},
+  'https://studio.example/media/poster': {body: Uint8Array.from([...PNG, 3])},
+};
+
+test('reading another site is the person\'s: an agent, a forged person and nobody are refused before any request', async () => {
+  await withWeb(studio, async web => {
+    for (const d of [agentDispatch('agent', 'mcp'), agentDispatch('agent', 'loopback'), agentDispatch('agent', 'inApp'), {...person} as Dispatch, undefined]) {
+      for (const purpose of ['read', 'bring'] as const) {
+        await assert.rejects(prepareSite('https://studio.example/work', purpose, d), e => e === 'person_only');
+      }
+      await assert.rejects(readSite('https://studio.example/work', d), e => e === 'person_only');
+      await assert.rejects(keepSiteCard({identity: {address: 'https://studio.example/work', title: {value: null}}} as never, d), e => e === 'person_only');
+    }
+    assert.deepEqual(web.calls, [], 'not one command was called');
+  });
+});
+
+test('a page brought in inlines its sheets and brings pictures and fonts by hash, and no script, frame, video or sound is fetched', async () => {
+  await withWeb(studio, async web => {
+    const {project} = setup();
+    const progress: string[] = [];
+    const site = await prepareSite('https://studio.example/work', 'bring', person, {onProgress: p => progress.push(p.step)});
+    const {html} = site.document;
+    assert.deepEqual(site.origin.kind, 'other-site');
+    assert.deepEqual([site.origin.address, site.origin.finalAddress], ['https://studio.example/work', 'https://studio.example/work/']);
+    // Relative addresses resolve against the final address, and a sheet's against its own final address after a redirect.
+    assert.ok(web.requested.includes('https://studio.example/work/css/site.css'));
+    assert.ok(web.requested.includes('https://studio.example/work/fonts/brand.woff2'), 'a font resolves against its sheet');
+    assert.ok(web.requested.includes('https://assets.example/v2/bg'), 'a redirected sheet resolves against where it ended');
+    for (const never of ['/app.js', 'loop.mp4', 'theme.mp3', 'maps.example', 'media:']) {
+      assert.ok(!web.requested.some(a => a.includes(never)), never + ' was never asked for');
+    }
+    assert.ok(!web.calls.some(([cmd]) => cmd === 'site_stage' || cmd === 'site_finish'), 'nothing is recorded while the page is only looked at');
+    assert.equal(project.pages.length, 1);
+    // The engine's own rewriting: sheets inlined, media by hash, scripts and other network references as written.
+    assert.doesNotMatch(html, /href="css\/site\.css"/);
+    assert.match(html, /<style>@font-face\{font-family:Brand;src:url\("media:[0-9a-f]{64}"\)/);
+    assert.match(html, /<img src="media:[0-9a-f]{64}" alt="">/);
+    assert.match(html, /<img src="#" alt="">/, 'a media: name from someone else\'s page points nowhere');
+    assert.match(html, /<video src="\/media\/loop\.mp4" poster="media:[0-9a-f]{64}">/);
+    assert.match(html, /<script src="\/app\.js"><\/script>/);
+    assert.match(html, /<iframe src="https:\/\/maps\.example\/embed">/);
+    assert.match(html, /<link rel="stylesheet" href="https:\/\/locked\.example\/private">/);
+    assert.equal(site.document.files.size, 5);
+    assert.deepEqual(site.report.notFetched, {script: 1, frame: 1, video: 1, audio: 1});
+    assert.deepEqual(site.report.scripts, {external: 1, inline: 1, handlers: 1});
+    assert.deepEqual(site.report.fetched.stylesheets, 2);
+    const issues = site.report.issues.filter(i => i.code !== 'not_fetched');
+    assert.deepEqual(issues, [
+      {address: 'https://locked.example/private', code: 'forbidden', kind: 'stylesheet'},
+      {address: 'https://studio.example/work/css/missing.png', code: 'not_found', kind: 'file'},
+      {address: 'media:' + 'a'.repeat(64), code: 'outside'},
+    ]);
+    assert.deepEqual(site.report.issues.filter(i => i.code === 'not_fetched').map(i => i.kind).sort(), ['audio', 'frame', 'script', 'video']);
+    assert.deepEqual([...new Set(progress)], ['page', 'styles', 'files']);
+    // The page can be shown behind the wall before anything is recorded: its pictures come from the reading's memory.
+    const sha = [...site.document.files.keys()][0];
+    assert.ok((await site.transport.media(sha)).length > 0);
+  });
+});
+
+test('landing is one undoable change on the person\'s import row, with the files the page uses published', async () => {
+  await withWeb(studio, async web => {
+    const {project, target} = setup();
+    const site = await prepareSite('https://studio.example/work', 'bring', person);
+    for (const d of [agentDispatch('agent', 'mcp'), {...person} as Dispatch, undefined]) {
+      await assert.rejects(landSite(site, d, target), e => e === 'person_only');
+    }
+    assert.ok(!web.calls.some(([cmd]) => cmd === 'site_stage'), 'a refused landing stages nothing');
+    const landed = await landSite(site, person, target);
+    assert.equal(project.pages.length, 2);
+    const page = project.pages[1];
+    assert.deepEqual(landed.page, {id: page.id, name: 'Studio Ono'});
+    assert.equal(page.kind, 'html');
+    assert.equal(page.html, site.document.html);
+    assert.equal(project.ledger!.changes.length, 1, 'one change, so one undo takes it back');
+    assert.deepEqual(project.ledger!.changes[0].author, person.author);
+    assert.equal(project.ledger!.changes[0].source, 'board:import-html');
+    assert.deepEqual(landed.origin, site.origin);
+    assert.deepEqual(landed.files.count, 5);
+    const staged = web.calls.find(([cmd]) => cmd === 'site_stage')![1].shas as string[];
+    assert.deepEqual(new Set(staged), new Set(site.document.files.keys()));
+    const receipts = web.calls.find(([cmd]) => cmd === 'site_finish')![1].receipts as [string, boolean][];
+    assert.equal(receipts.length, 5);
+    assert.ok(receipts.every(([, keep]) => keep), 'every file the page names is published');
+  });
+});
+
+test('a landing that cannot be placed lets every staged file go', async () => {
+  await withWeb(studio, async web => {
+    const {target} = setup();
+    const site = await prepareSite('https://studio.example/work', 'bring', person);
+    const other = setup();
+    target.current = () => other.project;
+    await assert.rejects(landSite(site, person, target), e => e === 'board_changed');
+    const receipts = web.calls.find(([cmd]) => cmd === 'site_finish')![1].receipts as [string, boolean][];
+    assert.ok(receipts.length && receipts.every(([, keep]) => !keep));
+    assert.equal(other.project.pages.length, 1);
+  });
+});
+
+test('a reading fetches the page and its sheets and never a picture or a font, and lands nothing', async () => {
+  await withWeb(studio, async web => {
+    const {card, report} = await readSite('https://studio.example/work', person);
+    assert.ok(!web.calls.some(([cmd]) => cmd === 'site_file'), 'no picture or font in a reading');
+    assert.equal(web.calls[0][1].purpose, 'read');
+    assert.equal(web.calls.at(-1)![0], 'site_close');
+    assert.equal(report.fetched.stylesheets, 2);
+    assert.equal(card.identity.title.value, 'Studio Ono');
+    assert.deepEqual(card.type.webFonts, [{family: 'Brand', sources: ['https://studio.example/work/fonts/brand.woff2']}]);
+    const site = await prepareSite('https://studio.example/work', 'read', person);
+    await assert.rejects(landSite(site, person, setup().target), e => e === 'not_in_reading');
+  });
+});
+
+test('a page that cannot come fails with its code and leaves no reading open', async () => {
+  for (const [resource, expected] of [
+    [{refuse: 'forbidden'}, 'forbidden'],
+    [{refuse: 'local_name'}, 'local_name'],
+    [{body: 'just words'}, 'not_html'],
+    [{body: '   '}, 'empty'],
+  ] as [Resource, string][]) {
+    await withWeb({'https://x.example/': resource}, async web => {
+      await assert.rejects(prepareSite('https://x.example/', 'bring', person), e => e === expected);
+      assert.equal(web.calls.filter(([cmd]) => cmd === 'site_close').length, resource.refuse ? 0 : 1);
+    });
+  }
+});
+
+test('a Korean page in EUC-KR declared by http-equiv, a header charset alone, and undeclared UTF-8 all decode as written', async () => {
+  const {readFileSync} = await import('node:fs');
+  const korean = readFileSync(new URL('./fixtures/site/korean/index.html', import.meta.url));
+  const plain = new TextEncoder().encode('<!doctype html><title>Café ☕ 한글</title><p>x');
+  const noMeta = Uint8Array.from(Buffer.from(korean.toString('latin1').replace(/<meta http-equiv[^>]*>/i, ''), 'latin1'));
+  for (const [body, charset, title] of [
+    [korean, undefined, '한빛 공방 - 손으로 만드는 가구'],
+    [korean, 'utf-8', '한빛 공방 - 손으로 만드는 가구'],
+    [noMeta, 'EUC-KR', '한빛 공방 - 손으로 만드는 가구'],
+    [plain, undefined, 'Café ☕ 한글'],
+  ] as [Uint8Array, string | undefined, string][]) {
+    await withWeb({'https://hanbit.example/': {body, charset}, 'https://hanbit.example/hanbit.css': {body: readFileSync(new URL('./fixtures/site/korean/hanbit.css', import.meta.url))}}, async () => {
+      const site = await prepareSite('https://hanbit.example/', 'read', person);
+      assert.equal(site.document.title, title, String(charset));
+    });
+  }
+});
