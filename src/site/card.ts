@@ -209,12 +209,12 @@ export function siteCard(input: CardInput): SiteCard {
     if (prop === 'font-family' || prop === 'font') {
       const stack = prop === 'font' ? /\d[\w.%]*(?:\/[\w.%]+)?\s+(.+)$/.exec(value)?.[1] : value;
       const first = stack?.split(',')[0]?.trim().replace(/^["']|["']$/g, '');
-      if (first && !/^(?:inherit|initial|unset|revert)$/i.test(first)) bump(families, first);
+      if (first && !/^(?:inherit|initial|unset|revert)$/i.test(first)) bump(families, clip(first, 80));
     }
     if (prop === 'font-size') { const px = pixels(value, root); if (px) fontSizes.push({px, selector}); }
     if (/^border(?:-[a-z]+)*-radius$/.test(prop)) {
       const first = value.trim().split(/\s+/)[0];
-      bump(radii, first);
+      bump(radii, clip(first, 40));
       const only = /^\.([\w\\:-]+)$/.exec(selector.trim());
       if (only && pill(first)) classRadius.set(only[1].replace(/\\/g, ''), 1);
     }
@@ -222,7 +222,7 @@ export function siteCard(input: CardInput): SiteCard {
       const parts = value.trim().split(/\s+/);
       const side = prop === 'padding' ? parts[parts.length === 1 ? 0 : 1] : parts[0];
       const contained = (decl.parent as {nodes?: Declaration[]})?.nodes?.some(n => n.type === 'decl' && /^max-width$|^width$/i.test(n.prop)) ?? false;
-      if (side && side !== '0') paddings.push({value: side, selector, contained});
+      if (side && side !== '0') paddings.push({value: clip(side, 40), selector, contained});
     }
   }
 
@@ -297,7 +297,7 @@ export function siteCard(input: CardInput): SiteCard {
   const card: SiteCard = {
     schema: CARD_SCHEMA,
     identity: {address: input.address, finalAddress: input.finalAddress, host, readAt: input.readAt,
-      language: {value: attr(html ?? ({attrs: []} as unknown as Element), 'lang')?.trim() || null, from: 'html', how: 'measured'},
+      language: {value: clip(attr(html ?? ({attrs: []} as unknown as Element), 'lang') ?? '', 35) || null, from: 'html', how: 'measured'},
       title: {value: title && clip(title, 300), from: 'page-words', how: 'measured'},
       description: {value: description ? clip(description, 300) : null, from: 'page-words', how: 'measured'}},
     colors: {from: 'css', how: 'measured', values: counted(colors, 16), roles},
@@ -320,13 +320,22 @@ export function siteCard(input: CardInput): SiteCard {
 
 const size = (card: SiteCard) => new TextEncoder().encode(JSON.stringify(card)).length;
 
-/** Within MAX_CARD_BYTES: the longest lists give way first, then the samples. */
+/**
+ * Within MAX_CARD_BYTES, cut in this order until it fits: web-font sources and the colour list; the samples to six; the shorter
+ * lists; the samples' length and the web fonts; then three samples, two families and four kinds of the first screen; and last
+ * no samples, four colours, no radii, and a title and description of 100 characters. The addresses the card is filed under are
+ * never cut: the archive caps them at 2,000 characters each, so the last step always fits.
+ */
 function fit(card: SiteCard): SiteCard {
   const steps: ((c: SiteCard) => void)[] = [
     c => { c.colors.values = c.colors.values.slice(0, 10); c.type.webFonts = c.type.webFonts.slice(0, 3).map(f => ({...f, sources: f.sources.slice(0, 1)})); },
     c => { c.untrustedText.headings = c.untrustedText.headings.slice(0, 6); c.untrustedText.navigation = c.untrustedText.navigation.slice(0, 6); },
     c => { c.colors.values = c.colors.values.slice(0, 6); c.shape.radii = c.shape.radii.slice(0, 4); c.type.families = c.type.families.slice(0, 4); },
     c => { c.untrustedText.headings = c.untrustedText.headings.map(h => clip(h, 60)); c.untrustedText.navigation = c.untrustedText.navigation.map(h => clip(h, 40)); c.type.webFonts = []; },
+    c => { c.untrustedText.headings = c.untrustedText.headings.slice(0, 3); c.untrustedText.navigation = c.untrustedText.navigation.slice(0, 3);
+      c.type.families = c.type.families.slice(0, 2); c.firstScreen.outline = c.firstScreen.outline.slice(0, 4); },
+    c => { c.untrustedText.headings = []; c.untrustedText.navigation = []; c.colors.values = c.colors.values.slice(0, 4); c.shape.radii = [];
+      for (const row of [c.identity.title, c.identity.description]) if (row.value) row.value = clip(row.value, 100); },
   ];
   for (const step of steps) { if (size(card) <= MAX_CARD_BYTES) break; step(card); }
   return card;
