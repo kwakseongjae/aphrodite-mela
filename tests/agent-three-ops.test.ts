@@ -138,6 +138,8 @@ test('duplicate keeps the limits a person meets: a full page, and a page with no
 
 test('duplicate_page adds "<name> copy" last, with fresh ids, framed as any new frame; the person stays where they are', () => {
   const {p, a, b} = board();
+  // The source is a mobile frame: the copy still gets the desktop frame every new frame gets, as the person's copy does.
+  p.space!.frames[b.id] = {...p.space!.frames[b.id], preset: 'mobile'};
   const picked = a.blocks[0].id;
   const r = landed(p, {ops: [{op: 'duplicate_page', page_id: b.id}]}, picked);
   assert.equal(r.project.pages.length, p.pages.length + 1);

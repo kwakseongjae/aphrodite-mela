@@ -82,6 +82,9 @@ test('each op leaves the board as the person\'s own press on the same target lea
     {name: 'duplicate_page', press: 'duplicate-page', op: {ops: [{op: 'duplicate_page', page_id: p1}]}, samePage: false},
     {name: 'delete_page', press: 'delete-page', op: {ops: [{op: 'delete_page', page_id: p1}]}, samePage: true},
   ];
+  // A mobile frame to copy: the copy's frame is the desktop one any new frame gets, by the person's press and by the op.
+  const mobile = await apply({ops: [{op: 'frame', page_id: p1, preset: 'mobile'}]});
+  assert.equal(mobile.ok, true, JSON.stringify(mobile).slice(0, 400));
   for (const c of cases) {
     await run('act', {action: 'select', data: {id: x}});
     const start = await board();
