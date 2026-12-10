@@ -14,7 +14,7 @@ import {ImportFiles, References, type NetworkReference} from '../import/referenc
 import postcss from 'postcss';
 import values from 'postcss-value-parser';
 import {siteCard, type SiteCard} from './card';
-import {keepCard, openSite, type Purpose, type SiteTransport} from './native';
+import {keepCard, notPerson, openSite, type Purpose, type SiteTransport} from './native';
 
 export type {Purpose} from './native';
 /** Where a landed page came from. Written only by the person's landing. */
@@ -43,12 +43,10 @@ export type PreparedSite = {
   report: SiteReport;
   transport: SiteTransport;
 };
-export type LandedSite = {page: {id: string; name: string}; origin: SiteOrigin; files: {count: number; bytes: number}; report: SiteReport};
+export type LandedSite = {page: {id: string; name: string}; origin: SiteOrigin; files: {count: number; bytes: number}; report: SiteReport; finishIssue?: {code: string}};
 
 export const MAX_ISSUES = 128;
 const code = (error: unknown) => typeof error === 'string' && /^[a-z_]{2,40}$/.test(error) ? error : 'io';
-/** Both rows the person's own reading of another site stands on; neither is an agent's. */
-const notPerson = (dispatch: Dispatch | undefined) => !dispatch || !!refusal(dispatch, IMPORT_HTML) || !!refusal(dispatch, 'outside.import');
 
 /** Absolute addresses by number. A synthetic name `uN/r.css` stands for address N in the engine's file and folder logic. */
 class Addresses {
@@ -167,6 +165,21 @@ class SiteReferences extends References {
   }
 }
 
+const ADDRESSES = new Set(['src', 'href', 'xlink:href', 'poster', 'data', 'action', 'formaction', 'background']);
+/** Someone else's page cannot name a file on the person's board or one of their pages: such an address is written as `#`. */
+function ownNames(source: string, nodes: Element[], issue: (issue: SiteIssue) => void): string {
+  const edits: {start: number; end: number; value: string}[] = [];
+  for (const e of nodes) for (const a of e.attrs) {
+    const key = a.prefix ? a.prefix + ':' + a.name : a.name, at = e.sourceCodeLocation?.attrs?.[key];
+    if (!ADDRESSES.has(key) || !at || !/^\s*(?:media|page):/i.test(a.value)) continue;
+    edits.push({start: at.startOffset, end: at.endOffset, value: key + '="#"'});
+    issue({address: a.value, code: 'outside'});
+  }
+  let out = '', from = 0;
+  for (const edit of edits.sort((a, b) => a.start - b.start)) { out += source.slice(from, edit.start) + edit.value; from = edit.end; }
+  return out + source.slice(from);
+}
+
 /** What the page holds that is never fetched: scripts (external, inline, handlers), frames, video and sound. */
 function scan(nodes: Element[], base: string, book: Addresses, issue: (issue: SiteIssue) => void) {
   const notFetched: Record<NotFetched, number> = {script: 0, frame: 0, video: 0, audio: 0};
@@ -202,18 +215,18 @@ function scan(nodes: Element[], base: string, book: Addresses, issue: (issue: Si
 export async function prepareSite(address: string, purpose: Purpose, dispatch: Dispatch | undefined,
   options: {onProgress?: (progress: SiteProgress) => void} = {}): Promise<PreparedSite> {
   if (notPerson(dispatch)) throw 'person_only';
-  const {page, transport} = await openSite(address, purpose);
+  const {page, transport} = await openSite(address, purpose, dispatch);
   try {
     options.onProgress?.({step: 'page'});
-    const {text: source, encoding} = decode(page.body, 'html', 'utf-8', {charset: page.charset});
-    if (source.length > MAX_PAGE_HTML) throw 'too_large';
-    if (!source.trim()) throw 'empty';
-    const nodes = elements(source);
-    if (!/^\s*</.test(source) || (!nodes.length && !/^\s*<!doctype\s+html[\s>]/i.test(source))) throw 'not_html';
-    const {name, width} = metadata(nodes);
+    const {text: decoded, encoding} = decode(page.body, 'html', 'utf-8', {charset: page.charset});
+    if (decoded.length > MAX_PAGE_HTML) throw 'too_large';
+    if (!decoded.trim()) throw 'empty';
+    if (!/^\s*</.test(decoded) || (!elements(decoded).length && !/^\s*<!doctype\s+html[\s>]/i.test(decoded))) throw 'not_html';
     const report: SiteReport = {notFetched: {script: 0, frame: 0, video: 0, audio: 0}, scripts: {external: 0, inline: 0, handlers: 0},
       fetched: {stylesheets: 0, files: 0, bytes: page.body.length}, issues: [], overflow: 0};
     const issue = (found: SiteIssue) => { if (report.issues.length < MAX_ISSUES) report.issues.push(found); else report.overflow++; };
+    const source = ownNames(decoded, elements(decoded), issue), nodes = elements(source);
+    const {name, width} = metadata(nodes);
     const book = new Addresses(page.finalAddress);
     const baseHref = nodes.find(e => e.tagName === 'base' && attr(e, 'href') !== undefined && inDocument(e));
     let base = page.finalAddress;
@@ -277,7 +290,7 @@ export async function readSite(address: string, dispatch: Dispatch | undefined, 
 /** Keeps a card with its address in the archive, by the person's shell only (src-tauri/src/references.rs). */
 export async function keepSiteCard(card: SiteCard, dispatch: Dispatch | undefined, project?: string) {
   if (notPerson(dispatch)) throw 'person_only';
-  return keepCard({kind: 'link', url: card.identity.address, title: card.identity.title.value ?? '', addedBy: 'human'}, card, project);
+  return keepCard({kind: 'link', url: card.identity.address, title: card.identity.title.value ?? '', addedBy: 'human'}, card, dispatch, project);
 }
 
 /**
@@ -313,8 +326,10 @@ export async function landSite(site: PreparedSite, dispatch: Dispatch | undefine
         files: {count: shas.length, bytes: shas.reduce((sum, sha) => sum + (site.document.files.get(sha) ?? 0), 0)}};
     }, dispatch, IMPORT_HTML);
   } finally {
+    // As importHtml: a page that landed stays landed when settling its files fails, and says so; an earlier error is never masked.
     const accepted = new Set(kept);
-    await site.transport.finish(staged.flatMap(f => f.receipt ? [[f.receipt, accepted.has(f.sha)] as [string, boolean]] : []));
+    try { await site.transport.finish(staged.flatMap(f => f.receipt ? [[f.receipt, accepted.has(f.sha)] as [string, boolean]] : [])); }
+    catch (error) { if (landed) landed.finishIssue = {code: code(error)}; }
   }
   if (!landed) throw refused ?? 'io';
   return landed;

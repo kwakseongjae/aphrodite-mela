@@ -1,7 +1,9 @@
 // The one place the shell reaches the site reader (src-tauri/src/site.rs) and the archive's site cards. Every call carries the
 // shell credential, which only the app's own top frame holds; no agent route, tool or table row names any of these commands.
 import {invoke} from '@tauri-apps/api/core';
+import {refusal, type Dispatch} from '../agent/dispatch';
 import type {StoredMedia} from '../free-page';
+import {IMPORT_HTML} from '../import/html';
 import {credential} from '../import/native';
 
 export type Purpose = 'read' | 'bring';
@@ -18,11 +20,16 @@ export type SiteTransport = {
   close(): Promise<void>;
 };
 
+/** Both rows the person's own reading of another site stands on; neither is an agent's. The native side checks the window and
+ *  the credential, which an agent's command run inside this window would also pass, so the author is checked here, at every call. */
+export const notPerson = (dispatch: Dispatch | undefined) => !dispatch || !!refusal(dispatch, IMPORT_HTML) || !!refusal(dispatch, 'outside.import');
+
 type Wire = Omit<Fetched, 'body'> & {body: string};
 const bytes = (base64: string) => Uint8Array.from(atob(base64), c => c.charCodeAt(0));
 const fetched = ({body, ...rest}: Wire): Fetched => ({...rest, body: bytes(body)});
 
-export async function openSite(address: string, purpose: Purpose): Promise<{page: Fetched; transport: SiteTransport}> {
+export async function openSite(address: string, purpose: Purpose, dispatch: Dispatch | undefined): Promise<{page: Fetched; transport: SiteTransport}> {
+  if (notPerson(dispatch)) throw 'person_only';
   const shell = credential();
   const {session, ...page} = await invoke<Wire & {session: string}>('site_open', {shell, address, purpose});
   const transport: SiteTransport = Object.freeze({
@@ -36,7 +43,12 @@ export async function openSite(address: string, purpose: Purpose): Promise<{page
   return {page: fetched(page), transport};
 }
 
-export const keepCard = (item: Record<string, unknown>, card: unknown, project?: string) =>
-  invoke<Record<string, unknown>>('references_card_keep', {shell: credential(), item, card, project});
+export async function keepCard(item: Record<string, unknown>, card: unknown, dispatch: Dispatch | undefined, project?: string) {
+  if (notPerson(dispatch)) throw 'person_only';
+  return invoke<Record<string, unknown>>('references_card_keep', {shell: credential(), item, card, project});
+}
 
-export const readCard = (id: string, project?: string) => invoke<unknown>('references_card', {shell: credential(), id, project});
+export async function readCard(id: string, dispatch: Dispatch | undefined, project?: string) {
+  if (notPerson(dispatch)) throw 'person_only';
+  return invoke<unknown>('references_card', {shell: credential(), id, project});
+}
