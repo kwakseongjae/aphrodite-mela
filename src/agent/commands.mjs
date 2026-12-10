@@ -146,7 +146,7 @@ const commandsForScheme = scheme => {
       name: 'aphrodite_get_contract',
       title: 'Read the design contract',
       description: [
-        'What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected).',
+        'What is on the canvas, in design terms: pages as frames (a new board\'s empty first page, which the board does not show, marked `hidden`; a proposal naming the page it was made from in `from_page_id`, null with `from_page_gone` when that page is gone), the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected).',
         '',
         'Call this first, and again after someone else may have changed the project. Every other tool takes ids from here.',
         'If the window is on Home, the reply says screen "home" and visible false, and does not describe any pages (an allowed caller also receives last_project). Open a project before treating anything as the canvas.',

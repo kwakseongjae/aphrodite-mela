@@ -14,7 +14,7 @@ import {newBoard, placeFrame, shownPage} from '../src/editor/starter.ts';
 import {begin, end, newHistory, step} from '../src/ledger/session.ts';
 import {designOf} from '../src/ledger/ledger.ts';
 import {agentControlRefusal, commandById} from '../src/agent/commands.mjs';
-import {applyOpSpecs} from '../src/agent/docs.mjs';
+import {applyOpSpecs, renderCommandTableMarkdown} from '../src/agent/docs.mjs';
 import {words} from '../src/ui/words.ts';
 import {createHash} from 'node:crypto';
 import {zipSync, strToU8} from 'fflate';
@@ -401,6 +401,9 @@ test('the contract marks the hidden first page, and only it', () => {
   const description = commandById['read.contract'].mcp!.description.split('\n')[0];
   assert.match(description, /`hidden`/, 'the first line of the tool, which the generated documents carry, names it');
   assert.match(description, /`from_page_gone`/);
+  const generated = renderCommandTableMarkdown();
+  assert.match(generated, /`hidden`/, 'the generated command table carries it');
+  assert.match(generated, /`from_page_gone`/);
 });
 
 test('a batch lands whole or not at all, and a page deleted earlier in it is not there later', () => {

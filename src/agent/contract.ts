@@ -13,7 +13,7 @@ import {catalog, isApproved, type Block, type Page, type Project} from '../model
 import {implementations, catalogGroup} from '../design/component-explorer';
 import {patternVariants} from '../patterns';
 import {frameWidth} from '../editor/space';
-import {shownPage} from '../editor/starter';
+import {isStarterPage, shownPage} from '../editor/starter';
 import {fontStack} from '../design/fonts';
 import {htmlWindow, isFreePage, pageText, HTML_WINDOW} from '../free-page';
 import {clip} from '../text';
@@ -93,6 +93,8 @@ function pageJson(page: Page, project: Project, activePageId: string, format: Co
   };
   out.frame = {preset: frame.preset, width: frameWidth(frame), x: frame.x, y: frame.y, ...(frame.height !== undefined ? {height: frame.height} : {})};
   // An html page is named as one, with its size: its document is read with aphrodite_get_page_html.
+  // A new board's empty first page is not shown, and no agent write removes or copies it (0.3-N1c fix 2): said, not left to a 409.
+  if (isStarterPage(project, page)) out.hidden = true;
   if (page.kind) out.kind = page.kind;
   if (isFreePage(page)) out.html_length = page.html.length;
   if (page.media) out.media = page.media;
