@@ -251,7 +251,12 @@ test('bring-in sentences write the singular and the plural, and no particle is l
     }
   }
   for (const k of ['bring.r.stale_revision', 'bring.r.invalid_plan'] as const) assert.doesNotMatch(words[k].en + words[k].ko, /preview|계획/, `${k} speaks the engine's words`);
-  assert.match(words['bring.busyOne'].ko, /요…$/, 'busyOne is a sentence');
+  assert.match(words['bring.busyOne'].ko, /있어요$/, 'busyOne is a sentence');
   assert.equal(words['bring.originViaOpen'].ko, '파일을 열어서 넣음');
 });
 
+test('no bring-in control or menu row ends in "…" (owner 2026-12-10), in either language', () => {
+  const keys = [...(Object.keys(words) as WordKey[]).filter(k => k.startsWith('bring.')), 'rail.file', 'pop.html', 'pop.folder', 'pop.media', 'pop.boardFile'] as WordKey[];
+  for (const k of keys) for (const lang of ['en', 'ko'] as const) assert.doesNotMatch(words[k][lang], /(…|\.\.\.)$/, `${k} (${lang}) ends in "…": ${words[k][lang]}`);
+  for (const k of ['pop.html', 'pop.folder', 'pop.boardFile'] as const) for (const lang of ['en', 'ko'] as const) assert.doesNotMatch(words[k][lang], /…/);
+});
