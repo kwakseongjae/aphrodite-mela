@@ -24,6 +24,8 @@ const payloads: string[] = [
   '<select><svg onload=' + R + '></svg></select>',
   '<<script></script>script>' + R + '<<script></script>/script>',
   '<<meta http-equiv=refresh content=0>img src=x onerror=' + R + '>',
+  // Review b's further shapes.
+  '<<script></script>script>' + R + '</script>', '<img src=x onerror=' + R + ' onerror=' + R + '>', '<img src=x onerror="" onerror=' + R + '>',
   // The first strip table, each now setting the mark.
   '<script>' + R + '</script>', '<SCRIPT>' + R + '</SCRIPT>', '<ScRiPt>' + R + '</sCrIpT>',
   '<svg><script>' + R + '</script></svg>', '<template><script>' + R + '</script></template>',

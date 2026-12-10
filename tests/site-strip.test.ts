@@ -82,6 +82,12 @@ const table: [string, RegExp[], RegExp[], Partial<ReturnType<typeof noneRemoved>
   ['<<base>script>' + R + '<<base>/script>', [], [/<script/i], {bases: 2}, 'the same, with a base'],
   ['<<script></script>script>' + R + '<<script></script>/script>', [], [/<script/i], {inlineScripts: 2}, 'the same, a script spelled across two cuts'],
   ['<<meta http-equiv=refresh content=0>img src=x onerror=' + R + '>', [], [/<img/], {refreshes: 1}, 'the same, with a refresh'],
+  // Review b's further shapes: a script spelled after a cut, and an attribute written twice.
+  ['<<script></script>script>' + R + '</script>', [], [/<script/i], {inlineScripts: 1}, 'a script spelled after a cut is text: the leftover < is written out as text'],
+  ['<<script src="/x.js"></script>script src="https://evil.example/y.js"></script>', [], [/<script/i], {externalScripts: 1}, 'the same with an external script: nothing is fetched and none is left'],
+  ['<img src=x onerror=' + R + ' onerror=' + R + '>', [], [/onerror/], {handlers: 1}, 'a doubled attribute is one: the parser keeps the first, as a browser does, and it is removed'],
+  ['<a href="javascript:' + R + '" href="javascript:' + R + '">a</a>', [/<a>a<\/a>/], [/javascript/i], {scriptAddresses: 1}, 'the same for a doubled javascript: address'],
+  ['<a href="/ok" href="javascript:' + R + '">a</a>', [/<a href="https:\/\/site\.example\/ok">a<\/a>/], [/javascript/i], {}, 'the first of a doubled address is the one a browser reads, and the second is gone'],
   ['<select><img src=x onerror=' + R + '></select>', [/<select><\/select>/], [/<img|onerror/], {},
     'parse5 drops an image inside a select and WebKit keeps it: what is written out is parse5\'s tree, so the image is not in the text at all'],
   ['<select><svg onload=' + R + '></svg></select>', [/<select><\/select>/], [/<svg|onload/], {}, 'the same, with an SVG'],
