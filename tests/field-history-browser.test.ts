@@ -13,21 +13,25 @@ import {editorBundle,serveEditor,readBrowserPid,killBrowserProcess} from './supp
  * the browser build in their own Chrome was offered the board's name under "Page name". keyboardBrowser's incognito
  * contexts keep no form history and the gates' Chrome starts with it off (#40), so this one opens the editor in a
  * profile of its own, under this test's temporary folder, with Chrome's form history on: the full build (Playwright's
- * Chromium when it is installed, the machine's Chrome otherwise, as on CI), not the headless shell, which keeps none
- * (a CHROME_BIN that names it fails here by name).
+ * Chromium when it is installed, the machine's Chrome otherwise, as on CI). The headless shell keeps none, so where
+ * no full build is here the test is skipped and says why; on CI that is a failure by name instead.
  * What Chrome kept is read from the profile's Web Data after it has closed, the way the review measured it
  * (lab/review-board/evidence/reviews/2026-12-09-N1b-fix9g-neon-review.md, section 2).
  *
  * A form of the test's own, with a field no app field shares and no autocomplete attribute, is submitted first in the
  * same profile: its row is what shows Chrome kept form history at all, so an empty table cannot pass by itself.
  */
-test('a board name submitted in Chrome with its form history on is never kept for the page form beside it',async()=>{
+test('a board name submitted in Chrome with its form history on is never kept for the page form beside it',async t=>{
+  const none=(why:string)=>{if(process.env.CI)assert.fail(`${why}; on CI this test must run`);t.skip(why);};
+  const executablePath=process.env.CHROME_BIN;
+  if(executablePath?.includes('headless-shell'))return none('CHROME_BIN names the headless shell, which keeps no form history, and no full Chrome is asked for');
+  const channel=executablePath?undefined:existsSync(chromium.executablePath())?'chromium':'chrome';
   const dir=mkdtempSync(join(tmpdir(),'aphrodite-field-history-'));
   try{
     const output=await editorBundle();
-    const executablePath=process.env.CHROME_BIN;
-    const channel=executablePath?undefined:existsSync(chromium.executablePath())?'chromium':'chrome';
-    const context=await chromium.launchPersistentContext(join(dir,'profile'),{executablePath,channel,headless:true,viewport:{width:1440,height:900}});
+    let context;
+    try{context=await chromium.launchPersistentContext(join(dir,'profile'),{executablePath,channel,headless:true,viewport:{width:1440,height:900}});}
+    catch(error){if(channel==='chrome'&&/Chromium distribution 'chrome' is not found/.test(String(error)))return none('no full Chrome here: neither Playwright\'s Chromium nor Google Chrome is installed, and the headless shell keeps no form history');throw error;}
     const pid=context.browser()?await readBrowserPid(context.browser()!,15_000):undefined;
     let closed=false;
     try{
