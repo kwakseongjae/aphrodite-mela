@@ -104,9 +104,9 @@ test('the format sentence follows the live backup and an edit during dispatch ca
   editorCalls(['function reimportable(','function openTrouble('],s);
   s.library.entries=Array.from({length:200},(_,i)=>({...s.library.entries[0],project:{...s.project,id:i?'board-'+i:s.project.id}}));
   s.openTrouble({kind:'failed',detail:'size',retries:true});
-  assert.match(line.textContent,/You can open it again from Bring in › \.\S+ file/);
-  edit('broken\uD800');assert.doesNotMatch(line.textContent,/open it again from Bring in/);
-  edit('good again');assert.match(line.textContent,/open it again from Bring in/);
+  assert.match(line.textContent,/Home › Bring in › \.\S+ file opens this \.json backup too/);
+  edit('broken\uD800');assert.doesNotMatch(line.textContent,/opens this \.json backup too/);
+  edit('good again');assert.match(line.textContent,/opens this \.json backup too/);
   const pressed=press('disk-backup');edit('later\uD800');await pressed;
   assert.doesNotThrow(()=>importedProject(files[0],s.library));assert.equal(JSON.parse(files[0]).name,'good again');
 });

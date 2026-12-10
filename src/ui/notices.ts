@@ -59,10 +59,10 @@ const details = (summary: string, text: string) =>
  * there is to keep: off the editor no board is open, so the open board is not offered as a file.
  */
 export type TroubleFacts = {native?: boolean; reimport?: boolean; windowBoards?: number};
-/** The control that opens a board file again, by the name the menu gives it: 넣기 › the board file row named by its extension (one thing, one name). */
-function boardFileRow(ko:boolean){const l=ko?'ko':'en';return `${word('rail.file',l)} › ${word('pop.boardFile',l,{ext:BOARD_FILE.extension})}`;}
+/** The control that opens a board file again, by the name the menu gives it and where it is: Home's 넣기, the board file row named by its extension. It opens a .json backup too. */
+function boardFileRow(ko:boolean){const l=ko?'ko':'en';return `${ko?'홈의 ':'Home › '}${word('rail.file',l)} › ${word('pop.boardFile',l,{ext:BOARD_FILE.extension})}`;}
 export function backupFormat(ko:boolean){
-  return ko?`${boardFileRow(ko)}에서 다시 열 수 있는 형식이에요(승인은 다시 해야 해요).`:`You can open it again from ${boardFileRow(ko)} (approvals have to be given again).`;
+  return ko?`${boardFileRow(ko)}에서 이 .json 백업도 열 수 있어요(승인은 다시 해야 해요).`:`${boardFileRow(ko)} opens this .json backup too (approvals have to be given again).`;
 }
 
 export function troubleDialog(t: Trouble, where: 'home' | 'editor' | 'page', ko: boolean, o: TroubleFacts = {}): {title: string; subtitle: string; body: string} {
