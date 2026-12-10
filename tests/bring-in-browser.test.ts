@@ -897,3 +897,20 @@ test('on a view-only board a dropped page keeps no byte and changes nothing, and
     await rm(dir, {recursive: true, force: true});
   }
 });
+
+test('a board that fills while the sheet is open is not chosen again: "이 보드에" then says why, and the sheet stays on new boards', async () => {
+  const {page} = rig;
+  await installNativeMock(twoPageFolder);
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  await sheet.locator('[data-action="bring-in-where"][data-where="new"]').click();
+  await page.waitForFunction(() => document.querySelector('#modal-root [data-action="bring-in-apply"]')?.textContent === '새 보드 만들기');
+  await page.evaluate('scene.fillPages()');
+  await sheet.locator('[data-action="bring-in-where"][data-where="current"]').click();
+  await page.waitForFunction(() => document.querySelector('#modal-root [data-where="current"]')?.getAttribute('aria-disabled') === 'true');
+  assert.equal(await sheet.locator('[data-action="bring-in-where"][data-where="current"]').getAttribute('data-why'), '이 보드에는 이미 페이지가 30개 있어서 더 놓을 수 없어요.');
+  assert.equal(await sheet.locator('[data-action="bring-in-where"][data-where="new"]').getAttribute('aria-checked'), 'true');
+  assert.equal(await sheet.locator('[data-action="bring-in-apply"]').innerText(), '새 보드 만들기');
+});

@@ -2096,7 +2096,10 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       catch(error){if(bringInState===s){s.replanning=false;paintBringInModal(true);}toast(reasonSentence(typeof error==='string'?error:'io',uiLanguage));break;}
       // Closed or replaced while it was planning: nothing to show it on.
       if(bringInState!==s)break;
-      s.replanning=false;      s.destination=nextDest;
+      s.replanning=false;
+      // The board filled while the sheet was open: what it brings goes to new boards, and "this board" says why.
+      const wontFit=nextDest==='current'?wontFitHere(nextPlan,uiLanguage):undefined;
+      if(wontFit){s.hereWontFit=wontFit;paintBringInModal(true);break;}      s.destination=nextDest;
       s.plan=nextPlan;
       if(!s.boardName)s.boardName=nextPlan.boards.find(b=>b.destination==='new')?.name??'';
       paintBringInModal(true);
