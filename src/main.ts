@@ -1943,7 +1943,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'zoom-100': zoomCenter(1,d);break;
     case 'zoom-in': zoomCenter(stepZoom(camera.zoom,1),d);break;
     case 'zoom-out': zoomCenter(stepZoom(camera.zoom,-1),d);break;
-    case 'tidy-frames': {const done=commit(()=>{project.space=tidyFrames(project.space!,visiblePages(project).map(p=>p.id));},d,'edit.frame');fitAll(d);undoable(ui('The frames were tidied into a row.','프레임을 한 줄로 정리했어요.'),done);break;}
+    case 'tidy-frames': {const done=commit(()=>{project.space=tidyFrames(project.space!,visiblePages(project).map(p=>p.id));},d,'edit.frame');fitAll(d);undoable(ui('The pages were tidied into a row.','페이지를 한 줄로 정리했어요.'),done);break;}
     case 'new-frame': showModal(ui('New page','새 페이지'),ui('Choose desktop, tablet, mobile or a custom width. The page inherits the design system.','데스크톱·태블릿·모바일·사용자 지정 너비 중 고르세요. 페이지는 디자인 시스템을 그대로 이어받습니다.'),`<form id="frame-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" required maxlength="60" placeholder="${ui('Home, Onboarding, Checkout…','홈, 온보딩, 결제…')}"></label><label class="form-label">${ui('Size','크기')}<select name="preset">${framePresets.map(o=>`<option value="${o.id}">${uiLanguage==='ko'?o.ko:o.en}</option>`).join('')}</select></label><label class="form-label">${ui('Custom width (px)','사용자 지정 너비 (px)')}<input name="width" type="number" min="240" max="3200" value="1200"></label><button class="primary-button full-width" type="submit">${icon('frame')}${ui('Create page','페이지 만들기')}</button></form>`);break;
 
     case 'systems': designBridgeModal(); break;
