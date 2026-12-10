@@ -226,4 +226,29 @@ mod tests {
         state.close(&second.id);
         assert_eq!(state.get(&second.id, now).err(), Some("no_session"));
     }
+
+    #[test]
+    fn a_new_reading_lets_every_ended_one_go() {
+        let state = SiteState::default();
+        let now = Instant::now();
+        state.open(Purpose::Read, now);
+        state.open(Purpose::Bring, now);
+        let later = state.open(Purpose::Read, now + Duration::from_secs(300));
+        let live = state.0.lock().unwrap();
+        assert_eq!(live.iter().map(|s| s.id.as_str()).collect::<Vec<_>>(), [later.id.as_str()]);
+    }
+
+    #[test]
+    fn finishing_or_closing_a_reading_lets_it_go() {
+        let (app, main, _) = app();
+        let live = app.state::<SiteState>();
+        let now = Instant::now();
+        let (first, second) = (live.open(Purpose::Bring, now), live.open(Purpose::Read, now));
+        tauri::async_runtime::block_on(async {
+            site_finish(main.clone(), app.state(), app.state(), "shell".into(), first.id.clone(), vec![]).await.unwrap();
+        });
+        assert_eq!(live.get(&first.id, now).err(), Some("no_session"), "a landing's finish ends its reading");
+        site_close(main.clone(), app.state(), app.state(), "shell".into(), second.id.clone()).unwrap();
+        assert!(live.0.lock().unwrap().is_empty());
+    }
 }

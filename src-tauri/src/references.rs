@@ -672,13 +672,24 @@ mod tests {
         let (app, main, _) = archive_app(data.path());
         let item = json!({"url": "https://site.example/"});
         let keep = |card: Value| references_card_keep(main.clone(), app.state(), "shell".into(), item.clone(), card, None).err();
-        assert_eq!(keep(json!({"schema": CARD_SCHEMA, "pad": "x".repeat(MAX_CARD_BYTES)})).as_deref(), Some("card_too_large"));
+        // A card of exactly so many bytes as JSON.
+        let card_of = |total: usize| {
+            let base = serde_json::to_vec(&json!({"schema": CARD_SCHEMA, "pad": ""})).unwrap().len();
+            json!({"schema": CARD_SCHEMA, "pad": "x".repeat(total - base)})
+        };
+        assert_eq!(keep(card_of(16_385)).as_deref(), Some("card_too_large"));
         assert_eq!(keep(json!({"identity": {}})).as_deref(), Some("invalid_card"));
         assert_eq!(keep(json!("a card")).as_deref(), Some("invalid_card"));
         assert!(read_index(&data.path().join(FOLDER)).is_empty(), "a refused card files no entry");
         for id in ["../index", "a/b", ""] {
             assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.into(), None).err().as_deref(), Some("invalid card id"), "{id}");
         }
+        // 16,384 bytes is kept and read back; one byte more is refused on the way in and on the way out.
+        let entry = references_card_keep(main.clone(), app.state(), "shell".into(), item.clone(), card_of(16_384), None).unwrap();
+        let id = entry["id"].as_str().unwrap().to_string();
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card_of(16_384));
+        fs::write(card_file(&data.path().join(FOLDER), &id).unwrap(), serde_json::to_vec(&card_of(16_385)).unwrap()).unwrap();
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id, None).err().as_deref(), Some("card_too_large"));
     }
 
     #[test]

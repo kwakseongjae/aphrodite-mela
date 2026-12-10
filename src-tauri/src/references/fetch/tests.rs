@@ -398,14 +398,9 @@ fn the_https_request_keeps_the_origin_name_and_sends_only_lookup_headers() {
         assert_eq!(request.method(), reqwest::Method::GET);
         assert_eq!(request.headers()[header::USER_AGENT], "Aphrodite/test");
         assert_eq!(request.headers()[header::ACCEPT], "text/html");
-        for header in [
-            header::COOKIE,
-            header::AUTHORIZATION,
-            header::PROXY_AUTHORIZATION,
-            header::REFERER,
-        ] {
-            assert!(!request.headers().contains_key(header));
-        }
+        let mut names: Vec<&str> = request.headers().keys().map(|name| name.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["accept", "accept-encoding", "user-agent"], "no header but what a lookup needs");
     });
 }
 
@@ -1019,4 +1014,71 @@ fn a_body_of_unknown_length_is_charged_as_it_arrives() {
     }, None));
     server.join().unwrap();
     assert_eq!(result.err(), Some(Refusal::ByteLimit), "past the operation's bytes, mid-body");
+}
+
+// ── Second batch: each limit held at its number, so changing the number turns a test red ──
+
+#[test]
+fn a_request_reaches_the_wire_with_only_what_a_lookup_needs() {
+    let origin = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = Url::parse(&format!("http://{}/", origin.server_addr())).unwrap();
+    let server = std::thread::spawn(move || {
+        let request = origin.recv_timeout(LOCAL_WAIT).unwrap().expect("no request at origin");
+        let mut names: Vec<String> = request.headers().iter().map(|h| h.field.to_string().to_ascii_lowercase()).collect();
+        names.sort();
+        request.respond(tiny_http::Response::from_string("a{}")).unwrap();
+        names
+    });
+    block_on(async {
+        request_on(webpki_transport().unwrap(), &url, &[], "Aphrodite/test", "text/css").unwrap().timeout(LOCAL_WAIT).send().await.unwrap();
+    });
+    assert_eq!(server.join().unwrap(), ["accept", "accept-encoding", "host", "user-agent"]);
+}
+
+#[test]
+fn a_body_of_unknown_length_past_six_million_bytes_is_refused_rather_than_cut() {
+    for (size, whole) in [(6_000_000, true), (6_000_001, false)] {
+        let op = Operation::new(Purpose::Bring, Instant::now());
+        let (url, server) = chunked_server(vec![b'a'; size]);
+        let result = block_on(op.take(&mut Loopback(url), "https://cdn.example/a.css", Want::Style));
+        server.join().unwrap();
+        if whole {
+            assert_eq!(result.unwrap().bytes.len(), size, "a sheet of 6,000,000 bytes comes whole");
+        } else {
+            assert_eq!(result.err(), Some(Refusal::TooLarge), "with no length given, the cap is kept as the body arrives");
+        }
+    }
+}
+
+#[test]
+fn bringing_a_page_in_holds_eight_mebibytes_a_file_and_forty_in_all() {
+    let png = |size: usize| {
+        let mut bytes = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR".to_vec();
+        bytes.resize(size, 0);
+        typed("image/png", &bytes)
+    };
+    let op = Operation::new(Purpose::Bring, Instant::now());
+    let mut script = Script::default();
+    script.answer("cdn.example", &[PUBLIC]);
+    script.hop("https://cdn.example/a", &[PUBLIC], png((8 << 20) + 1));
+    assert_eq!(run(&op, &mut script, "https://cdn.example/a", Want::File).err(), Some(Refusal::TooLarge), "one byte past 8 MiB");
+    for _ in 0..5 {
+        script.answer("cdn.example", &[PUBLIC]);
+        script.hop("https://cdn.example/a", &[PUBLIC], png(8 << 20));
+        assert_eq!(run(&op, &mut script, "https://cdn.example/a", Want::File).unwrap().bytes.len(), 8 << 20);
+    }
+    script.answer("cdn.example", &[PUBLIC]);
+    script.hop("https://cdn.example/a", &[PUBLIC], png(16));
+    assert_eq!(run(&op, &mut script, "https://cdn.example/a", Want::File).err(), Some(Refusal::ByteLimit), "40 MiB in all, and not a byte more");
+}
+
+#[test]
+fn bringing_a_page_in_takes_twelve_stylesheets_as_a_reading_does() {
+    let op = Operation::new(Purpose::Bring, Instant::now());
+    let mut script = Script::default();
+    css_hops(&mut script, 12);
+    for _ in 0..12 {
+        assert!(run(&op, &mut script, "https://cdn.example/a.css", Want::Style).is_ok());
+    }
+    assert_eq!(run(&op, &mut script, "https://cdn.example/a.css", Want::Style).err(), Some(Refusal::RequestLimit));
 }
