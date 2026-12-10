@@ -40,6 +40,8 @@ export type Op =
 export const MAX_OPS = 100;
 export const MAX_TEXT = 4_000;
 const LITERAL_SELECTION = 'selection';
+/** A patch op's name sent in ops (it is what aphrodite_get_changes shows): the op that does the same. */
+const PATCH_TWIN: ReadonlyMap<string, OpKind> = new Map([['remove_page', 'delete_page'], ['remove_block', 'delete'], ['move_block', 'move'], ['insert_block', 'add']]);
 export const opKinds: readonly OpKind[] = ['add', 'update', 'move', 'delete', 'frame', 'page', 'html_page', 'html_set', 'html_replace', 'media_add', 'duplicate', 'duplicate_page', 'delete_page'];
 
 /**
@@ -107,8 +109,8 @@ function parseOne(raw: unknown, index: number): {op: Op} | {error: string} {
   const o = raw as Record<string, unknown>;
   const kind = str(o.op, 20);
   if (!kind || !(opKinds as readonly string[]).includes(kind)) {
-    // Every op is named: an agent that guessed a name learns the one there is (0.3-N1c fix 1).
-    return {error: unknownValue(`${where}.op`, String(o.op ?? ''), opKinds, undefined, opKinds.length)};
+    // Every op is named: an agent that guessed a name learns the one there is (0.3-N1c fix 1), and a patch op's name points at its op (fix 2).
+    return {error: unknownValue(`${where}.op`, String(o.op ?? ''), opKinds, undefined, opKinds.length, PATCH_TWIN.get(String(o.op ?? '')))};
   }
   switch (kind as OpKind) {
     /* A free page: made with its whole document, replaced whole, or changed one exact passage at a time.

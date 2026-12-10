@@ -49,10 +49,10 @@ export function didYouMean(value: string, valid: readonly string[]): string | un
 }
 
 /** The standard shape: what you sent, what is accepted, the nearest hit, and what to call next. */
-export function unknownValue(field: string, value: string, valid: readonly string[], next?: string, limit = LIST_LIMIT): string {
+export function unknownValue(field: string, value: string, valid: readonly string[], next?: string, limit = LIST_LIMIT, closest?: string): string {
   const shown = valid.slice(0, limit).join(', ');
   const more = valid.length > limit ? `, … (${valid.length} in all)` : '';
-  const near = didYouMean(value, valid);
+  const near = closest ?? didYouMean(value, valid);
   return [
     `unknown ${field} "${value}".`,
     `Valid values: ${shown}${more}.`,
