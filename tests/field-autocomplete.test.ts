@@ -10,6 +10,11 @@ import ts from 'typescript';
  * rather than the drawn dialogs, so a field no test opens is read too: every <input> and <textarea> written in a
  * string or template of src/, and every createElement('input'|'textarea').
  *
+ * What it cannot see, so do not write a field that way: JSX (no .tsx outside src/vendor today, and the first test
+ * fails if one appears), createElement with a tag that is not a string literal, a tag cut into pieces ('<inp'+'ut>'),
+ * and two createElement variables of one name in nested blocks (an autocomplete set on the inner one counts for both).
+ * A tag cut at a quote ('<input name="'+n+'">') and a createElement not kept in a variable are reported as unreadable.
+ *
  * A text field is a textarea or any input whose type is not one of untyped. A missing or unknown type is the Text
  * state in HTML (type="", type="txt", type=" text "), so the list names what takes no typed text rather than what
  * does: checkbox and radio are a choice, file a picker, range and color are set by pointer or picker, button, submit,
@@ -64,8 +69,8 @@ export function fieldsIn(file:string,source:string):Field[]{
   const visit=(node:ts.Node)=>{
     if(ts.isStringLiteral(node)||ts.isNoSubstitutionTemplateLiteral(node))read(node.text,line(node.getStart(sf)));
     else if(ts.isTemplateExpression(node))read(node.head.text+node.templateSpans.map(s=>hole+s.literal.text).join(''),line(node.getStart(sf)));
-    else if(ts.isCallExpression(node)&&ts.isPropertyAccessExpression(node.expression)&&node.expression.name.text==='createElement'&&node.arguments[0]&&ts.isStringLiteralLike(node.arguments[0])&&['input','textarea'].includes(node.arguments[0].text)){
-      const tag=node.arguments[0].text,decl=node.parent;
+    else if(ts.isCallExpression(node)&&ts.isPropertyAccessExpression(node.expression)&&node.expression.name.text==='createElement'&&node.arguments[0]&&ts.isStringLiteralLike(node.arguments[0])&&['input','textarea'].includes(node.arguments[0].text.toLowerCase())){
+      const tag=node.arguments[0].text.toLowerCase(),decl=node.parent;
       if(!ts.isVariableDeclaration(decl)||!ts.isIdentifier(decl.name)){out.push({file,line:line(node.getStart(sf)),mark:`createElement('${tag}')`,type:'',text:true,autocomplete:null,unreadable:true});return;}
       const v=decl.name.text;let scope:ts.Node=decl;while(scope.parent&&!ts.isBlock(scope)&&!ts.isSourceFile(scope))scope=scope.parent;
       const body=scope.getText(sf),esc=v.replace(/[$]/g,'\\$');
@@ -96,6 +101,7 @@ function complaints(file:string,source:string){
 
 test('every text field the app draws asks the browser for no suggestions of earlier values',()=>{
   const fields=sources().flatMap(([f,s])=>fieldsIn(f,s));
+  assert.deepEqual(files.filter(f=>f.endsWith('.tsx')),[],'the walk cannot read JSX: draw the field in a template, or teach the walk JSX first');
   assert.ok(fields.filter(f=>f.text).length>=30,`the walk found only ${fields.filter(f=>f.text).length} text fields; it no longer reads the templates`);
   assert.deepEqual(fields.filter(f=>f.unreadable).map(f=>`${f.file}:${f.line} ${f.mark}`),[],'write each field as one whole tag, or give createElement a variable, so the walk can read it');
   assert.deepEqual(sources().flatMap(([f,s])=>complaints(f,s)),[]);
