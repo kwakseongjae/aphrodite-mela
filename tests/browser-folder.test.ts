@@ -8,7 +8,7 @@ import {personAt} from '../src/agent/dispatch';
 import {newBoard} from '../src/editor/starter';
 import {upsertProject, type Library} from '../src/workspace/library';
 import {applyHtmlPlan, folderOrProjects, planHtmlImport, type PlanTarget} from '../src/import/plan';
-import {selectionFromBrowserDirectory} from '../src/import/browser-folder';
+import {folderSelection, selectionFromBrowserDirectory} from '../src/import/browser-folder';
 
 const person = personAt({isTrusted: true})!;
 const PNG = new Uint8Array(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
@@ -80,4 +80,32 @@ test('the one 폴더 row: a folder whose inner folders hold pages is a folder of
   const projects = selectionFromBrowserDirectory([at('묶음/가/a.html', '<p>a</p>', 'text/html'), at('묶음/나/b.html', '<p>b</p>', 'text/html')], true, async () => { throw new Error('unused'); });
   assert.equal(folderOrProjects(projects), projects, 'only inner folders hold pages: a board per folder');
   assert.deepEqual(projects.folders.map(f => f.name), ['묶음', '가', '나']);
+});
+
+test('the one 폴더 row, boundary by boundary (fix 2 #4)', async () => {
+  const put = async () => { throw new Error('nothing is published while looking'); };
+  const pick = (paths: string[]) => folderSelection(paths.map(p => at(p, p.endsWith('.html') ? '<p>x</p>' : PNG, p.endsWith('.html') ? 'text/html' : 'image/png')), put);
+  const shape = (s: ReturnType<typeof pick>) => ({folders: s.folders.map(f => [f.name, f.directory ?? null, f.names.length]), issues: s.issues.map(i => i.code)});
+  // An empty folder (pictures only): one folder, no pages.
+  assert.deepEqual(shape(pick(['빈/a.png'])), {folders: [['빈', null, 0]], issues: []});
+  // Only inner folders, none with pages: one folder, no pages.
+  assert.deepEqual(shape(pick(['겉/안/a.png', '겉/안2/b.png'])), {folders: [['겉', null, 0]], issues: []});
+  // Pages at both levels: a folder of projects, its own pages a board of their own.
+  assert.deepEqual(shape(pick(['모음/top.html', '모음/가/a.html'])), {folders: [['모음', null, 1], ['가', '가', 1]], issues: []});
+  // 200 projects come in; 201 are refused as a whole, with the reason.
+  const projects = (n: number) => Array.from({length: n}, (_, i) => `큰/p${i}/index.html`);
+  assert.equal(pick(projects(200)).folders.length, 201);
+  assert.deepEqual(shape(pick(projects(201))), {folders: [], issues: ['project_limit']});
+  // 201 inner folders that hold no pages do not count as projects: the folder is one board, as at 5c28bac.
+  const quiet = pick(['사이트/index.html', ...Array.from({length: 201}, (_, i) => `사이트/img${i}/a.png`)]);
+  assert.deepEqual(quiet.folders.map(f => [f.name, f.directory ?? null, f.names]), [['사이트', null, ['index.html']]]);
+  // Hidden files and folders: a hidden page is named as hidden, a hidden inner folder is not a project.
+  const hidden = pick(['숨김/.draft.html', '숨김/index.html', '숨김/.github/x.html']);
+  assert.deepEqual(hidden.folders.map(f => f.name), ['숨김']);
+  assert.ok(hidden.folders[0].issues.some(i => i.name === '.draft.html' && i.code === 'hidden'));
+  // What the plan makes of them: no page -> no board; one board; a folder of projects -> a board per folder.
+  const plan = async (paths: string[]) => (await planHtmlImport(pick(paths), 'new', env().target)).boards.map(b => b.name);
+  assert.deepEqual(await plan(['겉/안/a.png']), []);
+  assert.equal((await plan(['사이트/index.html', ...Array.from({length: 201}, (_, i) => `사이트/img${i}/a.png`)])).length, 1);
+  assert.deepEqual((await plan(['모음/top.html', '모음/가/a.html'])).length, 2);
 });

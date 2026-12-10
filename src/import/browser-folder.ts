@@ -1,7 +1,7 @@
 import {sniffBoardFile, type StoredMedia} from '../free-page';
 import {MAX_TEXT_BYTES} from './document';
 import type {Issue} from './html';
-import type {ProjectFolder, ProjectSelection} from './plan';
+import {folderOrProjects, type ProjectFolder, type ProjectSelection} from './plan';
 import {treePath} from './references';
 
 const MAX_ENTRIES = 4096;
@@ -61,7 +61,6 @@ export function selectionFromBrowserDirectory(
 
     if (!childDirs.has(sub)) {
       if (++rootEntries > MAX_ENTRIES) return {folders: [], issues: [{name: rootName, code: 'folder_limit'}]};
-      if (childDirs.size >= MAX_PROJECTS) return {folders: [], issues: [{name: rootName, code: 'project_limit'}]};
       childDirs.set(sub, {names: [], issues: [], deeper: new Set(), entries: 0});
     }
     const bucket = childDirs.get(sub)!;
@@ -113,6 +112,8 @@ export function selectionFromBrowserDirectory(
     };
   };
 
+  // Only inner folders that hold pages are projects, as the native scan counts them (0.3-L2a fix 2 #4).
+  if (tree && [...childDirs.values()].filter(bucket => bucket.names.length).length > MAX_PROJECTS) return {folders: [], issues: [{name: rootName, code: 'project_limit'}]};
   const folders: ProjectFolder[] = [makeFolder(rootName, topNames, topIssues)];
   const selectionIssues: Issue[] = [];
   if (tree) {
@@ -126,4 +127,10 @@ export function selectionFromBrowserDirectory(
     }
   }
   return {folders, issues: selectionIssues};
+}
+
+/** The one "폴더" row in the browser: a folder of projects when an inner folder holds pages, otherwise the folder alone as one board. */
+export function folderSelection(files: readonly File[], publishFile: (blob: Blob) => Promise<StoredMedia>): ProjectSelection {
+  const deeper = selectionFromBrowserDirectory(files, true, publishFile);
+  return folderOrProjects(deeper) === deeper ? deeper : selectionFromBrowserDirectory(files, false, publishFile);
 }

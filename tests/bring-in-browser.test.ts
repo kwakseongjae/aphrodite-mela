@@ -29,6 +29,7 @@ type NativeMock = {
   files?: Record<string, Record<string, string>>;
   media?: Record<string, Record<string, {sha: string; bytes: number; mime: string}>>;
   publishDelayMs?: number;
+  describe?: Record<string, unknown>;
 };
 
 async function installNativeMock(mock: NativeMock) {
@@ -55,6 +56,7 @@ async function installNativeMock(mock: NativeMock) {
           if (!m) return Promise.reject('missing');
           return Promise.resolve(m);
         }
+        if (cmd === 'html_project_describe') return state.describe?.[args.grant] ?? state.pick?.folder ?? state.pick?.tree ?? null;
         if (cmd === 'html_project_check') return Promise.resolve(null);
         if (cmd === 'html_project_publish') {
           if (state.publishDelayMs) return new Promise(r => setTimeout(() => r(null), state.publishDelayMs));
@@ -998,7 +1000,8 @@ test('a mixed drop promises only the undo it gives: one undo takes the pages, th
   const {page} = rig;
   const dir = await mkdtemp(join(tmpdir(), 'l2a-undo-'));
   try {
-    await writeFile(join(dir, 'dot.png'), DOT_PNG);
+    // Bytes of its own: a picture whose bytes an earlier test of this run already kept fails to measure in this rig (see STATUS).
+    await writeFile(join(dir, 'dot.png'), Buffer.concat([DOT_PNG, Buffer.from([0xab])]));
     await writeFile(join(dir, 'page.html'), '<title>Dropped Page</title><p>Hello</p>');
     const before = await board();
     await dropOnBoard([join(dir, 'dot.png'), join(dir, 'page.html')]);
@@ -1059,4 +1062,19 @@ test('a picture past the twelve placed at a time is named with why (fix 2 L-b)',
   } finally {
     await rm(dir, {recursive: true, force: true});
   }
+});
+
+test('a folder whose inner folders hold no pages is one board, and its inner folders are named as not looked through, as the native one-folder read says (fix 2 #4)', async () => {
+  const {page} = rig;
+  await installNativeMock({
+    pick: {tree: {issues: [], folders: [{grant: 'site', name: '사이트', names: ['index.html'], overflow: 0, issues: []}]}},
+    describe: {site: {issues: [], folders: [{grant: 'site', name: '사이트', names: ['index.html'], overflow: 0, issues: [{name: 'blog', code: 'depth_limit'}]}]}},
+    files: {site: {'index.html': '<title>Home</title><p>x</p>'}},
+  });
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  assert.match(await sheet.innerText(), /blog/);
+  assert.match(await sheet.innerText(), /안쪽 폴더 "blog"의 파일은 살펴보지 않았어요/);
 });

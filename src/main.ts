@@ -98,9 +98,9 @@ import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
-import {describeHtmlDrop,folderOrProjects,planHtmlImport,applyHtmlPlan,type HtmlPlan,type Outcome,type PlanTarget,type ProjectSelection} from './import/plan';
+import {describeHtmlDrop,planHtmlImport,applyHtmlPlan,type HtmlPlan,type Outcome,type PlanTarget,type ProjectSelection} from './import/plan';
 import {ALL_ENGINE_CODES,buildBringInView,bringInSheetHtml,dropOverlayHtml,pageOriginHtml,reasonSentence,wontFitHere,type BringInProgress} from './import/view';
-import {selectionFromBrowserDirectory} from './import/browser-folder';
+import {folderSelection} from './import/browser-folder';
 import {pageStorage} from './storage';
 import {boardWords} from './workspace/board-words';
 /** Everything the app keeps in the browser goes through this: a browser that refuses storage starts the app on its defaults (src/storage.ts). */
@@ -2087,13 +2087,13 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
         await openBringIn(source,wasOnBoard,'pick');
       };
       if(hasNativeImport()){
-        const {pickProjectHtml}=await import('./import/native');
-        const chosen=await pickProjectHtml(mode,d);
-        if(chosen)await runSource(mode==='tree'?folderOrProjects(chosen):chosen);
+        const {pickProjectHtml,pickFolderHtml}=await import('./import/native');
+        const chosen=mode==='tree'?await pickFolderHtml(d):await pickProjectHtml(mode,d);
+        if(chosen)await runSource(chosen);
       }else if(mode==='files'){
         pickFile(d,'.html,.htm,text/html',async()=>{},{multiple:true,onFiles:async files=>runSource(files)});
       }else{
-        pickFile(d,'',async()=>{},{multiple:true,directory:true,onFiles:async files=>{const deeper=selectionFromBrowserDirectory(files,true,blob=>frameHost.put(blob));await runSource(folderOrProjects(deeper)===deeper?deeper:selectionFromBrowserDirectory(files,false,blob=>frameHost.put(blob)));}});
+        pickFile(d,'',async()=>{},{multiple:true,directory:true,onFiles:async files=>runSource(folderSelection(files,blob=>frameHost.put(blob)))});
       }
       break;
     }

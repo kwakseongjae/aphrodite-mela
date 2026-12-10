@@ -54,6 +54,20 @@ export async function pickProjectHtml(mode: 'files'|'folder'|'tree', dispatch: D
   return chosen && selection(chosen,shell);
 }
 
+/**
+ * The one "폴더" row (0.3-L2a fix 2 #4): picked a folder deeper, it is a folder of projects when an inner folder holds pages;
+ * otherwise the same grant is read again as one folder, so its inner folders are named as not looked through, as before.
+ */
+export async function pickFolderHtml(dispatch: Dispatch | undefined): Promise<ProjectSelection | null> {
+  if (refusal(dispatch,'edit.import-html') || refusal(dispatch,'outside.import')) throw 'person_only';
+  const shell = credential();
+  const chosen = await invoke<NativeSelection | null>('html_project_pick',{shell,folder:true,tree:true});
+  if (!chosen) return null;
+  const [root, ...inner] = chosen.folders;
+  if (!root || inner.some(folder => folder.names.length)) return selection(chosen,shell);
+  return selection(await invoke<NativeSelection>('html_project_describe',{shell,grant:root.grant,tree:false}),shell);
+}
+
 /** Turn an existing pick or native OS handover into the same selection, on its original deadline. */
 export async function describeHtmlChoice(input: GrantedFiles, tree = false): Promise<ProjectSelection> {
   const auth = choices.get(input);
