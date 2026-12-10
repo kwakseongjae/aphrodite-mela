@@ -722,12 +722,21 @@ export function dropOverlayHtml(where: 'board' | 'home', state: 'valid' | 'refus
   return `<div class="ui-scrim ui-bi-drop${where === 'home' ? ' is-home' : ''}${refused ? ' is-no' : ''}" data-bring-in-drop="${state}" aria-live="polite"><div class="ui-bi-drop-pill"><span class="ui-bi-drop-ic">${icon(ic, 'ui-icon')}</span><span class="ui-bi-drop-tx">${esc(text)}</span></div></div>`;
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** The day a page came in, on the person's own calendar, as the mock writes it: "11월 30일" / "30 Nov". */
+export function localDay(at: string, language: Language): string | undefined {
+  const when = /^\d{4}-\d{2}-\d{2}T/.test(at) ? new Date(at) : undefined;
+  if (!when || Number.isNaN(when.getTime())) return undefined;
+  return language === 'ko' ? `${when.getMonth() + 1}월 ${when.getDate()}일` : `${when.getDate()} ${MONTHS[when.getMonth()]}`;
+}
+
 export function pageOriginHtml(origin: PageImportOrigin, language: Language): string {
   const rows: [string, string][] = [[word('bring.originFile', language), `<code>${esc(origin.file)}</code>`]];
   if (origin.folder) rows.push([word('bring.originFolder', language), esc(origin.folder)]);
-  if (origin.at || origin.via) {
+  if ((origin.at && localDay(origin.at, language)) || origin.via) {
     const parts: string[] = [];
-    if (origin.at) parts.push(origin.at.slice(0, 10));
+    const day = origin.at ? localDay(origin.at, language) : undefined;
+    if (day) parts.push(day);
     if (origin.via) {
       parts.push(word(
         origin.via === 'drop' ? 'bring.originViaDrop' : origin.via === 'open' ? 'bring.originViaOpen' : 'bring.originViaPick',

@@ -16,6 +16,7 @@ import {
   reasonSentence,
   summarizeFiles,
   wontFitHere,
+  localDay,
 } from '../src/import/view';
 import {shortcutLabel} from '../src/editor/shortcuts';
 
@@ -278,4 +279,20 @@ test('helpers render sheet HTML, drop overlays, byte formatting, file summaries,
   const emptyPlan: HtmlPlan = {boards: [], folders: [], issues: [{name: 'big', code: 'folder_limit'}], omitted: 0, omittedByCode: {}, limits: ['folder_limit'], splits: []};
   const html = bringInSheetHtml(buildBringInView(emptyPlan, {language: 'en', onBoard: false, destination: 'new', boardName: ''}), 'en');
   assert.match(html, /This folder wasn’t opened/);
+});
+
+test('the day a page came in is the person\'s local day, written as the mock writes dates (B8 L3)', () => {
+  const was = process.env.TZ;
+  process.env.TZ = 'Asia/Seoul';
+  try {
+    assert.equal(localDay('2026-11-29T20:00:00Z', 'ko'), '11월 30일', 'past 09:00 in Seoul it is already the 30th');
+    assert.equal(localDay('2026-11-29T20:00:00Z', 'en'), '30 Nov');
+    assert.equal(localDay('not a date at all', 'ko'), undefined);
+    const card = pageOriginHtml({file: 'a.html', via: 'pick', at: '2026-11-29T20:00:00Z'}, 'ko');
+    assert.match(card, /11월 30일 · 골라서 넣음/);
+    assert.doesNotMatch(card, /2026-11-29/);
+    assert.doesNotMatch(pageOriginHtml({file: 'a.html', at: 'garbage'}, 'en'), /garbage|Brought in/);
+  } finally {
+    if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
+  }
 });
