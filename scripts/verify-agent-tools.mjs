@@ -303,9 +303,11 @@ check('duplicate, duplicate_page and delete_page land by id as one change each, 
   const copied = await agent('apply', {reason: WHY, base_revision: await rev(), page_id: page.page_id, ops: [{op: 'duplicate', block_id: page.blocks[0].block_id}]});
   assert.equal(copied.ok, true, JSON.stringify(copied));
   assert.equal(copied.duplicated_blocks?.[0]?.from_block_id, page.blocks[0].block_id, 'the reply names the copy');
+  assert.equal((await agent('contract')).active_page_id, open, 'copying a component does not move the open page');
   const made = await agent('apply', {reason: WHY, base_revision: await rev(), ops: [{op: 'duplicate_page', page_id: page.page_id}]});
   assert.equal(made.ok, true, JSON.stringify(made));
   const copy = made.created_pages[0].page_id;
+  assert.equal((await agent('contract')).active_page_id, open, 'copying a page does not open the copy');
   const gone = await agent('apply', {reason: WHY, base_revision: await rev(), ops: [{op: 'delete_page', page_id: copy}]});
   assert.equal(gone.ok, true, JSON.stringify(gone));
   assert.equal(await seq(), start + 3, 'one change each');
