@@ -1,7 +1,8 @@
 // A site card (0.3-H4): how a site looks, read from its page and stylesheets with the parsers the import engine already uses.
 // No model is called. A value is measured. A role given to a value, a size or a shape is a guess, and it says so with its basis.
-// The page's own words are kept as the page's, under a key that marks them as material and never as instructions. An agent
-// may add rows later, and each says who wrote it.
+// Every string the page or its server wrote (its words, its names for fonts, its language, the address it ended at) is kept
+// as the page's, under a key that marks it as material and never as instructions; outside it are only the engine's own words,
+// colours, plain lengths, numbers, and what the person asked for and when. An agent may add rows later, and each says who wrote it.
 import postcss, {type AtRule, type Declaration, type Root} from 'postcss';
 import values from 'postcss-value-parser';
 import {attr, elements, inDocument, metadata, type Element} from '../import/document';
@@ -20,14 +21,14 @@ export type Guess<T> = {value: T; uses?: number; basis: string};
 type Row = {from: From; how: How};
 export type SiteCard = {
   schema: typeof CARD_SCHEMA;
-  identity: {address: string; finalAddress: string; host: string; readAt: string;
-    language: Row & {value: string | null}; title: Row & {value: string | null}; description: Row & {value: string | null}};
+  /** What the person asked for, and when. */
+  identity: {address: string; readAt: string};
   colors: Row & {values: Count[]; roles: Row & Partial<Record<'background' | 'text' | 'accent' | 'surface', Guess<string>>>};
-  type: Row & {families: Count[]; webFonts: {family: string; sources: string[]}[];
-    sizes: Row & {heading: Guess<number> | null; body: Guess<number> | null}};
+  type: Row & {sizes: Row & {heading: Guess<number> | null; body: Guess<number> | null}};
   shape: Row & {radii: Count[]; guesses: Row & {pillButtons: Guess<boolean>; outerMargin: Guess<string> | null}};
   firstScreen: Row & {basis: string; outline: string[]};
-  untrustedText: {from: 'page-words'; how: 'measured'; note: typeof UNTRUSTED_NOTE; headings: string[]; navigation: string[]};
+  untrustedText: {from: 'page-words'; how: 'measured'; note: typeof UNTRUSTED_NOTE; finalAddress: string; host: string; language: string | null;
+    title: string | null; description: string | null; families: Count[]; webFonts: {family: string; sources: string[]}[]; headings: string[]; navigation: string[]};
   thin: null | (Row & {found: {colors: number; fonts: number; rules: number; words: number; scripts: number}});
   added: {row: string; value: unknown; by: string; at: string}[];
 };
@@ -43,6 +44,9 @@ const SURFACE = /card|panel|surface|tile|box|modal|popover|sheet/i;
 const CONTAINER = /container|wrapper|\bwrap\b|#wrap|inner|content|\bmain\b|hero|page/i;
 const ACCENT = /(?:^|[\s,>+~])(?:a|button)(?=$|[\s,.:#[>+~])|btn|button|link|primary|accent|brand|cta/i;
 
+/** A length as CSS writes a plain one. Anything else (a custom property left unresolved, a calc(), a word) is not counted. */
+const LENGTH = /^(?:0|-?(?:\d{1,5}(?:\.\d{1,3})?|\.\d{1,3})(?:px|rem|em|%|vw|vh|vmin|vmax|ch|ex|pt))$/i;
+const plainLength = (value: string | undefined) => value && LENGTH.test(value) ? value.toLowerCase() : undefined;
 const clip = (text: string, max = MAX_SAMPLE) => [...text.replace(/\s+/g, ' ').trim()].slice(0, max).join('');
 const hex2 = (n: number) => Math.round(Math.min(255, Math.max(0, n))).toString(16).padStart(2, '0');
 
@@ -213,8 +217,8 @@ export function siteCard(input: CardInput): SiteCard {
     }
     if (prop === 'font-size') { const px = pixels(value, root); if (px) fontSizes.push({px, selector}); }
     if (/^border(?:-[a-z]+)*-radius$/.test(prop)) {
-      const first = value.trim().split(/\s+/)[0];
-      bump(radii, clip(first, 40));
+      const first = value.trim().split(/\s+/)[0], plain = plainLength(first);
+      if (plain) bump(radii, plain);
       const only = /^\.([\w\\:-]+)$/.exec(selector.trim());
       if (only && pill(first)) classRadius.set(only[1].replace(/\\/g, ''), 1);
     }
@@ -222,7 +226,8 @@ export function siteCard(input: CardInput): SiteCard {
       const parts = value.trim().split(/\s+/);
       const side = prop === 'padding' ? parts[parts.length === 1 ? 0 : 1] : parts[0];
       const contained = (decl.parent as {nodes?: Declaration[]})?.nodes?.some(n => n.type === 'decl' && /^max-width$|^width$/i.test(n.prop)) ?? false;
-      if (side && side !== '0') paddings.push({value: clip(side, 40), selector, contained});
+      const plain = side !== '0' ? plainLength(side) : undefined;
+      if (plain) paddings.push({value: plain, selector, contained});
     }
   }
 
@@ -296,12 +301,9 @@ export function siteCard(input: CardInput): SiteCard {
 
   const card: SiteCard = {
     schema: CARD_SCHEMA,
-    identity: {address: input.address, finalAddress: input.finalAddress, host, readAt: input.readAt,
-      language: {value: clip(attr(html ?? ({attrs: []} as unknown as Element), 'lang') ?? '', 35) || null, from: 'html', how: 'measured'},
-      title: {value: title && clip(title, 300), from: 'page-words', how: 'measured'},
-      description: {value: description ? clip(description, 300) : null, from: 'page-words', how: 'measured'}},
+    identity: {address: input.address, readAt: input.readAt},
     colors: {from: 'css', how: 'measured', values: counted(colors, 16), roles},
-    type: {from: 'css', how: 'measured', families: counted(families, 8), webFonts: faces.slice(0, 6).map(f => ({family: clip(f.family, 80), sources: f.sources.slice(0, 2).map(s => clip(s, 300))})),
+    type: {from: 'css', how: 'measured',
       sizes: {from: 'css', how: 'guessed',
         heading: heading ? {value: heading.px, basis: 'the largest font-size on an h1, hero, display or title rule'} : null,
         body: bodySize ? {value: bodySize.px, basis: onPage(bodySize.selector) ? 'the font-size the page itself sets' : 'the font-size of paragraphs'} : null}},
@@ -310,7 +312,11 @@ export function siteCard(input: CardInput): SiteCard {
         pillButtons: {value: pillByRule || pillByClass, basis: pillByRule ? 'a button rule rounds its ends fully' : pillByClass ? 'a button on the page carries a class that rounds its ends fully' : 'no button rule or class rounds its ends fully'},
         outerMargin: margin ? {value: margin.value, uses: margin.uses, basis: 'the most used side padding on a container rule'} : null}},
     firstScreen: {from: 'html', how: 'guessed', basis: 'the first landmarks and headings in source order; a static read has no layout', outline},
-    untrustedText: {from: 'page-words', how: 'measured', note: UNTRUSTED_NOTE, headings, navigation: gnb.slice(0, MAX_SAMPLES)},
+    untrustedText: {from: 'page-words', how: 'measured', note: UNTRUSTED_NOTE, finalAddress: input.finalAddress, host,
+      language: clip(attr(html ?? ({attrs: []} as unknown as Element), 'lang') ?? '', 35) || null,
+      title: title && clip(title, 300), description: description ? clip(description, 300) : null,
+      families: counted(families, 8), webFonts: faces.slice(0, 6).map(f => ({family: clip(f.family, 80), sources: f.sources.slice(0, 2).map(s => clip(s, 300))})),
+      headings, navigation: gnb.slice(0, MAX_SAMPLES)},
     thin: scripts > 0 && (words < 40 || (words < 120 && rules < 10))
       ? {from: 'html', how: 'measured', found: {colors: colors.size, fonts: families.size, rules, words, scripts}} : null,
     added: [],
@@ -322,20 +328,23 @@ const size = (card: SiteCard) => new TextEncoder().encode(JSON.stringify(card)).
 
 /**
  * Within MAX_CARD_BYTES, cut in this order until it fits: web-font sources and the colour list; the samples to six; the shorter
- * lists; the samples' length and the web fonts; then three samples, two families and four kinds of the first screen; and last
- * no samples, four colours, no radii, and a title and description of 100 characters. The addresses the card is filed under are
- * never cut: the archive caps them at 2,000 characters each, so the last step always fits.
+ * lists; the samples' length and the web fonts; then three samples, two families and four kinds of the first screen; then no
+ * samples, four colours, no radii, and a title and description of 100 characters; and last every list, the title, the
+ * description and the language. The addresses are never cut: the reader takes none past 2,000 characters, so what the last
+ * step leaves (three addresses, four roles, two sizes) always fits.
  */
 function fit(card: SiteCard): SiteCard {
   const steps: ((c: SiteCard) => void)[] = [
-    c => { c.colors.values = c.colors.values.slice(0, 10); c.type.webFonts = c.type.webFonts.slice(0, 3).map(f => ({...f, sources: f.sources.slice(0, 1)})); },
+    c => { c.colors.values = c.colors.values.slice(0, 10); c.untrustedText.webFonts = c.untrustedText.webFonts.slice(0, 3).map(f => ({...f, sources: f.sources.slice(0, 1)})); },
     c => { c.untrustedText.headings = c.untrustedText.headings.slice(0, 6); c.untrustedText.navigation = c.untrustedText.navigation.slice(0, 6); },
-    c => { c.colors.values = c.colors.values.slice(0, 6); c.shape.radii = c.shape.radii.slice(0, 4); c.type.families = c.type.families.slice(0, 4); },
-    c => { c.untrustedText.headings = c.untrustedText.headings.map(h => clip(h, 60)); c.untrustedText.navigation = c.untrustedText.navigation.map(h => clip(h, 40)); c.type.webFonts = []; },
+    c => { c.colors.values = c.colors.values.slice(0, 6); c.shape.radii = c.shape.radii.slice(0, 4); c.untrustedText.families = c.untrustedText.families.slice(0, 4); },
+    c => { c.untrustedText.headings = c.untrustedText.headings.map(h => clip(h, 60)); c.untrustedText.navigation = c.untrustedText.navigation.map(h => clip(h, 40)); c.untrustedText.webFonts = []; },
     c => { c.untrustedText.headings = c.untrustedText.headings.slice(0, 3); c.untrustedText.navigation = c.untrustedText.navigation.slice(0, 3);
-      c.type.families = c.type.families.slice(0, 2); c.firstScreen.outline = c.firstScreen.outline.slice(0, 4); },
+      c.untrustedText.families = c.untrustedText.families.slice(0, 2); c.firstScreen.outline = c.firstScreen.outline.slice(0, 4); },
     c => { c.untrustedText.headings = []; c.untrustedText.navigation = []; c.colors.values = c.colors.values.slice(0, 4); c.shape.radii = [];
-      for (const row of [c.identity.title, c.identity.description]) if (row.value) row.value = clip(row.value, 100); },
+      for (const key of ['title', 'description'] as const) { const value = c.untrustedText[key]; if (value) c.untrustedText[key] = clip(value, 100); } },
+    c => { c.untrustedText.families = []; c.colors.values = []; c.firstScreen.outline = [];
+      c.untrustedText.title = null; c.untrustedText.description = null; c.untrustedText.language = null; },
   ];
   for (const step of steps) { if (size(card) <= MAX_CARD_BYTES) break; step(card); }
   return card;

@@ -177,10 +177,18 @@ test('a card stays within 16 KB whatever the page names: long families, a long l
   assert.equal(card.identity.address, long, 'the address the card is filed under is never cut');
   assert.ok(card.untrustedText.families.every(f => [...f.value].length <= 80) && card.untrustedText.webFonts.every(f => [...f.family].length <= 80));
   assert.ok([...(card.untrustedText.language ?? '')].length <= 35);
+  // Past what the reader ever takes (2,000 characters), with text the card must escape: the last cut empties every list and keeps the addresses.
+  const longer = 'https://big.example/' + 'a'.repeat(6480), control = '\u0001'.repeat(400);
+  const escaped = siteCard({page: `<html lang="${control}"><title>${control}</title><meta name="description" content="${control}"><body><h1>${control}</h1><nav><a>${control}</a></nav>`,
+    sheets: [{url: longer, text: Array.from({length: 8}, (_, i) => `.f${i}{font-family:"${i}${control}"}`).join('') + 'a{color:#123456}b{color:#234567}'}],
+    address: longer, finalAddress: longer, readAt: '2026-12-10T00:00:00Z'});
+  assert.ok(bytes(escaped) <= MAX_CARD_BYTES, bytes(escaped) + ' bytes');
+  assert.equal(escaped.identity.address, longer);
+  assert.deepEqual([escaped.untrustedText.families, escaped.untrustedText.title, escaped.colors.values], [[], null, []]);
 });
 
 test('a card stays within 16 KB with the second review\'s page too: eight families of 3,000 characters, and a radius and a margin thousands of digits long', () => {
-  const families = Array.from({length: 8}, (_, i) => `.f${i}{font-family:"${'N'.repeat(3000)}${i}"}`).join('');
+  const families = Array.from({length: 8}, (_, i) => `.f${i}{font-family:"${i}${'N'.repeat(3000)}"}`).join('');
   const css = families + `.card{border-radius:${'9'.repeat(2500)}px}main{max-width:900px;padding:0 ${'7'.repeat(3000)}px}`;
   const card = siteCard({page: '<html><body><main><h1>x</h1></main></body></html>', sheets: [{url: 'https://site.example/a.css', text: css}],
     address: 'https://site.example/', finalAddress: 'https://site.example/', readAt: '2026-12-10T00:00:00Z'});

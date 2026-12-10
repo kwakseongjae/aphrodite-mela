@@ -283,7 +283,7 @@ export async function readSite(address: string, dispatch: Dispatch | undefined, 
 /** Keeps a card with its address in the archive, by the person's shell only (src-tauri/src/references.rs). */
 export async function keepSiteCard(card: SiteCard, dispatch: Dispatch | undefined, project?: string) {
   if (notPerson(dispatch)) throw 'person_only';
-  return keepCard({kind: 'link', url: card.identity.address, title: card.identity.title.value ?? '', addedBy: 'human'}, card, dispatch, project);
+  return keepCard({kind: 'link', url: card.identity.address, title: card.untrustedText.title ?? '', addedBy: 'human'}, card, dispatch, project);
 }
 
 /**
