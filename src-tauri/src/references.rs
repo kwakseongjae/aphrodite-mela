@@ -333,7 +333,18 @@ pub fn references_card_keep<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, 
     let mut item = item;
     item["kind"] = json!("link");
     let dir = scope_dir(window.app_handle(), project.as_deref())?;
-    let entry = add(&dir, &item)?;
+    // An address the person keeps already keeps its entry as it is: the card goes beside it. Addresses are compared as a
+    // browser reads them, so "https://site.example" and "https://site.example/" are one address.
+    let url = item.get("url").and_then(Value::as_str).unwrap_or_default().to_string();
+    let same = |kept: &str| match (tauri::Url::parse(kept), tauri::Url::parse(&url)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => kept == url,
+    };
+    let existing = read_index(&dir).into_iter().find(|e| e.get("url").and_then(Value::as_str).is_some_and(same));
+    let entry = match existing {
+        Some(entry) => entry,
+        None => add(&dir, &item)?,
+    };
     let path = card_file(&dir, entry["id"].as_str().unwrap_or_default()).ok_or("invalid card id")?;
     let folder = dir.join(CARDS);
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
