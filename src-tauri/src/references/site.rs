@@ -54,9 +54,11 @@ impl SiteState {
         live.push_back(session);
     }
 
+    /// A reading within its five minutes. Every one that has ended is let go here, so its bytes are not held until the next reading.
     fn get(&self, id: &str, now: Instant) -> Result<Arc<Session>, Code> {
-        let live = self.0.lock().unwrap();
-        live.iter().find(|s| s.id == id && s.until > now).cloned().ok_or("no_session")
+        let mut live = self.0.lock().unwrap();
+        live.retain(|s| s.until > now);
+        live.iter().find(|s| s.id == id).cloned().ok_or("no_session")
     }
 
     fn close(&self, id: &str) {
