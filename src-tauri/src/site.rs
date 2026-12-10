@@ -30,21 +30,28 @@ struct Session {
 #[derive(Default)]
 pub struct SiteState(Mutex<VecDeque<Arc<Session>>>);
 
+impl Session {
+    fn new(purpose: Purpose, now: Instant) -> Arc<Self> {
+        Arc::new(Self { id: crate::agent::random_token(), op: Operation::new(purpose, now), until: now + KEPT, files: Mutex::default() })
+    }
+}
+
 impl SiteState {
+    #[cfg(test)]
     fn open(&self, purpose: Purpose, now: Instant) -> Arc<Session> {
-        let session = Arc::new(Session {
-            id: crate::agent::random_token(),
-            op: Operation::new(purpose, now),
-            until: now + KEPT,
-            files: Mutex::default(),
-        });
+        let session = Session::new(purpose, now);
+        self.keep(session.clone(), now);
+        session
+    }
+
+    /// Holds a reading whose page has come; the oldest is let go only now, so a refused address never ends one.
+    fn keep(&self, session: Arc<Session>, now: Instant) {
         let mut live = self.0.lock().unwrap();
         live.retain(|s| s.until > now);
         while live.len() >= LIVE {
             live.pop_front();
         }
-        live.push_back(session.clone());
-        session
+        live.push_back(session);
     }
 
     fn get(&self, id: &str, now: Instant) -> Result<Arc<Session>, Code> {
@@ -75,18 +82,13 @@ fn text(got: &Got) -> Value {
 #[tauri::command]
 pub async fn site_open<R: tauri::Runtime>(window: WebviewWindow<R>, import: tauri::State<'_, ImportState>, state: tauri::State<'_, SiteState>, shell: String, address: String, purpose: Purpose) -> Result<Value, Code> {
     import.shell(&window, &shell)?;
-    let session = state.open(purpose, Instant::now());
-    match session.op.take_web(&address, Want::Page, agent(&window)).await {
-        Ok(got) => {
-            let mut page = text(&got);
-            page["session"] = json!(session.id);
-            Ok(page)
-        }
-        Err(refusal) => {
-            state.close(&session.id);
-            Err(refusal.code())
-        }
-    }
+    let now = Instant::now();
+    let session = Session::new(purpose, now);
+    let got = session.op.take_web(&address, Want::Page, agent(&window)).await.map_err(Refusal::code)?;
+    let mut page = text(&got);
+    page["session"] = json!(session.id);
+    state.keep(session, now);
+    Ok(page)
 }
 
 /// One stylesheet of the reading, as bytes with its header's charset.
