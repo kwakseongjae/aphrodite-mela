@@ -250,6 +250,8 @@ export async function prepareSite(address: string, purpose: Purpose, dispatch: D
     const resolved = await resolvePage(source, nodes, refs, encoding);
     const media = [...new Set([...refs.names].flatMap(name => held.media.get(name)?.sha ?? []))];
     const html = seal(resolved, {known: new Set(media), base}, removed, issue);
+    // Writing the page out from its tree can lengthen it; past what a free page holds it is too large, not invalid.
+    if (html.length > MAX_PAGE_HTML) throw 'too_large';
     if (htmlProblem(html)) throw 'invalid_html';
     const host = new URL(page.finalAddress).host;
     return {

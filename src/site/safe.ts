@@ -113,29 +113,35 @@ function allowed(value: string, link: boolean, known: ReadonlySet<string>) {
 }
 const linkPlace = (e: T.Element, key: string) => (e.tagName === 'a' || e.tagName === 'area') && (key === 'href' || key === 'xlink:href');
 
-/** A style text with every url() and image-set address a fetched file or `#`, and no @import; undefined when it does not parse. */
+/** A CSS value with every url() and image-set address a fetched file, a fragment or `#`, and how many it changed. */
+function placeUrls(value: string, known: ReadonlySet<string>): {value: string; changes: number} {
+  const parsed = values(value);
+  let changes = 0;
+  const set = (node: values.Node | undefined) => {
+    if (!node || (node.type !== 'word' && node.type !== 'string') || allowed(node.value, false, known)) return;
+    Object.assign(node, {type: 'string', quote: '"', value: '#'});
+    changes++;
+  };
+  parsed.walk(node => {
+    if (node.type !== 'function') return;
+    if (node.value.toLowerCase() === 'url') { set(node.nodes.find(n => n.type !== 'space' && n.type !== 'comment')); return false; }
+    if (/image-set$/i.test(node.value)) for (const n of node.nodes) if (n.type === 'string') set(n);
+  });
+  return {value: changes ? values.stringify(parsed.nodes) : value, changes};
+}
+
+/** A style text with every url() placed (placeUrls) and no @import; undefined when it does not parse. */
 function placeCss(css: string, known: ReadonlySet<string>): {css: string; changes: number} | undefined {
   let root, changes = 0;
   try { root = postcss.parse(css); } catch { return undefined; }
   root.walkAtRules(/^import$/i, rule => { rule.remove(); changes++; });
-  const fix = (value: string) => {
-    const parsed = values(value);
-    const set = (node: values.Node | undefined) => {
-      if (!node || (node.type !== 'word' && node.type !== 'string') || allowed(node.value, false, known)) return;
-      Object.assign(node, {type: 'string', quote: '"', value: '#'});
-      changes++;
-    };
-    parsed.walk(node => {
-      if (node.type !== 'function') return;
-      if (node.value.toLowerCase() === 'url') { set(node.nodes.find(n => n.type !== 'space' && n.type !== 'comment')); return false; }
-      if (/image-set$/i.test(node.value)) for (const n of node.nodes) if (n.type === 'string') set(n);
-    });
-    return values.stringify(parsed.nodes);
-  };
+  const fix = (value: string) => { const placed = placeUrls(value, known); changes += placed.changes; return placed.value; };
   root.walkDecls(decl => { const next = fix(decl.value); if (next !== decl.value) decl.value = next; });
   root.walkAtRules(rule => { const next = fix(rule.params); if (next !== rule.params) rule.params = next; });
   return {css: root.toString(), changes};
 }
+/** SVG presentation attributes (mask, filter, clip-path, marker-*, fill, cursor …) take url() as CSS does. */
+const urlIn = (value: string) => /url\s*\(/i.test(value);
 
 /** Every address made one the rule allows (A link is resolved against the page's base); returns how many changed. */
 function place(doc: T.Document, known: ReadonlySet<string>, base: string): number {
@@ -160,6 +166,9 @@ function place(doc: T.Document, known: ReadonlySet<string>, base: string): numbe
       } else if (key === 'style') {
         const placed = placeCss(a.value, known);
         if (!placed) { a.value = ''; changes++; } else if (placed.changes) { a.value = placed.css; changes++; }
+      } else if (urlIn(a.value)) {
+        const placed = placeUrls(a.value, known);
+        if (placed.changes) { a.value = placed.value; changes++; }
       }
     }
     if (e.tagName === 'style') {
@@ -256,6 +265,7 @@ export function unsafe(html: string, known: ReadonlySet<string>): string | undef
         if (key === 'srcset' || key === 'imagesrcset') { if (a.value.split(',').some(c => !allowed(c.trim().split(/\s+/)[0] ?? '', false, known))) return 'address'; }
         else if (ADDRESS.has(key) && !allowed(a.value, linkPlace(e, key), known)) return 'address';
         if (key === 'style' && placeCss(a.value, known)?.changes !== 0) return 'address';
+        if (key !== 'style' && !ADDRESS.has(key) && urlIn(a.value) && placeUrls(a.value, known).changes) return 'address';
       }
     }
   }
