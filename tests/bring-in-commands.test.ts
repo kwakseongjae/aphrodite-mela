@@ -79,8 +79,8 @@ test('Home exposes the Bring in menu without an address entry and draws the quie
   const empty = {version: 1 as const, entries: []};
   const one = {version: 1 as const, entries: [entryFor(initialProject())]};
   for (const [language, label, emptyInvite, forbidden] of [
-    ['ko', '넣기', '가지고 있는 HTML 파일이나 폴더를 여기에 끌어다 놓아 보세요', '주소…'],
-    ['en', 'Bring in', 'Drop an HTML file or folder you already have here', 'An address…'],
+    ['ko', '넣기', '가지고 있는 HTML 파일을 여기에 끌어다 놓거나, 넣기에서 폴더를 골라 보세요. 폴더 하나가 보드 하나가 돼요.', '주소…'],
+    ['en', 'Bring in', 'Drop an HTML file you already have here, or choose a folder from Bring in. Each folder becomes a board.', 'An address…'],
   ] as const) {
     const htmlEmpty = workspaceHome(empty, 'recent', '', '', 'system', language, 'grid');
     assert.match(htmlEmpty, /folio-bring-in/);

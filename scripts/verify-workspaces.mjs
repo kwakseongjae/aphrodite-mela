@@ -255,7 +255,7 @@ check('the empty board and 자료 view say what can be dropped on the board', as
   assert.match(await evaluate(`document.querySelector('.board-empty')?.textContent ?? ''`), /그림|picture/i);
   await view('assets'); await sleep(150);
   assert.ok(await evaluate(`!!document.querySelector('.library-drop')`), 'the 자료 view says what can be dropped');
-  assert.match(await evaluate(`document.querySelector('.library-drop')?.textContent ?? ''`), /보드에 끌어다 놓아도 돼요|drop files and folders/i);
+  assert.match(await evaluate(`document.querySelector('.library-drop')?.textContent ?? ''`), /보드에 끌어다 놓아도 돼요|drop HTML files, pictures and videos/i);
 });
 check('the first page an agent puts on that board is in view', async () => {
   assert.equal((await agent('connect', {}, 'claude-code')).status, 'asked');

@@ -260,3 +260,11 @@ test('no bring-in control or menu row ends in "…" (owner 2026-12-10), in eithe
   for (const k of keys) for (const lang of ['en', 'ko'] as const) assert.doesNotMatch(words[k][lang], /(…|\.\.\.)$/, `${k} (${lang}) ends in "…": ${words[k][lang]}`);
   for (const k of ['pop.html', 'pop.folder', 'pop.boardFile'] as const) for (const lang of ['en', 'ko'] as const) assert.doesNotMatch(words[k][lang], /…/);
 });
+
+test('no sentence invites dropping a folder: a dropped folder cannot be read, so a sentence that mentions dropping names only what a drop takes (owner 2026-12-10 D3, A2)', () => {
+  for (const k of Object.keys(words) as WordKey[]) {
+    const {en, ko} = words[k];
+    if (/\bdrop\b/i.test(en)) assert.doesNotMatch(en, /\bfiles? (or|and) (a )?folders?\b|\bdrop (a |the )?folders?\b/i, `${k} (en) invites dropping a folder: ${en}`);
+    if (/끌어다|놓으면|놓아/.test(ko)) assert.doesNotMatch(ko, /파일이나 폴더|파일과 폴더|폴더를 (여기에 )?(끌어다|놓)/, `${k} (ko) invites dropping a folder: ${ko}`);
+  }
+});

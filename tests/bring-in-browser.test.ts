@@ -96,7 +96,7 @@ test('rail and Home menus say Bring in / 넣기, have no address row, and empty 
   });
   await page.reload();
   assert.ok(await page.locator('.folio-empty').isVisible());
-  assert.match(await page.locator('.folio-empty').innerText(), /HTML 파일이나 폴더/);
+  assert.match(await page.locator('.folio-empty').innerText(), /가지고 있는 HTML 파일을 여기에 끌어다 놓거나, 넣기에서 폴더를 골라 보세요\. 폴더 하나가 보드 하나가 돼요\./);
   await page.locator('.folio-bring-in > summary').click();
   const homeMenu = page.locator('.folio-bring-in .ui-menu');
   assert.ok(await homeMenu.isVisible());

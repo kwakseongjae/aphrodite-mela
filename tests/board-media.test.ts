@@ -232,7 +232,7 @@ test('the sidebar sends people to the board where a dropped picture is placed',a
   const frame=screen.project.space!.frames[page.id];
   assert.deepEqual([frame.x,frame.y],[60,70]);assert.equal(screen.project.ledger?.changes.at(-1)?.source,'media:drop');
   const {frameMenus}=await import('../src/editor/frame');
-  for(const [language,caption] of [['en','You can also drop files and folders on the board.'],['ko','보드에 끌어다 놓아도 돼요.']] as const){
+  for(const [language,caption] of [['en','You can also drop HTML files, pictures and videos on the board.'],['ko','HTML 파일, 그림, 영상은 보드에 끌어다 놓아도 돼요.']] as const){
     const menu=frameMenus({language,panelOpen:true,viewOnly:false,media:false,theme:'system'},'')['rail-file'];
     assert.ok(menu.includes('<p class="ui-menu-note">'+caption+'</p>'),menu);
   }
