@@ -5,6 +5,7 @@
  * around it, so it never reaches into module state in `main.ts`.
  */
 import {invoke} from '@tauri-apps/api/core';
+import {credential} from '../import/native';
 import type {Project} from '../model';
 import {POSTER_PREFIX, type Reference, type ReferenceScope} from '../design/references';
 import {shrinkToPoster} from '../design/downscale';
@@ -138,7 +139,9 @@ export function createArchive(host: ArchiveHost) {
             const id=el.dataset.id;if(!id)break;
             const hit=references.find(r=>r.id===id);
             const scope=hit?.scope==='project'?host.project().id:undefined;
-            try{await invoke('references_delete',{id,project:scope});}catch(error){host.toast(String(error));break;}
+            // The shell's credential says this is the person's own delete, which alone takes a site card with the entry.
+            const shell=(()=>{try{return credential();}catch{return undefined;}})();
+            try{await invoke('references_delete',{id,project:scope,shell});}catch(error){host.toast(String(error));break;}
             await loadReferences(true);host.refreshPanel();
             host.toast(host.ui('Removed from the archive','아카이브에서 뺐습니다'));
             break;

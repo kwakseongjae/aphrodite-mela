@@ -280,7 +280,12 @@ fn add(dir: &Path, item: &Value) -> Result<Value, String> {
 /// Removes an entry, and the poster with it when nothing else points at those bytes.
 #[tauri::command]
 pub fn references_delete<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, import: tauri::State<'_, crate::import::ImportState>, id: String, project: Option<String>, shell: Option<String>) -> Result<Value, String> {
-    let _ = (&import, &shell);
+    // Only the person's own delete carries the shell credential (src/workspace/archive.ts), and only it takes a card with the
+    // entry: an agent's unkeep leaves the card kept for that address, and its reply is the same either way.
+    let person = match shell {
+        Some(shell) => { import.shell(&window, &shell)?; true }
+        None => false,
+    };
     let dir = scope_dir(window.app_handle(), project.as_deref())?;
     let mut entries = read_index(&dir);
     let Some(position) = entries.iter().position(|e| e.get("id").and_then(Value::as_str) == Some(id.as_str())) else {
@@ -288,7 +293,9 @@ pub fn references_delete<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, imp
     };
     let gone = entries.remove(position);
     write_index(&dir, &entries)?;
-    forget_card(&dir, &id);
+    if person {
+        forget_card(&dir, &id);
+    }
 
     if let Some(poster) = gone.get("poster").and_then(Value::as_str).filter(|p| !p.is_empty()) {
         let still_used = entries
@@ -355,7 +362,7 @@ pub fn references_card_keep<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, 
     Ok(entry)
 }
 
-/// One entry's site card, nearest scope first.
+/// One entry's site card, nearest scope first. A card is attached only while an entry holds its address.
 #[tauri::command]
 pub fn references_card<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, import: tauri::State<'_, crate::import::ImportState>, shell: String, id: String, project: Option<String>) -> Result<Value, String> {
     import.shell(&window, &shell)?;
@@ -363,6 +370,9 @@ pub fn references_card<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, impor
         return Err("invalid card id".into());
     }
     for (_, dir) in scopes(window.app_handle(), project.as_deref())? {
+        if !read_index(&dir).iter().any(|e| e.get("id").and_then(Value::as_str) == Some(id.as_str())) {
+            continue;
+        }
         let Some(path) = card_file(&dir, &id) else { continue };
         let Ok(text) = fs::read_to_string(&path) else { continue };
         if text.len() > MAX_CARD_BYTES {
