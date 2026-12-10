@@ -1,82 +1,263 @@
-// Stub: the first strip, moved here unchanged (range cuts on the source text). Fix 1 replaces it.
-import {attr, elements, inDocument, type Element} from '../import/document';
+// Nothing of a fetched page can run, and nothing in it can point at the person's files (0.3-H4, its fix 1). The page is parsed
+// into a tree, cleaned there and written out from the tree, so no cut can join two pieces of text into new markup and nothing
+// parse5 dropped can come back as text. Cleaning runs again on its own output until a round changes nothing and the text is
+// stable (bounded; past the bound the reading is refused). What is handed over is read once more, both ways a reader may parse
+// it, and refused if anything could still run or load. A policy that forbids every script goes first in its head: a second
+// lock that holds even if all of this missed something.
+import {defaultTreeAdapter as tree, html as H, parse, serialize, type DefaultTreeAdapterTypes as T} from 'parse5';
+import postcss from 'postcss';
+import values from 'postcss-value-parser';
 
-export type Removed = {externalScripts: number; inlineScripts: number; handlers: number; scriptAddresses: number; refreshes: number; setCookies: number; bases: number; srcdocs: number; animations: number};
-export const noneRemoved = (): Removed => ({externalScripts: 0, inlineScripts: 0, handlers: 0, scriptAddresses: 0, refreshes: 0, setCookies: 0, bases: 0, srcdocs: 0, animations: 0});
+/** What was taken out, by kind. External scripts are also never fetched (the report's notFetched.script). */
+export type Removed = {externalScripts: number; inlineScripts: number; handlers: number; scriptAddresses: number; refreshes: number;
+  setCookies: number; bases: number; srcdocs: number; animations: number};
+export const noneRemoved = (): Removed => ({externalScripts: 0, inlineScripts: 0, handlers: 0, scriptAddresses: 0, refreshes: 0,
+  setCookies: 0, bases: 0, srcdocs: 0, animations: 0});
 export type Found = (issue: {address: string; code: string; kind?: 'script'}) => void;
+/** The policy every fetched page carries first in its head. With the frame's own policy both are enforced, so the stricter wins. */
 export const LOCK = "script-src 'none'; object-src 'none'; base-uri 'none'";
+/** Rounds of cleaning before a page that will not settle is refused (`unsafe_rounds`). Ordinary pages settle in two. */
+export const ROUNDS = 4;
 
-const ADDRESSES = new Set(['src', 'href', 'xlink:href', 'poster', 'data', 'action', 'formaction', 'background']);
-/** Someone else's page cannot name a file on the person's board or one of their pages: such an address is written as `#`. */
-function ownNames(source: string, nodes: Element[], issue: Found): string {
-  const edits: {start: number; end: number; value: string}[] = [];
-  for (const e of nodes) for (const a of e.attrs) {
-    const key = a.prefix ? a.prefix + ':' + a.name : a.name, at = e.sourceCodeLocation?.attrs?.[key];
-    if (!ADDRESSES.has(key) || !at || !/^\s*(?:media|page):/i.test(a.value)) continue;
-    edits.push({start: at.startOffset, end: at.endOffset, value: key + '="#"'});
-    issue({address: a.value, code: 'outside'});
+/** Attributes a browser loads or follows as an address. */
+const ADDRESS = new Set(['href', 'xlink:href', 'src', 'srcset', 'imagesrcset', 'action', 'formaction', 'data', 'poster', 'background', 'cite',
+  'longdesc', 'lowsrc', 'dynsrc', 'ping', 'manifest', 'codebase', 'archive', 'classid', 'profile', 'usemap']);
+const ANIMATION = /^(?:animate|set|animatetransform|animatemotion)$/i;
+/** An address as a browser reads it: tabs and newlines dropped anywhere, leading and trailing controls and spaces dropped. */
+export const browserAddress = (value: string) => value.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+|[\x00-\x20]+$/g, '');
+const scriptAddress = (value: string) => /^(?:javascript|vbscript):|^data:text\/html/i.test(browserAddress(value));
+const MEDIA = /^media:([0-9a-f]{64})(?:#.*)?$/s;
+type Attribute = T.Element['attrs'][number];
+const keyOf = (a: Attribute) => a.prefix ? a.prefix + ':' + a.name : a.name;
+const attrOf = (e: T.Element, name: string) => e.attrs.find(a => a.name.toLowerCase() === name)?.value;
+const isElement = (node: T.ChildNode): node is T.Element => 'tagName' in node;
+
+/** Every element under `parent`, template contents included; a copy, so the caller may detach as it goes. */
+function elementsUnder(parent: T.ParentNode): T.Element[] {
+  const out: T.Element[] = [], stack: T.ChildNode[] = [...parent.childNodes].reverse();
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (!isElement(node)) continue;
+    out.push(node);
+    const children = [...node.childNodes, ...(node.tagName === 'template' ? (node as T.Template).content.childNodes : [])];
+    for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
   }
-  let out = '', from = 0;
-  for (const edit of edits.sort((a, b) => a.start - b.start)) { out += source.slice(from, edit.start) + edit.value; from = edit.end; }
-  return out + source.slice(from);
+  return out;
 }
-
-/** Attributes a browser follows as an address, an SVG animation's values among them. */
-const FOLLOWED = new Set(['href', 'xlink:href', 'src', 'action', 'formaction', 'data', 'poster', 'background', 'cite', 'longdesc', 'lowsrc', 'dynsrc', 'to', 'from', 'values', 'by']);
-/** A javascript: address as a browser reads one: leading controls and spaces dropped, tabs and newlines dropped anywhere. */
-const scripted = (value: string) => /^javascript:/i.test(value.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+/, ''));
 
 /**
- * Nothing of a fetched page can run (planner's ruling, 2026-12-10). Its scripts are remote scripts, inline or not. So every
- * script element goes, in any case and any namespace, and so does every on… attribute, every javascript: address, every
- * frame's inline document, a refresh that would send the page elsewhere, and the base. The base's href is handed back to
- * resolve the page's own addresses, and nothing on the board resolves through it. This is one place, before the page is
- * planned, so the preview and the landing get the same document. A person's own files never come this way.
+ * One round of cleaning, on the tree. Removes every script element (any case, any namespace, any type), every on… attribute,
+ * every srcdoc, a script address (javascript:, vbscript:, data:text/html) in any address attribute or SVG animation value,
+ * an animation that would write a link or a handler, a base (its href is handed back for resolving), a refresh, a set-cookie
+ * and every <noscript>: the frame runs with scripts on, so its content is never shown, and leaving it would let a reader
+ * with scripts off parse the page another way. An address naming the person's own files (media:, page:, file:, asset:)
+ * is written `#`, unless it is a file this reading fetched (`known`). Returns how many things it changed.
  */
-function strip(source: string, removed: Removed, issue: Found): {source: string; base?: string} {
-  const cuts: {start: number; end: number}[] = [];
-  let base: string | undefined, until = 0;
-  for (const e of elements(source)) {
-    const loc = e.sourceCodeLocation!;
-    if (loc.startOffset < until) continue;
-    const equiv = e.tagName === 'meta' ? attr(e, 'http-equiv')?.trim().toLowerCase() : undefined;
-    if (e.tagName === 'script' || e.tagName === 'base' || equiv === 'refresh' || equiv === 'set-cookie') {
-      if (e.tagName === 'script') {
-        const src = attr(e, 'src') ?? e.attrs.find(a => a.name === 'href')?.value;
-        if (src === undefined) removed.inlineScripts++;
-        else { removed.externalScripts++; issue({address: src, code: 'not_fetched', kind: 'script'}); }
-      } else if (e.tagName === 'base') {
-        removed.bases++;
-        if (base === undefined && attr(e, 'href') !== undefined && inDocument(e)) base = attr(e, 'href');
-      } else removed.refreshes++;
-      cuts.push({start: loc.startOffset, end: loc.endOffset});
-      until = loc.endOffset;
+function clean(doc: T.Document, removed: Removed, found: Found, known: ReadonlySet<string>, base: {href?: string}): number {
+  let changes = 0;
+  const gone = new Set<T.Element>();
+  for (const e of elementsUnder(doc)) {
+    let p: T.ParentNode | null = e.parentNode, inside = false;
+    for (; p && 'tagName' in p; p = p.parentNode) if (gone.has(p as T.Element)) { inside = true; break; }
+    if (inside) continue;
+    const tag = e.tagName.toLowerCase(), equiv = tag === 'meta' ? attrOf(e, 'http-equiv')?.trim().toLowerCase() : undefined;
+    const target = ANIMATION.test(tag) ? (attrOf(e, 'attributename') ?? '').trim().toLowerCase() : '';
+    let kind: keyof Removed | undefined;
+    if (tag === 'script') {
+      const src = attrOf(e, 'src') ?? attrOf(e, 'href');
+      kind = src === undefined ? 'inlineScripts' : 'externalScripts';
+      if (src !== undefined) found({address: src, code: 'not_fetched', kind: 'script'});
+    } else if (tag === 'base') {
+      kind = 'bases';
+      if (base.href === undefined && attrOf(e, 'href') !== undefined) base.href = attrOf(e, 'href');
+    } else if (equiv === 'refresh') kind = 'refreshes';
+    else if (equiv === 'set-cookie') kind = 'setCookies';
+    else if (ANIMATION.test(tag) && /^(?:href|xlink:href)$|^on/.test(target)) kind = 'animations';
+    if (kind || tag === 'noscript') {
+      if (kind) removed[kind]++;
+      gone.add(e);
+      tree.detachNode(e);
+      changes++;
       continue;
     }
+    const attrs: Attribute[] = [];
     for (const a of e.attrs) {
-      const key = a.prefix ? a.prefix + ':' + a.name : a.name, at = loc.attrs?.[key];
-      if (!at) continue;
+      const key = keyOf(a), address = browserAddress(a.value);
       if (/^on/i.test(a.name)) removed.handlers++;
       else if (key === 'srcdoc') removed.srcdocs++;
-      else if (FOLLOWED.has(key) && scripted(a.value)) removed.scriptAddresses++;
-      else continue;
-      cuts.push({start: at.startOffset, end: at.endOffset});
+      else if ((ADDRESS.has(key) || /^(?:to|from|by)$/.test(key)) && scriptAddress(a.value)) removed.scriptAddresses++;
+      else if (key === 'values' && a.value.split(';').some(scriptAddress)) removed.scriptAddresses++;
+      else {
+        const own = ADDRESS.has(key) && key !== 'srcset' && key !== 'imagesrcset' && /^(?:media|page|file|asset):|^https?:\/\/asset\.localhost(?:[/:?#]|$)/i.test(address);
+        if (own && !(MEDIA.test(address) && known.has(MEDIA.exec(address)![1]))) {
+          found({address: a.value, code: 'outside'});
+          attrs.push({...a, value: '#'});
+          changes++;
+        } else attrs.push(a);
+        continue;
+      }
+      changes++;
+    }
+    e.attrs = attrs;
+  }
+  return changes;
+}
+
+/** Whether an address may stay: a file this reading fetched, a fragment, or (on a link) an absolute https address. */
+function allowed(value: string, link: boolean, known: ReadonlySet<string>) {
+  const address = browserAddress(value), media = MEDIA.exec(address);
+  if (media) return known.has(media[1]) && address === value;
+  if (address.startsWith('#')) return true;
+  if (!link || !value.startsWith('https://')) return false;
+  try { return new URL(value).protocol === 'https:'; } catch { return false; }
+}
+const linkPlace = (e: T.Element, key: string) => (e.tagName === 'a' || e.tagName === 'area') && (key === 'href' || key === 'xlink:href');
+
+/** A style text with every url() and image-set address a fetched file or `#`, and no @import; undefined when it does not parse. */
+function placeCss(css: string, known: ReadonlySet<string>): {css: string; changes: number} | undefined {
+  let root, changes = 0;
+  try { root = postcss.parse(css); } catch { return undefined; }
+  root.walkAtRules(/^import$/i, rule => { rule.remove(); changes++; });
+  const fix = (value: string) => {
+    const parsed = values(value);
+    const set = (node: values.Node | undefined) => {
+      if (!node || (node.type !== 'word' && node.type !== 'string') || allowed(node.value, false, known)) return;
+      Object.assign(node, {type: 'string', quote: '"', value: '#'});
+      changes++;
+    };
+    parsed.walk(node => {
+      if (node.type !== 'function') return;
+      if (node.value.toLowerCase() === 'url') { set(node.nodes.find(n => n.type !== 'space' && n.type !== 'comment')); return false; }
+      if (/image-set$/i.test(node.value)) for (const n of node.nodes) if (n.type === 'string') set(n);
+    });
+    return values.stringify(parsed.nodes);
+  };
+  root.walkDecls(decl => { const next = fix(decl.value); if (next !== decl.value) decl.value = next; });
+  root.walkAtRules(rule => { const next = fix(rule.params); if (next !== rule.params) rule.params = next; });
+  return {css: root.toString(), changes};
+}
+
+/** Every address made one the rule allows (A link is resolved against the page's base); returns how many changed. */
+function place(doc: T.Document, known: ReadonlySet<string>, base: string): number {
+  let changes = 0;
+  for (const e of elementsUnder(doc)) {
+    for (const a of e.attrs) {
+      const key = keyOf(a);
+      if (key === 'srcset' || key === 'imagesrcset') {
+        const next = a.value.split(',').map(candidate => {
+          const [url = '', ...rest] = candidate.trim().split(/\s+/);
+          return [allowed(url, false, known) ? url : '#', ...rest].join(' ');
+        }).join(', ');
+        if (next !== a.value) { a.value = next; changes++; }
+      } else if (ADDRESS.has(key) && !allowed(a.value, linkPlace(e, key), known)) {
+        let next = '#';
+        const address = browserAddress(a.value), media = MEDIA.exec(address);
+        if (media && known.has(media[1])) next = address;
+        else if (address.startsWith('#')) next = address;
+        else if (linkPlace(e, key)) { try { const to = new URL(address, base); if (to.protocol === 'https:') next = to.href; } catch { /* # */ } }
+        a.value = next;
+        changes++;
+      } else if (key === 'style') {
+        const placed = placeCss(a.value, known);
+        if (!placed) { a.value = ''; changes++; } else if (placed.changes) { a.value = placed.css; changes++; }
+      }
+    }
+    if (e.tagName === 'style') {
+      const text = e.childNodes.map(n => 'value' in n ? n.value : '').join('');
+      const placed = placeCss(text, known);
+      if (!placed) { tree.detachNode(e); changes++; }
+      else if (placed.changes) {
+        e.childNodes = [];
+        tree.insertText(e, placed.css);
+        changes++;
+      }
     }
   }
-  let out = '', from = 0;
-  for (const cut of cuts.sort((a, b) => a.start - b.start)) {
-    if (cut.start < from) continue;
-    out += source.slice(from, cut.start);
-    from = cut.end;
-  }
-  return {source: out + source.slice(from), base};
+  return changes;
 }
 
+function head(doc: T.Document): T.Element {
+  const root = doc.childNodes.find(isElement)!;
+  return root.childNodes.find(n => isElement(n) && n.tagName === 'head') as T.Element;
+}
+const locked = (e: T.ChildNode | undefined) => !!e && isElement(e) && e.tagName === 'meta' && e.attrs.length === 2 &&
+  attrOf(e, 'http-equiv') === 'Content-Security-Policy' && attrOf(e, 'content') === LOCK;
 
+/** Puts the policy first in the head unless it is there already; returns 1 when it put it. */
+function lock(doc: T.Document): number {
+  const at = head(doc);
+  if (locked(at.childNodes.find(isElement))) return 0;
+  const meta = tree.createElement('meta', H.NS.HTML, [{name: 'http-equiv', value: 'Content-Security-Policy'}, {name: 'content', value: LOCK}]);
+  if (at.childNodes.length) tree.insertBefore(at, meta, at.childNodes[0]);
+  else tree.appendChild(at, meta);
+  return 1;
+}
+
+/** Cleaning to a fixed point, before the page is planned. Hands back the first base's href, to resolve the page's own addresses. */
 export function stripPage(html: string, removed = noneRemoved(), found: Found = () => undefined): {html: string; base?: string} {
-  const {source, base} = strip(html, removed, found);
-  return {html: ownNames(source, elements(source), found), base};
+  const base: {href?: string} = {};
+  let text = html;
+  for (let round = 0; round < ROUNDS; round++) {
+    const doc = parse(text);
+    const changes = clean(doc, removed, found, new Set(), base);
+    const out = serialize(doc);
+    if (!changes && out === text) return {html: out, base: base.href};
+    text = out;
+  }
+  throw 'unsafe_rounds';
 }
-export const lockPage = (html: string) => html;
-export const seal = (html: string, _page: {known: ReadonlySet<string>; base: string}, _removed: Removed, _found: Found) => html;
-export const unsafe = (_html: string, _known: ReadonlySet<string>): string | undefined => undefined;
+
+/** The policy alone, put first in the head; nothing else is changed. */
+export function lockPage(html: string): string {
+  const doc = parse(html);
+  lock(doc);
+  return serialize(doc);
+}
+
+/**
+ * What a reading hands over: cleaned again, every address placed, the policy first in its head, to a fixed point, and then
+ * checked. Throws `unsafe_<kind>` (or `unsafe_rounds`) rather than hand over anything that could run or load.
+ */
+export function seal(html: string, page: {known: ReadonlySet<string>; base: string}, removed: Removed, found: Found): string {
+  let text = html;
+  for (let round = 0; round < ROUNDS; round++) {
+    const doc = parse(text);
+    const changes = clean(doc, removed, found, page.known, {}) + place(doc, page.known, page.base) + lock(doc);
+    const out = serialize(doc);
+    if (!changes && out === text) {
+      const kind = unsafe(out, page.known);
+      if (kind) throw 'unsafe_' + kind;
+      return out;
+    }
+    text = out;
+  }
+  throw 'unsafe_rounds';
+}
+
+/** The first kind of thing in a document that could still run or load, read both ways a parser may read it; undefined when none. */
+export function unsafe(html: string, known: ReadonlySet<string>): string | undefined {
+  for (const scriptingEnabled of [true, false]) {
+    const doc = parse(html, {scriptingEnabled});
+    if (!locked(head(doc).childNodes.find(isElement))) return 'lock';
+    for (const e of elementsUnder(doc)) {
+      const tag = e.tagName.toLowerCase(), equiv = tag === 'meta' ? attrOf(e, 'http-equiv')?.trim().toLowerCase() : undefined;
+      if (tag === 'script') return 'script';
+      if (tag === 'base') return 'base';
+      if (tag === 'noscript') return 'noscript';
+      if (equiv === 'refresh' || equiv === 'set-cookie') return 'refresh';
+      if (ANIMATION.test(tag) && /^(?:href|xlink:href)$|^on/.test((attrOf(e, 'attributename') ?? '').trim().toLowerCase())) return 'animation';
+      if (tag === 'style') { const placed = placeCss(e.childNodes.map(n => 'value' in n ? n.value : '').join(''), known); if (!placed || placed.changes) return 'address'; }
+      for (const a of e.attrs) {
+        const key = keyOf(a);
+        if (/^on/i.test(a.name)) return 'handler';
+        if (key === 'srcdoc') return 'srcdoc';
+        if (/^(?:to|from|by)$/.test(key) && scriptAddress(a.value)) return 'address';
+        if (key === 'values' && a.value.split(';').some(scriptAddress)) return 'address';
+        if (key === 'srcset' || key === 'imagesrcset') { if (a.value.split(',').some(c => !allowed(c.trim().split(/\s+/)[0] ?? '', false, known))) return 'address'; }
+        else if (ADDRESS.has(key) && !allowed(a.value, linkPlace(e, key), known)) return 'address';
+        if (key === 'style' && placeCss(a.value, known)?.changes !== 0) return 'address';
+      }
+    }
+  }
+  return undefined;
+}

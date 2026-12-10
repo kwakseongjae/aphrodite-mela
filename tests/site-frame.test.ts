@@ -92,7 +92,8 @@ for (const engine of engines) {
     // The host's script ran before the page's policy was read: Esc inside the frame still reaches the host.
     await ran(tabPage, lockPage(page('<p>p</p>')));
     await tabPage.evaluate(() => { (window as unknown as {heard: unknown[]}).heard = []; addEventListener('message', e => (window as unknown as {heard: unknown[]}).heard.push(e.data)); });
-    await tabPage.frames().find(f => f !== tabPage.mainFrame())!.locator('p').press('Escape');
+    await tabPage.frames().find(f => f !== tabPage.mainFrame())!.locator('p').click();
+    await tabPage.keyboard.press('Escape');
     await tabPage.waitForTimeout(100);
     assert.deepEqual(await tabPage.evaluate(() => (window as unknown as {heard: unknown[]}).heard), [{aphrodite: 'frame', kind: 'escape'}]);
   });

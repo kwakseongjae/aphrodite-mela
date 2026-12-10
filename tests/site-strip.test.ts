@@ -73,8 +73,10 @@ const table: [string, RegExp[], RegExp[], Partial<ReturnType<typeof noneRemoved>
   ['<meta http-equiv="set-cookie" content="a=b">', [], [/set-cookie/i], {setCookies: 1}, 'a cookie a page tries to set by markup is counted under its own name'],
   ['<p title="javascript: a word" data-x="javascript:">w</p>', [/title="javascript: a word"/, /data-x="javascript:"/], [], {},
     'words in a title or a data- attribute stay: they run nothing and load nothing'],
-  ['<noscript><p>Turn scripts on</p></noscript>', [/<noscript>/], [], {}, 'noscript holds no script; its content is cleaned as markup too'],
-  ['<noscript><img src="hero" onerror="a()"></noscript>', [], [/onerror/], {handlers: 1}, 'and a handler inside it goes, for a reader with scripts off'],
+  ['<noscript><p>Turn scripts on</p></noscript><p>after</p>', [/<p>after<\/p>/], [/noscript/i, /Turn scripts on/], {},
+    'noscript goes: the frame runs with scripts on, so it is never shown, and a reader with scripts off would parse the page another way'],
+  ['<noscript><p title="</noscript><img src=x onerror=a()>"></p></noscript>', [], [/onerror/, /noscript/i], {handlers: 1},
+    'a noscript that ends early for a reader with scripts on: the image it lets out is cleaned, the rest goes with the noscript'],
   // Review A: text joined across a cut made new markup, and parse5 drops what WebKit keeps.
   ['<<script></script>img src=x onerror=' + R + '>', [], [/<img/], {inlineScripts: 1}, 'cut text never joins: the tree is written out, so the leftover < is text'],
   ['<<base>script>' + R + '<<base>/script>', [], [/<script/i], {bases: 2}, 'the same, with a base'],
