@@ -28,7 +28,7 @@ test('a board name submitted in Chrome with its form history on is never kept fo
     const executablePath=process.env.CHROME_BIN;
     const channel=executablePath?undefined:existsSync(chromium.executablePath())?'chromium':'chrome';
     const context=await chromium.launchPersistentContext(join(dir,'profile'),{executablePath,channel,headless:true,viewport:{width:1440,height:900}});
-    const pid=context.browser()?await readBrowserPid(context.browser()!):undefined;
+    const pid=context.browser()?await readBrowserPid(context.browser()!,15_000):undefined;
     let closed=false;
     try{
       await serveEditor(context,output);
@@ -59,7 +59,9 @@ test('a board name submitted in Chrome with its form history on is never kept fo
       await page.locator('#page-form input[name="name"]').click();
       await page.waitForTimeout(500);
     }finally{
-      closed=await Promise.race([context.close().then(()=>true),new Promise<boolean>(r=>setTimeout(()=>r(false),60_000))]);
+      let timer:ReturnType<typeof setTimeout>|undefined;
+      closed=await Promise.race([context.close().then(()=>true),new Promise<boolean>(r=>{timer=setTimeout(()=>r(false),60_000);})]);
+      clearTimeout(timer);
       if(!closed)killBrowserProcess(pid);
     }
     assert.ok(closed,'Chrome did not close within a minute, so what it kept was never written out');
