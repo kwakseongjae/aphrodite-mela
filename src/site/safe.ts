@@ -5,7 +5,7 @@
 // it, and refused if anything could still run or load. A policy that forbids every script goes first in its head: a second
 // lock that holds even if all of this missed something.
 import {defaultTreeAdapter as tree, html as H, parse, serialize, type DefaultTreeAdapterTypes as T} from 'parse5';
-import postcss from 'postcss';
+import postcss, {type AtRule} from 'postcss';
 import values from 'postcss-value-parser';
 
 /** What was taken out, by kind. External scripts are also never fetched (the report's notFetched.script). */
@@ -103,22 +103,58 @@ function clean(doc: T.Document, removed: Removed, found: Found, known: ReadonlyS
   return changes;
 }
 
-/** Whether an address may stay: a file this reading fetched, a fragment, or (on a link) an absolute https address. */
-function allowed(value: string, link: boolean, known: ReadonlySet<string>) {
+/** A picture written into the page as a data: address, kept only where it is shown as a picture: nothing in an image runs or loads. */
+const DATA_PICTURE = /^data:image\/(?:png|jpeg|gif|webp|avif|svg\+xml)[;,]/i;
+/** A font written into a stylesheet, kept only in @font-face. */
+const DATA_FONT = /^data:(?:font\/[\w.+-]+|application\/(?:font-woff|x-font-[\w.+-]+|vnd\.ms-fontobject))[;,]/i;
+/** What a link the person may follow can be: nothing is loaded from it. */
+const LINKS = ['https:', 'http:', 'mailto:'];
+/** Where an address sits: a link, a picture, a font in @font-face, or anywhere else. */
+type Where = 'link' | 'picture' | 'font' | 'other';
+
+/** Whether an address may stay: a file this reading fetched, a fragment, a picture or font written in where it is one, or (on a link) an absolute https, http or mailto address. */
+function allowed(value: string, where: Where, known: ReadonlySet<string>) {
   const address = browserAddress(value), media = MEDIA.exec(address);
   if (media) return known.has(media[1]) && address === value;
   if (address.startsWith('#')) return true;
-  if (!link || !value.startsWith('https://')) return false;
-  try { return new URL(value).protocol === 'https:'; } catch { return false; }
+  if (where === 'picture' || where === 'font') return DATA_PICTURE.test(address) || (where === 'font' && DATA_FONT.test(address));
+  if (where !== 'link' || !/^(?:https?:\/\/|mailto:)/.test(value)) return false;
+  try { return LINKS.includes(new URL(value).protocol); } catch { return false; }
 }
 const linkPlace = (e: T.Element, key: string) => (e.tagName === 'a' || e.tagName === 'area') && (key === 'href' || key === 'xlink:href');
+/** Where a browser shows an address only as a picture: an img, a source inside a picture, an SVG image. */
+const picturePlace = (e: T.Element, key: string) => (e.tagName === 'img' && (key === 'src' || key === 'srcset'))
+  || (e.tagName === 'source' && (key === 'src' || key === 'srcset') && (e.parentNode as T.Element | null)?.tagName === 'picture')
+  || (e.tagName === 'image' && e.namespaceURI === H.NS.SVG && (key === 'href' || key === 'xlink:href'));
+const whereOf = (e: T.Element, key: string): Where => linkPlace(e, key) ? 'link' : picturePlace(e, key) ? 'picture' : 'other';
 
-/** A CSS value with every url() and image-set address a fetched file, a fragment or `#`, and how many it changed. */
-function placeUrls(value: string, known: ReadonlySet<string>): {value: string; changes: number} {
+/** A srcset's candidates as a browser splits them: an address runs to the next space (so a data: address keeps its commas), its descriptors to the next comma. */
+function candidates(value: string): {url: string; descriptors: string}[] {
+  const out: {url: string; descriptors: string}[] = [], space = /[\t\n\f\r ]/;
+  let i = 0;
+  while (i < value.length) {
+    while (i < value.length && (space.test(value[i]) || value[i] === ',')) i++;
+    if (i >= value.length) break;
+    let start = i;
+    while (i < value.length && !space.test(value[i])) i++;
+    let url = value.slice(start, i), descriptors = '';
+    if (url.endsWith(',')) url = url.replace(/,+$/, '');
+    else {
+      start = i;
+      for (let depth = 0; i < value.length && (value[i] !== ',' || depth > 0); i++) depth = value[i] === '(' ? depth + 1 : value[i] === ')' ? Math.max(0, depth - 1) : depth;
+      descriptors = value.slice(start, i).trim();
+    }
+    out.push({url, descriptors});
+  }
+  return out;
+}
+
+/** A CSS value with every url() and image-set address a fetched file, a fragment, a picture (or in @font-face a font) written in, or `#`; and how many it changed. */
+function placeUrls(value: string, known: ReadonlySet<string>, where: 'picture' | 'font' = 'picture'): {value: string; changes: number} {
   const parsed = values(value);
   let changes = 0;
   const set = (node: values.Node | undefined) => {
-    if (!node || (node.type !== 'word' && node.type !== 'string') || allowed(node.value, false, known)) return;
+    if (!node || (node.type !== 'word' && node.type !== 'string') || allowed(node.value, where, known)) return;
     Object.assign(node, {type: 'string', quote: '"', value: '#'});
     changes++;
   };
@@ -135,8 +171,12 @@ function placeCss(css: string, known: ReadonlySet<string>): {css: string; change
   let root, changes = 0;
   try { root = postcss.parse(css); } catch { return undefined; }
   root.walkAtRules(/^import$/i, rule => { rule.remove(); changes++; });
-  const fix = (value: string) => { const placed = placeUrls(value, known); changes += placed.changes; return placed.value; };
-  root.walkDecls(decl => { const next = fix(decl.value); if (next !== decl.value) decl.value = next; });
+  const fix = (value: string, where: 'picture' | 'font' = 'picture') => { const placed = placeUrls(value, known, where); changes += placed.changes; return placed.value; };
+  root.walkDecls(decl => {
+    const face = decl.parent?.type === 'atrule' && (decl.parent as AtRule).name.toLowerCase() === 'font-face';
+    const next = fix(decl.value, face ? 'font' : 'picture');
+    if (next !== decl.value) decl.value = next;
+  });
   root.walkAtRules(rule => { const next = fix(rule.params); if (next !== rule.params) rule.params = next; });
   return {css: root.toString(), changes};
 }
@@ -150,17 +190,14 @@ function place(doc: T.Document, known: ReadonlySet<string>, base: string): numbe
     for (const a of e.attrs) {
       const key = keyOf(a);
       if (key === 'srcset' || key === 'imagesrcset') {
-        const next = a.value.split(',').map(candidate => {
-          const [url = '', ...rest] = candidate.trim().split(/\s+/);
-          return [allowed(url, false, known) ? url : '#', ...rest].join(' ');
-        }).join(', ');
+        const next = candidates(a.value).map(c => [allowed(c.url, whereOf(e, key), known) ? c.url : '#', c.descriptors].filter(Boolean).join(' ')).join(', ');
         if (next !== a.value) { a.value = next; changes++; }
-      } else if (ADDRESS.has(key) && !allowed(a.value, linkPlace(e, key), known)) {
+      } else if (ADDRESS.has(key) && !allowed(a.value, whereOf(e, key), known)) {
         let next = '#';
         const address = browserAddress(a.value), media = MEDIA.exec(address);
         if (media && known.has(media[1])) next = address;
         else if (address.startsWith('#')) next = address;
-        else if (linkPlace(e, key)) { try { const to = new URL(address, base); if (to.protocol === 'https:') next = to.href; } catch { /* # */ } }
+        else if (linkPlace(e, key)) { try { const to = new URL(address, base); if (LINKS.includes(to.protocol)) next = to.href; } catch { /* # */ } }
         a.value = next;
         changes++;
       } else if (key === 'style') {
@@ -262,8 +299,8 @@ export function unsafe(html: string, known: ReadonlySet<string>): string | undef
         if (key === 'srcdoc') return 'srcdoc';
         if (/^(?:to|from|by)$/.test(key) && scriptAddress(a.value)) return 'address';
         if (key === 'values' && a.value.split(';').some(scriptAddress)) return 'address';
-        if (key === 'srcset' || key === 'imagesrcset') { if (a.value.split(',').some(c => !allowed(c.trim().split(/\s+/)[0] ?? '', false, known))) return 'address'; }
-        else if (ADDRESS.has(key) && !allowed(a.value, linkPlace(e, key), known)) return 'address';
+        if (key === 'srcset' || key === 'imagesrcset') { if (candidates(a.value).some(c => !allowed(c.url, whereOf(e, key), known))) return 'address'; }
+        else if (ADDRESS.has(key) && !allowed(a.value, whereOf(e, key), known)) return 'address';
         if (key === 'style' && placeCss(a.value, known)?.changes !== 0) return 'address';
         if (key !== 'style' && !ADDRESS.has(key) && urlIn(a.value) && placeUrls(a.value, known).changes) return 'address';
       }
