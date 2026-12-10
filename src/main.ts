@@ -1330,14 +1330,18 @@ function currentCardTarget(data:DOMStringMap){
 }
 /** Why the person cannot delete page `id` now, in their words, or undefined (0.3-N1c fix 2: src/model.ts pagesLeftRefusal). */
 function deleteWhy(id:string){const no=pagesLeftRefusal(project.pages,project.pages.filter(p=>p.id!==id));return no?word(no==='no-page'?'why.onlyPage':'why.onlyPlainPage',uiLanguage):undefined;}
+/**
+ * Every Delete page row on screen, in the page menu and in the card's "more" menu, says what it can do now (0.3-N1c fix 1,
+ * fix 2): one rule (deleteWhy) and one way for both. A row that cannot be used says why on itself, as its tooltip and as
+ * its description for a screen reader; one that can is offered again.
+ */
+function refreshDeleteRows(){for(const row of document.querySelectorAll<HTMLElement>('#modal-root .project-menu-actions [data-action="delete-page"],.ui-pop [data-action="delete-page"]')){const why=deleteWhy(row.dataset.targetPage??shownPage(project).id);if(why){row.setAttribute('aria-disabled','true');row.dataset.why=why;row.setAttribute('aria-description',why);}else{row.removeAttribute('aria-disabled');delete row.dataset.why;row.removeAttribute('aria-description');}}}
 function dismissStaleCardMenus(){
   const pop=document.querySelector<HTMLElement>('.ui-pop [data-target-board]');
   if(pop&&!currentCardTarget(pop.dataset))closePops();
   const form=modalRoot.querySelector<HTMLElement>('#page-rename-form[data-target-board]');
   if(form&&!currentCardTarget(form.dataset))closeModal();
-  // A page menu left open while the pages change says what its Delete can do now, as it would say on opening (0.3-N1c fix 1).
-  const del=modalRoot.querySelector<HTMLElement>('.project-menu-actions [data-action="delete-page"]'),only=word('why.onlyPage',uiLanguage);
-  if(del&&project.pages.length===1){del.setAttribute('aria-disabled','true');del.dataset.why=only;}else if(del?.dataset.why===only){del.removeAttribute('aria-disabled');delete del.dataset.why;}
+  refreshDeleteRows();
 }
 function decorateInspector(page:Page){
   inspectedId=selected;
@@ -2187,7 +2191,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(d,`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId));await bounded(flushDisk());openProject(loaded);});toast(ui('Board imported unapproved · 기존 보드는 보존됩니다.','보드를 승인되지 않은 상태로 가져왔습니다 · 기존 보드는 보존됩니다.')); }); break;
     case 'new-project': await guardSwitch();showModal(ui('New board','새 보드'), ui('Your other boards stay in the library. You can open them again any time.','기존 보드는 보관함에 그대로 남습니다. 언제든 다시 열 수 있습니다.'), `<form id="new-project-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" required maxlength="100" placeholder="${ui('Your next idea','다음 아이디어')}" value="Untitled board"></label><button class="primary-button full-width" type="submit">${ui('Create board','보드 만들기')}</button></form>`); break;
     case 'add-page': showModal(ui('New page','새 페이지'), ui('It takes the board\'s design system as it is.','보드의 디자인 시스템을 그대로 이어받습니다.'), `<form id="page-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" required maxlength="60" placeholder="${ui('About, Collection, Contact...','소개, 컬렉션, 연락처…')}"></label><button class="primary-button full-width" type="submit">${ui('Create page','페이지 만들기')}</button></form>`); break;
-    case 'page-menu': {const page=bound?pageForAction:shownPage(project);showModal(word('pageView.page',uiLanguage), ui('Rename the page, or duplicate it to start the next screen.','페이지 이름을 바꾸거나 복제해 다음 화면의 시작점으로 쓰세요.'), `<form id="page-rename-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" required maxlength="60" value="${esc(page.name)}"></label><button class="primary-button" type="submit">${ui('Rename page','페이지 이름 변경')}</button></form><div class="project-menu-actions">${button('duplicate-page', 'copy', 'Duplicate page', 'secondary-button')}${button('delete-page', 'trash-2', 'Delete page', 'secondary-button', project.pages.length === 1 ? `aria-disabled="true" data-why="${esc(word('why.onlyPage',uiLanguage))}"` : '')}</div>`);bindCardTarget(modalRoot,page);break;}
+    case 'page-menu': {const page=bound?pageForAction:shownPage(project);showModal(word('pageView.page',uiLanguage), ui('Rename the page, or duplicate it to start the next screen.','페이지 이름을 바꾸거나 복제해 다음 화면의 시작점으로 쓰세요.'), `<form id="page-rename-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" required maxlength="60" value="${esc(page.name)}"></label><button class="primary-button" type="submit">${ui('Rename page','페이지 이름 변경')}</button></form><div class="project-menu-actions">${button('duplicate-page', 'copy', 'Duplicate page', 'secondary-button')}${button('delete-page', 'trash-2', 'Delete page', 'secondary-button')}</div>`);bindCardTarget(modalRoot,page);refreshDeleteRows();break;}
     case 'duplicate-page': if (project.pages.length >= 30) { toast(fullBoard(project,uiLanguage==='ko')); break; } commit(() => { const source=bound?pageForAction:shownPage(project);const page = { ...source, id: uid(), name: `${source.name} copy`.slice(0, 100), blocks: cloneBlocks(source.blocks) }; project.pages.push(page); project.activePageId = page.id; selected = ''; }, d, 'edit.page-duplicate'); closeModal(); break;
     case 'delete-page': { const id=bound?pageForAction.id:shownPage(project).id,why=deleteWhy(id); if (why) { toast(why); break; } const done=commit(() => { project.pages = project.pages.filter(p => p.id !== id); project.activePageId = firstShown(project).id; selected = ''; }, d, 'edit.page-delete'); closeModal(); undoable(ui('The page was removed.','페이지를 지웠어요.'),done); break; }
     case 'agent-connect': agentConnectModal();break;
@@ -2971,7 +2975,7 @@ installPops(hydrateIconsIn,()=>positionAgentTour());
 registerPop('connection',()=>connectMarkNow(true));
 registerPop('help',()=>helpMenuItems(uiLanguage,undefined,theme));
 /** The frame's menus (src/editor/frame.ts frameMenus), drawn each time one opens. */
-const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panels.left==='open',viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:project.pages.length===1,theme,pageId:shownPage(project).id},themeRows(theme,uiLanguage));
+const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panels.left==='open',viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:!!deleteWhy(shownPage(project).id),onlyPlainPage:pagesLeftRefusal(project.pages,project.pages.filter(p=>p.id!==shownPage(project).id))==='no-plain-page',theme,pageId:shownPage(project).id},themeRows(theme,uiLanguage));
 for(const id of ['rail-new','rail-file','rail-block','rail-more','theme','board','zoom','card-more'])registerPop(id,()=>menuNow()[id]);
 registerPop('frame-width',widthMenuHtml);
 /** The panel's one highlight sits under its view; set from the tab drawn, so a change of view slides it there. */

@@ -338,7 +338,7 @@ test('an open page menu says the only page cannot be deleted once an agent leave
   await real.hover();
   await rig.page.waitForFunction(() => document.querySelector('#ui-tip.is-on')?.textContent === 'This is the only page on the board.');
   const at = await seq();
-  await real.click();
+  await real.click({force: true}); // Playwright waits for an enabled control; the person's press does not
   assert.equal(await seq(), at, 'pressing it removes nothing');
   assert.equal((await board()).pages.length, 1);
   // A press that still reaches the handler on the last page (a row drawn before the change) says why too.
