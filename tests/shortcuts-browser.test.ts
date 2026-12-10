@@ -554,76 +554,72 @@ test('closing a dialog after a set-language redraw returns focus to the replacem
   );
 });
 
-test('focus returns only to the exact same control after a redraw (two-button empty Home, removed item, and toast restoreFocus)', async () => {
+test('focus returns only to the exact same control after a redraw (duplicate control, removed item, and toast restoreFocus)', async () => {
   const {page} = rig;
   await page.evaluate('scene.mark()');
 
-  // Prepare a one-board library JSON snapshot so we can transition empty Home -> non-empty Home during a dialog/toast.
-  await page.evaluate("scene.board('Saved board'); scene.edit();");
-  const oneBoardJson = await page.evaluate(() => localStorage.getItem('aphrodite-project-library-v1')!);
-
-  // 1. Two-button empty Home: header "New board" vs empty-state "Create your first board" (both data-action="new-project").
+  // 1. Two controls sharing the same data-pop="rail-file" (editor rail vs Assets panel top button):
+  // closing a dialog or toast after redraw returns focus to the Assets button, and when Assets is switched away
+  // focus must NOT jump to the rail button.
   await page.evaluate(() => localStorage.clear());
   await page.goto('http://localhost/');
-  await page.evaluate('scene.board(); scene.home();');
-  assert.equal(await page.locator('[data-action="new-project"]').count(), 2, 'empty Home has two new-project buttons');
+  await page.evaluate('scene.board(); scene.view("assets");');
+  assert.equal(await page.locator('[data-pop="rail-file"]').count(), 2, 'editor Assets view has two rail-file controls');
 
-  const emptyNew = page.locator('.ui-empty [data-action="new-project"]');
-  await emptyNew.focus();
-  await page.keyboard.press('Enter');
-  await page.locator('#new-project-form').waitFor();
+  const assetsBringIn = page.locator('.ui-frame-assets-top [data-pop="rail-file"]');
+  await assetsBringIn.focus();
+  await page.keyboard.press('Meta+k');
+  await page.locator('#command-search').waitFor();
   await page.evaluate('scene.redraw()');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#modal-root .modal').count(), 0);
   assert.equal(
-    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-empty [data-action="new-project"]')),
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-frame-assets-top [data-pop="rail-file"]')),
     true,
-    'closing New board after empty Home redraw returns focus to Create your first board, not header New board',
+    'closing dialog after redraw returns focus to the Assets Bring in button, not the rail button',
   );
 
-  // When the empty state disappears while the dialog is open, focus must NOT jump to header "New board".
-  await emptyNew.focus();
-  await page.keyboard.press('Enter');
-  await page.locator('#new-project-form').waitFor();
-  await page.evaluate(json => { (window as unknown as {scene: {disk: (s: string) => void; reloadDisk: () => Promise<void>}}).scene.disk(json); return (window as unknown as {scene: {reloadDisk: () => Promise<void>}}).scene.reloadDisk(); }, oneBoardJson);
-  assert.equal(await page.locator('.ui-empty [data-action="new-project"]').count(), 0, 'empty state is gone after board arrives');
+  // When the Assets button disappears while the dialog is open, focus must NOT jump to the rail Bring in button.
+  await assetsBringIn.focus();
+  await page.keyboard.press('Meta+k');
+  await page.locator('#command-search').waitFor();
+  await page.evaluate('scene.view("chat")');
+  assert.equal(await page.locator('.ui-frame-assets-top [data-pop="rail-file"]').count(), 0, 'Assets Bring in button is gone after switching view');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#modal-root .modal').count(), 0);
   assert.equal(
-    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-heading [data-action="new-project"]')),
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-rail [data-pop="rail-file"]')),
     false,
-    'when Create your first board is gone, focus must not jump to header New board',
+    'when Assets Bring in button is gone, focus must not jump to the rail button',
   );
 
-  // Shared restoreFocus path (toast dismissal) on two-button empty Home: returns to Create your first board on redraw, never guesses header New board when removed.
-  await page.evaluate(() => localStorage.clear());
-  await page.goto('http://localhost/');
-  await page.evaluate('scene.board(); scene.home();');
-  await page.locator('.ui-empty [data-action="new-project"]').focus();
+  // Shared restoreFocus path (toast dismissal) on two-button Assets view: returns to Assets button on redraw, never guesses rail button when removed.
+  await page.evaluate('scene.view("assets")');
+  await assetsBringIn.focus();
   await page.evaluate('scene.toast()');
   await page.locator('#toast button').last().focus();
   await page.evaluate('scene.redraw()');
   await page.keyboard.press('Space');
   assert.equal(await page.locator('#toast button').count(), 0);
   assert.equal(
-    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-empty [data-action="new-project"]')),
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-frame-assets-top [data-pop="rail-file"]')),
     true,
-    'toast dismissal after empty Home redraw returns focus to Create your first board, not header New board',
+    'toast dismissal after redraw returns focus to Assets Bring in button, not rail button',
   );
 
-  await page.locator('.ui-empty [data-action="new-project"]').focus();
+  await assetsBringIn.focus();
   await page.evaluate('scene.toast()');
   await page.locator('#toast button').last().focus();
-  await page.evaluate(json => { (window as unknown as {scene: {disk: (s: string) => void; reloadDisk: () => Promise<void>}}).scene.disk(json); return (window as unknown as {scene: {reloadDisk: () => Promise<void>}}).scene.reloadDisk(); }, oneBoardJson);
+  await page.evaluate('scene.view("chat")');
   await page.locator('#toast button').last().focus();
   while (await page.locator('#toast button').count()) {
     await page.locator('#toast button').last().focus();
     await page.keyboard.press('Space');
   }
   assert.equal(
-    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-heading [data-action="new-project"]')),
+    await page.evaluate(() => !!(document.activeElement as HTMLElement | null)?.matches('.ui-rail [data-pop="rail-file"]')),
     false,
-    'toast dismissal when Create your first board is gone must not jump to header New board',
+    'toast dismissal when Assets Bring in button is gone must not jump to rail button',
   );
 
   // 2. Opener whose item was removed: focus a layer row [data-action="select"][data-id="..."], open shortcuts sheet, agent deletes that block, press Esc -> focus must NOT jump to another layer row.

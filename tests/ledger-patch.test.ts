@@ -151,6 +151,7 @@ test('a new field on Project or Page cannot slip past the ledger unnoticed', asy
     starter: 'which page of a new board is not drawn yet (0.3-L4-3 fix 1); dropped by the change that reaches it, never brought back by undo; not design',
   };
   for (const field of fieldsOf('Project')) assert.ok((projectFields as readonly string[]).includes(field) || field in notDesign, `Project.${field} is neither diffed nor excused`);
-  const pageNotDesign: Record<string, string> = {id: 'never changes', blocks: 'diffed by its own ops'};
+  const pageNotDesign: Record<string, string> = {id: 'never changes', blocks: 'diffed by its own ops',
+    importOrigin: 'where a brought-in page came from (0.3-L2a fix 1 B2): written once by the person\'s bring-in and carried whole by insert_page, so undo and redo keep it; no op sets it'};
   for (const field of fieldsOf('Page')) assert.ok((pageFields as readonly string[]).includes(field) || field in pageNotDesign, `Page.${field} is neither diffed nor excused`);
 });

@@ -1471,7 +1471,6 @@ const commandsForScheme = scheme => {
     controls: [],
   },
   {
-    // The engine has no screen control until the file, folder and paste interactions are wired.
     id: 'edit.import-html',
     label: {en: 'Import HTML', ko: 'HTML 가져오기'},
     grade: 'edit',
@@ -1480,7 +1479,15 @@ const commandsForScheme = scheme => {
     ledger: sources('board:import-html'),
     author: 'person-only',
     surfaces: UI,
-    controls: [filePicker('pick-html')],
+    controls: [
+      filePicker('pick-html'),
+      filePicker('pick-folder'),
+      action('bring-in-where'),
+      action('bring-in-apply'),
+      action('bring-in-stop'),
+      field('bring-in-board-name'),
+      field('data-bring-in-folder'),
+    ],
   },
   {
     /* 0.3-P2: a picture or a video the person drops from the Finder or pastes; an agent's arrives with

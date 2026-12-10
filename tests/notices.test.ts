@@ -75,8 +75,8 @@ test('a dialog says only what the code knows about the files it offers, and offe
   const ko=troubleDialog(full,'editor',true).body;
   assert.match(ko,/별도 파일이라 들어 있지 않아요/,'what a backup leaves out is said');
   assert.doesNotMatch(ko,/가져오기로 다시 열 수/,'re-import is promised only when the file is one the importer takes');
-  assert.match(troubleDialog(full,'editor',true,{reimport:true}).body,/보드 가져오기가 읽는 형식의 파일이에요\(승인은 다시 해야 해요\)/);
-  assert.match(ko,/보드 가져오기로 여는 파일은 아니에요/,'every board as one file is a file to keep, not one Import board opens');
+  assert.match(troubleDialog(full,'editor',true,{reimport:true}).body,/넣기 › \.\S+ 파일에서 다시 열 수 있는 형식이에요\(승인은 다시 해야 해요\)/);
+  assert.match(ko,/넣기 › \.\S+ 파일에서 여는 파일은 아니에요/,'every board as one file is a file to keep, not one the board file row opens');
   assert.ok(!actionsOf(troubleDialog(unread,'home',false,{native:false}).body).includes('disk-reload'),'the browser build reads no disk, so it offers no reload');
   assert.match(troubleDialog(vanished,'home',true).subtitle,/^앱은 아무것도 지우지 않았어요/,'it says what the app knows: it deleted nothing');
   assert.match(troubleDialog(vanished,'home',true,{windowBoards:2}).body,/이 창에 있는 것\(보드 2개\)을 그 자리에 새 폴더로 저장해요/,'starting fresh saves what the window holds, not an empty library');
@@ -319,7 +319,7 @@ test('every board saved as a backup holds the open board as it is on screen, the
   assert.deepEqual(file.entries.map((e:{project:{name:string}})=>e.project.name),['After the refused change']);
 });
 
-/* Astra recheck 7: "Import board opens it again" is said only of a file the importer takes, found by running the importer on
+/* Astra recheck 7: "the board file row opens it again" is said only of a file the importer takes, found by running the importer on
    the very text the backup writes; and what a backup leaves out is the files kept apart from the board, not every picture. */
 test('a backup is said to open again only when the importer takes its text, and it names what it leaves out',async()=>{
   const {importedProject}=await import('../src/workspace/library');

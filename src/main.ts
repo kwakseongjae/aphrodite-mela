@@ -96,9 +96,11 @@ import {nothingToPreview,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {helpMenuItems,themeRows} from './editor/help-menu';
-import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
+import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord,opensDialog} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
-import {importReport} from './import/report';
+import {describeHtmlDrop,folderOrProjects,planHtmlImport,applyHtmlPlan,type HtmlPlan,type Outcome,type PlanTarget,type ProjectSelection} from './import/plan';
+import {ALL_ENGINE_CODES,buildBringInView,bringInSheetHtml,dropOverlayHtml,pageOriginHtml,reasonSentence,wontFitHere,type BringInProgress} from './import/view';
+import {selectionFromBrowserDirectory} from './import/browser-folder';
 import {pageStorage} from './storage';
 import {boardWords} from './workspace/board-words';
 /** Everything the app keeps in the browser goes through this: a browser that refuses storage starts the app on its defaults (src/storage.ts). */
@@ -113,7 +115,7 @@ import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace
 import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
 import {devPanelHtml,devPanelCopyPayload} from './editor/dev-panel';
 import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly,quickKey} from './editor/command-palette';
-import {word} from './ui/words';
+import {word,type WordKey} from './ui/words';
 import {installTips} from './ui/tooltip';
 import {installPops,registerPop,escapePop,closePops,dismissMenus,openPops} from './ui/popover';
 import {libraryRuntimeReady,loadLibraryRuntime,needsLibraryRuntime} from './library-render';
@@ -124,6 +126,7 @@ import './ui/screens/home.css';
 import './ui/screens/surfaces.css';
 import './ui/screens/shell.css';
 import './ui/screens/frame.css';
+import './ui/screens/bring-in.css';
 import {invoke,isTauri,convertFileSrc} from '@tauri-apps/api/core';
 import {brandLockup} from './design/logo';
 import {vaultHtml,type Vault} from './workspace/vault';
@@ -313,21 +316,21 @@ function mediaSize(url:string,mime:string):Promise<{width:number;height:number;d
  * bytes before it is read in, kept by the hash of its bytes (src/free-page.ts), and placed as one change in
  * the person's name. A file that cannot go on the board says why and places nothing.
  */
-async function putMedia(files:File[],at:{x:number;y:number},d:Dispatch,source:'media:drop'|'media:paste'|'media:pick'){
+async function putMedia(files:File[],at:{x:number;y:number},d:Dispatch,source:'media:drop'|'media:paste'|'media:pick',say:(text:string)=>void=toast):Promise<number>{
   const projectId=project.id;
-  if(heldBack(d,'edit.media',projectId))return;
+  if(heldBack(d,'edit.media',projectId))return 0;
   // What is not a picture or a video it can take is set aside first, so the rest is counted alone (0.3-R fix 3 #13).
   const kept:File[]=[];
-  for(const file of files.slice(0,12)){const refused=mediaRefusal(file,new Uint8Array(await file.slice(0,16).arrayBuffer()),frameHost.maxBytes);if(refused)toast(refused);else kept.push(file);}
-  if(!kept.length)return;
-  if(project.pages.length+kept.length>MAX_PAGES){toast(fullBoard(project,uiLanguage==='ko'));return;}
+  for(const file of files.slice(0,12)){const refused=mediaRefusal(file,new Uint8Array(await file.slice(0,16).arrayBuffer()),frameHost.maxBytes);if(refused)say(refused);else kept.push(file);}
+  if(!kept.length)return 0;
+  if(project.pages.length+kept.length>MAX_PAGES){say(fullBoard(project,uiLanguage==='ko'));return 0;}
   // What the library holds is known before a file is kept (0.3-R fix 2 #20).
   const ahead=preflightBatch(project,{ops:kept.map(file=>({op:'media_add' as const,name:file.name||ui('Media','미디어')}))},selected,r=>libraryRefusal(library,project,r.project,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},r.designChars));
-  if(ahead){toast(ahead.error);return;}
+  if(ahead){say(ahead.error);return 0;}
   const ops:Op[]=[],media:Record<number,PageMedia>={},places:Record<number,{x:number;y:number}>={};let last:FrameLayout|undefined;
   for(const file of kept){
     try{
-      if(project.id!==projectId||screen!=='editor'||heldBack(d,'edit.media',projectId))return;
+      if(project.id!==projectId||screen!=='editor'||heldBack(d,'edit.media',projectId))return 0;
       const stored=await frameHost.put(file),url=await frameHost.mediaUrl(stored.sha);
       if(!url)throw new Error(ui('it was not kept','보관되지 않았습니다'));
       const size=await mediaSize(url,stored.mime),i=ops.length;
@@ -335,11 +338,11 @@ async function putMedia(files:File[],at:{x:number;y:number},d:Dispatch,source:'m
       media[i]={src:`media:${stored.sha}`,mime:stored.mime,width:size.width,height:size.height,...(size.duration!==undefined?{duration:size.duration}:{})};
       places[i]=last?{x:last.x+frameWidth(last)+FRAME_GAP/2,y:last.y}:at;
       last=mediaFrame(size.width,size.height,places[i]);
-    }catch(error){toast(`${file.name}: ${error instanceof Error?error.message:String(error)}`);}
+    }catch(error){say(`${file.name}: ${error instanceof Error?error.message:String(error)}`);}
   }
-  if(!ops.length)return;
+  if(!ops.length)return 0;
   // Reading the files took a moment: they land on the project they were dropped on, or nowhere.
-  if(screen!=='editor'||project.id!==projectId){toast(ui('The board changed while the files were read, so nothing was placed.','파일을 읽는 사이 보드가 바뀌어 아무것도 놓지 않았습니다.'));return;}
+  if(screen!=='editor'||project.id!==projectId){say(ui('The board changed while the files were read, so nothing was placed.','파일을 읽는 사이 보드가 바뀌어 아무것도 놓지 않았습니다.'));return 0;}
   // The batch is run inside the change, after the commit has saved what the person was typing: one read
   // before that would put their text back. It is the batch an agent's media_add runs, so what lands is
   // held to what a saved project may be.
@@ -350,7 +353,8 @@ async function putMedia(files:File[],at:{x:number;y:number},d:Dispatch,source:'m
     if(result.ok&&!refused){project={...result.project,...(project.ledger?{ledger:project.ledger}:{})};carriedNow(project,Object.values(media).map(m=>m.src.slice('media:'.length)));}
   };
   commit(place,d,'edit.media',{source:source==='media:drop'?'media:drop':source==='media:pick'?'media:pick':'media:paste'});
-  if(refused){toast(refused);return;}
+  if(refused){say(refused);return 0;}
+  return ops.length;
 }
 
 /** A paste of pictures or videos onto the board, from the person's own keys; text pastes into fields as ever. */
@@ -974,7 +978,7 @@ let troubleSeen='';
 function troubleKey(t:Trouble){return t.kind+':'+(t.kind==='vanished'||t.kind==='empty'?t.path:t.detail);}
 /** The person is typing into a field of the window (not a dialog's): a dialog that opened on its own would take the keys from them. */
 function typing(){const on=document.activeElement;return on instanceof HTMLElement&&on.matches('input,textarea,select,[contenteditable="true"]')&&!modalRoot.contains(on);}
-/** The backup's text opens again through Import board: it is under the file limit and the importer itself takes it. The importer reads the text only. */
+/** The backup's text opens again through 넣기's board file row (import-project): it is under the file limit and the importer itself takes it. The importer reads the text only. */
 function reimportable(text:string){if(new TextEncoder().encode(text).length>20_000_000)return false;try{importedProject(text,library);return true;}catch{return false;}}
 function refreshBackupFormat(text?:string){
   const line=modalRoot.querySelector('[data-backup-format]');
@@ -1129,7 +1133,7 @@ function render(d?:Dispatch) {
      check is cheap and self-limiting: once it is here, `libraryRuntimeReady` is true for good. */
   if(!libraryRuntimeReady()&&needsLibraryRuntime(project))void loadLibraryRuntime().then(()=>render(d));
   document.documentElement.lang=uiLanguage;
-  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();hydrateIcons();syncStateAttributes();return;}
+  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();bindHomeDrop();hydrateIcons();syncStateAttributes();return;}
   const page = currentPage(project), approved = isApproved(project);
   // A board is one project's: what the person had gone into, and the frames kept by page id, stay with it (a copy has the same ids).
   // A page wall that did not answer is asked again when a board is opened (src/free-page.ts WALL_ASKS); one that read back no answers at once.
@@ -1289,10 +1293,11 @@ function requestLine(){
 /** A free page or a file on the board: what it is, its size and place, and what can be done with it here. */
 function itemFactsHtml(page:Page){
   const l=uiLanguage,f=project.space?.frames[page.id],media=page.media;
-  const kind=media?word(media.mime.startsWith('video/')?'item.video':'item.picture',l):word('item.free',l);
+  const kind=media?word(media.mime.startsWith('video/')?'item.video':'item.picture',l):page.importOrigin?word('bring.originKind',l):word('item.free',l);
+  const origin=!media&&page.importOrigin?pageOriginHtml(page.importOrigin,l):'';
   const box=f?`<div class="ui-frame-facts">${[[word('item.width',l),media?.width??frameWidth(f)],[word('item.height',l),media?.height??f.height??FREE_PAGE_HEIGHT],[word('item.x',l),Math.round(f.x)],[word('item.y',l),Math.round(f.y)]].map(([k,v])=>`<span><b>${k}</b>${esc(String(v))}</span>`).join('')}</div>`:'';
   const file=media?`<section class="inspector-section"><h2>${esc(word('item.file',l))}</h2><dl class="ui-frame-dl"><dt>${esc(word('item.format',l))}</dt><dd>${esc(media.mime)}</dd>${media.duration?`<dt>${esc(word('item.length',l))}</dt><dd>${Math.floor(media.duration/60)}:${String(Math.round(media.duration%60)).padStart(2,'0')}</dd>`:''}</dl><p class="ui-help">${esc(word('item.mediaWhy',l))}</p></section>`:`<section class="inspector-section"><p class="ui-help">${icon('info','ui-icon ui-icon-sm')}${esc(word('item.freeWhy',l))}</p><p class="ui-help">${esc(word('item.unpack',l))}</p></section>`;
-  return `<div class="ui-frame-item"><div class="inspector-title"><span>${esc(page.name)}</span><span class="inspector-kicker">${esc(kind)}</span></div><section class="inspector-section"><h2>${esc(word('item.sizePlace',l))}</h2>${box}</section>${file}</div>`;
+  return `<div class="ui-frame-item"><div class="inspector-title"><span>${esc(page.name)}</span><span class="inspector-kicker">${esc(kind)}</span></div>${origin}<section class="inspector-section"><h2>${esc(word('item.sizePlace',l))}</h2>${box}</section>${file}</div>`;
 }
 /** The card's tab moved: the thumb slides on the tabs already drawn, and only what the tab shows is drawn again. */
 function paintCard(){
@@ -1486,7 +1491,8 @@ function inspectorHtml(page:Page) {
 function focusModal(){
   if(fatalUp())return;
   if(askOpen()){focusOnSurface(modalRoot.querySelector<HTMLElement>('.ask-modal'));return;}
-  const modal=modalRoot.querySelector<HTMLElement>(':scope > :last-child .modal'),body=modal?.querySelector<HTMLElement>('.modal-content')??null;
+  // The bring-in sheet draws its own header and body inside the dialog, with no .modal-content.
+  const modal=modalRoot.querySelector<HTMLElement>(':scope > :last-child .modal'),body=modal?.querySelector<HTMLElement>('.modal-content')??(modal?.classList.contains('ui-bi-modal')?modal:null);
   if(!modal||!body)return;
   // A dialog that opened without a press names what it starts on: the choice that loses nothing (src/ui/notices.ts).
   const controls=Array.from(body.querySelectorAll<HTMLElement>('input,textarea,select,button')).filter(el=>!el.matches(':disabled')&&el.getClientRects().length);
@@ -1496,7 +1502,7 @@ function focusModal(){
   focusOnSurface(first??modal);
 }
 /** A dialog in the system's frame: confirm (420) for a yes-or-no, the usual 560, and wide (960) for two columns side by side. `lead` sits above the title. */
-function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick'|'keys' = false, lead = '', titleId = 'modal-title') {
+function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick'|'keys'|'bring-in' = false, lead = '', titleId = 'modal-title') {
   dismissMenus();
   comparisonObserver?.disconnect(); comparisonObserver = null;
   if (!modalRoot.children.length) rememberFocus('dialog');
@@ -1504,8 +1510,8 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
      continuation after an await, a script's click — which goes under it and shows once it is answered.
      The person's own keys or clicks (⌘K, say) still take the screen; the request comes back when they close it. */
   const ask=askOpen()&&(window.event as Event|undefined)?.isTrusted!==true?modalRoot.querySelector('.ask-modal')?.closest('.modal-backdrop'):null;
-  // 빠른 실행 has no title and no description: its field is the header, and the title only names the dialog.
-  const markup = wide==='quick'?`<div class="modal-backdrop ui-scrim ui-quick-scrim"${ask?' inert':''}><section class="modal ui-modal ui-quick" role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(title)}">${body}</section></div>`:`<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ${wide === 'confirm' ? '' : wide === 'keys' ? 'ui-keys-modal' : wide ? 'ui-modal-xl wide' : 'ui-modal-md'}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="${esc(titleId)}"><header class="modal-heading ui-modal-head"><div class="ui-modal-heading">${lead}<h2 id="${esc(titleId)}" class="ui-modal-title">${title}</h2>${subtitle ? `<p class="ui-modal-text">${subtitle}</p>` : ''}</div><button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${control('Close dialog')}" data-tip="${control('Close dialog')}">${icon('x', 'ui-icon')}</button></header><div class="modal-content ui-modal-body">${body}</div></section></div>`;
+  // 빠른 실행 and bring-in carry their own header inside body; title names the dialog.
+  const markup = wide==='quick'?`<div class="modal-backdrop ui-scrim ui-quick-scrim"${ask?' inert':''}><section class="modal ui-modal ui-quick" role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(title)}">${body}</section></div>`:wide==='bring-in'?`<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ui-bi-modal" role="dialog" tabindex="-1" aria-modal="true" aria-label="${esc(title)}">${body}</section></div>`:`<div class="modal-backdrop ui-scrim"${ask?' inert':''}><section class="modal ui-modal ${wide === 'confirm' ? '' : wide === 'keys' ? 'ui-keys-modal' : wide ? 'ui-modal-xl wide' : 'ui-modal-md'}" role="dialog" tabindex="-1" aria-modal="true" aria-labelledby="${esc(titleId)}"><header class="modal-heading ui-modal-head"><div class="ui-modal-heading">${lead}<h2 id="${esc(titleId)}" class="ui-modal-title">${title}</h2>${subtitle ? `<p class="ui-modal-text">${subtitle}</p>` : ''}</div><button type="button" class="ui-icon-btn" data-action="close-modal" aria-label="${control('Close dialog')}" data-tip="${control('Close dialog')}">${icon('x', 'ui-icon')}</button></header><div class="modal-content ui-modal-body">${body}</div></section></div>`;
   if(ask){
     // Keep the request and its focused control mounted. The covered dialog cannot take focus.
     ask.previousElementSibling?.remove();
@@ -1515,7 +1521,9 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
   hydrateNativeLibraries(modalRoot);
   syncStateAttributes();
 }
-function closeModal() { cancelPaletteRepaint();analysisGeneration++; comparisonObserver?.disconnect(); comparisonObserver = null; modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
+function closeModal() { if(bringInState?.busy)return; bringInState=null; cancelPaletteRepaint();analysisGeneration++; comparisonObserver?.disconnect(); comparisonObserver = null; modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
+  // Files macOS handed over while this was open come now (takeHtmlOpened).
+  if(htmlOpenedWaiting){htmlOpenedWaiting=false;void takeHtmlOpened();}
   // A request closed by anything but the person's answer (answerAsk) is still waiting: it comes back.
   offerAsk();
   offerTrouble();
@@ -1722,12 +1730,157 @@ function bindDragAndDrop() {
   canvas.addEventListener('dragleave', e => { if (!canvas.contains(e.relatedTarget as Node)) { canvas.classList.remove('drop-active'); canvas.querySelectorAll('.drop-before').forEach(el => el.classList.remove('drop-before')); } });
   canvas.addEventListener('drop', e => { e.preventDefault(); const kind = e.dataTransfer?.getData('application/aphrodite-component') as BlockKind; const before = (e.target as HTMLElement).closest<HTMLElement>('[data-block-id]')?.dataset.blockId; const d = who(e); if (catalog.some(c => c.kind === kind)) { if (d) addBlock(kind, d, before); } else { canvas.classList.remove('drop-active'); canvas.querySelectorAll('.drop-before').forEach(el => el.classList.remove('drop-before')); } });
 }
-function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<void>) {
+function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<void>, opts?: {multiple?: boolean; directory?: boolean; onFiles?: (files: File[]) => Promise<void>}) {
   if(d.surface!=='ui'){d.outcome={status:403,error:filePickerNotice};return;}
   if(refusal(d))return;
-  const input = document.createElement('input'); input.type = 'file'; input.accept = accept; input.hidden = true; input.dataset.upload = accept;
+  const input = document.createElement('input'); input.type = 'file'; if (accept) input.accept = accept; input.hidden = true;
+  if (opts?.multiple) input.multiple = true;
+  if (opts?.directory) input.setAttribute('webkitdirectory', '');
+  input.dataset.upload = opts?.directory ? 'folder' : (accept || 'files');
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
-  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
+  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (opts?.onFiles) { if (input.files?.length) await opts.onFiles([...input.files]); } else if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(failureWords(error,'msg.fileUnread')); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
+}
+type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;replanning?:boolean;hereWontFit?:string;alongside?:{refused:string[];landed:number};abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
+let bringInState:BringInSession|null=null;
+/** What went wrong, in the person's language: an engine reason by its sentence, an Error by its message, anything else by `fallback`. */
+function failureWords(error:unknown,fallback:WordKey){return typeof error==='string'&&(ALL_ENGINE_CODES as readonly string[]).includes(error)?reasonSentence(error,uiLanguage):error instanceof Error?error.message:word(fallback,uiLanguage);}
+function hasNativeImport(){const w=window as unknown as {__APHRODITE_IMPORT__?:unknown;__TAURI_INTERNALS__?:{invoke?:unknown}};return typeof w.__APHRODITE_IMPORT__==='string'&&typeof w.__TAURI_INTERNALS__?.invoke==='function';}
+function bringInPlanTarget(commitFn?:PlanTarget['commit']):PlanTarget{
+  return {
+    current:()=>project,
+    storage:()=>({library:liveLibrary(),workspaceId:workspaces.activeId,limit:(saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'}) as LibraryLimit}),
+    defaultName:(n:number)=>word('import.name',uiLanguage,{n:String(n)}),
+    commit:commitFn??(()=>{throw 'commit_refused';}),
+    saveNew:update=>{saveLibrary(()=>update(library));},
+  };
+}
+function bringInViewNow(){
+  const s=bringInState!;
+  return buildBringInView(s.plan,{language:uiLanguage,onBoard:s.onBoard,destination:s.destination,boardName:s.boardName,currentBoardDisabledWhy:s.onBoard&&viewOnlyNow()?word('lock.says',uiLanguage):undefined,uncheckedFolders:s.unchecked,progress:s.progress,outcome:s.outcome,stopped:s.stopped,replanning:s.replanning,hereWontFit:s.hereWontFit,alongside:s.alongside,takenNames:new Set(library.entries.map(e=>e.project.name))});
+}
+function paintBringInModal(inPlace=false){
+  if(!bringInState)return;
+  const vm=bringInViewNow(),html=bringInSheetHtml(vm,uiLanguage);
+  const host=modalRoot.querySelector<HTMLElement>('.ui-bi-modal');
+  // Drawn again in place, the sheet keeps the keyboard inside it (the control that had it may be gone).
+  if(inPlace&&host){host.innerHTML=html;hydrateIconsIn(host);syncStateAttributes();if(!host.contains(document.activeElement))focusModal();return;}
+  showModal(vm.title,'',html,'bring-in');
+}
+function updateBringInProgress(){
+  if(!bringInState?.progress)return;
+  const host=modalRoot.querySelector<HTMLElement>('.ui-bi-modal');
+  const bar=host?.querySelector<HTMLElement>('.ui-progress-bar');
+  const label=host?.querySelector<HTMLElement>('.ui-bi-busy-text');
+  if(!host||!bar||!label){paintBringInModal(true);return;}
+  bar.style.width=`${bringInState.progress.percent}%`;
+  label.textContent=bringInState.progress.text;
+  const vm=bringInViewNow();
+  if(vm.kind==='tree'){
+    for(const r of vm.rows){
+      const row=host.querySelector<HTMLElement>(`[data-bring-in-row="${CSS.escape(r.key)}"]`);
+      if(!row)continue;
+      row.classList.remove('is-wait','is-making','is-done','is-stopped','is-failed');
+      if(r.stateKind)row.classList.add(`is-${r.stateKind}`);
+      const st=row.querySelector<HTMLElement>('.ui-bi-pstate');
+      if(st&&r.stateLabel)st.textContent=r.stateLabel;
+    }
+  }
+}
+async function openBringIn(source:ProjectSelection|File[],onBoard:boolean,via:'pick'|'drop'|'open',alongside?:{refused:string[];landed:number}){
+  const tree='folders' in source&&source.folders.some(f=>f.directory!==undefined);
+  let destination:'current'|'new'=(!onBoard||tree||viewOnlyNow())?'new':'current';
+  const at=new Date().toISOString();
+  let plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});
+  // What does not all fit on this board goes to new boards, and the sheet says why "this board" cannot be chosen.
+  const hereWontFit=destination==='current'?wontFitHere(plan,uiLanguage):undefined;
+  if(hereWontFit){destination='new';plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});}
+  // Planning took a moment: a bring-in that started meanwhile keeps the screen.
+  if(bringInState?.busy)return;
+  const boardName=plan.boards.find(b=>b.destination==='new')?.name??'';
+  bringInState={source,plan,onBoard,boardId:project.id,destination,boardName,via,at,unchecked:new Set(),busy:false,hereWontFit,alongside};
+  paintBringInModal(false);
+}
+function showDropOverlay(where:'board'|'home',state:'valid'|'refused',reason?:string){
+  let layer=document.getElementById('bring-in-drop-layer');
+  if(!layer){layer=document.createElement('div');layer.id='bring-in-drop-layer';document.body.append(layer);}
+  const key=`${where}:${state}:${reason??''}`;
+  if(layer.dataset.key===key)return;
+  layer.dataset.key=key;
+  layer.innerHTML=dropOverlayHtml(where,state,uiLanguage,reason);
+  hydrateIconsIn(layer);
+}
+function clearDropOverlay(){document.getElementById('bring-in-drop-layer')?.remove();}
+function classifyDrag(dt:DataTransfer,where:'board'|'home'):{state:'valid'|'refused';reason?:string}|null{
+  if(!dt.types.includes('Files'))return null;
+  const items=[...dt.items].filter(i=>i.kind==='file');
+  if(items.length&&items.every(i=>!!i.type)){
+    const ok=(t:string)=>where==='home'?t==='text/html'||t==='application/json':t==='text/html'||t.startsWith('image/')||t.startsWith('video/')||t==='application/json';
+    if(!items.some(i=>ok(i.type))){
+      const pdf=items.every(i=>i.type==='application/pdf');
+      return {state:'refused',reason:pdf?reasonSentence('not_html',uiLanguage,{fileKind:'pdf'}):undefined};
+    }
+  }
+  return {state:'valid'};
+}
+function isMediaDropFile(file:File){return mediaMimes.includes(file.type)||/\.(?:png|jpe?g|gif|webp|mp4|webm)$/i.test(file.name);}
+function handleFileDrop(e:DragEvent,where:'board'|'home'){
+  clearDropOverlay();
+  const dt=e.dataTransfer;
+  if(!dt||(!dt.types?.includes('Files')&&!(dt.files?.length)))return;
+  e.preventDefault();
+  const dropFallback=dt.types?.includes('Files')&&dt.items?describeHtmlDrop(dt):null;
+  const d=who(e);if(!d)return;
+  if(dropFallback?.issues.some(i=>i.code==='folder_picker_required')){
+    if(!refusal(d,'edit.import-html'))void openBringIn(dropFallback,where==='board','drop');
+    return;
+  }
+  const all=[...(dt.files??[])];
+  if(!all.length){
+    if(dropFallback&&!refusal(d,'edit.import-html'))void openBringIn(dropFallback,where==='board','drop');
+    return;
+  }
+  const boards=all.filter(f=>isBoardFileName(f.name)),rest=all.filter(f=>!isBoardFileName(f.name));
+  if(boards.length&&!refusal(d,'outside.import'))for(const board of boards)void opening(async()=>openBoardFileNow(await boardFileBytes(board))).catch(error=>channel(error)(`${board.name}: ${error instanceof Error?error.message:String(error)}`));
+  if(!rest.length)return;
+  if(where==='board'){
+    const media=rest.filter(isMediaDropFile),other=rest.filter(f=>!isMediaDropFile(f)),at=screenToWorld(camera,spaceLocal(e));
+    if(!other.length){if(media.length)void putMedia(media,at,d,'media:drop');}
+    // One drop, one answer (0.3-L2a fix 1 B4): its pictures and videos land first, the rest is planned on the board as it is
+    // after them, and the one sheet says what landed and names every file that could not come in.
+    else if(!refusal(d,'edit.import-html'))void (async()=>{
+      const refused:string[]=[];
+      const landed=media.length?await putMedia(media,at,d,'media:drop',text=>refused.push(text)):0;
+      await openBringIn(other,true,'drop',{refused,landed});
+    })();
+  }else if(!refusal(d,'edit.import-html'))void openBringIn(rest,false,'drop');
+}
+function bindHomeDrop(){
+  const home=app.querySelector<HTMLElement>('.folio-home');
+  if(!home)return;
+  home.addEventListener('dragover',e=>{const hit=e.dataTransfer&&classifyDrag(e.dataTransfer,'home');if(!hit)return;e.preventDefault();e.dataTransfer!.dropEffect='copy';showDropOverlay('home',hit.state,hit.reason);});
+  home.addEventListener('dragleave',e=>{if(!home.contains(e.relatedTarget as Node))clearDropOverlay();});
+  home.addEventListener('drop',e=>handleFileDrop(e,'home'));
+}
+let htmlOpenedWaiting=false,htmlOpenedHeld:ProjectSelection|null=null,bringInLanding=false;
+const htmlOpenedBlocked=()=>!!bringInState||!!modalRoot.children.length||bringInLanding;
+async function takeHtmlOpened(){
+  if(!hasNativeImport())return;
+  // Handed over while a sheet is open, a bring-in runs or one is still landing, it waits for that to end (closeModal, bring-in-apply): it never replaces what is on screen.
+  if(htmlOpenedBlocked()){htmlOpenedWaiting=true;return;}
+  try{
+    let chosen=htmlOpenedHeld;htmlOpenedHeld=null;
+    if(!chosen){
+      const {takeGrantedHtml,describeHtmlChoice}=await import('./import/native');
+      const items=await takeGrantedHtml();
+      if(!items.length)return;
+      // What macOS hands over together is looked at together, in one sheet.
+      const all=await Promise.all(items.map(item=>describeHtmlChoice(item,false)));
+      chosen={folders:all.flatMap(c=>c.folders),issues:all.flatMap(c=>c.issues)};
+    }
+    // Something took the screen while they were read: already taken, they wait for it.
+    if(htmlOpenedBlocked()){htmlOpenedHeld=chosen;htmlOpenedWaiting=true;return;}
+    await openBringIn(chosen,screen==='editor','open');
+  }catch(error){toast(reasonSentence(typeof error==='string'?error:'io',uiLanguage));}
 }
 async function readImage(file: File, agent = false): Promise<string> {
   const lang=agent?'en':uiLanguage;
@@ -1910,26 +2063,140 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'panel-view': {const next=el.dataset.view;if(!isPanelView(next)){fail('panel-view requires data.view ("chat", "layers", or "assets").',400);break;}showView(next);render(d);break;}
     // "+ 파일": a picture or a video chosen from this Mac goes where a dropped one would, at the middle of the board in view.
     case 'pick-media': if(heldBack(d,'edit.media'))break;pickFile(d,mediaMimes.join(','),async file=>{if(!here()||heldBack(d,'edit.media'))return;const space=spaceEl();await putMedia([file],screenToWorld(camera,{x:(space?.clientWidth??0)/2,y:(space?.clientHeight??0)/2}),d,'media:pick');});break;
-    // "+ 파일" → HTML: the file comes through the same engine and wall as everything else brought in (PR #25), loaded only when asked for.
-    case 'pick-html': {if(refusal(d,'edit.import-html')||heldBack(d,'edit.import-html'))break;const {importHtml}=await import('./import/html');
-      const check=()=>{
-        if(!here())throw new Held(word('import.changed',uiLanguage));
-        if(heldBack(d,'edit.import-html'))throw new Held(word('lock.held',uiLanguage));
-        return project;
+    // "넣기" → HTML files, or a folder (one board, or a folder of projects, as what it holds says): opens the look-before-it-lands sheet before anything is recorded.
+    case 'pick-html': case 'pick-folder': {
+      if(refusal(d,'edit.import-html'))break;
+      document.querySelectorAll<HTMLDetailsElement>('details.folio-bring-in[open]').forEach(el=>{el.open=false;});
+      const mode=act==='pick-folder'?'tree':'files';
+      const wasOnBoard=screen==='editor',wasBoardId=project.id;
+      const runSource=async(source:ProjectSelection|File[])=>{
+        if(wasOnBoard&&(screen!=='editor'||project.id!==wasBoardId)){toast(word('import.changed',uiLanguage));return;}
+        await openBringIn(source,wasOnBoard,'pick');
       };
-      const target={current:check,storage:()=>({library,limit:(saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'}) as LibraryLimit}),defaultName:(n:number)=>word('import.name',uiLanguage,{n:String(n)}),commit:(change:()=>void,dd:Dispatch,row:string)=>{check();commit(change,dd,row);}};
-      const run=async(input:Parameters<typeof importHtml>[0])=>{
-        try{
-          check();
-          const source='media' in input?{...input,media:(name:string,limit:number)=>{check();return input.media(name,limit);}}:input;
-          const report=await importHtml(source,d,target);
-          toast(importReport(report,uiLanguage));
-          if(report.pages.length&&here()){render(d);fitFrame(report.pages[0].id,d);}
-        }catch(error){if(!(error instanceof Held))throw error;}
-      };
-      if(nativeDesktop){const {pickHtml}=await import('./import/native');const granted=await pickHtml(false,d);if(granted)await run(granted);}
-      else pickFile(d,'.html,.htm,text/html',async file=>run({text:file,name:file.name}));
-      break;}
+      if(hasNativeImport()){
+        const {pickProjectHtml}=await import('./import/native');
+        const chosen=await pickProjectHtml(mode,d);
+        if(chosen)await runSource(mode==='tree'?folderOrProjects(chosen):chosen);
+      }else if(mode==='files'){
+        pickFile(d,'.html,.htm,text/html',async()=>{},{multiple:true,onFiles:async files=>runSource(files)});
+      }else{
+        pickFile(d,'',async()=>{},{multiple:true,directory:true,onFiles:async files=>{const deeper=selectionFromBrowserDirectory(files,true,blob=>frameHost.put(blob));await runSource(folderOrProjects(deeper)===deeper?deeper:selectionFromBrowserDirectory(files,false,blob=>frameHost.put(blob)));}});
+      }
+      break;
+    }
+    case 'bring-in-where': {
+      if(refusal(d,'edit.import-html')||!bringInState||bringInState.busy||bringInState.replanning)break;
+      const s=bringInState,nextDest=el.dataset.where==='new'?'new':'current';
+      if(nextDest===s.destination)break;
+      if(nextDest==='current'&&(!s.onBoard||viewOnlyNow()||s.hereWontFit))break;
+      // While the sheet plans again it cannot be pressed: what it shows is what a press would bring in.
+      s.replanning=true;paintBringInModal(true);
+      let nextPlan:HtmlPlan;
+      try{nextPlan=await planHtmlImport(s.source,nextDest,bringInPlanTarget(),{via:s.via,at:s.at});}
+      catch(error){if(bringInState===s){s.replanning=false;paintBringInModal(true);}toast(reasonSentence(typeof error==='string'?error:'io',uiLanguage));break;}
+      // Closed or replaced while it was planning: nothing to show it on.
+      if(bringInState!==s)break;
+      s.replanning=false;
+      // The board filled while the sheet was open: what it brings goes to new boards, and "this board" says why.
+      const wontFit=nextDest==='current'?wontFitHere(nextPlan,uiLanguage):undefined;
+      if(wontFit){s.hereWontFit=wontFit;paintBringInModal(true);break;}      s.destination=nextDest;
+      s.plan=nextPlan;
+      if(!s.boardName)s.boardName=nextPlan.boards.find(b=>b.destination==='new')?.name??'';
+      paintBringInModal(true);
+      modalRoot.querySelector<HTMLElement>(`[data-action="bring-in-where"][data-where="${nextDest}"]`)?.focus();
+      break;
+    }
+    case 'bring-in-stop': {
+      if(refusal(d,'edit.import-html')||!bringInState?.busy)break;
+      bringInState.stopped=true;
+      bringInState.abort?.abort();
+      break;
+    }
+    case 'bring-in-apply': {
+      if(refusal(d,'edit.import-html')||!bringInState||bringInState.busy||bringInState.replanning)break;
+      // The press acts on the plan the sheet shows now, held here to the end.
+      const s=bringInState,vm=bringInViewNow(),plan=s.plan,destination=s.destination,boardName=s.boardName;
+      if(vm.kind==='refusal'||vm.primaryDisabled)break;
+      const isTree=vm.kind==='tree';
+      const selectedIds=isTree?vm.selectedBoardIds:plan.boards.filter(b=>!b.code&&b.pages.length>0).map(b=>b.id);
+      if(!selectedIds.length)break;
+      const selectedSet=new Set(selectedIds);
+      const targets=plan.boards.filter(b=>selectedSet.has(b.id));
+      const touchesCurrent=targets.some(b=>b.destination==='current');
+      if(touchesCurrent&&heldBack(d,'edit.import-html'))break;
+      if(touchesCurrent&&(screen!=='editor'||project.id!==s.boardId)){toast(word('import.changed',uiLanguage));closeModal();break;}
+      const names:Record<string,string>={};
+      if(!isTree&&destination==='new'&&targets.length===1&&boardName.trim())names[targets[0].id]=boardName.trim();
+      const boardStates:Record<string,'wait'|'making'|'done'|'stopped'|'failed'>={};
+      const idByName=new Map<string,string>();
+      for(const b of targets){boardStates[b.id]='wait';idByName.set(names[b.id]??b.name,b.id);}
+      const totalBoards=targets.length;
+      let boardIndex=0;
+      const abort=new AbortController();
+      s.busy=true;s.abort=abort;s.stopped=false;
+      s.progress={percent:5,text:word('bring.busyOne',uiLanguage,{board:names[targets[0].id]??targets[0].name}),canStop:totalBoards>1,boardStates};
+      paintBringInModal(true);
+      let done:Change|null=null;
+      const target=bringInPlanTarget((change,dd,row)=>{done=commit(change,dd,row);});
+      const result=await applyHtmlPlan(plan,d,target,{
+        acceptSplit:plan.splits.length>0,
+        signal:abort.signal,
+        boardIds:isTree?selectedIds:undefined,
+        names:Object.keys(names).length?names:undefined,
+        onProgress:ev=>{
+          const id=idByName.get(ev.board);
+          if(ev.kind==='board'){
+            boardIndex++;
+            if(id)boardStates[id]='making';
+            const pct=Math.max(5,Math.round(((boardIndex-1)/totalBoards)*100));
+            s.progress={percent:pct,text:totalBoards>1?word('bring.busyBoards',uiLanguage,{index:String(boardIndex),total:String(totalBoards),board:ev.board}):word('bring.busyOne',uiLanguage,{board:ev.board}),canStop:totalBoards>1,boardStates};
+          }else if(ev.kind==='page'){
+            const frac=(boardIndex-1+ev.index/Math.max(1,ev.total))/totalBoards;
+            s.progress={percent:Math.min(99,Math.max(5,Math.round(frac*100))),text:totalBoards>1?word('bring.busyBoards',uiLanguage,{index:String(boardIndex),total:String(totalBoards),board:ev.board}):word('bring.busyPages',uiLanguage,{index:String(ev.index),total:String(ev.total)}),canStop:totalBoards>1,boardStates};
+          }else if(ev.kind==='finished'){
+            if(id)boardStates[id]='done';
+            s.progress={percent:Math.round((boardIndex/totalBoards)*100),text:totalBoards>1?word('bring.busyBoards',uiLanguage,{index:String(boardIndex),total:String(totalBoards),board:ev.board}):word('bring.treeDone',uiLanguage),canStop:totalBoards>1,boardStates};
+          }
+          updateBringInProgress();
+        },
+      });
+      s.busy=false;s.abort=undefined;s.progress=undefined;
+      const activeOutcomes=isTree?result.boards.filter(b=>selectedSet.has(b.id)):result.boards;
+      const made=activeOutcomes.filter(b=>b.code==='made');
+      const partial=activeOutcomes.some(b=>b.code!=='made');
+      // Only boards that were made are counted as made; the board in view is never among them (0.3-L2a fix 1 A1).
+      const destOf=(id:string)=>plan.boards.find(b=>b.id===id)?.destination;
+      const madeCurrent=made.find(b=>destOf(b.id)==='current');
+      const madeNew=made.filter(b=>destOf(b.id)==='new');
+      if(partial){
+        s.outcome=activeOutcomes;
+        if(madeNew.length&&screen==='home')hubRefresh(d);
+        else if(madeCurrent&&screen==='editor')render(d);
+        if(bringInState===s)paintBringInModal(true);
+        break;
+      }
+      if(bringInState===s)bringInState=null;
+      // Until the landing has shown where it went, a hand-over from macOS waits (takeHtmlOpened).
+      bringInLanding=true;
+      try{
+        closeModal();
+        if(madeCurrent&&screen==='editor'){
+          const firstId=madeCurrent.pages[0]?.id;
+          if(firstId){selected='';pagePicked=firstId;}
+          render(d);
+          if(madeCurrent.pages.length>1)fitAll(d);
+          else if(firstId)fitFrame(firstId,d);
+          const n=madeCurrent.pages.length;
+          undoable(n===1?word('bring.toastPageOne',uiLanguage):word('bring.toastPages',uiLanguage,{n:String(n)}),done);
+        }else if(madeNew.length){
+          // As the other new-board paths go: the board in view is left and the disk caught up before the next one opens.
+          const entry=madeNew.length===1?library.entries.find(e=>e.project.id===madeNew[0].id):undefined;
+          await leave(async()=>{await bounded(flushDisk());if(entry)openProject(entry.project,d);else{screen='home';closeModal();render(d);}});
+          toast(madeNew.length===1?word('bring.toastBoardOne',uiLanguage,{name:madeNew[0].name}):word('bring.toastBoards',uiLanguage,{n:String(madeNew.length)}));
+        }
+      }finally{bringInLanding=false;if(htmlOpenedWaiting&&!htmlOpenedBlocked()){htmlOpenedWaiting=false;void takeHtmlOpened();}}
+      break;
+    }
     case 'board-only': {bare=!bare;closePops();render(d);break;}
     case 'request-focus': {focusRequest(el.dataset.request,d);break;}
     case 'request-copy': {if(!requestText().trim()){toast(word('bar.empty',uiLanguage));focusOnSurface(app.querySelector<HTMLElement>('#request-text'));break;}try{await navigator.clipboard.writeText(requestLine());toast(word('bar.copied',uiLanguage));}catch{toast(word('bar.copyFailed',uiLanguage));}break;}
@@ -2208,7 +2475,7 @@ app.addEventListener('pointerdown',e=>{
 document.addEventListener('click', e => {
   if(performance.now()<suppressClickUntil){e.stopPropagation();e.preventDefault();suppressClickUntil=0;return;}
   const target = e.target as HTMLElement;
-  document.querySelectorAll<HTMLDetailsElement>('details.folio-more[open],details.folio-lang[open],details.folio-theme[open],details.top-lang[open],details.folio-help[open]').forEach(d=>{if(!d.contains(target))d.open=false;});
+  document.querySelectorAll<HTMLDetailsElement>('details.folio-more[open],details.folio-lang[open],details.folio-theme[open],details.top-lang[open],details.folio-help[open],details.folio-bring-in[open]').forEach(d=>{if(!d.contains(target))d.open=false;});
   const link=target.closest<HTMLAnchorElement>('a[href^="https://github.com/"]');
   if(link&&nativeDesktop){e.preventDefault();void invoke('open_external',{url:link.href}).catch(()=>toast(ui('Could not open that link.','링크를 열지 못했습니다.')));return;}
   if (target.classList.contains('modal-backdrop')) { if(askOpen()){if(e.isTrusted)answerAsk(false);return;} closeModal(); return; }
@@ -2222,7 +2489,7 @@ document.addEventListener('click', e => {
   if (control?.hasAttribute('data-palette')){if(control.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}if(pressOrigin(e).isTrusted&&control.dataset.request===undefined)rememberQuick(control);closeModal();}
   // A control that says why it cannot be used does nothing when pressed; its tooltip already told the reason.
   if (control?.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}
-  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : '작업을 완료하지 못했습니다.');}); return; }
+  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : failureWords(error,'msg.actionFailed'));}); return; }
   const block = target.closest<HTMLElement>('[data-block-id]');
   if (block && target.closest('.kit') && target.closest('input,select,button,label')) return;
   if (block) { e.preventDefault(); selectBlock(block.dataset.blockId!); }
@@ -2238,6 +2505,12 @@ document.addEventListener('input', e => {
   if((e.target as HTMLElement).id==='command-search'){const value=(e.target as HTMLInputElement).value;clearTimeout(paletteDebounce);paletteDebounce=window.setTimeout(flushPaletteQuery,value?90:0);return;}
   const target = e.target as HTMLInputElement;
   if(target.id==='proposal-color'||target.id==='proposal-font'){themeDraft=themeProposal(project,target.id==='proposal-color'?target.value:themeDraft!.candidate.system.accent,target.id==='proposal-font'?target.value as 'serif'|'sans':themeDraft!.candidate.system.font);themeReview();return;}
+  if(target.id==='bring-in-board-name'&&bringInState&&!bringInState.busy){
+    // A name a kept board already has is refused here, before anything is spent, and the person can change it and press again.
+    bringInState.boardName=target.value;
+    const vm=bringInViewNow(),why=modalRoot.querySelector<HTMLElement>('#bring-in-name-why'),go=modalRoot.querySelector<HTMLButtonElement>('[data-action="bring-in-apply"]');
+    if(vm.kind==='look'){if(why){why.textContent=vm.nameTaken??'';why.hidden=!vm.nameTaken;}target.toggleAttribute('aria-invalid',!!vm.nameTaken);if(go)go.disabled=vm.primaryDisabled;}
+    return;}
   if(target.id==='project-search'){hubQuery=target.value;hubRefresh();return;}
   if (target.id === 'component-search') { query = target.value; document.querySelector('.component-list')!.innerHTML = componentCards(); hydrateIcons(); bindDragAndDrop(); }
 });
@@ -2302,8 +2575,15 @@ function paintFieldReview(){
   approve.dataset.shown = shownState();
 }
 document.addEventListener('change', e => {
-  if(screen==='home')return;
   const target = e.target as HTMLInputElement;
+  if(target.dataset.bringInFolder&&bringInState&&!bringInState.busy){
+    const key=target.dataset.bringInFolder;
+    if(target.checked)bringInState.unchecked.delete(key);else bringInState.unchecked.add(key);
+    paintBringInModal(true);
+    modalRoot.querySelector<HTMLInputElement>(`[data-bring-in-folder="${CSS.escape(key)}"]`)?.focus();
+    return;
+  }
+  if(screen==='home')return;
   if(target.id==='explorer-kind'){explorerKind=target.value as BlockKind;explorerModal();modalRoot.querySelector<HTMLElement>('#explorer-kind')?.focus();return;}
   if(target.id==='inspection-width'&&inspection){const width=Number(target.value);if([375,768,960,1440].includes(width)){inspection.width=width;inspectionModal();modalRoot.querySelector<HTMLElement>('#inspection-width')?.focus();}return;}
   if(target.id==='explorer-variant'){explorerVariant=target.value;explorerModal();modalRoot.querySelector<HTMLElement>('#explorer-variant')?.focus();return;}
@@ -3121,15 +3401,14 @@ function mountSpace(d?:Dispatch){
     space.addEventListener('pointermove',onMove,{signal});space.addEventListener('pointerup',onUp,{signal});space.addEventListener('pointercancel',onUp,{signal});
   },{capture:true,signal});
   // Files from the Finder, dropped where they should land.
-  space.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';}},{signal});
-  space.addEventListener('drop',e=>{const all=[...(e.dataTransfer?.files??[])];if(!all.length)return;e.preventDefault();const d=who(e);if(!d)return;
-    // A board file dropped on the board is opened as a board, the person's to do, in the line of what comes in (0.3-P3-fix3 #7).
-    const boards=all.filter(f=>isBoardFileName(f.name)),files=all.filter(f=>!isBoardFileName(f.name));
-    if(boards.length&&!refusal(d,'outside.import'))for(const board of boards)void opening(async()=>openBoardFileNow(await boardFileBytes(board))).catch(error=>channel(error)(`${board.name}: ${error instanceof Error?error.message:String(error)}`));
-    if(files.length)void putMedia(files,screenToWorld(camera,spaceLocal(e)),d,'media:drop');},{signal});
+  space.addEventListener('dragover',e=>{const hit=e.dataTransfer&&classifyDrag(e.dataTransfer,'board');if(!hit)return;e.preventDefault();e.dataTransfer!.dropEffect='copy';showDropOverlay('board',hit.state,hit.reason);},{signal});
+  space.addEventListener('dragleave',e=>{if(!space.contains(e.relatedTarget as Node))clearDropOverlay();},{signal});
+  space.addEventListener('drop',e=>handleFileDrop(e,'board'),{signal});
 }
 document.addEventListener('keydown', e => {
   if(fatalUp())return;
+  // While a bring-in runs nothing opens over it: its progress and Stop stay on top until it ends.
+  if(bringInState?.busy&&opensDialog(e)){e.preventDefault();return;}
   // While a board is being left the keyboard changes nothing on it (0.3-P3-fix5 #2): ⌘K opens nothing over it, ⌘Z and ⌘⇧Z
   // take no step (history() refuses too), and with no dialog and no page seen on its own its shortcuts do not run. A dialog
   // the person has open and the page seen on its own keep their keys: Escape, Tab, and Enter or Space on a button.
@@ -3265,7 +3544,7 @@ async function boot(){
   void paintPaper();
   if(nativeDesktop){void loadLocalLibrary();void updates.check();}
   // What macOS opened is opened in the line of what comes in.
-  if(nativeDesktop){void tauriListen('aphrodite-opened',()=>void takeOpened());void takeOpened();}
+  if(nativeDesktop){void tauriListen('aphrodite-opened',()=>void takeOpened());void takeOpened();void tauriListen('aphrodite-html-opened',()=>void takeHtmlOpened());void takeHtmlOpened();}
   // The browser build has no macOS to hand it links; a check follows one through the same door.
   else{// It hands the link to the line of what comes in and returns at once, as macOS does: the check waits on the screen.
     (window as unknown as {aphroditeOpenLink?:(href:string)=>void}).aphroditeOpenLink=href=>{void followOpenLink(readOpenLink(href)).catch(error=>channel(error)(String(error instanceof Error?error.message:error)));};

@@ -10,7 +10,7 @@ import {commands, commandById} from '../src/agent/commands.mjs';
 import {dockTools} from '../src/editor/dock';
 import {commandTable, filterCommands} from '../src/editor/command-palette';
 import {frameMenus} from '../src/editor/frame';
-import {shortcuts, shortcutGroups, shortcutKeys, shortcutLabel, shortcutsBodyHtml, type KeyBinding, type ShortcutEntry} from '../src/editor/shortcuts';
+import {shortcuts, shortcutGroups, shortcutKeys, shortcutLabel, shortcutsBodyHtml, opensDialog, type KeyBinding, type ShortcutEntry} from '../src/editor/shortcuts';
 import {words, word} from '../src/ui/words';
 import {tourSteps} from '../src/workspace/onboarding';
 import {connectionMenuHtml} from '../src/ui/notices';
@@ -150,6 +150,7 @@ const ALLOWED_EVENT_CALLS: Record<string, string> = {
   'src/ui/press.ts:actions.escape': 'Routes an already-matched Escape key in src/ui/press.ts; main.ts callback audited for zero key/modifier reads',
   'src/ui/press.ts:actions.paletteArrow': 'Routes already-matched ArrowUp/ArrowDown in src/ui/press.ts; main.ts callback audited for zero key/modifier reads',
   'src/editor/layer-reorder.ts:commit': 'Passes event for dispatch provenance inside already-matched Alt+Arrow layer move; main.ts layerCommit audited',
+  'src/main.ts:opensDialog': 'Matches the event against the table\'s own opens:\'dialog\' bindings (src/editor/shortcuts.ts) so a running bring-in swallows exactly those keys; it handles no key the table lacks (0.3-L2a fix 1 B3)',
 };
 
 /** Safe non-key metadata properties on the event parameter (cannot branch on which key was pressed). */
@@ -2338,6 +2339,8 @@ test('D5: shortcutsModal refuses off-editor screens and the leaving guard swallo
   const keyScreen: Record<string, unknown> = {
     document: {addEventListener: (_t: string, fn: (e: Record<string, unknown>) => void) => { keyHandler = fn; }},
     fatalUp: () => false,
+    bringInState: null,
+    opensDialog: () => undefined,
     leaving: 1,
     pageView: undefined,
     enteredPage: '',
@@ -2589,4 +2592,15 @@ test('the command table includes shortcuts graded as chrome and removes assembly
     assert.ok(!allActions.has(gone), `removed action "${gone}" is still in commands.mjs`);
   }
   assert.ok(commandById['edit.page-add'].ledger?.sources.includes('assembly:new-page'), 'historical ledger source assembly:new-page stays');
+});
+
+test('the table says which keys open a dialog, and only those stay quiet while a bring-in runs (0.3-L2a fix 1 B3)', () => {
+  const ev = (key: string, code: string, mods: Partial<{metaKey: boolean; ctrlKey: boolean; altKey: boolean}> = {}) => ({key, code, metaKey: false, ctrlKey: false, altKey: false, ...mods});
+  assert.equal(opensDialog(ev('k', 'KeyK', {metaKey: true})), 'commands');
+  assert.equal(opensDialog(ev('K', 'KeyK', {ctrlKey: true})), 'commands');
+  assert.equal(opensDialog(ev('/', 'Slash', {metaKey: true})), 'shortcuts');
+  assert.equal(opensDialog(ev('k', 'KeyK')), undefined, 'a plain K opens nothing');
+  assert.equal(opensDialog(ev('z', 'KeyZ', {metaKey: true})), undefined, 'undo is not a dialog');
+  assert.equal(opensDialog(ev('l', 'KeyL', {metaKey: true})), undefined);
+  assert.deepEqual(shortcuts.filter(s => (s.binding as {opens?: string}).opens === 'dialog').map(s => s.id), ['commands', 'shortcuts']);
 });

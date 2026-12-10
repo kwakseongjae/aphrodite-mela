@@ -594,18 +594,20 @@ const person = {
   }, after: () => send('Page.setInterceptFileChooserDialog', {enabled: false})},
 };
 async function bringInHtml(trigger){
-    const reports="Array.from(document.querySelectorAll('#toast [data-toast]')).filter(el=>el.querySelector('.ui-toast-text').textContent.includes('missing.png'))";
-    const previous=await evaluate(reports+".map(el=>el.dataset.toast)");
-    for(const id of previous)await pressVisible('#toast [data-toast="'+id+'"] .toast-dismiss');
+    const existing=await evaluate("Array.from(document.querySelectorAll('#toast [data-toast]')).map(el=>el.dataset.toast)");
+    for(const id of existing)await pressVisible('#toast [data-toast="'+id+'"] .toast-dismiss');
     await pressVisible(trigger);
     await pressVisible('.ui-pop [data-action="pick-html"]');
     await waitFor(() => evaluate(`!!document.querySelector('input[type=file][data-upload]')`), 'the HTML picker', 10);
     const {result: {root}} = await send('DOM.getDocument', {depth: 0});
     const {result: {nodeId}} = await send('DOM.querySelector', {nodeId: root.nodeId, selector: 'input[type=file][data-upload]'});
     await send('DOM.setFileInputFiles', {nodeId, files: [HTML_FILE]});
-    const message=await waitFor(()=>evaluate(reports+".at(-1)?.querySelector('.ui-toast-text').textContent"),'the new HTML import report');
-    assert.match(message,/1 page|페이지 1개/);
-    assert.match(message,/1 remote reference|원격 참조 1개/);
+    const preview=await waitFor(()=>evaluate(`document.querySelector('#modal-root [data-bring-in-sheet="look"]')?.innerText`),'the HTML bring-in look sheet',10);
+    assert.match(preview,/missing\.png/);
+    assert.match(preview,/example\.invalid/);
+    await pressVisible('#modal-root [data-action="bring-in-apply"]');
+    const message=await waitFor(()=>evaluate("Array.from(document.querySelectorAll('#toast [data-toast]')).at(-1)?.querySelector('.ui-toast-text')?.textContent"),'the HTML bring-in toast',10);
+    assert.match(message,/1 page is in|페이지 1개를 넣었어요/);
 }
 const onScreen = commands.filter(r => r.grade === 'edit' && r.surfaces.ui && r.controls.length > 0);
 

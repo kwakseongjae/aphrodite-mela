@@ -25,19 +25,21 @@ export type PlanTarget = Omit<ImportTarget, 'storage'> & {
   /** Atomically install the whole entry or reject before installation. An asynchronous store acknowledges the write. */
   saveNew(update: (latest: Library) => Library, dispatch: Dispatch, row: 'outside.project-new'): void | Promise<void>;
 };
-type Files = {count: number; bytes: number; names: string[];};
-type PageDescription = {
+export type Files = {count: number; bytes: number; names: string[];};
+export type PageDescription = {
   file: string; folder: string; name: string; title: string | null; bytes: number; width: number;
   remote: number; network: References['network']; networkReferences: NetworkReference[]; files: Files;
 };
-type Destination = 'current' | 'new';
-type BoardDescription = {
+export type Destination = 'current' | 'new';
+export type BoardDescription = {
   id: string; name: string; destination: Destination; base_revision: string;
   pages: PageDescription[]; files: Files; code?: string;
 };
-type PlanIssue = Issue & {folder?: string; document?: string; fileKind?: string;};
+export type PlanIssue = Issue & {folder?: string; document?: string; fileKind?: string;};
+export type PlanFolder = {name: string; directory?: string; loose?: boolean; pages: number; boardIds: string[];};
+export type PlanOptions = {via?: 'pick' | 'drop' | 'open'; at?: string;};
 export type HtmlPlan = {
-  boards: BoardDescription[]; issues: PlanIssue[]; omitted: number; omittedByCode: Record<string, number>;
+  boards: BoardDescription[]; folders: PlanFolder[]; issues: PlanIssue[]; omitted: number; omittedByCode: Record<string, number>;
   limits: string[]; splits: {folder: string; first: number; remaining: number;}[];
 };
 type Candidate = {doc: PreparedDocument; source: ProjectFolder; store: ImportFiles; refs: References; networkReferences: NetworkReference[];};
@@ -70,7 +72,7 @@ function deepFreeze<T extends object>(obj: T): T {
   return Object.freeze(obj);
 }
 
-function build(base: Project, docs: Candidate[], view: BoardDescription): Project {
+function build(base: Project, docs: Candidate[], view: BoardDescription, origin?: PlanOptions): Project {
   const ops = docs.map(({doc}, i) => ({op: 'html_page' as const, name: view.pages[i].name, html: doc.html, width: doc.width}));
   let input = base;
   if (view.destination === 'new') {
@@ -81,15 +83,28 @@ function build(base: Project, docs: Candidate[], view: BoardDescription): Projec
   }
   const batch = runBatch(input, {ops}, '');
   if (!batch.ok) throw batch.code ?? 'invalid_project';
+  const landed = batch.project.pages.slice(-docs.length);
+  docs.forEach(({source}, i) => {
+    const p = view.pages[i];
+    landed[i].importOrigin = {
+      file: p.file,
+      ...(!source.loose && source.name ? {folder: source.name} : {}),
+      ...(origin?.via ? {via: origin.via} : {}),
+      ...(origin?.at ? {at: origin.at} : {}),
+      ...(p.files.names.length ? {files: [...p.files.names]} : {}),
+    };
+  });
   return batch.project;
 }
 
-function checkFit(library: Library, limit: ReturnType<ImportTarget['storage']>['limit'], board: PreparedBoard, workspaceId: string) {
+function checkFit(library: Library, limit: ReturnType<ImportTarget['storage']>['limit'], board: PreparedBoard, workspaceId: string, nameOverride?: string) {
+  const targetName = nameOverride ?? board.view.name;
   if (board.view.destination === 'new') {
     if (library.entries.length >= 200) throw 'library_limit';
-    if (library.entries.some(e => e.project.name === board.view.name || e.project.id === board.view.id)) throw 'name_changed';
+    if (library.entries.some(e => e.project.name === targetName || e.project.id === board.view.id)) throw 'name_changed';
   }
-  if (libraryRefusal(library, board.view.destination === 'new' ? undefined : board.base, board.next!, limit, undefined, workspaceId)) throw 'library_limit';
+  const candidate = nameOverride && board.next ? {...board.next, name: targetName} : board.next!;
+  if (libraryRefusal(library, board.view.destination === 'new' ? undefined : board.base, candidate, limit, undefined, workspaceId)) throw 'library_limit';
 }
 
 function planCode(e: unknown) {
@@ -133,14 +148,25 @@ export function describeHtmlDrop(transfer: DataTransfer): ProjectSelection | nul
   return {folders: [], issues: [{name: '', code: 'project_picker_required'}]};
 }
 
+/**
+ * One "폴더" row (0.3-L2a fix 1 D1): a picked folder is a folder of projects (a board per inner folder, its own
+ * top-level pages a board of their own) when an inner folder holds pages, and one board when none does.
+ * Takes a selection picked a folder deeper.
+ */
+export function folderOrProjects(selection: ProjectSelection): ProjectSelection {
+  const [root, ...inner] = selection.folders;
+  if (!root || inner.some(folder => folder.names.length)) return selection;
+  return {folders: [root], issues: selection.issues};
+}
+
 /** The selection is made by the panel or delivered by the OS. Only relative display names leave here. */
-export async function planHtmlImport(input: ProjectSelection | File | readonly File[], destination: Destination, target: PlanTarget): Promise<HtmlPlan> {
+export async function planHtmlImport(input: ProjectSelection | File | readonly File[], destination: Destination, target: PlanTarget, options: PlanOptions = {}): Promise<HtmlPlan> {
   const selection = 'folders' in input ? input : fromFiles('arrayBuffer' in input ? [input] : input);
   const {library, limit, workspaceId} = target.storage();
   const current = destination === 'current' ? structuredClone(target.current()) : undefined;
   const used = new Set(library.entries.map(e => e.project.name));
   const limits = new Set<string>(), prepared: PreparedBoard[] = [];
-  const plan: HtmlPlan = {boards: [], issues: [], omitted: 0, omittedByCode: {}, limits: [], splits: []};
+  const plan: HtmlPlan = {boards: [], folders: [], issues: [], omitted: 0, omittedByCode: {}, limits: [], splits: []};
   const counts = {documents: 0, references: 0};
   const omit = (code: string, count = 1) => {
     if (code !== 'document_limit') limits.add('diagnostic_limit');
@@ -173,7 +199,7 @@ export async function planHtmlImport(input: ProjectSelection | File | readonly F
     }));
     const item: PreparedBoard = {base, resources, view};
     try {
-      item.next = build(base, docs, view);
+      item.next = build(base, docs, view, options);
       checkFit(forecast, limit, item, workspaceId);
       // Later folders must fit alongside the earlier boards' history as well as their pages.
       const saved = structuredClone(base);
@@ -186,11 +212,17 @@ export async function planHtmlImport(input: ProjectSelection | File | readonly F
     }
     prepared.push(item);
     plan.boards.push(view);
+    for (const c of docs) {
+      const entry = folderBoardIds.get(c.source);
+      if (entry && !entry.includes(view.id)) entry.push(view.id);
+    }
   }
 
   const read = new ReadBudget(), copy = copyBudget();
   const tree = selection.folders.some(folder => folder.directory);
+  const folderBoardIds = new Map<ProjectFolder, string[]>();
   const sources = selection.folders.map(folder => {
+    folderBoardIds.set(folder, []);
     const input = {names: folder.names, read: folder.read.bind(folder), media: folder.inspect.bind(folder)};
     const files = new ImportFiles(input, {read, copy: folder.directory ? copyBudget() : copy,
       directory: tree ? folder.directory ?? '' : undefined, siblings: !folder.loose});
@@ -274,23 +306,39 @@ export async function planHtmlImport(input: ProjectSelection | File | readonly F
       if (count > used) omit(code, count - used);
     }
     if (!accepted) report({name: folder.name, code: 'no_html'});
+    plan.folders.push({
+      name: folder.name,
+      ...(folder.directory !== undefined ? {directory: folder.directory} : {}),
+      ...(folder.loose ? {loose: true} : {}),
+      pages: accepted,
+      boardIds: folderBoardIds.get(folder) ?? [],
+    });
   }
   plan.limits = [...limits];
   pending.set(plan, {boards: prepared, workspaceId});
   return deepFreeze(plan);
 }
 
-type Progress = {kind: 'board' | 'finished'; board: string;} | {kind: 'page'; board: string; page: string; index: number; total: number;};
-type RunOptions = {acceptSplit?: boolean; signal?: AbortSignal; onProgress?(event: Progress): void;};
-type Outcome = {id: string; name: string; code: string; pages: {id: string; name: string;}[]; unmade: {file: string; name: string; folder: string;}[];};
+export type Progress = {kind: 'board' | 'finished'; board: string;} | {kind: 'page'; board: string; page: string; index: number; total: number;};
+export type RunOptions = {acceptSplit?: boolean; signal?: AbortSignal; boardIds?: readonly string[]; names?: Record<string, string>; onProgress?(event: Progress): void;};
+export type Outcome = {id: string; name: string; code: string; pages: {id: string; name: string;}[]; unmade: {file: string; name: string; folder: string;}[];};
 
 export async function applyHtmlPlan(plan: HtmlPlan, dispatch: Dispatch | undefined, target: PlanTarget, options: RunOptions = {}) {
   if (!dispatch || refusal(dispatch, IMPORT_HTML) || refusal(dispatch, 'outside.import')) throw 'person_only';
   const run = pending.get(plan);
   if (!run) throw 'invalid_plan';
-  if (run.boards.some(b => b.view.destination === 'new') && refusal(dispatch, 'outside.project-new')) throw 'person_only';
+  const selected = options.boardIds ? new Set(options.boardIds) : undefined;
+  const activeBoards = selected ? run.boards.filter(b => selected.has(b.view.id)) : run.boards;
+  if (activeBoards.some(b => b.view.destination === 'new') && refusal(dispatch, 'outside.project-new')) throw 'person_only';
+  const renameFor = (view: BoardDescription) => {
+    if (view.destination !== 'new') return undefined;
+    const raw = options.names?.[view.id];
+    if (typeof raw !== 'string') return undefined;
+    const cleaned = clip(wholeText(raw.trim()), 100);
+    return cleaned && cleaned !== view.name ? cleaned : undefined;
+  };
   const boards: Outcome[] = run.boards.map(({view}) => ({
-    id: view.id, name: view.name, code: 'not_started', pages: [],
+    id: view.id, name: renameFor(view) ?? view.name, code: 'not_started', pages: [],
     unmade: view.pages.map(({file, name, folder}) => ({file, name, folder})),
   }));
   const outcome = {boards, issues: plan.issues, omitted: plan.omitted, omittedByCode: plan.omittedByCode};
@@ -301,14 +349,20 @@ export async function applyHtmlPlan(plan: HtmlPlan, dispatch: Dispatch | undefin
   pending.delete(plan);
   for (const [index, board] of run.boards.entries()) {
     const {view, next, resources} = board, result = boards[index];
+    if (selected && !selected.has(view.id)) {
+      result.code = 'cancelled';
+      continue;
+    }
     if (options.signal?.aborted) {
-      for (const remaining of boards.slice(index)) remaining.code = 'cancelled';
+      for (const remaining of boards.slice(index)) if (!selected || selected.has(remaining.id)) remaining.code = 'cancelled';
       break;
     }
     if (view.code || !next) {
       result.code = view.code ?? 'invalid_project';
       continue;
     }
+    const nameOverride = renameFor(view);
+    const displayName = nameOverride ?? view.name;
     try {
       const validate = (latest?: Library) => {
         const live = target.storage();
@@ -318,10 +372,10 @@ export async function applyHtmlPlan(plan: HtmlPlan, dispatch: Dispatch | undefin
           if (project.id !== view.id) throw 'board_changed';
           if (agentRevision(project) !== view.base_revision) throw 'stale_revision';
         }
-        checkFit(latest ?? live.library, live.limit, board, run.workspaceId);
+        checkFit(latest ?? live.library, live.limit, board, run.workspaceId, nameOverride);
       };
       validate();
-      options.onProgress?.({kind: 'board', board: view.name});
+      options.onProgress?.({kind: 'board', board: displayName});
       const sources = new Set(resources.map(r => r.source));
       for (const source of sources) await source.check();
       const kept = new Set<string>();
@@ -329,13 +383,15 @@ export async function applyHtmlPlan(plan: HtmlPlan, dispatch: Dispatch | undefin
         const fresh = hashes.filter(sha => !kept.has(sha));
         if (fresh.length) await source.publish(fresh);
         for (const sha of fresh) kept.add(sha);
-        options.onProgress?.({kind: 'page', board: view.name, page: view.pages[i].name, index: i + 1, total: resources.length});
+        options.onProgress?.({kind: 'page', board: displayName, page: view.pages[i].name, index: i + 1, total: resources.length});
       }
       for (const source of sources) await source.check();
       if (view.destination === 'new') {
         validate();
         const project = structuredClone(board.base);
-        changeAside(project, p => Object.assign(p, next), {author: dispatch.author, source: sourceFor(IMPORT_HTML), reason: dispatch.reason});
+        const renamedNext = nameOverride ? {...next, name: displayName} : next;
+        if (nameOverride) project.name = displayName;
+        changeAside(project, p => Object.assign(p, renamedNext), {author: dispatch.author, source: sourceFor(IMPORT_HTML), reason: dispatch.reason});
         await target.saveNew(latest => {
           validate(latest);
           return upsertProject(latest, project, undefined, run.workspaceId);
@@ -360,7 +416,7 @@ export async function applyHtmlPlan(plan: HtmlPlan, dispatch: Dispatch | undefin
       break;
     }
     try {
-      options.onProgress?.({kind: 'finished', board: view.name});
+      options.onProgress?.({kind: 'finished', board: displayName});
     } catch {
       return {...outcome, progressIssue: 'progress_failed'};
     }

@@ -167,7 +167,7 @@ test('edits during a read survive and a switch to a different board cannot recei
 
 test('an OS hand-over supplies only input and importing it requires the person’s own press', async () => {
   const {takeHtmlHandovers} = await import('../src/agent/dispatch');
-  const {pickHtml} = await import('../src/import/native');
+  const {pickProjectHtml} = await import('../src/import/native');
   const calls: [string, Record<string, unknown>][] = [];
   const fake = {__APHRODITE_IMPORT__: 'top-only', __TAURI_INTERNALS__: {invoke: async (cmd: string, args: Record<string, unknown>) => {
     calls.push([cmd, args]);
@@ -177,7 +177,7 @@ test('an OS hand-over supplies only input and importing it requires the person�
   }}};
   Object.defineProperty(globalThis, 'window', {value: fake, configurable: true});
   try {
-    await assert.rejects(pickHtml(false, agentDispatch('agent', 'loopback')), e => e === 'person_only');
+    await assert.rejects(pickProjectHtml('files', agentDispatch('agent', 'loopback')), e => e === 'person_only');
     assert.equal(calls.length, 0);
     const [input] = await takeHtmlHandovers();
     assert.deepEqual(input.names, ['a.html']);
@@ -526,13 +526,3 @@ test('a native finish error returns the landed page and an issue after its singl
   assert.equal(history.undo.length, 1);
 });
 
-test('both languages retain finalization failures and overflow counts in the import notice',async()=>{
-  const {importReport}=await import('../src/import/report');
-  const report={pages:[{id:'p',name:'Page'}],files:{count:0,bytes:0,names:[]},remote:7,overflow:{documents:3,skipped:2},documents:[{name:'extra.html',code:'board_limit'}],skipped:[{name:'icon.png',code:'missing'}],finishIssue:{code:'io'}};
-  for(const lang of ['en','ko'] as const){
-    const text=importReport(report,lang);
-    for(const value of ['extra.html','icon.png','7','3','2','io','missing'])assert.ok(text.includes(value),value);
-    assert.match(text,lang==='en'?/page limit/:/페이지 수 제한/);
-    assert.match(text,lang==='en'?/Finishing.*failed/:/마무리하지 못/);
-  }
-});

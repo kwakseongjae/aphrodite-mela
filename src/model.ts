@@ -24,8 +24,9 @@ export type DesignSystem = { id: string; name: string; description: string; acce
 export type ReferenceEvidence = { engine: 'Apple Vision + pixels' | 'Pixels only'; sourceFingerprint: string; textLines: number; palette: string[]; elapsedMs: number; direction: HeroVariant; mediaUsed: boolean };
 export type VibeReceipt = {packId:string;changedFields:number;source:'local-authored-demo';imageSource:'user-upload'|'bundled-generated'|'none';modelCalled:false};
 export type PageProposal={fromPageId:string;label:string;kind:'reference-direction'|'vibe'|'agent'};
+export type PageImportOrigin={file:string;folder?:string;via?:'pick'|'drop'|'open';at?:string;files?:string[]};
 /** A section page has `blocks`. A free page (`kind: 'html'`) and a media item (`kind: 'media'`) keep `blocks: []` and hold their content in `html` or `media` (src/free-page.ts). */
-export type Page = { id: string; name: string; blocks: Block[]; referenceEvidence?: ReferenceEvidence; vibeReceipt?:VibeReceipt; proposal?:PageProposal; kind?: PageKind; html?: string; media?: PageMedia };
+export type Page = { id: string; name: string; blocks: Block[]; referenceEvidence?: ReferenceEvidence; vibeReceipt?:VibeReceipt; proposal?:PageProposal; kind?: PageKind; html?: string; media?: PageMedia; importOrigin?: PageImportOrigin };
 /**
  * `ledger` is the record of every change (src/ledger). It is not design: fingerprints and diffs leave it out. Nor is
  * `leftOut` (0.3-R ④): the files, by hash or `local:` id, a received board named and did not carry, which no export sends.
@@ -37,7 +38,7 @@ export const uid = () => crypto.randomUUID();
 export const MAX_PAGES = 30;
 export const MAX_PAGE_NAME = 100;
 /** What a page has (the Page type): a read keeps these and nothing else, an agent may put in nothing else. */
-export const PAGE_KEYS: ReadonlySet<string> = new Set(['id', 'name', 'blocks', 'referenceEvidence', 'vibeReceipt', 'proposal', 'kind', 'html', 'media']);
+export const PAGE_KEYS: ReadonlySet<string> = new Set(['id', 'name', 'blocks', 'referenceEvidence', 'vibeReceipt', 'proposal', 'kind', 'html', 'media', 'importOrigin']);
 /** What a block has (the Block type): an agent may put in nothing else. */
 export const BLOCK_KEYS: ReadonlySet<string> = new Set(['id', 'kind', 'title', 'text', 'label', 'image', 'filled', 'variant', 'eyebrow', 'description', 'itemImages', 'options', 'provider', 'theme', 'parentId', 'layout']);
 /** How many files a board may be marked as having come without (0.3-R ④). */
@@ -180,6 +181,21 @@ export function parseProject(raw: string, lang: 'ko' | 'en' = 'ko'): Project {
     if(vibe&&(!str(vibe.packId,100)||!Number.isInteger(vibe.changedFields)||vibe.changedFields<0||vibe.changedFields>400||vibe.source!=='local-authored-demo'||!['user-upload','bundled-generated','none'].includes(vibe.imageSource)||vibe.modelCalled!==false))throw err('Get Vibe 기록이 올바르지 않습니다.', 'Invalid Get Vibe receipt.');
     const evidence = page.referenceEvidence;
     if (evidence && (!['Apple Vision + pixels', 'Pixels only'].includes(evidence.engine) || !str(evidence.sourceFingerprint, 100) || !Number.isInteger(evidence.textLines) || evidence.textLines < 0 || evidence.textLines > 200 || !Number.isFinite(evidence.elapsedMs) || evidence.elapsedMs < 0 || !['split', 'image-left', 'stacked'].includes(evidence.direction) || typeof evidence.mediaUsed !== 'boolean' || !Array.isArray(evidence.palette) || evidence.palette.length > 8 || !evidence.palette.every(c => /^#[a-fA-F0-9]{6}$/.test(c)))) throw err('레퍼런스 분석 기록이 올바르지 않습니다.', 'Invalid reference analysis record.');
+    if (page.importOrigin !== undefined) {
+      const o = page.importOrigin as unknown as Record<string, unknown>;
+      // A name relative to what was brought in: never a drive, a home folder or a root, and no control or direction-turning character.
+      const rel = (v: unknown) => typeof v === 'string' && v.length > 0 && v.length <= 260 && !/^[/\\~]|^[A-Za-z]:|[\x00-\x1f\x7f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]|\\/.test(v);
+      const name = (v: unknown) => rel(v) && !(v as string).includes('/');
+      // Where a page came from is a note beside the design: one this version cannot read is left out, and the board opens without it.
+      if (!o || typeof o !== 'object' || Array.isArray(o) || !name(o.file) || (o.folder !== undefined && !name(o.folder)) || (o.via !== undefined && !['pick', 'drop', 'open'].includes(o.via as string)) || (o.at !== undefined && !str(o.at, 40)) || (o.files !== undefined && (!Array.isArray(o.files) || o.files.length > 500 || !o.files.every(rel)))) delete page.importOrigin;
+      else page.importOrigin = {
+        file: o.file as string,
+        ...(o.folder !== undefined ? {folder: o.folder as string} : {}),
+        ...(o.via !== undefined ? {via: o.via as PageImportOrigin['via']} : {}),
+        ...(o.at !== undefined ? {at: o.at as string} : {}),
+        ...(o.files !== undefined ? {files: [...(o.files as string[])]} : {}),
+      };
+    }
     for (const b of page.blocks) {
       if (!b || !validId(b.id) || ids.has(b.id) || !catalog.some(c => c.kind === b.kind) || ![b.title, b.text, b.label].every(v => str(v)) || !str(b.image, 4_000_000) || (b.image !== '' && !safeImage(b.image)) || typeof b.filled !== 'boolean') throw err('컴포넌트 형식이 올바르지 않습니다.', 'Invalid component structure.');
       ids.add(b.id);

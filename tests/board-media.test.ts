@@ -217,9 +217,9 @@ test('the sidebar sends people to the board where a dropped picture is placed',a
   const screen={...editorBoard(project),spaceAbort:undefined,AbortController,document:{getElementById:(id:string)=>id==='canvas-scroll'?space:null},
     cameraProjectId:project.id,spaceHeld:false,applyCamera:noop,camera:{x:0,y:0,zoom:1},visiblePages,screenToWorld,who:personAt,isBoardFileName,
     frameHost:{maxBytes:MAX_MEDIA_BYTES,put:async()=>({sha,mime:'image/png'}),mediaUrl:async()=> 'blob:picture'},mediaSize:async()=>({width:50,height:50}),
-    mediaRefusal,MAX_PAGES,preflightBatch,selected:'',libraryRefusal:noop,library:{},saves:{native:false,saved:true},BROWSER_LIBRARY_ESTIMATE:5_000_000,
-    mediaFrame,runBatch,carriedNow:noop};
-  editorCalls(['function commit(','function mountSpace(','function spaceEl(','function spaceLocal(','async function putMedia('],screen);
+    mediaRefusal,mediaMimes,MAX_PAGES,preflightBatch,selected:'',libraryRefusal:noop,library:{},saves:{native:false,saved:true},BROWSER_LIBRARY_ESTIMATE:5_000_000,
+    mediaFrame,runBatch,carriedNow:noop,clearDropOverlay:noop,describeHtmlDrop:()=>null,refusal:()=>null,openBringIn:noop};
+  editorCalls(['function commit(','function mountSpace(','function spaceEl(','function spaceLocal(','function isMediaDropFile(','function handleFileDrop(','async function putMedia('],screen);
   const host=screen as typeof screen & {mountSpace:Function;putMedia:(...args:unknown[])=>Promise<void>};
   let placed:Promise<void>|undefined;
   const put=host.putMedia;host.putMedia=(...args)=>placed=put(...args);
@@ -232,7 +232,7 @@ test('the sidebar sends people to the board where a dropped picture is placed',a
   const frame=screen.project.space!.frames[page.id];
   assert.deepEqual([frame.x,frame.y],[60,70]);assert.equal(screen.project.ledger?.changes.at(-1)?.source,'media:drop');
   const {frameMenus}=await import('../src/editor/frame');
-  for(const [language,caption] of [['en','You can also drag pictures and videos onto the board.'],['ko','그림이나 영상은 보드에 끌어다 놓아도 돼요.']] as const){
+  for(const [language,caption] of [['en','You can also drop HTML files, pictures and videos on the board.'],['ko','HTML 파일, 그림, 영상은 보드에 끌어다 놓아도 돼요.']] as const){
     const menu=frameMenus({language,panelOpen:true,viewOnly:false,media:false,theme:'system'},'')['rail-file'];
     assert.ok(menu.includes('<p class="ui-menu-note">'+caption+'</p>'),menu);
   }

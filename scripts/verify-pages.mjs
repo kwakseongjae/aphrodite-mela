@@ -492,10 +492,17 @@ check('a file past what a board holds, or of another kind, is refused with its r
   const before = await seq();
   await dropFiles(['notes.txt', 'huge.mp4'], await emptySpot());
   await sleep(1200);
-  const said = await evaluate(`document.querySelector('#toast').textContent`);
-  assert.match(said, /notes\.txt is not a PNG, JPEG, GIF, WebP, MP4 or WebM/);
+  // One drop, one answer (0.3-L2a fix 1 B4): every file that cannot come in is named with its reason in one sheet.
+  const said = await evaluate(`document.querySelector('#modal-root [data-bring-in-sheet="refusal"]')?.textContent ?? ''`);
+  assert.match(said, /notes\.txt/);
+  assert.match(said, /A board holds HTML pages, pictures and video only|보드에는 HTML 페이지, 그림, 영상만 놓여요/);
   assert.match(said, /huge\.mp4 is 101 MB; a file on a board holds at most 100 MB in the browser/);
   assert.equal(await seq(), before, 'nothing was placed');
+  // The person closes it as a person does, and the board can be used again.
+  await presses('Escape');
+  await sleep(300);
+  assert.equal(await evaluate(`!!document.querySelector('#modal-root [data-bring-in-sheet]')`), false, 'Escape closed the sheet');
+  assert.equal(await evaluate(`document.querySelector('#app').inert`), false, 'the board can be used again');
 });
 
 check('pressing play plays the video, and selecting other pages leaves it playing', async () => {

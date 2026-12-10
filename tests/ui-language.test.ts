@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {UI_LANGUAGE_KEY,readUiLanguage,detectUiLanguage,saveUiLanguage,setContentLanguage,languageSettingsHtml} from '../src/i18n';
 import {initialProject,fingerprint,isApproved,parseProject,makeBlock} from '../src/model';
 import {workspaceHome,projectCards} from '../src/workspace/home';
+import {BOARD_FILE} from '../src/board-file';
 import {upsertProject,type Library} from '../src/workspace/library';
 import {vibeLanguageFormHtml,localizedVibePreviewHtml} from '../src/design/vibe-language-form';
 import {planVibe} from '../src/design/vibe';
@@ -26,8 +27,8 @@ test('home and project cards translate controls but preserve user names and prev
  const p=initialProject();p.name='Preview <script>';p.pages[0].blocks=[];
  const library=upsertProject({version:1,entries:[]} as Library,p),before=JSON.stringify(library);
  const ko=workspaceHome(library,'recent','','','system','ko');
- assert.match(ko,/>전체</);assert.match(ko,/보드 가져오기/);assert.match(ko,/Preview &lt;script&gt;/);
- assert.doesNotMatch(ko,/>Import board/);assert.match(projectCards(library,'recent','', 'ko'),/>이름 변경</);
+ assert.match(ko,/>전체</);assert.match(ko,/>넣기</);assert.ok(ko.includes(`.${BOARD_FILE.extension} 파일`));assert.match(ko,/Preview &lt;script&gt;/);
+ assert.doesNotMatch(ko,/>Bring in</);assert.match(projectCards(library,'recent','', 'ko'),/>이름 변경</);
  assert.match(projectCards(library,'recent','Preview','en'),/>Rename</);
  assert.equal(JSON.stringify(library),before);
 });

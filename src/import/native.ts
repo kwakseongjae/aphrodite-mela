@@ -26,14 +26,6 @@ function files({grant, names, overflow}: Chosen, shell: string): GrantedFiles {
   return input;
 }
 
-/** The open panel returns a capability (or null on cancel). Its caller never supplies a path. */
-export async function pickHtml(folder: boolean, dispatch: Dispatch | undefined): Promise<GrantedFiles | null> {
-  if (refusal(dispatch, 'edit.import-html') || refusal(dispatch, 'outside.import')) throw 'person_only';
-  const shell = credential();
-  const chosen = await invoke<Chosen | null>('html_import_pick', {shell, folder});
-  return chosen && files(chosen, shell);
-}
-
 /** The native event is a wake-up only. The source and its authority arrive from Rust, never its payload. */
 export async function takeGrantedHtml(): Promise<GrantedFiles[]> {
   const shell = credential();

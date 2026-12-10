@@ -251,12 +251,11 @@ check('a new board starts with the camera at its start, wherever the last board 
   await newBoard('Agent board');
   assert.equal(await evaluate(`document.querySelector('#app').dataset.camera`), '0,0,1.00');
 });
-check('the empty board says what can be dropped on it: pictures and videos, not HTML files', async () => {
-  assert.doesNotMatch(await evaluate(`document.querySelector('.board-empty')?.textContent ?? ''`), /HTML/);
+check('the empty board and 자료 view say what can be dropped on the board', async () => {
   assert.match(await evaluate(`document.querySelector('.board-empty')?.textContent ?? ''`), /그림|picture/i);
   await view('assets'); await sleep(150);
   assert.ok(await evaluate(`!!document.querySelector('.library-drop')`), 'the 자료 view says what can be dropped');
-  assert.doesNotMatch(await evaluate(`document.querySelector('.library-drop')?.textContent ?? ''`), /HTML|파일을|files/i);
+  assert.match(await evaluate(`document.querySelector('.library-drop')?.textContent ?? ''`), /보드에 끌어다 놓아도 돼요|drop HTML files, pictures and videos/i);
 });
 check('the first page an agent puts on that board is in view', async () => {
   assert.equal((await agent('connect', {}, 'claude-code')).status, 'asked');

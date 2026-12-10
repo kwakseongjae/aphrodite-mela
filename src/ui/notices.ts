@@ -1,5 +1,6 @@
 import {word} from './words';
 import {shortcutLabel} from '../editor/shortcuts';
+import {BOARD_FILE} from '../board-file';
 /**
  * Where a notice goes (0.3-G2b). There are four places and no fifth:
  *
@@ -58,8 +59,10 @@ const details = (summary: string, text: string) =>
  * there is to keep: off the editor no board is open, so the open board is not offered as a file.
  */
 export type TroubleFacts = {native?: boolean; reimport?: boolean; windowBoards?: number};
+/** The control that opens a board file again, by the name the menu gives it: 넣기 › the board file row named by its extension (one thing, one name). */
+function boardFileRow(ko:boolean){const l=ko?'ko':'en';return `${word('rail.file',l)} › ${word('pop.boardFile',l,{ext:BOARD_FILE.extension})}`;}
 export function backupFormat(ko:boolean){
-  return ko?'보드 가져오기가 읽는 형식의 파일이에요(승인은 다시 해야 해요).':'It is in the format Import board reads (approvals have to be given again).';
+  return ko?`${boardFileRow(ko)}에서 다시 열 수 있는 형식이에요(승인은 다시 해야 해요).`:`You can open it again from ${boardFileRow(ko)} (approvals have to be given again).`;
 }
 
 export function troubleDialog(t: Trouble, where: 'home' | 'editor' | 'page', ko: boolean, o: TroubleFacts = {}): {title: string; subtitle: string; body: string} {
@@ -114,7 +117,7 @@ export function troubleDialog(t: Trouble, where: 'home' | 'editor' | 'page', ko:
     body: safe(T('What you did is still in this window.', '지금까지 한 일은 이 창에 그대로 있어요.'), [T('Where we looked', '찾던 곳') + ' <code class="ui-mono">' + esc(t.path) + '</code>'])
       + '<div class="ui-notice-choices">'
       + (board ? choice({action: 'disk-backup', icon: 'download', name: T('Save this board as a backup file', '이 보드를 백업 파일로 저장'), why: T('This saves the open board, as it is on screen, as one .json file.', '화면에 열린 그대로의 보드를 .json 파일 하나로 받아요.'), first: true}) : '')
-      + choice({action: 'hub-backup', icon: 'archive', name: T('Save every board as a backup file', '모든 보드를 백업 파일로 저장'), why: T('This saves every board in this window, as it is now, as one file to keep. It is not a file Import board opens.', '이 창의 모든 보드를 지금 그대로 파일 하나로 받아 둬요. 보드 가져오기로 여는 파일은 아니에요.'), first: !board})
+      + choice({action: 'hub-backup', icon: 'archive', name: T('Save every board as a backup file', '모든 보드를 백업 파일로 저장'), why: T('This saves every board in this window, as it is now, as one file to keep. It is not a file ' + boardFileRow(false) + ' opens.', '이 창의 모든 보드를 지금 그대로 파일 하나로 받아 둬요. ' + boardFileRow(true) + '에서 여는 파일은 아니에요.'), first: !board})
       + (native ? choice({action: 'disk-reload', icon: 'folder-open', name: T('Look for the folder again', '폴더 다시 찾기'), why: T('Press this once the folder is back where it was. What this window holds is thrown away by that, and you are asked first.', '폴더를 제자리에 돌려놓았다면 눌러 주세요. 그러면 이 창의 일은 버려지고, 그 전에 한 번 더 물어요.')}) : '')
       + '</div>' + foot(reopen, later, false),
   };
@@ -140,7 +143,7 @@ export function troubleDialog(t: Trouble, where: 'home' | 'editor' | 'page', ko:
     ? choice({action: 'disk-backup', icon: 'download', name: T('Save this board as a backup file', '이 보드를 백업 파일로 저장'), why: T('This saves the open board, as it is on screen, as one .json file. Pictures and videos placed on the board by themselves, and pictures from the image library, are separate files and are not in it.', '화면에 열린 그대로의 보드를 .json 파일 하나로 받아요. 보드에 따로 놓은 그림·영상과 이미지 라이브러리의 그림은 별도 파일이라 들어 있지 않아요.')
       + '<span data-backup-format>' + (o.reimport ? ' ' + backupFormat(ko) : '') + '</span>', first: true})
     : '';
-  const all = choice({action: 'hub-backup', icon: 'archive', name: T('Save every board as a backup file', '모든 보드를 백업 파일로 저장'), why: T('This saves every board in this window, with the changes the disk did not take, as one file to keep. Pictures and videos placed on the board by themselves, and pictures from the image library, are separate files and are not in it. It is not a file Import board opens.', '이 창의 모든 보드를, 디스크가 받지 못한 변경까지 파일 하나로 받아 둬요. 보드에 따로 놓은 그림·영상과 이미지 라이브러리의 그림은 별도 파일이라 들어 있지 않아요. 보드 가져오기로 여는 파일은 아니에요.'), first: !board});
+  const all = choice({action: 'hub-backup', icon: 'archive', name: T('Save every board as a backup file', '모든 보드를 백업 파일로 저장'), why: T('This saves every board in this window, with the changes the disk did not take, as one file to keep. Pictures and videos placed on the board by themselves, and pictures from the image library, are separate files and are not in it. It is not a file ' + boardFileRow(false) + ' opens.', '이 창의 모든 보드를, 디스크가 받지 못한 변경까지 파일 하나로 받아 둬요. 보드에 따로 놓은 그림·영상과 이미지 라이브러리의 그림은 별도 파일이라 들어 있지 않아요. ' + boardFileRow(true) + '에서 여는 파일은 아니에요.'), first: !board});
   return {
     title: head[0],
     subtitle: head[1],

@@ -11,14 +11,13 @@ import {tourSteps} from '../src/workspace/onboarding';
 import {connectionMenuHtml} from '../src/ui/notices';
 import {commandTable,commandPaletteHtml} from '../src/editor/command-palette';
 import {shortcutsBodyHtml,shortcutLabel,shortcutWord} from '../src/editor/shortcuts';
-import {importReport} from '../src/import/report';
 
 /**
  * 0.3-N4: every sentence and name on the frame's new surfaces lives in one catalogue, in English and Korean.
  * A pair with a side missing fails; so does a Korean letter written into a surface module, which is how a
  * sentence that skipped the catalogue shows up (the English one has its Korean twin somewhere, or none).
  */
-export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/shortcuts.ts','src/editor/state-line.ts','src/editor/save-badge.ts','src/connect/index.ts'];
+export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/shortcuts.ts','src/editor/state-line.ts','src/editor/save-badge.ts','src/connect/index.ts','src/import/view.ts'];
 
 test('every catalogue entry has both languages, including the shared frame notation',()=>{
   const same=new Set(['frame.autoHeight','frame.blockLabel','item.width','item.height','item.x','item.y','qa.autofill']);
@@ -91,8 +90,6 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     check(shortcutsBodyHtml(lang),`shortcutsBodyHtml(${lang})`);
     covered.add('keys.noteHome');
 
-    check(importReport({pages:[{id:'p1',name:'One'}],files:{count:0,bytes:0,names:[]},documents:[{name:'a.html',code:'too_large'}],skipped:[],remote:1,overflow:{documents:2,skipped:3},finishIssue:{code:'copy_limit'}},lang),`importReport(${lang})`);
-    for(const k of ['import.done','import.remote','import.issue','import.overflow','import.finish'] as const)covered.add(k);
   }
 
   const fills:Partial<Record<WordKey,Record<string,string>>>={
@@ -109,7 +106,6 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'msg.approveYours':{commands:shortcutLabel('commands')},
     'layers.reorderTip':{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')},
     'import.name':{n:'1'},
-    'import.left':{n:'2'},
     'connect.prompt':{path:'/Applications/Aphrodite.app/Contents/MacOS/aphrodite-mcp'},
     'agent.alreadyArchived':{board:'Light Atelier'},
     'agent.notArchived':{board:'Light Atelier'},
@@ -117,6 +113,46 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'agent.noticeRenamed':{agent:'Claude Code',from:'Old Board',board:'Light Atelier'},
     'agent.noticeArchived':{agent:'Claude Code',board:'Light Atelier'},
     'agent.noticeRestored':{agent:'Claude Code',board:'Light Atelier'},
+    'bring.lookSumWithFiles':{pages:'6',files:'5'},
+    'bring.lookSumOneWithFiles':{files:'3'},
+    'bring.lookSumPagesOnly':{pages:'4'},
+    'bring.morePages':{n:'12'},
+    'bring.filesTotal':{parts:'Pictures 4 · font 1',size:'2.9 MB'},
+    'bring.filesJustSize':{n:'3',size:'1.2 MB'},
+    'bring.kindPictures':{n:'4'},
+    'bring.kindFonts':{n:'2'},
+    'bring.kindStyles':{n:'3'},
+    'bring.kindScripts':{n:'2'},
+    'bring.kindMedia':{n:'1'},
+    'bring.kindOtherFiles':{n:'1'},
+    'bring.usedBy':{name:'Landing'},
+    'bring.goNewMany':{n:'2'},
+    'bring.goTree':{n:'5'},
+    'bring.undoNote':{undo:shortcutLabel('undo')},
+    'bring.hereTooMany':{total:'41'},
+    'bring.hereRoom':{room:'5',total:'12'},
+    'bring.splitInto':{boards:'2',breakdown:'29 in "A 1" and 12 in "A 2"'},
+    'bring.landedMany':{n:'3'},
+    'bring.nameTaken':{name:'Spring'},
+    'bring.originDay':{month:'11',day:'30'},
+    'pop.boardFile':{ext:'aph'},
+    'bring.splitNew':{total:'41',boards:'2',breakdown:'30 in "A", 11 in "A (2)"'},
+    'bring.splitPart':{count:'30',name:'A'},
+    'bring.treeTopNote':{n:'2',name:'Artifacts'},
+    'bring.treeTopNoteOne':{name:'Artifacts'},
+    'bring.treePages':{n:'6'},
+    'bring.treeSplit':{boards:'2',counts:'30 + 11'},
+    'bring.busyPages':{index:'2',total:'6'},
+    'bring.busyBoards':{index:'1',total:'5',board:'Spring'},
+    'bring.busyOne':{board:'Spring'},
+    'bring.partialTitle':{made:'2'},
+    'bring.toastPages':{n:'6'},
+    'bring.toastBoardOne':{name:'Spring'},
+    'bring.toastBoards':{n:'5'},
+    'bring.r.folder_picker_named':{name:'Spring'},
+    'bring.r.depth_limit':{name:'old'},
+    'bring.r.document_limit':{n:'4'},
+    'bring.r.diagnostic_limit':{n:'7'},
   };
   for(const [k,fill] of Object.entries(fills) as [WordKey,Record<string,string>][]){
     for(const lang of ['en','ko'] as const)check(word(k,lang,fill),`fill(${k},${lang})`);
@@ -200,4 +236,51 @@ test('the check notices a sentence written into a surface, in either language, a
 
 test('an interpolated English label is scanned at its declaration',()=>{
   for(const label of ['Add page','Close'])assert.equal(written('x.ts',"const label='"+label+"';const html=`<b>${label}</b>`;").length,1,label);
+});
+
+test('bring-in sentences write the singular and the plural, and no particle is left for the reader to pick (0.3-L2a fix 1 B9)', () => {
+  const keys = (Object.keys(words) as WordKey[]).filter(k => k.startsWith('bring.'));
+  assert.ok(keys.length > 100);
+  for (const k of keys) {
+    for (const lang of ['en', 'ko'] as const) {
+      const text = words[k][lang];
+      assert.doesNotMatch(text, /\(s\)|\(es\)/, `${k} (${lang}) writes "(s)": ${text}`);
+      assert.doesNotMatch(text, /을\(를\)|를\(을\)|은\(는\)|는\(은\)|이\(가\)|가\(이\)|\(으\)로|와\(과\)|과\(와\)/, `${k} (${lang}) leaves a particle to pick: ${text}`);
+      // A particle never follows a filled-in name directly: the sentence puts a fixed noun after it ("{name}" 보드를).
+      if (lang === 'ko') assert.doesNotMatch(text, /\}"?(을|를|은|는|이|가|과|와|으로|로)(\s|$)/, `${k} hangs a particle on a filled-in name: ${text}`);
+    }
+  }
+  for (const k of ['bring.r.stale_revision', 'bring.r.invalid_plan'] as const) assert.doesNotMatch(words[k].en + words[k].ko, /preview|계획/, `${k} speaks the engine's words`);
+  assert.match(words['bring.busyOne'].ko, /있어요$/, 'busyOne is a sentence');
+  assert.equal(words['bring.originViaOpen'].ko, '파일을 열어서 넣음');
+});
+
+test('no bring-in control or menu row ends in "…" (owner 2026-12-10), in either language', () => {
+  const keys = [...(Object.keys(words) as WordKey[]).filter(k => k.startsWith('bring.')), 'rail.file', 'pop.html', 'pop.folder', 'pop.media', 'pop.boardFile'] as WordKey[];
+  for (const k of keys) for (const lang of ['en', 'ko'] as const) assert.doesNotMatch(words[k][lang], /(…|\.\.\.)$/, `${k} (${lang}) ends in "…": ${words[k][lang]}`);
+  for (const k of ['pop.html', 'pop.folder', 'pop.boardFile'] as const) for (const lang of ['en', 'ko'] as const) assert.doesNotMatch(words[k][lang], /…/);
+});
+
+test('no sentence invites dropping a folder: a dropped folder cannot be read, so a sentence that mentions dropping names only what a drop takes (owner 2026-12-10 D3, A2)', () => {
+  for (const k of Object.keys(words) as WordKey[]) {
+    const {en, ko} = words[k];
+    if (/\bdrop\b/i.test(en)) assert.doesNotMatch(en, /\bfiles? (or|and) (a )?folders?\b|\bdrop (a |the )?folders?\b/i, `${k} (en) invites dropping a folder: ${en}`);
+    if (/끌어다|놓으면|놓아/.test(ko)) assert.doesNotMatch(ko, /파일이나 폴더|파일과 폴더|폴더를 (여기에 )?(끌어다|놓)/, `${k} (ko) invites dropping a folder: ${ko}`);
+  }
+});
+
+test('bring-in words use page, block and 고르다: no frame, component or 선택 for those things, and a folder of folders is "폴더 묶음" (round 2)', () => {
+  const keys = (Object.keys(words) as WordKey[]).filter(k => k.startsWith('bring.'));
+  for (const k of keys) {
+    assert.doesNotMatch(words[k].en, /\bframes?\b|\bcomponents?\b|\bselection\b|\bselect(ed)?\b/i, `${k} (en): ${words[k].en}`);
+    assert.doesNotMatch(words[k].ko, /프레임|컴포넌트|선택|프로젝트 폴더/, `${k} (ko): ${words[k].ko}`);
+  }
+  assert.equal(words['bring.kindTree'].ko, '폴더 묶음');
+});
+
+test('one thing, one name: nothing in src calls the board file row under 넣기 "보드 가져오기" or "Import board" any more', () => {
+  const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => { const p = join(dir, name); return statSync(p).isDirectory() ? walk(p) : /\.(ts|mjs)$/.test(name) ? [p] : []; });
+  const src = resolve(fileURLToPath(new URL('../src', import.meta.url)));
+  const hits = walk(src).flatMap(p => readFileSync(p, 'utf8').split('\n').map((line, i) => [p.slice(src.length + 1), i + 1, line] as const)).filter(([, , line]) => /보드 가져오기|Import board/.test(line)).map(([p, n]) => `${p}:${n}`);
+  assert.deepEqual(hits, []);
 });
