@@ -115,6 +115,7 @@ test('the walk flags a field whose autocomplete is taken away, and only that one
   assert.deepEqual(read('const a=`<textarea autocomplete="off"></textarea><input autocomplete="on" name="q">`;'),['x.ts:1 input[name=q] autocomplete=on']);
   assert.deepEqual(read("function f(){const box=document.createElement('textarea');const up=document.createElement('input');up.type='file';}"),["x.ts:1 createElement('textarea') box autocomplete=(none)"]);
   assert.deepEqual(read("function f(){const box=document.createElement('input');box.autocomplete='off';}"),[]);
+  assert.deepEqual(read("function f(){const box=document.createElement('TEXTAREA');}"),["x.ts:1 createElement('textarea') box autocomplete=(none)"],'createElement takes the tag name in any case');
   assert.deepEqual(fieldsIn('x.ts',"const a='<input name=\"'+n+'\">';").filter(f=>f.unreadable).length,1);
   assert.deepEqual(read('const a=`<input autocomplete="on" autocomplete="off" name="d"><input autocomplete="off" autocomplete="on" name="e">`;'),['x.ts:1 input[name=d] autocomplete=on'],'a repeated attribute is read as the browser reads it: the first one counts');
 });
