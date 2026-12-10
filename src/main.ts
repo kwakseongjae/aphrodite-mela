@@ -99,7 +99,7 @@ import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord,opensDialog} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
 import {describeHtmlDrop,planHtmlImport,applyHtmlPlan,type HtmlPlan,type Outcome,type PlanTarget,type ProjectSelection} from './import/plan';
-import {buildBringInView,bringInSheetHtml,dropOverlayHtml,pageOriginHtml,reasonSentence,wontFitHere,type BringInProgress} from './import/view';
+import {ALL_ENGINE_CODES,buildBringInView,bringInSheetHtml,dropOverlayHtml,pageOriginHtml,reasonSentence,wontFitHere,type BringInProgress} from './import/view';
 import {selectionFromBrowserDirectory} from './import/browser-folder';
 import {pageStorage} from './storage';
 import {boardWords} from './workspace/board-words';
@@ -115,7 +115,7 @@ import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace
 import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
 import {devPanelHtml,devPanelCopyPayload} from './editor/dev-panel';
 import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly,quickKey} from './editor/command-palette';
-import {word} from './ui/words';
+import {word,type WordKey} from './ui/words';
 import {installTips} from './ui/tooltip';
 import {installPops,registerPop,escapePop,closePops,dismissMenus,openPops} from './ui/popover';
 import {libraryRuntimeReady,loadLibraryRuntime,needsLibraryRuntime} from './library-render';
@@ -1737,10 +1737,12 @@ function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<
   if (opts?.directory) input.setAttribute('webkitdirectory', '');
   input.dataset.upload = opts?.directory ? 'folder' : (accept || 'files');
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
-  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (opts?.onFiles) { if (input.files?.length) await opts.onFiles([...input.files]); } else if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
+  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (opts?.onFiles) { if (input.files?.length) await opts.onFiles([...input.files]); } else if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(failureWords(error,'msg.fileUnread')); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
 type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;replanning?:boolean;hereWontFit?:string;alongside?:{refused:string[];landed:number};abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
 let bringInState:BringInSession|null=null;
+/** What went wrong, in the person's language: an engine reason by its sentence, an Error by its message, anything else by `fallback`. */
+function failureWords(error:unknown,fallback:WordKey){return typeof error==='string'&&(ALL_ENGINE_CODES as readonly string[]).includes(error)?reasonSentence(error,uiLanguage):error instanceof Error?error.message:word(fallback,uiLanguage);}
 function hasNativeImport(){const w=window as unknown as {__APHRODITE_IMPORT__?:unknown;__TAURI_INTERNALS__?:{invoke?:unknown}};return typeof w.__APHRODITE_IMPORT__==='string'&&typeof w.__TAURI_INTERNALS__?.invoke==='function';}
 function bringInPlanTarget(commitFn?:PlanTarget['commit']):PlanTarget{
   return {
@@ -2473,7 +2475,7 @@ document.addEventListener('click', e => {
   if (control?.hasAttribute('data-palette')){if(control.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}if(pressOrigin(e).isTrusted&&control.dataset.request===undefined)rememberQuick(control);closeModal();}
   // A control that says why it cannot be used does nothing when pressed; its tooltip already told the reason.
   if (control?.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}
-  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : '작업을 완료하지 못했습니다.');}); return; }
+  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;(error instanceof Unmissable?notice:toast)(failureWords(error,'msg.actionFailed'));}); return; }
   const block = target.closest<HTMLElement>('[data-block-id]');
   if (block && target.closest('.kit') && target.closest('input,select,button,label')) return;
   if (block) { e.preventDefault(); selectBlock(block.dataset.blockId!); }

@@ -683,3 +683,34 @@ test('a new board name that a kept board already has is refused in the sheet bef
   await sheet.waitFor({state: 'detached'});
   assert.ok((await library()).entries.some((e: any) => e.project.name === '봄 시안'));
 });
+
+test('what goes wrong while choosing or looking again is said in the person\'s language', async () => {
+  const {page} = rig;
+  await page.evaluate(() => localStorage.setItem('aphrodite-ui-language', 'en'));
+  await page.reload();
+  await page.evaluate('scene.board("Autumn orders")');
+  await installNativeMock(twoPageFolder);
+  await page.evaluate(`(() => { const inner = window.__TAURI_INTERNALS__.invoke; window.__TAURI_INTERNALS__.invoke = async (cmd, args = {}) => {
+    if (cmd === 'html_project_pick' && window.__EXPIRE_PICK__) throw 'expired_grant';
+    if (cmd === 'html_import_read' && window.__EXPIRE_READ__) throw 'expired_grant';
+    return inner(cmd, args); }; })()`);
+  const expired = 'File access expired while you were looking. Choose the file or folder again.';
+  await page.evaluate(() => { (window as any).__EXPIRE_PICK__ = true; });
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent?.includes('File access expired'));
+  assert.ok((await toastTexts()).some(t => t.text.includes(expired)));
+  await page.evaluate(() => { (window as any).__EXPIRE_PICK__ = false; });
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  await page.evaluate(() => { (window as any).__EXPIRE_READ__ = true; });
+  await page.evaluate(() => { document.querySelector('#toast')!.innerHTML = ''; });
+  await sheet.locator('[data-action="bring-in-where"][data-where="new"]').click();
+  await page.waitForFunction(() => document.querySelector('#toast')?.textContent?.includes('File access expired'));
+  const said = await toastTexts();
+  assert.ok(!said.some(t => /[가-힣]/.test(t.text)), 'no Korean in an English window');
+  await page.waitForFunction(() => !document.querySelector('#modal-root [data-action="bring-in-apply"]')?.hasAttribute('disabled'));
+  assert.equal(await sheet.locator('[data-action="bring-in-where"][data-where="current"]').getAttribute('aria-checked'), 'true', 'the sheet stays on the plan it shows');
+});
