@@ -14,24 +14,40 @@ import ts from 'typescript';
  * state in HTML (type="", type="txt", type=" text "), so the list names what takes no typed text rather than what
  * does: checkbox and radio are a choice, file a picker, range and color are set by pointer or picker, button, submit,
  * reset and image are buttons, hidden is never drawn. date, time, datetime-local, month and week are typed in parts
- * from the keyboard and count as text fields. A type written as an expression counts as one too. src/generated is built and src/vendor is copied from elsewhere, as in
- * tests/ui-ratchet.test.ts. The files in design draw the person's design, on the canvas and in the page it
- * exports: whether a design's own field asks for suggestions is the design's to say, not the app's.
+ * from the keyboard and count as text fields. A type written as an expression counts as one too.
+ *
+ * src/generated is built and src/vendor is copied from elsewhere, as in tests/ui-ratchet.test.ts. The files in
+ * design draw the person's design, on the canvas and in the page it exports: whether a design's own field asks for
+ * suggestions is the design's to say, not the app's. They are walked like the rest, and each field they draw without
+ * autocomplete="off" is pinned below with its reason, so a field added there (an app field put in the wrong file, or
+ * a new design field) fails until it says autocomplete="off" or is pinned here with why. There is no other exception.
  */
 const untyped=new Set(['checkbox','radio','file','range','color','button','submit','reset','image','hidden']);
-const design=['pattern-render.ts','moa-render.ts','moa-runtime.ts'];
-/** A field where the browser's suggestions help, by file and mark, with the reason. None does today. */
-const suggestionsWanted:Record<string,string>={};
+const design:Record<string,[field:string,why:string][]>={
+  'pattern-render.ts':[
+    ['input#${…} type=${…}','the input pattern, a text or search field of the design'],
+    ['input[data-kit-search] type=search','the table pattern\'s search, a field of the design'],
+    ['textarea#${…}','the textarea pattern, a field of the design'],
+    ['input#${…}-${…} type=radio','the tabs pattern\'s switches'],
+    ['input#${…}-${…} type=radio','the toggle pattern\'s choices'],
+    ['input#${…}-${…} type=checkbox','the checkbox pattern\'s boxes'],
+    ['input#${…}-${…} type=checkbox','the switch pattern\'s switches'],
+    ['input type=checkbox','the chips pattern\'s choices'],
+    ['input type=range','the slider pattern\'s sliders'],
+  ],
+  'moa-render.ts':[['input[data-moa-search] type=search','the work board sample\'s search, a field of the design']],
+  'moa-runtime.ts':[["createElement('input') input type=checkbox",'the work board sample\'s checklist']],
+};
 const hole='\u0000';
 
-type Field={file:string;line:number;mark:string;text:boolean;autocomplete:string|null;unreadable?:true};
+type Field={file:string;line:number;mark:string;type:string;text:boolean;autocomplete:string|null;unreadable?:true};
 
 function attrs(tag:string){
   const out=new Map<string,string>();
   for(const m of tag.matchAll(/\s([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g))out.set(m[1].toLowerCase(),m[2]??m[3]??m[4]??'');
   return out;
 }
-const markOf=(name:string,a:Map<string,string>)=>(a.has('id')?`${name}#${a.get('id')}`:`${name}${[...a].filter(([k])=>k==='name'||k.startsWith('data-')).map(([k,v])=>`[${k}=${v}]`).join('')}`).replaceAll(hole,'${…}');
+const markOf=(name:string,a:Map<string,string>)=>(a.has('id')?`${name}#${a.get('id')}`:`${name}${[...a].filter(([k])=>k==='name'||k.startsWith('data-')).map(([k,v])=>v?`[${k}=${v}]`:`[${k}]`).join('')}`).replaceAll(hole,'${…}');
 
 export function fieldsIn(file:string,source:string):Field[]{
   const sf=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,file.endsWith('x')?ts.ScriptKind.TSX:ts.ScriptKind.TS);
@@ -41,21 +57,21 @@ export function fieldsIn(file:string,source:string):Field[]{
     const tags=[...text.matchAll(/<(input|textarea)\b([^>]*)>/gi)];
     for(const m of tags){
       const name=m[1].toLowerCase(),a=attrs(m[2]),type=(a.get('type')??'text').toLowerCase();
-      out.push({file,line:at+text.slice(0,m.index).split('\n').length-1,mark:markOf(name,a),text:name==='textarea'||!untyped.has(type),autocomplete:a.get('autocomplete')??null});
+      out.push({file,line:at+text.slice(0,m.index).split('\n').length-1,mark:markOf(name,a),type:name==='textarea'?'':(a.get('type')??'(none)').toLowerCase().replaceAll(hole,'${…}'),text:name==='textarea'||!untyped.has(type),autocomplete:a.get('autocomplete')??null});
     }
-    if([...text.matchAll(/<(input|textarea)\b/gi)].length!==tags.length)out.push({file,line:at,mark:'a tag split across strings',text:true,autocomplete:null,unreadable:true});
+    if([...text.matchAll(/<(input|textarea)\b/gi)].length!==tags.length)out.push({file,line:at,mark:'a tag split across strings',type:'',text:true,autocomplete:null,unreadable:true});
   };
   const visit=(node:ts.Node)=>{
     if(ts.isStringLiteral(node)||ts.isNoSubstitutionTemplateLiteral(node))read(node.text,line(node.getStart(sf)));
     else if(ts.isTemplateExpression(node))read(node.head.text+node.templateSpans.map(s=>hole+s.literal.text).join(''),line(node.getStart(sf)));
     else if(ts.isCallExpression(node)&&ts.isPropertyAccessExpression(node.expression)&&node.expression.name.text==='createElement'&&node.arguments[0]&&ts.isStringLiteralLike(node.arguments[0])&&['input','textarea'].includes(node.arguments[0].text)){
       const tag=node.arguments[0].text,decl=node.parent;
-      if(!ts.isVariableDeclaration(decl)||!ts.isIdentifier(decl.name)){out.push({file,line:line(node.getStart(sf)),mark:`createElement('${tag}')`,text:true,autocomplete:null,unreadable:true});return;}
+      if(!ts.isVariableDeclaration(decl)||!ts.isIdentifier(decl.name)){out.push({file,line:line(node.getStart(sf)),mark:`createElement('${tag}')`,type:'',text:true,autocomplete:null,unreadable:true});return;}
       const v=decl.name.text;let scope:ts.Node=decl;while(scope.parent&&!ts.isBlock(scope)&&!ts.isSourceFile(scope))scope=scope.parent;
       const body=scope.getText(sf),esc=v.replace(/[$]/g,'\\$');
-      const type=body.match(new RegExp(`\\b${esc}\\.type\\s*=\\s*['"]([^'"]*)['"]`))?.[1]??'text';
+      const set=body.match(new RegExp(`\\b${esc}\\.type\\s*=\\s*['"]([^'"]*)['"]`))?.[1],type=set??'text';
       const auto=body.match(new RegExp(`\\b${esc}\\.(?:autocomplete\\s*=|setAttribute\\(\\s*['"]autocomplete['"]\\s*,)\\s*['"]([^'"]*)['"]`))?.[1]??null;
-      out.push({file,line:line(node.getStart(sf)),mark:`createElement('${tag}') ${v}`,text:tag==='textarea'||!untyped.has(type.toLowerCase()),autocomplete:auto});
+      out.push({file,line:line(node.getStart(sf)),mark:`createElement('${tag}') ${v}`,type:tag==='textarea'?'':(set??'(none)').toLowerCase(),text:tag==='textarea'||!untyped.has(type.toLowerCase()),autocomplete:auto});
     }
     ts.forEachChild(node,visit);
   };
@@ -64,18 +80,25 @@ export function fieldsIn(file:string,source:string):Field[]{
 }
 
 const src=new URL('../src/',import.meta.url);
-const files=readdirSync(src,{recursive:true}).map(String).filter(f=>/\.(ts|tsx|mts|mjs|js)$/.test(f)&&!/\.d\.m?ts$/.test(f)&&!/^(generated|vendor)\//.test(f)&&!design.includes(f)).sort();
-const appFields=()=>files.flatMap(f=>fieldsIn(`src/${f}`,readFileSync(new URL(f,src),'utf8'))).concat(fieldsIn('index.html',JSON.stringify(readFileSync(new URL('../index.html',import.meta.url),'utf8'))));
-const asking=(fields:Field[])=>fields.filter(f=>f.text&&f.autocomplete!=='off'&&!(`${f.file} ${f.mark}` in suggestionsWanted)).map(f=>`${f.file}:${f.line} ${f.mark} autocomplete=${f.autocomplete??'(none)'}`);
-/** What the rule has against one file of src/. */
-const complaints=(file:string,source:string)=>design.includes(file.replace(/^src\//,''))?[]:asking(fieldsIn(file,source));
+const files=readdirSync(src,{recursive:true}).map(String).filter(f=>/\.(ts|tsx|mts|mjs|js)$/.test(f)&&!/\.d\.m?ts$/.test(f)&&!/^(generated|vendor)\//.test(f)).sort();
+const sources=()=>files.map(f=>[`src/${f}`,readFileSync(new URL(f,src),'utf8')]).concat([['index.html',JSON.stringify(readFileSync(new URL('../index.html',import.meta.url),'utf8'))]]);
+const said=(f:Field)=>`${f.file}:${f.line} ${f.mark} autocomplete=${f.autocomplete??'(none)'}`;
+const asking=(fields:Field[])=>fields.filter(f=>f.text&&f.autocomplete!=='off').map(said);
+const pinOf=(f:Field)=>f.type?`${f.mark} type=${f.type}`:f.mark;
+/** What the rule has against one file of src/, and the pins of a design file that no field takes up any more. */
+function complaints(file:string,source:string){
+  const fields=fieldsIn(file,source),pins=design[file.replace(/^src\//,'')];
+  if(!pins)return asking(fields);
+  const left=pins.map(([field])=>field),out:string[]=[];
+  for(const f of fields.filter(f=>f.autocomplete!=='off')){const i=left.indexOf(pinOf(f));if(i<0)out.push(said(f));else left.splice(i,1);}
+  return out.concat(left.map(p=>`${file} ${p} is pinned but no longer drawn: take it off the list`));
+}
 
 test('every text field the app draws asks the browser for no suggestions of earlier values',()=>{
-  const fields=appFields();
+  const fields=sources().flatMap(([f,s])=>fieldsIn(f,s));
   assert.ok(fields.filter(f=>f.text).length>=30,`the walk found only ${fields.filter(f=>f.text).length} text fields; it no longer reads the templates`);
   assert.deepEqual(fields.filter(f=>f.unreadable).map(f=>`${f.file}:${f.line} ${f.mark}`),[],'write each field as one whole tag, or give createElement a variable, so the walk can read it');
-  assert.deepEqual(asking(fields),[]);
-  for(const [key,why] of Object.entries(suggestionsWanted))assert.ok(why.trim()&&fields.some(f=>`${f.file} ${f.mark}`===key),`${key} is listed but no such field is drawn`);
+  assert.deepEqual(sources().flatMap(([f,s])=>complaints(f,s)),[]);
 });
 
 test('the walk flags a field whose autocomplete is taken away, and only that one',()=>{
@@ -95,9 +118,13 @@ test('the walk flags a field whose autocomplete is taken away, and only that one
   assert.deepEqual(fieldsIn('x.ts',"const a='<input name=\"'+n+'\">';").filter(f=>f.unreadable).length,1);
 });
 
-test('only files that draw the person\'s design are left out of the walk',()=>{
+test('the files that draw the person\'s design draw only the fields pinned for them, each with its reason',()=>{
   const render=readFileSync(new URL('render.ts',src),'utf8');
-  for(const f of design)assert.match(render,new RegExp(`from '\\./${f.replace(/\.ts$/,'')}'`),`${f} is not drawn by src/render.ts, so it is the app's and must be walked`);
+  for(const [f,pins] of Object.entries(design)){
+    assert.match(render,new RegExp(`from '\\./${f.replace(/\.ts$/,'')}'`),`${f} is not drawn by src/render.ts, so it is the app's: take it off the list`);
+    assert.ok(pins.every(([,why])=>why.trim()),`${f}: every pinned field says why`);
+  }
+  assert.deepEqual(complaints('src/pattern-render.ts',readFileSync(new URL('pattern-render.ts',src),'utf8').replace(/<input type="range"[^>]*>/,'')),['src/pattern-render.ts input type=range is pinned but no longer drawn: take it off the list']);
 });
 
 test('an input whose type takes typed text, or that the browser does not know, is read as a text field',()=>{
