@@ -44,7 +44,7 @@ type Field={file:string;line:number;mark:string;type:string;text:boolean;autocom
 
 function attrs(tag:string){
   const out=new Map<string,string>();
-  for(const m of tag.matchAll(/\s([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g))out.set(m[1].toLowerCase(),m[2]??m[3]??m[4]??'');
+  for(const m of tag.matchAll(/\s([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g))if(!out.has(m[1].toLowerCase()))out.set(m[1].toLowerCase(),m[2]??m[3]??m[4]??'');
   return out;
 }
 const markOf=(name:string,a:Map<string,string>)=>(a.has('id')?`${name}#${a.get('id')}`:`${name}${[...a].filter(([k])=>k==='name'||k.startsWith('data-')).map(([k,v])=>v?`[${k}=${v}]`:`[${k}]`).join('')}`).replaceAll(hole,'${…}');
