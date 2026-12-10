@@ -230,3 +230,11 @@ test('the card cap is the archive\'s: 16,384 bytes on both sides', () => {
   const rust = readFileSync(new URL('../src-tauri/src/references.rs', import.meta.url), 'utf8');
   assert.match(rust, /const MAX_CARD_BYTES: usize = 16 \* 1024;/);
 });
+
+test('a hover, focus or active colour is counted as a value and never given a role, however often it is written', () => {
+  const css = 'body{background:#ffffff;color:#111111}.note{color:#1d4ed8}a:hover{color:#dc2626}a:focus{color:#dc2626}button:active{background:#dc2626}.card:hover{background:#f3f4f6}';
+  const card = siteCard({page: '<html><body><p class="note">x</p><a href="/">a</a><button>b</button></body></html>', sheets: [{url: 'https://site.example/a.css', text: css}],
+    address: 'https://site.example/', finalAddress: 'https://site.example/', readAt: '2026-12-10T00:00:00Z'});
+  assert.deepEqual(card.colors.values.find(c => c.value === '#dc2626'), {value: '#dc2626', uses: 3});
+  assert.deepEqual(roles(card), {background: '#ffffff', text: '#111111', accent: '#1d4ed8', surface: undefined});
+});

@@ -5,7 +5,8 @@ import {newBoard} from '../src/editor/starter';
 import {ensureSpace} from '../src/editor/space';
 import {begin, end, newHistory, stepForScreen} from '../src/ledger/session';
 import type {ImportTarget} from '../src/import/html';
-import {keepSiteCard, landSite, prepareSite, readSite} from '../src/site/read';
+import {keepSiteCard, landSite, MAX_ISSUES, prepareSite, readSite} from '../src/site/read';
+import {MAX_TEXT_BYTES} from '../src/import/document';
 import {keepCard, openSite, readCard} from '../src/site/native';
 import {noneRemoved} from '../src/site/safe';
 import {fakeWeb, PNG, WOFF2, type Resource} from './support/site-web';
@@ -307,6 +308,14 @@ test('a media: name in a style, on someone else\'s page, is refused as outside',
     assert.deepEqual(site.report.issues.filter(i => i.code === 'outside').map(i => i.address), ['media:' + sha, 'media:' + sha]);
     assert.doesNotMatch(site.document.html, new RegExp(sha));
   });
+  // A stylesheet the page links names the person's files the same way, and is refused the same way, each name as outside.
+  const named = ['media:' + sha, 'page:board-1', 'file:///Users/me/secret.png', 'asset://localhost/x.png', 'https://asset.localhost/x.png'];
+  await withWeb({'https://site.example/': {body: '<!doctype html><title>t</title><link rel="stylesheet" href="/a.css"><p class="a">p</p>'},
+    'https://site.example/a.css': {body: named.map((url, i) => '.a' + i + '{background:url("' + url + '")}').join('')}}, async () => {
+    const site = await prepareSite('https://site.example/', 'bring', person);
+    assert.deepEqual(site.report.issues.filter(i => i.code === 'outside').map(i => i.address), named);
+    for (const url of named) assert.ok(!site.document.html.includes(url), url);
+  });
 });
 
 test('a page with no files of its own still lands only within its reading, and only once', async () => {
@@ -342,4 +351,35 @@ test('a landing hands back where its page came from, from writeOrigin alone: the
   assert.equal(code.match(/\bwriteOrigin\(/g)?.length, 2, 'defined once and called once, in landSite');
   assert.match(code.slice(code.indexOf('export async function landSite')), /origin: writeOrigin\(page, site\.origin\)/);
   assert.doesNotMatch(code, /importOrigin|\bpage\.origin\b|\.origin\s*=/, 'nothing else puts an origin on a page');
+});
+
+test('the reader\'s limits hold at their numbers: a page full of sheets, 128 issues, and one text of 6,000,000 bytes on both sides', async () => {
+  const {readFileSync} = await import('node:fs');
+  // Sheets are inlined while the page has room: the one that would pass what a free page holds is not, and says so.
+  const sheet = '/*' + 'x'.repeat(1_100_000) + '*/a{}';
+  await withWeb({'https://site.example/': {body: '<!doctype html><title>t</title><link rel="stylesheet" href="/a.css"><link rel="stylesheet" href="/b.css"><p>x</p>'},
+    'https://site.example/a.css': {body: sheet}, 'https://site.example/b.css': {body: sheet}}, async () => {
+    const site = await prepareSite('https://site.example/', 'read', person);
+    assert.deepEqual(site.report.issues, [{address: '/b.css', code: 'page_full', kind: 'stylesheet'}]);
+    assert.equal(site.sheets.length, 1);
+  });
+  // The report keeps 128 issues and counts the rest.
+  await withWeb({'https://site.example/': {body: '<!doctype html><title>t</title>' + Array.from({length: 200}, (_, i) => '<iframe src="https://frames.example/' + i + '"></iframe>').join('')}}, async () => {
+    const site = await prepareSite('https://site.example/', 'read', person);
+    assert.equal(MAX_ISSUES, 128);
+    assert.deepEqual([site.report.issues.length, site.report.overflow, site.report.notFetched.frame], [128, 72, 200]);
+  });
+  assert.equal(MAX_TEXT_BYTES, 6_000_000);
+  assert.match(readFileSync(new URL('../src-tauri/src/references/fetch.rs', import.meta.url), 'utf8'), /const TEXT_BYTES: usize = 6_000_000;/);
+});
+
+test('a resource the reading\'s budgets, its deadline or its end refuse is an issue with that code, and the page still comes', async () => {
+  const page = '<!doctype html><title>t</title><link rel="stylesheet" href="/a.css"><link rel="stylesheet" href="/b.css"><link rel="stylesheet" href="/c.css"><img src="/d.png"><img src="/e.png">';
+  await withWeb({'https://site.example/': {body: page}, 'https://site.example/a.css': {refuse: 'request_limit'}, 'https://site.example/b.css': {refuse: 'byte_limit'},
+    'https://site.example/c.css': {refuse: 'no_session'}, 'https://site.example/d.png': {refuse: 'timed_out'}, 'https://site.example/e.png': {refuse: 'request_limit'}}, async () => {
+    const site = await prepareSite('https://site.example/', 'bring', person);
+    assert.deepEqual(site.report.issues.map(i => [i.address, i.code, i.kind]), [
+      ['/a.css', 'request_limit', 'stylesheet'], ['/b.css', 'byte_limit', 'stylesheet'], ['/c.css', 'no_session', 'stylesheet'], ['/d.png', 'timed_out', 'file'], ['/e.png', 'request_limit', 'file']]);
+    assert.equal(site.document.title, 't');
+  });
 });
