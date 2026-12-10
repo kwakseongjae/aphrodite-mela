@@ -11,7 +11,7 @@ const chrome=[
   'Look & feel','Block properties','Layout & nesting','Preview','Export',
   'Approve direction','Keyboard shortcuts','Quick actions','Agent connection',
   'Get Vibe','Choose design system',
-  'Picked block','Color palette','Ready to export','Import your DESIGN.md',
+  'Selected block','Color palette','Ready to export','Import your DESIGN.md',
   'Add a block','Click to edit · Drag to move the page',
   'Direction, decided.','Like where this is going?','Reference','Manage board',
   'Page options','Block variation','Parent frame','Page root',

@@ -42,7 +42,7 @@ const controls:Record<string,string>={
  'Duplicate page':'페이지 복제','Delete page':'페이지 삭제',
  'Export current workspace':'현재 작업 공간 내보내기','Export disk recovery files':'디스크 복구 파일 내보내기',
  'Back to files':'파일 목록으로','Export file':'파일 내보내기','Download issue proposal':'이슈 제안 내려받기',
- 'Move the picked block up':'고른 블록 위로','Move the picked block down':'고른 블록 아래로','Duplicate block':'블록 복제','Delete block':'블록 삭제',
+ 'Move the selected block up':'고른 블록 위로','Move the selected block down':'고른 블록 아래로','Duplicate the selected block':'고른 블록 복제','Delete the selected block':'고른 블록 삭제',
  'Language / 언어':'Language / 언어',
 };
 export function controlText(label:string,language:Language){return language==='ko'?(controls[label]??label):label;}
