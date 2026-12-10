@@ -39,12 +39,17 @@ export function proposalsOf(project:Project,fromPageId:string):Page[]{
   return project.pages.filter(p=>p.proposal?.fromPageId===fromPageId);
 }
 
-export function resolveProposal(project:Project,chosenPageId:string,mode:'replace'|'keep'):void{
+/**
+ * Settles one proposal and says what it did: replaced its source, kept as a page of its own, or, when its source page is
+ * gone, made a page of its own whichever was asked (there is nothing left to replace); undefined when it is no proposal.
+ */
+export function resolveProposal(project:Project,chosenPageId:string,mode:'replace'|'keep'):'replaced'|'kept'|'source-gone'|undefined{
   const chosen=project.pages.find(p=>p.id===chosenPageId);
   const proposal=chosen?.proposal;
-  if(!chosen||!proposal)return;
+  if(!chosen||!proposal)return undefined;
   const source=project.pages.find(p=>p.id===proposal.fromPageId);
-  if(!source)return;
+  // What was not chosen stays as it was: without a source there is no set of directions left to choose among (0.3-N1c fix 1).
+  if(!source){delete chosen.proposal;return 'source-gone';}
   const siblings=proposalsOf(project,proposal.fromPageId);
   if(mode==='replace'){
     source.blocks=structuredClone(chosen.blocks);
@@ -52,13 +57,14 @@ export function resolveProposal(project:Project,chosenPageId:string,mode:'replac
     for(const key of ['kind','html','media'] as const){if(chosen[key]===undefined)delete source[key];else (source as Record<string,unknown>)[key]=structuredClone(chosen[key]);}
     for(const page of siblings)dropPage(project,page.id);
     project.activePageId=source.id;
-    return;
+    return 'replaced';
   }
   const label=proposal.label;
   delete chosen.proposal;
   chosen.name=`${source.name} · ${label}`;
   for(const page of siblings)if(page.id!==chosen.id)dropPage(project,page.id);
   if(!project.pages.some(p=>p.id===project.activePageId))project.activePageId=source.id;
+  return 'kept';
 }
 
 export function discardProposals(project:Project,fromPageId:string):number{
