@@ -398,3 +398,38 @@ test('Escape while the sheet is planning again closes it cleanly and nothing lan
   assert.equal((await library()).entries.length, entriesBefore);
   assert.deepEqual(errors, []);
 });
+
+test('on a board, more pages than fit here go to new boards only: "이 보드에" says why and cannot be chosen, and this board is untouched', async () => {
+  const {page} = rig;
+  const names = Array.from({length: 34}, (_, i) => `p${String(i + 1).padStart(2, '0')}.html`);
+  const files = Object.fromEntries(names.map((n, i) => [n, `<title>시안 ${i + 1}</title><p>${i}</p>`]));
+  await installNativeMock({pick: {folder: {issues: [], folders: [{grant: 'g34', name: '랜딩 시안 모음', names, overflow: 0, issues: []}]}}, files: {g34: files}});
+  const here = await board();
+  const othersBefore = (await library()).entries.filter((e: any) => e.project.id !== here.id).length;
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  const hereSeg = sheet.locator('[data-action="bring-in-where"][data-where="current"]');
+  assert.equal(await sheet.locator('[data-action="bring-in-where"][data-where="new"]').getAttribute('aria-checked'), 'true', 'the sheet opens on "새 보드로"');
+  assert.equal(await hereSeg.getAttribute('aria-disabled'), 'true');
+  assert.equal(await hereSeg.getAttribute('data-why'), '한 보드에는 30개까지 놓여요. 페이지가 34개라 이 보드에 다 놓을 수 없어요.');
+  assert.match(await sheet.locator('.ui-bi-split').innerText(), /이 보드에 다 놓을 수 없어요\. 새 보드 2개로 나눠 넣어요: "랜딩 시안 모음"에 30개, "랜딩 시안 모음 \(2\)"에 4개\./);
+  assert.equal(await sheet.locator('.ui-bi-foot-note').count(), 0, 'no undo note where one undo would not take it all back');
+  await hereSeg.click({force: true});
+  await page.waitForTimeout(150);
+  assert.equal(await sheet.locator('[data-action="bring-in-where"][data-where="new"]').getAttribute('aria-checked'), 'true', 'pressing "이 보드에" changes nothing');
+  const apply = sheet.locator('[data-action="bring-in-apply"]');
+  assert.equal(await apply.innerText(), '새 보드 2개 만들기');
+  await apply.click();
+  await sheet.waitFor({state: 'detached'});
+  const entries = (await library()).entries;
+  const kept = entries.find((e: any) => e.project.id === here.id).project;
+  assert.equal(kept.pages.length, here.pages.length, 'this board holds what it held');
+  assert.equal(kept.ledger?.changes?.length ?? 0, here.ledger?.changes?.length ?? 0, 'and no change was recorded on it');
+  const made = entries.filter((e: any) => e.project.id !== here.id);
+  assert.equal(made.length, othersBefore + 2, 'two new boards were made');
+  assert.ok(await page.locator('.folio-home').isVisible(), 'several boards made: the person sees them on Home');
+  const said = await toastTexts();
+  assert.ok(said.some(t => t.text.includes('보드 2개를 만들었어요.') && !t.undo), JSON.stringify(said));
+});

@@ -15,7 +15,9 @@ import {
   pageOriginHtml,
   reasonSentence,
   summarizeFiles,
+  wontFitHere,
 } from '../src/import/view';
+import {shortcutLabel} from '../src/editor/shortcuts';
 
 const person = personAt({isTrusted: true})!;
 
@@ -78,6 +80,7 @@ test('single folder look view lists pages, sibling file summary, stays-out reaso
   assert.equal(vmKo.canChooseDestination, true);
   assert.equal(vmKo.destination, 'current');
   assert.equal(vmKo.primaryLabel, '이 보드에 넣기');
+  assert.equal(vmKo.undoNote, `넣은 뒤에도 ${shortcutLabel('undo')} 한 번이면 모두 되돌아가요.`, 'the undo note stays where one undo takes it all back');
   assert.ok(vmKo.staysOut.some(x => x.name === '../shared/brand.css' && /폴더 밖에/.test(x.sentence)));
   assert.ok(vmKo.staysOut.some(x => x.name === 'launch.jsx' && /React/.test(x.sentence)));
   assert.ok(vmKo.staysOut.some(x => x.name === 'notes.pdf' && /HTML 페이지/.test(x.sentence)));
@@ -91,6 +94,7 @@ test('single folder look view lists pages, sibling file summary, stays-out reaso
   assert.equal(vmEn.destination, 'new');
   assert.equal(vmEn.primaryLabel, 'Make the board');
   assert.equal(vmEn.boardName, '봄 시즌 아티팩트');
+  assert.equal(vmEn.undoNote, undefined, 'a new board has no undo note');
 });
 
 test('split plan (>30 pages) describes how pages divide and sets the multi-board primary label on new and current boards', async () => {
@@ -109,12 +113,27 @@ test('split plan (>30 pages) describes how pages divide and sets the multi-board
   assert.equal(vmNewEn.kind, 'look');
   assert.equal(vmNewEn.primaryLabel, 'Make 2 boards');
 
+  // On a board, what does not all fit here goes to new boards only (0.3-L2a fix 1 A1): "this board" says why it cannot be chosen.
   const asCurrent = await planHtmlImport({folders: [src], issues: []}, 'current', target);
-  const vmCurKo = buildBringInView(asCurrent, {language: 'ko', onBoard: true, destination: 'current', boardName: ''});
-  assert.equal(vmCurKo.kind, 'look');
-  assert.equal(vmCurKo.needsSplitConfirm, true);
-  assert.ok(vmCurKo.splitNotice && /29/.test(vmCurKo.splitNotice) && /12/.test(vmCurKo.splitNotice));
-  assert.match(vmCurKo.primaryLabel, /보드/);
+  const why = wontFitHere(asCurrent, 'ko');
+  assert.equal(why, '한 보드에는 30개까지 놓여요. 페이지가 41개라 이 보드에 다 놓을 수 없어요.');
+  assert.equal(wontFitHere(asCurrent, 'en'), 'A board holds up to 30. With 41 pages, they won’t all fit here.');
+  const vmHereKo = buildBringInView(asNew, {language: 'ko', onBoard: true, destination: 'new', boardName: '', hereWontFit: why});
+  assert.equal(vmHereKo.kind, 'look');
+  assert.equal(vmHereKo.currentBoardDisabledWhy, why);
+  assert.equal(vmHereKo.primaryLabel, '새 보드 2개 만들기');
+  assert.equal(vmHereKo.undoNote, undefined, 'no undo note where one undo would not take it all back');
+  assert.equal(vmHereKo.splitNotice, `${why} 새 보드 2개로 나눠 넣어요: "랜딩 시안 모음"에 30개, "랜딩 시안 모음 (2)"에 11개.`);
+  const vmHereEn = buildBringInView(asNew, {language: 'en', onBoard: true, destination: 'new', boardName: '', hereWontFit: wontFitHere(asCurrent, 'en')});
+  assert.ok(vmHereEn.kind === 'look');
+  assert.match(vmHereEn.splitNotice!, /They go into 2 new boards: 30 in "랜딩 시안 모음" and 11 in "랜딩 시안 모음 \(2\)"\./);
+
+  // Fewer than 30 that still do not fit beside what this board holds.
+  const full = env();
+  for (let i = 0; i < 24; i++) full.current.pages.push({id: `held-${i}`, name: `Held ${i}`, blocks: []});
+  const few = folder('열 장', Object.fromEntries(Array.from({length: 10}, (_, i) => [`f${i}.html`, `<title>F${i}</title>`])));
+  assert.match(wontFitHere(await planHtmlImport({folders: [few], issues: []}, 'current', full.target), 'ko')!, /페이지를 \d+개만 더 놓을 수 있어서 10개를 다 놓을 수 없어요/);
+  assert.equal(wontFitHere(await planHtmlImport({folders: [folder('두 장', {'a.html': '<p>a</p>', 'b.html': '<p>b</p>'})], issues: []}, 'current', full.target), 'ko'), undefined, 'what fits here lands here');
 });
 
 test('tree plan builds one row per folder with top-level, split, deeper-folder, and empty rows, and counts checked boards', async () => {

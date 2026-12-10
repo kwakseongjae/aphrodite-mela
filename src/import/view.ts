@@ -2,7 +2,7 @@ import {esc} from '../html';
 import {icon} from '../design/icon';
 import {shortcutLabel} from '../editor/shortcuts';
 import type {Language} from '../i18n';
-import type {PageImportOrigin} from '../model';
+import {MAX_PAGES, type PageImportOrigin} from '../model';
 import {word, type WordKey} from '../ui/words';
 import type {BoardDescription, Destination, HtmlPlan, Outcome, PlanIssue} from './plan';
 
@@ -103,6 +103,25 @@ export function reasonSentence(
   if (code === 'diagnostic_limit') return word('bring.r.diagnostic_limit', language, {n: String(ctx.count ?? 1)});
   const key = SIMPLE_REASON[code];
   return key ? word(key, language) : word('bring.r.io', language);
+}
+
+/** "a, b and c" in English; "a, b, c" in Korean. */
+function listWords(items: readonly string[], language: Language): string {
+  if (language !== 'en' || items.length < 2) return items.join(', ');
+  return `${items.slice(0, -1).join(', ')} and ${items.at(-1)}`;
+}
+
+/**
+ * Why a plan made for this board cannot land on it: everything it brings does not fit here, so the screen
+ * sends it to new boards instead of splitting it between this board and new ones. Undefined when it all fits.
+ */
+export function wontFitHere(plan: HtmlPlan, language: Language): string | undefined {
+  const usable = plan.boards.filter(b => !b.code && b.pages.length > 0);
+  if (!usable.some(b => b.destination === 'new')) return undefined;
+  const total = usable.reduce((n, b) => n + b.pages.length, 0);
+  const room = usable.filter(b => b.destination === 'current').reduce((n, b) => n + b.pages.length, 0);
+  if (total > MAX_PAGES) return word('bring.hereTooMany', language, {total: String(total)});
+  return room ? word('bring.hereRoom', language, {room: String(room), total: String(total)}) : word('bring.hereFull', language);
 }
 
 export function formatBytes(bytes: number): string {
@@ -256,6 +275,8 @@ export type BuildViewOptions = {
   outcome?: Outcome[];
   stopped?: boolean;
   replanning?: boolean;
+  /** Why "this board" cannot be chosen: what the plan brings does not all fit here (wontFitHere). */
+  hereWontFit?: string;
 };
 
 function isTreePlan(plan: HtmlPlan): boolean {
@@ -299,11 +320,12 @@ function buildOmittedNote(plan: HtmlPlan, language: Language): string | undefine
 
 function buildOutcomeView(outcomes: readonly Outcome[], boards: readonly BoardDescription[], language: Language): BringInOutcomeView {
   const destById = new Map(boards.map(b => [b.id, b.destination]));
-  const made = outcomes.filter(o => o.code === 'made');
-  const hasNewBoards = made.some(o => destById.get(o.id) === 'new');
-  const title = made.length
-    ? word('bring.partialTitle', language, {made: String(made.length)})
-    : word('bring.partialNoneTitle', language);
+  // Boards that were made, and nothing else: the board in view is never counted among them.
+  const made = outcomes.filter(o => o.code === 'made' && destById.get(o.id) === 'new');
+  const hasNewBoards = made.length > 0;
+  const title = made.length === 1
+    ? word('bring.partialTitleOne', language)
+    : made.length ? word('bring.partialTitle', language, {made: String(made.length)}) : word('bring.partialNoneTitle', language);
   const rows = outcomes.map(o => {
     const status: 'done' | 'stopped' | 'failed' = o.code === 'made' ? 'done' : o.code === 'cancelled' || o.code === 'not_started' ? 'stopped' : 'failed';
     const detail = o.code === 'made'
@@ -547,57 +569,26 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
   const hasNetworkNote = wontMove.length > 0 || allPages.some(p => p.remote > 0);
   const staysOut = buildStaysOut(plan.issues, plan.boards, language, new Set(['unreferenced']));
 
-  const currentBoards = usableBoards.filter(b => b.destination === 'current');
   const newBoards = usableBoards.filter(b => b.destination === 'new');
   const needsSplitConfirm = plan.splits.length > 0;
-  let splitNotice: string | undefined;
-  if (needsSplitConfirm) {
-    if (opts.destination === 'current') {
-      const firstCount = currentBoards[0]?.pages.length ?? 0;
-      const remaining = totalPages - firstCount;
-      if (firstCount === 0) {
-        splitNotice = word('bring.splitFull', language, {total: String(totalPages), boards: String(newBoards.length)});
-      } else {
-        splitNotice = word('bring.splitHere', language, {
-          total: String(totalPages),
-          first: String(firstCount),
-          remaining: String(remaining),
-          boards: String(newBoards.length),
-        });
-      }
-    } else {
-      const breakdown = newBoards.map(b => word('bring.splitPart', language, {name: b.name, count: String(b.pages.length)})).join(', ');
-      splitNotice = word('bring.splitNew', language, {
-        total: String(totalPages),
-        boards: String(newBoards.length),
-        breakdown,
-      });
-    }
+  // The screen lands a plan on this board only when all of it fits here; otherwise it goes to new boards (0.3-L2a fix 1 A1).
+  const parts: string[] = [];
+  if (opts.destination === 'new' && opts.hereWontFit) parts.push(opts.hereWontFit);
+  if (opts.destination === 'new' && needsSplitConfirm) {
+    const breakdown = listWords(newBoards.map(b => word('bring.splitPart', language, {name: b.name, count: String(b.pages.length)})), language);
+    parts.push(opts.hereWontFit
+      ? word('bring.splitInto', language, {boards: String(newBoards.length), breakdown})
+      : word('bring.splitNew', language, {total: String(totalPages), boards: String(newBoards.length), breakdown}));
   }
+  const splitNotice = parts.length ? parts.join(' ') : undefined;
 
-  let primaryLabel: string;
-  if (opts.destination === 'current') {
-    if (currentBoards.length && newBoards.length) {
-      primaryLabel = word('bring.goHereAndNew', language, {
-        first: String(currentBoards[0].pages.length),
-        boards: String(newBoards.length),
-      });
-    } else if (!currentBoards.length && newBoards.length) {
-      primaryLabel = newBoards.length === 1
-        ? word('bring.goNew', language)
-        : word('bring.goNewMany', language, {n: String(newBoards.length)});
-    } else {
-      primaryLabel = word('bring.goHere', language);
-    }
-  } else {
-    primaryLabel = newBoards.length > 1
-      ? word('bring.goNewMany', language, {n: String(newBoards.length)})
-      : word('bring.goNew', language);
-  }
+  const primaryLabel = opts.destination === 'current'
+    ? word('bring.goHere', language)
+    : newBoards.length > 1 ? word('bring.goNewMany', language, {n: String(newBoards.length)}) : word('bring.goNew', language);
 
   const defaultBoardName = opts.boardName || newBoards[0]?.name || defaultTitle;
   const showBoardNameInput = opts.destination === 'new' && newBoards.length === 1;
-  const undoNote = opts.destination === 'current' && currentBoards.length > 0 && newBoards.length === 0
+  const undoNote = opts.destination === 'current' && usableBoards.every(b => b.destination === 'current')
     ? word('bring.undoNote', language, {undo: shortcutLabel('undo')})
     : undefined;
 
@@ -618,7 +609,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
     hasNetworkNote,
     omittedNote: buildOmittedNote(plan, language),
     canChooseDestination: opts.onBoard,
-    currentBoardDisabledWhy: opts.currentBoardDisabledWhy,
+    currentBoardDisabledWhy: opts.currentBoardDisabledWhy ?? opts.hereWontFit,
     destination: opts.destination,
     boardName: defaultBoardName,
     showBoardNameInput,

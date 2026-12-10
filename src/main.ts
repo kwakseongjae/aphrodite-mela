@@ -99,7 +99,7 @@ import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
 import {describeHtmlDrop,planHtmlImport,applyHtmlPlan,type HtmlPlan,type Outcome,type PlanTarget,type ProjectSelection} from './import/plan';
-import {buildBringInView,bringInSheetHtml,dropOverlayHtml,pageOriginHtml,reasonSentence,type BringInProgress} from './import/view';
+import {buildBringInView,bringInSheetHtml,dropOverlayHtml,pageOriginHtml,reasonSentence,wontFitHere,type BringInProgress} from './import/view';
 import {selectionFromBrowserDirectory} from './import/browser-folder';
 import {pageStorage} from './storage';
 import {boardWords} from './workspace/board-words';
@@ -1736,7 +1736,7 @@ function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
   input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (opts?.onFiles) { if (input.files?.length) await opts.onFiles([...input.files]); } else if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
-type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;replanning?:boolean;abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
+type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;replanning?:boolean;hereWontFit?:string;abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
 let bringInState:BringInSession|null=null;
 function hasNativeImport(){const w=window as unknown as {__APHRODITE_IMPORT__?:unknown;__TAURI_INTERNALS__?:{invoke?:unknown}};return typeof w.__APHRODITE_IMPORT__==='string'&&typeof w.__TAURI_INTERNALS__?.invoke==='function';}
 function bringInPlanTarget(commitFn?:PlanTarget['commit']):PlanTarget{
@@ -1750,7 +1750,7 @@ function bringInPlanTarget(commitFn?:PlanTarget['commit']):PlanTarget{
 }
 function bringInViewNow(){
   const s=bringInState!;
-  return buildBringInView(s.plan,{language:uiLanguage,onBoard:s.onBoard,destination:s.destination,boardName:s.boardName,currentBoardDisabledWhy:s.onBoard&&viewOnlyNow()?word('lock.says',uiLanguage):undefined,uncheckedFolders:s.unchecked,progress:s.progress,outcome:s.outcome,stopped:s.stopped,replanning:s.replanning});
+  return buildBringInView(s.plan,{language:uiLanguage,onBoard:s.onBoard,destination:s.destination,boardName:s.boardName,currentBoardDisabledWhy:s.onBoard&&viewOnlyNow()?word('lock.says',uiLanguage):undefined,uncheckedFolders:s.unchecked,progress:s.progress,outcome:s.outcome,stopped:s.stopped,replanning:s.replanning,hereWontFit:s.hereWontFit});
 }
 function paintBringInModal(inPlace=false){
   if(!bringInState)return;
@@ -1781,11 +1781,14 @@ function updateBringInProgress(){
 }
 async function openBringIn(source:ProjectSelection|File[],onBoard:boolean,via:'pick'|'drop'|'open'){
   const tree='folders' in source&&source.folders.some(f=>f.directory!==undefined);
-  const destination:'current'|'new'=(!onBoard||tree||viewOnlyNow())?'new':'current';
+  let destination:'current'|'new'=(!onBoard||tree||viewOnlyNow())?'new':'current';
   const at=new Date().toISOString();
-  const plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});
+  let plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});
+  // What does not all fit on this board goes to new boards, and the sheet says why "this board" cannot be chosen.
+  const hereWontFit=destination==='current'?wontFitHere(plan,uiLanguage):undefined;
+  if(hereWontFit){destination='new';plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});}
   const boardName=plan.boards.find(b=>b.destination==='new')?.name??'';
-  bringInState={source,plan,onBoard,boardId:project.id,destination,boardName,via,at,unchecked:new Set(),busy:false};
+  bringInState={source,plan,onBoard,boardId:project.id,destination,boardName,via,at,unchecked:new Set(),busy:false,hereWontFit};
   paintBringInModal(false);
 }
 function showDropOverlay(where:'board'|'home',state:'valid'|'refused',reason?:string){
@@ -2060,7 +2063,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       if(refusal(d,'edit.import-html')||!bringInState||bringInState.busy||bringInState.replanning)break;
       const s=bringInState,nextDest=el.dataset.where==='new'?'new':'current';
       if(nextDest===s.destination)break;
-      if(nextDest==='current'&&(!s.onBoard||viewOnlyNow()))break;
+      if(nextDest==='current'&&(!s.onBoard||viewOnlyNow()||s.hereWontFit))break;
       // While the sheet plans again it cannot be pressed: what it shows is what a press would bring in.
       s.replanning=true;paintBringInModal(true);
       let nextPlan:HtmlPlan;
