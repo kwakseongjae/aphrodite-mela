@@ -238,3 +238,10 @@ test('a hover, focus or active colour is counted as a value and never given a ro
   assert.deepEqual(card.colors.values.find(c => c.value === '#dc2626'), {value: '#dc2626', uses: 3});
   assert.deepEqual(roles(card), {background: '#ffffff', text: '#111111', accent: '#1d4ed8', surface: undefined});
 });
+
+test('a radius, like a colour, is counted by use', () => {
+  const css = '.a{border-radius:8px}.b{border-radius:8PX}.c{border-top-left-radius:4px}.d{border-radius:var(--r)}';
+  const card = siteCard({page: '<html><body><p>x</p></body></html>', sheets: [{url: 'https://site.example/a.css', text: css}],
+    address: 'https://site.example/', finalAddress: 'https://site.example/', readAt: '2026-12-10T00:00:00Z'});
+  assert.deepEqual(card.shape.radii, [{value: '8px', uses: 2}, {value: '4px', uses: 1}]);
+});
