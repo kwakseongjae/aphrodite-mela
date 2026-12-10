@@ -346,7 +346,7 @@ pub fn references_card_keep<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, 
     let url = item.get("url").and_then(Value::as_str).unwrap_or_default().to_string();
     // A card is for a web address: without one it could match any entry with no address, such as a note.
     if url.is_empty() || !safe_url(&url) {
-        return Err("a link reference needs an address".into());
+        return Err("no_address".into());
     }
     let same = |kept: &str| match (tauri::Url::parse(kept), tauri::Url::parse(&url)) {
         (Ok(a), Ok(b)) => a == b,
@@ -357,7 +357,7 @@ pub fn references_card_keep<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, 
         Some(entry) => entry,
         None => add(&dir, &item)?,
     };
-    let path = card_file(&dir, entry["id"].as_str().unwrap_or_default()).ok_or("invalid card id")?;
+    let path = card_file(&dir, entry["id"].as_str().unwrap_or_default()).ok_or("invalid_card_id")?;
     let folder = dir.join(CARDS);
     fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
     let mut tmp = tempfile::NamedTempFile::new_in(&folder).map_err(|e| e.to_string())?;
@@ -372,7 +372,7 @@ pub fn references_card_keep<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, 
 pub fn references_card<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, import: tauri::State<'_, crate::import::ImportState>, shell: String, id: String, project: Option<String>) -> Result<Value, String> {
     import.shell(&window, &shell)?;
     if safe_scope(&id).is_none() {
-        return Err("invalid card id".into());
+        return Err("invalid_card_id".into());
     }
     for (_, dir) in scopes(window.app_handle(), project.as_deref())? {
         if !read_index(&dir).iter().any(|e| e.get("id").and_then(Value::as_str) == Some(id.as_str())) {
@@ -383,9 +383,9 @@ pub fn references_card<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, impor
         if text.len() > MAX_CARD_BYTES {
             return Err("card_too_large".into());
         }
-        return serde_json::from_str(&text).map_err(|_| "the card is damaged".into());
+        return serde_json::from_str(&text).map_err(|_| "damaged_card".into());
     }
-    Err("no card with that id".into())
+    Err("no_card".into())
 }
 
 // ── Looking a link up ────────────────────────────────────────────────────────────────────────────
