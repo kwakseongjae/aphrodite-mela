@@ -468,3 +468,397 @@ fn a_refused_picture_keeps_the_public_title() {
         );
     }
 }
+
+// ── Reading a site (0.3-H4): the same hops as the title, then status, encoding, type and size, each with its own code ──
+
+const GZIP: [u8; 29] = [
+    31, 139, 8, 0, 0, 0, 0, 0, 0, 19, 179, 41, 176, 203, 200, 180, 209, 47, 176, 3, 0, 101, 210, 55, 109, 9, 0,
+    0, 0,
+];
+
+fn typed(mime: &str, bytes: &[u8]) -> Response<Vec<u8>> {
+    Response::builder()
+        .header("Content-Type", mime)
+        .body(bytes.to_vec())
+        .unwrap()
+}
+
+impl Script {
+    fn take(&mut self, url: &str, want: Want, cap: usize) -> Result<Got, Refusal> {
+        let result = block_on(take(self, Url::parse(url).unwrap(), want, cap, &|_| true));
+        assert!(self.dns.is_empty(), "expected another DNS lookup");
+        assert!(self.requests.is_empty(), "expected another request");
+        result
+    }
+}
+
+#[test]
+fn a_site_body_past_its_cap_is_refused_rather_than_cut() {
+    for (want, mime) in [(Want::Page, "text/html"), (Want::Style, "text/css")] {
+        for (size, whole) in [(64, true), (65, false)] {
+            let mut script = Script::default();
+            script.answer("page.example", &[PUBLIC]);
+            script.hop(PAGE, &[PUBLIC], typed(mime, &vec![b'a'; size]));
+            let got = script.take(PAGE, want, 64);
+            if whole {
+                assert_eq!(got.unwrap().bytes.len(), 64, "a body at its cap comes whole");
+            } else {
+                assert_eq!(got.err(), Some(Refusal::TooLarge), "half a {mime} is never kept");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_site_read_carries_the_address_asked_for_and_the_final_one() {
+    let mut script = Script::default();
+    script.answer("page.example", &[PUBLIC]);
+    script.hop(PAGE, &[PUBLIC], redirect("https://other.example/work/page"));
+    script.answer("other.example", &[OTHER]);
+    script.hop("https://other.example/work/page", &[OTHER], typed("text/html", b"<p>"));
+    let got = script.take(PAGE, Want::Page, 64).unwrap();
+    assert_eq!(
+        (got.asked.as_str(), got.url.as_str()),
+        (PAGE, "https://other.example/work/page")
+    );
+}
+
+#[test]
+fn a_site_body_stays_bytes_with_the_header_charset_beside_it() {
+    let euc_kr = [0xc7, 0xd1, 0xb1, 0xdb];
+    for (header, charset) in [
+        ("text/html; charset=EUC-KR", Some("EUC-KR")),
+        ("Text/HTML;Charset=\"euc-kr\"", Some("euc-kr")),
+        ("text/html", None),
+    ] {
+        let mut script = Script::default();
+        script.answer("page.example", &[PUBLIC]);
+        script.hop(PAGE, &[PUBLIC], typed(header, &euc_kr));
+        let got = script.take(PAGE, Want::Page, 64).unwrap();
+        assert_eq!(got.bytes, euc_kr, "{header}: the bytes are the page's, not a lossy decoding");
+        assert_eq!(got.charset.as_deref(), charset, "{header}");
+        assert_eq!(got.mime, "text/html", "{header}");
+    }
+}
+
+#[test]
+fn each_resource_must_be_the_kind_it_was_asked_for() {
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+    let woff2 = b"wOF2\0\x01\0\0\0\0\0\0";
+    let mp4 = b"\0\0\0\x18ftypmp42\0\0";
+    let cases: [(Want, Option<&str>, &[u8], Result<&str, Refusal>); 12] = [
+        (Want::Page, Some("text/html"), b"<p>", Ok("text/html")),
+        (Want::Page, Some("application/xhtml+xml"), b"<p>", Ok("application/xhtml+xml")),
+        (Want::Page, Some("text/plain"), b"<p>", Err(Refusal::WrongType)),
+        (Want::Page, None, b"<p>", Err(Refusal::WrongType)),
+        (Want::Style, Some("text/css; charset=utf-8"), b"a{}", Ok("text/css")),
+        (Want::Style, Some("text/html"), b"a{}", Err(Refusal::WrongType)),
+        (Want::File, Some("text/html"), png, Ok("image/png")),
+        (Want::File, None, woff2, Ok("font/woff2")),
+        (Want::File, Some("image/png"), b"<html><p>not a picture</p>", Err(Refusal::WrongType)),
+        (Want::File, Some("video/mp4"), mp4, Err(Refusal::WrongType)),
+        (Want::File, Some("image/svg+xml"), b"<svg xmlns='http://www.w3.org/2000/svg'/>", Err(Refusal::WrongType)),
+        (Want::File, Some("image/png"), b"", Err(Refusal::WrongType)),
+    ];
+    for (want, header, body, expected) in cases {
+        let mut script = Script::default();
+        script.answer("page.example", &[PUBLIC]);
+        let response = match header {
+            Some(mime) => typed(mime, body),
+            None => Response::new(body.to_vec()),
+        };
+        script.hop(PAGE, &[PUBLIC], response);
+        let got = script.take(PAGE, want, 64).map(|got| got.mime);
+        assert_eq!(got.as_deref().map_err(|e| *e), expected, "{want:?} {header:?}");
+    }
+}
+
+#[test]
+fn a_compressed_body_is_refused_with_its_own_code_and_never_read() {
+    for encoding in ["gzip", "br", "deflate", "zstd", "identity, gzip", "GZIP"] {
+        let mut script = Script::default();
+        script.answer("page.example", &[PUBLIC]);
+        let response = Response::builder()
+            .header("Content-Type", "text/html")
+            .header("Content-Encoding", encoding)
+            .body(GZIP.to_vec())
+            .unwrap();
+        script.hop(PAGE, &[PUBLIC], response);
+        let charged = std::sync::atomic::AtomicUsize::new(0);
+        let result = block_on(take(&mut script, Url::parse(PAGE).unwrap(), Want::Page, 64, &|n| {
+            charged.fetch_add(n, std::sync::atomic::Ordering::SeqCst);
+            true
+        }));
+        assert_eq!(result.err(), Some(Refusal::Encoded), "{encoding}");
+        assert_eq!(charged.into_inner(), 0, "{encoding}: not one byte of the body was read");
+    }
+    let mut script = Script::default();
+    script.answer("page.example", &[PUBLIC]);
+    let plain = Response::builder()
+        .header("Content-Type", "text/html")
+        .header("Content-Encoding", "identity")
+        .body(b"<p>".to_vec())
+        .unwrap();
+    script.hop(PAGE, &[PUBLIC], plain);
+    assert_eq!(script.take(PAGE, Want::Page, 64).unwrap().bytes, b"<p>");
+}
+
+#[test]
+fn sign_in_and_walls_have_a_code_of_their_own_and_a_login_page_is_a_page() {
+    for (status, expected) in [
+        (401, Err(Refusal::Forbidden)),
+        (403, Err(Refusal::Forbidden)),
+        (404, Err(Refusal::NotFound)),
+        (410, Err(Refusal::NotFound)),
+        (429, Err(Refusal::HttpStatus)),
+        (500, Err(Refusal::HttpStatus)),
+        (200, Ok(())),
+    ] {
+        let mut script = Script::default();
+        script.answer("page.example", &[PUBLIC]);
+        let response = Response::builder()
+            .status(status)
+            .header("Content-Type", "text/html")
+            .body(br#"<form><input type="password" name="pw"></form>"#.to_vec())
+            .unwrap();
+        script.hop(PAGE, &[PUBLIC], response);
+        assert_eq!(script.take(PAGE, Want::Page, 256).map(|_| ()), expected, "{status}");
+    }
+}
+
+#[test]
+fn a_resource_on_another_host_is_checked_like_the_page() {
+    for (url, private, expected) in [
+        ("https://cdn.example/site.css", true, Refusal::NotPublic),
+        ("https://cdn.example:8443/site.css", false, Refusal::HasPort),
+        ("https://me:pw@cdn.example/site.css", false, Refusal::HasCredentials),
+        ("https://fonts.local/site.css", false, Refusal::LocalName),
+        ("http://cdn.example/site.css", false, Refusal::HttpsOnly),
+        ("https://127.0.0.1/site.css", false, Refusal::NotPublic),
+    ] {
+        let mut script = Script::default();
+        if private {
+            script.answer("cdn.example", &[PUBLIC, "[fd00::1]:443"]);
+        }
+        assert_eq!(script.take(url, Want::Style, 64).err(), Some(expected), "{url}");
+    }
+    let mut script = Script::default();
+    script.answer("cdn.example", &[OTHER]);
+    script.hop("https://cdn.example/site.css", &[OTHER], redirect("https://assets.example/site.css"));
+    script.answer("assets.example", &["192.168.1.9:443"]);
+    assert_eq!(
+        script.take("https://cdn.example/site.css", Want::Style, 64).err(),
+        Some(Refusal::NotPublic),
+        "a stylesheet's redirect is checked again"
+    );
+}
+
+#[test]
+fn every_request_asks_for_an_uncompressed_body_and_carries_no_session() {
+    let url = Url::parse(PAGE).unwrap();
+    block_on(async {
+        let request = https_request(&url, &sockets(&[PUBLIC]), "Aphrodite/test", "text/css")
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(request.headers()[header::ACCEPT_ENCODING], "identity");
+        for header in [
+            header::COOKIE,
+            header::AUTHORIZATION,
+            header::PROXY_AUTHORIZATION,
+            header::REFERER,
+        ] {
+            assert!(!request.headers().contains_key(header));
+        }
+    });
+}
+
+#[test]
+fn the_production_client_hands_back_a_compressed_body_as_it_came() {
+    let origin = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = Url::parse(&format!("http://{}/", origin.server_addr())).unwrap();
+    let server = std::thread::spawn(move || {
+        let request = origin
+            .recv_timeout(LOCAL_WAIT)
+            .unwrap()
+            .expect("no request at origin");
+        let asked: Vec<String> = request
+            .headers()
+            .iter()
+            .filter(|h| h.field.equiv("Accept-Encoding"))
+            .map(|h| h.value.to_string())
+            .collect();
+        // This server compresses whatever it was asked for.
+        let response = tiny_http::Response::from_data(GZIP.to_vec())
+            .with_header(tiny_http::Header::from_bytes("Content-Encoding", "gzip").unwrap())
+            .with_header(tiny_http::Header::from_bytes("Content-Type", "text/html").unwrap());
+        request.respond(response).unwrap();
+        asked
+    });
+    // The production request and client, on a plaintext loopback transport, as the redirect test does.
+    let response = block_on(async {
+        let response = request_on(webpki_transport().unwrap(), &url, &[], "Aphrodite/test", "text/html")
+            .unwrap()
+            .timeout(LOCAL_WAIT)
+            .send()
+            .await
+            .unwrap();
+        let encoding = response.headers()[header::CONTENT_ENCODING].to_str().unwrap().to_string();
+        (encoding, response.bytes().await.unwrap())
+    });
+    assert_eq!(server.join().unwrap(), ["identity"]);
+    assert_eq!(response.0, "gzip", "the header is kept for the check to see");
+    assert_eq!(&response.1[..], &GZIP[..], "the body is not decompressed");
+}
+
+// ── One operation: one deadline, its request and byte budgets, four requests at once ──
+
+fn css_hops(script: &mut Script, count: usize) {
+    for _ in 0..count {
+        script.answer("cdn.example", &[PUBLIC]);
+        script.hop("https://cdn.example/a.css", &[PUBLIC], typed("text/css", b"a{}"));
+    }
+}
+
+fn run(op: &Operation, script: &mut Script, url: &str, want: Want) -> Result<Got, Refusal> {
+    block_on(op.take(script, url, want))
+}
+
+#[test]
+fn a_reading_takes_one_page_and_twelve_stylesheets_and_never_a_file() {
+    let op = Operation::new(Purpose::Read, Instant::now());
+    let mut script = Script::default();
+    script.answer("page.example", &[PUBLIC]);
+    script.hop(PAGE, &[PUBLIC], typed("text/html", b"<p>"));
+    css_hops(&mut script, 12);
+    assert!(run(&op, &mut script, PAGE, Want::Page).is_ok());
+    for _ in 0..12 {
+        assert!(run(&op, &mut script, "https://cdn.example/a.css", Want::Style).is_ok());
+    }
+    assert!(script.dns.is_empty() && script.requests.is_empty());
+    // Past the budget nothing is looked up: the script has no answer left to give.
+    assert_eq!(run(&op, &mut script, "https://cdn.example/a.css", Want::Style).err(), Some(Refusal::RequestLimit));
+    assert_eq!(run(&op, &mut script, PAGE, Want::Page).err(), Some(Refusal::RequestLimit), "one page per operation");
+    assert_eq!(run(&op, &mut script, "https://cdn.example/a.png", Want::File).err(), Some(Refusal::NotInReading));
+}
+
+#[test]
+fn bringing_a_page_in_takes_at_most_sixty_pictures_and_fonts() {
+    let op = Operation::new(Purpose::Bring, Instant::now());
+    let mut script = Script::default();
+    let png = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR";
+    for _ in 0..60 {
+        script.answer("cdn.example", &[PUBLIC]);
+        script.hop("https://cdn.example/a", &[PUBLIC], typed("image/png", png));
+    }
+    for _ in 0..60 {
+        assert_eq!(run(&op, &mut script, "https://cdn.example/a", Want::File).unwrap().mime, "image/png");
+    }
+    assert_eq!(run(&op, &mut script, "https://cdn.example/a", Want::File).err(), Some(Refusal::RequestLimit));
+}
+
+#[test]
+fn bytes_past_the_operation_s_total_refuse_that_resource_and_keep_nothing() {
+    let op = Operation::new(Purpose::Read, Instant::now());
+    let mut script = Script::default();
+    script.answer("page.example", &[PUBLIC]);
+    script.hop(PAGE, &[PUBLIC], typed("text/html", &vec![b'a'; 4 << 20]));
+    assert!(run(&op, &mut script, PAGE, Want::Page).is_ok());
+    script.answer("cdn.example", &[PUBLIC]);
+    script.hop("https://cdn.example/a.css", &[PUBLIC], typed("text/css", &vec![b'a'; 3 << 20]));
+    assert_eq!(run(&op, &mut script, "https://cdn.example/a.css", Want::Style).err(), Some(Refusal::ByteLimit));
+    script.answer("cdn.example", &[PUBLIC]);
+    script.hop("https://cdn.example/a.css", &[PUBLIC], typed("text/css", &vec![b'a'; 2 << 20]));
+    assert_eq!(
+        run(&op, &mut script, "https://cdn.example/a.css", Want::Style).unwrap().bytes.len(),
+        2 << 20,
+        "the refused sheet charged nothing, so what is left still fits"
+    );
+}
+
+#[test]
+fn an_address_is_refused_with_its_code_before_any_request() {
+    let op = Operation::new(Purpose::Read, Instant::now());
+    for (address, code) in [
+        ("http://page.example/", Refusal::HttpsOnly),
+        ("page.example", Refusal::HttpsOnly),
+        ("https://page.example:444/", Refusal::HasPort),
+        ("https://a@page.example/", Refusal::HasCredentials),
+        ("https://studio.internal/", Refusal::LocalName),
+        ("https://[::1]/", Refusal::NotPublic),
+    ] {
+        assert_eq!(run(&op, &mut Script::default(), address, Want::Page).err(), Some(code), "{address}");
+    }
+    let long = format!("https://page.example/{}", "a".repeat(2000));
+    assert_eq!(run(&op, &mut Script::default(), &long, Want::Page).err(), Some(Refusal::TooLong));
+}
+
+#[test]
+fn one_deadline_covers_every_request_of_an_operation() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .start_paused(true)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        for (purpose, budget) in [(Purpose::Read, 30), (Purpose::Bring, 60)] {
+            let start = Instant::now();
+            let op = Operation::new(purpose, start);
+            let delay = Duration::from_secs(budget / 3 * 2);
+            let mut script = Script { dns_delay: delay, ..Default::default() };
+            script.answer("page.example", &[PUBLIC]);
+            script.hop(PAGE, &[PUBLIC], typed("text/html", b"<p>"));
+            assert!(op.take(&mut script, PAGE, Want::Page).await.is_ok(), "the page fits");
+            // The second lookup alone would fit an operation of its own, but not what is left of this one.
+            script.answer("cdn.example", &[PUBLIC]);
+            assert_eq!(
+                op.take(&mut script, "https://cdn.example/a.css", Want::Style).await.err(),
+                Some(Refusal::TimedOut)
+            );
+            assert_eq!(Instant::now() - start, Duration::from_secs(budget));
+            assert!(script.dns.is_empty());
+        }
+    });
+}
+
+// Counts the requests that are on the wire at the same moment.
+struct Slow(std::sync::Arc<(std::sync::atomic::AtomicUsize, std::sync::atomic::AtomicUsize)>);
+
+impl Network for Slow {
+    async fn resolve(&mut self, _: &str) -> Result<Vec<SocketAddr>, LookupError> {
+        Ok(sockets(&[PUBLIC]))
+    }
+
+    async fn get(&mut self, _: &Url, _: &[SocketAddr], _: &str) -> Result<reqwest::Response, LookupError> {
+        use std::sync::atomic::Ordering::SeqCst;
+        let now = self.0 .0.fetch_add(1, SeqCst) + 1;
+        self.0 .1.fetch_max(now, SeqCst);
+        tokio::time::sleep(Duration::from_secs(1)).await;
+        self.0 .0.fetch_sub(1, SeqCst);
+        Ok(typed("text/css", b"a{}").into())
+    }
+}
+
+#[test]
+fn at_most_four_requests_of_an_operation_are_on_the_wire_at_once() {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_time()
+        .start_paused(true)
+        .build()
+        .unwrap();
+    runtime.block_on(async {
+        let op = std::sync::Arc::new(Operation::new(Purpose::Read, Instant::now()));
+        let flight = std::sync::Arc::new(Default::default());
+        let tasks: Vec<_> = (0..9)
+            .map(|_| {
+                let (op, flight) = (op.clone(), std::sync::Arc::clone(&flight));
+                tokio::spawn(async move { op.take(&mut Slow(flight), "https://cdn.example/a.css", Want::Style).await })
+            })
+            .collect();
+        for task in tasks {
+            assert!(task.await.unwrap().is_ok());
+        }
+        let flight: &(std::sync::atomic::AtomicUsize, std::sync::atomic::AtomicUsize) = &flight;
+        assert_eq!(flight.1.load(std::sync::atomic::Ordering::SeqCst), 4);
+    });
+}
