@@ -2,8 +2,9 @@
 // through the native reader one address at a time (src-tauri/src/site.rs: every check on every hop, one operation's budgets).
 // Here what came back becomes what the import engine already reads: files keyed by their absolute address, with relative
 // references resolved against the final address and any <base href>. So resolvePage and rewriteCss inline the sheets, put
-// pictures and fonts in by hash, and leave scripts, frames, video and sound as written. Nothing is recorded until landSite,
-// which is the person's import-html press, in one undoable change.
+// pictures and fonts in by hash, and leave frames, video and sound as written. Nothing of the page can run: strip() takes its
+// scripts and every other way to run code out first. Nothing is recorded until landSite, which is the person's import-html
+// press, in one undoable change.
 import {refusal, type Dispatch} from '../agent/dispatch';
 import {carriedNow} from '../board-file';
 import {htmlProblem, MAX_PAGE_HTML} from '../free-page';
@@ -21,10 +22,12 @@ export type {Purpose} from './native';
 export type SiteOrigin = {address: string; finalAddress: string; fetchedAt: string; kind: 'other-site'};
 export type NotFetched = 'script' | 'frame' | 'video' | 'audio';
 export type SiteIssue = {address: string; code: string; kind?: 'stylesheet' | 'file' | 'font' | NotFetched};
+/** What strip() took out of a fetched page, by kind. External scripts are also never fetched (notFetched.script). */
+export type Removed = {externalScripts: number; inlineScripts: number; handlers: number; javascriptUrls: number; refreshes: number; bases: number; srcdocs: number};
 /** What did not come and why, as codes; the screens write the sentences. */
 export type SiteReport = {
   notFetched: Record<NotFetched, number>;
-  scripts: {external: number; inline: number; handlers: number};
+  removed: Removed;
   fetched: {stylesheets: number; files: number; bytes: number};
   issues: SiteIssue[];
   overflow: number;
@@ -37,7 +40,7 @@ export type PreparedSite = {
   document: PreparedDocument;
   /** The pictures and fonts the page names, by hash: held by the reading until landSite publishes them. */
   media: string[];
-  /** The page's own text and its stylesheets' texts, decoded, for the card. */
+  /** The page as fetched and decoded, and its stylesheets' texts: read by the card, never shown and never landed. */
   page: string;
   sheets: {url: string; text: string}[];
   report: SiteReport;
@@ -180,10 +183,60 @@ function ownNames(source: string, nodes: Element[], issue: (issue: SiteIssue) =>
   return out + source.slice(from);
 }
 
-/** What the page holds that is never fetched: scripts (external, inline, handlers), frames, video and sound. */
+/** Attributes a browser follows as an address, an SVG animation's values among them. */
+const FOLLOWED = new Set(['href', 'xlink:href', 'src', 'action', 'formaction', 'data', 'poster', 'background', 'cite', 'longdesc', 'lowsrc', 'dynsrc', 'to', 'from', 'values', 'by']);
+/** A javascript: address as a browser reads one: leading controls and spaces dropped, tabs and newlines dropped anywhere. */
+const scripted = (value: string) => /^javascript:/i.test(value.replace(/[\t\n\r]/g, '').replace(/^[\x00-\x20]+/, ''));
+
+/**
+ * Nothing of a fetched page can run (planner's ruling, 2026-12-10). Its scripts are remote scripts, inline or not. So every
+ * script element goes, in any case and any namespace, and so does every on… attribute, every javascript: address, every
+ * frame's inline document, a refresh that would send the page elsewhere, and the base. The base's href is handed back to
+ * resolve the page's own addresses, and nothing on the board resolves through it. This is one place, before the page is
+ * planned, so the preview and the landing get the same document. A person's own files never come this way.
+ */
+function strip(source: string, removed: Removed, issue: (issue: SiteIssue) => void): {source: string; base?: string} {
+  const cuts: {start: number; end: number}[] = [];
+  let base: string | undefined, until = 0;
+  for (const e of elements(source)) {
+    const loc = e.sourceCodeLocation!;
+    if (loc.startOffset < until) continue;
+    const equiv = e.tagName === 'meta' ? attr(e, 'http-equiv')?.trim().toLowerCase() : undefined;
+    if (e.tagName === 'script' || e.tagName === 'base' || equiv === 'refresh' || equiv === 'set-cookie') {
+      if (e.tagName === 'script') {
+        const src = attr(e, 'src') ?? e.attrs.find(a => a.name === 'href')?.value;
+        if (src === undefined) removed.inlineScripts++;
+        else { removed.externalScripts++; issue({address: src, code: 'not_fetched', kind: 'script'}); }
+      } else if (e.tagName === 'base') {
+        removed.bases++;
+        if (base === undefined && attr(e, 'href') !== undefined && inDocument(e)) base = attr(e, 'href');
+      } else removed.refreshes++;
+      cuts.push({start: loc.startOffset, end: loc.endOffset});
+      until = loc.endOffset;
+      continue;
+    }
+    for (const a of e.attrs) {
+      const key = a.prefix ? a.prefix + ':' + a.name : a.name, at = loc.attrs?.[key];
+      if (!at) continue;
+      if (/^on/i.test(a.name)) removed.handlers++;
+      else if (key === 'srcdoc') removed.srcdocs++;
+      else if (FOLLOWED.has(key) && scripted(a.value)) removed.javascriptUrls++;
+      else continue;
+      cuts.push({start: at.startOffset, end: at.endOffset});
+    }
+  }
+  let out = '', from = 0;
+  for (const cut of cuts.sort((a, b) => a.start - b.start)) {
+    if (cut.start < from) continue;
+    out += source.slice(from, cut.start);
+    from = cut.end;
+  }
+  return {source: out + source.slice(from), base};
+}
+
+/** What the page names that is never fetched: frames, video and sound. Scripts are already gone (strip). */
 function scan(nodes: Element[], base: string, book: Addresses, issue: (issue: SiteIssue) => void) {
   const notFetched: Record<NotFetched, number> = {script: 0, frame: 0, video: 0, audio: 0};
-  const scripts = {external: 0, inline: 0, handlers: 0};
   const blocked = new Set<string>();
   const named = (value: string | undefined, kind: NotFetched, block = false) => {
     if (value === undefined || !value.trim()) return;
@@ -192,18 +245,14 @@ function scan(nodes: Element[], base: string, book: Addresses, issue: (issue: Si
     try { const to = new URL(value.trim(), base); to.hash = ''; if (block && /^https?:$/.test(to.protocol)) blocked.add(book.name(to.href)); } catch { /* not an address */ }
   };
   for (const e of nodes) {
-    scripts.handlers += e.attrs.filter(a => /^on/i.test(a.name)).length;
     const parent = (e.parentNode as Element | null)?.tagName;
-    if (e.tagName === 'script') {
-      if (attr(e, 'src') !== undefined) { scripts.external++; named(attr(e, 'src'), 'script'); }
-      else if (e.childNodes.some(n => 'value' in n && /\S/.test(n.value))) scripts.inline++;
-    } else if (['iframe', 'frame', 'embed'].includes(e.tagName)) named(attr(e, 'src'), 'frame');
+    if (['iframe', 'frame', 'embed'].includes(e.tagName)) named(attr(e, 'src'), 'frame');
     else if (e.tagName === 'object') named(attr(e, 'data'), 'frame');
     else if (e.tagName === 'video' || e.tagName === 'audio') named(attr(e, 'src'), e.tagName, true);
     else if ((e.tagName === 'source' || e.tagName === 'track') && (parent === 'video' || parent === 'audio')) named(attr(e, 'src'), parent, true);
     else if (e.tagName === 'source' && parent !== 'picture') named(attr(e, 'src'), 'video', true);
   }
-  return {notFetched, scripts, blocked};
+  return {notFetched, blocked};
 }
 
 /**
@@ -222,17 +271,22 @@ export async function prepareSite(address: string, purpose: Purpose, dispatch: D
     if (decoded.length > MAX_PAGE_HTML) throw 'too_large';
     if (!decoded.trim()) throw 'empty';
     if (!/^\s*</.test(decoded) || (!elements(decoded).length && !/^\s*<!doctype\s+html[\s>]/i.test(decoded))) throw 'not_html';
-    const report: SiteReport = {notFetched: {script: 0, frame: 0, video: 0, audio: 0}, scripts: {external: 0, inline: 0, handlers: 0},
+    const removed: Removed = {externalScripts: 0, inlineScripts: 0, handlers: 0, javascriptUrls: 0, refreshes: 0, bases: 0, srcdocs: 0};
+    const report: SiteReport = {notFetched: {script: 0, frame: 0, video: 0, audio: 0}, removed,
       fetched: {stylesheets: 0, files: 0, bytes: page.body.length}, issues: [], overflow: 0};
     const issue = (found: SiteIssue) => { if (report.issues.length < MAX_ISSUES) report.issues.push(found); else report.overflow++; };
-    const source = ownNames(decoded, elements(decoded), issue), nodes = elements(source);
+    const stripped = strip(decoded, removed, issue);
+    const source = ownNames(stripped.source, elements(stripped.source), issue), nodes = elements(source);
     const {name, width} = metadata(nodes);
-    const book = new Addresses(page.finalAddress);
-    const baseHref = nodes.find(e => e.tagName === 'base' && attr(e, 'href') !== undefined && inDocument(e));
+    // The page's own addresses resolve against its base when that is a web address; the base itself is gone from the page.
     let base = page.finalAddress;
-    try { if (baseHref) base = new URL(attr(baseHref, 'href')!.trim(), page.finalAddress).href; } catch { /* the engine refuses it */ }
-    const {notFetched, scripts, blocked} = scan(nodes, base, book, issue);
-    Object.assign(report, {notFetched, scripts});
+    try {
+      const to = stripped.base === undefined ? undefined : new URL(stripped.base.trim(), page.finalAddress);
+      if (to && /^https?:$/.test(to.protocol)) base = to.href;
+    } catch { /* not an address: the page's own address stands */ }
+    const book = new Addresses(base);
+    const {notFetched, blocked} = scan(nodes, base, book, issue);
+    report.notFetched = {...notFetched, script: removed.externalScripts};
     const links = nodes.filter(e => e.tagName === 'link' && (attr(e, 'rel') ?? '').toLowerCase().split(/\s+/).includes('stylesheet')).length;
     const charsets = new Map<string, string | null | undefined>();
     const progress = {styles: 0, files: 0};
@@ -263,7 +317,7 @@ export async function prepareSite(address: string, purpose: Purpose, dispatch: D
     if (htmlProblem(html)) throw 'invalid_html';
     const host = new URL(page.finalAddress).host;
     return {
-      purpose, media, page: source, sheets: refs.sheets, report, transport,
+      purpose, media, page: decoded, sheets: refs.sheets, report, transport,
       origin: {address: page.address, finalAddress: page.finalAddress, fetchedAt: new Date().toISOString(), kind: 'other-site'},
       document: {file: host, bytes: page.body.length, title: name, width, html, names: refs.names, files: refs.files},
     };
