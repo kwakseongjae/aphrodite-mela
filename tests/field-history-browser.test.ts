@@ -13,7 +13,8 @@ import {editorBundle,serveEditor,readBrowserPid,killBrowserProcess} from './supp
  * the browser build in their own Chrome was offered the board's name under "Page name". keyboardBrowser's incognito
  * contexts keep no form history and the gates' Chrome starts with it off (#40), so this one opens the editor in a
  * profile of its own, under this test's temporary folder, with Chrome's form history on: the full build (Playwright's
- * Chromium when it is installed, the machine's Chrome otherwise, as on CI), not the headless shell, which keeps none.
+ * Chromium when it is installed, the machine's Chrome otherwise, as on CI), not the headless shell, which keeps none
+ * (a CHROME_BIN that names it fails here by name).
  * What Chrome kept is read from the profile's Web Data after it has closed, the way the review measured it
  * (lab/review-board/evidence/reviews/2026-12-09-N1b-fix9g-neon-review.md, section 2).
  *
@@ -62,7 +63,9 @@ test('a board name submitted in Chrome with its form history on is never kept fo
       if(!closed)killBrowserProcess(pid);
     }
     assert.ok(closed,'Chrome did not close within a minute, so what it kept was never written out');
-    const db=new DatabaseSync(join(dir,'profile','Default','Web Data'),{readOnly:true});
+    const webData=join(dir,'profile','Default','Web Data');
+    assert.ok(existsSync(webData),'this browser kept no form history (its profile has no Web Data), so the test shows nothing');
+    const db=new DatabaseSync(webData,{readOnly:true});
     const rows=db.prepare('SELECT name,value FROM autofill').all() as {name:string,value:string}[];
     db.close();
     assert.ok(rows.some(r=>r.name==='history-control'&&r.value==='Kept by the browser'),`this browser kept no form history, so the test shows nothing: ${JSON.stringify(rows)}`);
