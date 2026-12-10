@@ -121,8 +121,10 @@ The engine gives codes; the screens write the sentences.
 | `board_changed`, `board_limit`, `library_limit` | At landing: the person switched boards, the board is full, or the library has no room |
 | `finishIssue.code` | At landing: the page landed but its files could not be settled |
 | `person_only`, `no_session`, `missing` | Not the person's main window; a reading that has ended or has landed; a file the reading does not hold |
+| `io`, `window_destroyed` | A file could not be staged or settled at landing (`io`); the window closed while files were being written (`window_destroyed`). In TypeScript, a failure with no code of its own is reported as `io`. |
 | `invalid_card`, `card_too_large` | A card that is not a site card, or one past 16 KB |
-| `invalid card id`, `no card with that id` | The archive's own sentences for a card that cannot be read |
+| `invalid card id`, `no card with that id`, `the card is damaged` | The archive's own sentences for a card that cannot be read |
+| `a link reference needs an address` | A card kept without a web address: it attaches to nothing |
 
 The import engine's own codes pass through as it names them, for example `css_cycle`, `css_depth`, `invalid_css`, `integrity`, `inactive_style` and `raw_end_tag`.
 
