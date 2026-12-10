@@ -1368,7 +1368,7 @@ function decorateInspector(page:Page){
 }
 function libraryHtml() {
   if (tab === 'archive') return referencesPanelHtml(archive.entries(), archive.scope(), uiLanguage === 'ko', nativeDesktop, hasSectionPage(project));
-  if (tab === 'layers') return `<div class="panel-description">${esc(word('layers.order',uiLanguage))}</div><div class="layer-list">${currentPage(project).blocks.map(b => `<button class="layer ${b.id === selected ? 'selected' : ''}" data-action="select" data-id="${b.id}" data-layer-id="${b.id}" data-tip="${esc(word('layers.reorderTip',uiLanguage,{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')}))}"><span data-layer-grip aria-hidden="true">${icon('grip-vertical')}</span>${icon(catalog.find(c => c.kind === b.kind)!.icon)}<span>${catalog.find(c => c.kind === b.kind)!.name}</span></button>`).join('') || `<p class="empty-state">${ui('Add your first component.','첫 컴포넌트를 추가하세요.')}</p>`}</div>`;
+  if (tab === 'layers') return `<div class="panel-description">${esc(word('layers.order',uiLanguage))}</div><div class="layer-list">${currentPage(project).blocks.map(b => `<button class="layer ${b.id === selected ? 'selected' : ''}" data-action="select" data-id="${b.id}" data-layer-id="${b.id}" data-tip="${esc(word('layers.reorderTip',uiLanguage,{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')}))}"><span data-layer-grip aria-hidden="true">${icon('grip-vertical')}</span>${icon(catalog.find(c => c.kind === b.kind)!.icon)}<span>${catalog.find(c => c.kind === b.kind)!.name}</span></button>`).join('') || `<p class="empty-state">${ui('Add your first block.','첫 블록을 추가하세요.')}</p>`}</div>`;
   if (tab === 'assets') {
     const mine=readableImages(localLibrary);
     const chips=[{id:'all' as const,en:'All',ko:'전체'},...sampleCategories,...(nativeDesktop?[{id:'local' as const,en:'My library',ko:'내 라이브러리'}]:[])]
@@ -1381,7 +1381,7 @@ function libraryHtml() {
     const localTools=assetCategory==='local'?`<div class="asset-tools"><button class="secondary-button" data-action="local-import" data-scope="project">${icon('image-plus')}${ui('Add to this board','이 보드에 추가')}</button><button class="secondary-button" data-action="local-import" data-scope="global">${icon('image-plus')}${ui('Add to shared','공용에 추가')}</button><button class="secondary-button" data-action="local-reveal">${icon('folder-open')}${ui('Open the folder','폴더 열기')}</button><button class="secondary-button" data-action="local-refresh">${ui('Refresh','새로고침')}</button></div><p class="fine-print">${ui('Drop PNG, JPEG or WebP into the folder — your agent can write there too — then refresh. Nothing is uploaded.','폴더에 PNG·JPEG·WebP를 넣고 새로고침하세요. 에이전트가 직접 넣어도 됩니다. 아무것도 업로드되지 않습니다.')}</p>`:'';
     const empty=assetCategory==='local'&&!scoped.length?`<p class="panel-description">${ui('The folder is empty. Add images or let an agent write into it.','폴더가 비어 있습니다. 이미지를 추가하거나 에이전트가 넣도록 하세요.')}</p>`:'';
     return `<div class="section-label">${ui('REFERENCE','레퍼런스')}</div><button class="reference-upload" data-action="reference">${project.reference ? `<img src="${esc(project.reference)}" alt="${ui('Uploaded reference','올린 레퍼런스')}">` : icon('image-plus')}<strong>${project.reference ? ui('View your reference','레퍼런스 보기') : ui('Bring your inspiration','영감을 가져와 보세요')}</strong><span>${ui('PNG, JPG, WebP · up to 2MB','PNG, JPG, WebP · 최대 2MB')}</span></button>
-    <div class="section-label">${ui('IMAGERY','이미지')}</div><p class="panel-description">${ui('Select a component, then pick a picture.','컴포넌트를 선택한 뒤 사진을 고르세요.')}</p>
+    <div class="section-label">${ui('IMAGERY','이미지')}</div><p class="panel-description">${ui('Select a block, then pick a picture.','블록을 고른 뒤 사진을 고르세요.')}</p>
     <div class="asset-chips" role="group" aria-label="${ui('Image categories','이미지 분류')}">${chips}</div>
     ${scopeRow}${localTools}${empty}<div class="asset-tiles">${tiles}</div>`;
   }
@@ -1649,7 +1649,7 @@ function addBlock(kind: BlockKind, d: Dispatch, before?: string, choice?:{provid
   const done=commit(()=>{const index=target?.kind==='frame'?-1:blocks.findIndex(x=>x.id===before);blocks.splice(index<0?blocks.length:index,0,b);selected=b.id;},d,'edit.add',{source:before?'catalog:drop':'catalog:add'});
   document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
   const name=catalog.find(c => c.kind === kind)!.name;
-  undoable(ui(`${name} was added to ${parentName}.`,`${name} 컴포넌트를 ${parentName}에 추가했어요.`),done);
+  undoable(ui(`${name} was added to ${parentName}.`,`${name} 블록을 ${parentName}에 추가했어요.`),done);
 }
 function bindDragAndDrop() {
  app.querySelector('.catalog-shelf')?.remove();
@@ -2021,13 +2021,13 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'add-section': tab = 'components'; showView('assets'); render(d); document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
     case 'move-up': case 'move-down': if (b) commit(() => { const from = blocks.indexOf(b), to = from + (act === 'move-up' ? -1 : 1); if (to >= 0 && to < blocks.length) [blocks[from], blocks[to]] = [blocks[to], blocks[from]]; }, d, 'edit.move'); break;
     case 'duplicate-block': if (blocks.length >= 100) { toast(word('msg.pageFull',uiLanguage)); break; } if (b) commit(() => { const copy = { ...b, id: uid() }; blocks.splice(blocks.indexOf(b) + 1, 0, copy); selected = copy.id; }, d, 'edit.duplicate'); break;
-    case 'delete-block': if (b) { const done=commit(() => { blocks.forEach(child=>{if(child.parentId===b.id)child.parentId=b.parentId;});blocks.splice(blocks.indexOf(b), 1); selected = ''; }, d, 'edit.delete'); undoable(ui('The component was removed. What was inside it stays.','컴포넌트를 지웠어요. 안에 있던 것은 그대로 남아요.'),done); } break;
+    case 'delete-block': if (b) { const done=commit(() => { blocks.forEach(child=>{if(child.parentId===b.id)child.parentId=b.parentId;});blocks.splice(blocks.indexOf(b), 1); selected = ''; }, d, 'edit.delete'); undoable(ui('The block was removed. What was inside it stays.','블록을 지웠어요. 안에 있던 것은 그대로 남아요.'),done); } break;
     case 'asset-category': {const cat=el.dataset.category;if(cat!=='all'&&cat!=='local'&&!sampleCategories.some(c=>c.id===cat)){fail(`Unknown asset category "${cat??''}".`,400);break;}assetCategory=cat as SampleCategory|'all'|'local';if(assetCategory==='local')await loadLocalLibrary();refreshLibraryPanel();break;}
     case 'apply-local': {if(heldBack(d,'edit.image'))break;const id=el.dataset.id!;const src=localRef(id);
       // The person putting a library picture on the board lets it go out with the board, one it came without included (0.3-R fix 2 #18): saved
       // even when the board already showed it, so doing what the export's notice says is enough.
       const freed=()=>{if(d.author.kind==='person'&&carriedNow(project,[src])){persist();return true;}return false;};
-      if(b&&['hero','products'].includes(b.kind)){const done=commit(()=>{b.image=src;},d,'edit.image');freed();undoable(ui('The image was put on the component.','이미지를 컴포넌트에 넣었어요.'),done);}else if(!project.reference){const done=commit(()=>{project.reference=src;},d,'edit.reference');freed();undoable(ui('It was set as the reference.','레퍼런스로 정했어요.'),done);}else if(localRefsIn(project).includes(id)&&freed())toast(ui('It goes out with the board now','이제 보드와 함께 나갑니다'));else toast(ui('Select a Hero or Collection component first.','먼저 Hero 또는 Collection 컴포넌트를 선택해주세요.'));break;}
+      if(b&&['hero','products'].includes(b.kind)){const done=commit(()=>{b.image=src;},d,'edit.image');freed();undoable(ui('The image was put on the block.','이미지를 블록에 넣었어요.'),done);}else if(!project.reference){const done=commit(()=>{project.reference=src;},d,'edit.reference');freed();undoable(ui('It was set as the reference.','레퍼런스로 정했어요.'),done);}else if(localRefsIn(project).includes(id)&&freed())toast(ui('It goes out with the board now','이제 보드와 함께 나갑니다'));else toast(ui('Select a Hero or Collection component first.','먼저 Hero 또는 Collection 컴포넌트를 선택해주세요.'));break;}
     case 'font-picker': fontQuery='';await loadFonts();fontPickerModal();break;
     case 'font-choose': {const family=sanitizeFamily(el.dataset.family??'');const done=commit(()=>{if(family)project.system.headingFamily=family;else delete project.system.headingFamily;},d,'edit.tokens');closeModal();undoable(family?ui(`Headings are now set in ${family}.`,`제목에 ${family} 서체를 적용했어요.`):ui('Headings are back on the design system font.','제목 서체를 디자인 시스템 기본 서체로 바꿨어요.'),done);break;}
     case 'font-install': {
@@ -2051,7 +2051,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
        app is not where it can write itself), the disk image is still one button away. */
     case 'local-scope': {const scope=el.dataset.scope;if(scope!=='all'&&scope!=='project'&&scope!=='global'){fail('local-scope requires data.scope ("all", "project", or "global").',400);break;}localScope=scope as LocalScope;refreshLibraryPanel();break;}
     case 'local-delete': {const id=el.dataset.id!;const image=readableImages(localLibrary).find(i=>i.id===id);if(!image)break;
-      showModal(ui('Delete this picture?','이 사진을 삭제할까요?'),esc(image.name),`<p class="panel-description">${ui('The file is removed from the folder. Any component still using it shows a gap until you pick another.','폴더에서 파일이 삭제됩니다. 이 사진을 쓰던 컴포넌트는 다른 사진을 고를 때까지 빈 자리로 남습니다.')}</p><div class="ui-modal-foot ui-modal-foot-plain"><button class="ui-btn ui-btn-secondary ui-btn-md" data-action="close-modal">${ui('Keep it','그대로 두기')}</button><button class="ui-btn ui-btn-danger ui-btn-md" data-action="local-delete-confirm" data-id="${esc(id)}">${icon('trash-2','ui-icon ui-icon-sm')}${ui('Delete','삭제')}</button></div>`,'confirm');break;}
+      showModal(ui('Delete this picture?','이 사진을 삭제할까요?'),esc(image.name),`<p class="panel-description">${ui('The file is removed from the folder. Any block still using it shows a gap until you pick another.','폴더에서 파일이 삭제됩니다. 이 사진을 쓰던 블록은 다른 사진을 고를 때까지 빈 자리로 남습니다.')}</p><div class="ui-modal-foot ui-modal-foot-plain"><button class="ui-btn ui-btn-secondary ui-btn-md" data-action="close-modal">${ui('Keep it','그대로 두기')}</button><button class="ui-btn ui-btn-danger ui-btn-md" data-action="local-delete-confirm" data-id="${esc(id)}">${icon('trash-2','ui-icon ui-icon-sm')}${ui('Delete','삭제')}</button></div>`,'confirm');break;}
     case 'local-delete-confirm': {if(heldBack(d,'edit.image'))break;const id=el.dataset.id!;try{await invoke('image_library_delete',{id,project:project.id});}catch(error){toast(String(error));break;}forgetLocal(id);await loadLocalLibrary(true);closeModal();refreshLibraryPanel();render(d);toast(ui('Deleted','삭제했습니다'));break;}
     case 'local-refresh': forgetLocal();await loadLocalLibrary(true);refreshLibraryPanel();toast(ui('Library refreshed','라이브러리를 새로고침했습니다'));break;
     case 'open-link': {const link=linkOut(el.dataset.href??'');if(!trusted||'refused' in link)break;closeModal();if(nativeDesktop)void invoke('open_link',{url:link.href}).catch(()=>toast(ui('Could not open that link.','링크를 열지 못했습니다.')));else window.open(link.href,'_blank','noopener,noreferrer');break;}
@@ -2067,7 +2067,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       await loadLocalLibrary(true);assetCategory='local';refreshLibraryPanel();
       toast(ui('Added to your library','라이브러리에 추가했습니다'));
     });break;
-    case 'apply-sample': {const id=el.dataset.sample!;const src=sampleSrc(id);if(b&&['hero','products'].includes(b.kind)){const done=commit(()=>{b.image=src;},d,'edit.image');undoable(ui('The image was put on the component.','이미지를 컴포넌트에 넣었어요.'),done);}else if(!project.reference){const done=commit(()=>{project.reference=src;},d,'edit.reference');undoable(ui('It was set as the reference.','레퍼런스로 정했어요.'),done);}else toast(ui('Select a Hero or Collection component first.','먼저 Hero 또는 Collection 컴포넌트를 선택해주세요.'));break;}
+    case 'apply-sample': {const id=el.dataset.sample!;const src=sampleSrc(id);if(b&&['hero','products'].includes(b.kind)){const done=commit(()=>{b.image=src;},d,'edit.image');undoable(ui('The image was put on the block.','이미지를 블록에 넣었어요.'),done);}else if(!project.reference){const done=commit(()=>{project.reference=src;},d,'edit.reference');undoable(ui('It was set as the reference.','레퍼런스로 정했어요.'),done);}else toast(ui('Select a Hero or Collection component first.','먼저 Hero 또는 Collection 컴포넌트를 선택해주세요.'));break;}
     case 'collection-image': case 'collection-image-clear': case 'collection-image-demo': {
       if(b?.kind!=='products')break;const index=Number(el.dataset.index);if(!Number.isInteger(index)||index<0||index>=Math.min(30,b.text.split('\n').length))break;
       const projectId=project.id,blockId=b.id;
@@ -2104,7 +2104,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       if (project.pages.length >= 30) { toast(fullBoard(project,uiLanguage==='ko')); break; }
       const candidate = candidatePages[Number(el.dataset.index)]; if (!candidate) break;
       const done=commit(() => { const page = structuredClone(candidate); project.pages.push(page); project.activePageId = page.id; selected = page.blocks.find(b => b.kind === 'hero')!.id; }, d, 'edit.direction');
-      candidatePages = []; closeModal(); undoable(ui('The direction was added. Pick any component to edit it.','방향을 추가했어요. 컴포넌트를 골라 고쳐 보세요.'),done); break;
+      candidatePages = []; closeModal(); undoable(ui('The direction was added. Pick any block to edit it.','방향을 추가했어요. 블록을 골라 고쳐 보세요.'),done); break;
     }
     case 'upload-reference': pickFile(d,'image/png,image/jpeg,image/webp', async file => { const image = await readImage(file); if (!here()) return; commit(() => { project.reference = image; }, d, 'edit.reference'); referenceModal(); }); break;
     case 'remove-reference': commit(() => { delete project.reference; }, d, 'edit.reference'); referenceModal(); break;

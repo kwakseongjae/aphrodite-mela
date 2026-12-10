@@ -221,7 +221,7 @@ function pageHtmlSummary(page: Page, language: DevPanelLanguage): string {
   const kinds = [...new Set(page.blocks.map(b => b.kind))];
   const rows: [string, string][] = [
     [ui(language, 'Page', '페이지'), esc(page.name)],
-    [ui(language, 'Blocks', '컴포넌트'), code(page.blocks.length)],
+    [ui(language, 'Blocks', '블록'), code(page.blocks.length)],
     [ui(language, 'Kinds', '종류'), kinds.length ? esc(kinds.join(', ')) : esc('—')],
   ];
   return section(ui(language, 'Page', '페이지'), '', `<dl class="dev-panel-dl">${rows.map(([dt, dd]) => `<dt>${esc(dt)}</dt><dd>${dd}</dd>`).join('')}</dl>`);
