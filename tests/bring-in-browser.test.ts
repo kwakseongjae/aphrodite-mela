@@ -658,3 +658,28 @@ test('a hand-over that arrives while a bring-in runs waits until it ends, then o
   assert.match(await look.innerText(), /Handed late/);
   assert.equal(await page.evaluate(() => (window as any).__TAKES__), 1);
 });
+
+test('a new board name that a kept board already has is refused in the sheet before anything is spent, and the person can change it and press again', async () => {
+  const {page} = rig;
+  await installNativeMock(twoPageFolder);
+  await page.evaluate('scene.edit()');
+  const here = await board();
+  assert.ok((await library()).entries.some((e: any) => e.project.name === here.name), 'the board in view is kept under its name');
+  await page.evaluate('scene.home()');
+  await page.locator('.folio-bring-in > summary').click();
+  await page.locator('.folio-bring-in [data-action="pick-folder"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  const name = page.locator('#bring-in-board-name');
+  const apply = sheet.locator('[data-action="bring-in-apply"]');
+  await name.fill(here.name);
+  assert.equal(await apply.isDisabled(), true, 'the primary cannot be pressed with a name that is taken');
+  assert.equal(await page.locator('#bring-in-name-why').innerText(), `"${here.name}" 보드가 이미 있어요. 다른 이름을 지어 주세요.`);
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'bring-in-board-name', 'the person keeps typing where they were');
+  await name.fill('봄 시안');
+  assert.equal(await apply.isDisabled(), false);
+  assert.equal(await page.locator('#bring-in-name-why').isHidden(), true);
+  await apply.click();
+  await sheet.waitFor({state: 'detached'});
+  assert.ok((await library()).entries.some((e: any) => e.project.name === '봄 시안'));
+});

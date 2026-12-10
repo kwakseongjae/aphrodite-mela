@@ -95,6 +95,16 @@ test('single folder look view lists pages, sibling file summary, stays-out reaso
   assert.equal(vmEn.primaryLabel, 'Make the board');
   assert.equal(vmEn.boardName, '봄 시즌 아티팩트');
   assert.equal(vmEn.undoNote, undefined, 'a new board has no undo note');
+  // A name a kept board already has is refused in the sheet, before anything is spent (B8 L1).
+  const taken = buildBringInView(onHome, {language: 'ko', onBoard: false, destination: 'new', boardName: ' 빛공방 가을 주문 ', takenNames: new Set(['빛공방 가을 주문'])});
+  assert.equal(taken.kind, 'look');
+  assert.ok(taken.kind === 'look');
+  assert.equal(taken.nameTaken, '"빛공방 가을 주문" 보드가 이미 있어요. 다른 이름을 지어 주세요.');
+  assert.equal(taken.primaryDisabled, true);
+  const free = buildBringInView(onHome, {language: 'ko', onBoard: false, destination: 'new', boardName: '봄', takenNames: new Set(['빛공방 가을 주문'])});
+  assert.ok(free.kind === 'look');
+  assert.equal(free.nameTaken, undefined);
+  assert.equal(free.primaryDisabled, false);
 });
 
 test('split plan (>30 pages) describes how pages divide and sets the multi-board primary label on new and current boards', async () => {

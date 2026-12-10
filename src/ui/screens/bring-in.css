@@ -69,6 +69,7 @@
 .ui-bi-where-lb { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); font-weight: var(--ui-w-medium); color: var(--ui-text-2); }
 .ui-bi-seg { flex-shrink: 0; }
 .ui-bi-name { flex: 1 1 auto; min-width: calc(var(--ui-control-lg) * 4); width: auto; }
+.ui-bi-name-why { flex: 1 1 100%; margin: 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-danger-text, var(--ui-text-2)); }
 .ui-bi-field-k { flex-shrink: 0; font-size: var(--ui-text-11); line-height: var(--ui-lh-11); color: var(--ui-text-2); }
 
 /* Tree checklist rows */

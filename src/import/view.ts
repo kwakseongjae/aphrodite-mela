@@ -105,6 +105,12 @@ export function reasonSentence(
   return key ? word(key, language) : word('bring.r.io', language);
 }
 
+/** The sentence for a new board's name that a kept board already has, or undefined when the name is free. */
+export function boardNameTaken(name: string, taken: ReadonlySet<string> | undefined, language: Language): string | undefined {
+  const wanted = name.trim();
+  return wanted && taken?.has(wanted) ? word('bring.nameTaken', language, {name: wanted}) : undefined;
+}
+
 /** "a, b and c" in English; "a, b, c" in Korean. */
 function listWords(items: readonly string[], language: Language): string {
   if (language !== 'en' || items.length < 2) return items.join(', ');
@@ -238,6 +244,7 @@ export type LookView = {
   destination: Destination;
   boardName: string;
   showBoardNameInput: boolean;
+  nameTaken?: string;
   primaryLabel: string;
   primaryDisabled: boolean;
   replanning: boolean;
@@ -280,6 +287,8 @@ export type BuildViewOptions = {
   hereWontFit?: string;
   /** What the same drop did beside the plan: pictures and videos placed first, and the sentences for files that did not come in. */
   alongside?: {refused: readonly string[]; landed: number};
+  /** Names of the boards already kept: a new board's name is checked against them before anything is spent. */
+  takenNames?: ReadonlySet<string>;
 };
 
 function isTreePlan(plan: HtmlPlan): boolean {
@@ -605,6 +614,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
 
   const defaultBoardName = opts.boardName || newBoards[0]?.name || defaultTitle;
   const showBoardNameInput = opts.destination === 'new' && newBoards.length === 1;
+  const nameTaken = showBoardNameInput ? boardNameTaken(defaultBoardName, opts.takenNames, language) : undefined;
   const undoNote = opts.destination === 'current' && usableBoards.every(b => b.destination === 'current')
     ? word('bring.undoNote', language, {undo: shortcutLabel('undo')})
     : undefined;
@@ -631,8 +641,9 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
     destination: opts.destination,
     boardName: defaultBoardName,
     showBoardNameInput,
+    nameTaken,
     primaryLabel: opts.replanning ? word('bring.replanning', language) : primaryLabel,
-    primaryDisabled: !!opts.replanning,
+    primaryDisabled: !!opts.replanning || !!nameTaken,
     replanning: !!opts.replanning,
     undoNote,
     progress: opts.progress,
@@ -694,7 +705,7 @@ export function bringInSheetHtml(vm: BringInView, language: Language): string {
     ? `<section class="ui-bi-sec ui-bi-sec-out">${vm.wontMove.length ? `<h3 class="ui-bi-sec-title"><span>${esc(word('bring.wontMove', language))}</span><span class="ui-bi-count">${vm.wontMove.length}</span></h3><ul class="ui-bi-outs">${vm.wontMove.map(w => `<li class="ui-bi-out is-half">${icon('triangle-alert', 'ui-icon ui-icon-sm')}<span><code>${esc(w.url)}</code><span class="ui-bi-out-why">${esc(w.sentence)}</span>${w.by ? `<small>${esc(w.by)}</small>` : ''}</span></li>`).join('')}</ul>` : ''}<p class="ui-bi-remote">${icon('wifi-off', 'ui-icon ui-icon-sm')}<span>${esc(word('bring.noNetwork', language))}</span></p></section>`
     : '';
   const whereSec = (vm.canChooseDestination || vm.showBoardNameInput) && !busy
-    ? `<div class="ui-bi-where">${vm.canChooseDestination ? `<span class="ui-bi-where-lb">${esc(word('bring.where', language))}</span><div class="ui-seg ui-bi-seg" role="radiogroup" aria-label="${esc(word('bring.where', language))}"><button type="button" class="ui-seg-item" role="radio" data-action="bring-in-where" data-where="current" aria-checked="${vm.destination === 'current'}"${vm.currentBoardDisabledWhy ? ` aria-disabled="true" data-why="${esc(vm.currentBoardDisabledWhy)}"` : ''}${vm.replanning ? ' disabled' : ''}>${esc(word('bring.whereHere', language))}</button><button type="button" class="ui-seg-item" role="radio" data-action="bring-in-where" data-where="new" aria-checked="${vm.destination === 'new'}"${vm.replanning ? ' disabled' : ''}>${esc(word('bring.whereNew', language))}</button></div>` : ''}${vm.showBoardNameInput ? `<label class="ui-input ui-input-sm ui-bi-name"><span class="ui-bi-field-k">${esc(word('bring.boardName', language))}</span><input id="bring-in-board-name" type="text" maxlength="100" value="${esc(vm.boardName)}"></label>` : ''}</div>`
+    ? `<div class="ui-bi-where">${vm.canChooseDestination ? `<span class="ui-bi-where-lb">${esc(word('bring.where', language))}</span><div class="ui-seg ui-bi-seg" role="radiogroup" aria-label="${esc(word('bring.where', language))}"><button type="button" class="ui-seg-item" role="radio" data-action="bring-in-where" data-where="current" aria-checked="${vm.destination === 'current'}"${vm.currentBoardDisabledWhy ? ` aria-disabled="true" data-why="${esc(vm.currentBoardDisabledWhy)}"` : ''}${vm.replanning ? ' disabled' : ''}>${esc(word('bring.whereHere', language))}</button><button type="button" class="ui-seg-item" role="radio" data-action="bring-in-where" data-where="new" aria-checked="${vm.destination === 'new'}"${vm.replanning ? ' disabled' : ''}>${esc(word('bring.whereNew', language))}</button></div>` : ''}${vm.showBoardNameInput ? `<label class="ui-input ui-input-sm ui-bi-name"><span class="ui-bi-field-k">${esc(word('bring.boardName', language))}</span><input id="bring-in-board-name" type="text" maxlength="100" value="${esc(vm.boardName)}" aria-describedby="bring-in-name-why"${vm.nameTaken ? ' aria-invalid="true"' : ''}></label><p class="ui-bi-name-why" id="bring-in-name-why" role="status"${vm.nameTaken ? '' : ' hidden'}>${esc(vm.nameTaken ?? '')}</p>` : ''}</div>`
     : '';
   const foot = busy
     ? `<footer class="ui-bi-foot"><div class="ui-bi-busy" role="status" aria-live="polite"><span class="ui-progress"><span class="ui-progress-bar" style="width:${vm.progress!.percent}%"></span></span><span class="ui-bi-busy-text">${esc(vm.progress!.text)}</span></div><span class="ui-bi-push"></span>${vm.progress!.canStop ? `<button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="bring-in-stop">${icon('square', 'ui-icon ui-icon-xs')}<span>${esc(word('bring.stop', language))}</span></button>` : ''}</footer>`

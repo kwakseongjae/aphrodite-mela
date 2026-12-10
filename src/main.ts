@@ -1753,7 +1753,7 @@ function bringInPlanTarget(commitFn?:PlanTarget['commit']):PlanTarget{
 }
 function bringInViewNow(){
   const s=bringInState!;
-  return buildBringInView(s.plan,{language:uiLanguage,onBoard:s.onBoard,destination:s.destination,boardName:s.boardName,currentBoardDisabledWhy:s.onBoard&&viewOnlyNow()?word('lock.says',uiLanguage):undefined,uncheckedFolders:s.unchecked,progress:s.progress,outcome:s.outcome,stopped:s.stopped,replanning:s.replanning,hereWontFit:s.hereWontFit,alongside:s.alongside});
+  return buildBringInView(s.plan,{language:uiLanguage,onBoard:s.onBoard,destination:s.destination,boardName:s.boardName,currentBoardDisabledWhy:s.onBoard&&viewOnlyNow()?word('lock.says',uiLanguage):undefined,uncheckedFolders:s.unchecked,progress:s.progress,outcome:s.outcome,stopped:s.stopped,replanning:s.replanning,hereWontFit:s.hereWontFit,alongside:s.alongside,takenNames:new Set(library.entries.map(e=>e.project.name))});
 }
 function paintBringInModal(inPlace=false){
   if(!bringInState)return;
@@ -2489,7 +2489,12 @@ document.addEventListener('input', e => {
   if((e.target as HTMLElement).id==='command-search'){const value=(e.target as HTMLInputElement).value;clearTimeout(paletteDebounce);paletteDebounce=window.setTimeout(flushPaletteQuery,value?90:0);return;}
   const target = e.target as HTMLInputElement;
   if(target.id==='proposal-color'||target.id==='proposal-font'){themeDraft=themeProposal(project,target.id==='proposal-color'?target.value:themeDraft!.candidate.system.accent,target.id==='proposal-font'?target.value as 'serif'|'sans':themeDraft!.candidate.system.font);themeReview();return;}
-  if(target.id==='bring-in-board-name'&&bringInState&&!bringInState.busy){bringInState.boardName=target.value;return;}
+  if(target.id==='bring-in-board-name'&&bringInState&&!bringInState.busy){
+    // A name a kept board already has is refused here, before anything is spent, and the person can change it and press again.
+    bringInState.boardName=target.value;
+    const vm=bringInViewNow(),why=modalRoot.querySelector<HTMLElement>('#bring-in-name-why'),go=modalRoot.querySelector<HTMLButtonElement>('[data-action="bring-in-apply"]');
+    if(vm.kind==='look'){if(why){why.textContent=vm.nameTaken??'';why.hidden=!vm.nameTaken;}target.toggleAttribute('aria-invalid',!!vm.nameTaken);if(go)go.disabled=vm.primaryDisabled;}
+    return;}
   if(target.id==='project-search'){hubQuery=target.value;hubRefresh();return;}
   if (target.id === 'component-search') { query = target.value; document.querySelector('.component-list')!.innerHTML = componentCards(); hydrateIcons(); bindDragAndDrop(); }
 });

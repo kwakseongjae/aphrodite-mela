@@ -388,6 +388,7 @@ export const words={
   'bring.whereHere':pair('This board','이 보드에'),
   'bring.whereNew':pair('New board','새 보드로'),
   'bring.boardName':pair('Board name','보드 이름'),
+  'bring.nameTaken':pair('A board named "{name}" is already kept. Choose another name.','"{name}" 보드가 이미 있어요. 다른 이름을 지어 주세요.'),
   'bring.goHere':pair('Put it on this board','이 보드에 넣기'),
   'bring.goNew':pair('Make the board','새 보드 만들기'),
   'bring.goNewMany':pair('Make {n} boards','새 보드 {n}개 만들기'),
