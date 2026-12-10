@@ -4,6 +4,7 @@ import {mkdir, mkdtemp, rm, truncate, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {keyboardBrowser} from './support/keyboard-browser';
+import {BOARD_FILE} from '../src/board-file';
 
 let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async () => { rig = await keyboardBrowser(); });
@@ -103,7 +104,7 @@ test('rail and Home menus say Bring in / 넣기, have no address row, and empty 
   assert.doesNotMatch(await homeMenu.innerText(), /주소…|An address…|…/);
   assert.equal(await rowText(homeMenu, 'pick-html'), '파일');
   assert.equal(await rowText(homeMenu, 'pick-folder'), '폴더');
-  assert.equal(await rowText(homeMenu, 'import-project'), '.aph 파일', 'the board file row is named by the extension the export writes');
+  assert.equal(await rowText(homeMenu, 'import-project'), `.${BOARD_FILE.extension} 파일`, 'the board file row is named by the extension the export writes');
   assert.equal(await homeMenu.locator('[data-action="pick-tree"]').count(), 0);
 });
 
