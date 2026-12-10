@@ -67,6 +67,8 @@ const src=new URL('../src/',import.meta.url);
 const files=readdirSync(src,{recursive:true}).map(String).filter(f=>/\.(ts|tsx|mts|mjs|js)$/.test(f)&&!/\.d\.m?ts$/.test(f)&&!/^(generated|vendor)\//.test(f)&&!design.includes(f)).sort();
 const appFields=()=>files.flatMap(f=>fieldsIn(`src/${f}`,readFileSync(new URL(f,src),'utf8'))).concat(fieldsIn('index.html',JSON.stringify(readFileSync(new URL('../index.html',import.meta.url),'utf8'))));
 const asking=(fields:Field[])=>fields.filter(f=>f.text&&f.autocomplete!=='off'&&!(`${f.file} ${f.mark}` in suggestionsWanted)).map(f=>`${f.file}:${f.line} ${f.mark} autocomplete=${f.autocomplete??'(none)'}`);
+/** What the rule has against one file of src/. */
+const complaints=(file:string,source:string)=>design.includes(file.replace(/^src\//,''))?[]:asking(fieldsIn(file,source));
 
 test('every text field the app draws asks the browser for no suggestions of earlier values',()=>{
   const fields=appFields();
@@ -109,4 +111,12 @@ test('an input whose type takes typed text, or that the browser does not know, i
   const untyped=['checkbox','radio','file','range','color','button','submit','reset','image','hidden'];
   assert.deepEqual(asking(fieldsIn('x.ts',`const a=\`${untyped.map(t=>`<input type="${t}">`).join('')}\`;`)),[]);
   assert.deepEqual(asking(fieldsIn('x.ts',"function f(){const a=document.createElement('input');a.type='txt';const b=document.createElement('input');b.type='checkbox';}")),["x.ts:1 createElement('input') a autocomplete=(none)"]);
+});
+
+test('a field added to a file that draws the person\'s design is flagged like any other',()=>{
+  const name='src/pattern-render.ts',source=readFileSync(new URL('pattern-render.ts',src),'utf8');
+  assert.deepEqual(complaints(name,source),[]);
+  const added=source+'\nexport const appField=`<input name="name">`;\n',line=added.slice(0,added.indexOf('export const appField')).split('\n').length;
+  assert.deepEqual(complaints(name,added),[`${name}:${line} input[name=name] autocomplete=(none)`]);
+  assert.deepEqual(complaints(name,source+'\nexport const appField=`<input name="name" autocomplete="off">`;\n'),[]);
 });
