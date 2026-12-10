@@ -136,30 +136,55 @@ test('on a page not on screen, nothing the person sees moves', async () => {
     assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 400));
     assert.deepEqual(await look(), was, JSON.stringify(payload.ops));
   }
+  // The person on a page that is not the first the board shows; the agent deletes the first: the board does not jump to the next one.
+  const seeded = await run('apply', {reason: WHY, base_revision: await revision(), patch: [{op: 'insert_page', index: (await board()).pages.length, page: {id: 'n1c-three', name: 'Third', blocks: [
+    {id: 'n1c-three-hero', kind: 'hero', title: 'Third hero', text: '', label: 'Go', image: '', filled: false},
+  ]}}, {op: 'insert_page', index: (await board()).pages.length + 1, page: {id: 'n1c-four', name: 'Fourth', blocks: [
+    {id: 'n1c-four-hero', kind: 'hero', title: 'Fourth hero', text: '', label: 'Go', image: '', filled: false},
+  ]}}]});
+  assert.equal(seeded.ok, true, JSON.stringify(seeded).slice(0, 400));
+  const moved = await run('act', {action: 'page', data: {id: 'n1c-four'}, reason: WHY, base_revision: await revision()});
+  assert.equal(moved.ok, true, JSON.stringify(moved).slice(0, 400));
+  await run('act', {action: 'select', data: {id: 'n1c-four-hero'}});
+  const there = await look();
+  assert.deepEqual(there, {frame: 'n1c-four', selectedId: 'n1c-four-hero', pageView: ''});
+  const first = (await board()).pages[0].id;
+  assert.notEqual(first, 'n1c-four');
+  const gone = await apply({ops: [{op: 'delete_page', page_id: first}]});
+  assert.equal(gone.ok, true, JSON.stringify(gone).slice(0, 400));
+  assert.deepEqual(await look(), there, 'the page open and its selection stay; the board does not open the first page it has left');
+  assert.equal((await board()).activePageId, 'n1c-four');
 });
 
-test('with a page seen on its own: it stays in view until it is the page deleted, and then the board is back', async () => {
-  const {p1, p2} = await twoPages();
+test('with a page seen on its own: it stays in view until it is the page deleted, and then the board is back as it was', async () => {
+  const {p1, p2, x} = await twoPages();
   await press('page-view', {id: p2});
   assert.equal((await shown()).pageView, p2);
+  let copy = '';
   for (const payload of [
     {page_id: p2, ops: [{op: 'duplicate', block_id: 'n1c-hero'}]},
     {ops: [{op: 'duplicate_page', page_id: p2}]},
-    {ops: [{op: 'delete_page', page_id: p1}]},
   ]) {
     const answer = await apply(payload);
     assert.equal(answer.ok, true, JSON.stringify(answer).slice(0, 400));
+    if (answer.created_pages) copy = answer.created_pages[0].page_id;
     assert.equal((await shown()).pageView, p2, `still seen on its own after ${JSON.stringify(payload.ops)}`);
   }
-  const open = (await board()).activePageId;
-  assert.notEqual(open, p1, 'the page open behind it went, and the board opened the first page it shows');
   const gone = await apply({ops: [{op: 'delete_page', page_id: p2}]});
   assert.equal(gone.ok, true, JSON.stringify(gone).slice(0, 400));
-  const s = await shown();
-  assert.equal(s.pageView, '', 'the page seen on its own went, so the person is back on the board');
+  const back = await shown();
+  assert.equal(back.pageView, '', 'the page seen on its own went, so the person is back on the board');
+  assert.equal(back.frame, p1, 'on the page that was open behind it');
+  assert.equal(back.selectedId, x, 'with what was selected there');
+  assert.equal((await board()).activePageId, p1);
+  // The page open behind the one seen on its own goes: the one seen on its own stays in view.
+  await press('page-view', {id: copy});
+  assert.equal((await shown()).pageView, copy);
+  const behind = await apply({ops: [{op: 'delete_page', page_id: p1}]});
+  assert.equal(behind.ok, true, JSON.stringify(behind).slice(0, 400));
+  assert.equal((await shown()).pageView, copy, 'still seen on its own');
   const now = await board();
-  assert.equal(s.frame, now.activePageId, 'showing the page open on the board');
-  assert.ok(now.pages.some((p: Any) => p.id === now.activePageId));
+  assert.ok(now.pages.some((p: Any) => p.id === now.activePageId) && now.activePageId !== p1, 'behind it, the board opened a page it still has');
 });
 
 test('on a new board whose first page is hidden', async () => {
@@ -171,6 +196,19 @@ test('on a new board whose first page is hidden', async () => {
   assert.equal(made.ok, true, JSON.stringify(made));
   const h = made.created_pages[0].page_id as string;
   assert.equal((await shown()).frame, h, 'the board shows the html page');
+  const section = await run('apply', {reason: WHY, base_revision: await revision(), patch: [{op: 'insert_page', index: 2, page: {id: 'n1c-sec', name: 'Sections', blocks: [
+    {id: 'n1c-sec-hero', kind: 'hero', title: 'Hero', text: '', label: 'Go', image: '', filled: false},
+  ]}}]});
+  assert.equal(section.ok, true, JSON.stringify(section).slice(0, 400));
+  const twin = await apply({page_id: 'n1c-sec', ops: [{op: 'duplicate', block_id: 'n1c-sec-hero'}]});
+  assert.equal(twin.ok, true, JSON.stringify(twin).slice(0, 400));
+  assert.equal(twin.duplicated_blocks[0].from_block_id, 'n1c-sec-hero');
+  assert.deepEqual((await board()).pages.find((p: Any) => p.id === 'n1c-sec').blocks.map((b: Any) => b.title), ['Hero', 'Hero']);
+  assert.equal((await shown()).frame, h, 'the copy does not take the screen');
+  assert.equal((await board()).starter, starter, 'the empty first page stays hidden');
+  const dropped = await apply({ops: [{op: 'delete_page', page_id: 'n1c-sec'}]});
+  assert.equal(dropped.ok, true, JSON.stringify(dropped).slice(0, 400));
+  assert.equal((await shown()).frame, h);
   const copy = await apply({ops: [{op: 'duplicate_page', page_id: h}]});
   assert.equal(copy.ok, true, JSON.stringify(copy));
   const c = copy.created_pages[0].page_id as string;

@@ -202,6 +202,15 @@ test('delete_page takes the page and its frame; the page on screen stays unless 
   assert.equal(on.selected, '', 'and nothing is selected');
 });
 
+test('delete_page of a page off screen keeps the page open, even when it is not the first the board shows', () => {
+  const {p, a, c} = board();
+  p.activePageId = c.id;
+  const picked = c.blocks[0].id;
+  const r = landed(p, {ops: [{op: 'delete_page', page_id: a.id}]}, picked);
+  assert.equal(r.project.activePageId, c.id, 'the page open stays open; the board does not jump to its first page');
+  assert.equal(r.selected, picked, 'and what is selected on it stays');
+});
+
 test('delete_page keeps the last page, and says so', () => {
   const p = initialProject();
   ensureSpace(p);
