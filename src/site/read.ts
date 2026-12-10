@@ -300,7 +300,8 @@ export async function landSite(site: PreparedSite, dispatch: Dispatch | undefine
   const shas = site.media;
   let staged: Awaited<ReturnType<SiteTransport['stage']>> = [], kept: string[] = [], landed: LandedSite | undefined, refused: string | undefined;
   try {
-    staged = shas.length ? await site.transport.stage(shas) : [];
+    // Even a page with no files of its own goes through its reading: one that has ended, or has landed already, lands nothing.
+    staged = await site.transport.stage(shas);
     target.commit(() => {
       const project = target.current();
       if (project.id !== board) { refused = 'board_changed'; return; }
