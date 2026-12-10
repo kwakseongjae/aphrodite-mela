@@ -83,6 +83,7 @@ const table: [string, RegExp[], RegExp[], Partial<ReturnType<typeof noneRemoved>
   ['<<script></script>script>' + R + '<<script></script>/script>', [], [/<script/i], {inlineScripts: 2}, 'the same, a script spelled across two cuts'],
   ['<<meta http-equiv=refresh content=0>img src=x onerror=' + R + '>', [], [/<img/], {refreshes: 1}, 'the same, with a refresh'],
   // Review b's further shapes: a script spelled after a cut, and an attribute written twice.
+  ['<<base href=x>img src=x onerror=' + R + '>', [], [/<img/], {bases: 1}, 'a base cut out of the middle joins nothing: what follows it stays text'],
   ['<<script></script>script>' + R + '</script>', [], [/<script/i], {inlineScripts: 1}, 'a script spelled after a cut is text: the leftover < is written out as text'],
   ['<<script src="/x.js"></script>script src="https://evil.example/y.js"></script>', [], [/<script/i], {externalScripts: 1}, 'the same with an external script: nothing is fetched and none is left'],
   ['<img src=x onerror=' + R + ' onerror=' + R + '>', [], [/onerror/], {handlers: 1}, 'a doubled attribute is one: the parser keeps the first, as a browser does, and it is removed'],
