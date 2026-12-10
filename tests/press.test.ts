@@ -547,7 +547,7 @@ test('home storage shows the same pending, saved and failed state on first paint
   const {page}=rig,meta=page.locator('[data-storage-state]'),warning=page.locator('.ui-home-storage .ui-dot-warn');
   await scene('disk');await scene('edit');await scene('home');
   const states=[
-    {text:/Saving to disk…|디스크에 저장 중…/,warn:0},
+    {text:/Saving to disk|디스크에 저장 중/,warn:0},
     {text:/Saved to disk|디스크에 저장됨/,warn:0},
     {text:/Unsaved · export a backup|저장되지 않음 · 백업을 내보내세요/,warn:1},
   ];

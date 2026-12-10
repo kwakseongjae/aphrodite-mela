@@ -679,7 +679,7 @@ async function askClose(error:unknown):Promise<CloseAnswer>{
   // A save that has not finished is said as still under way, not as failed: it may yet land (0.3-R fix 5 #2).
   const pending=error instanceof StillSaving,said=pending?ui(`The board is still being saved: ${String(error.message)}. It may still finish.`,`보드를 아직 저장하는 중입니다: ${SAVE_LIMIT/1000}초 안에 끝나지 않았습니다. 곧 끝날 수도 있습니다.`):ui(`This board could not be saved before closing: ${String(error)}.`,`종료 전에 이 보드를 저장하지 못했습니다: ${String(error)}.`);
   if(nativeDesktop){
-    const save=fileChoice==='save-library'?everyBoardLabel():ui('Save to a file…','파일로 저장…'),discard=ui('Close without saving','저장 없이 닫기'),stay=ui('Cancel','취소');
+    const save=fileChoice==='save-library'?everyBoardLabel():ui('Save to a file','파일로 저장'),discard=ui('Close without saving','저장 없이 닫기'),stay=ui('Cancel','취소');
     const got=await nativeQuestion(said,{title:pending?ui('Still saving','아직 저장하는 중'):ui('Not saved','저장하지 못했습니다'),kind:'warning',buttons:{yes:save,no:discard,cancel:stay}});
     return got===save||got==='Yes'?fileChoice:got===discard||got==='No'?'discard':'cancel';
   }
@@ -1052,7 +1052,7 @@ function fontPickerModal(){
   const mine=(installedFonts??[]).filter(f=>!fontQuery||f.family.toLowerCase().includes(fontQuery.toLowerCase()));
   const missing=fontsFor('all').filter(f=>!hasFamily(f.family)&&(!fontQuery||f.family.toLowerCase().includes(fontQuery.toLowerCase())));
   const row=(family:string,note:string,installedHere:boolean)=>`<button type="button" class="font-row" data-action="font-choose" data-family="${esc(family)}" aria-pressed="${family===current}" style="font-family:${esc(fontStack({family,category:project.system.font}))}"><span class="font-row-name">${esc(family)}</span><small>${esc(note)}</small>${family===current?icon('check'):''}${installedHere?`<em class="font-mine">${ui('yours','내 폴더')}</em>`:''}</button>`;
-  const installRow=(f:FreeFont)=>`<div class="font-row font-row-install"><span class="font-row-name">${esc(f.family)}</span><small>${esc(uiLanguage==='ko'?f.ko:f.en)}</small><button type="button" class="secondary-button" data-action="font-install" data-id="${esc(f.id)}"${fontBusy===f.id?' disabled':''}>${fontBusy===f.id?ui('Installing…','설치 중…'):ui('Install','설치')}</button></div>`;
+  const installRow=(f:FreeFont)=>`<div class="font-row font-row-install"><span class="font-row-name">${esc(f.family)}</span><small>${esc(uiLanguage==='ko'?f.ko:f.en)}</small><button type="button" class="secondary-button" data-action="font-install" data-id="${esc(f.id)}"${fontBusy===f.id?' disabled':''}>${fontBusy===f.id?ui('Installing','설치 중'):ui('Install','설치')}</button></div>`;
   showModal(ui('Typeface','서체'),ui('Pick from the fonts on this Mac and freely licensed fonts the app can install.','이 Mac에 있는 서체와, 앱이 설치할 수 있는 자유 라이선스 서체에서 고릅니다.'),
 `<label class="search-box font-search">${icon('search')}<input id="font-search" aria-label="${ui('Find a font','서체 찾기')}" placeholder="${ui('Find a font…','서체 찾기…')}" value="${esc(fontQuery)}"></label>
 <div class="font-list">
@@ -2361,7 +2361,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       if (!project.reference) break;
       const source = project.reference, generation = ++analysisGeneration;
       referenceDraft = null;
-      showModal(ui('Analysing the reference','레퍼런스 분석 중'), ui('Reading the picture\'s colours, regions and text (macOS OCR) on this Mac.','이미지의 색상·영역과 macOS OCR 문구를 이 Mac에서 분석하고 있습니다.'), `<div class="analysis-loading"><span class="analysis-spinner"></span><strong>${ui('Reading your reference…','레퍼런스를 읽는 중…')}</strong><p>${ui('No upload. No generation credits.','업로드 없음. 생성 비용 없음.')}</p><small>닫으면 결과를 적용하지 않습니다.</small></div>`);
+      showModal(ui('Analysing the reference','레퍼런스 분석 중'), ui('Reading the picture\'s colours, regions and text (macOS OCR) on this Mac.','이미지의 색상·영역과 macOS OCR 문구를 이 Mac에서 분석하고 있습니다.'), `<div class="analysis-loading"><span class="analysis-spinner"></span><strong>${ui('Reading your reference','레퍼런스를 읽는 중')}</strong><p>${ui('No upload. No generation credits.','업로드 없음. 생성 비용 없음.')}</p><small>닫으면 결과를 적용하지 않습니다.</small></div>`);
       try { const result = await analyzeReference(source); if (generation === analysisGeneration && project.reference === source) { referenceAnalysis = result; analysisModal(); } }
       catch (error) { if (generation === analysisGeneration) { referenceModal(); throw error; } }
       break;
@@ -3459,7 +3459,7 @@ document.addEventListener('keydown', e => {
 installPatternRuntime(document);
 installMenuSelects(document);
 /** The left panel's line on where the board is saved (src/editor/save-badge.ts). */
-function saveBadge(state:SaveState){return saveBadgeHtml(state,{native:nativeDesktop,ko:uiLanguage==='ko',title:control(state==='saved'?(nativeDesktop?'Saved to disk':'Saved locally'):state==='saving'?'Saving to disk…':'Unsaved')});}
+function saveBadge(state:SaveState){return saveBadgeHtml(state,{native:nativeDesktop,ko:uiLanguage==='ko',title:control(state==='saved'?(nativeDesktop?'Saved to disk':'Saved locally'):state==='saving'?'Saving to disk':'Unsaved')});}
 function attachDiskQueue(revision:number){
   saves.attach(revision,(data,expected)=>invoke<number>('workspace_write',{data,expected}));
 }
@@ -3517,7 +3517,7 @@ async function reloadFromDiskNow(at=saves.generation){
 async function boot(){
   if(!nativeDesktop&&readTidied(library))try{saveLibrary(library);}catch{/* retried with the next save */}
   if(nativeDesktop){
-    app.innerHTML=`<p style="padding:48px">${ui('Opening your local workspace…','로컬 작업 공간을 여는 중…')}</p>`;
+    app.innerHTML=`<p style="padding:48px">${ui('Opening your local workspace','로컬 작업 공간을 여는 중')}</p>`;
     try{
       const stored=await invoke<{revision:number;data:string|null;path:string}>('workspace_read');
       storagePath=stored.path;

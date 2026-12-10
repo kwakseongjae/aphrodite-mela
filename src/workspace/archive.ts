@@ -109,7 +109,7 @@ export function createArchive(host: ArchiveHost) {
             const hit=references.find(r=>r.id===el.dataset.id);
             if(!hit?.url)break;
             const scope=hit.scope==='project'?host.project().id:undefined;
-            host.toast(host.ui('Looking it up…','가져오는 중…'));
+            host.toast(host.ui('Looking it up','가져오는 중'));
             try{
               const got=await invoke<{url:string;title:string;poster:string}>('references_fetch',{url:hit.url});
               await invoke('references_add',{item:{kind:hit.kind,url:hit.url,title:got.title||hit.title,note:hit.note,tags:hit.tags,poster:got.poster||undefined,addedBy:hit.addedBy,alive:true},project:scope});

@@ -82,7 +82,7 @@ export function updateNoticeHtml(info:UpdateInfo,state:NoticeState,lang:'en'|'ko
       : state==='installing'
         ? t('Putting the new version in place.','새 버전을 자리에 놓는 중.')
         : state==='working'
-          ? (detail?esc(detail):t('Starting…','시작하는 중…'))
+          ? (detail?esc(detail):t('Starting','시작하는 중'))
           : info.stableDownload ? t('Download the stable app to use this release.','이 버전을 사용하려면 정식 앱을 다운로드해 주세요.')
           : t('Install it, then choose when to restart.','설치한 뒤, 다시 시작할지 고릅니다.');
   const bar=working

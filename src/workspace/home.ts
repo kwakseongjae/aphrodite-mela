@@ -73,7 +73,7 @@ function helpMenu(language:Language){
 type StorageState=Pick<WindowSaves,'badge'|'native'>;
 export function homeStorageContents({badge,native}:StorageState,language:Language){
   const t=homeCopy[language];
-  const label=native?controlText(badge==='saved'?'Saved to disk':badge==='saving'?'Saving to disk…':'Unsaved · export a backup',language)
+  const label=native?controlText(badge==='saved'?'Saved to disk':badge==='saving'?'Saving to disk':'Unsaved · export a backup',language)
     :badge==='saved'?t.storageSaved:t.storageUnsaved;
   return `${icon('folder','ui-icon ui-icon-sm')}<span class="ui-row-name">${t.storage}</span>${badge!=='unsaved'?'':'<span class="ui-dot ui-dot-warn" aria-hidden="true"></span>'}<small class="ui-row-meta" data-storage-state>${label}</small>`;
 }

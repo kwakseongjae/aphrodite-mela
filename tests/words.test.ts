@@ -290,3 +290,23 @@ test('one thing, one name: nothing in src calls the board file row under 넣기 
   const hits = walk(src).flatMap(p => readFileSync(p, 'utf8').split('\n').map((line, i) => [p.slice(src.length + 1), i + 1, line] as const)).filter(([, , line]) => /보드 가져오기|Import board/.test(line)).map(([p, n]) => `${p}:${n}`);
   assert.deepEqual(hits, []);
 });
+
+test('"…" has one reading: no control label, menu row or status line ends in "…" or "...", anywhere in the app; placeholders inside text fields and cut-off text are not controls (fix 2 #9)', () => {
+  const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => { const p = join(dir, name); return statSync(p).isDirectory() ? (['vendor', 'generated'].includes(name) ? [] : walk(p)) : /\.(ts|mjs)$/.test(name) ? [p] : []; });
+  const src = resolve(fileURLToPath(new URL('../src', import.meta.url)));
+  const found: string[] = [];
+  for (const path of walk(src)) {
+    // A design's own loading state is the person's design, not the app's chrome.
+    if (/pattern-render\.ts$/.test(path)) continue;
+    readFileSync(path, 'utf8').split('\n').forEach((line, i) => {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+      for (const m of line.matchAll(/(['"`])((?:(?!\1)[^\n]){0,160}?)(…|\.\.\.)\1/g)) {
+        const before = line.slice(Math.max(0, m.index! - 90), m.index);
+        // Cut-off text (an example's base64, a shortened name) is not a label either.
+        if (/placeholder/i.test(before) || /^(…|\.\.\.)$/.test(m[2] + m[3]) || /\.slice\(|clip\(|base64/.test(line)) continue;
+        found.push(`${path.slice(src.length + 1)}:${i + 1}: ${m[0]}`);
+      }
+    });
+  }
+  assert.deepEqual(found, []);
+});
