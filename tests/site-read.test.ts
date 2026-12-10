@@ -323,16 +323,23 @@ test('a page with no files of its own still lands only within its reading, and o
   });
 });
 
-test('a landed page does not yet record where it came from, and writeOrigin is the one place that would', async () => {
+test('a landing hands back where its page came from, from writeOrigin alone: the address asked, the address it ended at, and when it was fetched', async () => {
+  await withWeb({'https://site.example/start': {final: 'https://www.site.example/home/', body: '<!doctype html><title>t</title><p>x</p>'}}, async () => {
+    const {project, target} = setup();
+    const before = Date.now();
+    const site = await prepareSite('https://site.example/start', 'bring', person);
+    const after = Date.now();
+    const landed = await landSite(site, person, target);
+    assert.deepEqual(landed.origin, {address: 'https://site.example/start', finalAddress: 'https://www.site.example/home/', fetchedAt: landed.origin.fetchedAt, kind: 'other-site'});
+    const when = Date.parse(landed.origin.fetchedAt);
+    assert.ok(when >= before && when <= after, 'fetched between the press and the page being ready');
+    assert.ok(Object.isFrozen(landed.origin) && landed.origin !== site.origin, 'written once, by writeOrigin, and not to be changed after');
+    assert.deepEqual(Object.keys(project.pages[1]).sort(), ['blocks', 'html', 'id', 'kind', 'name'], 'no page key yet: the follow-up after the bring-in screens adds it (ruling 1)');
+  });
   const {readFileSync} = await import('node:fs');
   const source = readFileSync(new URL('../src/site/read.ts', import.meta.url), 'utf8');
-  assert.equal(source.match(/\bwriteOrigin\(/g)?.length, 2, 'defined once and called once, in landSite');
-  assert.match(source.slice(source.indexOf('export async function landSite')), /writeOrigin\(page, site\.origin\);/);
-  assert.doesNotMatch(source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /importOrigin|\bpage\.origin\b|\.origin\s*=/, 'nothing else puts an origin on a page');
-  await withWeb({'https://site.example/': {body: '<!doctype html><title>t</title><p>x</p>'}}, async () => {
-    const {project, target} = setup();
-    const landed = await landSite(await prepareSite('https://site.example/', 'bring', person), person, target);
-    assert.deepEqual(Object.keys(project.pages[1]).sort(), ['blocks', 'html', 'id', 'kind', 'name'], 'the follow-up after the bring-in screens adds the field');
-    assert.equal(landed.origin.kind, 'other-site', 'until then the origin comes back in the result only');
-  });
+  const code = source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, '');
+  assert.equal(code.match(/\bwriteOrigin\(/g)?.length, 2, 'defined once and called once, in landSite');
+  assert.match(code.slice(code.indexOf('export async function landSite')), /origin: writeOrigin\(page, site\.origin\)/);
+  assert.doesNotMatch(code, /importOrigin|\bpage\.origin\b|\.origin\s*=/, 'nothing else puts an origin on a page');
 });
