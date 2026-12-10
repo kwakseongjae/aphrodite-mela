@@ -298,6 +298,7 @@ test('a new board\'s hidden first page is not a target of either page op, and no
     assert.equal(r.status, 409, op);
     assert.match(r.error, /not shown yet/, op);
     assert.match(r.error, /"op": ?"page"/, op);
+    assert.match(r.error, /"op": ?"html_page"/, op);
   }
   // Hidden is read off the board as the batch found it: an op earlier in the same batch that puts a component on the page does not make it a target.
   for (const op of ['delete_page', 'duplicate_page']) {
@@ -322,6 +323,84 @@ test('on a new board whose hidden page is open, deleting the first page shown op
   assert.equal(first.project.activePageId, 'page-y', 'where the person\'s delete of the page on screen puts it');
   const other = landed(p, {ops: [{op: 'delete_page', page_id: 'page-y'}]});
   assert.equal(other.project.activePageId, starter, 'a page off screen goes and the open page stays');
+});
+
+/* 0.3-N1c fix 2 (1): a board keeps a page that is not a proposal, and always a page, whatever removes one. */
+function withProposals(): {p: Project; s: Page} {
+  const p = initialProject();
+  const s = p.pages[0];
+  p.pages.push(
+    {id: 'q-1', name: 'Option A', blocks: [makeBlock('hero')], proposal: {fromPageId: s.id, label: 'Option A', kind: 'reference-direction'}},
+    {id: 'q-2', name: 'Option B', blocks: [makeBlock('hero')], proposal: {fromPageId: s.id, label: 'Option B', kind: 'reference-direction'}},
+  );
+  ensureSpace(p);
+  return {p, s};
+}
+test('the last page that is not a proposal stays, by delete_page and by patch, while proposals are left', () => {
+  const {p, s} = withProposals();
+  const op = ran(p, {ops: [{op: 'delete_page', page_id: s.id}]});
+  assert.ok(!op.ok);
+  assert.equal(op.status, 409);
+  assert.match(op.error, /only page on the board that is not a proposal/);
+  const patched = ran(p, {patch: [{op: 'set', on: 'project', field: 'activePageId', value: 'q-1'}, {op: 'remove_page', page_id: s.id}]});
+  assert.ok(!patched.ok);
+  assert.equal(patched.part, 'patch');
+  assert.equal(patched.index, 1, 'the patch op that removed it');
+  assert.equal(patched.status, 409);
+  assert.match(patched.error, /only page on the board that is not a proposal/);
+  // A proposal may go while a page that is not one stays (the person's Discard; a patch here).
+  assert.ok(ran(p, {patch: [{op: 'remove_page', page_id: 'q-1'}]}).ok);
+});
+
+test('a board of proposals only keeps a page: one may go, not the last', () => {
+  const p = initialProject();
+  p.pages = [
+    {id: 'q-1', name: 'Option A', blocks: [makeBlock('hero')], proposal: {fromPageId: 'gone', label: 'Option A', kind: 'agent'}},
+    {id: 'q-2', name: 'Option B', blocks: [makeBlock('hero')], proposal: {fromPageId: 'gone', label: 'Option B', kind: 'agent'}},
+  ];
+  p.activePageId = 'q-2';
+  ensureSpace(p);
+  assert.ok(ran(p, {patch: [{op: 'remove_page', page_id: 'q-1'}]}).ok, 'one of two');
+  const both = ran(p, {patch: [{op: 'set', on: 'project', field: 'activePageId', value: 'q-1'}, {op: 'remove_page', page_id: 'q-2'}, {op: 'remove_page', page_id: 'q-1'}]});
+  assert.ok(!both.ok);
+  assert.equal(both.status, 409);
+  assert.equal(both.index, 2);
+  assert.match(both.error, /only page on the board, and a board keeps one/);
+});
+
+/* 0.3-N1c fix 2 (2): the hidden first page is not removed by an agent on any path; the batch is refused whole. */
+test('a patch cannot remove the hidden first page either, alone or beside ops', () => {
+  const p = newBoard('Starter');
+  const starter = p.pages[0].id;
+  p.pages.push({id: 'page-h', name: 'Briefing', blocks: [], kind: 'html', html: '<h1>Hi</h1>'});
+  ensureSpace(p);
+  const moved = ran(p, {patch: [{op: 'set', on: 'project', field: 'activePageId', value: 'page-h'}, {op: 'remove_page', page_id: starter}]});
+  assert.ok(!moved.ok, 'the reviewer\'s batch');
+  assert.equal(moved.status, 409);
+  assert.equal(moved.part, 'patch');
+  assert.equal(moved.index, 1);
+  assert.match(moved.error, /not shown yet/);
+  const open = json(p);
+  open.activePageId = 'page-h';
+  const alone = ran(open, {patch: [{op: 'remove_page', page_id: starter}]});
+  assert.ok(!alone.ok, 'with another page already open');
+  assert.match(alone.error, /not shown yet/);
+  const mixed = ran(open, {ops: [{op: 'duplicate_page', page_id: 'page-h'}], patch: [{op: 'remove_page', page_id: starter}]});
+  assert.ok(!mixed.ok, 'beside an op that lands');
+  assert.match(mixed.error, /not shown yet/);
+});
+
+test('the contract marks the hidden first page, and only it', () => {
+  const p = newBoard('Starter');
+  const starter = p.pages[0].id;
+  p.pages.push({id: 'page-h', name: 'Briefing', blocks: [], kind: 'html', html: '<h1>Hi</h1>'});
+  ensureSpace(p);
+  const pages = (designContract(p, '') as {pages: {page_id: string; hidden?: boolean}[]}).pages;
+  assert.equal(pages.find(x => x.page_id === starter)?.hidden, true);
+  assert.equal('hidden' in pages.find(x => x.page_id === 'page-h')!, false);
+  const description = commandById['read.contract'].mcp!.description.split('\n')[0];
+  assert.match(description, /`hidden`/, 'the first line of the tool, which the generated documents carry, names it');
+  assert.match(description, /`from_page_gone`/);
 });
 
 test('a batch lands whole or not at all, and a page deleted earlier in it is not there later', () => {

@@ -151,6 +151,16 @@ test('resolveProposal says what it did, and a proposal whose source page is gone
   }
 });
 
+test('discardProposals never leaves a board without a page (0.3-N1c fix 2)',()=>{
+  const project=initialProject();
+  const from=project.pages[0].id;
+  placeProposals(project,from,[{page:extraPage('o1','O1','A'),label:'One'}],'agent');
+  project.pages=project.pages.filter(p=>p.id!==from);
+  project.activePageId='o1';
+  assert.equal(discardProposals(project,from),0);
+  assert.deepEqual(project.pages.map(p=>p.id),['o1']);
+});
+
 test('discardProposals removes every proposal of a source and repairs activePageId',()=>{
   const project=initialProject();
   const sourceId=project.pages[0].id;

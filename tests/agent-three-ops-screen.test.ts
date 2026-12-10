@@ -332,11 +332,19 @@ test('an open page menu says the only page cannot be deleted once an agent leave
   assert.equal(left.ok, true, JSON.stringify(left).slice(0, 400));
   assert.equal((await board()).pages.length, 1);
   assert.deepEqual(await row(), {off: 'true', why: 'This is the only page on the board.'}, 'the open menu says it cannot delete the only page');
+  // The real row says why where the person reads it: its tooltip on hover, and to a screen reader as its description.
+  const real = rig.page.locator('#modal-root .project-menu-actions [data-action="delete-page"]');
+  assert.equal(await real.getAttribute('aria-description'), 'This is the only page on the board.');
+  await real.hover();
+  await rig.page.waitForFunction(() => document.querySelector('#ui-tip.is-on')?.textContent === 'This is the only page on the board.');
   const at = await seq();
-  await press('delete-page');
-  assert.equal(await lastToast(), 'This is the only page on the board.', 'a press that cannot delete says why');
-  assert.equal(await seq(), at);
+  await real.click();
+  assert.equal(await seq(), at, 'pressing it removes nothing');
   assert.equal((await board()).pages.length, 1);
+  // A press that still reaches the handler on the last page (a row drawn before the change) says why too.
+  await press('delete-page');
+  assert.equal(await lastToast(), 'This is the only page on the board.');
+  assert.equal(await seq(), at);
 });
 
 test('the open page menu follows the pages both ways, with an html page on screen', async () => {
@@ -357,6 +365,122 @@ test('the open page menu follows the pages both ways, with an html page on scree
   const gone = await apply({ops: [{op: 'delete_page', page_id: copy.created_pages[0].page_id}]});
   assert.equal(gone.ok, true, JSON.stringify(gone).slice(0, 300));
   assert.deepEqual(await row(), {off: 'true', why: 'This is the only page on the board.'}, 'one again: says why not again');
+});
+
+/* 0.3-N1c fix 2 (1): a board keeps a page that is not a proposal, for the person and on every agent path. */
+const proposalPage = (id: string, from: string, label: string) => ({id, name: label, blocks: [{id: `${id}-hero`, kind: 'hero', title: label, text: '', label: 'Go', image: '', filled: false}], proposal: {fromPageId: from, label, kind: 'reference-direction'}});
+async function onePageWithProposals() {
+  const c0 = await run('contract');
+  const s = c0.active_page_id as string;
+  const others = c0.pages.filter((p: Any) => p.page_id !== s).map((p: Any) => ({op: 'delete_page', page_id: p.page_id}));
+  if (others.length) assert.equal((await apply({ops: others})).ok, true);
+  const n = (await board()).pages.length;
+  const seeded = await run('apply', {reason: WHY, base_revision: await revision(), patch: [{op: 'insert_page', index: n, page: proposalPage('n1c-q1', s, 'Option A')}, {op: 'insert_page', index: n + 1, page: proposalPage('n1c-q2', s, 'Option B')}]});
+  assert.equal(seeded.ok, true, JSON.stringify(seeded).slice(0, 300));
+  return s;
+}
+const lastChange = async (since: number) => (await run('changes', {since})).changes.at(-1);
+
+test('one page and its proposals: the person\'s delete, delete_page and patch keep the page, Discard may take a proposal, and undo is authored', async () => {
+  const s = await onePageWithProposals();
+  const at = await seq();
+  assert.equal((await shown()).frame, s);
+  await press('delete-page');
+  assert.equal(await lastToast(), 'This is the only page on the board that is not a proposal.', 'the person\'s delete says why');
+  const op = await apply({ops: [{op: 'delete_page', page_id: s}]});
+  assert.equal(op.status, 409, JSON.stringify(op).slice(0, 300));
+  const patched = await apply({patch: [{op: 'set', on: 'project', field: 'activePageId', value: 'n1c-q1'}, {op: 'remove_page', page_id: s}]});
+  assert.equal(patched.status, 409, JSON.stringify(patched).slice(0, 300));
+  assert.equal(await seq(), at, 'nothing reached the ledger');
+  assert.ok((await board()).pages.some((p: Any) => p.id === s));
+  await press('proposal-discard', {id: 'n1c-q1'});
+  assert.equal(await seq(), at + 1, 'Discard of a proposal is one change');
+  assert.equal((await lastChange(at)).author.kind, 'person');
+  await personUndo();
+  const undone = await lastChange(at + 1);
+  assert.deepEqual([undone.author.kind, undone.source], ['person', 'undo'], 'the undo is the person\'s, tracked');
+  assert.ok((await board()).pages.some((p: Any) => p.id === 'n1c-q1'), 'and the proposal is back');
+});
+
+test('proposals only: one may be discarded, the last says why and stays, and the board still reads and undoes', async () => {
+  const s = await onePageWithProposals();
+  // Built by hand: the one page that is not a proposal is made one (a patch sets the field; nothing is removed).
+  const made = await run('apply', {reason: WHY, base_revision: await revision(), patch: [{op: 'set', on: 'page', page_id: s, field: 'proposal', value: {fromPageId: 'n1c-gone', label: 'Was the page', kind: 'agent'}}]});
+  assert.equal(made.ok, true, JSON.stringify(made).slice(0, 300));
+  assert.equal((await board()).pages.every((p: Any) => p.proposal), true, 'proposals only');
+  const at = await seq();
+  await press('proposal-discard', {id: 'n1c-q1'});
+  await press('proposal-discard', {id: 'n1c-q2'});
+  assert.equal(await seq(), at + 2, 'two of three may go');
+  await press('proposal-discard', {id: s});
+  assert.equal(await lastToast(), 'This is the only page on the board.', 'the last one says why, and no error is shown');
+  assert.equal(await seq(), at + 2, 'the last one stays');
+  assert.equal((await board()).pages.length, 1);
+  const last = await apply({patch: [{op: 'remove_page', page_id: s}]});
+  assert.equal(last.status, 409, JSON.stringify(last).slice(0, 300));
+  assert.match(String(last.error), /only page on the board/);
+  assert.equal((await run('contract')).pages.length, 1, 'the board still reads');
+  await personUndo();
+  const undone = await lastChange(at + 2);
+  assert.deepEqual([undone.author.kind, undone.source], ['person', 'undo']);
+  assert.equal((await board()).pages.length, 2);
+});
+
+/* 0.3-N1c fix 2 (2): the hidden first page through patch, on every agent surface. */
+test('on a new board, a patch cannot remove the hidden first page on any surface, and the person\'s undo is exact', async () => {
+  await rig.page.evaluate("scene.board('Starter')");
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const start = await board();
+  const c0 = await run('contract');
+  const starter = c0.active_page_id as string;
+  const made = await run('apply', {reason: WHY, base_revision: c0.revision, ops: [{op: 'html_page', name: 'Briefing', html: '<h1>Week 47</h1>'}]});
+  assert.equal(made.ok, true, JSON.stringify(made));
+  const h = made.created_pages[0].page_id as string;
+  const at = await seq();
+  for (const surface of ['loopback', 'mcp', 'inApp']) {
+    const refused = await apply({patch: [{op: 'set', on: 'project', field: 'activePageId', value: h}, {op: 'remove_page', page_id: starter}]}, surface);
+    assert.equal(refused.status, 409, `${surface}: ${JSON.stringify(refused).slice(0, 300)}`);
+    assert.match(String(refused.error), /not shown yet/);
+  }
+  assert.equal(await seq(), at);
+  await personUndo();
+  assert.deepEqual(design(start, await board(), true), design(start, start, true), 'the board is as it was before the agent\'s html page');
+});
+
+/* 0.3-N1c fix 2 (3, 4): the card's "more" menu follows the pages as the page menu does, and a row that cannot be used says why on the control itself. */
+test('the card "more" menu offers Delete again when an agent copies the only page, and takes it back when the copy goes', async () => {
+  const c0 = await run('contract');
+  const only = c0.active_page_id as string;
+  const others = c0.pages.filter((p: Any) => p.page_id !== only).map((p: Any) => ({op: 'delete_page', page_id: p.page_id}));
+  if (others.length) assert.equal((await apply({ops: others})).ok, true);
+  await rig.page.keyboard.press('Meta+k');
+  await rig.page.locator('#command-list [data-action="card-tab"]').first().click();
+  await rig.page.waitForFunction(() => document.querySelector('.studio')?.getAttribute('data-card-arriving') === 'false');
+  await rig.page.locator('[data-pop="card-more"]').click();
+  await new Promise(resolve => setTimeout(resolve, 5_200)); // the person's press holds the screen for five seconds
+  const row = () => rig.page.evaluate(() => { const b = document.querySelector('.ui-pop [data-action="delete-page"]') as HTMLElement | null; return b ? {off: b.getAttribute('aria-disabled'), why: b.dataset.why ?? ''} : null; });
+  assert.deepEqual(await row(), {off: 'true', why: 'This is the only page on the board.'});
+  const copy = await apply({ops: [{op: 'duplicate_page', page_id: only}]});
+  assert.equal(copy.ok, true, JSON.stringify(copy).slice(0, 300));
+  assert.deepEqual(await row(), {off: null, why: ''}, 'two pages: offered');
+  const gone = await apply({ops: [{op: 'delete_page', page_id: copy.created_pages[0].page_id}]});
+  assert.equal(gone.ok, true, JSON.stringify(gone).slice(0, 300));
+  assert.deepEqual(await row(), {off: 'true', why: 'This is the only page on the board.'}, 'one again');
+});
+
+test('in Korean, both notices name the proposal\'s source page', async () => {
+  await rig.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'ko'); });
+  await rig.page.goto('http://localhost/');
+  await rig.page.locator('[data-action="welcome-sample"]').click();
+  await rig.page.locator('.space-frame.active').waitFor();
+  await rig.page.evaluate('scene.board()');
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  const p1 = await proposalsOnP1();
+  assert.equal((await apply({ops: [{op: 'delete_page', page_id: p1}]})).ok, true);
+  await press('proposal-keep', {id: 'n1c-pr1'});
+  assert.equal(await lastToast(), '이 제안의 원본 페이지는 없어졌어요. 제안을 별도 페이지로 남겼어요.');
+  await press('proposal-accept', {id: 'n1c-pr2'});
+  assert.equal(await lastToast(), '이 제안의 원본 페이지가 없어서 바꿀 것이 없었어요. 제안을 별도 페이지로 남겼어요.');
 });
 
 test('every agent surface reaches them; behind a closed door, against an older revision, or in a batch that fails last, nothing changes', async () => {
