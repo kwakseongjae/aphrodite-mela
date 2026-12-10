@@ -5,6 +5,7 @@ import {personAt} from '../src/agent/dispatch';
 import {newBoard,hasSectionPage} from '../src/editor/starter';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
 import {parseProject} from '../src/model';
+import {word} from '../src/ui/words';
 
 test('onboarding state is tolerant of garbage and round-trips',()=>{
   const store=new Map<string,string>();
@@ -84,5 +85,19 @@ test('the first-run tour counts visible targets and names the shortcuts a new bo
     await next();assert.equal(app.dataset.tour,'agent');assert.match(tourRoot.innerHTML,/3 \/ 3/);
     targets.delete(connect);searchVisible=true;startTour();assert.match(tourRoot.innerHTML,/1 \/ 2/);
     await next();assert.equal(app.dataset.tour,'search');assert.doesNotMatch(tourRoot.innerHTML,/data-action="tour-next"/);
+  }
+});
+
+test('the tour calls pages, blocks and the zoom keys by the names the shortcuts table gives them (0.3-N7c)',()=>{
+  for(const language of ['en','ko'] as const){
+    const name=(key:Parameters<typeof word>[0])=>language==='ko'?word(key,'ko'):word(key,'en').toLowerCase();
+    const frame=tourSteps(language,true).find(s=>s.id==='frame')!;
+    assert.ok(frame.body.includes(name('qa.zoom-fit')),language+' ⇧1 is '+name('qa.zoom-fit'));
+    assert.ok(frame.body.includes(name('qa.zoom-frame')),language+' ⇧2 is '+name('qa.zoom-frame'));
+    const rail=tourSteps(language,true).find(s=>s.id==='dock')!;
+    assert.ok(rail.body.includes(name('qa.explorer')),language+' A is '+name('qa.explorer'));
+    assert.ok(rail.body.includes(name('qa.new-frame')),language+' F is '+name('qa.new-frame'));
+    for(const sections of [true,false])for(const step of tourSteps(language,sections))
+      assert.doesNotMatch(step.title+' '+step.body,/\bframes?\b|\bcomponents?\b|everything;|프레임|컴포넌트|선택/i,language+' '+step.id);
   }
 });
