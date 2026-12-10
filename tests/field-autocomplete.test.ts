@@ -1,0 +1,96 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync,readdirSync} from 'node:fs';
+import ts from 'typescript';
+
+/**
+ * 0.3-N7d: every text field the app draws says autocomplete="off". Chrome keeps what a person submits in a field
+ * under the field's name and offers it back under the next field of that name, so a board's name came up under
+ * "Page name" (tests/field-history-browser.test.ts measures that in Chrome itself). This reads the templates
+ * rather than the drawn dialogs, so a field no test opens is read too: every <input> and <textarea> written in a
+ * string or template of src/, and every createElement('input'|'textarea').
+ *
+ * A text field is a textarea or an input Blink draws as a box to type in (no type, or one of textTypes; a type
+ * written as an expression counts as one). src/generated is built and src/vendor is copied from elsewhere, as in
+ * tests/ui-ratchet.test.ts. The files in design draw the person's design, on the canvas and in the page it
+ * exports: whether a design's own field asks for suggestions is the design's to say, not the app's.
+ */
+const textTypes=new Set(['text','search','url','email','tel','number','password']);
+const design=['pattern-render.ts','moa-render.ts','moa-runtime.ts'];
+/** A field where the browser's suggestions help, by file and mark, with the reason. None does today. */
+const suggestionsWanted:Record<string,string>={};
+const hole='\u0000';
+
+type Field={file:string;line:number;mark:string;text:boolean;autocomplete:string|null;unreadable?:true};
+
+function attrs(tag:string){
+  const out=new Map<string,string>();
+  for(const m of tag.matchAll(/\s([\w:-]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'>]+)))?/g))out.set(m[1].toLowerCase(),m[2]??m[3]??m[4]??'');
+  return out;
+}
+const markOf=(name:string,a:Map<string,string>)=>(a.has('id')?`${name}#${a.get('id')}`:`${name}${[...a].filter(([k])=>k==='name'||k.startsWith('data-')).map(([k,v])=>`[${k}=${v}]`).join('')}`).replaceAll(hole,'${…}');
+
+export function fieldsIn(file:string,source:string):Field[]{
+  const sf=ts.createSourceFile(file,source,ts.ScriptTarget.Latest,true,file.endsWith('x')?ts.ScriptKind.TSX:ts.ScriptKind.TS);
+  const out:Field[]=[];
+  const line=(pos:number)=>sf.getLineAndCharacterOfPosition(pos).line+1;
+  const read=(text:string,at:number)=>{
+    const tags=[...text.matchAll(/<(input|textarea)\b([^>]*)>/gi)];
+    for(const m of tags){
+      const name=m[1].toLowerCase(),a=attrs(m[2]),type=(a.get('type')??'text').toLowerCase();
+      out.push({file,line:at+text.slice(0,m.index).split('\n').length-1,mark:markOf(name,a),text:name==='textarea'||textTypes.has(type)||type.includes(hole),autocomplete:a.get('autocomplete')??null});
+    }
+    if([...text.matchAll(/<(input|textarea)\b/gi)].length!==tags.length)out.push({file,line:at,mark:'a tag split across strings',text:true,autocomplete:null,unreadable:true});
+  };
+  const visit=(node:ts.Node)=>{
+    if(ts.isStringLiteral(node)||ts.isNoSubstitutionTemplateLiteral(node))read(node.text,line(node.getStart(sf)));
+    else if(ts.isTemplateExpression(node))read(node.head.text+node.templateSpans.map(s=>hole+s.literal.text).join(''),line(node.getStart(sf)));
+    else if(ts.isCallExpression(node)&&ts.isPropertyAccessExpression(node.expression)&&node.expression.name.text==='createElement'&&node.arguments[0]&&ts.isStringLiteralLike(node.arguments[0])&&['input','textarea'].includes(node.arguments[0].text)){
+      const tag=node.arguments[0].text,decl=node.parent;
+      if(!ts.isVariableDeclaration(decl)||!ts.isIdentifier(decl.name)){out.push({file,line:line(node.getStart(sf)),mark:`createElement('${tag}')`,text:true,autocomplete:null,unreadable:true});return;}
+      const v=decl.name.text;let scope:ts.Node=decl;while(scope.parent&&!ts.isBlock(scope)&&!ts.isSourceFile(scope))scope=scope.parent;
+      const body=scope.getText(sf),esc=v.replace(/[$]/g,'\\$');
+      const type=body.match(new RegExp(`\\b${esc}\\.type\\s*=\\s*['"](\\w+)['"]`))?.[1]??'text';
+      const auto=body.match(new RegExp(`\\b${esc}\\.(?:autocomplete\\s*=|setAttribute\\(\\s*['"]autocomplete['"]\\s*,)\\s*['"]([^'"]*)['"]`))?.[1]??null;
+      out.push({file,line:line(node.getStart(sf)),mark:`createElement('${tag}') ${v}`,text:tag==='textarea'||textTypes.has(type.toLowerCase()),autocomplete:auto});
+    }
+    ts.forEachChild(node,visit);
+  };
+  visit(sf);
+  return out;
+}
+
+const src=new URL('../src/',import.meta.url);
+const files=readdirSync(src,{recursive:true}).map(String).filter(f=>/\.(ts|tsx|mts|mjs|js)$/.test(f)&&!/\.d\.m?ts$/.test(f)&&!/^(generated|vendor)\//.test(f)&&!design.includes(f)).sort();
+const appFields=()=>files.flatMap(f=>fieldsIn(`src/${f}`,readFileSync(new URL(f,src),'utf8'))).concat(fieldsIn('index.html',JSON.stringify(readFileSync(new URL('../index.html',import.meta.url),'utf8'))));
+const asking=(fields:Field[])=>fields.filter(f=>f.text&&f.autocomplete!=='off'&&!(`${f.file} ${f.mark}` in suggestionsWanted)).map(f=>`${f.file}:${f.line} ${f.mark} autocomplete=${f.autocomplete??'(none)'}`);
+
+test('every text field the app draws asks the browser for no suggestions of earlier values',()=>{
+  const fields=appFields();
+  assert.ok(fields.filter(f=>f.text).length>=30,`the walk found only ${fields.filter(f=>f.text).length} text fields; it no longer reads the templates`);
+  assert.deepEqual(fields.filter(f=>f.unreadable).map(f=>`${f.file}:${f.line} ${f.mark}`),[],'write each field as one whole tag, or give createElement a variable, so the walk can read it');
+  assert.deepEqual(asking(fields),[]);
+  for(const [key,why] of Object.entries(suggestionsWanted))assert.ok(why.trim()&&fields.some(f=>`${f.file} ${f.mark}`===key),`${key} is listed but no such field is drawn`);
+});
+
+test('the walk flags a field whose autocomplete is taken away, and only that one',()=>{
+  const main=readFileSync(new URL('main.ts',src),'utf8');
+  const at=main.indexOf('id="page-form"'),start=main.indexOf('<input',at),end=main.indexOf('>',start)+1;
+  const tag=main.slice(start,end).replace(/\sautocomplete="[^"]*"/,'');
+  const withOff=main.slice(0,start)+tag.replace('<input','<input autocomplete="off"')+main.slice(end);
+  const without=main.slice(0,start)+tag+main.slice(end);
+  const before=asking(fieldsIn('src/main.ts',withOff)),after=asking(fieldsIn('src/main.ts',without));
+  assert.deepEqual(after.filter(f=>!before.includes(f)),[`src/main.ts:${withOff.slice(0,start).split('\n').length} input[name=name] autocomplete=(none)`]);
+  assert.deepEqual(before.filter(f=>!after.includes(f)),[]);
+  const read=(code:string)=>asking(fieldsIn('x.ts',code));
+  assert.deepEqual(read('const a=`<textarea rows="2"></textarea><input type="${t}"><input type="checkbox"><input type="color">`;'),['x.ts:1 textarea autocomplete=(none)',`x.ts:1 input autocomplete=(none)`]);
+  assert.deepEqual(read('const a=`<textarea autocomplete="off"></textarea><input autocomplete="on" name="q">`;'),['x.ts:1 input[name=q] autocomplete=on']);
+  assert.deepEqual(read("function f(){const box=document.createElement('textarea');const up=document.createElement('input');up.type='file';}"),["x.ts:1 createElement('textarea') box autocomplete=(none)"]);
+  assert.deepEqual(read("function f(){const box=document.createElement('input');box.autocomplete='off';}"),[]);
+  assert.deepEqual(fieldsIn('x.ts',"const a='<input name=\"'+n+'\">';").filter(f=>f.unreadable).length,1);
+});
+
+test('only files that draw the person\'s design are left out of the walk',()=>{
+  const render=readFileSync(new URL('render.ts',src),'utf8');
+  for(const f of design)assert.match(render,new RegExp(`from '\\./${f.replace(/\.ts$/,'')}'`),`${f} is not drawn by src/render.ts, so it is the app's and must be walked`);
+});
