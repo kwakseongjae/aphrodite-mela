@@ -56,7 +56,7 @@ export const systems: DesignSystem[] = [
   { id: 'mono', name: 'Mono', description: 'Precise, minimal & made for products', accent: '#282828', background: '#ffffff', foreground: '#191919', radius: 0, font: 'sans', source: 'Aphrodite original project preset. Not an external brand system.' },
 ];
 export const catalog: { kind: BlockKind; name: string; description: string; icon: string; category: string }[] = [
-  { kind:'frame',name:'Layout frame',description:'Nest components · grid or free positioning',icon:'frame',category:'Structure' },
+  { kind:'frame',name:'Layout frame',description:'Nest blocks · grid or free positioning',icon:'frame',category:'Structure' },
   { kind: 'navigation', name: 'Navigation', description: 'Brand, links & a clear next step', icon: 'panel-top', category: 'Structure' },
   { kind: 'hero', name: 'Editorial hero', description: 'A first impression with room to breathe', icon: 'panels-top-left', category: 'Sections' },
   { kind: 'features', name: 'Feature row', description: 'Three reasons to believe', icon: 'columns-3', category: 'Sections' },
@@ -181,9 +181,9 @@ export function parseProject(raw: string, lang: 'ko' | 'en' = 'ko'): Project {
     const evidence = page.referenceEvidence;
     if (evidence && (!['Apple Vision + pixels', 'Pixels only'].includes(evidence.engine) || !str(evidence.sourceFingerprint, 100) || !Number.isInteger(evidence.textLines) || evidence.textLines < 0 || evidence.textLines > 200 || !Number.isFinite(evidence.elapsedMs) || evidence.elapsedMs < 0 || !['split', 'image-left', 'stacked'].includes(evidence.direction) || typeof evidence.mediaUsed !== 'boolean' || !Array.isArray(evidence.palette) || evidence.palette.length > 8 || !evidence.palette.every(c => /^#[a-fA-F0-9]{6}$/.test(c)))) throw err('레퍼런스 분석 기록이 올바르지 않습니다.', 'Invalid reference analysis record.');
     for (const b of page.blocks) {
-      if (!b || !validId(b.id) || ids.has(b.id) || !catalog.some(c => c.kind === b.kind) || ![b.title, b.text, b.label].every(v => str(v)) || !str(b.image, 4_000_000) || (b.image !== '' && !safeImage(b.image)) || typeof b.filled !== 'boolean') throw err('컴포넌트 형식이 올바르지 않습니다.', 'Invalid component structure.');
+      if (!b || !validId(b.id) || ids.has(b.id) || !catalog.some(c => c.kind === b.kind) || ![b.title, b.text, b.label].every(v => str(v)) || !str(b.image, 4_000_000) || (b.image !== '' && !safeImage(b.image)) || typeof b.filled !== 'boolean') throw err('블록 형식이 올바르지 않습니다.', 'Invalid block structure.');
       ids.add(b.id);
-      if(b.theme!==undefined&&!validComponentTheme(b.theme,b))throw new Error('Invalid component theme policy');
+      if(b.theme!==undefined&&!validComponentTheme(b.theme,b))throw new Error('Invalid block theme policy');
       if(b.description!==undefined&&(b.kind!=='products'||!str(b.description,2000)))throw new Error('Invalid collection description');
       if(b.itemImages!==undefined&&(b.kind!=='products'||!Array.isArray(b.itemImages)||b.itemImages.length>30||!b.itemImages.every(image=>str(image,4_000_000)&&(image===''||!!safeImage(image)))))throw new Error('Invalid collection images');
       if ((b.provider!==undefined && !supportsProvider(b.provider,b.kind)) || (b.layout!==undefined && !validLayout(b.layout)) || (b.parentId!==undefined && !validId(b.parentId))) throw err('라이브러리 또는 레이아웃 설정이 올바르지 않습니다.', 'Invalid provider or layout settings.');
@@ -191,7 +191,7 @@ export function parseProject(raw: string, lang: 'ko' | 'en' = 'ko'): Project {
       // saved project still opens, while anything else unknown is still refused below — a button
       // may not carry a calendar's variant, and a variant may not carry an onclick.
       if (typeof b.variant === 'string' && renamedVariants[b.kind]?.[b.variant]) b.variant = renamedVariants[b.kind][b.variant];
-      if ((b.variant !== undefined && !patternVariants(b.kind).includes(b.variant)) || (b.eyebrow !== undefined && !str(b.eyebrow, 200)) || (b.options !== undefined && !validOptions(b.options, b.kind))) throw err('컴포넌트 변형이 올바르지 않습니다.', 'Invalid component variant or options.');
+      if ((b.variant !== undefined && !patternVariants(b.kind).includes(b.variant)) || (b.eyebrow !== undefined && !str(b.eyebrow, 200)) || (b.options !== undefined && !validOptions(b.options, b.kind))) throw err('블록 변형이 올바르지 않습니다.', 'Invalid block variant or options.');
     }
     if (!validateTree(page.blocks)) throw err('프레임 중첩이 올바르지 않습니다 (순환/누락/깊이 초과).', 'Invalid frame nesting (cycle, missing parent, or depth exceeded).');
   }

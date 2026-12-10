@@ -71,7 +71,6 @@ const keptWords:Record<string,string>={
   'Parent frame':'the Frame block, a container block from the library','Frame layout':'the Frame block\'s own setting','Frame columns':'the Frame block\'s own setting',
   'Frame gap':'the Frame block\'s own setting','Frame padding':'the Frame block\'s own setting','Frame recipe':'the Frame block\'s own setting',
   'The tokens and component contract of this work. Checking against the full OmD spec is not connected yet.':'the component contract, a section of the DESIGN.md format',
-  'Only the current page changes. Layout, component IDs and company tokens are preserved. One Undo restores the previous state.':'component IDs are the contract\'s identifiers (aphrodite.hero · v1)',
   'Component':'the Code tab\'s column of contract identifiers',
 };
 test('every pair written outside the catalogue that still says frame or component names a different thing (0.3-N7c)',()=>{

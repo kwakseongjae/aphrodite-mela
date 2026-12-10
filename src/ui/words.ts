@@ -329,7 +329,7 @@ export const words={
   'msg.reviewAsk':pair('Check the pages and settle the design direction.','페이지를 확인하고 디자인 방향을 확정하세요.'),
   'msg.pageFull':pair('A page holds at most 100 blocks.','페이지당 최대 100개 블록을 지원합니다.'),
   'msg.tooDeep':pair('This frame cannot hold anything nested deeper. Choose another place to insert.','이 프레임에는 더 깊게 중첩할 수 없습니다. 삽입 대상을 바꾸세요.'),
-  'msg.imageRule':pair('Choose a PNG, JPG or WebP picture of 2 MB or less.','2MB 이하 PNG, JPG, WebP 이미지를 선택해주세요.'),
+  'msg.imageRule':pair('Choose a PNG, JPG or WebP picture of 2 MB or less.','2MB 이하 PNG, JPG, WebP 이미지를 골라주세요.'),
   'msg.imageBad':pair('This is not a picture that can be read.','유효한 이미지 파일이 아닙니다.'),
   'msg.titleNeeded':pair('Give it a title.','제목을 입력해주세요.'),
   'msg.nameNeeded':pair('Give it a name.','이름을 입력해주세요.'),

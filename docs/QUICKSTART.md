@@ -25,7 +25,7 @@ Where things live: projects and the per-project vault are under `~/Library/Appli
 | Fill | Press `G`, submit the form, then **Apply draft** | Sample copy and images land in the page; the status line says *Saved* |
 | Edit | Click the hero, change the title in the inspector | The canvas updates as you type |
 | Connect | Allow the named agent’s request | The connection mark counts their changes. Keep editing alongside them. |
-| Handoff | Pick a block, open the card's **Code** tab; copy markup or page HTML | Read-only code view |
+| Handoff | Select a block, open the card's **Code** tab; copy markup or page HTML | Read-only code view |
 | Approve & export | Click **Approve direction**, then **Export** → **Download handoff .zip** | `PROMPT.md`, `DESIGN.md`, `tokens.json`, HTML with your images, project file |
 
 ## 4 · Connect your agent
@@ -45,7 +45,7 @@ Reading works whenever the app is open. Changing the design needs **Connected mo
 | `V` `H` `A` `F` `R` `G` `P` | Select · Hand · Add a block · New page · Reference · Get Vibe · Preview |
 | ⌘K or `/` | Quick actions: find an action, a block or a page |
 | Space + drag · wheel · ⌘wheel | Pan · pan · zoom |
-| ⇧1 · ⇧2 · ⌘0 | Zoom to fit · zoom to the picked page · 100% |
+| ⇧1 · ⇧2 · ⌘0 | Zoom to fit · zoom to the selected page · 100% |
 | ⌘\ | Fold or unfold the left panel |
 | ⌘Z · ⇧⌘Z | Undo · redo |
 

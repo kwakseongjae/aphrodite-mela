@@ -216,7 +216,6 @@ const otherThing:Record<string,string>={
   'frame.cannotDraw':'the sandboxed frame a page is drawn in, not the page',
   'msg.tooDeep':'the Frame block, a container block from the library',
   'msg.nesting':'the Frame block, a container block from the library',
-  'msg.imageRule':'선택 is choosing a picture file',
   'msg.fillWhat':'선택 is choosing what to fill',
 };
 const hits=(key:string)=>(['en','ko'] as const).flatMap(l=>retired[l].filter(r=>r.test(words[key as WordKey][l].replace(/\{\w+\}/g,''))).map(r=>`${key}.${l} ${r}`));
