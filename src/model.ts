@@ -33,6 +33,11 @@ export type Page = { id: string; name: string; blocks: Block[]; referenceEvidenc
  */
 export type Project = { version: 1; id: string; name: string; brief: string; system: DesignSystem; pages: Page[]; activePageId: string; reference?: string; approvedFingerprint?: string; contentLanguage?:'en'|'ko'; shelf?:ShelfChoice[]; space?:Space; ledger?:Ledger; leftOut?:string[]; starter?:string };
 export const uid = () => crypto.randomUUID();
+/** A page's components with fresh ids, each under the copy of its frame: what a copied page holds (the person's duplicate-page, the agent's duplicate_page). */
+export function cloneBlocks(blocks: Page['blocks']): Page['blocks'] {
+  const ids = new Map(blocks.map(b => [b.id, uid()]));
+  return blocks.map(b => ({...structuredClone(b), id: ids.get(b.id)!, parentId: b.parentId ? ids.get(b.parentId) : undefined}));
+}
 /** How many pages (and media items) a project holds, and how long a page's name may be. */
 export const MAX_PAGES = 30;
 export const MAX_PAGE_NAME = 100;
