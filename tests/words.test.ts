@@ -268,3 +268,12 @@ test('no sentence invites dropping a folder: a dropped folder cannot be read, so
     if (/끌어다|놓으면|놓아/.test(ko)) assert.doesNotMatch(ko, /파일이나 폴더|파일과 폴더|폴더를 (여기에 )?(끌어다|놓)/, `${k} (ko) invites dropping a folder: ${ko}`);
   }
 });
+
+test('bring-in words use page, block and 고르다: no frame, component or 선택 for those things, and a folder of folders is "폴더 묶음" (round 2)', () => {
+  const keys = (Object.keys(words) as WordKey[]).filter(k => k.startsWith('bring.'));
+  for (const k of keys) {
+    assert.doesNotMatch(words[k].en, /\bframes?\b|\bcomponents?\b|\bselection\b|\bselect(ed)?\b/i, `${k} (en): ${words[k].en}`);
+    assert.doesNotMatch(words[k].ko, /프레임|컴포넌트|선택|프로젝트 폴더/, `${k} (ko): ${words[k].ko}`);
+  }
+  assert.equal(words['bring.kindTree'].ko, '폴더 묶음');
+});
