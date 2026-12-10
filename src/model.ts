@@ -38,6 +38,15 @@ export function cloneBlocks(blocks: Page['blocks']): Page['blocks'] {
   const ids = new Map(blocks.map(b => [b.id, uid()]));
   return blocks.map(b => ({...structuredClone(b), id: ids.get(b.id)!, parentId: b.parentId ? ids.get(b.parentId) : undefined}));
 }
+/**
+ * What removing pages would leave, refused (0.3-N1c fix 2): a board always keeps a page, and keeps a page that is not a
+ * proposal while it has one. Every place that removes a page asks this first, with the pages before and after.
+ */
+export function pagesLeftRefusal(before: readonly Page[], after: readonly Page[]): 'no-page' | 'no-plain-page' | undefined {
+  if (!after.length) return 'no-page';
+  if (before.some(p => !p.proposal) && !after.some(p => !p.proposal)) return 'no-plain-page';
+  return undefined;
+}
 /** How many pages (and media items) a project holds, and how long a page's name may be. */
 export const MAX_PAGES = 30;
 export const MAX_PAGE_NAME = 100;

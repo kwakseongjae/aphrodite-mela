@@ -7,7 +7,7 @@
  * `main.ts` calls it inside `commit()`, which records the result in the ledger as one change.
  */
 import {clip} from '../text';
-import {cloneBlocks, currentPage, makeBlock, parseProject, safeImage, uid, MAX_PROJECT, MAX_PAGES, MAX_PAGE_NAME, type BlockKind, type Page, type Project} from '../model';
+import {cloneBlocks, currentPage, makeBlock, pagesLeftRefusal, parseProject, safeImage, uid, MAX_PROJECT, MAX_PAGES, MAX_PAGE_NAME, type BlockKind, type Page, type Project} from '../model';
 import {supportsProvider} from '../providers';
 import {canParent} from '../layout';
 import {patternVariants} from '../patterns';
@@ -32,6 +32,13 @@ export type BatchResult = {ok: true; project: Project; selected: string; created
 type Focus = {selected: string; created: string[]; duplicated: Duplicated[]; hidden: ReadonlySet<string>; place: typeof placeFrame};
 type OpError = string | {error: string; status?: number};
 const notFound = (error: string): OpError => ({error, status: 404});
+/** The last op of a patch that removes one of `ids`, and the page it removes. */
+function lastRemoval(patch: readonly PatchOp[], ids: ReadonlySet<string>): {index: number; id: string} {
+  for (let i = patch.length - 1; i >= 0; i--) { const op = patch[i]; if (op.op === 'remove_page' && ids.has(op.page_id)) return {index: i, id: op.page_id}; }
+  return {index: -1, id: [...ids][0] ?? ''};
+}
+/** What an agent is told when a removal would leave the board without a page, or without one that is not a proposal (src/model.ts pagesLeftRefusal). */
+const keepsOne = (id: string, left: 'no-page' | 'no-plain-page'): {error: string; status: number} => ({error: `page ${id} is the only page on the board${left === 'no-plain-page' ? ' that is not a proposal' : ''}, and a board keeps one.`, status: 409});
 
 /** A free page's html, written by an op: held to what a page may store, or an error sentence. */
 function setHtml(target: Page, html: string): string | undefined {
@@ -116,7 +123,8 @@ function runPageOp(project: Project, op: Extract<Op, {op: 'duplicate_page' | 'de
     focus.created.push(copy.id);
     return undefined;
   }
-  if (project.pages.length === 1) return {error: `page ${op.page_id} is the only page on the board, and a board keeps one.`, status: 409};
+  const left = pagesLeftRefusal(project.pages, project.pages.filter(p => p !== source));
+  if (left) return keepsOne(op.page_id, left);
   const onScreen = shownPage(project).id === source.id;
   project.pages = project.pages.filter(p => p !== source);
   delete project.space!.frames[source.id];
@@ -292,6 +300,13 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
     catch (error) {
       if (error instanceof PatchError) return {ok: false, index: error.index, part: 'patch', error: error.message, ...(error.status ? {status: error.status} : {})};
       throw error;
+    }
+    // What the patch removed is held to what every removal is (src/model.ts pagesLeftRefusal), named by the patch op that removed it.
+    const removed = [...was.keys()].filter(id => !next.pages.some(p => p.id === id));
+    const left = removed.length ? pagesLeftRefusal([...was.values()], next.pages) : undefined;
+    if (left) {
+      const at = lastRemoval(batch.patch, new Set(removed.filter(id => left === 'no-page' || !was.get(id)!.proposal)));
+      return {ok: false, index: at.index, part: 'patch', ...keepsOne(at.id, left)};
     }
     // A patch can say anything the model can hold, so the result is held to what a saved project must be.
     try { next = parseProject(JSON.stringify(next), 'en'); }

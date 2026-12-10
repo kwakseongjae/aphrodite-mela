@@ -1,5 +1,5 @@
 import {esc} from '../html';
-import {type Page, type PageProposal, type Project} from '../model';
+import {pagesLeftRefusal, type Page, type PageProposal, type Project} from '../model';
 import {FRAME_GAP, frameWidth, type FrameLayout} from '../editor/space';
 
 export const PROPOSAL_ROW_OFFSET=1400;
@@ -69,6 +69,8 @@ export function resolveProposal(project:Project,chosenPageId:string,mode:'replac
 
 export function discardProposals(project:Project,fromPageId:string):number{
   const ids=proposalsOf(project,fromPageId).map(p=>p.id);
+  // A board keeps a page (src/model.ts pagesLeftRefusal): proposals that are all it has stay.
+  if(pagesLeftRefusal(project.pages,project.pages.filter(p=>!ids.includes(p.id))))return 0;
   for(const id of ids)dropPage(project,id);
   if(!project.pages.some(p=>p.id===project.activePageId))project.activePageId=fromPageId;
   return ids.length;
