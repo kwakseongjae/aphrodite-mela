@@ -113,11 +113,11 @@ function themeSummary(block: Block, language: DevPanelLanguage): string {
 
 function contractHelp(kind: Block['kind'], language: DevPanelLanguage): string {
   if (isPattern(kind)) return patternSpecs[kind].help;
-  if (kind === 'features') return ui(language, 'One reason per line as `title|body`. Label is the section eyebrow.', '한 줄에 이유 하나, `제목|본문` 형식입니다. 라벨은 섹션 아이브로우입니다.');
+  if (kind === 'features') return ui(language, 'One reason per line as `title|body`. Label is the block eyebrow.', '한 줄에 이유 하나, `제목|본문` 형식입니다. 라벨은 블록 아이브로우입니다.');
   if (kind === 'products') return ui(language, 'One item per line as `title|price`. Optional description and per-row images.', '한 줄에 상품 하나, `제목|가격` 형식입니다. 소개와 행별 이미지는 선택입니다.');
   if (kind === 'navigation') return ui(language, 'Brand in the heading. Links in the body, separated by ·.', '제목은 브랜드명, 본문은 · 로 구분한 링크입니다.');
   if (kind === 'hero') return ui(language, 'Heading, body and action slots. Optional eyebrow. Image or calendar media.', '제목·본문·액션 슬롯입니다. 아이브로우는 선택이며, 미디어는 이미지 또는 캘린더입니다.');
-  return ui(language, 'Section kinds use heading, body and action slots. Row-based sections put one `a|b|c` record per line.', '섹션 종류는 제목·본문·액션 슬롯을 씁니다. 행 기반 섹션은 한 줄에 `a|b|c` 형식입니다.');
+  return ui(language, 'Block kinds use heading, body and action slots. Row-based blocks put one `a|b|c` record per line.', '블록 종류는 제목·본문·액션 슬롯을 씁니다. 행 기반 블록은 한 줄에 `a|b|c` 형식입니다.');
 }
 
 function rowsTable(text: string): string {
@@ -221,7 +221,7 @@ function pageHtmlSummary(page: Page, language: DevPanelLanguage): string {
   const kinds = [...new Set(page.blocks.map(b => b.kind))];
   const rows: [string, string][] = [
     [ui(language, 'Page', '페이지'), esc(page.name)],
-    [ui(language, 'Blocks', '컴포넌트'), code(page.blocks.length)],
+    [ui(language, 'Blocks', '블록'), code(page.blocks.length)],
     [ui(language, 'Kinds', '종류'), kinds.length ? esc(kinds.join(', ')) : esc('—')],
   ];
   return section(ui(language, 'Page', '페이지'), '', `<dl class="dev-panel-dl">${rows.map(([dt, dd]) => `<dt>${esc(dt)}</dt><dd>${dd}</dd>`).join('')}</dl>`);

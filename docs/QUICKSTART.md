@@ -11,8 +11,8 @@ Five minutes from a fresh download to an exported build contract. Everything her
 ## 2 · First run
 
 - **Language.** The welcome sheet follows your macOS language; switch between English and 한국어 at the top of it. The interface language and the *content* language of samples are separate (content language lives under the language menu → Content language…).
-- **Sample or blank.** *Start with a sample project* opens a small lighting brand with a desktop frame and a mobile frame side by side. *Create a blank project* asks for a name and gives you one empty frame.
-- **The tour.** The first time the editor opens, a few cards point at the tool rail on the left, 빠른 실행 (Quick actions) on that rail, a frame label and the agent connection, plus the card at the right when something is already picked (each card is shown only when what it points at is on screen). `Esc` skips it; ⌘K → *Show the editor tour again* replays it.
+- **Sample or blank.** *Start with a sample project* opens a small lighting brand with a desktop page and a mobile page side by side. *Create a blank project* asks for a name and gives you one empty page.
+- **The tour.** The first time the editor opens, a few cards point at the tool rail on the left, 빠른 실행 (Quick actions) on that rail, a page's name tag and the agent connection, plus the card at the right when something is already picked (each card is shown only when what it points at is on screen). `Esc` skips it; ⌘K → *Show the editor tour again* replays it.
 
 Where things live: projects and the per-project vault are under `~/Library/Application Support/studio.aphrodite.mela/`. Camera position, panel state and onboarding flags are per device.
 
@@ -20,12 +20,12 @@ Where things live: projects and the per-project vault are under `~/Library/Appli
 
 | Step | Do | See |
 |---|---|---|
-| Reference | Press `R` → **Try a sample reference** → **Analyze reference** → **Compare 3 directions** → **Spread all three on the space** | Three proposal frames appear under your frame with dashed gold outlines |
-| Decide | Click **Use this** on one proposal's label | The other two disappear; your frame takes that composition |
-| Fill | Press `G`, submit the form, then **Apply draft** | Sample copy and images land in the frame; the status line says *Saved* |
+| Reference | Press `R` → **Try a sample reference** → **Analyze reference** → **Compare 3 directions** → **Spread all three on the space** | Three proposal pages appear under your page with dashed gold outlines |
+| Decide | Click **Use this** on one proposal's label | The other two disappear; your page takes that composition |
+| Fill | Press `G`, submit the form, then **Apply draft** | Sample copy and images land in the page; the status line says *Saved* |
 | Edit | Click the hero, change the title in the inspector | The canvas updates as you type |
 | Connect | Allow the named agent’s request | The connection mark counts their changes. Keep editing alongside them. |
-| Handoff | Pick a block, open the card's **Code** tab; copy markup or page HTML | Read-only code view |
+| Handoff | Select a block, open the card's **Code** tab; copy markup or page HTML | Read-only code view |
 | Approve & export | Click **Approve direction**, then **Export** → **Download handoff .zip** | `PROMPT.md`, `DESIGN.md`, `tokens.json`, HTML with your images, project file |
 
 ## 4 · Connect your agent
@@ -42,10 +42,10 @@ Reading works whenever the app is open. Changing the design needs **Connected mo
 
 | Keys | Action |
 |---|---|
-| `V` `H` `A` `F` `R` `G` `P` | Select · Hand · Add component · New frame · Reference · Get Vibe · Preview |
-| ⌘K or `/` | Quick actions: find an action, a component or a frame |
+| `V` `H` `A` `F` `R` `G` `P` | Select · Hand · Add a block · New page · Reference · Get Vibe · Preview |
+| ⌘K or `/` | Quick actions: find an action, a block or a page |
 | Space + drag · wheel · ⌘wheel | Pan · pan · zoom |
-| ⇧1 · ⇧2 · ⌘0 | Fit all frames · fit the current frame · 100% |
+| ⇧1 · ⇧2 · ⌘0 | Zoom to fit · zoom to the selected page · 100% |
 | ⌘\ | Fold or unfold the left panel |
 | ⌘Z · ⇧⌘Z | Undo · redo |
 

@@ -272,18 +272,18 @@ test('wholly refused storage opens editable and both personal switches work unti
     await page.evaluate('scene.board()');
     assert.equal(await shownLock(page),'false');
     assert.ok(!(await receipts(page)).some(text=>text.includes('View only')));
-    await tryDuplicate(page,false,'Duplicate the picked page');
+    await tryDuplicate(page,false,'Duplicate the selected page');
     await assertPersonOnly(page,false,'View only');
     await clearReceipts(page);
     const onMessages=await observeReceipts(page,()=>menuLock(page));
     assertOnlyReceipt(onMessages,/could not be saved.*View only is on until you close this window/i);
-    await tryDuplicate(page,true,'Duplicate the picked page');
+    await tryDuplicate(page,true,'Duplicate the selected page');
     await assertPersonOnly(page,true,'View only');
     await clearReceipts(page);
     const offMessages=await observeReceipts(page,()=>quick('View only',page));
     assertOnlyReceipt(offMessages,/could not be saved.*View only is off until you close this window/i);
     assert.equal(await shownLock(page),'false');
-    await tryDuplicate(page,false,'Duplicate the picked page');
+    await tryDuplicate(page,false,'Duplicate the selected page');
   }finally{await page.close();}
 });
 
