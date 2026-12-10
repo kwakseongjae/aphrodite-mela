@@ -602,3 +602,59 @@ test('one drop, one answer: every file of a drop that cannot come in is named wi
     await rm(dir, {recursive: true, force: true});
   }
 });
+
+async function installHandOver(handed: {grant: string; name: string; html: string}[], extra: NativeMock = {}) {
+  await installNativeMock(extra);
+  await rig.page.evaluate(`(() => {
+    const handed = ${JSON.stringify(handed)};
+    window.__TAKES__ = 0;
+    const inner = window.__TAURI_INTERNALS__.invoke;
+    window.__TAURI_INTERNALS__.invoke = async (cmd, args = {}) => {
+      if (cmd === 'html_import_take') { window.__TAKES__++; return handed.splice(0).map(h => ({grant: h.grant, names: [h.name], overflow: 0})); }
+      if (cmd === 'html_project_describe') { return {issues: [], folders: [{grant: args.grant, name: args.grant, names: [window.__FILES_BY_GRANT__[args.grant].name], overflow: 0, issues: []}]}; }
+      if (cmd === 'html_import_read' && window.__FILES_BY_GRANT__[args.grant]) return new TextEncoder().encode(window.__FILES_BY_GRANT__[args.grant].html).buffer;
+      return inner(cmd, args);
+    };
+    window.__FILES_BY_GRANT__ = Object.fromEntries(handed.map(h => [h.grant, h]));
+  })()`);
+}
+
+test('files macOS hands over together open one sheet with all of them', async () => {
+  const {page} = rig;
+  await installHandOver([{grant: 'o1', name: 'one.html', html: '<title>First handed</title>'}, {grant: 'o2', name: 'two.html', html: '<title>Second handed</title>'}]);
+  await page.evaluate('scene.htmlOpened()');
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  const text = await sheet.innerText();
+  assert.match(text, /First handed/);
+  assert.match(text, /Second handed/);
+  assert.equal(await page.locator('#modal-root [data-bring-in-sheet]').count(), 1);
+});
+
+test('a hand-over that arrives while a bring-in runs waits until it ends, then opens; it never replaces the running one', async () => {
+  const {page} = rig;
+  await installHandOver([{grant: 'o1', name: 'late.html', html: '<title>Handed late</title>'}], {
+    publishDelayMs: 400,
+    pick: {tree: {issues: [], folders: [
+      {grant: 'root', name: '묶음', names: [], overflow: 0, issues: []},
+      {grant: 'c1', name: '가', directory: '가', names: ['a.html'], overflow: 0, issues: []},
+      {grant: 'c2', name: '나', directory: '나', names: ['b.html'], overflow: 0, issues: []},
+    ]}},
+    files: {c1: {'a.html': '<img src="1.png">'}, c2: {'b.html': '<img src="2.png">'}},
+    media: {c1: {'1.png': {sha: '1'.repeat(64), bytes: 9, mime: 'image/png'}}, c2: {'2.png': {sha: '2'.repeat(64), bytes: 9, mime: 'image/png'}}},
+  });
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-tree"]').click();
+  const tree = page.locator('#modal-root [data-bring-in-sheet="tree"]');
+  await tree.waitFor({state: 'visible'});
+  await tree.locator('[data-action="bring-in-apply"]').click();
+  await page.locator('#modal-root .ui-bi-busy').waitFor({state: 'visible'});
+  await page.evaluate('scene.htmlOpened()');
+  await page.waitForTimeout(150);
+  assert.equal(await page.evaluate(() => (window as any).__TAKES__), 0, 'nothing is taken while the bring-in runs');
+  assert.equal(await page.locator('#modal-root [data-action="bring-in-stop"]').count(), 1, 'the running bring-in keeps its Stop');
+  const look = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await look.waitFor({state: 'visible', timeout: 20000});
+  assert.match(await look.innerText(), /Handed late/);
+  assert.equal(await page.evaluate(() => (window as any).__TAKES__), 1);
+});

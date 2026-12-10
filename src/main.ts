@@ -1525,6 +1525,7 @@ function closeModal() { if(bringInState?.busy)return; bringInState=null; cancelP
   // A request closed by anything but the person's answer (answerAsk) is still waiting: it comes back.
   offerAsk();
   offerTrouble();
+  if(htmlOpenedWaiting){htmlOpenedWaiting=false;void takeHtmlOpened();}
 }
 function askOpen(){return !!modalRoot.querySelector('.ask-dialog');}
 /** Takes the answered request away. A dialog that opened under it (see showModal) is left for the person. */
@@ -1790,6 +1791,8 @@ async function openBringIn(source:ProjectSelection|File[],onBoard:boolean,via:'p
   // What does not all fit on this board goes to new boards, and the sheet says why "this board" cannot be chosen.
   const hereWontFit=destination==='current'?wontFitHere(plan,uiLanguage):undefined;
   if(hereWontFit){destination='new';plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});}
+  // Planning took a moment: a bring-in that started meanwhile keeps the screen.
+  if(bringInState?.busy)return;
   const boardName=plan.boards.find(b=>b.destination==='new')?.name??'';
   bringInState={source,plan,onBoard,boardId:project.id,destination,boardName,via,at,unchecked:new Set(),busy:false,hereWontFit,alongside};
   paintBringInModal(false);
@@ -1855,15 +1858,18 @@ function bindHomeDrop(){
   home.addEventListener('dragleave',e=>{if(!home.contains(e.relatedTarget as Node))clearDropOverlay();});
   home.addEventListener('drop',e=>handleFileDrop(e,'home'));
 }
+let htmlOpenedWaiting=false;
 async function takeHtmlOpened(){
   if(!hasNativeImport())return;
+  // Handed over while a sheet is open or a bring-in runs, it waits for that to close (closeModal): it never replaces what is on screen.
+  if(bringInState||modalRoot.children.length){htmlOpenedWaiting=true;return;}
   try{
     const {takeGrantedHtml,describeHtmlChoice}=await import('./import/native');
     const items=await takeGrantedHtml();
-    for(const item of items){
-      const sel=await describeHtmlChoice(item,false);
-      await openBringIn(sel,screen==='editor','open');
-    }
+    if(!items.length)return;
+    // What macOS hands over together is looked at together, in one sheet.
+    const chosen=await Promise.all(items.map(item=>describeHtmlChoice(item,false)));
+    await openBringIn({folders:chosen.flatMap(c=>c.folders),issues:chosen.flatMap(c=>c.issues)},screen==='editor','open');
   }catch(error){toast(reasonSentence(typeof error==='string'?error:'io',uiLanguage));}
 }
 async function readImage(file: File, agent = false): Promise<string> {

@@ -162,6 +162,7 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       watchFileWrites:()=>{const put=frameHost.put.bind(frameHost);let writes=0;
         frameHost.put=(...args)=>{writes++;return put(...args);};window.scene.fileWrites=()=>writes;},
       storeLock:(id,on)=>setViewOnly(store,id,on),
+      htmlOpened:()=>takeHtmlOpened(),
       boardJson:()=>JSON.stringify(project,null,2),
       approved:()=>isApproved(project),
       /* 0.3-N4: the card comes with a selection; the component search is in the panel's 자료 view. */
