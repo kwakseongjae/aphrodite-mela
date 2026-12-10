@@ -219,6 +219,10 @@ test('on a new board, the hidden first page is not a target, and the person\'s u
     assert.equal(refused.status, 409, `${op}: ${JSON.stringify(refused).slice(0, 300)}`);
     assert.match(String(refused.error), /not shown yet/);
   }
+  for (const op of ['delete_page', 'duplicate_page']) {
+    const sneaked = await apply({page_id: starter, ops: [{op: 'add', component_kind: 'hero'}, {op, page_id: starter}]});
+    assert.equal(sneaked.status, 409, `add then ${op}: ${JSON.stringify(sneaked).slice(0, 300)}`);
+  }
   assert.equal(await seq(), at, 'nothing reached the ledger');
   assert.equal((await shown()).frame, made.created_pages[0].page_id, 'nothing moved on screen');
   await personUndo();
@@ -333,6 +337,26 @@ test('an open page menu says the only page cannot be deleted once an agent leave
   assert.equal(await lastToast(), 'This is the only page on the board.', 'a press that cannot delete says why');
   assert.equal(await seq(), at);
   assert.equal((await board()).pages.length, 1);
+});
+
+test('the open page menu follows the pages both ways, with an html page on screen', async () => {
+  const c0 = await run('contract');
+  const made = await run('apply', {reason: WHY, base_revision: c0.revision, ops: [{op: 'html_page', name: 'Only', html: '<h1>Only</h1>'}]});
+  assert.equal(made.ok, true, JSON.stringify(made).slice(0, 300));
+  const only = made.created_pages[0].page_id as string;
+  const rest = (await board()).pages.filter((p: Any) => p.id !== only).map((p: Any) => ({op: 'delete_page', page_id: p.id}));
+  const left = await apply({ops: rest});
+  assert.equal(left.ok, true, JSON.stringify(left).slice(0, 300));
+  assert.equal((await shown()).frame, only, 'the html page is on screen, alone');
+  await pressAndWait('page-menu');
+  const row = () => rig.page.evaluate(() => { const b = document.querySelector('#modal-root .project-menu-actions [data-action="delete-page"]') as HTMLElement | null; return b ? {off: b.getAttribute('aria-disabled'), why: b.dataset.why ?? ''} : null; });
+  assert.deepEqual(await row(), {off: 'true', why: 'This is the only page on the board.'}, 'one page: Delete says why not');
+  const copy = await apply({ops: [{op: 'duplicate_page', page_id: only}]});
+  assert.equal(copy.ok, true, JSON.stringify(copy).slice(0, 300));
+  assert.deepEqual(await row(), {off: null, why: ''}, 'two pages: Delete is offered again');
+  const gone = await apply({ops: [{op: 'delete_page', page_id: copy.created_pages[0].page_id}]});
+  assert.equal(gone.ok, true, JSON.stringify(gone).slice(0, 300));
+  assert.deepEqual(await row(), {off: 'true', why: 'This is the only page on the board.'}, 'one again: says why not again');
 });
 
 test('every agent surface reaches them; behind a closed door, against an older revision, or in a batch that fails last, nothing changes', async () => {

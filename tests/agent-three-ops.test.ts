@@ -299,6 +299,14 @@ test('a new board\'s hidden first page is not a target of either page op, and no
     assert.match(r.error, /not shown yet/, op);
     assert.match(r.error, /"op": ?"page"/, op);
   }
+  // Hidden is read off the board as the batch found it: an op earlier in the same batch that puts a component on the page does not make it a target.
+  for (const op of ['delete_page', 'duplicate_page']) {
+    const r = ran(p, {page_id: starter, ops: [{op: 'add', component_kind: 'hero'}, {op, page_id: starter}]});
+    assert.ok(!r.ok, `add then ${op}`);
+    assert.equal(r.index, 1);
+    assert.equal(r.status, 409);
+    assert.match(r.error, /not shown yet/);
+  }
 });
 
 /* Ruling 7: with the hidden first page open, the page on screen is the first the board shows. Deleting it opens the next
@@ -339,6 +347,9 @@ test('a batch lands whole or not at all, and a page deleted earlier in it is not
   // Ruling 4: the reply names only what is on the board at the end, whatever took a page away; here a patch in the same batch.
   const patched = landed(p, {page_id: b.id, ops: [{op: 'duplicate', block_id: b.blocks[0].id}], patch: [{op: 'remove_page', page_id: b.id}]});
   assert.deepEqual(patched.duplicated, [], 'no copy is named on a page the patch took away');
+  const swapped = landed(p, {page_id: b.id, ops: [{op: 'duplicate', block_id: b.blocks[0].id}], patch: [{op: 'remove_page', page_id: b.id}, {op: 'insert_page', index: 1, page: json(b)}]});
+  assert.ok(swapped.project.pages.some(x => x.id === b.id), 'a page with the same id is back');
+  assert.deepEqual(swapped.duplicated, [], 'nor a copy the page put back in its place does not hold');
   const twice = ran(p, {ops: [{op: 'delete_page', page_id: c.id}, {op: 'duplicate_page', page_id: c.id}]});
   assert.ok(!twice.ok);
   assert.equal(twice.status, 404);
