@@ -649,6 +649,20 @@ mod tests {
     }
 
     #[test]
+    fn a_card_without_a_web_address_attaches_to_nothing() {
+        let data = tempfile::tempdir().unwrap();
+        let (app, main, _) = archive_app(data.path());
+        let note = references_add(app.handle().clone(), json!({"kind": "note", "note": "a note with no address"}), None).unwrap();
+        let card = json!({"schema": CARD_SCHEMA, "identity": {}});
+        for url in [json!(""), json!(null), json!("javascript:a()"), json!("file:///etc/hosts")] {
+            let kept = references_card_keep(main.clone(), app.state(), "shell".into(), json!({"url": url}), card.clone(), None);
+            assert!(kept.is_err(), "{url}");
+        }
+        assert!(!data.path().join(FOLDER).join(CARDS).exists() || fs::read_dir(data.path().join(FOLDER).join(CARDS)).unwrap().next().is_none(), "no card was written");
+        assert_eq!(read_index(&data.path().join(FOLDER)), vec![note], "the note is as it was");
+    }
+
+    #[test]
     fn a_card_is_capped_shaped_and_named_by_an_entry_id() {
         let data = tempfile::tempdir().unwrap();
         let (app, main, _) = archive_app(data.path());

@@ -237,6 +237,7 @@ test('every address left in a fetched page is a file it fetched, a web link to f
     '<a id="mail" href="mailto:a@b.example">d</a>', '<a id="frag" href="#top">e</a>', '<a id="ws" href=" \x01HTTPS://Site.example/x ">f</a>',
     '<form id="form" action="/send"></form>', '<iframe id="frame" src="https://maps.example/"></iframe>', '<video id="video" src="/loop.mp4" poster="/none.png"></video>',
     '<link id="pre" rel="preload" href="/font.woff2">', '<object id="obj" data="/x.swf"></object>', '<svg><image id="svgimg" href="' + own + '"/></svg>',
+    '<svg><rect id="mask" mask="url(' + own + ')" filter="url(//localhost/f.svg#f)" fill="url(#grad)" cursor="url(/c.cur), auto"/></svg>',
   ].join('');
   await withWeb({'https://site.example/': {body: '<!doctype html><title>t</title>' + body}, 'https://site.example/img/hero': {body: PNG}}, async () => {
     const site = await prepareSite('https://site.example/', 'bring', person);
@@ -249,6 +250,7 @@ test('every address left in a fetched page is a file it fetched, a web link to f
       ['rel', 'href', 'https://site.example/about'], ['proto', 'href', 'https://other.example/x'], ['plain', 'href', '#'], ['mail', 'href', '#'],
       ['frag', 'href', '#top'], ['ws', 'href', 'https://site.example/x'], ['form', 'action', '#'], ['frame', 'src', '#'], ['video', 'src', '#'],
       ['video', 'poster', '#'], ['pre', 'href', '#'], ['obj', 'data', '#'], ['svgimg', 'href', '#'],
+      ['mask', 'mask', 'url("#")'], ['mask', 'filter', 'url("#")'], ['mask', 'fill', 'url(#grad)'], ['mask', 'cursor', 'url("#"), auto'],
     ]) assert.equal(at(id, name), value, id + ' ' + name);
     assert.match(html, /<div id="sty" style="background:url\(&quot;#&quot;\)">/);
     assert.match(html, /\.a\{background:url\("#"\)\}/);
