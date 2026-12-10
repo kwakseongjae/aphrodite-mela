@@ -323,7 +323,7 @@ export const words={
   'layers.blocks':pair('Blocks of this page','이 페이지의 블록'),
   'msg.unread':pair('We could not read the saved data, so saving has stopped. Download the original data to recover it.','저장 데이터를 읽지 못해 쓰기를 중지했습니다. 원본 데이터를 내려받아 복구해주세요.'),
   'msg.vaultDesktop':pair('The file vault is in the desktop app.','파일 보관함은 데스크탑 앱에서 사용할 수 있습니다.'),
-  'msg.pickToEdit':pair('Pick a component on the board to edit its words and pictures.','캔버스의 컴포넌트를 선택하면 문구와 이미지를 편집할 수 있습니다.'),
+  'msg.pickToEdit':pair('Pick a block on the board to edit its words and pictures.','보드의 블록을 고르면 문구와 이미지를 편집할 수 있습니다.'),
   'msg.reviewDone':pair('Carry the screens you checked on into code.','확인한 화면을 코드 작업으로 이어가세요.'),
   'msg.reviewAsk':pair('Check the screens and settle the design direction.','화면을 확인하고 디자인 방향을 확정하세요.'),
   'msg.pageFull':pair('A page holds at most 100 components.','페이지당 최대 100개 컴포넌트를 지원합니다.'),

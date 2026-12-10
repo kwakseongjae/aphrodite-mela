@@ -8,13 +8,13 @@ const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
 const i18n=readFileSync(new URL('../src/i18n.ts',import.meta.url),'utf8');
 
 const chrome=[
-  'Look & feel','Component properties','Layout & nesting','Preview','Export',
+  'Look & feel','Block properties','Layout & nesting','Preview','Export',
   'Approve direction','Keyboard shortcuts','Quick actions','Agent connection',
   'Get Vibe','Choose design system',
-  'Selected component','Color palette','Ready to export','Import your DESIGN.md',
+  'Picked block','Color palette','Ready to export','Import your DESIGN.md',
   'Add a section','Click to edit · Drag to move the frame',
   'Direction, decided.','Like where this is going?','Reference','Manage board',
-  'Page options','Component variation','Parent frame','Page root',
+  'Page options','Block variation','Parent frame','Page root',
 ];
 
 function escapeRe(value:string){return value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
