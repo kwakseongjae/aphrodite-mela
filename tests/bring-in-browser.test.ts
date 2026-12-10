@@ -623,7 +623,7 @@ async function installHandOver(handed: {grant: string; name: string; html: strin
     const inner = window.__TAURI_INTERNALS__.invoke;
     window.__TAURI_INTERNALS__.invoke = async (cmd, args = {}) => {
       if (cmd === 'html_import_take') { window.__TAKES__++; return handed.splice(0).map(h => ({grant: h.grant, names: [h.name], overflow: 0})); }
-      if (cmd === 'html_project_describe') { return {issues: [], folders: [{grant: args.grant, name: args.grant, names: [window.__FILES_BY_GRANT__[args.grant].name], overflow: 0, issues: []}]}; }
+      if (cmd === 'html_project_describe' && window.__FILES_BY_GRANT__[args.grant]) { return {issues: [], folders: [{grant: args.grant, name: args.grant, names: [window.__FILES_BY_GRANT__[args.grant].name], overflow: 0, issues: []}]}; }
       if (cmd === 'html_import_read' && window.__FILES_BY_GRANT__[args.grant]) return new TextEncoder().encode(window.__FILES_BY_GRANT__[args.grant].html).buffer;
       return inner(cmd, args);
     };
@@ -1077,4 +1077,44 @@ test('a folder whose inner folders hold no pages is one board, and its inner fol
   await sheet.waitFor({state: 'visible'});
   assert.match(await sheet.innerText(), /blog/);
   assert.match(await sheet.innerText(), /안쪽 폴더 "blog"의 파일은 살펴보지 않았어요/);
+});
+
+async function holdDiskWrites() {
+  await rig.page.evaluate(() => {
+    const w = window as any, inner = w.__TAURI_INTERNALS__.invoke;
+    w.__HOLD_WRITE__ = false;
+    w.__TAURI_INTERNALS__.invoke = (cmd: string, args: any = {}) => {
+      if (cmd === 'workspace_read') return Promise.resolve({revision: 0, path: '/held', data: null});
+      if (cmd === 'workspace_write') return w.__HOLD_WRITE__ ? new Promise(yes => { w.finishWrite = () => { w.__HOLD_WRITE__ = false; yes(args.expected + 1); }; }) : Promise.resolve(args.expected + 1);
+      return inner(cmd, args);
+    };
+    w.scene.attachDisk();
+  });
+}
+
+test('a new-board landing waits for the board in view to be left and the disk to catch up, and a hand-over waits with it (fix 2 #5: L6, bringInLanding)', async () => {
+  const {page} = rig;
+  await installHandOver([{grant: 'o1', name: 'late.html', html: '<title>Handed during landing</title>'}], twoPageFolder);
+  await holdDiskWrites();
+  const here = (await board()).id;
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  await sheet.locator('[data-action="bring-in-where"][data-where="new"]').click();
+  await page.waitForFunction(() => document.querySelector('#modal-root [data-action="bring-in-apply"]')?.textContent === '새 보드 만들기');
+  await page.evaluate(() => { (window as any).__HOLD_WRITE__ = true; });
+  await sheet.locator('[data-action="bring-in-apply"]').click();
+  await page.waitForFunction(() => typeof (window as any).finishWrite === 'function', null, {timeout: 10000});
+  await page.waitForTimeout(400);
+  assert.equal((await board()).id, here, 'the new board does not open before the disk has caught up');
+  await page.evaluate('scene.htmlOpened()');
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator('#modal-root [data-bring-in-sheet]').count(), 0, 'a hand-over waits while the landing is under way');
+  await page.evaluate(() => (window as any).finishWrite());
+  await page.waitForFunction(h => JSON.parse((window as any).scene.boardJson()).id !== h, here, {timeout: 10000});
+  const handed = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await handed.waitFor({state: 'visible', timeout: 10000});
+  assert.match(await handed.innerText(), /Handed during landing/);
+  assert.equal(await handed.locator('[data-action="bring-in-apply"]').innerText(), '이 보드에 넣기', 'it plans for the board the landing opened');
 });

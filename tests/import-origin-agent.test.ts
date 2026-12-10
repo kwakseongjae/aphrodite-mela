@@ -97,3 +97,20 @@ test('no agent read carries where a person\'s page came from, and the person\'s 
   assert.ok(back, 'redo puts the page back');
   assert.deepEqual(back.importOrigin, landed.importOrigin, 'with where it came from');
 });
+
+test('an agent cannot set where a page came from either, on any transport (fix 2 #5)', async () => {
+  for (const surface of SURFACES) {
+    const before = await board();
+    const revision = (await run('contract', {}, surface)).revision;
+    const res = await run('apply', {
+      reason: 'Mark where this page came from.',
+      base_revision: revision,
+      patch: [{op: 'set', on: 'page', page_id: before.pages[0].id, field: 'importOrigin', value: {file: 'contract.html', folder: '대표 개인 폴더', via: 'pick'}}],
+    }, surface);
+    assert.notEqual(res.ok, true, surface + ': ' + JSON.stringify(res));
+    assert.match(String(res.error), /importOrigin/);
+    const after = await board();
+    assert.ok(!after.pages.some((p: any) => p.importOrigin), surface + ': no page carries an origin an agent set');
+    assert.equal(after.ledger?.changes?.length ?? 0, before.ledger?.changes?.length ?? 0);
+  }
+});
