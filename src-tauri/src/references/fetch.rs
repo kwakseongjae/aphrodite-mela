@@ -285,9 +285,17 @@ async fn destinations(net: &mut impl Network, url: &Url) -> Result<Vec<SocketAdd
 }
 
 /// The redirect loop every reader shares: each hop is checked again from the start, the client follows none, at most five.
-async fn hops(net: &mut impl Network, mut url: Url, accept: &str, _until: Option<Instant>) -> Result<(Url, Response), Refusal> {
+async fn hops(net: &mut impl Network, mut url: Url, accept: &str, until: Option<Instant>) -> Result<(Url, Response), Refusal> {
+    // An operation's deadline is checked before each lookup and each connection, not only when its timer is next polled.
+    let late = || until.is_some_and(|deadline| Instant::now() >= deadline);
     for redirects in 0..=MAX_REDIRECTS {
+        if late() {
+            return Err(Refusal::TimedOut);
+        }
         let addresses = destinations(net, &url).await?;
+        if late() {
+            return Err(Refusal::TimedOut);
+        }
         let response = net
             .get(&url, &addresses, accept)
             .await
@@ -558,6 +566,9 @@ impl Operation {
         precheck(&url)?;
         if want == Want::File && self.purpose == Purpose::Read {
             return Err(Refusal::NotInReading);
+        }
+        if Instant::now() >= self.deadline {
+            return Err(Refusal::TimedOut);
         }
         {
             let mut left = self.left.lock().unwrap();
