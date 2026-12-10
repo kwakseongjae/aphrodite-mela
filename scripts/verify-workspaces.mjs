@@ -255,7 +255,10 @@ check('the empty board and 자료 view say what can be dropped on the board', as
   assert.match(await evaluate(`document.querySelector('.board-empty')?.textContent ?? ''`), /그림|picture/i);
   await view('assets'); await sleep(150);
   assert.ok(await evaluate(`!!document.querySelector('.library-drop')`), 'the 자료 view says what can be dropped');
-  assert.match(await evaluate(`document.querySelector('.library-drop')?.textContent ?? ''`), /보드에 끌어다 놓아도 돼요|drop HTML files, pictures and videos/i);
+  // The note says what a drop takes, in whichever language the window is in, and never invites a folder, which a drop cannot read (0.3-L2a fix 2 #7).
+  const note = (await evaluate(`document.querySelector('.library-drop')?.textContent ?? ''`)).trim();
+  assert.match(note, /^(HTML 파일, 그림, 영상은 보드에 끌어다 놓아도 돼요\.|You can also drop HTML files, pictures and videos on the board\.)$/, note);
+  assert.doesNotMatch(note, /\bfiles? (or|and) (a )?folders?\b|\bdrop (a |the )?folders?\b|파일이나 폴더|파일과 폴더|폴더를 (여기에 )?(끌어다|놓)/i, 'the note invites no folder: ' + note);
 });
 check('the first page an agent puts on that board is in view', async () => {
   assert.equal((await agent('connect', {}, 'claude-code')).status, 'asked');
