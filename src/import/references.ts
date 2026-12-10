@@ -173,12 +173,12 @@ export class References {
     } catch (error) { this.skip(url, readCode(error)); return portable(url); }
   }
 
-  async text(name: string, url: string, tag: 'script' | 'style', fallback: string) {
+  async text(name: string, url: string, tag: 'script' | 'style', fallback: string, transport?: {charset?: string | null}) {
     if (!(tag === 'style' ? /\.css$/i : /\.(?:js|mjs|cjs)$/i).test(name)) { this.skip(url, 'unsupported'); return; }
     let bytes: Uint8Array, decoded;
     try {
       bytes = await this.source.read(name, tag);
-      decoded = decode(bytes, tag === 'style' ? 'css' : 'script', fallback);
+      decoded = decode(bytes, tag === 'style' ? 'css' : 'script', fallback, transport);
     } catch (error) { this.skip(url, readCode(error)); return; }
     const {text} = decoded;
     if (text.length > MAX_PAGE_HTML) { this.skip(url, 'too_large'); return; }

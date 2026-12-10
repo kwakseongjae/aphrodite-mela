@@ -136,11 +136,12 @@ class SiteReferences extends References {
     if (tag !== 'style') return undefined;
     let bytes: Uint8Array;
     try { bytes = await this.source.read(name, 'style'); } catch (error) { this.issue({address: url, code: code(error), kind: 'stylesheet'}); return undefined; }
-    const charset = this.charsets.get(name) ?? fallback;
+    // The header's charset is the transport's, as for the page: it comes before the sheet's @charset, and one the reader does not know is none.
+    const transport = {charset: this.charsets.get(name)};
     let length = 0;
-    try { length = decode(bytes, 'css', charset).text.length; } catch { /* the engine reports it */ }
+    try { length = decode(bytes, 'css', fallback, transport).text.length; } catch { /* the engine reports it */ }
     if (this.inlined + length > this.room) { this.issue({address: url, code: 'page_full', kind: 'stylesheet'}); return undefined; }
-    const sheet = await super.text(name, url, tag, charset);
+    const sheet = await super.text(name, url, tag, fallback, transport);
     if (!sheet) return undefined;
     this.inlined += sheet.text.length;
     const text = absolute(sheet.text, this.book.base(name));
