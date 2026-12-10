@@ -277,3 +277,10 @@ test('bring-in words use page, block and 고르다: no frame, component or 선�
   }
   assert.equal(words['bring.kindTree'].ko, '폴더 묶음');
 });
+
+test('one thing, one name: nothing in src calls the board file row under 넣기 "보드 가져오기" or "Import board" any more', () => {
+  const walk = (dir: string): string[] => readdirSync(dir).flatMap(name => { const p = join(dir, name); return statSync(p).isDirectory() ? walk(p) : /\.(ts|mjs)$/.test(name) ? [p] : []; });
+  const src = resolve(fileURLToPath(new URL('../src', import.meta.url)));
+  const hits = walk(src).flatMap(p => readFileSync(p, 'utf8').split('\n').map((line, i) => [p.slice(src.length + 1), i + 1, line] as const)).filter(([, , line]) => /보드 가져오기|Import board/.test(line)).map(([p, n]) => `${p}:${n}`);
+  assert.deepEqual(hits, []);
+});

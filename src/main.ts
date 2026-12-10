@@ -978,7 +978,7 @@ let troubleSeen='';
 function troubleKey(t:Trouble){return t.kind+':'+(t.kind==='vanished'||t.kind==='empty'?t.path:t.detail);}
 /** The person is typing into a field of the window (not a dialog's): a dialog that opened on its own would take the keys from them. */
 function typing(){const on=document.activeElement;return on instanceof HTMLElement&&on.matches('input,textarea,select,[contenteditable="true"]')&&!modalRoot.contains(on);}
-/** The backup's text opens again through Import board: it is under the file limit and the importer itself takes it. The importer reads the text only. */
+/** The backup's text opens again through 넣기's board file row (import-project): it is under the file limit and the importer itself takes it. The importer reads the text only. */
 function reimportable(text:string){if(new TextEncoder().encode(text).length>20_000_000)return false;try{importedProject(text,library);return true;}catch{return false;}}
 function refreshBackupFormat(text?:string){
   const line=modalRoot.querySelector('[data-backup-format]');
