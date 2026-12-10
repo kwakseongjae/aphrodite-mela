@@ -18,9 +18,21 @@ No agent transport has a path in. The command table has no row, route, tool or c
 | Its stylesheets: `<link rel="stylesheet">` and leading `@import`, to the import engine's depth (3 more levels) and count | The same |
 | Nothing else | The pictures (PNG, JPEG, GIF, WebP) and fonts (WOFF, WOFF2, TTF, OTF) the page and its stylesheets name |
 
-**Never fetched:** scripts, frames (`iframe`, `frame`, `embed`, `object`), video and sound (`video`, `audio`, and a `source` or `track` inside them), and anything else. These stay in the page as written, and the report counts them. A web font named in a stylesheet is listed on the card, never fetched for it. There is no script kind in the native reader. The site module never asks the import engine to locate a script, so the engine never inlines one.
+**Never fetched:** scripts, frames (`iframe`, `frame`, `embed`, `object`), video and sound (`video`, `audio`, and a `source` or `track` inside them), and anything else. Frames, video and sound stay in the page as written; the report counts them. A web font named in a stylesheet is listed on the card, never fetched for it. There is no script kind in the native reader.
 
-**Inline scripts.** A page's own `<script>` blocks and `on…` attributes stay in the page. On the board they run inside the free page's wall, as any free page's scripts do (`script-src 'unsafe-inline'`, `connect-src 'none'`, no network). The report counts external scripts, inline scripts and event handlers separately. Whether a page from another site keeps its inline scripts is an open decision for the planner.
+**Nothing of a fetched page can run.** Its scripts came from the remote site, inline or not, so they are remote scripts. Before the page is planned, one function (`strip` in `src/site/read.ts`) takes out every way it has to run code, and the preview and the landing get that same document:
+
+| In the fetched page | What is done | Why it is the safe choice |
+| --- | --- | --- |
+| `<script>`, inline or external, any case, in HTML, SVG or a `<template>`, of any `type` | Removed with its text; an external one is never fetched | Any script element left could run, and no `type` test can be trusted to make one inert |
+| An `on…` attribute, any case, with any spacing | Removed | An event handler is inline script |
+| A `javascript:` address in `href`, `src`, `action`, `formaction`, `data`, `xlink:href`, `poster`, `background` and the like, or in an SVG animation's `to`, `from`, `values` or `by` | Removed | It is read as a browser reads it: entities decoded, leading spaces and controls dropped, tabs and newlines dropped anywhere, any case |
+| `srcdoc` on a frame | Removed | It is a page of its own; none is kept |
+| `<meta http-equiv="refresh">` (and `set-cookie`) | Removed | A page that sends itself elsewhere navigates without the person's press |
+| `<base>` | Its `href` resolves the page's own addresses (when it is a web address); then it is removed | Nothing on the board resolves through a base the person cannot see |
+| Words that only look like code: a `title`, a `data-` attribute, `<noscript>` | Kept | They run nothing |
+
+The report counts each kind removed: `removed.externalScripts` (also `notFetched.script`), `inlineScripts`, `handlers`, `javascriptUrls`, `srcdocs`, `refreshes` and `bases`. A page the person brings in from their own files never comes this way and keeps its scripts as written (`docs/IMPORT-HTML.md`). CSS cannot run code in WebKit, so stylesheets are not stripped.
 
 A page from the web cannot name a file on the person's board or machine, or one of their pages. A `media:`, `page:`, `file:` or `asset:` address in an attribute (`src`, `href`, `poster`, `data`, `action` and the like), a `srcset` or a CSS `url()` is refused as `outside` and written as `#`.
 
@@ -87,10 +99,10 @@ The import engine's own codes pass through as it names them, for example `css_cy
 - `document`: the page as it would land, with its stylesheets inlined and its pictures and fonts named `media:<sha256>`. To show it behind the wall first, take the bytes from `transport.media(sha)`.
 - `media`: the hashes of the pictures and fonts.
 - `origin`: `{address, finalAddress, fetchedAt, kind: 'other-site'}`.
-- `report`: what did not come, with codes (`issues`, at most 128, then `overflow`), what was never fetched by kind, the script counts, and what came.
+- `report`: what did not come, with codes (`issues`, at most 128, then `overflow`), what was never fetched by kind (`notFetched`), what was removed by kind (`removed`), and what came.
 - `onProgress` is called with `page`, then `styles` (n of m, m growing as `@import`s are found), then `files`. `readSite` adds `card`.
 
-Inside, each fetched address becomes a file of the import engine, keyed by that address. Relative references resolve against the final address after redirects, a stylesheet's against its own final address, and the page's against any `<base href>`. `resolvePage` and `rewriteCss` then do what they do for a person's own files. Each fetched stylesheet's references are made absolute before the engine reads it. So a reference left as written means the same thing once its sheet is inlined, and one missing picture never drops a whole stylesheet.
+Inside, the page is stripped first (above). Then each fetched address becomes a file of the import engine, keyed by that address. Relative references resolve against the final address after redirects, a stylesheet's against its own final address, and the page's against its `<base href>` when that is a web address. `resolvePage` and `rewriteCss` then do what they do for a person's own files. Each fetched stylesheet's references are made absolute before the engine reads it. So a reference left as written means the same thing once its sheet is inlined, and one missing picture never drops a whole stylesheet.
 
 `landSite(prepared, dispatch, target)` lands the page on the current board as a free page. It does this in one undoable change, on the person's `edit.import-html` row, through the import engine's own placement. Its pictures and fonts are staged at that moment, published when the change lands, and let go if it does not. If they cannot be settled after the page has landed, the page stays and the result carries a `finishIssue` code, as with the HTML import. Land within the reading's 5 minutes. Otherwise the reading has ended (`no_session`), and the page has to be opened again. `transport.close()` lets a reading go that will not land.
 
