@@ -16,7 +16,8 @@ use tauri::{AppHandle, Manager};
 
 use crate::image_library::{base64_decode, base64_encode, content_id, extension, safe_scope, sniff};
 
-pub(crate) mod fetch;
+mod fetch;
+pub(crate) mod site;
 
 const FOLDER: &str = "references";
 const INDEX: &str = "index.json";

@@ -5,7 +5,7 @@
 //! decodes them (src/site/). Pictures and fonts stay in this process's memory until the page lands, so nothing is written
 //! while the person is only looking.
 use crate::import::ImportState;
-use crate::references::fetch::{Got, Operation, Purpose, Refusal, Want};
+use super::fetch::{Got, Operation, Purpose, Refusal, Want};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::collections::{HashMap, VecDeque};

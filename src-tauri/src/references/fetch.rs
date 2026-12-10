@@ -27,7 +27,7 @@ pub enum LookupError {
 /// Why one request of a site's reading brought nothing back (0.3-H4). The shell gets the code and the screens write the
 /// sentence. The first six are refused before any request, and the title lookup folds all of them into its three.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Refusal {
+pub(super) enum Refusal {
     HttpsOnly,
     HasPort,
     HasCredentials,
@@ -52,7 +52,7 @@ pub(crate) enum Refusal {
 }
 
 impl Refusal {
-    pub(crate) fn code(self) -> &'static str {
+    pub(super) fn code(self) -> &'static str {
         match self {
             Self::HttpsOnly => "https_only",
             Self::HasPort => "has_port",
@@ -396,7 +396,7 @@ pub(super) async fn reference(url: &str, user_agent: String) -> Result<Value, Lo
 /// What one request of a site's reading may bring back.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum Want {
+pub(super) enum Want {
     Page,
     Style,
     File,
@@ -412,12 +412,12 @@ impl Want {
     }
 }
 
-pub(crate) struct Got {
-    pub(crate) asked: Url,
-    pub(crate) url: Url,
-    pub(crate) mime: String,
-    pub(crate) charset: Option<String>,
-    pub(crate) bytes: Vec<u8>,
+pub(super) struct Got {
+    pub(super) asked: Url,
+    pub(super) url: Url,
+    pub(super) mime: String,
+    pub(super) charset: Option<String>,
+    pub(super) bytes: Vec<u8>,
 }
 
 /// The header's type, lowercased without its parameters, and its charset label as the server wrote it.
@@ -507,7 +507,7 @@ async fn take(
     Ok(Got { asked, url, mime, charset, bytes })
 }
 
-/// Reading a site, or bringing one of its pages in.
+/// Reading a site, or bringing one of its pages in. Visible to the crate only because a command takes it as its argument.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub(crate) enum Purpose {
@@ -516,20 +516,20 @@ pub(crate) enum Purpose {
 }
 
 /// The planner's budgets (brief 0.3-H4 §1): requests by kind, bytes in total and one deadline for the whole operation.
-pub(crate) struct Limits {
-    pub(crate) styles: usize,
-    pub(crate) files: usize,
-    pub(crate) bytes: usize,
-    pub(crate) time: Duration,
+pub(super) struct Limits {
+    pub(super) styles: usize,
+    pub(super) files: usize,
+    pub(super) bytes: usize,
+    pub(super) time: Duration,
 }
 
-pub(crate) const READING: Limits = Limits { styles: 12, files: 0, bytes: 6 << 20, time: Duration::from_secs(30) };
-pub(crate) const BRINGING: Limits = Limits { styles: 12, files: 60, bytes: 40 << 20, time: Duration::from_secs(60) };
+pub(super) const READING: Limits = Limits { styles: 12, files: 0, bytes: 6 << 20, time: Duration::from_secs(30) };
+pub(super) const BRINGING: Limits = Limits { styles: 12, files: 60, bytes: 40 << 20, time: Duration::from_secs(60) };
 /// One page or stylesheet: what the import engine reads of a text file (src/import/document.ts, MAX_TEXT_BYTES).
-pub(crate) const TEXT_BYTES: usize = 6_000_000;
+pub(super) const TEXT_BYTES: usize = 6_000_000;
 /// One picture or font of a page brought in.
-pub(crate) const FILE_BYTES: usize = 8 << 20;
-pub(crate) const AT_ONCE: usize = 4;
+pub(super) const FILE_BYTES: usize = 8 << 20;
+pub(super) const AT_ONCE: usize = 4;
 
 struct Left {
     page: usize,
@@ -540,15 +540,15 @@ struct Left {
 
 /// One reading or bringing-in. Every request of it is held here to its budgets and to its one deadline, which covers
 /// DNS, every hop and every body; no request of it can go around them.
-pub(crate) struct Operation {
-    pub(crate) purpose: Purpose,
+pub(super) struct Operation {
+    pub(super) purpose: Purpose,
     deadline: Instant,
     left: Mutex<Left>,
     at_once: tokio::sync::Semaphore,
 }
 
 impl Operation {
-    pub(crate) fn new(purpose: Purpose, now: Instant) -> Self {
+    pub(super) fn new(purpose: Purpose, now: Instant) -> Self {
         let limits = match purpose {
             Purpose::Read => READING,
             Purpose::Bring => BRINGING,
@@ -594,7 +594,7 @@ impl Operation {
         .map_err(|_| Refusal::TimedOut)?
     }
 
-    pub(crate) async fn take_web(&self, address: &str, want: Want, user_agent: String) -> Result<Got, Refusal> {
+    pub(super) async fn take_web(&self, address: &str, want: Want, user_agent: String) -> Result<Got, Refusal> {
         self.take(&mut Web { user_agent }, address, want).await
     }
 }

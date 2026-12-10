@@ -52,9 +52,11 @@ test('in Rust the fetch path is visible only inside the archive module', () => {
   const references = read('src-tauri/src/references.rs'), fetch = read('src-tauri/src/references/fetch.rs');
   assert.match(references, /^mod fetch;$/m, 'the fetch module is private to the archive');
   assert.match(references, /^pub\(crate\) mod site;$/m, 'the site commands live inside the archive module');
-  for (const item of ['enum Refusal', 'enum Want', 'struct Got', 'enum Purpose', 'struct Operation']) {
+  for (const item of ['enum Refusal', 'enum Want', 'struct Got', 'struct Operation']) {
     assert.match(fetch, new RegExp('^pub\\(super\\) ' + item, 'm'), item + ' is visible to the archive module and no further');
   }
+  // A command's argument type has to be visible where the commands are registered; it is a word, not a way to fetch.
+  assert.match(fetch, /^pub\(crate\) enum Purpose \{\n    Read,\n    Bring,\n\}/m);
   assert.doesNotMatch(fetch, /^pub(?:\(crate\))? (?:async )?fn|^\s+pub(?:\(crate\))? (?:async )?fn/m, 'nothing in the fetch path is public to the crate');
 });
 
