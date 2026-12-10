@@ -37,6 +37,10 @@ function lastRemoval(patch: readonly PatchOp[], ids: ReadonlySet<string>): {inde
   for (let i = patch.length - 1; i >= 0; i--) { const op = patch[i]; if (op.op === 'remove_page' && ids.has(op.page_id)) return {index: i, id: op.page_id}; }
   return {index: -1, id: [...ids][0] ?? ''};
 }
+/** What an agent is told about a new board's hidden first page, which no agent write removes or copies (0.3-N1c fix 1, fix 2). */
+const hiddenRefusal = (id: string): {error: string; status: number} => ({error: `page ${id} is not shown yet: it is the empty page a new board starts with. Make a page with {"op": "html_page", …}, or {"op": "page", …} for a section page, instead.`, status: 409});
+/** A page hidden when the batch began that the board no longer holds, or undefined. */
+const lostHidden = (hidden: ReadonlySet<string>, project: Project) => [...hidden].find(id => !project.pages.some(p => p.id === id));
 /** What an agent is told when a removal would leave the board without a page, or without one that is not a proposal (src/model.ts pagesLeftRefusal). */
 const keepsOne = (id: string, left: 'no-page' | 'no-plain-page'): {error: string; status: number} => ({error: `page ${id} is the only page on the board${left === 'no-plain-page' ? ' that is not a proposal' : ''}, and a board keeps one.`, status: 409});
 
@@ -112,7 +116,8 @@ function runPageOp(project: Project, op: Extract<Op, {op: 'duplicate_page' | 'de
   const source = project.pages.find(p => p.id === op.page_id);
   if (!source) return notFound(`no page ${op.page_id}. Take an id from the contract.`);
   // Neither press of the person's reaches these (0.3-N1c fix 1): a new board's hidden first page, and a proposal, which the person settles.
-  if (focus.hidden.has(source.id)) return {error: `page ${op.page_id} is not shown yet: it is the empty page a new board starts with. Make a page with {"op": "page", "name": …} instead.`, status: 409};
+  // Removing the hidden page is refused where every agent write passes (attempt, 0.3-N1c fix 2); copying it, only this op can.
+  if (op.op === 'duplicate_page' && focus.hidden.has(source.id)) return hiddenRefusal(op.page_id);
   if (source.proposal) return {error: `page ${op.page_id} is a proposal; the person decides proposals, with Use this, Keep as page or Discard on its frame.`, status: 409};
   ensureSpace(project);
   if (op.op === 'duplicate_page') {
@@ -282,6 +287,9 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
     for (const [index, op] of batch.ops.entries()) {
       const error = op.op === 'media_add' ? runMediaAdd(next, op, media[index], places[index], focus) : runOp(next, target, op, focus);
       if (error) return typeof error === 'string' ? {ok: false, index, part: 'ops', error} : {ok: false, index, part: 'ops', error: error.error, ...(error.status ? {status: error.status} : {})};
+      // No agent write removes the page a new board hides (0.3-N1c fix 2): read as the batch found it, after every op and the patch.
+      const gone = lostHidden(focus.hidden, next);
+      if (gone) return {ok: false, index, part: 'ops', ...hiddenRefusal(gone)};
       /* Making a page moves the batch onto it, the way a person making a frame lands inside it.
          Without this, "make a mobile page and put a hero on it" quietly puts the hero back on the
          page they started from. */
@@ -301,6 +309,8 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
       if (error instanceof PatchError) return {ok: false, index: error.index, part: 'patch', error: error.message, ...(error.status ? {status: error.status} : {})};
       throw error;
     }
+    const goneHidden = lostHidden(focus.hidden, next);
+    if (goneHidden) return {ok: false, index: lastRemoval(batch.patch, new Set([goneHidden])).index, part: 'patch', ...hiddenRefusal(goneHidden)};
     // What the patch removed is held to what every removal is (src/model.ts pagesLeftRefusal), named by the patch op that removed it.
     const removed = [...was.keys()].filter(id => !next.pages.some(p => p.id === id));
     const left = removed.length ? pagesLeftRefusal([...was.values()], next.pages) : undefined;
