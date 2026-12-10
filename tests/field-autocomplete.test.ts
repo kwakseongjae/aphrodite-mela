@@ -10,12 +10,15 @@ import ts from 'typescript';
  * rather than the drawn dialogs, so a field no test opens is read too: every <input> and <textarea> written in a
  * string or template of src/, and every createElement('input'|'textarea').
  *
- * A text field is a textarea or an input Blink draws as a box to type in (no type, or one of textTypes; a type
- * written as an expression counts as one). src/generated is built and src/vendor is copied from elsewhere, as in
+ * A text field is a textarea or any input whose type is not one of untyped. A missing or unknown type is the Text
+ * state in HTML (type="", type="txt", type=" text "), so the list names what takes no typed text rather than what
+ * does: checkbox and radio are a choice, file a picker, range and color are set by pointer or picker, button, submit,
+ * reset and image are buttons, hidden is never drawn. date, time, datetime-local, month and week are typed in parts
+ * from the keyboard and count as text fields. A type written as an expression counts as one too. src/generated is built and src/vendor is copied from elsewhere, as in
  * tests/ui-ratchet.test.ts. The files in design draw the person's design, on the canvas and in the page it
  * exports: whether a design's own field asks for suggestions is the design's to say, not the app's.
  */
-const textTypes=new Set(['text','search','url','email','tel','number','password']);
+const untyped=new Set(['checkbox','radio','file','range','color','button','submit','reset','image','hidden']);
 const design=['pattern-render.ts','moa-render.ts','moa-runtime.ts'];
 /** A field where the browser's suggestions help, by file and mark, with the reason. None does today. */
 const suggestionsWanted:Record<string,string>={};
@@ -38,7 +41,7 @@ export function fieldsIn(file:string,source:string):Field[]{
     const tags=[...text.matchAll(/<(input|textarea)\b([^>]*)>/gi)];
     for(const m of tags){
       const name=m[1].toLowerCase(),a=attrs(m[2]),type=(a.get('type')??'text').toLowerCase();
-      out.push({file,line:at+text.slice(0,m.index).split('\n').length-1,mark:markOf(name,a),text:name==='textarea'||textTypes.has(type)||type.includes(hole),autocomplete:a.get('autocomplete')??null});
+      out.push({file,line:at+text.slice(0,m.index).split('\n').length-1,mark:markOf(name,a),text:name==='textarea'||!untyped.has(type),autocomplete:a.get('autocomplete')??null});
     }
     if([...text.matchAll(/<(input|textarea)\b/gi)].length!==tags.length)out.push({file,line:at,mark:'a tag split across strings',text:true,autocomplete:null,unreadable:true});
   };
@@ -50,9 +53,9 @@ export function fieldsIn(file:string,source:string):Field[]{
       if(!ts.isVariableDeclaration(decl)||!ts.isIdentifier(decl.name)){out.push({file,line:line(node.getStart(sf)),mark:`createElement('${tag}')`,text:true,autocomplete:null,unreadable:true});return;}
       const v=decl.name.text;let scope:ts.Node=decl;while(scope.parent&&!ts.isBlock(scope)&&!ts.isSourceFile(scope))scope=scope.parent;
       const body=scope.getText(sf),esc=v.replace(/[$]/g,'\\$');
-      const type=body.match(new RegExp(`\\b${esc}\\.type\\s*=\\s*['"](\\w+)['"]`))?.[1]??'text';
+      const type=body.match(new RegExp(`\\b${esc}\\.type\\s*=\\s*['"]([^'"]*)['"]`))?.[1]??'text';
       const auto=body.match(new RegExp(`\\b${esc}\\.(?:autocomplete\\s*=|setAttribute\\(\\s*['"]autocomplete['"]\\s*,)\\s*['"]([^'"]*)['"]`))?.[1]??null;
-      out.push({file,line:line(node.getStart(sf)),mark:`createElement('${tag}') ${v}`,text:tag==='textarea'||textTypes.has(type.toLowerCase()),autocomplete:auto});
+      out.push({file,line:line(node.getStart(sf)),mark:`createElement('${tag}') ${v}`,text:tag==='textarea'||!untyped.has(type.toLowerCase()),autocomplete:auto});
     }
     ts.forEachChild(node,visit);
   };
