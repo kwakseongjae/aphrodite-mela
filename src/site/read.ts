@@ -287,10 +287,13 @@ export async function keepSiteCard(card: SiteCard, dispatch: Dispatch | undefine
 }
 
 /**
- * Where a landed page keeps its origin. The planner ruled (2026-12-10) that no page field is added now: the site variant of
- * importOrigin follows after the bring-in screens merge. Until then the origin goes back in the result only.
+ * Writes where a landed page came from, the one place that does. The planner ruled (2026-12-10) that no page field is added now:
+ * the site variant of importOrigin follows after the bring-in screens merge, here. Until then the origin goes back in the
+ * landing's result only, as written here and not to be changed after.
  */
-function writeOrigin(_page: {id: string}, _origin: SiteOrigin) { /* the page field is pending: see STATUS-H4.md */ }
+function writeOrigin(_page: {id: string}, origin: SiteOrigin): SiteOrigin {
+  return Object.freeze({address: origin.address, finalAddress: origin.finalAddress, fetchedAt: origin.fetchedAt, kind: 'other-site'});
+}
 
 /**
  * Lands a prepared page on the current board as a free page, in one undoable change, on the person's import-html row, with
@@ -313,10 +316,9 @@ export async function landSite(site: PreparedSite, dispatch: Dispatch | undefine
       project.pages = placed.project.pages;
       project.space = placed.project.space;
       const page = project.pages[project.pages.length - 1];
-      writeOrigin(page, site.origin);
       carriedNow(project, shas);
       kept = shas;
-      landed = {page: {id: page.id, name: page.name}, origin: site.origin, report: site.report,
+      landed = {page: {id: page.id, name: page.name}, origin: writeOrigin(page, site.origin), report: site.report,
         files: {count: shas.length, bytes: shas.reduce((sum, sha) => sum + (site.document.files.get(sha) ?? 0), 0)}};
     }, dispatch, IMPORT_HTML);
   } finally {
