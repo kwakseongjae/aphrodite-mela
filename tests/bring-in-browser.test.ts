@@ -881,6 +881,8 @@ test('on a view-only board a dropped page keeps no byte and changes nothing, and
     await page.evaluate(([i]) => (window as any).scene.storeLock(i, true), [id]);
     await sheet.locator('[data-action="bring-in-apply"]').click();
     await page.waitForTimeout(400);
+    assert.ok((await toastTexts()).some(t => t.text.includes('보기 전용이라 고치지 않았어요.')), 'the person is told the board is View only');
+    assert.equal(await page.locator('#modal-root [data-bring-in-outcome]').count(), 0, 'nothing was tried on it');
     const locked = await board();
     assert.equal(locked.pages.length, before.pages.length, 'nothing landed on the locked board');
     assert.equal(locked.ledger?.changes?.length ?? 0, before.ledger?.changes?.length ?? 0);
