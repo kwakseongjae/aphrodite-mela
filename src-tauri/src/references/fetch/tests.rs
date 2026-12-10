@@ -711,6 +711,43 @@ fn the_production_client_hands_back_a_compressed_body_as_it_came() {
     assert_eq!(&response.1[..], &GZIP[..], "the body is not decompressed");
 }
 
+#[test]
+fn nothing_a_response_sets_is_sent_with_the_next_request() {
+    let origin = tiny_http::Server::http("127.0.0.1:0").unwrap();
+    let url = Url::parse(&format!("http://{}/", origin.server_addr())).unwrap();
+    let server = std::thread::spawn(move || {
+        let mut sent = Vec::new();
+        for _ in 0..2 {
+            let request = origin.recv_timeout(LOCAL_WAIT).unwrap().expect("no request at origin");
+            sent.push(
+                request
+                    .headers()
+                    .iter()
+                    .filter(|h| ["Cookie", "Authorization", "Referer"].iter().any(|name| h.field.equiv(*name)))
+                    .map(|h| h.field.to_string())
+                    .collect::<Vec<_>>(),
+            );
+            let response = tiny_http::Response::from_string("a{}")
+                .with_header(tiny_http::Header::from_bytes("Set-Cookie", "session=1; Path=/").unwrap())
+                .with_header(tiny_http::Header::from_bytes("Content-Type", "text/css").unwrap());
+            request.respond(response).unwrap();
+        }
+        sent
+    });
+    block_on(async {
+        for _ in 0..2 {
+            let response = request_on(webpki_transport().unwrap(), &url, &[], "Aphrodite/test", "text/css")
+                .unwrap()
+                .timeout(LOCAL_WAIT)
+                .send()
+                .await
+                .unwrap();
+            assert!(response.headers().contains_key(header::SET_COOKIE));
+        }
+    });
+    assert_eq!(server.join().unwrap(), [Vec::<String>::new(), Vec::new()], "no cookie, sign-in or referrer went out");
+}
+
 // ── One operation: one deadline, its request and byte budgets, four requests at once ──
 
 fn css_hops(script: &mut Script, count: usize) {
