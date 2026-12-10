@@ -657,6 +657,12 @@ test('a hand-over that arrives while a bring-in runs waits until it ends, then o
   await look.waitFor({state: 'visible', timeout: 20000});
   assert.match(await look.innerText(), /Handed late/);
   assert.equal(await page.evaluate(() => (window as any).__TAKES__), 1);
+  // It opened after the landing had gone where it goes, so it plans for where the person now is.
+  assert.ok(await page.locator('.folio-home').isVisible(), 'the two new boards were landed on Home first');
+  assert.ok((await toastTexts()).some(t => t.text.includes('보드 2개를 만들었어요.')));
+  await look.locator('[data-action="bring-in-apply"]').click();
+  await look.waitFor({state: 'detached'});
+  assert.ok((await library()).entries.some((e: any) => e.project.pages.some((p: any) => p.name === 'Handed late')), 'the handed page lands where the sheet said');
 });
 
 test('a new board name that a kept board already has is refused in the sheet before anything is spent, and the person can change it and press again', async () => {

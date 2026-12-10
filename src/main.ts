@@ -1861,18 +1861,25 @@ function bindHomeDrop(){
   home.addEventListener('dragleave',e=>{if(!home.contains(e.relatedTarget as Node))clearDropOverlay();});
   home.addEventListener('drop',e=>handleFileDrop(e,'home'));
 }
-let htmlOpenedWaiting=false;
+let htmlOpenedWaiting=false,htmlOpenedHeld:ProjectSelection|null=null,bringInLanding=false;
+const htmlOpenedBlocked=()=>!!bringInState||!!modalRoot.children.length||bringInLanding;
 async function takeHtmlOpened(){
   if(!hasNativeImport())return;
-  // Handed over while a sheet is open or a bring-in runs, it waits for that to close (closeModal): it never replaces what is on screen.
-  if(bringInState||modalRoot.children.length){htmlOpenedWaiting=true;return;}
+  // Handed over while a sheet is open, a bring-in runs or one is still landing, it waits for that to end (closeModal, bring-in-apply): it never replaces what is on screen.
+  if(htmlOpenedBlocked()){htmlOpenedWaiting=true;return;}
   try{
-    const {takeGrantedHtml,describeHtmlChoice}=await import('./import/native');
-    const items=await takeGrantedHtml();
-    if(!items.length)return;
-    // What macOS hands over together is looked at together, in one sheet.
-    const chosen=await Promise.all(items.map(item=>describeHtmlChoice(item,false)));
-    await openBringIn({folders:chosen.flatMap(c=>c.folders),issues:chosen.flatMap(c=>c.issues)},screen==='editor','open');
+    let chosen=htmlOpenedHeld;htmlOpenedHeld=null;
+    if(!chosen){
+      const {takeGrantedHtml,describeHtmlChoice}=await import('./import/native');
+      const items=await takeGrantedHtml();
+      if(!items.length)return;
+      // What macOS hands over together is looked at together, in one sheet.
+      const all=await Promise.all(items.map(item=>describeHtmlChoice(item,false)));
+      chosen={folders:all.flatMap(c=>c.folders),issues:all.flatMap(c=>c.issues)};
+    }
+    // Something took the screen while they were read: already taken, they wait for it.
+    if(htmlOpenedBlocked()){htmlOpenedHeld=chosen;htmlOpenedWaiting=true;return;}
+    await openBringIn(chosen,screen==='editor','open');
   }catch(error){toast(reasonSentence(typeof error==='string'?error:'io',uiLanguage));}
 }
 async function readImage(file: File, agent = false): Promise<string> {
@@ -2089,8 +2096,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       catch(error){if(bringInState===s){s.replanning=false;paintBringInModal(true);}toast(reasonSentence(typeof error==='string'?error:'io',uiLanguage));break;}
       // Closed or replaced while it was planning: nothing to show it on.
       if(bringInState!==s)break;
-      s.replanning=false;
-      s.destination=nextDest;
+      s.replanning=false;      s.destination=nextDest;
       s.plan=nextPlan;
       if(!s.boardName)s.boardName=nextPlan.boards.find(b=>b.destination==='new')?.name??'';
       paintBringInModal(true);
@@ -2167,21 +2173,25 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
         break;
       }
       if(bringInState===s)bringInState=null;
-      closeModal();
-      if(madeCurrent&&screen==='editor'){
-        const firstId=madeCurrent.pages[0]?.id;
-        if(firstId){selected='';pagePicked=firstId;}
-        render(d);
-        if(madeCurrent.pages.length>1)fitAll(d);
-        else if(firstId)fitFrame(firstId,d);
-        const n=madeCurrent.pages.length;
-        undoable(n===1?word('bring.toastPageOne',uiLanguage):word('bring.toastPages',uiLanguage,{n:String(n)}),done);
-      }else if(madeNew.length){
-        // As the other new-board paths go: the board in view is left and the disk caught up before the next one opens.
-        const entry=madeNew.length===1?library.entries.find(e=>e.project.id===madeNew[0].id):undefined;
-        await leave(async()=>{await bounded(flushDisk());if(entry)openProject(entry.project,d);else{screen='home';closeModal();render(d);}});
-        toast(madeNew.length===1?word('bring.toastBoardOne',uiLanguage,{name:madeNew[0].name}):word('bring.toastBoards',uiLanguage,{n:String(madeNew.length)}));
-      }
+      // Until the landing has shown where it went, a hand-over from macOS waits (takeHtmlOpened).
+      bringInLanding=true;
+      try{
+        closeModal();
+        if(madeCurrent&&screen==='editor'){
+          const firstId=madeCurrent.pages[0]?.id;
+          if(firstId){selected='';pagePicked=firstId;}
+          render(d);
+          if(madeCurrent.pages.length>1)fitAll(d);
+          else if(firstId)fitFrame(firstId,d);
+          const n=madeCurrent.pages.length;
+          undoable(n===1?word('bring.toastPageOne',uiLanguage):word('bring.toastPages',uiLanguage,{n:String(n)}),done);
+        }else if(madeNew.length){
+          // As the other new-board paths go: the board in view is left and the disk caught up before the next one opens.
+          const entry=madeNew.length===1?library.entries.find(e=>e.project.id===madeNew[0].id):undefined;
+          await leave(async()=>{await bounded(flushDisk());if(entry)openProject(entry.project,d);else{screen='home';closeModal();render(d);}});
+          toast(madeNew.length===1?word('bring.toastBoardOne',uiLanguage,{name:madeNew[0].name}):word('bring.toastBoards',uiLanguage,{n:String(madeNew.length)}));
+        }
+      }finally{bringInLanding=false;if(htmlOpenedWaiting&&!htmlOpenedBlocked()){htmlOpenedWaiting=false;void takeHtmlOpened();}}
       break;
     }
     case 'board-only': {bare=!bare;closePops();render(d);break;}
