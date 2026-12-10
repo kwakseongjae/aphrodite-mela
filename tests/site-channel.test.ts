@@ -21,7 +21,7 @@ function files(dir: string, ext: RegExp): string[] {
   });
 }
 const SITE = /\b(?:site_(?:open|style|file|media|stage|finish|close)|references_card(?:_keep)?|SiteState|take_web|fetch::Operation|references::site)\b/;
-const SITE_MODULE = /from\s+['"](?:\.{1,2}\/)+(?:src\/)?site\/|import\(\s*['"](?:\.{1,2}\/)+(?:src\/)?site\//;
+const SITE_MODULE = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](?:\.{1,2}\/)+(?:src\/)?site\//;
 const SITE_CALLS = /\b(?:openSite|prepareSite|landSite|readSite|keepSiteCard|keepCard|readCard)\s*\(/;
 
 test('the module check sees every way a file can take in the site reader', () => {
