@@ -319,10 +319,14 @@ function mediaSize(url:string,mime:string):Promise<{width:number;height:number;d
  */
 async function putMedia(files:File[],at:{x:number;y:number},d:Dispatch,source:'media:drop'|'media:paste'|'media:pick',say:(text:string)=>void=toast):Promise<number>{
   const projectId=project.id;
-  if(heldBack(d,'edit.media',projectId))return 0;
+  // Said in the drop's one answer when there is one (0.3-L2a fix 2 L-a), naming what was held back.
+  const held=say===toast?toast:(text:string)=>say(`${files.map(f=>f.name).join(', ')}: ${text}`);
+  if(heldBack(d,'edit.media',projectId,held))return 0;
   // What is not a picture or a video it can take is set aside first, so the rest is counted alone (0.3-R fix 3 #13).
   const kept:File[]=[];
-  for(const file of files.slice(0,12)){const refused=mediaRefusal(file,new Uint8Array(await file.slice(0,16).arrayBuffer()),frameHost.maxBytes);if(refused)say(refused);else kept.push(file);}
+  for(const file of files.slice(0,12)){const refused=mediaRefusal(file,new Uint8Array(await file.slice(0,16).arrayBuffer()),frameHost.maxBytes,uiLanguage);if(refused)say(refused);else kept.push(file);}
+  // Past twelve at a time, each file left is named with why (0.3-L2a fix 2 L-b).
+  if(files.length>12)say(word('media.batch',uiLanguage,{names:files.slice(12).map(f=>f.name).join(', ')}));
   if(!kept.length)return 0;
   if(project.pages.length+kept.length>MAX_PAGES){say(fullBoard(project,uiLanguage==='ko'));return 0;}
   // What the library holds is known before a file is kept (0.3-R fix 2 #20).
@@ -331,7 +335,7 @@ async function putMedia(files:File[],at:{x:number;y:number},d:Dispatch,source:'m
   const ops:Op[]=[],media:Record<number,PageMedia>={},places:Record<number,{x:number;y:number}>={};let last:FrameLayout|undefined;
   for(const file of kept){
     try{
-      if(project.id!==projectId||screen!=='editor'||heldBack(d,'edit.media',projectId))return 0;
+      if(project.id!==projectId||screen!=='editor'||heldBack(d,'edit.media',projectId,held))return 0;
       const stored=await frameHost.put(file),url=await frameHost.mediaUrl(stored.sha);
       if(!url)throw new Error(ui('it was not kept','보관되지 않았습니다'));
       const size=await mediaSize(url,stored.mime),i=ops.length;
@@ -623,9 +627,9 @@ class Held extends Error {name='Held';}
 function boardLocked(board:string){return isViewOnly(store,board,screen==='editor'&&project.id===board?()=>notice(word('lock.unread',uiLanguage)):undefined);}
 function viewOnlyNow(){return screen==='editor'&&boardLocked(project.id);}
 /** Whether 보기 전용 holds this edit back from the person; when it does, they are told once, with the way out. */
-function heldBack(d:Dispatch,row:string,board=project.id){
+function heldBack(d:Dispatch,row:string,board=project.id,tell:(text:string)=>void=toast){
   if(d.author.kind!=='person'||!heldRow(commandById[row])||!boardLocked(board))return false;
-  toast(word(screen==='home'?'lock.heldHome':'lock.held',uiLanguage));
+  tell(word(screen==='home'?'lock.heldHome':'lock.held',uiLanguage));
   return true;
 }
 /** How a refusal is said: one the person must not miss as a notice, any other as a toast (0.3-R fix 5 #4, fix 6 #3). */

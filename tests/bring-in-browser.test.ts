@@ -600,7 +600,7 @@ test('one drop, one answer: every file of a drop that cannot come in is named wi
     const text = await sheet.innerText();
     assert.match(text, /notes\.txt/);
     assert.match(text, /보드에는 HTML 페이지, 그림, 영상만 놓여요/);
-    assert.match(text, /huge\.mp4 is 101 MB; a file on a board holds at most 100 MB in the browser/);
+    assert.match(text, /"huge\.mp4" 파일은 101 MB예요\. 브라우저에서는 보드에 놓는 파일이 100 MB까지이고, 데스크톱 앱에서는 500 MB까지예요\./, 'the picture or video refusal is in the person\'s language (fix 2 L-c)');
     assert.match(text, /이 파일들은 보드에 넣을 수 없어요/);
     assert.equal((await toastTexts()).length, 0, 'nothing is said in a second place');
     const after = await board();
@@ -1017,6 +1017,45 @@ test('a mixed drop promises only the undo it gives: one undo takes the pages, th
     await page.locator('#canvas-scroll').click({position: {x: 5, y: 5}});
     await page.keyboard.press('Meta+z');
     assert.equal((await board()).pages.length, before.pages.length, 'one more undo takes the picture');
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
+test('on a view-only board a mixed drop answers once, naming the picture with the lock sentence (fix 2 L-a)', async () => {
+  const {page} = rig;
+  const dir = await mkdtemp(join(tmpdir(), 'l2a-lockmix-'));
+  try {
+    const id = (await board()).id;
+    await page.evaluate(([i]) => (window as any).scene.storeLock(i, true), [id]);
+    await page.evaluate('scene.redraw()');
+    await writeFile(join(dir, 'dot.png'), DOT_PNG);
+    await writeFile(join(dir, 'page.html'), '<title>Locked</title><p>x</p>');
+    await dropOnBoard([join(dir, 'dot.png'), join(dir, 'page.html')]);
+    const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+    await sheet.waitFor({state: 'visible'});
+    assert.match(await sheet.innerText(), /dot\.png: 보기 전용이라 고치지 않았어요\./);
+    assert.deepEqual(await toastTexts(), [], 'nothing is said in a second place');
+    await page.keyboard.press('Escape');
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
+test('a picture past the twelve placed at a time is named with why (fix 2 L-b)', async () => {
+  const {page} = rig;
+  const dir = await mkdtemp(join(tmpdir(), 'l2a-thirteen-'));
+  try {
+    const paths: string[] = [];
+    for (let i = 1; i <= 13; i++) { const p = join(dir, 'p' + String(i).padStart(2, '0') + '.png'); await writeFile(p, Buffer.concat([DOT_PNG, Buffer.from([i])])); paths.push(p); }
+    await writeFile(join(dir, 'page.html'), '<title>Thirteen</title><p>x</p>');
+    await dropOnBoard([...paths, join(dir, 'page.html')]);
+    const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+    await sheet.waitFor({state: 'visible'});
+    const text = await sheet.innerText();
+    assert.match(text, /함께 놓은 그림·영상 12개는 이미 보드에 놓았어요/);
+    assert.match(text, /p13\.png: 그림·영상은 한 번에 12개까지 놓여요\. 이 파일들은 다시 놓아 주세요\./);
+    await page.keyboard.press('Escape');
   } finally {
     await rm(dir, {recursive: true, force: true});
   }

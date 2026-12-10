@@ -1,3 +1,5 @@
+import {word} from './ui/words';
+import type {Language} from './i18n';
 /**
  * Free pages and the media on a board: the one place that says what an HTML page and a media item may
  * hold, and that reads them back out. A free page (`kind: 'html'`) keeps its whole document in `html`;
@@ -285,11 +287,14 @@ export function sniffBoardFile(head: Uint8Array): string | undefined {
   return undefined;
 }
 
-/** Why a file cannot go on a board, as a sentence, decided from its size and first bytes before it is read in. */
-export function mediaRefusal(file: {name: string; size: number}, head: Uint8Array, limit = MAX_MEDIA_BYTES): string | undefined {
-  if (file.size > limit) return `${file.name} is ${mb(file.size)} MB; a file on a board holds at most ${mb(limit)} MB${limit < MAX_MEDIA_BYTES ? ' in the browser; the desktop app holds ' + mb(MAX_MEDIA_BYTES) + ' MB' : ''}.`;
-  if (!file.size) return `${file.name} is empty.`;
-  if (!sniffMedia(head)) return `${file.name} is not a PNG, JPEG, GIF, WebP, MP4 or WebM picture or video.`;
+/** Why a file cannot go on a board, as a sentence in the reader's language (an agent's is English), decided from its size and first bytes before it is read in. */
+export function mediaRefusal(file: {name: string; size: number}, head: Uint8Array, limit = MAX_MEDIA_BYTES, language: Language = 'en'): string | undefined {
+  const name = file.name;
+  if (file.size > limit) return limit < MAX_MEDIA_BYTES
+    ? word('media.tooBigBrowser', language, {name, size: String(mb(file.size)), limit: String(mb(limit)), desktop: String(mb(MAX_MEDIA_BYTES))})
+    : word('media.tooBig', language, {name, size: String(mb(file.size)), limit: String(mb(limit))});
+  if (!file.size) return word('media.empty', language, {name});
+  if (!sniffMedia(head)) return word('media.notMedia', language, {name});
   return undefined;
 }
 

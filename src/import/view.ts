@@ -193,7 +193,7 @@ export type BringInOutcomeView = {
   madeCount: number;
   hasNewBoards: boolean;
   title: string;
-  note: string;
+  note?: string;
   rows: {name: string; status: 'done' | 'stopped' | 'failed'; detail: string}[];
 };
 
@@ -351,7 +351,8 @@ function buildOutcomeView(outcomes: readonly Outcome[], boards: readonly BoardDe
     madeCount: made.length,
     hasNewBoards,
     title,
-    note: word('bring.partialNote', language),
+    // "What was made stays whole" only when something was made (0.3-L2a fix 2 L-e).
+    note: made.length ? word('bring.partialNote', language) : undefined,
     rows,
   };
 }
@@ -659,7 +660,7 @@ function staysOutListHtml(items: readonly StaysOutItem[], title: string): string
 
 function outcomeBodyHtml(outcome: BringInOutcomeView): string {
   const rows = outcome.rows.map(r => `<li class="ui-bi-res is-${r.status}">${icon(r.status === 'done' ? 'circle-check' : r.status === 'stopped' ? 'circle-minus' : 'triangle-alert', 'ui-icon ui-icon-sm')}<span><b>${esc(r.name)}</b><small>${esc(r.detail)}</small></span></li>`).join('');
-  return `<div class="ui-bi-outcome" data-bring-in-outcome="partial"><div class="ui-banner ui-banner-warn">${icon('triangle-alert', 'ui-icon ui-icon-sm')}<div class="ui-banner-body ui-bi-banner-stack"><strong class="ui-banner-title">${esc(outcome.title)}</strong><span class="ui-banner-text">${esc(outcome.note)}</span></div></div><ul class="ui-bi-res-list">${rows}</ul></div>`;
+  return `<div class="ui-bi-outcome" data-bring-in-outcome="partial"><div class="ui-banner ui-banner-warn">${icon('triangle-alert', 'ui-icon ui-icon-sm')}<div class="ui-banner-body ui-bi-banner-stack"><strong class="ui-banner-title">${esc(outcome.title)}</strong>${outcome.note ? `<span class="ui-banner-text">${esc(outcome.note)}</span>` : ''}</div></div><ul class="ui-bi-res-list">${rows}</ul></div>`;
 }
 
 function outcomeFootHtml(outcome: BringInOutcomeView, language: Language): string {

@@ -327,3 +327,12 @@ test('every dialog opens through showModal, and showModal refuses while a bring-
   assert.match(main, /function showModal\([^\n]*\{\n  if\(bringInHolds\(\)&&wide!=='bring-in'\)return;/, 'showModal refuses first');
   assert.match(main, /function openPageView\([^\n]*\{\n  if\(bringInHolds\(\)\)return;/, 'so does a page seen on its own');
 });
+
+test('an outcome that made no board does not say that boards already made stay whole (fix 2 L-e)', async () => {
+  const {target} = env();
+  const plan = await planHtmlImport({folders: [folder('봄', {'a.html': '<p>a</p>'})], issues: []}, 'new', target);
+  const [b] = plan.boards;
+  const none = bringInSheetHtml(buildBringInView(plan, {language: 'ko', onBoard: false, destination: 'new', boardName: '', outcome: [{id: b.id, name: b.name, code: 'name_changed', pages: [], unmade: []}]}), 'ko');
+  assert.match(none, /아무것도 넣지 않았어요/);
+  assert.doesNotMatch(none, /이미 만든 보드는 그대로 남아요/);
+});

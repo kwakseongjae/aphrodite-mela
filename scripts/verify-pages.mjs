@@ -496,7 +496,7 @@ check('a file past what a board holds, or of another kind, is refused with its r
   const said = await evaluate(`document.querySelector('#modal-root [data-bring-in-sheet="refusal"]')?.textContent ?? ''`);
   assert.match(said, /notes\.txt/);
   assert.match(said, /A board holds HTML pages, pictures and video only|보드에는 HTML 페이지, 그림, 영상만 놓여요/);
-  assert.match(said, /huge\.mp4 is 101 MB; a file on a board holds at most 100 MB in the browser/);
+  assert.match(said, /huge\.mp4 is 101 MB; a file on a board holds at most 100 MB in the browser|"huge\.mp4" 파일은 101 MB예요\. 브라우저에서는 보드에 놓는 파일이 100 MB까지/);
   assert.equal(await seq(), before, 'nothing was placed');
   // The person closes it as a person does, and the board can be used again.
   await presses('Escape');
