@@ -29,7 +29,7 @@ import {commandById, type Surface} from './commands.mjs';
  */
 export type Duplicated = {block_id: string; from_block_id: string; page_id: string};
 export type BatchResult = {ok: true; project: Project; selected: string; created: string[]; duplicated: Duplicated[]; designChars: number} | {ok: false; index: number; error: string; status?: number; code?: 'design_limit' | 'invalid_project'; part: 'ops' | 'patch'};
-type Focus = {selected: string; created: string[]; duplicated: Duplicated[]; place: typeof placeFrame};
+type Focus = {selected: string; created: string[]; duplicated: Duplicated[]; hidden: ReadonlySet<string>; place: typeof placeFrame};
 type OpError = string | {error: string; status?: number};
 const notFound = (error: string): OpError => ({error, status: 404});
 
@@ -105,7 +105,7 @@ function runPageOp(project: Project, op: Extract<Op, {op: 'duplicate_page' | 'de
   const source = project.pages.find(p => p.id === op.page_id);
   if (!source) return notFound(`no page ${op.page_id}. Take an id from the contract.`);
   // Neither press of the person's reaches these (0.3-N1c fix 1): a new board's hidden first page, and a proposal, which the person settles.
-  if (isStarterPage(project, source)) return {error: `page ${op.page_id} is not shown yet: it is the empty page a new board starts with. Make a page with {"op": "page", "name": …} instead.`, status: 409};
+  if (focus.hidden.has(source.id)) return {error: `page ${op.page_id} is not shown yet: it is the empty page a new board starts with. Make a page with {"op": "page", "name": …} instead.`, status: 409};
   if (source.proposal) return {error: `page ${op.page_id} is a proposal; the person decides proposals, with Use this, Keep as page or Discard on its frame.`, status: 409};
   ensureSpace(project);
   if (op.op === 'duplicate_page') {
@@ -264,7 +264,8 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
     if (op.op === 'remove_page') removed.add(op.page_id);
     if (op.op === 'insert_page') removed.delete(op.page.id);
   }
-  const focus: Focus = {selected, created: [], duplicated: [], place: removed.size
+  // What the board hides is read as the batch found it: an op before in the batch that reaches the hidden page does not make it a target.
+  const focus: Focus = {selected, created: [], duplicated: [], hidden: new Set(next.pages.filter(p => isStarterPage(next, p)).map(p => p.id)), place: removed.size
     ? (p, preset, width) => placeFrame({...p, pages: p.pages.filter(page => !removed.has(page.id))}, preset, width)
     : placeFrame};
   if (batch.ops.length) {
