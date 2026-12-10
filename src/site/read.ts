@@ -284,8 +284,8 @@ export async function keepSiteCard(card: SiteCard, dispatch: Dispatch | undefine
 }
 
 /**
- * Where a landed page keeps its origin. On this base no page field carries one: the field is the planner's to name (the
- * bring-in screens are adding importOrigin on another branch). Until it is named, the origin goes back in the result only.
+ * Where a landed page keeps its origin. The planner ruled (2026-12-10) that no page field is added now: the site variant of
+ * importOrigin follows after the bring-in screens merge. Until then the origin goes back in the result only.
  */
 function writeOrigin(_page: {id: string}, _origin: SiteOrigin) { /* the page field is pending: see STATUS-H4.md */ }
 

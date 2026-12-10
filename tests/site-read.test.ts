@@ -282,3 +282,17 @@ test('a page with no files of its own still lands only within its reading, and o
     assert.equal(project.pages.length, 2);
   });
 });
+
+test('a landed page does not yet record where it came from, and writeOrigin is the one place that would', async () => {
+  const {readFileSync} = await import('node:fs');
+  const source = readFileSync(new URL('../src/site/read.ts', import.meta.url), 'utf8');
+  assert.equal(source.match(/\bwriteOrigin\(/g)?.length, 2, 'defined once and called once, in landSite');
+  assert.match(source.slice(source.indexOf('export async function landSite')), /writeOrigin\(page, site\.origin\);/);
+  assert.doesNotMatch(source.replace(/\/\*[\s\S]*?\*\/|\/\/.*$/gm, ''), /importOrigin|\bpage\.origin\b|\.origin\s*=/, 'nothing else puts an origin on a page');
+  await withWeb({'https://site.example/': {body: '<!doctype html><title>t</title><p>x</p>'}}, async () => {
+    const {project, target} = setup();
+    const landed = await landSite(await prepareSite('https://site.example/', 'bring', person), person, target);
+    assert.deepEqual(Object.keys(project.pages[1]).sort(), ['blocks', 'html', 'id', 'kind', 'name'], 'the follow-up after the bring-in screens adds the field');
+    assert.equal(landed.origin.kind, 'other-site', 'until then the origin comes back in the result only');
+  });
+});
