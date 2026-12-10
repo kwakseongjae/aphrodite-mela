@@ -306,3 +306,12 @@ test('every engine reason code has a sentence of its own: none falls through to 
     }
   }
 });
+
+test('every text field a bring-in sheet draws asks the browser not to offer earlier entries (autocomplete="off")', async () => {
+  const {target} = env();
+  const plan = await planHtmlImport({folders: [folder('봄', {'a.html': '<p>a</p>'})], issues: []}, 'new', target);
+  const html = bringInSheetHtml(buildBringInView(plan, {language: 'ko', onBoard: true, destination: 'new', boardName: ''}), 'ko');
+  const fields = html.match(/<input\b[^>]*>/g)!.filter(tag => !/type="(checkbox|radio|hidden)"/.test(tag));
+  assert.ok(fields.length >= 1, 'the board name field is drawn');
+  for (const tag of fields) assert.match(tag, /autocomplete="off"/, tag);
+});
