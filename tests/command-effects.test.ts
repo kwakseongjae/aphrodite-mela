@@ -60,7 +60,7 @@ const INTERNAL_COMMANDS=[
 const FILE_READS=['board_media_import'];
 // The shell's person-only import receives names from an OS picker or hand-over, and reads only in that grant.
 const PERSONAL_SKILL_FILES=['skills_install','skills_remove'];
-const GRANTED_FILES=['html_import_pick','html_import_take','html_import_read','html_import_media','html_import_finish',
+const GRANTED_FILES=['html_import_take','html_import_read','html_import_media','html_import_finish',
   'html_project_pick','html_project_describe','html_project_check','html_project_inspect','html_project_publish'];
 // Each external tool command has one typed caller. Mutations use the existing human row
 // and main-window credential; connect-camps.test exercises all three agent transports.

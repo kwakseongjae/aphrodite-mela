@@ -1522,10 +1522,11 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
   syncStateAttributes();
 }
 function closeModal() { if(bringInState?.busy)return; bringInState=null; cancelPaletteRepaint();analysisGeneration++; comparisonObserver?.disconnect(); comparisonObserver = null; modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
+  // Files macOS handed over while this was open come now (takeHtmlOpened).
+  if(htmlOpenedWaiting){htmlOpenedWaiting=false;void takeHtmlOpened();}
   // A request closed by anything but the person's answer (answerAsk) is still waiting: it comes back.
   offerAsk();
   offerTrouble();
-  if(htmlOpenedWaiting){htmlOpenedWaiting=false;void takeHtmlOpened();}
 }
 function askOpen(){return !!modalRoot.querySelector('.ask-dialog');}
 /** Takes the answered request away. A dialog that opened under it (see showModal) is left for the person. */
@@ -2475,7 +2476,7 @@ document.addEventListener('click', e => {
   if (control?.hasAttribute('data-palette')){if(control.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}if(pressOrigin(e).isTrusted&&control.dataset.request===undefined)rememberQuick(control);closeModal();}
   // A control that says why it cannot be used does nothing when pressed; its tooltip already told the reason.
   if (control?.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}
-  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;(error instanceof Unmissable?notice:toast)(failureWords(error,'msg.actionFailed'));}); return; }
+  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : failureWords(error,'msg.actionFailed'));}); return; }
   const block = target.closest<HTMLElement>('[data-block-id]');
   if (block && target.closest('.kit') && target.closest('input,select,button,label')) return;
   if (block) { e.preventDefault(); selectBlock(block.dataset.blockId!); }
