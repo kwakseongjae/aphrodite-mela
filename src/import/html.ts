@@ -50,7 +50,7 @@ export async function prepare(file: string, input: TextInput | GrantedFiles, ref
   return {file, bytes, title: name, width, html, names: refs.names, files: refs.files};
 }
 
-function place(project: Project, docs: PreparedDocument[], target: ImportTarget) {
+export function place(project: Project, docs: PreparedDocument[], target: ImportTarget) {
   const first = visiblePages(project).length + 1;
   const ops = docs.map((doc, i) => ({
     op: 'html_page' as const, html: doc.html, width: doc.width,

@@ -33,9 +33,17 @@ export function encodingLabel(label?: string): string | undefined {
   try { return new TextDecoder(label).encoding; } catch { return; }
 }
 
-export function decode(bytes: Uint8Array, format: 'html' | 'css' | 'script', fallback = 'utf-8') {
+/** The charset of a `<meta http-equiv="content-type" content="…; charset=…">`, the form older pages declare. */
+function equivalent(nodes: Element[]) {
+  const meta = nodes.find(e => e.tagName === 'meta' && attr(e, 'http-equiv')?.trim().toLowerCase() === 'content-type' && inDocument(e));
+  return encodingLabel(meta && attr(meta, 'content')?.match(/charset\s*=\s*["']?([^"';\s]+)/i)?.[1]);
+}
+
+/** `transport` is what the network said about bytes from a site (src/site/): its charset stands when the document declares
+ *  none, and an http-equiv declaration counts as one. Without it, decoding is as it always was. */
+export function decode(bytes: Uint8Array, format: 'html' | 'css' | 'script', fallback = 'utf-8', transport?: {charset?: string | null}) {
   if (bytes.length > MAX_TEXT_BYTES) throw 'too_large';
-  let encoding = fallback;
+  let encoding = transport ? encodingLabel(transport.charset ?? undefined) ?? fallback : fallback;
   if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = 'utf-16le';
   else if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = 'utf-16be';
   else if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) encoding = 'utf-8';
@@ -46,8 +54,8 @@ export function decode(bytes: Uint8Array, format: 'html' | 'css' | 'script', fal
   } else if (format === 'html') {
     const text = new TextDecoder().decode(bytes);
     if (/<meta[\t\n\f\r />]/i.test(text) && /charset/i.test(text)) {
-      const meta = elements(text).find(e => e.tagName === 'meta' && attr(e, 'charset') && inDocument(e));
-      encoding = encodingLabel(meta && attr(meta, 'charset')) ?? 'utf-8';
+      const nodes = elements(text), meta = nodes.find(e => e.tagName === 'meta' && attr(e, 'charset') && inDocument(e));
+      encoding = encodingLabel(meta && attr(meta, 'charset')) ?? (transport ? equivalent(nodes) ?? encoding : 'utf-8');
     }
     // Without a BOM an HTML declaration for either UTF-16 encoding means UTF-8.
     if (encoding === 'utf-8' || encoding.startsWith('utf-16')) return {text, encoding: 'utf-8'};

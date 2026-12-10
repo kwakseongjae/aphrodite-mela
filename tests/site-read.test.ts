@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {agentDispatch, personAt, sourceFor, type Dispatch} from '../src/agent/dispatch';
 import {newBoard} from '../src/editor/starter';
 import {ensureSpace} from '../src/editor/space';
-import {begin, end, newHistory} from '../src/ledger/session';
+import {begin, end, newHistory, stepForScreen} from '../src/ledger/session';
 import type {ImportTarget} from '../src/import/html';
 import {keepSiteCard, landSite, prepareSite, readSite, type PreparedSite} from '../src/site/read';
 import {fakeWeb, PNG, WOFF2, type Resource} from './support/site-web';
@@ -93,27 +93,27 @@ test('a page brought in inlines its sheets and brings pictures and fonts by hash
     assert.match(html, /<script src="\/app\.js"><\/script>/);
     assert.match(html, /<iframe src="https:\/\/maps\.example\/embed">/);
     assert.match(html, /<link rel="stylesheet" href="https:\/\/locked\.example\/private">/);
-    assert.equal(site.document.files.size, 5);
+    assert.equal(site.media.length, 5, 'the hero, the poster, the paper, the band and the font');
     assert.deepEqual(site.report.notFetched, {script: 1, frame: 1, video: 1, audio: 1});
     assert.deepEqual(site.report.scripts, {external: 1, inline: 1, handlers: 1});
     assert.deepEqual(site.report.fetched.stylesheets, 2);
     const issues = site.report.issues.filter(i => i.code !== 'not_fetched');
     assert.deepEqual(issues, [
-      {address: 'https://locked.example/private', code: 'forbidden', kind: 'stylesheet'},
       {address: 'https://studio.example/work/css/missing.png', code: 'not_found', kind: 'file'},
+      {address: 'https://locked.example/private', code: 'forbidden', kind: 'stylesheet'},
       {address: 'media:' + 'a'.repeat(64), code: 'outside'},
-    ]);
+    ], 'in the order the page names them, each with the code the reader gave');
     assert.deepEqual(site.report.issues.filter(i => i.code === 'not_fetched').map(i => i.kind).sort(), ['audio', 'frame', 'script', 'video']);
     assert.deepEqual([...new Set(progress)], ['page', 'styles', 'files']);
     // The page can be shown behind the wall before anything is recorded: its pictures come from the reading's memory.
-    const sha = [...site.document.files.keys()][0];
+    const sha = site.media[0];
     assert.ok((await site.transport.media(sha)).length > 0);
   });
 });
 
 test('landing is one undoable change on the person\'s import row, with the files the page uses published', async () => {
   await withWeb(studio, async web => {
-    const {project, target} = setup();
+    const {project, target, history} = setup();
     const site = await prepareSite('https://studio.example/work', 'bring', person);
     for (const d of [agentDispatch('agent', 'mcp'), {...person} as Dispatch, undefined]) {
       await assert.rejects(landSite(site, d, target), e => e === 'person_only');
@@ -125,13 +125,15 @@ test('landing is one undoable change on the person\'s import row, with the files
     assert.deepEqual(landed.page, {id: page.id, name: 'Studio Ono'});
     assert.equal(page.kind, 'html');
     assert.equal(page.html, site.document.html);
-    assert.equal(project.ledger!.changes.length, 1, 'one change, so one undo takes it back');
+    assert.equal(project.ledger!.changes.length, 1);
+    assert.equal(history.undo.length, 1);
+    assert.equal(stepForScreen(project, 'undo', history, person.author)!.project.pages.length, 1, 'one undo takes the page back');
     assert.deepEqual(project.ledger!.changes[0].author, person.author);
     assert.equal(project.ledger!.changes[0].source, 'board:import-html');
     assert.deepEqual(landed.origin, site.origin);
     assert.deepEqual(landed.files.count, 5);
     const staged = web.calls.find(([cmd]) => cmd === 'site_stage')![1].shas as string[];
-    assert.deepEqual(new Set(staged), new Set(site.document.files.keys()));
+    assert.deepEqual(new Set(staged), new Set(site.media), 'pictures and fonts are staged; the inlined sheets are not files');
     const receipts = web.calls.find(([cmd]) => cmd === 'site_finish')![1].receipts as [string, boolean][];
     assert.equal(receipts.length, 5);
     assert.ok(receipts.every(([, keep]) => keep), 'every file the page names is published');
@@ -142,8 +144,9 @@ test('a landing that cannot be placed lets every staged file go', async () => {
   await withWeb(studio, async web => {
     const {target} = setup();
     const site = await prepareSite('https://studio.example/work', 'bring', person);
-    const other = setup();
-    target.current = () => other.project;
+    // The person switches boards while the files are being staged.
+    const other = setup(), stage = site.transport.stage;
+    site.transport = {...site.transport, stage: async shas => { target.current = () => other.project; return stage(shas); }};
     await assert.rejects(landSite(site, person, target), e => e === 'board_changed');
     const receipts = web.calls.find(([cmd]) => cmd === 'site_finish')![1].receipts as [string, boolean][];
     assert.ok(receipts.length && receipts.every(([, keep]) => !keep));
