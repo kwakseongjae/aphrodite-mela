@@ -223,6 +223,13 @@ export function renderRefusal(page: Page): string | undefined {
   return page.kind === 'media' ? `page ${page.id} is a media item; there is no page to draw.` : undefined;
 }
 
+/** A page the person brought in keeps where it came from (their folder and file names); no reply to an agent carries it (0.3-L2a fix 1 B2). */
+function withoutOrigin(op: unknown): unknown {
+  const page = op && typeof op === 'object' ? (op as {page?: unknown}).page : undefined;
+  if (!page || typeof page !== 'object' || !('importOrigin' in page)) return op;
+  const {importOrigin: _origin, ...rest} = page as Record<string, unknown>;
+  return {...(op as object), page: rest};
+}
 /** How many characters of ops one reply listing changes carries at most. */
 export const REPLY_OPS = 200_000;
 const OPS_OMITTED_NOTE = 'Some changes are listed without their ops (ops_omitted), to keep this reply small; their who, why, anchors and size are here. To see what they did, read the page as it is now with aphrodite_get_page_html.';
@@ -232,7 +239,8 @@ const OPS_OMITTED_NOTE = 'Some changes are listed without their ops (ops_omitted
  * REPLY_OPS characters in all: past that the biggest lose their ops first, in place, and say so with
  * `ops_omitted`. Only the reply is trimmed; the ledger keeps what it keeps.
  */
-export function changesForReply<T extends {ops: unknown[]}>(changes: T[], limit = REPLY_OPS): {changes: (T | (Omit<T, 'ops'> & {ops_omitted: true}))[]; note?: string} {
+export function changesForReply<T extends {ops: unknown[]}>(listed: T[], limit = REPLY_OPS): {changes: (T | (Omit<T, 'ops'> & {ops_omitted: true}))[]; note?: string} {
+  const changes = listed.map(c => ({...c, ops: c.ops.map(withoutOrigin)}));
   const sizes = changes.map(c => JSON.stringify(c.ops).length);
   let total = sizes.reduce((sum, n) => sum + n, 0);
   if (total <= limit) return {changes};

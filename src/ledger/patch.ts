@@ -40,7 +40,7 @@ export type TextHunk = {at: number; remove: string; insert: string} | {at: numbe
 /** Project fields a patch may set. `id`, `version`, `pages` (by its own ops) and the shelf are not among them. */
 export const projectFields = ['name', 'brief', 'reference', 'contentLanguage', 'space', 'activePageId', 'approvedFingerprint'] as const;
 export type ProjectField = typeof projectFields[number];
-export const pageFields = ['name', 'referenceEvidence', 'vibeReceipt', 'proposal', 'kind', 'html', 'media', 'importOrigin'] as const;
+export const pageFields = ['name', 'referenceEvidence', 'vibeReceipt', 'proposal', 'kind', 'html', 'media'] as const;
 export type PageField = typeof pageFields[number];
 
 /** Where the person is looking, rather than what the design is. Changes made only of these are marked `view`. */
