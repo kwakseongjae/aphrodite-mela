@@ -78,7 +78,8 @@ test('move and frame take the values the UI offers',()=>{
 });
 
 test('an unknown operation is named with the ones that exist',()=>{
-  assert.match(bad({ops:[{op:'duplicate',block_id:'a'}]}),/unknown ops\[0\]\.op "duplicate".*add, update, move, delete, frame/s);
+  // 0.3-N1c: duplicate is an op now (tests/agent-three-ops.test.ts); a name that is none is answered with the ops there are, the list cut at twelve.
+  assert.match(bad({ops:[{op:'clone',block_id:'a'}]}),/unknown ops\[0\]\.op "clone".*add, update, move, delete, frame.*duplicate, duplicate_page, … \(13 in all\)/s);
   assert.match(bad({ops:[{op:'approve'}]}),/unknown ops\[0\]\.op "approve"/,'approval is not an operation');
   assert.match(bad({ops:['add a hero']}),/must be an object/);
 });

@@ -25,7 +25,7 @@ Preview writes the same file under `studio.aphrodite.mela.preview`. Each bundled
 Every request needs `Authorization: Bearer <token>` and JSON bodies, and should carry `X-Aphrodite-Agent: <name>` so its edits are named in the receipts. GET routes accept percent-encoded UTF-8 query parameters (up to 200 characters per value; encode spaces as `%20` — a literal `+` is kept as `+`, not turned into a space; malformed `%`, invalid UTF-8, or oversized values answer `400`). Transport-level `400` refusals in the Rust listener (malformed JSON bodies, invalid or oversized query parameters) happen before the app is asked and therefore before the permission door (`423`) is checked. Answers are JSON: `400` malformed or oversized request, `401` wrong token, `410` retired command, `403` reserved for the person, `404` no such route or resource (unknown routes list every route), `409` stale revision, already in that state, or someone else holds the write lease, `423` connection or writing is not open yet, `500` bridge serialization failure, `504` no answer in 30 s.
 
 <!-- generated:channel-summary:start -->
-채널에는 **30 routes**, **29 MCP tools**, **10 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
+채널에는 **30 routes**, **29 MCP tools**, **13 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
 <!-- generated:channel-summary:end -->
 
 <!-- generated:routes:start -->
@@ -80,6 +80,9 @@ Every request needs `Authorization: Bearer <token>` and JSON bodies, and should 
 | `delete` | `block_id` |
 | `frame` | `preset`, `page_id` |
 | `page` | `name`, `preset`, `page_id` |
+| `duplicate` | `block_id` |
+| `duplicate_page` | `page_id` |
+| `delete_page` | `page_id` |
 <!-- generated:apply-ops:end -->
 
 **컴포넌트를 다시 꾸미겠다고 지우고 새로 넣지 않는다.** `update`의 `variant`가 배치를 바꾸면서 쓴 글과 블록 id를 지킨다. 유효한 이름은 그 컴포넌트의 kind가 정하므로, 틀리면 그 kind가 받는 변형을 전부 나열해 돌려준다.
