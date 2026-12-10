@@ -136,6 +136,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'bring.hereTooMany':{total:'41'},
     'bring.hereRoom':{room:'5',total:'12'},
     'bring.splitInto':{boards:'2',breakdown:'29 in "A 1" and 12 in "A 2"'},
+    'bring.landedMany':{n:'3'},
     'bring.splitNew':{total:'41',boards:'2',breakdown:'30 in "A", 11 in "A (2)"'},
     'bring.splitPart':{count:'30',name:'A'},
     'bring.treeTopNote':{n:'2',name:'Artifacts'},

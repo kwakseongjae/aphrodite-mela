@@ -316,21 +316,21 @@ function mediaSize(url:string,mime:string):Promise<{width:number;height:number;d
  * bytes before it is read in, kept by the hash of its bytes (src/free-page.ts), and placed as one change in
  * the person's name. A file that cannot go on the board says why and places nothing.
  */
-async function putMedia(files:File[],at:{x:number;y:number},d:Dispatch,source:'media:drop'|'media:paste'|'media:pick'){
+async function putMedia(files:File[],at:{x:number;y:number},d:Dispatch,source:'media:drop'|'media:paste'|'media:pick',say:(text:string)=>void=toast):Promise<number>{
   const projectId=project.id;
-  if(heldBack(d,'edit.media',projectId))return;
+  if(heldBack(d,'edit.media',projectId))return 0;
   // What is not a picture or a video it can take is set aside first, so the rest is counted alone (0.3-R fix 3 #13).
   const kept:File[]=[];
-  for(const file of files.slice(0,12)){const refused=mediaRefusal(file,new Uint8Array(await file.slice(0,16).arrayBuffer()),frameHost.maxBytes);if(refused)toast(refused);else kept.push(file);}
-  if(!kept.length)return;
-  if(project.pages.length+kept.length>MAX_PAGES){toast(fullBoard(project,uiLanguage==='ko'));return;}
+  for(const file of files.slice(0,12)){const refused=mediaRefusal(file,new Uint8Array(await file.slice(0,16).arrayBuffer()),frameHost.maxBytes);if(refused)say(refused);else kept.push(file);}
+  if(!kept.length)return 0;
+  if(project.pages.length+kept.length>MAX_PAGES){say(fullBoard(project,uiLanguage==='ko'));return 0;}
   // What the library holds is known before a file is kept (0.3-R fix 2 #20).
   const ahead=preflightBatch(project,{ops:kept.map(file=>({op:'media_add' as const,name:file.name||ui('Media','미디어')}))},selected,r=>libraryRefusal(library,project,r.project,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},r.designChars));
-  if(ahead){toast(ahead.error);return;}
+  if(ahead){say(ahead.error);return 0;}
   const ops:Op[]=[],media:Record<number,PageMedia>={},places:Record<number,{x:number;y:number}>={};let last:FrameLayout|undefined;
   for(const file of kept){
     try{
-      if(project.id!==projectId||screen!=='editor'||heldBack(d,'edit.media',projectId))return;
+      if(project.id!==projectId||screen!=='editor'||heldBack(d,'edit.media',projectId))return 0;
       const stored=await frameHost.put(file),url=await frameHost.mediaUrl(stored.sha);
       if(!url)throw new Error(ui('it was not kept','보관되지 않았습니다'));
       const size=await mediaSize(url,stored.mime),i=ops.length;
@@ -338,11 +338,11 @@ async function putMedia(files:File[],at:{x:number;y:number},d:Dispatch,source:'m
       media[i]={src:`media:${stored.sha}`,mime:stored.mime,width:size.width,height:size.height,...(size.duration!==undefined?{duration:size.duration}:{})};
       places[i]=last?{x:last.x+frameWidth(last)+FRAME_GAP/2,y:last.y}:at;
       last=mediaFrame(size.width,size.height,places[i]);
-    }catch(error){toast(`${file.name}: ${error instanceof Error?error.message:String(error)}`);}
+    }catch(error){say(`${file.name}: ${error instanceof Error?error.message:String(error)}`);}
   }
-  if(!ops.length)return;
+  if(!ops.length)return 0;
   // Reading the files took a moment: they land on the project they were dropped on, or nowhere.
-  if(screen!=='editor'||project.id!==projectId){toast(ui('The board changed while the files were read, so nothing was placed.','파일을 읽는 사이 보드가 바뀌어 아무것도 놓지 않았습니다.'));return;}
+  if(screen!=='editor'||project.id!==projectId){say(ui('The board changed while the files were read, so nothing was placed.','파일을 읽는 사이 보드가 바뀌어 아무것도 놓지 않았습니다.'));return 0;}
   // The batch is run inside the change, after the commit has saved what the person was typing: one read
   // before that would put their text back. It is the batch an agent's media_add runs, so what lands is
   // held to what a saved project may be.
@@ -353,7 +353,8 @@ async function putMedia(files:File[],at:{x:number;y:number},d:Dispatch,source:'m
     if(result.ok&&!refused){project={...result.project,...(project.ledger?{ledger:project.ledger}:{})};carriedNow(project,Object.values(media).map(m=>m.src.slice('media:'.length)));}
   };
   commit(place,d,'edit.media',{source:source==='media:drop'?'media:drop':source==='media:pick'?'media:pick':'media:paste'});
-  if(refused){toast(refused);return;}
+  if(refused){say(refused);return 0;}
+  return ops.length;
 }
 
 /** A paste of pictures or videos onto the board, from the person's own keys; text pastes into fields as ever. */
@@ -1737,7 +1738,7 @@ function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
   input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (opts?.onFiles) { if (input.files?.length) await opts.onFiles([...input.files]); } else if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
-type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;replanning?:boolean;hereWontFit?:string;abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
+type BringInSession={source:ProjectSelection|File[];plan:HtmlPlan;onBoard:boolean;boardId:string;destination:'current'|'new';boardName:string;via:'pick'|'drop'|'open';at:string;unchecked:Set<string>;busy:boolean;replanning?:boolean;hereWontFit?:string;alongside?:{refused:string[];landed:number};abort?:AbortController;progress?:BringInProgress;outcome?:Outcome[];stopped?:boolean};
 let bringInState:BringInSession|null=null;
 function hasNativeImport(){const w=window as unknown as {__APHRODITE_IMPORT__?:unknown;__TAURI_INTERNALS__?:{invoke?:unknown}};return typeof w.__APHRODITE_IMPORT__==='string'&&typeof w.__TAURI_INTERNALS__?.invoke==='function';}
 function bringInPlanTarget(commitFn?:PlanTarget['commit']):PlanTarget{
@@ -1751,7 +1752,7 @@ function bringInPlanTarget(commitFn?:PlanTarget['commit']):PlanTarget{
 }
 function bringInViewNow(){
   const s=bringInState!;
-  return buildBringInView(s.plan,{language:uiLanguage,onBoard:s.onBoard,destination:s.destination,boardName:s.boardName,currentBoardDisabledWhy:s.onBoard&&viewOnlyNow()?word('lock.says',uiLanguage):undefined,uncheckedFolders:s.unchecked,progress:s.progress,outcome:s.outcome,stopped:s.stopped,replanning:s.replanning,hereWontFit:s.hereWontFit});
+  return buildBringInView(s.plan,{language:uiLanguage,onBoard:s.onBoard,destination:s.destination,boardName:s.boardName,currentBoardDisabledWhy:s.onBoard&&viewOnlyNow()?word('lock.says',uiLanguage):undefined,uncheckedFolders:s.unchecked,progress:s.progress,outcome:s.outcome,stopped:s.stopped,replanning:s.replanning,hereWontFit:s.hereWontFit,alongside:s.alongside});
 }
 function paintBringInModal(inPlace=false){
   if(!bringInState)return;
@@ -1781,7 +1782,7 @@ function updateBringInProgress(){
     }
   }
 }
-async function openBringIn(source:ProjectSelection|File[],onBoard:boolean,via:'pick'|'drop'|'open'){
+async function openBringIn(source:ProjectSelection|File[],onBoard:boolean,via:'pick'|'drop'|'open',alongside?:{refused:string[];landed:number}){
   const tree='folders' in source&&source.folders.some(f=>f.directory!==undefined);
   let destination:'current'|'new'=(!onBoard||tree||viewOnlyNow())?'new':'current';
   const at=new Date().toISOString();
@@ -1790,7 +1791,7 @@ async function openBringIn(source:ProjectSelection|File[],onBoard:boolean,via:'p
   const hereWontFit=destination==='current'?wontFitHere(plan,uiLanguage):undefined;
   if(hereWontFit){destination='new';plan=await planHtmlImport(source,destination,bringInPlanTarget(),{via,at});}
   const boardName=plan.boards.find(b=>b.destination==='new')?.name??'';
-  bringInState={source,plan,onBoard,boardId:project.id,destination,boardName,via,at,unchecked:new Set(),busy:false,hereWontFit};
+  bringInState={source,plan,onBoard,boardId:project.id,destination,boardName,via,at,unchecked:new Set(),busy:false,hereWontFit,alongside};
   paintBringInModal(false);
 }
 function showDropOverlay(where:'board'|'home',state:'valid'|'refused',reason?:string){
@@ -1836,9 +1837,15 @@ function handleFileDrop(e:DragEvent,where:'board'|'home'){
   if(boards.length&&!refusal(d,'outside.import'))for(const board of boards)void opening(async()=>openBoardFileNow(await boardFileBytes(board))).catch(error=>channel(error)(`${board.name}: ${error instanceof Error?error.message:String(error)}`));
   if(!rest.length)return;
   if(where==='board'){
-    const media=rest.filter(isMediaDropFile),other=rest.filter(f=>!isMediaDropFile(f));
-    if(media.length)void putMedia(media,screenToWorld(camera,spaceLocal(e)),d,'media:drop');
-    if(other.length&&!refusal(d,'edit.import-html'))void openBringIn(other,true,'drop');
+    const media=rest.filter(isMediaDropFile),other=rest.filter(f=>!isMediaDropFile(f)),at=screenToWorld(camera,spaceLocal(e));
+    if(!other.length){if(media.length)void putMedia(media,at,d,'media:drop');}
+    // One drop, one answer (0.3-L2a fix 1 B4): its pictures and videos land first, the rest is planned on the board as it is
+    // after them, and the one sheet says what landed and names every file that could not come in.
+    else if(!refusal(d,'edit.import-html'))void (async()=>{
+      const refused:string[]=[];
+      const landed=media.length?await putMedia(media,at,d,'media:drop',text=>refused.push(text)):0;
+      await openBringIn(other,true,'drop',{refused,landed});
+    })();
   }else if(!refusal(d,'edit.import-html'))void openBringIn(rest,false,'drop');
 }
 function bindHomeDrop(){

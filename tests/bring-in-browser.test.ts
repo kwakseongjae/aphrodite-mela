@@ -1,6 +1,6 @@
 import {after, before, beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdir, mkdtemp, rm, writeFile} from 'node:fs/promises';
+import {mkdir, mkdtemp, rm, truncate, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {keyboardBrowser} from './support/keyboard-browser';
@@ -535,4 +535,70 @@ test('while a bring-in runs, the keys that open a dialog do nothing, and Stop st
     assert.equal(await page.locator('#modal-root [data-action="bring-in-stop"]').count(), 1, `Stop is still there after ${key}`);
   }
   await page.waitForFunction(() => !document.querySelector('#modal-root .ui-bi-busy'), null, {timeout: 20000});
+});
+
+const DOT_PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+async function dropOnBoard(paths: string[]) {
+  const {page} = rig;
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const box = (await page.locator('#canvas-scroll').boundingBox())!;
+    const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+    const data = {items: [], files: paths, dragOperationsMask: 1};
+    await cdp.send('Input.dispatchMouseEvent', {type: 'mouseMoved', x, y});
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await cdp.send('Input.dispatchDragEvent', {type, x, y, data});
+  } finally { await cdp.detach().catch(() => {}); }
+}
+
+test('one drop, one answer: a picture and a page dropped together land, the picture first, and the sheet says so; nothing refuses itself', async () => {
+  const {page} = rig;
+  const dir = await mkdtemp(join(tmpdir(), 'l2a-mixed-'));
+  try {
+    await writeFile(join(dir, 'dot.png'), DOT_PNG);
+    await writeFile(join(dir, 'page.html'), '<title>Dropped Page</title><p>Hello</p>');
+    const before = await board();
+    await dropOnBoard([join(dir, 'dot.png'), join(dir, 'page.html')]);
+    const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+    await sheet.waitFor({state: 'visible'});
+    assert.equal(await sheet.locator('[data-bring-in-landed]').innerText(), '함께 놓은 그림·영상 1개는 이미 보드에 놓았어요.');
+    const mid = await board();
+    assert.equal(mid.pages.length, before.pages.length + 1, 'the picture is already on the board');
+    assert.equal(mid.pages.at(-1).kind, 'media');
+    await sheet.locator('[data-action="bring-in-apply"]').click();
+    await sheet.waitFor({state: 'detached'});
+    const after = await board();
+    assert.equal(after.pages.length, before.pages.length + 2, 'the page lands too: the drop did not refuse itself');
+    assert.ok(after.pages.some((p: any) => p.name === 'Dropped Page'));
+    const said = await toastTexts();
+    assert.ok(said.some(t => t.text.includes('페이지 1개를 넣었어요.') && t.undo), JSON.stringify(said));
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
+});
+
+test('one drop, one answer: every file of a drop that cannot come in is named with its reason in one sheet, and nothing lands', async () => {
+  const {page} = rig;
+  const dir = await mkdtemp(join(tmpdir(), 'l2a-refused-'));
+  try {
+    await writeFile(join(dir, 'notes.txt'), 'not a picture');
+    await writeFile(join(dir, 'huge.mp4'), Buffer.from([0, 0, 0, 0x20, ...Buffer.from('ftypisom')]));
+    await truncate(join(dir, 'huge.mp4'), 100 * 1024 * 1024 + 1);
+    const before = await board();
+    await dropOnBoard([join(dir, 'notes.txt'), join(dir, 'huge.mp4')]);
+    const sheet = page.locator('#modal-root [data-bring-in-sheet="refusal"]');
+    await sheet.waitFor({state: 'visible'});
+    const text = await sheet.innerText();
+    assert.match(text, /notes\.txt/);
+    assert.match(text, /보드에는 HTML 페이지, 그림, 영상만 놓여요/);
+    assert.match(text, /huge\.mp4 is 101 MB; a file on a board holds at most 100 MB in the browser/);
+    assert.match(text, /이 파일들은 보드에 넣을 수 없어요/);
+    assert.equal((await toastTexts()).length, 0, 'nothing is said in a second place');
+    const after = await board();
+    assert.equal(after.pages.length, before.pages.length);
+    assert.equal(after.ledger?.changes?.length ?? 0, before.ledger?.changes?.length ?? 0, 'no change was recorded');
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({state: 'detached'});
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
 });

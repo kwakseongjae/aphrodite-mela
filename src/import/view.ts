@@ -222,6 +222,7 @@ export type LookView = {
   kindLabel: string;
   icon: string;
   summary: string;
+  landedNote?: string;
   splitNotice?: string;
   needsSplitConfirm: boolean;
   pages: LookPageRow[];
@@ -277,6 +278,8 @@ export type BuildViewOptions = {
   replanning?: boolean;
   /** Why "this board" cannot be chosen: what the plan brings does not all fit here (wontFitHere). */
   hereWontFit?: string;
+  /** What the same drop did beside the plan: pictures and videos placed first, and the sentences for files that did not come in. */
+  alongside?: {refused: readonly string[]; landed: number};
 };
 
 function isTreePlan(plan: HtmlPlan): boolean {
@@ -347,6 +350,10 @@ function buildOutcomeView(outcomes: readonly Outcome[], boards: readonly BoardDe
 export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringInView {
   const {language} = opts;
   const usableBoards = plan.boards.filter(b => !b.code && b.pages.length > 0);
+  // Each such sentence names its own file, so it is listed as it is.
+  const refusedAlongside: StaysOutItem[] = (opts.alongside?.refused ?? []).map(sentence => ({name: '', sentence}));
+  const landed = opts.alongside?.landed ?? 0;
+  const landedNote = landed ? (landed === 1 ? word('bring.landedOne', language) : word('bring.landedMany', language, {n: String(landed)})) : undefined;
 
   // Zero usable boards -> compact refusal / drop-picker fallback sheet
   if (!usableBoards.length) {
@@ -383,6 +390,16 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
       };
     }
     const nonEmptyIssues = plan.issues.filter(i => i.code !== 'no_html');
+    if (refusedAlongside.length || landedNote) {
+      const items = [...buildStaysOut(nonEmptyIssues, [], language), ...refusedAlongside];
+      return {
+        kind: 'refusal',
+        icon: 'folder-x',
+        title: word(items.length === 1 ? 'bring.refusalFileTitle' : 'bring.refusalFilesTitle', language),
+        message: landedNote ?? word('bring.refusalEach', language),
+        details: items,
+      };
+    }
     if (nonEmptyIssues.length === 1 && nonEmptyIssues[0].code === 'not_html') {
       const only = nonEmptyIssues[0];
       return {
@@ -567,7 +584,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
     }
   }
   const hasNetworkNote = wontMove.length > 0 || allPages.some(p => p.remote > 0);
-  const staysOut = buildStaysOut(plan.issues, plan.boards, language, new Set(['unreferenced']));
+  const staysOut = [...buildStaysOut(plan.issues, plan.boards, language, new Set(['unreferenced'])), ...refusedAlongside];
 
   const newBoards = usableBoards.filter(b => b.destination === 'new');
   const needsSplitConfirm = plan.splits.length > 0;
@@ -598,6 +615,7 @@ export function buildBringInView(plan: HtmlPlan, opts: BuildViewOptions): BringI
     kindLabel,
     icon: iconName,
     summary,
+    landedNote,
     splitNotice,
     needsSplitConfirm,
     pages,
@@ -681,7 +699,7 @@ export function bringInSheetHtml(vm: BringInView, language: Language): string {
   const foot = busy
     ? `<footer class="ui-bi-foot"><div class="ui-bi-busy" role="status" aria-live="polite"><span class="ui-progress"><span class="ui-progress-bar" style="width:${vm.progress!.percent}%"></span></span><span class="ui-bi-busy-text">${esc(vm.progress!.text)}</span></div><span class="ui-bi-push"></span>${vm.progress!.canStop ? `<button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="bring-in-stop">${icon('square', 'ui-icon ui-icon-xs')}<span>${esc(word('bring.stop', language))}</span></button>` : ''}</footer>`
     : `<footer class="ui-bi-foot">${vm.undoNote ? `<span class="ui-bi-foot-note">${icon('undo-2', 'ui-icon ui-icon-sm')}<span>${esc(vm.undoNote)}</span></span>` : '<span class="ui-bi-push"></span>'}<button type="button" class="ui-btn ui-btn-quiet ui-btn-md" data-action="close-modal">${esc(word('bring.cancel', language))}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="bring-in-apply" data-first-focus${vm.primaryDisabled ? ' disabled' : ''}${vm.replanning ? ' aria-busy="true"' : ''}>${esc(vm.primaryLabel)}</button></footer>`;
-  return `<div class="ui-bi-sheet" data-bring-in-sheet="look">${head}<p class="ui-bi-sum">${esc(vm.summary)}</p>${splitBanner}<div class="ui-bi-body">${pagesList}${filesSec}${staysOutSec}${wontMoveSec}${vm.omittedNote ? `<p class="ui-bi-note">${esc(vm.omittedNote)}</p>` : ''}</div>${whereSec}${foot}</div>`;
+  return `<div class="ui-bi-sheet" data-bring-in-sheet="look">${head}<p class="ui-bi-sum">${esc(vm.summary)}</p>${vm.landedNote ? `<p class="ui-bi-note" data-bring-in-landed>${esc(vm.landedNote)}</p>` : ''}${splitBanner}<div class="ui-bi-body">${pagesList}${filesSec}${staysOutSec}${wontMoveSec}${vm.omittedNote ? `<p class="ui-bi-note">${esc(vm.omittedNote)}</p>` : ''}</div>${whereSec}${foot}</div>`;
 }
 
 export function dropOverlayHtml(where: 'board' | 'home', state: 'valid' | 'refused', language: Language, reason?: string): string {
