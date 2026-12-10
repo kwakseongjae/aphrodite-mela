@@ -187,8 +187,8 @@ test('a reading fetches the page and its sheets and never a picture or a font, a
     assert.equal(web.calls[0][1].purpose, 'read');
     assert.equal(web.calls.at(-1)![0], 'site_close');
     assert.equal(report.fetched.stylesheets, 2);
-    assert.equal(card.identity.title.value, 'Studio Ono');
-    assert.deepEqual(card.type.webFonts, [{family: 'Brand', sources: ['https://studio.example/work/fonts/brand.woff2']}]);
+    assert.equal(card.untrustedText.title, 'Studio Ono');
+    assert.deepEqual(card.untrustedText.webFonts, [{family: 'Brand', sources: ['https://studio.example/work/fonts/brand.woff2']}]);
     const site = await prepareSite('https://studio.example/work', 'read', person);
     await assert.rejects(landSite(site, person, setup().target), e => e === 'not_in_reading');
   });
