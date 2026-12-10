@@ -11,6 +11,7 @@ export function fakeWeb(resources: Record<string, Resource>) {
   const calls: [string, Record<string, unknown>][] = [];
   const requested: string[] = [];
   const held = new Map<string, Uint8Array>();
+  let ended = false;
   const get = (address: string) => {
     requested.push(address);
     const found = resources[address];
@@ -37,8 +38,8 @@ export function fakeWeb(resources: Record<string, Resource>) {
         return {address, finalAddress: r.final ?? address, sha, mime: r.mime ?? 'image/png', bytes: body.length};
       }
       case 'site_media': return held.get(args.sha as string)!.slice().buffer;
-      case 'site_stage': return (args.shas as string[]).map(sha => ({sha, mime: 'image/png', bytes: held.get(sha)!.length, receipt: sha + '.png.' + 'a'.repeat(48)}));
-      case 'site_finish': case 'site_close': return null;
+      case 'site_stage': if (ended) throw 'no_session'; return (args.shas as string[]).map(sha => ({sha, mime: 'image/png', bytes: held.get(sha)!.length, receipt: sha + '.png.' + 'a'.repeat(48)}));
+      case 'site_finish': case 'site_close': ended = true; return null;
       case 'references_card_keep': return {id: 'kept', ...(args.item as object)};
     }
     throw 'unknown command ' + cmd;

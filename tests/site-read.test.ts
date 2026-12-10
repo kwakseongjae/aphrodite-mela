@@ -7,7 +7,9 @@ import {begin, end, newHistory, stepForScreen} from '../src/ledger/session';
 import type {ImportTarget} from '../src/import/html';
 import {keepSiteCard, landSite, prepareSite, readSite} from '../src/site/read';
 import {keepCard, openSite, readCard} from '../src/site/native';
+import {noneRemoved} from '../src/site/safe';
 import {fakeWeb, PNG, WOFF2, type Resource} from './support/site-web';
+import {addresses, allElements} from './support/sinks';
 
 const person = personAt({isTrusted: true})!;
 function setup() {
@@ -97,13 +99,14 @@ test('a page brought in inlines its sheets and brings pictures and fonts by hash
     assert.match(html, /<img src="#" alt="">/, 'a media: name from someone else\'s page points nowhere');
     assert.match(html, /<link rel="stylesheet" href="#">/, 'nor in a stylesheet link');
     assert.match(html, /<a href="#">Board<\/a>/, 'and a page: name is not a way to the person\'s own pages');
-    assert.match(html, /<video src="\/media\/loop\.mp4" poster="media:[0-9a-f]{64}">/);
+    assert.match(html, /<video src="#" poster="media:[0-9a-f]{64}">/, 'a video is never fetched, so its address points nowhere');
     assert.doesNotMatch(html, /<script|onload|go\(\)/, 'a fetched page keeps no script and no handler');
-    assert.match(html, /<iframe src="https:\/\/maps\.example\/embed">/);
-    assert.match(html, /<link rel="stylesheet" href="https:\/\/locked\.example\/private">/);
+    assert.match(html, /<iframe src="#">/, 'nor does a frame');
+    assert.match(html, /<link rel="stylesheet" href="#">\s*<link rel="stylesheet" href="#">/, 'a sheet that was refused, and one the page named by hash');
+    assert.match(html, /<a href="https:\/\/studio\.example\/about">About<\/a>/, 'a plain link is an absolute web address to follow');
     assert.equal(site.media.length, 5, 'the hero, the poster, the paper, the band and the font');
     assert.deepEqual(site.report.notFetched, {script: 1, frame: 1, video: 1, audio: 1});
-    assert.deepEqual(site.report.removed, {externalScripts: 1, inlineScripts: 1, handlers: 1, javascriptUrls: 0, refreshes: 0, bases: 0, srcdocs: 0});
+    assert.deepEqual(site.report.removed, {...noneRemoved(), externalScripts: 1, inlineScripts: 1, handlers: 1});
     assert.deepEqual(site.report.fetched.stylesheets, 2);
     const issues = site.report.issues.filter(i => i.code !== 'not_fetched');
     assert.deepEqual(issues, [
@@ -221,4 +224,61 @@ test('a Korean page in EUC-KR declared by http-equiv, a header charset alone, an
       assert.equal(site.document.title, title, String(charset));
     });
   }
+});
+
+test('every address left in a fetched page is a file it fetched, a web link to follow, or #', async () => {
+  const sha = 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+  const own = '/%2FUsers%2Fme%2FLibrary%2FApplication%20Support%2Fstudio.aphrodite.mela%2Fboard-media%2F' + sha + '.png';
+  const body = [
+    '<img id="own" src="' + own + '">', '<img id="local" src="//localhost/%2FUsers%2Fme%2Fboard-media%2F' + sha + '.png">',
+    '<img id="ctl" src="\x01media:' + sha + '">', '<img id="hero" src="/img/hero" srcset="/img/hero 1x, /none.png 2x">',
+    '<div id="sty" style="background:url(' + own + ')">d</div>', '<style>.a{background:url(//localhost/x.png)}@import url(/more.css);</style>',
+    '<a id="rel" href="/about">a</a>', '<a id="proto" href="//other.example/x">b</a>', '<a id="plain" href="http://plain.example/">c</a>',
+    '<a id="mail" href="mailto:a@b.example">d</a>', '<a id="frag" href="#top">e</a>', '<a id="ws" href=" \x01HTTPS://Site.example/x ">f</a>',
+    '<form id="form" action="/send"></form>', '<iframe id="frame" src="https://maps.example/"></iframe>', '<video id="video" src="/loop.mp4" poster="/none.png"></video>',
+    '<link id="pre" rel="preload" href="/font.woff2">', '<object id="obj" data="/x.swf"></object>', '<svg><image id="svgimg" href="' + own + '"/></svg>',
+  ].join('');
+  await withWeb({'https://site.example/': {body: '<!doctype html><title>t</title>' + body}, 'https://site.example/img/hero': {body: PNG}}, async () => {
+    const site = await prepareSite('https://site.example/', 'bring', person);
+    const html = site.document.html, elements = allElements(html, false);
+    const at = (id: string, name: string) => elements.find(e => e.attrs.some(a => a.name === 'id' && a.value === id))
+      ?.attrs.find(a => (a.prefix ? a.prefix + ':' + a.name : a.name) === name)?.value;
+    const hero = 'media:' + site.media[0];
+    for (const [id, name, value] of [
+      ['own', 'src', '#'], ['local', 'src', '#'], ['ctl', 'src', '#'], ['hero', 'src', hero], ['hero', 'srcset', hero + ' 1x, # 2x'],
+      ['rel', 'href', 'https://site.example/about'], ['proto', 'href', 'https://other.example/x'], ['plain', 'href', '#'], ['mail', 'href', '#'],
+      ['frag', 'href', '#top'], ['ws', 'href', 'https://site.example/x'], ['form', 'action', '#'], ['frame', 'src', '#'], ['video', 'src', '#'],
+      ['video', 'poster', '#'], ['pre', 'href', '#'], ['obj', 'data', '#'], ['svgimg', 'href', '#'],
+    ]) assert.equal(at(id, name), value, id + ' ' + name);
+    assert.match(html, /<div id="sty" style="background:url\(&quot;#&quot;\)">/);
+    assert.match(html, /\.a\{background:url\("#"\)\}/);
+    assert.doesNotMatch(html, /@import/, 'a sheet the page imports and that did not come is not left to load');
+    for (const {name, value} of addresses(html)) {
+      assert.ok(/^media:[0-9a-f]{64}(?:#.*)?$/.test(value) || /^#/.test(value) || /^https:\/\//.test(value) || name === 'srcset', name + '=' + value);
+    }
+    assert.ok(!html.includes(own) && !html.includes('localhost'), 'no shape of the frame\'s own addresses is left');
+  });
+});
+
+test('a media: name in a style, on someone else\'s page, is refused as outside', async () => {
+  const sha = 'cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc';
+  await withWeb({'https://site.example/': {body: '<!doctype html><title>t</title><p style="background:url(media:' + sha + ')">p</p><style>.b{background:url(media:' + sha + ')}</style>'}}, async () => {
+    const site = await prepareSite('https://site.example/', 'bring', person);
+    assert.deepEqual(site.report.issues.filter(i => i.code === 'outside').map(i => i.address), ['media:' + sha, 'media:' + sha]);
+    assert.doesNotMatch(site.document.html, new RegExp(sha));
+  });
+});
+
+test('a page with no files of its own still lands only within its reading, and only once', async () => {
+  await withWeb({'https://site.example/': {body: '<!doctype html><title>t</title><p>x</p>'}}, async () => {
+    const {project, target} = setup();
+    const site = await prepareSite('https://site.example/', 'bring', person);
+    assert.deepEqual(site.media, []);
+    await landSite(site, person, target);
+    await assert.rejects(landSite(site, person, target), e => e === 'no_session', 'a second press lands nothing');
+    const late = await prepareSite('https://site.example/', 'bring', person);
+    await late.transport.close();
+    await assert.rejects(landSite(late, person, target), e => e === 'no_session', 'nor does a reading that has ended');
+    assert.equal(project.pages.length, 2);
+  });
 });

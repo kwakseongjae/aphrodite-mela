@@ -140,3 +140,18 @@ test('every card keeps the page\'s words as material, has no row a model would w
   assert.ok(big.untrustedText.navigation.length <= 12);
   assert.ok([...big.identity.title.value!].length <= 300);
 });
+
+test('a card stays within 16 KB whatever the page names: long families, a long language, long addresses, long words', () => {
+  const long = 'https://big.example/' + 'a'.repeat(1975);
+  const ko = '가'.repeat(400);
+  const faces = Array.from({length: 8}, (_, i) => `@font-face{font-family:"${'F'.repeat(3000)}${i}";src:url(${long}${i}.woff2),url(${long}${i}b.woff2)}`).join('');
+  const families = Array.from({length: 8}, (_, i) => `.f${i}{font-family:"${'N'.repeat(3000)}${i}"}`).join('');
+  const page = `<html lang="${'x'.repeat(5000)}"><title>${ko}</title><meta name="description" content="${ko}"><body><nav>${'<a>' + ko + '</a>'.repeat(1)}</nav>`
+    + Array.from({length: 12}, () => '<nav><a>' + ko + '</a></nav><h2>' + ko + '</h2>').join('') + '</body></html>';
+  const card = siteCard({page, sheets: [{url: long, text: faces + families}], address: long, finalAddress: long, readAt: '2026-12-10T00:00:00Z'});
+  const size = new TextEncoder().encode(JSON.stringify(card)).length;
+  assert.ok(size <= MAX_CARD_BYTES, size + ' bytes');
+  assert.equal(card.identity.address, long, 'the address the card is filed under is never cut');
+  assert.ok(card.type.families.every(f => [...f.value].length <= 80) && card.type.webFonts.every(f => [...f.family].length <= 80));
+  assert.ok([...(card.identity.language.value ?? '')].length <= 35);
+});
