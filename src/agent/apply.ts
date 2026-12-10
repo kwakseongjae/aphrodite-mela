@@ -14,7 +14,7 @@ import {patternVariants} from '../patterns';
 import {sampleSrc} from '../design/sample-images';
 import {localRef} from '../design/local-images';
 import {ensureSpace, framePresets} from '../editor/space';
-import {firstShown, placeFrame, shownPage} from '../editor/starter';
+import {firstShown, isStarterPage, placeFrame, shownPage} from '../editor/starter';
 import {applyPatch, PatchError, type PatchOp} from '../ledger/patch';
 import {designOf, LEDGER_RESERVE} from '../ledger/ledger';
 import {unknownValue} from './errors';
@@ -98,12 +98,15 @@ function runMediaAdd(project: Project, op: Extract<Op, {op: 'media_add'}>, media
 /**
  * A page copied or deleted by its id, as the person's own presses leave it (src/main.ts duplicate-page, delete-page): the
  * copy is "<name> copy", last, with ids of its own, in a desktop frame placed as any new frame is; a page goes with its
- * frame. Neither moves what the person is looking at, unless the page deleted is the one on screen (or open behind a
- * new board's hidden page): then the first page the board shows opens, as after their own delete.
+ * frame. Neither moves what the person is looking at, unless the page deleted is the one on screen: then the first page
+ * the board shows opens, as after their own delete. A page the board does not show and a proposal are not targets.
  */
 function runPageOp(project: Project, op: Extract<Op, {op: 'duplicate_page' | 'delete_page'}>, focus: Focus): OpError | undefined {
   const source = project.pages.find(p => p.id === op.page_id);
   if (!source) return notFound(`no page ${op.page_id}. Take an id from the contract.`);
+  // Neither press of the person's reaches these (0.3-N1c fix 1): a new board's hidden first page, and a proposal, which the person settles.
+  if (isStarterPage(project, source)) return {error: `page ${op.page_id} is not shown yet: it is the empty page a new board starts with. Make a page with {"op": "page", "name": …} instead.`, status: 409};
+  if (source.proposal) return {error: `page ${op.page_id} is a proposal; the person decides proposals, with Use this, Keep as page or Discard on its frame.`, status: 409};
   ensureSpace(project);
   if (op.op === 'duplicate_page') {
     if (project.pages.length >= 30) return 'this project already has 30 pages, which is the limit.';
@@ -114,7 +117,7 @@ function runPageOp(project: Project, op: Extract<Op, {op: 'duplicate_page' | 'de
     return undefined;
   }
   if (project.pages.length === 1) return {error: `page ${op.page_id} is the only page on the board, and a board keeps one.`, status: 409};
-  const onScreen = shownPage(project).id === source.id || project.activePageId === source.id;
+  const onScreen = shownPage(project).id === source.id;
   project.pages = project.pages.filter(p => p !== source);
   delete project.space!.frames[source.id];
   if (onScreen) project.activePageId = firstShown(project).id;
