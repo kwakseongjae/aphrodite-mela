@@ -208,20 +208,58 @@ test('a page that cannot come fails with its code and leaves no reading open', a
   }
 });
 
-test('a Korean page in EUC-KR declared by http-equiv, a header charset alone, and undeclared UTF-8 all decode as written', async () => {
+test('a page is read as a browser reads it: a byte-order mark, then the header\'s charset, then the page\'s own first declaration, then UTF-8', async () => {
   const {readFileSync} = await import('node:fs');
   const korean = readFileSync(new URL('./fixtures/site/korean/index.html', import.meta.url));
+  const latin = (bytes: Uint8Array) => Buffer.from(bytes).toString('latin1');
+  const bytes = (text: string) => Uint8Array.from(Buffer.from(text, 'latin1'));
+  const KO = '한빛 공방 - 손으로 만드는 가구';
   const plain = new TextEncoder().encode('<!doctype html><title>Café ☕ 한글</title><p>x');
-  const noMeta = Uint8Array.from(Buffer.from(korean.toString('latin1').replace(/<meta http-equiv[^>]*>/i, ''), 'latin1'));
-  for (const [body, charset, title] of [
-    [korean, undefined, '한빛 공방 - 손으로 만드는 가구'],
-    [korean, 'utf-8', '한빛 공방 - 손으로 만드는 가구'],
-    [noMeta, 'EUC-KR', '한빛 공방 - 손으로 만드는 가구'],
-    [plain, undefined, 'Café ☕ 한글'],
-  ] as [Uint8Array, string | undefined, string][]) {
+  const noMeta = bytes(latin(korean).replace(/<meta http-equiv[^>]*>/i, ''));
+  // EUC-KR bytes that declare UTF-8, UTF-8 bytes that declare EUC-KR, and EUC-KR bytes whose first declaration is the http-equiv.
+  const saysUtf8 = bytes(latin(korean).replace(/<meta http-equiv[^>]*>/i, '<meta charset="utf-8">'));
+  const saysKorean = new TextEncoder().encode('<!doctype html><meta charset="euc-kr"><title>Café ☕ 한글</title><p>x');
+  const twoMetas = bytes(latin(korean).replace(/(<meta http-equiv[^>]*>)/i, '$1<meta charset="utf-8">'));
+  const bom = new Uint8Array([0xef, 0xbb, 0xbf, ...plain]);
+  for (const [row, body, charset, title] of [
+    ['the http-equiv declaration, no header', korean, undefined, KO],
+    ['the header alone', noMeta, 'EUC-KR', KO],
+    ['the header and the declaration agree', korean, 'euc-kr', KO],
+    ['the header over a declaration that disagrees', saysUtf8, 'euc-kr', KO],
+    ['the header over a declaration that disagrees, the other way', saysKorean, 'utf-8', 'Café ☕ 한글'],
+    ['a header the reader does not know is no header', korean, 'x-bogus-label', KO],
+    ['the first declaration in the page', twoMetas, undefined, KO],
+    ['a byte-order mark over the header', bom, 'euc-kr', 'Café ☕ 한글'],
+    ['nothing declared', plain, undefined, 'Café ☕ 한글'],
+  ] as [string, Uint8Array, string | undefined, string][]) {
     await withWeb({'https://hanbit.example/': {body, charset}, 'https://hanbit.example/hanbit.css': {body: readFileSync(new URL('./fixtures/site/korean/hanbit.css', import.meta.url))}}, async () => {
       const site = await prepareSite('https://hanbit.example/', 'read', person);
-      assert.equal(site.document.title, title, String(charset));
+      assert.equal(site.document.title, title, row);
+    });
+  }
+  // The header wins even when it is wrong, as in a browser: EUC-KR bytes under a UTF-8 header are not Korean.
+  await withWeb({'https://hanbit.example/': {body: korean, charset: 'utf-8'}, 'https://hanbit.example/hanbit.css': {body: 'a{}'}}, async () => {
+    const site = await prepareSite('https://hanbit.example/', 'read', person);
+    assert.notEqual(site.document.title, KO);
+    assert.ok(site.document.title?.includes('\uFFFD'), 'decoded as UTF-8, with replacement characters');
+  });
+});
+
+test('a stylesheet is read the same way: its header\'s charset over its @charset, an unknown header skipped, then the page\'s encoding', async () => {
+  const {readFileSync} = await import('node:fs');
+  const korean = readFileSync(new URL('./fixtures/site/korean/index.html', import.meta.url));
+  const sheet = readFileSync(new URL('./fixtures/site/korean/hanbit.css', import.meta.url));
+  const swap = (from: RegExp, to: string) => Uint8Array.from(Buffer.from(Buffer.from(sheet).toString('latin1').replace(from, to), 'latin1'));
+  for (const [row, body, charset, found] of [
+    ['the header over an @charset that disagrees', swap(/@charset "euc-kr";/, '@charset "utf-8";'), 'euc-kr', '굴림'],
+    ['an @charset under an unknown header', sheet, 'x-bogus-label', '굴림'],
+    ['nothing declared: the page\'s encoding', swap(/@charset "euc-kr";/, ''), undefined, '굴림'],
+    ['an unknown header and nothing declared: the page\'s encoding', new TextEncoder().encode('.plain{color:#123456}'), 'x-bogus-label', '#123456'],
+  ] as [string, Uint8Array, string | undefined, string][]) {
+    await withWeb({'https://hanbit.example/': {body: korean}, 'https://hanbit.example/hanbit.css': {body, charset}}, async () => {
+      const site = await prepareSite('https://hanbit.example/', 'read', person);
+      assert.ok(site.sheets.map(s => s.text).join('').includes(found), row + ': ' + JSON.stringify(site.report.issues));
+      assert.deepEqual(site.report.issues.filter(i => i.address.endsWith('hanbit.css')), [], row);
     });
   }
 });
