@@ -74,6 +74,7 @@ fn text(got: &Got) -> Value {
 /// Starts a reading with its page. A refused address answers with its code before any request.
 #[tauri::command]
 pub async fn site_open<R: tauri::Runtime>(window: WebviewWindow<R>, import: tauri::State<'_, ImportState>, state: tauri::State<'_, SiteState>, shell: String, address: String, purpose: Purpose) -> Result<Value, Code> {
+    import.shell(&window, &shell)?;
     let session = state.open(purpose, Instant::now());
     match session.op.take_web(&address, Want::Page, agent(&window)).await {
         Ok(got) => {
@@ -91,6 +92,7 @@ pub async fn site_open<R: tauri::Runtime>(window: WebviewWindow<R>, import: taur
 /// One stylesheet of the reading, as bytes with its header's charset.
 #[tauri::command]
 pub async fn site_style<R: tauri::Runtime>(window: WebviewWindow<R>, import: tauri::State<'_, ImportState>, state: tauri::State<'_, SiteState>, shell: String, session: String, address: String) -> Result<Value, Code> {
+    import.shell(&window, &shell)?;
     let session = state.get(&session, Instant::now())?;
     let got = session.op.take_web(&address, Want::Style, agent(&window)).await.map_err(Refusal::code)?;
     Ok(text(&got))
@@ -99,6 +101,7 @@ pub async fn site_style<R: tauri::Runtime>(window: WebviewWindow<R>, import: tau
 /// One picture or font of a page being brought in, kept in memory by the hash of its bytes.
 #[tauri::command]
 pub async fn site_file<R: tauri::Runtime>(window: WebviewWindow<R>, import: tauri::State<'_, ImportState>, state: tauri::State<'_, SiteState>, shell: String, session: String, address: String) -> Result<Value, Code> {
+    import.shell(&window, &shell)?;
     let session = state.get(&session, Instant::now())?;
     let got = session.op.take_web(&address, Want::File, agent(&window)).await.map_err(Refusal::code)?;
     let sha = format!("{:x}", Sha256::digest(&got.bytes));
@@ -110,6 +113,7 @@ pub async fn site_file<R: tauri::Runtime>(window: WebviewWindow<R>, import: taur
 /// A picture or font of the reading, to show the page before anything is recorded.
 #[tauri::command]
 pub fn site_media<R: tauri::Runtime>(window: WebviewWindow<R>, import: tauri::State<'_, ImportState>, state: tauri::State<'_, SiteState>, shell: String, session: String, sha: String) -> Result<tauri::ipc::Response, Code> {
+    import.shell(&window, &shell)?;
     let session = state.get(&session, Instant::now())?;
     let files = session.files.lock().unwrap();
     Ok(tauri::ipc::Response::new(files.get(&sha).ok_or("missing")?.to_vec()))
@@ -118,6 +122,7 @@ pub fn site_media<R: tauri::Runtime>(window: WebviewWindow<R>, import: tauri::St
 /// As the page lands: each file it keeps is staged privately with a receipt, published or let go by `site_finish`.
 #[tauri::command]
 pub async fn site_stage<R: tauri::Runtime>(window: WebviewWindow<R>, import: tauri::State<'_, ImportState>, state: tauri::State<'_, SiteState>, shell: String, session: String, shas: Vec<String>) -> Result<Vec<crate::board::ImportAsset>, String> {
+    import.shell(&window, &shell)?;
     let session = state.get(&session, Instant::now())?;
     let files = {
         let held = session.files.lock().unwrap();
@@ -132,6 +137,7 @@ pub async fn site_stage<R: tauri::Runtime>(window: WebviewWindow<R>, import: tau
 /// Settles the receipts of a landing (or of one that failed) and lets the reading go.
 #[tauri::command]
 pub async fn site_finish<R: tauri::Runtime>(window: WebviewWindow<R>, import: tauri::State<'_, ImportState>, state: tauri::State<'_, SiteState>, shell: String, session: String, receipts: Vec<(String, bool)>) -> Result<(), String> {
+    import.shell(&window, &shell)?;
     state.close(&session);
     if receipts.is_empty() {
         return Ok(());
@@ -145,6 +151,7 @@ pub async fn site_finish<R: tauri::Runtime>(window: WebviewWindow<R>, import: ta
 
 #[tauri::command]
 pub fn site_close<R: tauri::Runtime>(window: WebviewWindow<R>, import: tauri::State<'_, ImportState>, state: tauri::State<'_, SiteState>, shell: String, session: String) -> Result<(), Code> {
+    import.shell(&window, &shell)?;
     state.close(&session);
     Ok(())
 }
