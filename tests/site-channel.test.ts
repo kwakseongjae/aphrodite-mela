@@ -24,6 +24,12 @@ const SITE = /\b(?:site_(?:open|style|file|media|stage|finish|close)|references_
 const SITE_MODULE = /from\s+['"](?:\.{1,2}\/)+(?:src\/)?site\/|import\(\s*['"](?:\.{1,2}\/)+(?:src\/)?site\//;
 const SITE_CALLS = /\b(?:openSite|prepareSite|landSite|readSite|keepSiteCard|keepCard|readCard)\s*\(/;
 
+test('the module check sees every way a file can take in the site reader', () => {
+  for (const line of ["import {readSite} from '../site/read';", "import '../site/read';", "import'../site/native'", "const m = await import('../site/read');",
+    "export {readSite} from '../site/read';", "import type {SiteCard} from '../../src/site/card';"]) assert.match(line, SITE_MODULE, line);
+  assert.doesNotMatch("import {readFile} from '../import/files';", SITE_MODULE);
+});
+
 test('no row, route, tool or control of the command table reaches a site command', () => {
   for (const row of commands) {
     assert.doesNotMatch(JSON.stringify(row), SITE, row.id);
