@@ -296,3 +296,13 @@ test('the day a page came in is the person\'s local day, written as the mock wri
     if (was === undefined) delete process.env.TZ; else process.env.TZ = was;
   }
 });
+
+test('every engine reason code has a sentence of its own: none falls through to the disk sentence', () => {
+  for (const language of ['ko', 'en'] as const) {
+    const disk = reasonSentence('io', language);
+    for (const code of ALL_ENGINE_CODES) {
+      if (code === 'io') continue;
+      assert.notEqual(reasonSentence(code, language, {name: 'x', count: 2}), disk, `${code} (${language}) has no sentence of its own`);
+    }
+  }
+});

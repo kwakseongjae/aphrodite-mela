@@ -714,3 +714,178 @@ test('what goes wrong while choosing or looking again is said in the person\'s l
   await page.waitForFunction(() => !document.querySelector('#modal-root [data-action="bring-in-apply"]')?.hasAttribute('disabled'));
   assert.equal(await sheet.locator('[data-action="bring-in-where"][data-where="current"]').getAttribute('aria-checked'), 'true', 'the sheet stays on the plan it shows');
 });
+
+async function countCalls() {
+  await rig.page.evaluate(() => {
+    const w = window as any;
+    w.__CALLS__ = {};
+    const inner = w.__TAURI_INTERNALS__.invoke;
+    w.__TAURI_INTERNALS__.invoke = (cmd: string, args: unknown) => { w.__CALLS__[cmd] = (w.__CALLS__[cmd] ?? 0) + 1; return inner(cmd, args); };
+  });
+  return async () => rig.page.evaluate(() => (window as any).__CALLS__ as Record<string, number>);
+}
+const libraryText = () => rig.page.evaluate(() => localStorage.getItem('aphrodite-project-library-v1'));
+
+test('nothing lands before the press: no file is published, no change is recorded, the library is as it was and no board is made', async () => {
+  const {page} = rig;
+  await installNativeMock(twoPageFolder);
+  await page.evaluate('scene.edit()');
+  const calls = await countCalls();
+  const before = await board(), kept = await libraryText();
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  await sheet.locator('[data-action="bring-in-where"][data-where="new"]').click();
+  await page.waitForFunction(() => document.querySelector('#modal-root [data-action="bring-in-apply"]')?.textContent === '새 보드 만들기');
+  await page.keyboard.press('Escape');
+  await sheet.waitFor({state: 'detached'});
+  const seen = await calls();
+  assert.ok((seen.html_import_read ?? 0) > 0, 'the pages were read to be shown');
+  assert.equal(seen.html_project_publish ?? 0, 0, 'no file was published');
+  assert.equal(seen.html_project_check ?? 0, 0, 'no grant was spent on landing');
+  const after = await board();
+  assert.equal(after.ledger?.changes?.length ?? 0, before.ledger?.changes?.length ?? 0, 'no change was recorded');
+  assert.deepEqual(after.pages.map((p: any) => p.id), before.pages.map((p: any) => p.id));
+  assert.equal(await libraryText(), kept, 'the library is as it was: no board was made');
+});
+
+test('one undo takes the whole bring-in back: pages and their places as before, the undo recorded as undoing that one change', async () => {
+  const {page} = rig;
+  await installNativeMock(twoPageFolder);
+  const before = await board();
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  await sheet.locator('[data-action="bring-in-apply"]').click();
+  await sheet.waitFor({state: 'detached'});
+  const landed = await board();
+  assert.equal(landed.pages.length, before.pages.length + 2);
+  const brought = landed.ledger.changes.at(-1);
+  assert.equal(brought.source, 'board:import-html');
+  assert.equal(landed.ledger.changes.length, (before.ledger?.changes?.length ?? 0) + 1, 'the bring-in is one change');
+  await page.locator('#toast [data-action="undo"]').click();
+  const back = await board();
+  assert.deepEqual(back.pages, before.pages, 'the pages are as they were');
+  assert.deepEqual(back.space.frames, before.space.frames, 'and so are their places on the board');
+  assert.equal(back.ledger.changes.at(-1).undoes, brought.seq, 'one undo, recorded as undoing the bring-in');
+});
+
+test('Stop: the boards already made are whole, and the boards not started do not exist', async () => {
+  const {page} = rig;
+  await installNativeMock({
+    publishDelayMs: 300,
+    pick: {tree: {issues: [], folders: [
+      {grant: 'root', name: '묶음', names: [], overflow: 0, issues: []},
+      {grant: 'c1', name: '가 폴더', directory: '가 폴더', names: ['a1.html', 'a2.html'], overflow: 0, issues: []},
+      {grant: 'c2', name: '나 폴더', directory: '나 폴더', names: ['b.html'], overflow: 0, issues: []},
+      {grant: 'c3', name: '다 폴더', directory: '다 폴더', names: ['c.html'], overflow: 0, issues: []},
+    ]}},
+    files: {c1: {'a1.html': '<img src="1.png">', 'a2.html': '<p>2</p>'}, c2: {'b.html': '<img src="2.png">'}, c3: {'c.html': '<img src="3.png">'}},
+    media: {c1: {'1.png': {sha: '1'.repeat(64), bytes: 9, mime: 'image/png'}}, c2: {'2.png': {sha: '2'.repeat(64), bytes: 9, mime: 'image/png'}}, c3: {'3.png': {sha: '3'.repeat(64), bytes: 9, mime: 'image/png'}}},
+  });
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-tree"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="tree"]');
+  await sheet.waitFor({state: 'visible'});
+  await sheet.locator('[data-action="bring-in-apply"]').click();
+  await sheet.locator('[data-action="bring-in-stop"]').click();
+  await page.waitForFunction(() => !!document.querySelector('#modal-root [data-bring-in-outcome="partial"]'));
+  const rows = await page.evaluate(() => [...document.querySelectorAll('#modal-root .ui-bi-res')].map(li => ({name: li.querySelector('b')?.textContent, done: li.classList.contains('is-done')})));
+  const entries = (await library()).entries.map((e: any) => e.project);
+  const made = rows.filter(r => r.done).map(r => r.name), notMade = rows.filter(r => !r.done).map(r => r.name);
+  assert.ok(made.length >= 1 && notMade.length >= 1, JSON.stringify(rows));
+  const planned: Record<string, number> = {'가 폴더': 2, '나 폴더': 1, '다 폴더': 1};
+  for (const name of made) {
+    const kept = entries.find((p: any) => p.name === name);
+    assert.ok(kept, `${name} was made and kept`);
+    assert.equal(kept.pages.length, planned[name!], `${name} is whole`);
+  }
+  for (const name of notMade) assert.ok(!entries.some((p: any) => p.name === name), `${name} was not started and does not exist`);
+  assert.match(await page.locator('#modal-root [data-bring-in-outcome]').innerText(), made.length === 1 ? /보드 1개를 만들고 멈췄어요/ : /보드 \d+개를 만들고 멈췄어요/);
+});
+
+test('each bring-in handler checks for itself that a person pressed it, even past the gate in front of it', async () => {
+  const {page} = rig;
+  const press = (act: string, data: Record<string, string> = {}) => page.evaluate(([a, d]) => (window as any).scene.agentPress(a, d).then(() => 'quiet', (e: unknown) => `threw ${String(e)}`), [act, data] as const);
+  await installNativeMock({...twoPageFolder, publishDelayMs: 300, pick: {...twoPageFolder.pick, tree: {issues: [], folders: [
+    {grant: 'root', name: '묶음', names: [], overflow: 0, issues: []},
+    {grant: 'c1', name: '가', directory: '가', names: ['a.html'], overflow: 0, issues: []},
+    {grant: 'c2', name: '나', directory: '나', names: ['b.html'], overflow: 0, issues: []},
+  ]}}, files: {...twoPageFolder.files, c1: {'a.html': '<img src="1.png">'}, c2: {'b.html': '<img src="2.png">'}},
+  media: {...twoPageFolder.media, c1: {'1.png': {sha: '1'.repeat(64), bytes: 9, mime: 'image/png'}}, c2: {'2.png': {sha: '2'.repeat(64), bytes: 9, mime: 'image/png'}}}});
+  const calls = await countCalls();
+  for (const act of ['pick-html', 'pick-folder', 'pick-tree']) assert.equal(await press(act), 'quiet', `${act} is refused by its handler before anything runs`);
+  assert.equal((await calls()).html_project_pick ?? 0, 0, 'no picker opened for an agent');
+  assert.equal(await page.locator('input[data-upload]').count(), 0, 'no browser picker either');
+
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await sheet.waitFor({state: 'visible'});
+  const before = await board();
+  assert.equal(await press('bring-in-where', {where: 'new'}), 'quiet');
+  await page.waitForTimeout(200);
+  assert.equal(await sheet.locator('[data-action="bring-in-where"][data-where="current"]').getAttribute('aria-checked'), 'true', 'an agent did not switch where it goes');
+  assert.equal(await press('bring-in-apply'), 'quiet');
+  assert.equal((await board()).pages.length, before.pages.length, 'an agent landed nothing');
+  assert.equal(await sheet.count(), 1, 'the person\'s sheet is still open');
+  await page.keyboard.press('Escape');
+
+  await page.locator('.ui-rail [data-pop="rail-file"]').click();
+  await page.locator('.ui-pop [data-action="pick-tree"]').click();
+  const tree = page.locator('#modal-root [data-bring-in-sheet="tree"]');
+  await tree.waitFor({state: 'visible'});
+  await tree.locator('[data-action="bring-in-apply"]').click();
+  await page.locator('#modal-root [data-action="bring-in-stop"]').waitFor({state: 'visible'});
+  assert.equal(await press('bring-in-stop'), 'quiet');
+  await page.waitForFunction(() => !document.querySelector('#modal-root .ui-bi-busy'), null, {timeout: 20000});
+  assert.equal(await page.locator('#modal-root [data-bring-in-outcome]').count(), 0, 'an agent did not stop the person\'s bring-in: every board was made');
+});
+
+test('on a view-only board a dropped page keeps no byte and changes nothing, and a board locked while the sheet is open is not written to', async () => {
+  const {page} = rig;
+  const dir = await mkdtemp(join(tmpdir(), 'l2a-locked-'));
+  try {
+    const id = (await board()).id;
+    await page.evaluate(([i]) => (window as any).scene.storeLock(i, true), [id]);
+    await page.evaluate('scene.redraw()');
+    await page.evaluate('scene.watchFileWrites()');
+    const before = await board();
+    await writeFile(join(dir, 'locked.html'), '<title>Locked drop</title><p>x</p>');
+    await dropOnBoard([join(dir, 'locked.html')]);
+    const sheet = page.locator('#modal-root [data-bring-in-sheet="look"]');
+    await sheet.waitFor({state: 'visible'});
+    const here = sheet.locator('[data-action="bring-in-where"][data-where="current"]');
+    assert.equal(await here.getAttribute('aria-disabled'), 'true');
+    assert.equal(await sheet.locator('[data-action="bring-in-apply"]').innerText(), '새 보드 만들기');
+    await here.click({force: true});
+    await page.waitForTimeout(150);
+    assert.equal(await sheet.locator('[data-action="bring-in-where"][data-where="new"]').getAttribute('aria-checked'), 'true');
+    await page.keyboard.press('Escape');
+    await sheet.waitFor({state: 'detached'});
+    const after = await board();
+    assert.equal(after.ledger?.changes?.length ?? 0, before.ledger?.changes?.length ?? 0);
+    assert.equal(after.pages.length, before.pages.length);
+    assert.equal(await page.evaluate('scene.fileWrites()'), 0, 'no byte was kept');
+
+    // Unlocked while the sheet opens on this board, locked before the press: the press writes nothing.
+    await page.evaluate(([i]) => (window as any).scene.storeLock(i, false), [id]);
+    await page.evaluate('scene.redraw()');
+    await installNativeMock(twoPageFolder);
+    await page.locator('.ui-rail [data-pop="rail-file"]').click();
+    await page.locator('.ui-pop [data-action="pick-folder"]').click();
+    await sheet.waitFor({state: 'visible'});
+    assert.equal(await sheet.locator('[data-action="bring-in-apply"]').innerText(), '이 보드에 넣기');
+    await page.evaluate(([i]) => (window as any).scene.storeLock(i, true), [id]);
+    await sheet.locator('[data-action="bring-in-apply"]').click();
+    await page.waitForTimeout(400);
+    const locked = await board();
+    assert.equal(locked.pages.length, before.pages.length, 'nothing landed on the locked board');
+    assert.equal(locked.ledger?.changes?.length ?? 0, before.ledger?.changes?.length ?? 0);
+    assert.equal(await page.evaluate('scene.fileWrites()'), 0);
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
+});
