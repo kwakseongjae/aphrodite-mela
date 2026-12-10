@@ -55,12 +55,16 @@ The report counts each kind removed: `removed.externalScripts` (also `notFetched
 
 ## No address in the page names anything but what came
 
-After the seal, every address attribute and every CSS `url()` (in `<style>` and in `style=`) is one of three things:
+After the seal, every address attribute and every CSS `url()` (in `<style>`, in `style=` and in SVG presentation attributes) is one of these (planner's ruling, 2026-12-10):
 - `media:<sha256>` of a file this reading fetched and checked;
-- an absolute `https:` address on a plain link (`<a href>` or `<area href>`, SVG links included), resolved against the page's base: something the person can follow, never something that loads;
+- a picture written into the page, `data:image/png`, `jpeg`, `gif`, `webp`, `avif` or `svg+xml`, only where a browser shows it as a picture: `<img src>` and `srcset`, a `<source>` inside `<picture>`, an SVG `<image>`, and a CSS `url()`. Nothing in an image runs or loads, an SVG's script included (`tests/site-frame.test.ts` shows it in both engines);
+- a font written into a stylesheet, `data:font/*` or the older `application/font-woff`, `application/x-font-*` and `application/vnd.ms-fontobject`, only in an `@font-face` `url()`;
+- an absolute `https:`, `http:` or `mailto:` address on a plain link (`<a href>` or `<area href>`, SVG links included), resolved against the page's base: something the person can follow, never something that loads;
 - a fragment (`#…`), or `#`.
 
-A sheet the page still imports is dropped. A style that does not parse is dropped. So nothing in the page can take the shape of the frame's own file or page addresses. That covers a root-relative `/%2FUsers…board-media…`, a protocol-relative `//localhost/…`, and `\x01media:<sha>`. It also means a picture or font written into the page as a `data:` address, a `mailto:` link and an `http:` link all become `#`.
+Any other `data:` address becomes `#`: on `<a>`, `<object>`, `<embed>`, `<iframe>`, `<use>` or `<link>`, a `<source>` in a video, and any `data:text/*` or other `data:application/*` anywhere. Pictures and fonts written in are not fetched, so they are not hashed: their bytes are part of the page or stylesheet text and count against its budget.
+
+A sheet the page still imports is dropped. A style that does not parse is dropped. So nothing in the page can take the shape of the frame's own file or page addresses. That covers a root-relative `/%2FUsers…board-media…`, a protocol-relative `//localhost/…`, and `\x01media:<sha>`. A `srcset` is split as a browser splits it, so a picture written in keeps its commas.
 
 ## The checks on every request
 
@@ -199,6 +203,5 @@ The addresses are never cut. The reader takes none past 2,000 characters, so wha
 - Rules for states the page enters later, such as dark mode toggled by a script, or classes added on load.
 - Pages behind a sign-in, which come back as `forbidden` or as the sign-in page itself.
 - Stylesheets with an `integrity` attribute. The import engine does not inline them, so they become `#`.
-- Pictures and fonts written into the page as `data:` addresses, which the address rule turns into `#`.
 - A radius or margin given through a custom property the reader cannot resolve, or through `calc()`.
 - CSS colour functions other than hex, `rgb()`, `hsl()` and a few names. `oklch()`, `color-mix()` and the like are not counted.
