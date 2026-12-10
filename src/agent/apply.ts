@@ -122,8 +122,6 @@ function runPageOp(project: Project, op: Extract<Op, {op: 'duplicate_page' | 'de
   delete project.space!.frames[source.id];
   if (onScreen) project.activePageId = firstShown(project).id;
   if (source.blocks.some(b => b.id === focus.selected)) focus.selected = '';
-  focus.created = focus.created.filter(id => id !== source.id);
-  focus.duplicated = focus.duplicated.filter(d => d.page_id !== source.id);
   return undefined;
 }
 
@@ -310,7 +308,10 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
   // saves and opens, whoever records it and with whatever reason.
   const designChars = (batch.patch?.length || !json ? JSON.stringify(next) : json).length;
   if (designChars > MAX_PROJECT - LEDGER_RESERVE) return {ok: false, code: 'design_limit', index: -1, part: batch.ops.length ? 'ops' : 'patch', error: `with this change the design would be ${designChars.toLocaleString('en')} characters; a project holds ${(MAX_PROJECT - LEDGER_RESERVE).toLocaleString('en')} of design beside its history. Make the page smaller, or split the work across pages or another project.`};
-  return {ok: true, project: next, selected: focus.selected, created: focus.created, duplicated: focus.duplicated, designChars};
+  // The reply names only what the board holds at the end, whatever took a page or a component away: an op or the patch.
+  const kept = new Map(next.pages.map(p => [p.id, p]));
+  const created = focus.created.filter(id => kept.has(id)), duplicated = focus.duplicated.filter(d => kept.get(d.page_id)?.blocks.some(b => b.id === d.block_id));
+  return {ok: true, project: next, selected: focus.selected, created, duplicated, designChars};
 }
 
 /**
