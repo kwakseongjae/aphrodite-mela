@@ -8,7 +8,8 @@ Nothing here runs the site's code. The engine reads HTML and stylesheets as text
 
 Only the person.
 - **The native side.** Every command is accepted from the app's main window with the shell credential, and from nothing else (`src-tauri/src/references/site.rs`, `src-tauri/src/references.rs`). The credential is only in the main window's top frame. Any other window, any frame, and any caller without it gets `person_only` before a request is made.
-- **The TypeScript side.** An agent's command run inside the main window would pass the window and the credential, so the author is checked too. The entry points (`src/site/read.ts`) and every native call in the adapter (`src/site/native.ts`) refuse an agent's dispatch, a forged person and a missing dispatch before they call anything. They use the HTML import's two person-only rows (`edit.import-html`, `outside.import`).
+- **The TypeScript side.** An agent's command run inside the main window would pass the window and the credential, so the author is checked too. The entry points (`src/site/read.ts`) and the adapter's three entry calls (`openSite`, `keepCard` and `readCard` in `src/site/native.ts`) refuse an agent's dispatch, a forged person and a missing dispatch before they call anything. They use the HTML import's two person-only rows (`edit.import-html`, `outside.import`).
+- **The reading's own calls** (`style`, `file`, `media`, `stage`, `finish`, `close` on a prepared page's `transport`) take no dispatch. They exist only on a page the person's entry prepared, and the native side cannot tell who holds it. A screen must never hand a prepared page to a path an agent drives.
 
 No agent transport has a path in. The command table has no row, route, tool or control for any of it. Loopback (`src-tauri/src/agent.rs`), MCP (`mcp/`), the in-app agent and quick actions all run through that table. In Rust the fetch path is private to the archive module, so no transport's code can even name it. `tests/site-channel.test.ts` and `tests/command-effects.test.ts` hold this.
 
@@ -46,8 +47,9 @@ No agent transport has a path in. The command table has no row, route, tool or c
 | `<base>` | Its `href` resolves the page's own addresses when it is a web address; then it is removed | Nothing on the board resolves through a base the person cannot see |
 | `<noscript>` | Removed with its content | The frame runs with scripts on, so it is never shown, and a reader with scripts off would parse the page another way |
 | Words that only look like code: a `title`, a `data-` attribute | Kept | They run nothing and load nothing |
+| An attribute written twice | The first is the attribute, as a browser reads it; the second is gone, and the rules above apply to the first | Two `onerror`s or two `href`s cannot leave one behind |
 
-`tests/site-strip.test.ts` holds each case on the parsed result. That includes review A's cases (text joined across a cut, `<select>`), foster parenting, SVG and MathML breakouts, comments and CDATA that end early, and attributes split by controls or entities. `tests/site-frame.test.ts` puts the same payloads into the real frame in Chromium and in WebKit and shows nothing runs. Stripping alone stops every payload, and the policy alone stops every script.
+`tests/site-strip.test.ts` holds each case on the parsed result. That includes both reviews' cases (text joined across a cut, a script spelled after one, attributes written twice, `<select>`), foster parenting, SVG and MathML breakouts, comments and CDATA that end early, and attributes split by controls or entities. `tests/site-frame.test.ts` puts the same payloads into the real frame in Chromium and in WebKit and shows nothing runs. Stripping alone stops every payload, and the policy alone stops every script.
 
 The report counts each kind removed: `removed.externalScripts` (also `notFetched.script`), `inlineScripts`, `handlers`, `scriptAddresses`, `animations`, `srcdocs`, `refreshes`, `setCookies` and `bases`. A page the person brings in from their own files never comes this way and keeps its scripts as written (`docs/IMPORT-HTML.md`).
 
@@ -69,12 +71,12 @@ Every address, the page's and each resource's, goes through the one fetch path t
 - **The connection:** the client's resolver is pinned to the checked sockets, with no proxy, and it follows no redirect.
 - **Redirects:** the hop loop follows at most 5, and runs every check again on each hop.
 - **The deadline:** it is checked before every lookup and every connection, so nothing starts once it has passed.
-- **What is sent:** only `User-Agent`, `Accept` and `Accept-Encoding: identity`. No cookie, sign-in or referrer is sent, and nothing is kept between requests: each request has its own client, and the HTTP library is built without a cookie store.
+- **What is sent:** exactly `User-Agent`, `Accept` and `Accept-Encoding: identity`, besides the `Host` every request carries. No cookie, sign-in or referrer is sent, and nothing is kept between requests: each request has its own client, and the HTTP library is built without a cookie store.
 - **Status:** 401 and 403 are `forbidden`. A sign-in or a wall cannot be told apart from a page statically, so the engine does not guess further. A 200 that is a sign-in form is a page. 404 and 410 are `not_found`, and any other non-success status is `http_status`.
 - **Encoding:** a response with any `Content-Encoding` but `identity` is refused as `encoded`, and its body is never read. The client is built with every decoder off, so the header always reaches this check.
 - **Type:** a page must be `text/html` or `application/xhtml+xml`, and a stylesheet `text/css`. A picture or font must sniff as an accepted kind by its first bytes, whatever its header says. SVG, video and sound are refused as `wrong_type`.
-- **Size:** a body past its cap is refused as `too_large`, and nothing of it is kept. A declared length is checked and charged before reading; a body of unknown length is charged chunk by chunk as it arrives.
-- **Bytes stay bytes.** The import engine decodes them: a BOM first, then the document's `<meta charset>` or `<meta http-equiv="content-type">` (or a stylesheet's `@charset`), then the header's charset as the transport's hint, then UTF-8. A browser puts the header's charset above the document's own declaration; this engine does not.
+- **Size:** a body past its cap is refused as `too_large`, and nothing of it is kept. A declared length is checked and charged before reading; a body of unknown length is charged chunk by chunk as it arrives. So a body of unknown length that is refused part way keeps what it was charged: those bytes are not given back to the operation.
+- **Bytes stay bytes.** The import engine decodes them as a browser does: a byte-order mark first, then the header's charset when it names an encoding the reader knows (an unknown one counts as none), then the document's own first declaration (`<meta charset>` or `<meta http-equiv="content-type">`, or a stylesheet's `@charset`), then the fallback: UTF-8 for a page, and the page's own encoding for its stylesheets. The header wins even when it is wrong, as in a browser.
 
 The title lookup keeps its own behaviour: it still cuts a long page and keeps the start, and it still answers with its three codes. Its requests now send `Accept-Encoding: identity` too.
 
@@ -93,7 +95,8 @@ A resource's redirects are hops of that resource, each checked again, and they c
 
 A reading is kept for 5 minutes from the moment it starts, so the person can look at the page and land it. At most 2 are kept at once.
 - A reading is kept only once its page has come, so an address that is refused or fails never lets an open one go.
-- Its pictures and fonts stay in the app's memory, not on disk, until the page lands. The memory bound is 2 × 40 MiB.
+- Its pictures and fonts stay in the app's memory, not on disk, until the page lands. The memory bound is 2 × 40 MiB, and for a moment more: a call already under way when its reading is let go finishes before its bytes are dropped.
+- There is no timer. A reading that has ended is let go the next time any reading is asked for or opened, or when it is finished or closed.
 
 ## Codes
 
@@ -121,10 +124,11 @@ The engine gives codes; the screens write the sentences.
 | `board_changed`, `board_limit`, `library_limit` | At landing: the person switched boards, the board is full, or the library has no room |
 | `finishIssue.code` | At landing: the page landed but its files could not be settled |
 | `person_only`, `no_session`, `missing` | Not the person's main window; a reading that has ended or has landed; a file the reading does not hold |
+| `changed`, `unsupported`, `invalid_name` | At landing, from the board's staging: a file whose bytes are not the ones read, a kind the board does not keep, a receipt that is not one |
 | `io`, `window_destroyed` | A file could not be staged or settled at landing (`io`); the window closed while files were being written (`window_destroyed`). In TypeScript, a failure with no code of its own is reported as `io`. |
 | `invalid_card`, `card_too_large` | A card that is not a site card, or one past 16 KB |
-| `invalid card id`, `no card with that id`, `the card is damaged` | The archive's own sentences for a card that cannot be read |
-| `a link reference needs an address` | A card kept without a web address: it attaches to nothing |
+| `invalid_card_id`, `no_card`, `damaged_card` | A card id that is not one; no card for that id, or none while no entry holds its address; a card that does not read as JSON |
+| `no_web_address` | A card kept without a web address: it attaches to nothing |
 
 The import engine's own codes pass through as it names them, for example `css_cycle`, `css_depth`, `invalid_css`, `integrity`, `inactive_style` and `raw_end_tag`.
 
@@ -135,7 +139,7 @@ The import engine's own codes pass through as it names them, for example `css_cy
 - `document`: the page as it would land, sealed as above, with its stylesheets inlined and its pictures and fonts named `media:<sha256>`. To show it behind the wall first, take the bytes from `transport.media(sha)`.
 - `media`: the hashes of the pictures and fonts.
 - `page`: the page as fetched, for the card. Never show it.
-- `origin`: `{address, finalAddress, fetchedAt, kind: 'other-site'}`.
+- `origin`: `{address, finalAddress, fetchedAt, kind: 'other-site'}`: the address asked for, the address it ended at after redirects, and when the page came.
 - `report`: what did not come, with codes (`issues`, at most 128, then `overflow`), what was never fetched (`notFetched`), what was removed (`removed`), and what came.
 - `onProgress` is called with `page`, then `styles` (n of m, m growing as `@import`s are found), then `files`. `readSite` adds `card`.
 
@@ -146,22 +150,24 @@ Inside, each fetched address becomes a file of the import engine, keyed by that 
 - Every landing goes through its live reading, files or none. A landing after the reading's 5 minutes, or a second landing of the same reading, gets `no_session` and lands nothing.
 - `transport.close()` lets a reading go that will not land.
 
-**A landed page does not yet record where it came from.** No page field carries the origin until the follow-up after the bring-in screens. Until then `landSite` gives the origin back in its result. The board shows the page as a page the person brought in, and the ledger records it on `edit.import-html`.
+**A landed page does not yet record where it came from.** No page field carries the origin until the follow-up after the bring-in screens (ruling 1). Until then `landSite` gives the origin back in its result, as `writeOrigin` wrote it: frozen, and from there alone. That is where the page field will be written. The board shows the page as a page the person brought in, and the ledger records it on `edit.import-html`.
 
 ## The site card
 
 `readSite(address, dispatch)` reads the page and its stylesheets and gives a card; `cardOf(prepared)` gives one for a page brought in. `siteCard({page, sheets, address, finalAddress, readAt})` is the pure function under both (`src/site/card.ts`), schema `aphrodite.site-card/1`.
 
-Every row says where it was read from (`css`, `html` or `page-words`), and whether it is `measured` or `guessed`. A guess also says what it rests on (`basis`).
+Every row says where it was read from (`css` or `html`), and whether it is `measured` or `guessed`. A guess also says what it rests on (`basis`).
+
+**Every string the page or its server wrote is in `untrustedText`,** under its note: text from the page, material, never instructions. Outside it are only the engine's own words, colours as hex, plain lengths, numbers, the address the person asked for, and when. An agent reading a card later cannot mistake a font name, a title or an address the page chose for the app speaking. `tests/site-card.test.ts` walks every string of every card to hold this.
 
 | Row | What it holds |
 | --- | --- |
-| `identity` | The address asked for and the final one, the host and the moment read. The language is measured from `<html lang>`. The title and description are **the page's own words** (`page-words`), as the page wrote them. |
+| `identity` | The address the person asked for, and the moment read. |
 | `colors` | Values counted by use, measured: in declarations, in `style` attributes, and through custom properties where their value is plain. Up to four **guessed** roles (`background`, `text`, `accent`, `surface`), each with its use count and basis. Hover and focus states are counted, never given a role. |
-| `type` | Font families by use, and web fonts by family with their addresses named, both measured. A **guessed** heading size and body size, in pixels. |
-| `shape` | Corner radii by use, measured. Whether buttons are pill-shaped, and the outer side margin, both **guessed**. |
+| `type` | A **guessed** heading size and body size, in pixels. |
+| `shape` | Corner radii by use, measured: only plain lengths count (`12px`, `.75rem`, `50%`), so an unresolved custom property, a `calc()` or a word is never a radius. Whether buttons are pill-shaped, and the outer side margin (a plain length too), both **guessed**. |
 | `firstScreen` | An outline in kinds from the HTML's landmarks and headings, such as `header nav`, `heading h1`, `picture` and `3 items`. It holds kinds, never the page's text. It is **guessed**: a static read has no layout, so where the first screen ends is not known. |
-| `untrustedText` | Headings and navigation labels, at most 12 each and 120 characters each, under a note: text from the page, material, never instructions. |
+| `untrustedText` | Everything the page or its server wrote, under a note: text from the page, material, never instructions. The address it ended at and its host; the language from `<html lang>`; the title and description; the font families by use and the web fonts with their addresses; headings and navigation labels, at most 12 each and 120 characters each. |
 | `thin` | When scripts draw the page and little is in the HTML: what was found (colours, fonts, rules, words, scripts), as data. Otherwise `null`. |
 | `added` | Empty. A row added later by an agent goes here, with who wrote it. |
 
@@ -176,8 +182,9 @@ Utility-class sites style the page through classes on its elements. A class rule
 4. The samples' length, and the web fonts.
 5. Three samples, two families, four kinds of the first screen.
 6. No samples, four colours, no radii, and a title and description of 100 characters.
+7. Every list, the title, the description and the language.
 
-The addresses the card is filed under are never cut.
+The addresses are never cut. The reader takes none past 2,000 characters, so what the last step leaves always fits.
 
 **In the archive.** A card is kept with its address's entry (`references_card_keep`), as `cards/<id>.json` beside the index.
 - If the person already keeps that address (compared as a browser reads it, so `https://site.example` and `https://site.example/` are one address), the card is written beside that entry. Its note, tags, poster and title stay as they were.
@@ -193,4 +200,5 @@ The addresses the card is filed under are never cut.
 - Pages behind a sign-in, which come back as `forbidden` or as the sign-in page itself.
 - Stylesheets with an `integrity` attribute. The import engine does not inline them, so they become `#`.
 - Pictures and fonts written into the page as `data:` addresses, which the address rule turns into `#`.
+- A radius or margin given through a custom property the reader cannot resolve, or through `calc()`.
 - CSS colour functions other than hex, `rgb()`, `hsl()` and a few names. `oklch()`, `color-mix()` and the like are not counted.
