@@ -2,6 +2,7 @@ import {test, after} from 'node:test';
 import assert from 'node:assert/strict';
 import {existsSync} from 'node:fs';
 import {chromium, webkit, type Browser, type BrowserType, type Page} from 'playwright-core';
+import {browserLaunchArgs, killBrowserProcess, readBrowserPid, releaseBrowserTransport} from './support/keyboard-browser';
 import {personAt} from '../src/agent/dispatch';
 import {framedDocument, renderShell} from '../src/free-page';
 import {prepareSite} from '../src/site/read';
@@ -51,38 +52,74 @@ const payloads: string[] = [
 ];
 const page = (body: string) => '<!doctype html><html><head><title>t</title></head><body>' + body + '</body></html>';
 
-const engines = ([chromium, webkit] as BrowserType[]).filter(engine => existsSync(engine.executablePath()));
-const open: Browser[] = [];
-after(async () => { await Promise.all(open.map(b => Promise.race([b.close(), new Promise(r => setTimeout(r, 5000))]))); });
-async function tab(engine: BrowserType): Promise<Page> {
-  const browser = await engine.launch({headless: true});
-  open.push(browser);
-  return (await browser.newContext()).newPage();
+// Chromium is launched the way the repository's other browser tests launch it (tests/support/keyboard-browser.ts): CHROME_BIN when
+// given, Playwright's own build when it is here, and otherwise the installed Chrome, as on CI. WebKit only when it is on this Mac.
+const engines: BrowserType[] = [chromium, ...(existsSync(webkit.executablePath()) ? [webkit] : [])];
+const launched = new Map<BrowserType, Promise<{browser: Browser; pid?: number}>>();
+function browserFor(engine: BrowserType) {
+  let found = launched.get(engine);
+  if (!found) {
+    found = (async () => {
+      if (engine !== chromium) return {browser: await engine.launch({headless: true})};
+      const executablePath = process.env.CHROME_BIN, full = existsSync(chromium.executablePath());
+      // The same arguments the page-view press test gives the installed Chrome, which otherwise drops a sandboxed srcdoc frame.
+      const browser = await chromium.launch({executablePath, channel: executablePath || full ? undefined : 'chrome',
+        args: [...browserLaunchArgs(executablePath), '--disable-features=', '--disable-gpu'], ignoreDefaultArgs: ['--allow-pre-commit-input']});
+      return {browser, pid: await readBrowserPid(browser)};
+    })();
+    launched.set(engine, found);
+  }
+  return found;
 }
-/** Whether any code of the page ran in the frame a free page gets. */
-async function ran(page: Page, html: string) {
-  await page.setContent(renderShell(framedDocument(html, {media: () => undefined, origins: []}), []), {waitUntil: 'load'});
-  await page.waitForTimeout(120);
+// One browser per engine for the whole file, closed within a bound and killed past it.
+after(async () => {
+  for (const found of launched.values()) {
+    const {browser, pid} = await found;
+    const closed = await Promise.race([browser.close().then(() => true, () => true), new Promise<boolean>(r => setTimeout(() => r(false), 5000))]);
+    if (!closed) { killBrowserProcess(pid); releaseBrowserTransport(browser); }
+  }
+});
+// The shell is served from an address the page routes to itself: the installed Chrome (158 on this Mac) drops a sandboxed
+// srcdoc frame put in with setContent, and served this way it loads as the app's frames do.
+const served = new WeakMap<Page, {body: string}>();
+async function tab(engine: BrowserType): Promise<Page> {
+  const page = await (await (await browserFor(engine)).browser.newContext()).newPage();
+  const doc = {body: ''};
+  served.set(page, doc);
+  await page.route('http://site-frame.test/', route => route.fulfill({contentType: 'text/html; charset=utf-8', body: doc.body}));
+  return page;
+}
+/**
+ * Whether any code of the page ran in the frame a free page gets. Without a policy the page is followed by a sentinel image whose
+ * error handler marks the end, so a slow machine is waited for rather than raced; with the policy no handler can run, and a
+ * short wait after load stands in for it.
+ */
+async function ran(page: Page, html: string, sentinel = false) {
+  const doc = sentinel ? html + '<img src="x" onerror="document.documentElement.dataset.done=1">' : html;
+  served.get(page)!.body = renderShell(framedDocument(doc, {media: () => undefined, origins: []}), []);
+  await page.goto('http://site-frame.test/', {waitUntil: 'load'});
   const frame = page.frames().find(f => f !== page.mainFrame());
   assert.ok(frame, 'the page has its frame');
+  if (sentinel) await frame.waitForFunction(() => document.documentElement.dataset.done === '1', null, {timeout: 10_000});
+  await page.waitForTimeout(sentinel ? 50 : 150);
   return frame.evaluate(() => document.documentElement.dataset.ran === '1');
 }
 
 test('the browsers this runs in', () => {
-  assert.ok(engines.includes(chromium), 'Chromium is always run');
+  assert.equal(engines[0], chromium, 'Chromium is always run');
   console.log('[site-frame] engines: ' + engines.map(e => e.name()).join(', ') + (engines.includes(webkit) ? '' : ' (WebKit is not on this Mac: its run is the planner\'s to arrange)'));
 });
 
 for (const engine of engines) {
   test(engine.name() + ': the frame runs a page\'s code when nothing stops it, so the mark can be seen', async () => {
     const tabPage = await tab(engine);
-    assert.equal(await ran(tabPage, page('<img src=x onerror=' + R + '>')), true);
-    assert.equal(await ran(tabPage, page('<script>' + R + '</script>')), true);
+    assert.equal(await ran(tabPage, page('<img src=x onerror=' + R + '>'), true), true);
+    assert.equal(await ran(tabPage, page('<script>' + R + '</script>'), true), true);
   });
 
   test(engine.name() + ': stripping alone leaves nothing that runs, for every payload', async () => {
     const tabPage = await tab(engine);
-    for (const body of payloads) assert.equal(await ran(tabPage, stripPage(page(body)).html), false, body);
+    for (const body of payloads) assert.equal(await ran(tabPage, stripPage(page(body)).html, true), false, body);
   });
 
   test(engine.name() + ': the policy alone stops every script, and the host\'s own script still runs', async () => {
