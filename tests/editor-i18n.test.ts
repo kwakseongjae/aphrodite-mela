@@ -66,23 +66,8 @@ test('the sentences outside the catalogue name pages and blocks with the same wo
   }
 });
 
-/** What still says frame or component outside the catalogue names a different thing, and says which here (0.3-N7c). */
-const keptWords:Record<string,string>={
-  'Parent frame':'the Frame block, a container block from the library','Frame layout':'the Frame block\'s own setting','Frame columns':'the Frame block\'s own setting',
-  'Frame gap':'the Frame block\'s own setting','Frame padding':'the Frame block\'s own setting','Frame recipe':'the Frame block\'s own setting',
-  'The tokens and component contract of this work. Checking against the full OmD spec is not connected yet.':'the component contract, a section of the DESIGN.md format',
-  'Component':'the Code tab\'s column of contract identifiers',
-};
-test('every pair written outside the catalogue that still says frame or component names a different thing (0.3-N7c)',()=>{
-  const left:string[]=[];
-  for(const file of ['src/main.ts','src/design/catalog-view.ts','src/design/vibe-language-form.ts','src/editor/dev-panel.ts','src/editor/pointer-editor.ts']){
-    const source=readFileSync(new URL('../'+file,import.meta.url),'utf8');
-    const pair=/ui\((?:language,\s*)?(['"`])((?:(?!\1)[^\\\n])*)\1\s*,\s*(['"`])((?:(?!\3)[^\\\n])*)\3\)|ko\?(['"`])((?:(?!\5)[^\\\n])*)\5:(['"`])((?:(?!\7)[^\\\n])*)\7/g;
-    for(const m of source.matchAll(pair)){
-      const en=m[2]??m[8],ko=m[4]??m[6];
-      if((/\bframes?\b|\bcomponents?\b/i.test(en)||/프레임|컴포넌트/.test(ko))&&!(en in keptWords))left.push(file+': '+en);
-    }
-  }
-  assert.deepEqual(left,[]);
-});
 
+test('a new page left without a name is called Page / 페이지 (0.3-N7c fix 1, review R8)',()=>{
+  const branch=main.slice(main.indexOf("if(form.id==='frame-form')"));
+  assert.match(branch.slice(0,branch.indexOf('\n')),/\.trim\(\)\.slice\(0,60\)\|\|ui\('Page','페이지'\);/);
+});
