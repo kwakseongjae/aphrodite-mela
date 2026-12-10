@@ -94,6 +94,8 @@ fn main() {
             references::references_add,
             references::references_delete,
             references::references_fetch,
+            references::references_card_keep,
+            references::references_card,
             skills::skills_status,
             skills::skills_install,
             skills::skills_remove,
