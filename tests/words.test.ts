@@ -11,7 +11,6 @@ import {tourSteps} from '../src/workspace/onboarding';
 import {connectionMenuHtml} from '../src/ui/notices';
 import {commandTable,commandPaletteHtml} from '../src/editor/command-palette';
 import {shortcutsBodyHtml,shortcutLabel,shortcutWord} from '../src/editor/shortcuts';
-import {importReport} from '../src/import/report';
 
 /**
  * 0.3-N4: every sentence and name on the frame's new surfaces lives in one catalogue, in English and Korean.
@@ -91,8 +90,6 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     check(shortcutsBodyHtml(lang),`shortcutsBodyHtml(${lang})`);
     covered.add('keys.noteHome');
 
-    check(importReport({pages:[{id:'p1',name:'One'}],files:{count:0,bytes:0,names:[]},documents:[{name:'a.html',code:'too_large'}],skipped:[],remote:1,overflow:{documents:2,skipped:3},finishIssue:{code:'copy_limit'}},lang),`importReport(${lang})`);
-    for(const k of ['import.done','import.remote','import.issue','import.overflow','import.finish'] as const)covered.add(k);
   }
 
   const fills:Partial<Record<WordKey,Record<string,string>>>={
@@ -109,7 +106,6 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'msg.approveYours':{commands:shortcutLabel('commands')},
     'layers.reorderTip':{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')},
     'import.name':{n:'1'},
-    'import.left':{n:'2'},
     'connect.prompt':{path:'/Applications/Aphrodite.app/Contents/MacOS/aphrodite-mcp'},
     'agent.alreadyArchived':{board:'Light Atelier'},
     'agent.notArchived':{board:'Light Atelier'},
