@@ -633,15 +633,15 @@ function outcomeBodyHtml(outcome: BringInOutcomeView): string {
 }
 
 function outcomeFootHtml(outcome: BringInOutcomeView, language: Language): string {
-  return `<footer class="ui-bi-foot"><span class="ui-bi-push"></span>${outcome.hasNewBoards ? `<button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="home">${esc(word('bring.goHome', language))}</button>` : ''}<button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="close-modal">${esc(word('bring.close', language))}</button></footer>`;
+  return `<footer class="ui-bi-foot"><span class="ui-bi-push"></span>${outcome.hasNewBoards ? `<button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="home">${esc(word('bring.goHome', language))}</button>` : ''}<button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="close-modal" data-first-focus>${esc(word('bring.close', language))}</button></footer>`;
 }
 
 export function bringInSheetHtml(vm: BringInView, language: Language): string {
   if (vm.kind === 'refusal') {
     const details = vm.details.length ? staysOutListHtml(vm.details, word('bring.staysOut', language)) : '';
     const actions = vm.pickerAction
-      ? `<button type="button" class="ui-btn ui-btn-quiet ui-btn-md" data-action="close-modal">${esc(word('bring.cancel', language))}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="${esc(vm.pickerAction)}">${esc(vm.pickerLabel ?? word('bring.pickFolderBtn', language))}</button>`
-      : `<button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="close-modal">${esc(word('bring.close', language))}</button>`;
+      ? `<button type="button" class="ui-btn ui-btn-quiet ui-btn-md" data-action="close-modal">${esc(word('bring.cancel', language))}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="${esc(vm.pickerAction)}" data-first-focus>${esc(vm.pickerLabel ?? word('bring.pickFolderBtn', language))}</button>`
+      : `<button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="close-modal" data-first-focus>${esc(word('bring.close', language))}</button>`;
     return `<div class="ui-bi-sheet ui-bi-refusal" data-bring-in-sheet="refusal"><div class="ui-bi-refusal-body">${icon(vm.icon, 'ui-icon ui-bi-refusal-ic')}<h2 class="ui-bi-refusal-title">${esc(vm.title)}</h2><p class="ui-bi-refusal-text">${esc(vm.message)}</p>${details}</div><footer class="ui-bi-foot"><span class="ui-bi-push"></span>${actions}</footer></div>`;
   }
 
@@ -654,7 +654,7 @@ export function bringInSheetHtml(vm: BringInView, language: Language): string {
     const rows = vm.rows.map(r => `<li class="ui-bi-prow${r.disabled ? ' is-off' : ''}${r.isWarn ? ' is-warn' : ''}${r.stateKind ? ` is-${r.stateKind}` : ''}" data-bring-in-row="${esc(r.key)}"><label class="ui-check"><input type="checkbox" class="ui-check-input" data-bring-in-folder="${esc(r.key)}"${r.checked ? ' checked' : ''}${r.disabled || busy ? ' disabled' : ''}><span class="ui-check-box">${icon('check', 'ui-icon ui-icon-xs')}</span><span class="ui-check-label"><b>${esc(r.label)}</b><small>${esc(r.pagesLabel)}</small></span></label>${r.stateLabel ? `<span class="ui-bi-pstate">${esc(r.stateLabel)}</span>` : ''}${r.note ? `<p class="ui-bi-pnote">${icon(r.isWarn ? 'triangle-alert' : 'info', 'ui-icon ui-icon-xs')}<span>${esc(r.note)}</span></p>` : ''}</li>`).join('');
     const foot = busy
       ? `<footer class="ui-bi-foot"><div class="ui-bi-busy" role="status" aria-live="polite"><span class="ui-progress"><span class="ui-progress-bar" style="width:${vm.progress!.percent}%"></span></span><span class="ui-bi-busy-text">${esc(vm.progress!.text)}</span></div><span class="ui-bi-push"></span>${vm.progress!.canStop ? `<button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="bring-in-stop">${icon('square', 'ui-icon ui-icon-xs')}<span>${esc(word('bring.stop', language))}</span></button>` : ''}</footer>`
-      : `<footer class="ui-bi-foot"><span class="ui-bi-push"></span><button type="button" class="ui-btn ui-btn-quiet ui-btn-md" data-action="close-modal">${esc(word('bring.cancel', language))}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="bring-in-apply"${vm.primaryDisabled ? ' disabled' : ''}>${esc(vm.primaryLabel)}</button></footer>`;
+      : `<footer class="ui-bi-foot"><span class="ui-bi-push"></span><button type="button" class="ui-btn ui-btn-quiet ui-btn-md" data-action="close-modal">${esc(word('bring.cancel', language))}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="bring-in-apply" data-first-focus${vm.primaryDisabled ? ' disabled' : ''}>${esc(vm.primaryLabel)}</button></footer>`;
     return `<div class="ui-bi-sheet" data-bring-in-sheet="tree">${head}<p class="ui-bi-sum">${esc(vm.summary)}</p><div class="ui-bi-body"><ul class="ui-bi-prows">${rows}</ul>${staysOutListHtml(vm.staysOut, word('bring.staysOut', language))}${vm.omittedNote ? `<p class="ui-bi-note">${esc(vm.omittedNote)}</p>` : ''}</div>${foot}</div>`;
   }
 
@@ -680,7 +680,7 @@ export function bringInSheetHtml(vm: BringInView, language: Language): string {
     : '';
   const foot = busy
     ? `<footer class="ui-bi-foot"><div class="ui-bi-busy" role="status" aria-live="polite"><span class="ui-progress"><span class="ui-progress-bar" style="width:${vm.progress!.percent}%"></span></span><span class="ui-bi-busy-text">${esc(vm.progress!.text)}</span></div><span class="ui-bi-push"></span>${vm.progress!.canStop ? `<button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="bring-in-stop">${icon('square', 'ui-icon ui-icon-xs')}<span>${esc(word('bring.stop', language))}</span></button>` : ''}</footer>`
-    : `<footer class="ui-bi-foot">${vm.undoNote ? `<span class="ui-bi-foot-note">${icon('undo-2', 'ui-icon ui-icon-sm')}<span>${esc(vm.undoNote)}</span></span>` : '<span class="ui-bi-push"></span>'}<button type="button" class="ui-btn ui-btn-quiet ui-btn-md" data-action="close-modal">${esc(word('bring.cancel', language))}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="bring-in-apply"${vm.primaryDisabled ? ' disabled' : ''}${vm.replanning ? ' aria-busy="true"' : ''}>${esc(vm.primaryLabel)}</button></footer>`;
+    : `<footer class="ui-bi-foot">${vm.undoNote ? `<span class="ui-bi-foot-note">${icon('undo-2', 'ui-icon ui-icon-sm')}<span>${esc(vm.undoNote)}</span></span>` : '<span class="ui-bi-push"></span>'}<button type="button" class="ui-btn ui-btn-quiet ui-btn-md" data-action="close-modal">${esc(word('bring.cancel', language))}</button><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="bring-in-apply" data-first-focus${vm.primaryDisabled ? ' disabled' : ''}${vm.replanning ? ' aria-busy="true"' : ''}>${esc(vm.primaryLabel)}</button></footer>`;
   return `<div class="ui-bi-sheet" data-bring-in-sheet="look">${head}<p class="ui-bi-sum">${esc(vm.summary)}</p>${splitBanner}<div class="ui-bi-body">${pagesList}${filesSec}${staysOutSec}${wontMoveSec}${vm.omittedNote ? `<p class="ui-bi-note">${esc(vm.omittedNote)}</p>` : ''}</div>${whereSec}${foot}</div>`;
 }
 

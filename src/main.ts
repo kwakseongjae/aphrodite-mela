@@ -1490,7 +1490,8 @@ function inspectorHtml(page:Page) {
 function focusModal(){
   if(fatalUp())return;
   if(askOpen()){focusOnSurface(modalRoot.querySelector<HTMLElement>('.ask-modal'));return;}
-  const modal=modalRoot.querySelector<HTMLElement>(':scope > :last-child .modal'),body=modal?.querySelector<HTMLElement>('.modal-content')??null;
+  // The bring-in sheet draws its own header and body inside the dialog, with no .modal-content.
+  const modal=modalRoot.querySelector<HTMLElement>(':scope > :last-child .modal'),body=modal?.querySelector<HTMLElement>('.modal-content')??(modal?.classList.contains('ui-bi-modal')?modal:null);
   if(!modal||!body)return;
   // A dialog that opened without a press names what it starts on: the choice that loses nothing (src/ui/notices.ts).
   const controls=Array.from(body.querySelectorAll<HTMLElement>('input,textarea,select,button')).filter(el=>!el.matches(':disabled')&&el.getClientRects().length);
@@ -1756,7 +1757,8 @@ function paintBringInModal(inPlace=false){
   if(!bringInState)return;
   const vm=bringInViewNow(),html=bringInSheetHtml(vm,uiLanguage);
   const host=modalRoot.querySelector<HTMLElement>('.ui-bi-modal');
-  if(inPlace&&host){host.innerHTML=html;hydrateIconsIn(host);syncStateAttributes();return;}
+  // Drawn again in place, the sheet keeps the keyboard inside it (the control that had it may be gone).
+  if(inPlace&&host){host.innerHTML=html;hydrateIconsIn(host);syncStateAttributes();if(!host.contains(document.activeElement))focusModal();return;}
   showModal(vm.title,'',html,'bring-in');
 }
 function updateBringInProgress(){

@@ -433,3 +433,77 @@ test('on a board, more pages than fit here go to new boards only: "이 보드에
   const said = await toastTexts();
   assert.ok(said.some(t => t.text.includes('보드 2개를 만들었어요.') && !t.undo), JSON.stringify(said));
 });
+
+test('focus enters each bring-in sheet on its first control, not its close button, and Escape gives it back to the opener', async () => {
+  const {page} = rig;
+  const focusInSheet = () => page.evaluate(() => {
+    const a = document.activeElement as HTMLElement | null;
+    return {inside: !!a?.closest('#modal-root .ui-bi-modal'), action: a?.dataset.action ?? a?.tagName ?? '', close: a?.classList.contains('ui-icon-btn') ?? false};
+  });
+  await installNativeMock({
+    publishDelayMs: 250,
+    pick: {
+      folder: twoPageFolder.pick!.folder,
+      tree: {issues: [], folders: [
+        {grant: 'root', name: '묶음', names: [], overflow: 0, issues: []},
+        {grant: 'c1', name: '가', directory: '가', names: ['a.html'], overflow: 0, issues: []},
+        {grant: 'c2', name: '나', directory: '나', names: ['b.html'], overflow: 0, issues: []},
+      ]},
+    },
+    files: {...twoPageFolder.files, c1: {'a.html': '<title>A</title><img src="a.png">'}, c2: {'b.html': '<title>B</title><img src="b.png">'}},
+    media: {...twoPageFolder.media, c1: {'a.png': {sha: '2'.repeat(64), bytes: 100, mime: 'image/png'}}, c2: {'b.png': {sha: '3'.repeat(64), bytes: 100, mime: 'image/png'}}},
+  });
+  // Look
+  const trigger = page.locator('.ui-rail [data-pop="rail-file"]');
+  await trigger.click();
+  await page.locator('.ui-pop [data-action="pick-folder"]').click();
+  const look = page.locator('#modal-root [data-bring-in-sheet="look"]');
+  await look.waitFor({state: 'visible'});
+  await page.waitForFunction(() => !!document.activeElement?.closest('#modal-root .ui-bi-modal'));
+  assert.deepEqual(await focusInSheet(), {inside: true, action: 'bring-in-apply', close: false});
+  // Switching where it goes keeps the keyboard in the sheet through the re-plan.
+  await look.locator('[data-action="bring-in-where"][data-where="new"]').click();
+  await page.waitForFunction(() => document.querySelector('#modal-root [data-action="bring-in-apply"]')?.textContent === '새 보드 만들기');
+  assert.equal((await focusInSheet()).inside, true);
+  const before = await board();
+  await page.keyboard.press('Escape');
+  await look.waitFor({state: 'detached'});
+  assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.pop), 'rail-file', 'focus goes back to what opened it');
+  assert.equal((await board()).ledger?.changes?.length ?? 0, before.ledger?.changes?.length ?? 0, 'Escape records nothing');
+
+  // Refusal
+  await page.evaluate('scene.home()');
+  const dir = await mkdtemp(join(tmpdir(), 'l2a-focus-'));
+  const cdp = await page.context().newCDPSession(page);
+  try {
+    const pdf = join(dir, 'report.pdf');
+    await writeFile(pdf, '%PDF-1.4\n');
+    const box = (await page.locator('.folio-main').boundingBox())!;
+    const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2);
+    const data = {items: [], files: [pdf], dragOperationsMask: 1};
+    await cdp.send('Input.dispatchMouseEvent', {type: 'mouseMoved', x, y});
+    for (const type of ['dragEnter', 'dragOver', 'drop'] as const) await cdp.send('Input.dispatchDragEvent', {type, x, y, data});
+    const refusal = page.locator('#modal-root [data-bring-in-sheet="refusal"]');
+    await refusal.waitFor({state: 'visible'});
+    await page.waitForFunction(() => !!document.activeElement?.closest('#modal-root .ui-bi-modal'));
+    assert.deepEqual(await focusInSheet(), {inside: true, action: 'close-modal', close: false});
+    await page.keyboard.press('Escape');
+    await refusal.waitFor({state: 'detached'});
+  } finally {
+    await cdp.detach().catch(() => {});
+    await rm(dir, {recursive: true, force: true});
+  }
+
+  // Tree, then its outcome after Stop
+  await page.locator('.folio-bring-in > summary').click();
+  await page.locator('.folio-bring-in [data-action="pick-tree"]').click();
+  const tree = page.locator('#modal-root [data-bring-in-sheet="tree"]');
+  await tree.waitFor({state: 'visible'});
+  await page.waitForFunction(() => !!document.activeElement?.closest('#modal-root .ui-bi-modal'));
+  assert.deepEqual(await focusInSheet(), {inside: true, action: 'bring-in-apply', close: false});
+  await tree.locator('[data-action="bring-in-apply"]').click();
+  await tree.locator('[data-action="bring-in-stop"]').click();
+  await page.waitForFunction(() => !!document.querySelector('#modal-root [data-bring-in-outcome="partial"]'));
+  await page.waitForFunction(() => !!document.activeElement?.closest('#modal-root .ui-bi-modal'));
+  assert.deepEqual(await focusInSheet(), {inside: true, action: 'close-modal', close: false});
+});
