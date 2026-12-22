@@ -4,6 +4,7 @@
  */
 import {after, before, beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {keyboardBrowser} from './support/keyboard-browser';
 import {commands} from '../src/agent/commands.mjs';
 
@@ -72,6 +73,27 @@ test('in a store almost full, the reason, taking back, undo and redo of a choice
   assert.equal((await scene<any>('entry()')).project.choices.standing.reason, '더 나은 이유');
   await press({action: 'choice-withdraw', choice: choice.id}); await saved('taken back');
   for (const key of ['Meta+z', 'Meta+z', 'Meta+Shift+z', 'Meta+Shift+z']) { await rig.page.keyboard.press(key); await saved(key); }
+});
+
+test('the person\'s edit past what the store takes is saved: pages kept for an earlier choice on another board give way to it', async () => {
+  await pick('free-0', {compared: 'free-0 free-1'}); await pick('free-1', {compared: 'free-0 free-1'}); await scene('home()');
+  await rig.page.evaluate(() => {
+    const key = 'aphrodite-project-library-v1', lib = JSON.parse(localStorage.getItem(key)!), other = JSON.parse(JSON.stringify(lib.entries[0]));
+    delete lib.entries[0].project.choices; delete lib.entries[0].project.kept; delete lib.entries[0].project.ledger;
+    lib.entries[0].project.pages.forEach((p: any, i: number) => { p.html = '<p>' + 'b'.repeat(i < 2 ? 1_600_000 : 10) + '</p>'; });
+    other.project.id = 'full'; delete other.project.ledger; lib.entries.push(other); localStorage.setItem(key, JSON.stringify(lib));
+  });
+  const other = () => rig.page.evaluate(() => JSON.parse(localStorage.getItem('aphrodite-project-library-v1')!).entries.find((e: any) => e.project.id === 'full').project);
+  // The pages kept there are real ones, long enough to matter: 1.7 million characters, named by their hash.
+  const long = '<p>' + 'c'.repeat(1_700_000) + '</p>', print = createHash('sha256').update(long).digest('hex');
+  await rig.page.evaluate(([long, print]) => { const key = 'aphrodite-project-library-v1', lib = JSON.parse(localStorage.getItem(key)!), p = lib.entries.find((e: any) => e.project.id === 'full').project, old = p.choices.earlier[0]; old.over[0].print = print; p.kept[print] = long; localStorage.setItem(key, JSON.stringify(lib)); }, [long, print]);
+  await rig.page.goto('http://localhost/'); await scene('board()');
+  assert.equal((await other()).choices.earlier[0].over[0].left, undefined);
+  await scene("attempt('edit.brief',false)"); assert.equal(await rig.page.locator('#app').getAttribute('data-saved'), 'true');
+  const grown = await rig.page.evaluate(() => (window as any).scene.grow(400_000));
+  assert.equal(grown, 'true');
+  const p = await other();
+  assert.deepEqual([p.choices.earlier[0].over[0].left, p.choices.standing.over[0].left, Object.keys(p.kept).length], ['room', undefined, 2]);
 });
 
 test('the export says how many deleted pages go out with the choice, and says nothing of them when there are none', async () => {

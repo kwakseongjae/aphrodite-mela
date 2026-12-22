@@ -4,7 +4,7 @@ import {localRefsIn} from '../design/local-images';
 import {halfPairIn,clip} from '../text';
 import {designOf,fitSaved} from '../ledger/ledger';
 import {LEDGER_RESERVE,readLedger} from '../ledger/types';
-import {fitKept,hold,keptSize,vouch} from '../choice/choice';
+import {fitKept,giveWay,hold,keptSize,vouch} from '../choice/choice';
 import {wasApproved} from '../choice/approved-before';
 import {canonicalJson} from '../canonical';
 import {changedAt,kindOf,readKind,type KindFields} from './kinds';
@@ -129,10 +129,50 @@ export function libraryRefusal(library:Library,before:Project|undefined,after:Pr
   const measure=unit==='bytes'?utf8Length:(s:string)=>s.length,most=unit==='bytes'?3:1,libraryChars=savedChars.get(library);
   if(libraryChars!==undefined&&designChars!==undefined&&most*(libraryChars+designChars+LEDGER_RESERVE)<=limit)return undefined;
   const design={...after,ledger:undefined};
-  const size=measure(JSON.stringify(upsertProject(library,design,undefined,workspaceId)))+most*LEDGER_RESERVE;
+  const next=upsertProject(library,design,undefined,workspaceId),size=measure(JSON.stringify(next))+most*LEDGER_RESERVE;
   if(size<=limit)return undefined;
   if(before&&measure(JSON.stringify(design))<=measure(JSON.stringify({...before,ledger:undefined})))return undefined;
-  return `with this change the saved projects could come to ${size.toLocaleString('en')} ${unit==='bytes'?'bytes':'characters'}, past the ${limit.toLocaleString('en')} ${unit==='bytes'?'the app\'s library file':'this browser\'s storage is estimated to'} hold. Make the page smaller or split it, or ask the person to export or remove a project.`;
+  const kept=keptTooMuch(next,{limit,unit},size);
+  return `with this change the saved projects could come to ${size.toLocaleString('en')} ${unit==='bytes'?'bytes':'characters'}, past the ${limit.toLocaleString('en')} ${unit==='bytes'?'the app\'s library file':'this browser\'s storage is estimated to'} hold. ${kept?`Pages kept with the person's choices take ${kept.toLocaleString('en')} of it: ask them to forget earlier choices, which makes room.`:'Make the page smaller or split it, or ask the person to export or remove a project.'}`;
+}
+const measureOf=(unit:LibraryLimit['unit'])=>unit==='bytes'?utf8Length:(s:string)=>s.length;
+/** Boards whose kept pages may give way: not the one the person is in, and no record, which holds still. */
+const yields=(library:Library,open:string|undefined)=>library.entries.filter(e=>e.project.id!==open&&kindOf(e)!=='record'&&e.project.kept&&e.project.choices);
+/** The library as it would be with none of those boards keeping a page for an earlier choice: what a new choice's pages may count on, as they give way first. */
+export function withoutEarlierPages(library:Library,open?:string):Library{
+  const some=new Set(yields(library,open));
+  return !some.size?library:{version:1,entries:library.entries.map(e=>{if(!some.has(e))return e;const project={...e.project},fit=giveWay(project.choices!,project.kept!,new Set(project.choices!.earlier.map(c=>c.id)));hold(project,fit.choices,fit.kept);return {...e,project};})};
+}
+/**
+ * The library held to what the store takes: past it, the pages kept with choices give way before anything a person made does.
+ * Those of earlier choices go first, the oldest first across the boards the person is not in, then those of standing
+ * choices; each choice stays and says its pages were let go. The same library when it fits, or when nothing kept is left to go.
+ */
+export function makeRoom(library:Library,{limit,unit}:LibraryLimit,open?:string,text=JSON.stringify(library)):Library{
+  const measure=measureOf(unit);
+  if(text.length*(unit==='bytes'?3:1)<=limit)return library;
+  let over=measure(text)-limit;
+  if(over<=0)return library;
+  const list=yields(library,open).flatMap(e=>[...e.project.choices!.earlier.map(c=>({e,c,last:0})),...(e.project.choices!.standing?[{e,c:e.project.choices!.standing,last:1}]:[])]).sort((a,b)=>a.last-b.last||Date.parse(a.c.at)-Date.parse(b.c.at));
+  const gave=new Map<ProjectEntry,{project:Project;ids:Set<string>}>();
+  for(const {e,c} of list){
+    if(over<=0)break;
+    const at=gave.get(e)??{project:e.project,ids:new Set<string>()};
+    if(!at.project.kept)continue;
+    at.ids.add(c.id);
+    const fit=giveWay(at.project.choices!,at.project.kept,at.ids),project={...at.project};
+    hold(project,fit.choices,fit.kept);
+    // What each page frees is its text and name, less the word that it was let go.
+    for(const [print,words] of Object.entries(fit.freed))over-=measure(JSON.stringify(words))+print.length+4;
+    over+=(JSON.stringify(fit.choices).length-JSON.stringify(at.project.choices).length);
+    gave.set(e,{project,ids:at.ids});
+  }
+  return !gave.size?library:{version:1,entries:library.entries.map(e=>gave.has(e)?{...e,project:gave.get(e)!.project}:e)};
+}
+/** How much of the library the pages kept with choices take, when without them it would fit: why it does not. 0 when they are not why. */
+export function keptTooMuch(library:Library,{limit,unit}:LibraryLimit,size=measureOf(unit)(JSON.stringify(library))):number{
+  const measure=measureOf(unit),kept=library.entries.reduce((n,e)=>n+(e.project.kept?measure(JSON.stringify(e.project.kept)):0),0);
+  return size>limit&&size-kept<=limit?kept:0;
 }
 /** JSON.stringify writes half a pair on its own as an escape, and a backslash typed as text as two: one with an odd run of backslashes before it is such an escape. */
 const LONE_ESCAPE=/(^|[^\\])(\\\\)*\\ud[89a-f][0-9a-f]{2}/i;

@@ -11,7 +11,7 @@ import {begin, choose, end, newHistory} from '../src/ledger/session.ts';
 import {strFromU8, unzipSync} from 'fflate';
 import {exportBundle} from '../src/export.ts';
 import {choiceStatus, deletedPagesKept, KEPT_BUDGET, keptSize, openKept, shownPrints, withoutHistory} from '../src/choice/choice.ts';
-import {duplicateProject, importedProject, LIBRARY_KEY, readLibrary, readTidied, savedText, upsertProject, type Library} from '../src/workspace/library.ts';
+import {duplicateProject, importedProject, LIBRARY_KEY, libraryRefusal, makeRoom, readLibrary, readTidied, savedText, upsertProject, utf8Length, withoutEarlierPages, type Library} from '../src/workspace/library.ts';
 import {filesNamed, readBoardFile, writeBoardFile} from '../src/board-file.ts';
 import {localRefsIn} from '../src/design/local-images.ts';
 import {makeBlock} from '../src/model.ts';
@@ -96,6 +96,35 @@ test('a board file whose kept page is not what its hash says opens, with that pa
   p.kept![print] = '<p>swapped</p>';
   const got = (await readBoardFile((await writeBoardFile(p, host())).bytes, host())).project;
   assert.equal(got.choices!.standing!.over[0].left, 'missing');
+});
+
+test('a library past what the store takes lets go of kept pages first: of earlier choices, the oldest first, then of standing ones, never on the board someone is in or on a record, and a refusal names them when they are why', () => {
+  const big = (x: string) => html('p-' + x, x.repeat(1000)), at = (d: number) => new Date(Date.UTC(2026, 11, d)).toISOString();
+  /** A board that chose twice, on the days given, over pages it no longer has. */
+  const twice = (name: string, first: number, second: number) => {
+    const p: Project = {...initialProject(), id: name, pages: [big(name + '1'), html('b')], activePageId: 'b'}, h = newHistory(p);
+    const pick = (page: string, day: number) => assert.ok(choose(p, {board: p.id, act: 'choose', page, shown: shownPrints(p, p.pages.map(x => x.id))}, {author: ME, person: {id: '', name: ''}, at: at(day), id: `${name}-${day}`}, h, 'choice:make').ok);
+    pick('b', first);
+    p.pages = [html('b'), big(name + '2')]; p.activePageId = 'b'; begin(p, h); pick('b', second);
+    p.pages = [html('b')]; begin(p, h); delete p.ledger;
+    return p;
+  };
+  let l = none; for (const p of [twice('x', 3, 9), twice('y', 1, 8), twice('open', 2, 7), twice('record', 4, 6)]) l = upsertProject(l, p, AT);
+  l = {version: 1, entries: l.entries.map(e => e.project.id === 'record' ? {...e, kind: 'record' as const} : e)};
+  const size = (x: Library) => utf8Length(JSON.stringify(x)), full = size(l), page = 2_200;
+  const left = (x: Library) => x.entries.flatMap(e => [...e.project.choices!.earlier, e.project.choices!.standing!].filter(c => c.over.some(k => k.left)).map(c => c.id)).sort();
+  assert.equal(makeRoom(l, {limit: full, unit: 'bytes'}, 'open'), l);
+  for (const [short, gone] of [[1, ['y-1']], [page, ['x-3', 'y-1']], [2 * page, ['x-3', 'y-1', 'y-8']], [9 * page, ['x-3', 'x-9', 'y-1', 'y-8']]] as const) {
+    const made = makeRoom(l, {limit: full - short, unit: 'bytes'}, 'open');
+    assert.deepEqual(left(made), gone, String(short));
+    if (short < 9 * page) assert.ok(size(made) <= full - short, String(short));
+    assert.deepEqual(made.entries.map(e => [e.project.id, e.project.pages, e.updatedAt]), l.entries.map(e => [e.project.id, e.project.pages, e.updatedAt]));
+    assert.deepEqual(readLibrary(store(JSON.stringify(made))).entries.map(e => e.project.choices), made.entries.map(e => e.project.choices), 'and it reads back the same');
+  }
+  assert.deepEqual(left(withoutEarlierPages(l, 'open')), ['x-3', 'y-1'], 'what a new choice may count on');
+  const before = l.entries.find(e => e.project.id === 'open')!.project, after = {...before, brief: 'z'.repeat(500)}, room = LEDGER_RESERVE * 3;
+  assert.match(libraryRefusal(l, before, after, {limit: full + room, unit: 'bytes'})!, /Pages kept with the person's choices take [\d,]+ of it: ask them to forget/);
+  assert.match(libraryRefusal(l, before, after, {limit: room, unit: 'bytes'})!, /Make the page smaller/, 'and only then');
 });
 
 test('a project file brings a choice in as the other copy\'s, whether or not its id is one this library has', () => {

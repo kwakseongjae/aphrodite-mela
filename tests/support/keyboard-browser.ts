@@ -175,6 +175,8 @@ export async function editorBundle(){
       sweep:()=>sweepOneOffs(),
       /* One edit under a row of the table, through commit as every edit goes. */
       attempt:(row,agent)=>{const d=agent?agentDispatch('claude-code','mcp',{reason:'Try.'}):personHere({isTrusted:true});try{commit(()=>{project.brief+='!';},d,row);return d.outcome?.code??'done';}catch(error){return d.outcome?.code??String(error.message);}},
+      /* The person's edit that makes the open board this much longer; whether it was saved. */
+      grow:(n)=>{commit(()=>{project.pages[2].html='<p>'+'d'.repeat(n)+'</p>';},personHere({isTrusted:true}),'edit.brief');return app.dataset.saved;},
       keepAs:(kind)=>decideKind(project.id,kind,personHere({isTrusted:true})),
       /* The person has let go of the screen, without the wait. */
       idle:()=>{lease=null;},

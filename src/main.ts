@@ -52,7 +52,7 @@ import {vibeLanguageFormHtml as vibeFormHtml,localizedVibePreviewHtml as vibePre
 import {readUiLanguage,detectUiLanguage,saveUiLanguage,isLanguage,setContentLanguage,languageSettingsHtml,controlText,type Language} from './i18n';
 import {verifyReference,referenceIssue,referenceSources} from './design/bridge';
 import './design/studio.css';
-import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,type LibraryLimit} from './workspace/library';
+import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,makeRoom,withoutEarlierPages,keptTooMuch,type LibraryLimit} from './workspace/library';
 import {clip,halfPairIn,wholeText} from './text';
 import {readWorkspaces,writeWorkspaces,createWorkspace,renameWorkspace,setWorkspaceAvatar,setActiveWorkspace,deleteWorkspace,avatarStyle,avatarContent,DEFAULT_WORKSPACE_ID,WORKSPACE_COLORS,type Workspace,type WorkspaceAvatar,type WorkspaceBook} from './workspace/workspaces';
 import {workspaceFormHtml} from './workspace/workspace-ui';
@@ -566,7 +566,9 @@ function saveLibrary(next:Library|(()=>Library),edit=true){
       const entry=boards.entries.find(e=>e.project.id===project.id);
       prepared=upsertProject(boards,project,undefined,entry?.workspaceId??workspaces.activeId);
     }else prepared=boards;
-    const text=libraryText(prepared);
+    let text=libraryText(prepared);
+    const lighter=makeRoom(prepared,storeLimit(),screen==='editor'?project.id:undefined,text);
+    if(lighter!==prepared){prepared=lighter;text=libraryText(prepared);}
     rememberSaved(prepared,text.length);
     return {text,boards:prepared.entries.length};
   },edit);
@@ -580,7 +582,7 @@ function persist(edit=true) { if(screen!=='editor')return;openPages.set(project.
   if(toasts.some(t=>t.undo)){toasts=settleUndo(toasts,undoToken());paintToasts();}
   try{saveLibrary(library,edit);}
   catch{if(!saves.unread&&saves.native&&troubleOpened())return;
-    toast(ui('Could not save on this device. Keep the board with Save a backup file; the screen stays as it is.','로컬 저장 실패. "백업 파일로 저장"으로 보드를 파일로 남겨 주세요. 현재 화면은 유지됩니다.'));}
+    toast(ui('Could not save on this device. Keep the board with Save a backup file; the screen stays as it is.','로컬 저장 실패. "백업 파일로 저장"으로 보드를 파일로 남겨 주세요. 현재 화면은 유지됩니다.')+keptWhy());}
 }
 function queueLibrary(next:Library,edit=true):boolean{
   try{saveLibrary(next,edit);return true;}
@@ -636,8 +638,10 @@ function heldBack(d:Dispatch,row:string,board=project.id){
 const HERE:Person={id:'',name:''};
 /** What the store takes, in the unit it counts. */
 function storeLimit():LibraryLimit{return saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'};}
+/** What a save that did not fit says when the pages kept with choices are why, with what makes room (src/workspace/library.ts makeRoom lets go of all it may first). */
+function keptWhy():string{const n=keptTooMuch(liveLibrary(),storeLimit());return n?' '+word('choice.full',uiLanguage,{mb:(n/1_000_000).toLocaleString(uiLanguage,{maximumFractionDigits:1})}):'';}
 /** Whether the open board can be saved as `next`: asked before pages are kept beside a choice, an undo's and a redo's too. */
-const hasRoom=(next:Project)=>!libraryRefusal(library,project,next,storeLimit());
+const hasRoom=(next:Project)=>!libraryRefusal(library,project,next,storeLimit())||!libraryRefusal(withoutEarlierPages(library,project.id),project,next,storeLimit());
 /** The person's act on the choice (src/choice/choice.ts), one change and one undo step. A record holds it; 보기 전용 does not, as it is no edit. */
 function decideChoice(order:Order,d:Dispatch){
   if(screen!=='editor'||leaving)return;
@@ -3244,7 +3248,7 @@ function saveChanged(){
   paintMarks();
   if(!troubleNow())troubleSeen='';
   if(saves.native&&saves.error&&!saves.retries&&!troubleOpened())
-    toast(ui('Could not save to disk. Save a backup or reload from disk.','디스크 저장에 실패했습니다. 백업을 저장하거나 디스크에서 다시 불러오세요.'));
+    toast(ui('Could not save to disk. Save a backup or reload from disk.','디스크 저장에 실패했습니다. 백업을 저장하거나 디스크에서 다시 불러오세요.')+keptWhy());
 }
 function paintSaveState(){
   syncStateAttributes();

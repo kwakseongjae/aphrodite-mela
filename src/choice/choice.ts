@@ -290,6 +290,14 @@ export function fitKept(choices: Choices, texts: (print: string) => string | und
   const standing = choices.standing && all(choices.standing), earlier = choices.earlier.map(all);
   return {choices: {...(standing ? {standing} : {}), earlier}, ...(Object.keys(kept).length ? {kept} : {})};
 }
+/** The choices once `ids` gave up the pages only they keep, to make room elsewhere (src/workspace/library.ts makeRoom): each says so (`left`), and `freed` is what went. */
+export function giveWay(choices: Choices, kept: Kept, ids: ReadonlySet<string>): {choices: Choices; kept?: Kept; freed: Kept} {
+  const stay = new Set(everyChoice(choices).filter(c => !ids.has(c.id)).flatMap(c => [c.page, ...c.over].flatMap(p => p.left ? [] : [p.print])));
+  const freed = Object.fromEntries(Object.entries(kept).filter(([print]) => !stay.has(print)));
+  const bare = (p: KeptPage): KeptPage => p.left || stay.has(p.print) ? p : {...p, left: 'room'}, all = (c: Choice): Choice => ({...c, page: bare(c.page), over: c.over.map(bare)});
+  const rest = Object.fromEntries(Object.entries(kept).filter(([print]) => stay.has(print)));
+  return {choices: {...(choices.standing ? {standing: all(choices.standing)} : {}), earlier: choices.earlier.map(all)}, ...(Object.keys(rest).length ? {kept: rest} : {}), freed};
+}
 /** Puts choices and their texts on a board, in place, leaving no empty field. */
 export function hold(board: Project, choices: Choices | undefined, kept: Kept | undefined): void {
   if (choices && (choices.standing || choices.earlier.length)) board.choices = choices; else delete board.choices;

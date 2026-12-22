@@ -383,6 +383,7 @@ export const words={
   'choice.reasonSaved':pair('The reason was saved.','고른 이유를 적었어요.'),
   'choice.withdrawn':pair('The choice was taken back. It stays among the earlier ones.','고른 것을 거뒀어요. 전에 고른 것에 남아 있어요.'),
   'choice.picture':pair('A page you chose, or one you compared it with, shows this picture. Once it is deleted, look at the pages and choose again.','고르거나 비교한 페이지에 쓰인 그림이에요. 지우면 페이지를 다시 보고 골라야 해요.'),
+  'choice.full':pair('Pages kept with your choices take {mb} MB. Forget earlier choices to make room.','고른 기록에 남겨 둔 페이지가 {mb}MB를 차지하고 있어요. 전에 고른 것을 지우면 자리가 생겨요.'),
   'choice.forgotten':pair('{n} earlier choice(s) forgotten, with the pages kept for them.','전에 고른 것 {n}개를 남겨 둔 페이지와 함께 지웠어요.'),
   'choice.no.person_only':pair('Choosing is yours to do: press it yourself.','고르기는 직접 눌러야 할 수 있어요.'),
   'choice.no.no_page':pair('That page is no longer on the board, so nothing was chosen.','그 페이지가 보드에 없어서 고르지 않았어요.'),
