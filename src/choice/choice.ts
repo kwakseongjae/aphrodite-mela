@@ -17,13 +17,14 @@ import type {Author} from '../ledger/types';
 import {canonicalJson} from '../canonical';
 import {textHash} from '../ledger/sha256';
 import {isStarterPage, visiblePages} from '../editor/starter';
+import {framePresets, frameWidth, type FrameLayout} from '../editor/space';
 import {htmlProblem} from '../free-page';
 import {clip, wholeText} from '../text';
 
 /** Who chose. Both may be empty: this app does not ask the person's name yet, and a team's server fills them. */
 export type Person = {id: string; name: string};
-/** A page as it was. `print` names its content in `Project.kept`; `left` says why it is not there: no room, or a file that came without it. */
-export type KeptPage = {id: string; name: string; kind: 'html' | 'media' | 'sections'; print: string; left?: 'room' | 'missing'};
+/** A page as it was. `print` names its content in `Project.kept`; `left` says why it is not there: no room, or a file that came without it. `width` is its frame's, to show it at, and no part of its content. */
+export type KeptPage = {id: string; name: string; kind: 'html' | 'media' | 'sections'; print: string; width?: number; left?: 'room' | 'missing'};
 /** The page's content changed after it was chosen: when last, and everyone who changed it, neither said in a file sent without its history (withoutHistory). Only a new choice is without it. */
 export type Look = {at?: string; by: Author[]};
 export type Ended = {at: string; how: 'replaced' | 'withdrawn' | 'deleted'; by: Author};
@@ -51,10 +52,10 @@ const refused = (code: RefusalCode, error: string): Refused => ({ok: false, code
 
 /* ---------- a page's content ---------- */
 
-/** The part of a design system a section page is painted with. Its names, its source and what it only carries are not. */
-function painted(system: DesignSystem): Record<string, unknown> {
-  const {id: _id, name: _name, description: _description, source: _source, originalMarkdown: _markdown, carried: _carried, ...look} = system;
-  return look;
+/** A design system in two: what a section page is painted with, and its names, its source and what it only carries, which it is not. */
+function splitSystem(system: DesignSystem) {
+  const {id, name, description, source, originalMarkdown, carried, ...painted} = system;
+  return {painted, said: {id, name, description, source, ...(originalMarkdown !== undefined ? {originalMarkdown} : {}), ...(carried ? {carried} : {})}};
 }
 type Board = Pick<Project, 'pages' | 'system' | 'contentLanguage'>;
 const kindOf = (page: Page): KeptPage['kind'] => page.kind === 'html' ? 'html' : page.kind === 'media' ? 'media' : 'sections';
@@ -70,7 +71,7 @@ export function contentOf(board: Board, page: Page): string {
     const read = parseProject(JSON.stringify({version: 1, id: 'page', name: 'page', brief: '', system, pages: [{id: page.id, name: page.name, blocks}], activePageId: page.id}), 'en');
     blocks = read.pages[0].blocks; system = read.system;
   } catch { /* judged as it is */ }
-  return canonicalJson({blocks, system: painted(system), language: board.contentLanguage ?? null});
+  return canonicalJson({blocks, system: splitSystem(system).painted, language: board.contentLanguage ?? null});
 }
 export const printOf = (board: Board, page: Page): string => textHash(contentOf(board, page));
 const asChosen = (board: Board, page: Page, kept: KeptPage): boolean => kindOf(page) === kept.kind && printOf(board, page) === kept.print;
@@ -124,7 +125,7 @@ export function decide(board: Project, order: Order, actor: Actor): Decided | Re
     const asked = order.compared ? [...new Set(order.compared)] : on.map(p => p.id);
     if (asked.some(id => !on.some(p => p.id === id))) return refused('no_page', 'a page that was compared is not on the board.');
     if (!asked.includes(page.id) || (asked.length < 2 && on.length > 1)) return refused('compared', 'a choice is made among two or more pages, the chosen one with them.');
-    const texts: Kept = {}, keep = (p: Page): KeptPage => { const text = contentOf(board, p), print = textHash(text); texts[print] = text; return {id: p.id, name: wholeText(p.name), kind: kindOf(p), print}; };
+    const texts: Kept = {}, keep = (p: Page): KeptPage => { const text = contentOf(board, p), print = textHash(text), frame = board.space?.frames[p.id]; texts[print] = text; return {id: p.id, name: wholeText(p.name), kind: kindOf(p), print, ...(frame ? {width: frameWidth(frame)} : {})}; };
     const kept = keep(page), over = on.filter(p => p.id !== page.id && asked.includes(p.id)).map(keep);
     for (const p of [kept, ...over]) if (order.shown[p.id] !== p.print) return refused('changed', 'the pages changed since they were shown. Look at them again, then choose.');
     const choice: Choice = {id: actor.id, at: actor.at, by, page: kept, over, ...line};
@@ -255,10 +256,15 @@ export function openKept(board: Project, page: KeptPage): {board: Project; page:
   if (textHash(text) !== page.print) return {left: 'missing'};
   const shown = readKept(page, text);
   if (!shown) return {left: 'missing'};
-  const {choices: _choices, kept: _kept, ledger: _ledger, space: _space, starter: _starter, ...rest} = board;
-  return {page: shown.page, board: {...rest, ...(shown.system ? {system: {...board.system, ...shown.system}} : {}), ...(shown.language ? {contentLanguage: shown.language} : {}), pages: [shown.page], activePageId: shown.page.id}};
+  const {choices: _choices, kept: _kept, ledger: _ledger, space: _space, starter: _starter, contentLanguage: _language, ...rest} = board;
+  // What it is painted with is what it was painted with, a value it did not have left unset: only the system's names are the board's of today.
+  return {page: shown.page, board: {...rest, ...(shown.painted ? {system: {...splitSystem(board.system).said, ...shown.painted}} : {}), ...(shown.language ? {contentLanguage: shown.language} : {}), ...(page.width ? {space: {frames: {[page.id]: frameOf(page.width)}}} : {}), pages: [shown.page], activePageId: shown.page.id}};
 }
-function readKept(kept: KeptPage, text: string): {page: Page; system?: Partial<DesignSystem>; language?: 'ko' | 'en'} | undefined {
+function frameOf(width: number): FrameLayout {
+  const preset = framePresets.find(p => p.id !== 'custom' && p.width === width);
+  return {x: 0, y: 0, ...(preset ? {preset: preset.id} : {preset: 'custom', width})};
+}
+function readKept(kept: KeptPage, text: string): {page: Page; painted?: ReturnType<typeof splitSystem>['painted']; language?: 'ko' | 'en'} | undefined {
   try {
     const base = {id: kept.id, name: kept.name, blocks: []};
     if (kept.kind === 'html') return htmlProblem(text) ? undefined : {page: {...base, kind: 'html', html: text}};
@@ -267,7 +273,7 @@ function readKept(kept: KeptPage, text: string): {page: Page; system?: Partial<D
     const system = kept.kind === 'media' ? systems[0] : {id: 'kept', name: 'kept', description: '', source: '', ...value.system};
     // Held to what a board's own page must be, in the shape a read keeps.
     const read = parseProject(JSON.stringify({version: 1, id: 'kept', name: 'kept', brief: '', system, pages: [page], activePageId: page.id, ...(kept.kind === 'sections' && value.language ? {contentLanguage: value.language} : {})}), 'en');
-    return kept.kind === 'media' ? {page: read.pages[0]} : {page: read.pages[0], system: painted(read.system) as Partial<DesignSystem>, ...(read.contentLanguage ? {language: read.contentLanguage} : {})};
+    return kept.kind === 'media' ? {page: read.pages[0]} : {page: read.pages[0], painted: splitSystem(read.system).painted, ...(read.contentLanguage ? {language: read.contentLanguage} : {})};
   } catch { return undefined; }
 }
 /** The kept texts as they name files: read for `media:` and `local:` names, so what a kept page shows travels with the board. */
@@ -285,7 +291,7 @@ function readAuthor(v: unknown): Author | undefined {
 function readPage(v: unknown): KeptPage | undefined {
   const p = v as KeptPage | undefined;
   if (!p || typeof p !== 'object' || !text(p.id, 200) || !ID.test(p.id) || !text(p.name, 100) || !['html', 'media', 'sections'].includes(p.kind) || !text(p.print, 64) || !PRINT.test(p.print)) return undefined;
-  return {id: p.id, name: p.name, kind: p.kind, print: p.print, ...(p.left === 'room' || p.left === 'missing' ? {left: p.left} : {})};
+  return {id: p.id, name: p.name, kind: p.kind, print: p.print, ...(Number.isInteger(p.width) && p.width! >= 240 && p.width! <= 3200 ? {width: p.width} : {}), ...(p.left === 'room' || p.left === 'missing' ? {left: p.left} : {})};
 }
 function readChoice(v: unknown): Choice | undefined {
   const c = v as Choice | undefined;

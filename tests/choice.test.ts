@@ -7,6 +7,8 @@ import assert from 'node:assert/strict';
 import {initialProject, makeBlock, parseProject, type Page, type Project} from '../src/model.ts';
 import {newBoard} from '../src/editor/starter.ts';
 import {textHash} from '../src/ledger/sha256.ts';
+import {pageHtml} from '../src/render.ts';
+import {frameWidth} from '../src/editor/space.ts';
 import {CHOICE_ERROR, choiceStatus, contentOf, decide, fitKept, hold, KEPT_BUDGET, keptSize, MAX_CHOICE_REASON, MAX_EARLIER, openKept, printOf, shownPrints, vouch, type Actor, type Order} from '../src/choice/choice.ts';
 
 const AT = '2026-12-22T05:00:00.000Z';
@@ -116,6 +118,23 @@ test('the kept pages open as they were after the board lost them, each text kept
   assert.equal(open(0).board.pages.length, 1);
   read.kept![standing!.page.print] = '<p>swapped</p>';
   assert.deepEqual(openKept(read, standing!.page), {left: 'missing'}, 'a text that is not what its hash says is not shown as the page');
+});
+
+test('a kept page opens as it was drawn, what it was drawn without included, whatever the board is drawn with since, and at its width', () => {
+  const p = board(html('a'), {id: 's', name: 'Sections', blocks: [makeBlock('hero', true), makeBlock('cta')]}, media('m'));
+  p.space = {frames: {a: {x: 0, y: 0, preset: 'mobile'}, s: {x: 600, y: 0, preset: 'custom', width: 700}}};
+  delete p.contentLanguage; delete p.system.headingFamily; delete p.system.surface;
+  const was = pageHtml(p, p.pages[1]), {standing} = chosen(p, pick(p, 'a')), pages = [standing!.page, ...standing!.over];
+  assert.deepEqual(pages.map(x => x.width), [390, 700, undefined]);
+  Object.assign(p.system, {headingFamily: 'Papyrus', surface: '#ff0000', accent: '#00ff00', type: {heading: {size: 90}}}); p.contentLanguage = 'ko'; p.space = {frames: {}};
+  const read = parseProject(JSON.stringify(p));
+  for (const kept of pages) {
+    const open = openKept(read, kept);
+    assert.ok('page' in open, kept.id);
+    assert.equal(printOf(open.board, open.page), kept.print, kept.id);
+    if (kept.width) assert.equal(frameWidth(open.board.space!.frames[kept.id]), kept.width, kept.id);
+    if (kept.id === 's') assert.equal(pageHtml(open.board, open.page), was);
+  }
 });
 
 test('what does not fit is said in the choice: the standing choice\'s page is kept before any other', () => {
