@@ -48,22 +48,27 @@ async function downOn(selector:string,focused=title,bottomEdge=false){
 const board=async():Promise<Project>=>JSON.parse(await rig.page.evaluate<string>('scene.boardJson()'));
 const chosen=()=>rig.page.evaluate<boolean>('scene.chosen()');
 
-test('a choice names the pages it was drawn over: a title typed since is saved first and the press chooses nothing, and a control drawn over that board chooses once',async()=>{
+for(const by of ['mouse','keys'])test('one press chooses while a title is being typed, by the '+by+': the words are saved first, as their own change, and the page is chosen with them',async()=>{
   const {page}=rig;
   await page.evaluate('scene.chooseControl()');
-  const edited=await editTitle();
-  await page.locator(choose).click();
-  const draft=await board();
-  assert.equal(currentPage(draft).blocks[0].title,edited);
-  assert.equal(await chosen(),false,'the control was drawn before the title was typed');
-  await page.evaluate('scene.chooseControl()');
-  await page.locator(choose).click();
+  const was=(await board()).ledger?.changes.length??0,edited=await editTitle();
+  if(by==='mouse')await page.locator(choose).click();else{await page.locator(choose).focus();await page.keyboard.press('Enter');}
   assert.equal(await chosen(),true);
-  const after=await board();
-  assert.equal(after.choices!.standing!.page.print,printOf(draft,currentPage(draft)));
-  const changes=after.ledger!.changes.slice(draft.ledger!.changes.length);
-  assert.equal(changes.length,1);
-  assert.equal(changes[0].author.kind,'person');
+  const after=await board(),changes=after.ledger!.changes.slice(was);
+  assert.equal(currentPage(after).blocks[0].title,edited);
+  assert.equal(after.choices!.standing!.page.print,printOf(after,currentPage(after)));
+  assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['person','editor:change'],['person','choice:make']]);
+});
+
+test('words typed on a page an agent changed since it was shown do not make it the page that was shown',async()=>{
+  const {page}=rig;
+  await page.evaluate('scene.mark()');
+  await page.evaluate('scene.chooseControl()');
+  const made=await page.evaluate<{ok:boolean}>(`(async()=>{const c=await window.aphroditeAgent.run('contract');return window.aphroditeAgent.run('system',{id:'mui',reason:'Another look',base_revision:c.revision},'astra');})()`);
+  assert.equal((made as {error?:string}).error,undefined,JSON.stringify(made));
+  await editTitle();
+  await page.locator(choose).click();
+  assert.equal(await chosen(),false);
 });
 
 test('an agent edit after a control to choose was drawn requires a fresh one',async()=>{

@@ -96,7 +96,7 @@ import {nothingToPreview,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {archiveDue,kindOf,ONEOFF_DAYS,recordHolds,recordRefusal,setArchived,setKind,type BoardKind,type KindRefusal} from './workspace/kinds';
-import {choiceShows,choiceStatus,deletedPagesKept,withoutHistory,MAX_CHOICE_REASON,type Order,type Person} from './choice/choice';
+import {choiceShows,choiceStatus,deletedPagesKept,shownPrints,withoutHistory,MAX_CHOICE_REASON,type Order,type Person} from './choice/choice';
 import {toldOfChoice} from './choice/told';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
@@ -2257,6 +2257,14 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'agent-disconnect': setAllowed([]);lease=null;askState=null;refreshConnection();toast(ui('Agents can read, but no longer edit.','에이전트는 읽기만 할 수 있습니다.'));break;
   }
 }
+// A press on a control to choose ends what the person is typing before it is a press, so the first one is enough (decideChoice).
+document.addEventListener('pointerdown',e=>{const field=document.activeElement;if(e.isTrusted&&(e.target as Element).closest?.('[data-action="choice-make"]')&&field?.closest('.inspector')&&typedInto(field))saveTyping();},true);
+/* What such a control shows is the pages as it was drawn. Words of the person's own saved since, one field at a time, are the only
+   change it takes in, and only when it showed the board as it was just before them: an agent's change in between still asks for another look. */
+{const drawn=(el:HTMLElement)=>{try{return JSON.parse(el.dataset.shown??'{}') as Record<string,string>;}catch{return {};}};
+let current:HTMLElement[]=[];
+window.addEventListener('change',e=>{current=screen==='editor'&&who(e)?.author.kind==='person'?[...document.querySelectorAll<HTMLElement>('[data-action="choice-make"][data-shown]')].filter(el=>{const was=drawn(el),now=shownPrints(project,Object.keys(was));return el.dataset.board===project.id&&Object.keys(was).every(id=>was[id]===now[id]);}):[];},true);
+window.addEventListener('change',()=>{for(const el of current)el.dataset.shown=JSON.stringify(shownPrints(project,Object.keys(drawn(el))));current=[];});}
 // Some browsers leave a field focused on a button press. Commit it synchronously without scrolling the control away.
 app.addEventListener('pointerdown',e=>{
   const field=document.activeElement;
