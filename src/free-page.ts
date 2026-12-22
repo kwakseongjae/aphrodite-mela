@@ -429,6 +429,15 @@ export async function loadFreePage(frame: HTMLIFrameElement, page: {id: string; 
   return missing;
 }
 
+/**
+ * A free page as Home shows it, still: the document its board frame loads, for a frame that runs no script (sandbox="") and is
+ * given it as srcdoc. On the desktop too, where a srcdoc frame runs none of the page's scripts anyway: no copy is written.
+ */
+export async function stillDocument(page: {html: string}, host: Pick<FrameHost, 'origins' | 'frameCost' | 'frameMedia'>): Promise<string> {
+  const {found} = await pageMedia(page.html, host);
+  return framedDocument(page.html, {media: sha => found.get(sha), origins: host.origins});
+}
+
 /** Bytes as base64, in pieces small enough for String.fromCharCode. */
 export function base64(bytes: Uint8Array): string {
   let text = '';

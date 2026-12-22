@@ -142,6 +142,8 @@ export async function editorBundle(){
       edit:()=>{project.name='Queued';persist();},
       refuse:()=>{project.reference='x'.repeat(20_000_000);persist();},
       home:()=>{screen='home';render();},
+      /* Boards made at once, each of the pages given: Home, opened on them. */
+      manyBoards:(boards)=>{closeModal();markWelcomed();library={version:1,entries:[]};boards.forEach((pages,b)=>{const p=newBoard('Board '+b);p.id='many-'+b;p.pages=pages.map((x,i)=>({id:'many-'+b+'-'+i,name:x.name,kind:'html',html:x.html,blocks:[]}));p.activePageId=p.pages[0].id;ensureSpace(p);library=upsertProject(library,p);});screen='home';render();},
       saveHome:()=>saveLibrary(library),
       redraw:()=>render(),
       waitForCardNudge,

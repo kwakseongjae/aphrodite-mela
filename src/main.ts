@@ -52,7 +52,7 @@ import {troubleKind,troubleDialog,backupFormat,troubleMarkHtml,connectMarkHtml,c
 import {designContract,designTokens,componentVocabulary,closedCanvas,closedRender,HOME_CANVAS_HINT,pageHtmlRead,pageTextRead,renderRefusal,changesForReply,screenPage,screenSelectedBlock} from './agent/contract';
 import {parseBatch,type Batch,type Op} from './agent/ops';
 import {preflightBatch,runBatch,importMedia,heldBatch,type BatchResult} from './agent/apply';
-import {isFreePage,isBlankPage,loadFreePage,renderDocument,linkOut,FRAME_ALLOW,mediaRefusal,mediaFrame,mediaNamed,mediaMimes,type PageMedia,browserFrameHost,desktopFrameHost,type FrameHost} from './free-page';
+import {isFreePage,isBlankPage,loadFreePage,stillDocument,renderDocument,linkOut,FRAME_ALLOW,mediaRefusal,mediaFrame,mediaNamed,mediaMimes,type PageMedia,browserFrameHost,desktopFrameHost,type FrameHost} from './free-page';
 import {morph,frameKey} from './editor/board';
 import {isStarterPage,visiblePages,hasSectionPage,newBoard,shownPage,firstShown,placeFrame,placeNewFrames,revealStarter,fullBoard} from './editor/starter';
 import {callerMarkHtml} from './agent/caller-mark';
@@ -64,7 +64,9 @@ import {changesSince,designOf,type Change} from './ledger/ledger';
 import {reasonGiven} from './ledger/types';
 import {guideFor,considerAsk,ASK_COOLDOWN_MS,ALLOWED_KEY,LEGACY_CONNECT_KEY,type AskState} from './agent/guide';
 import {describeCaller} from './agent/callers';
-import {homeStorageContents,workspaceHome,projectCards,type HubView} from './workspace/home';
+import {homeStorageContents,workspaceHome,projectCards,homeCards,type HubView} from './workspace/home';
+import {homePages} from './workspace/home-pages';
+import {showsStill} from './workspace/page-glance';
 import {renameDialogHtml,deleteDialogHtml,workspaceDeleteDialogHtml,storageDialogHtml} from './workspace/home-dialogs';
 import {homeCopy} from './workspace/home-copy';
 import {sampleCategories,samplesIn,sampleSrc,sampleImages,type SampleCategory} from './design/sample-images';
@@ -350,22 +352,37 @@ document.addEventListener('paste',e=>{
  * Home's cards show the boards' own pages, small and still: each is drawn when its card comes near the window, in a frame that
  * runs no script and takes no input, at its size on the board and scaled into its place.
  */
-let homeSight:IntersectionObserver|undefined;
-function mountHomePages(){
-  homeSight?.disconnect();
-  homeSight=new IntersectionObserver(seen=>{for(const s of seen)if(s.isIntersecting){homeSight?.unobserve(s.target);void drawHomePage(s.target as HTMLElement).catch(()=>{});}},{rootMargin:'200px'});
-  for(const slot of app.querySelectorAll<HTMLElement>('[data-home-page]:not([data-drawn])'))homeSight.observe(slot);
+const stillPages=new Map<string,boolean>();
+const homeFits=new ResizeObserver(seen=>{for(const s of seen){const sheet=s.target.firstElementChild as HTMLElement|null;if(sheet?.dataset.w)sheet.style.transform=`translate(-50%,-50%) scale(${Math.min(s.contentRect.width/+sheet.dataset.w,s.contentRect.height/+sheet.dataset.h!)||0})`;}});
+function homePlace(slot:HTMLElement){const p=library.entries.find(e=>e.project.id===slot.closest<HTMLElement>('[data-project-id]')?.dataset.projectId)?.project;return {p,page:p?.pages.find(x=>x.id===slot.dataset.pageId)};}
+/** A page that has nothing to show still, on plain paper: its name. */
+function nameHomePage(slot:HTMLElement){const {page}=homePlace(slot);homeFits.unobserve(slot);const paper=document.createElement('span');paper.className='ui-home-name';paper.textContent=page?.name??'';slot.replaceChildren(paper);}
+async function drawHomePage(slot:HTMLElement):Promise<boolean>{
+  const {p,page}=homePlace(slot);if(!p||!page)return false;
+  const named=()=>{nameHomePage(slot);return false;};
+  const picture=page.media&&!page.media.mime.startsWith('video/')?await frameHost.mediaUrl(page.media.src.slice('media:'.length)):undefined;
+  if(page.media&&!picture||isBlankPage(page))return named();
+  const key=slot.dataset.homePage!;
+  if(isFreePage(page)){if(!stillPages.has(key))stillPages.set(key,showsStill(page.html));if(!stillPages.get(key))return named();}
+  // A very long page is shown from its top, as the board shows it, not as a thread down the middle of the card.
+  const f=p.space?.frames[page.id],w=page.media?.width??(f?frameWidth(f):1440),h=page.media?.height??Math.min(f?.height??FREE_PAGE_HEIGHT,w*2),sheet=document.createElement('span');
+  sheet.className='ui-home-sheet';sheet.inert=true;sheet.dataset.w=String(w);sheet.dataset.h=String(h);sheet.style.cssText=`width:${w}px;height:${h}px`;slot.replaceChildren(sheet);homeFits.unobserve(slot);homeFits.observe(slot);
+  if(picture){sheet.innerHTML=`<img src="${esc(picture)}" alt="">`;return false;}
+  if(isFreePage(page)){
+    const still=await stillDocument(page,frameHost);if(!sheet.isConnected)return false;
+    const frame=await freePageFrame(page,'ui-home-frame',made=>{made.setAttribute('sandbox','');made.tabIndex=-1;});if(!frame)return named();if(!sheet.isConnected)return false;
+    const done=new Promise<void>(ready=>{frame.addEventListener('load',()=>ready(),{once:true});setTimeout(ready,4000);});frame.srcdoc=still;sheet.append(frame);await done;return true;
+  }
+  const frame=document.createElement('iframe');frame.className='ui-home-frame';frame.title=page.name;frame.tabIndex=-1;frame.setAttribute('sandbox','');sheet.append(frame);mountPagePreview(frame,p,page);return true;
 }
-async function drawHomePage(slot:HTMLElement){
-  const p=library.entries.find(e=>e.project.id===slot.closest<HTMLElement>('[data-project-id]')?.dataset.projectId)?.project,page=p?.pages.find(x=>x.id===slot.dataset.pageId);
-  if(!p||!page||slot.dataset.drawn)return;
-  slot.dataset.drawn='1';
-  const f=p.space?.frames[page.id],w=page.media?.width??(f?frameWidth(f):1440),h=page.media?.height??f?.height??FREE_PAGE_HEIGHT,sheet=document.createElement('span'),fit=()=>{const s=Math.min(slot.clientWidth/w,slot.clientHeight/h)||0;sheet.style.cssText=`width:${w}px;height:${h}px;transform:translate(-50%,-50%) scale(${s})`;};
-  sheet.className='ui-home-sheet';sheet.inert=true;slot.replaceChildren(sheet);fit();new ResizeObserver(fit).observe(slot);
-  if(page.media){const url=page.media.mime.startsWith('video/')?undefined:await frameHost.mediaUrl(page.media.src.slice('media:'.length));if(url)sheet.innerHTML=`<img src="${esc(url)}" alt="">`;return;}
-  if(isBlankPage(page))return;
-  if(isFreePage(page)){const frame=await freePageFrame(page,'ui-home-frame',made=>{made.setAttribute('sandbox','');made.tabIndex=-1;});if(!frame||!sheet.isConnected)return;await loadFreePage(frame,page,frameKey(page.id,page.html),frameHost);sheet.append(frame);return;}
-  const frame=document.createElement('iframe');frame.className='ui-home-frame';frame.title=page.name;frame.tabIndex=-1;frame.setAttribute('sandbox','');sheet.append(frame);mountPagePreview(frame,p,page);
+const homeShown=homePages(drawHomePage,nameHomePage);
+function mountHomePages(){homeShown.sync(app.querySelector<HTMLElement>('#project-grid'));}
+/** Typing in the search puts cards away and brings them back; no card, and no page on one, is drawn again. */
+function hubSearch(){
+  const grid=document.querySelector<HTMLElement>('#project-grid'),ws=workspaces.activeId,found=new Set(visibleEntries(library,hubFilter,hubQuery,ws).map(e=>e.project.id));if(!grid)return;
+  for(const card of grid.querySelectorAll<HTMLElement>(':scope>[data-project-id]'))card.hidden=!found.has(card.dataset.projectId!);
+  grid.querySelector(':scope>.folio-empty')?.remove();if(!found.size)grid.insertAdjacentHTML('beforeend',projectCards(library,hubFilter,hubQuery,uiLanguage,hubView,ws,workspaces));
+  syncStateAttributes();
 }
 function mountPagePreview(frame:HTMLIFrameElement,p:Project,page:Page){const html=pageHtml(p,page);if(nativeDesktop)mountNativePreview(frame,html);else frame.srcdoc=html;}
 let uiLanguage:Language='en';try{uiLanguage=readUiLanguage(store,detectUiLanguage(navigator.language));}catch{}
@@ -1153,8 +1170,8 @@ function hubRefresh(d?:Dispatch){
   const scoped=library.entries.filter(e=>(e.workspaceId??DEFAULT_WORKSPACE_ID)===ws);
   const counts={recent:scoped.filter(e=>!e.archived).length,pinned:scoped.filter(e=>!e.archived&&e.pinned).length,archived:scoped.filter(e=>e.archived).length};
   document.querySelectorAll<HTMLElement>('[data-action="hub-filter"]').forEach(b=>{const small=b.querySelector('small');const key=b.dataset.filter as keyof typeof counts;if(small&&key in counts)small.textContent=String(counts[key]);});
-  syncKeyedChildren(grid,projectCards(library,hubFilter,hubQuery,uiLanguage,hubView,ws,workspaces),'data-project-id',hubCardCache);
-  paintHomeLocks();paintDuplicating();hydrateIcons();mountHomePages();syncStateAttributes();
+  syncKeyedChildren(grid,homeCards(library,hubFilter,hubQuery,uiLanguage,hubView,ws,workspaces),'data-project-id',hubCardCache);
+  hubSearch();paintHomeLocks();paintDuplicating();hydrateIcons();mountHomePages();syncStateAttributes();
 }
 function render(d?:Dispatch) {
   // Only onto the block the inspector was drawn for: the field's change saves onto the selection.
@@ -1879,7 +1896,7 @@ document.addEventListener('input', e => {
   if((e.target as HTMLElement).closest?.('#workspace-form')){const t=e.target as HTMLInputElement;if(t.name==='emoji'){modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.emoji===t.value)));if(t.value)(modalRoot.querySelector<HTMLFormElement>('#workspace-form')!.elements.namedItem('image') as HTMLInputElement).value='';}if(t.name==='color'){const f=modalRoot.querySelector<HTMLFormElement>('#workspace-form')!;(f.elements.namedItem('emoji') as HTMLInputElement).value='';(f.elements.namedItem('image') as HTMLInputElement).value='';wsAvatarDraft={kind:'color',value:t.value};modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-color"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color?.toLowerCase()===t.value.toLowerCase())));modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed','false'));}wsPreview();}
   if((e.target as HTMLElement).id==='command-search'){const value=(e.target as HTMLInputElement).value;clearTimeout(paletteDebounce);paletteDebounce=window.setTimeout(flushPaletteQuery,value?90:0);return;}
   const target = e.target as HTMLInputElement;
-  if(target.id==='project-search'){hubQuery=target.value;hubRefresh();return;}
+  if(target.id==='project-search'){hubQuery=target.value;hubSearch();return;}
 });
 /** A typed field commits as focus leaves. Keep the controls under the pointer mounted until the native click. */
 function paintEditedBlock(b:Block,layoutOnly=false){
