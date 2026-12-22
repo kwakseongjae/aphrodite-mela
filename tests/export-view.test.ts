@@ -18,10 +18,10 @@ import {editorActions,editorCalls,noop} from './support/editor-calls';
 import {reachable} from './support/surfaces.ts';
 
 const CARD = '<div class="export-page ui-card" data-export-page><input type="checkbox" data-export-scripts><button data-action="download-page-html">Download this page</button></div>';
-const base: ExportView = {sections: true, ko: true, approved: false, shown: 'r2:1', view: 'prompt', code: 'Build it.', pageCard: '', pages: 2, boardExtension: 'aph', labels: {copyPrompt: 'Copy prompt', bundle: 'Download handoff .zip'}};
+const base: ExportView = {sections: true, ko: true, view: 'prompt', code: 'Build it.', pageCard: '', pages: 2, boardExtension: 'aph', labels: {copyPrompt: 'Copy prompt', bundle: 'Download handoff .zip'}};
 
-test('a board with a section page offers the handoff: approval, the three files to read, the board, the prompt and the zip', () => {
-  assert.deepEqual(reachable(exportBodyHtml(base)), ['approve-export[shown=r2:1]', 'copy-prompt', 'download-board-file', 'download-bundle', 'export-tab[view=design]', 'export-tab[view=html]', 'export-tab[view=prompt]']);
+test('a board with a section page offers the handoff: the three files to read, the board, the prompt and the zip', () => {
+  assert.deepEqual(reachable(exportBodyHtml(base)), ['copy-prompt', 'download-board-file', 'download-bundle', 'export-tab[view=design]', 'export-tab[view=html]', 'export-tab[view=prompt]']);
   assert.match(exportBodyHtml(base), /data-export-carried hidden/, 'what goes out, and what the board came without, is said there');
 });
 
@@ -35,9 +35,9 @@ test('a board without one offers the board file first and the open page as one H
 });
 
 test('the export dialog is in one language: no Korean on the English screen, whole Korean sentences on the Korean one', () => {
-  for (const sections of [true, false]) for (const approved of [true, false]) assert.doesNotMatch(exportBodyHtml({...base, ko: false, sections, approved}), /[ㄱ-ㅎ가-힣]/);
+  for (const sections of [true, false]) assert.doesNotMatch(exportBodyHtml({...base, ko: false, sections}), /[ㄱ-ㅎ가-힣]/);
   const ko = exportBodyHtml(base);
-  assert.match(ko, /초안으로 내보내요\. 아직 디자인 방향을 승인하지 않았어요\./);
+  assert.match(ko, /HTML은 미리보기와 똑같이 그려요\./);
   assert.doesNotMatch(exportBodyHtml(base) + exportBodyHtml({...base, sections: false}), /니다[.<]/, 'one tone in one dialog');
 });
 
@@ -58,8 +58,8 @@ test('a stale index.html tab returns to board export after an agent removes the 
   let body='',exports=0;
   const tab={textContent:''},code={textContent:'',isConnected:true};
   const label=(en:string)=>en;
-  const screen={...editorActions(project),uiLanguage:'en',ui:label,control:label,icon:noop,esc,shownPage,isApproved,
-    shownState:()=>'',BOARD_FILE:{extension:'aph'},exportBodyHtml,buildPrompt,pageSource,fileName,frameHost:{},
+  const screen={...editorActions(project),uiLanguage:'en',ui:label,control:label,icon:noop,esc,shownPage,
+    BOARD_FILE:{extension:'aph'},exportBodyHtml,buildPrompt,pageSource,fileName,frameHost:{},
     exportChoice:{scripts:true,videos:'out'},exportHistory:true,designOf,outgoing:()=>({host:{}}),exportPage:(...args:Parameters<typeof exportPage>)=>{exports++;return exportPage(...args);},
     showModal:(_title:string,_subtitle:string,html:string)=>{body=html;},modalRoot:{querySelector:(s:string)=>
       s.includes('export-tab')&&body.includes('class="export-tabs')?tab:s==='.export-code'&&body.includes('class="export-code')?code:null}};

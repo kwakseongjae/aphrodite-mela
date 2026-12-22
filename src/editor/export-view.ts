@@ -2,16 +2,13 @@ import {icon} from '../design/icon';
 import {esc} from '../html';
 
 /**
- * The export dialog's body (0.3-L4 ③). A board with a section page hands off: the approval, PROMPT.md, DESIGN.md and the
+ * The export dialog's body (0.3-L4 ③). A board with a section page hands off: PROMPT.md, DESIGN.md and the
  * handoff zip. A board without one (0.3-L4b: pictures, videos, pages an agent made) has nothing to hand off, so its two ways
  * out lead: the board as one file, and the page in view as one HTML file. The same controls either way; one set is not drawn.
  */
 export type ExportView = {
   sections: boolean;
   ko: boolean;
-  approved: boolean;
-  /** data-shown for Approve now: the board the person sees, as main.ts reads it back. */
-  shown: string;
   view: string;
   code: string;
   /** The open page's own card (main.ts pageExportHtml), or '' when the open page is a section page. */
@@ -34,8 +31,7 @@ export function exportBodyHtml(v: ExportView): string {
     const board = `<div class="export-board ui-card"><span class="ui-option-icon">${icon('archive', 'ui-icon ui-icon-sm')}</span><div><p class="ui-option-name">${t('Board file', '보드 파일')} <span class="ui-option-ext">.${esc(v.boardExtension)}</span></p><p class="ui-option-why">${t(`Every page, picture and video on this board, and where each one sits, in one file. Whoever receives it opens it in Aphrodite as it is.`, `이 보드의 페이지·그림·영상과 놓인 자리를 파일 하나로 담아요. 받은 사람의 Aphrodite에서 그대로 열려요.`)}</p>${history}</div></div>`;
     return `${carried}<div class="export-choices">${v.pageCard}${board}</div><div class="export-actions ui-modal-foot ui-modal-foot-plain"><span class="ui-modal-foot-note">${icon('hard-drive', 'ui-icon ui-icon-sm')}${t('Saved on this Mac', '이 Mac에 저장해요')}</span>${boardButton(true)}</div>`;
   }
-  const status = `<div class="export-status ui-banner ${v.approved ? 'ui-banner-ok approved' : 'ui-banner-warn'}">${icon(v.approved ? 'circle-check' : 'circle-dashed', 'ui-icon')}<div class="ui-banner-body"><span class="ui-banner-text">${v.approved ? t('Direction approved · Ready for handoff', '방향 승인됨 · 핸드오프 준비됨') : t('This exports a draft. You have not approved the design direction yet.', '초안으로 내보내요. 아직 디자인 방향을 승인하지 않았어요.')}</span></div>${!v.approved ? `<div class="ui-banner-actions"><button class="ui-btn ui-btn-secondary" data-action="approve-export" data-shown="${esc(v.shown)}">${t('Approve now', '지금 승인')}</button></div>` : ''}</div>`;
   const tabs = `<div class="export-tabs ui-tabs" role="tablist">${['prompt', 'design', 'html'].map(tab => `<button class="ui-tab ${v.view === tab ? 'active' : ''}" role="tab" aria-selected="${v.view === tab}" data-action="export-tab" data-view="${tab}">${tab === 'prompt' ? 'PROMPT.md' : tab === 'design' ? 'DESIGN.md' : 'index.html'}</button>`).join('')}</div>`;
   const contents = `<div class="export-contents ui-help"><span>${icon('file-code-2', 'ui-icon ui-icon-sm')} ${v.pages} HTML ${t(v.pages > 1 ? 'pages' : 'page', '페이지')}</span><span>${icon('palette', 'ui-icon ui-icon-sm')} ${t('Design tokens', '디자인 토큰')}</span><span>${icon('image', 'ui-icon ui-icon-sm')} ${t('Local assets', '로컬 에셋')}</span><span>${icon('folder', 'ui-icon ui-icon-sm')} ${t('Editable board', '편집 가능한 보드')}</span></div>`;
-  return `${status}${carried}${tabs}<pre class="export-code ui-mono">${esc(v.code)}</pre>${v.pageCard}${contents}<p class="ui-help export-fine">${t('The HTML is drawn the same way as the preview. Every picture is packed with it, so it also opens offline.', 'HTML은 미리보기와 똑같이 그려요. 그림을 모두 함께 담아서 인터넷이 없어도 열려요.')}</p>${history}<div class="export-actions ui-modal-foot ui-modal-foot-plain">${boardButton(false)}<button class="ui-btn ui-btn-secondary ui-btn-md" data-action="copy-prompt">${icon('copy', 'ui-icon ui-icon-sm')}<span>${esc(v.labels.copyPrompt)}</span></button><button class="ui-btn ui-btn-primary ui-btn-md" data-action="download-bundle">${icon('download', 'ui-icon ui-icon-sm')}<span>${esc(v.labels.bundle)}</span></button></div>`;
+  return `${carried}${tabs}<pre class="export-code ui-mono">${esc(v.code)}</pre>${v.pageCard}${contents}<p class="ui-help export-fine">${t('The HTML is drawn the same way as the preview. Every picture is packed with it, so it also opens offline.', 'HTML은 미리보기와 똑같이 그려요. 그림을 모두 함께 담아서 인터넷이 없어도 열려요.')}</p>${history}<div class="export-actions ui-modal-foot ui-modal-foot-plain">${boardButton(false)}<button class="ui-btn ui-btn-secondary ui-btn-md" data-action="copy-prompt">${icon('copy', 'ui-icon ui-icon-sm')}<span>${esc(v.labels.copyPrompt)}</span></button><button class="ui-btn ui-btn-primary ui-btn-md" data-action="download-bundle">${icon('download', 'ui-icon ui-icon-sm')}<span>${esc(v.labels.bundle)}</span></button></div>`;
 }

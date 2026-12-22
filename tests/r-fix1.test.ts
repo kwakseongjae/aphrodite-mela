@@ -17,13 +17,10 @@ test('reloading from disk is the person\'s alone: an agent\'s command is refused
   assert.match(caseOf('disk-reload'), /case 'disk-reload': if\(refusal\(d,'outside\.disk-reload'\)\)break;await reloadFromDisk\(/);
 });
 
-/* 4: what an approve button was drawn over names the board, and the review card follows the canvas when an edit redraws only
-   the canvas, so the person's first press after it approves. */
-test('an approve button holds the board it was drawn for, and the card takes the canvas\'s state when a field edit redraws only the canvas', () => {
+/* 4: what an approve button was drawn over names the board. */
+test('an approve button holds the board it was drawn for', () => {
   assert.match(main, /function shownState\(\)\{return `\$\{project\.id\}\|\$\{fingerprint\(project\)\}\|/);
-  const at = main.indexOf("const review = document.querySelector('.review-card');");
-  const block = main.slice(at, main.indexOf('syncStateAttributes();', at));
-  assert.match(block, /approve\.dataset\.shown = shownState\(\);/);
+  assert.match(main, /if\(el\.dataset\.shown!==shownState\(\)\)\{seen=false;return;\}/);
 });
 
 /* 8: libraries frozen as v0.2.4 and main (374480b) wrote them, each with what its own reader said of every board (made by

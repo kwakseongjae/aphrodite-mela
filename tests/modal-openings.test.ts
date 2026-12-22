@@ -77,7 +77,7 @@ test('opening a dialog focuses its first field, primary action or keep answer an
   editorCalls(['function showModal(','function focusModal(','function offerLink(',"addEventListener('message'"],screen);
   const {showModal}=screen as typeof screen & {showModal:Function};
   const project={id:'board',name:'Board'};
-  const exported=exportBodyHtml({sections:true,ko:false,approved:false,shown:'board',view:'prompt',code:'',pageCard:'',pages:1,boardExtension:'aphrodite',labels:{copyPrompt:'Copy',bundle:'Save ZIP'}});
+  const exported=exportBodyHtml({sections:true,ko:false,view:'prompt',code:'',pageCard:'',pages:1,boardExtension:'aphrodite',labels:{copyPrompt:'Copy',bundle:'Save ZIP'}});
   const cases=[
     [renameDialogHtml('en',project),'name'],['<button>Back</button><textarea hidden></textarea><select disabled></select><textarea name="brief"></textarea>','brief'],
     ['<button>Back</button><select name="language"></select>','language'],[exported,'download-bundle'],

@@ -17,7 +17,7 @@ import {shortcutKeys,shortcutKeysPair} from './shortcuts';
 export type QuickGroup='board'|'view'|'agent'|'out'|'help'|'sections';
 export type Command={id:string;action:string;data?:Record<string,string>;en:string;ko:string;group:QuickGroup;icon:string;keys?:string;keywords?:string[];off?:{en:string;ko:string};sub?:{en:string;ko:string};check?:boolean;typed?:true};
 
-export type PaletteContext={media?:boolean;section?:boolean;tool?:'select'|'hand';hasSelection:boolean;canUndo:boolean;canRedo:boolean;approved:boolean;viewport:'desktop'|'mobile';kinds?:readonly {kind:BlockKind;name:string}[];pages?:readonly {id:string;name:string;active:boolean}[];sections?:boolean;theme?:ThemeChoice;recent?:readonly string[];viewOnly?:boolean};
+export type PaletteContext={media?:boolean;section?:boolean;tool?:'select'|'hand';hasSelection:boolean;canUndo:boolean;canRedo:boolean;viewport:'desktop'|'mobile';kinds?:readonly {kind:BlockKind;name:string}[];pages?:readonly {id:string;name:string;active:boolean}[];sections?:boolean;theme?:ThemeChoice;recent?:readonly string[];viewOnly?:boolean};
 
 /** The rows that work on sections (0.3-L4b): left out while the board has no section page, like their tools. */
 const sectionCommands:ReadonlySet<string>=new Set(['search','autofill','systems','theme','explorer','reference']);
@@ -28,7 +28,7 @@ const sectionCommands:ReadonlySet<string>=new Set(['search','autofill','systems'
  * or a panel drawn before the board lost its last section page can still be pressed.
  */
 export function sectionOnly(action:string):boolean{
-  return action==='add'||action==='reference-promote'||commandTable({hasSelection:false,canUndo:false,canRedo:false,approved:false,viewport:'desktop',kinds:[]}).some(c=>sectionCommands.has(c.id)&&c.action===action);
+  return action==='add'||action==='reference-promote'||commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',kinds:[]}).some(c=>sectionCommands.has(c.id)&&c.action===action);
 }
 
 /** The words that find each theme, so "dark" runs Dark and not the first theme row. */
@@ -68,8 +68,6 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('board-only','qa.board-only','view',{icon:'maximize',action:'board-only',keys:shortcutKeys('board-only')}),
     row('card-props','qa.card-props','view',{icon:'sliders-horizontal',action:'card-tab',data:{tab:'props'}}),
     row('card-code','qa.card-code','view',{icon:'file-code-2',action:'card-tab',data:{tab:'code'},...(ctx.media?{off:why('card.codeOffMedia')}:{})}),
-    // A direction waiting for the person: the way to its approval card, which approves nothing itself.
-    ...(ctx.approved?[]:[row('approval-show','qa.approval-show','view',{icon:'scan-eye',action:'approval-show',sub:why('qa.approval-show-sub')})]),
     ...themeChoices.map(c=>({...row(`look-${c}`,'qa.theme','view',{icon:themeIcon[c],action:'hub-theme',data:{scheme:c},check:ctx.theme===c},{name:themeLabel[c].en}),ko:word('qa.theme','ko',{name:themeLabel[c].ko}),keywords:[...findWords('qa.theme'),...(words[themeWords[c]].find??[])]})),
     row('view-only','qa.view-only','view',{icon:'lock-keyhole',action:'view-only',check:!!ctx.viewOnly,sub:why('lock.says')}),
     row('preview','qa.preview','view',{icon:'play',action:'preview',keys:shortcutKeys('preview'),...(page?{}:{off:why('why.page')})}),
@@ -129,8 +127,8 @@ const groupWord:Record<QuickGroup,WordKey>={board:'group.board',view:'group.view
 
 /**
  * 빠른 실행: no title and no description; the field is the header. Recent rows first on an empty query, then the groups;
- * ranked rows while typing. The highlighted row is the one Enter runs; the field keeps the focus. Never lists Approve
- * direction: approval stays a deliberate, human click.
+ * ranked rows while typing. The highlighted row is the one Enter runs; the field keeps the focus. Never lists an approval:
+ * that stays a deliberate, human click.
  */
 export function commandPaletteHtml(commands:Command[],query:string,language:Language,recent:readonly string[]=[]){
   const empty=!query.trim();

@@ -2410,7 +2410,7 @@ test('the shortcuts sheet renders ⌘/ for itself, 4 groups in both languages, n
 });
 
 test('E1, E2 & E3: sheet rows share Quick Actions word keys, follow sentence rulings, draw Home / as a key cap, and Quick Actions finds shortcuts', () => {
-  const palette = commandTable({hasSelection: true, canUndo: true, canRedo: true, approved: false, viewport: 'desktop', sections: true});
+  const palette = commandTable({hasSelection: true, canUndo: true, canRedo: true, viewport: 'desktop', sections: true});
 
   // E3: Quick actions has a row for Keyboard shortcuts with ⌘/, found by 단축키 / shortcuts / keys.
   const shortcutsRow = palette.find(c => c.action === 'shortcuts');
@@ -2505,7 +2505,7 @@ test('E1, E2 & E3: sheet rows share Quick Actions word keys, follow sentence rul
 });
 
 test('the rail blocks menu shows the quiet second line for rows whose command has sub.* and leaves other rows unchanged', () => {
-  const palette = commandTable({hasSelection: true, canUndo: true, canRedo: true, approved: false, viewport: 'desktop', sections: true});
+  const palette = commandTable({hasSelection: true, canUndo: true, canRedo: true, viewport: 'desktop', sections: true});
   for (const lang of ['ko', 'en'] as const) {
     const html = frameMenus({language: lang, panelOpen: true, viewOnly: false, media: false, theme: 'system'}, '')['rail-block'];
     const buttons = [...html.matchAll(/<button[^>]*data-action="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)];

@@ -35,7 +35,7 @@ export function reachable(html:string){
 
 const project=initialProject();
 const info:UpdateInfo={current:'0.2.9',latest:'0.3.0',newer:true,name:'Aphrodite_0.3.0.dmg',url:'https://example.test/a.dmg',size:9_000_000,notes:'https://example.test/notes',summary:['One','Two']};
-const ctx={hasSelection:true,canUndo:true,canRedo:true,approved:false,viewport:'desktop' as const,pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'Mobile',active:false}]};
+const ctx={hasSelection:true,canUndo:true,canRedo:true,viewport:'desktop' as const,pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'Mobile',active:false}]};
 
 const frame:FrameState={language:'en',panelOpen:true,boardName:'Board',saveBadge:'',viewOnly:false,marks:'',zoom:100,sections:true,empty:false,emptyWhy:'',view:'chat',panelPin:false,cardPin:false};
 const menus=()=>frameMenus({language:'en',panelOpen:true,viewOnly:false,media:false,theme:'system'},'');

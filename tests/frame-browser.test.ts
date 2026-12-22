@@ -169,27 +169,16 @@ test('with the panel open the request bar docks under it in its column; folded, 
   }
 });
 
-test('빠른 실행 takes the person to the approval card and approves nothing, for the person or an agent',async()=>{
-  const {page}=rig;
-  assert.equal(await page.evaluate('scene.approved()'),false);
-  assert.notEqual(await page.locator('.studio').getAttribute('data-card'),'shown','nothing picked: the card is away');
+test('no screen asks for an approval: not the card, not 빠른 실행, not the export dialog',async()=>{
+  const {page}=rig,asks=()=>page.locator('[data-action^="approv"],.review-card').count(),says=/승인|이 방향으로|approv/i;
+  await page.evaluate('scene.pick()');await page.waitForTimeout(600);
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown');
+  assert.equal(await asks(),0,'the card');assert.doesNotMatch(await page.locator('.studio').innerText(),says);
   await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
-  await page.keyboard.type('Show the approval card');
-  await page.waitForFunction(()=>document.querySelector('#command-list .is-active')?.getAttribute('data-action')==='approval-show');
-  await page.keyboard.press('Enter');await page.waitForTimeout(600);
-  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','the card came in');
-  assert.equal(await page.locator('.card-tabs').getAttribute('data-at'),'0','on 속성');
-  const inView=await page.locator('.ui-frame-card .review-card [data-action="approve"]').evaluate(el=>{const r=el.getBoundingClientRect(),c=el.closest('.ui-frame-card')!.getBoundingClientRect();return r.top>=c.top&&r.bottom<=c.bottom;});
-  assert.ok(inView,'with Approve direction in view');
-  assert.equal(await page.evaluate('scene.approved()'),false,'and nothing was approved');
-  await page.evaluate('scene.mark()');
-  for(const [kind,payload] of [['command',{query:'Show the approval card'}],['ui',{action:'command',query:'Show the approval card'}],['act',{action:'approval-show'}]] as const)
-    await page.evaluate(`window.aphroditeAgent.run(${JSON.stringify(kind)},${JSON.stringify({...payload,reason:'Reveal the approval'})},'claude-code')`);
-  assert.equal(await page.evaluate('scene.approved()'),false,'an agent reaching the row approves nothing');
-  await page.locator('.ui-frame-card .review-card [data-action="approve"]').press('Enter');
-  assert.equal(await page.evaluate('scene.approved()'),true,'the person\'s own press on Approve direction approves');
-  await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
-  assert.equal(await page.locator('#command-list [data-action="approval-show"]').count(),0,'an approved board has no direction waiting, so no row');
+  assert.equal(await asks(),0,'빠른 실행');assert.doesNotMatch(await page.locator('.ui-quick').innerText(),says);
+  await page.keyboard.press('Escape');
+  await page.locator('.ui-cluster-right [data-action="export"]').click();
+  assert.equal(await asks(),0,'export');assert.doesNotMatch(await page.locator('.ui-modal').innerText(),says);
   await page.keyboard.press('Escape');
 });
 

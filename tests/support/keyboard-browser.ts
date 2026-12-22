@@ -167,6 +167,8 @@ export async function editorBundle(){
       storeLock:(id,on)=>setViewOnly(store,id,on),
       boardJson:()=>JSON.stringify(project,null,2),
       approved:()=>isApproved(project),
+      /* No screen draws an approval: a control the person can press, naming the board as it is now, to hold the rules behind it. */
+      approveControl:()=>{document.querySelector('#test-approve')?.remove();const b=document.createElement('button');b.id='test-approve';b.dataset.action='approve';b.dataset.shown=shownState();b.textContent='Approve';b.style.cssText='position:fixed;left:0;bottom:0;z-index:9999';document.body.append(b);},
       /* 0.3-N4: the card comes with a selection; the component search is in the panel's 자료 view. */
       placeUnderCard:(id,open=false)=>{
         const r=boardSection(id).querySelector('.board-item').getBoundingClientRect(),card=app.querySelector('.ui-frame-card').getBoundingClientRect();

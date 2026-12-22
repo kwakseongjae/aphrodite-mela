@@ -4,7 +4,7 @@ import {approvalPrint,currentPage,type Project} from '../src/model';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
-const approve='.review-card [data-action="approve"]';
+const approve='#test-approve';
 const title='[data-field="title"]';
 before(async()=>{rig=await keyboardBrowser();rig.page.setDefaultTimeout(15_000);});
 after(async()=>{await rig?.close();});
@@ -47,20 +47,17 @@ async function downOn(selector:string,focused=title,bottomEdge=false){
 const board=async():Promise<Project>=>JSON.parse(await rig.page.evaluate<string>('scene.boardJson()'));
 const approved=()=>rig.page.evaluate<boolean>('scene.approved()');
 
-test('a press begun with the title focused approves the committed title exactly once on release',async()=>{
+test('an approval names the board it was drawn for: a title typed since is saved first and the press approves nothing, and a control drawn over that board approves it once',async()=>{
   const {page}=rig;
-  await page.locator(approve).click();
-  assert.equal(await approved(),true);
+  await page.evaluate('scene.approveControl()');
   const edited=await editTitle();
-  const label=await page.locator(approve+' span').elementHandle();
-  const point=await downOn(approve);
-  assert.ok(await label!.evaluate((el,p)=>el.isConnected&&el.closest('button')!.contains(document.elementFromPoint(p.x,p.y)),point));
-  assert.equal(await page.locator('.studio').getAttribute('data-card-arriving'),'false');
-  assert.equal(await approved(),false);
+  await page.locator(approve).click();
   const draft=await board();
   assert.equal(currentPage(draft).blocks[0].title,edited);
-  await page.mouse.up();
-  assert.equal(await approved(),true,'one press');
+  assert.equal(await approved(),false,'the control was drawn before the title was typed');
+  await page.evaluate('scene.approveControl()');
+  await page.locator(approve).click();
+  assert.equal(await approved(),true);
   const after=await board();
   assert.equal(after.approvedFingerprint,approvalPrint(draft));
   const changes=after.ledger!.changes.slice(draft.ledger!.changes.length);
@@ -68,59 +65,16 @@ test('a press begun with the title focused approves the committed title exactly 
   assert.equal(changes[0].author.kind,'person');
 });
 
-test('the bottom edge of the approved button stays under the pointer as it becomes a draft',async()=>{
-  const {page}=rig;
-  await page.locator(approve).click();
-  await editTitle();
-  const point=await downOn(approve,title,true);
-  assert.equal(await approved(),false);
-  assert.ok(await page.locator(approve).evaluate((el,p)=>el.contains(document.elementFromPoint(p.x,p.y)),point));
-  await page.mouse.up();
-  assert.equal(await approved(),true);
-});
-
-test('an agent edit between the title commit and release requires a fresh approval press',async()=>{
+test('an agent edit after an approval control was drawn requires a fresh one',async()=>{
   const {page}=rig;
   await page.evaluate('scene.mark()');
-  await editTitle();
-  await downOn(approve);
+  await page.evaluate('scene.approveControl()');
   const result=await page.evaluate<{ok:boolean}>('scene.titleEdit("The agent edited this title")');
   assert.ok(result.ok,JSON.stringify(result));
   const changed=await board();
-  assert.equal(currentPage(changed).blocks[0].title,'The agent edited this title');
-  await page.mouse.up();
-  assert.equal(await approved(),false);
-  assert.deepEqual((await board()).ledger,changed.ledger);
   await page.locator(approve).click();
-  assert.equal(await approved(),true);
-});
-
-test('a second field edit on the same card cannot retarget a held approval press',async()=>{
-  const {page}=rig;
-  await editTitle();
-  const point=await downOn(approve);
-  const inspector=page.locator('.inspector'),top=await inspector.evaluate(el=>el.scrollTop);
-  const label=page.locator('[data-field="label"]');
-  await label.focus();await page.keyboard.insertText('another edit');await label.blur();
-  await inspector.evaluate((el,top)=>{el.scrollTop=top;},top);
-  assert.ok(await page.locator(approve).evaluate((el,p)=>el.contains(document.elementFromPoint(p.x,p.y)),point));
-  const changed=await board();
-  assert.match(currentPage(changed).blocks[0].label,/another edit/);
-  await page.mouse.up();
   assert.equal(await approved(),false);
   assert.deepEqual((await board()).ledger,changed.ledger);
-});
-
-test('a press on the approval icon commits a typed layout width and approves it on release',async()=>{
-  const {page}=rig,field='[data-layout="width"]';
-  await page.locator(field).fill('76');
-  await downOn(approve+' svg',field);
-  assert.equal(await approved(),false);
-  const draft=await board();
-  assert.equal(currentPage(draft).blocks[0].layout?.width,76);
-  assert.equal(await page.locator('.block-wrap.selected').evaluate(el=>el.parentElement!.style.width),'76%');
-  await page.mouse.up();
-  assert.equal(await approved(),true);
 });
 
 test('the hero media label is committed by the first press on Code',async()=>{
@@ -147,15 +101,6 @@ test('a typed custom colour updates the swatch before the first press opens More
   assert.equal(currentPage(await board()).blocks.find(b=>b.kind==='button')!.theme?.accent,'#2255cc');
   await page.mouse.up();
   assert.ok(await page.locator('[data-pop-menu="card-more"]').isVisible());
-});
-
-test('moving off the approval control after committing the title cancels the press',async()=>{
-  const {page}=rig;
-  await editTitle();
-  await downOn(approve);
-  await page.mouse.move(500,300);
-  await page.mouse.up();
-  assert.equal(await approved(),false);
 });
 
 for(const [name,button,result] of [
