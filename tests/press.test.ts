@@ -173,11 +173,11 @@ test('the deferred request focus cannot steal the keys from a later sheet',async
   const {page}=rig;await page.evaluate('scene.request();scene.sheet()');await page.waitForTimeout(20);
   assert.equal(await focused(),'fatal-redraw');await page.keyboard.press('Escape');assert.equal(await focusedAskModal(),true);
 });
-test('a late font dialog keeps the edit request focused until the person answers',async()=>{
+test('a late dialog keeps the edit request focused until the person answers',async()=>{
   const {page}=rig;await scene('request');
   assert.equal(await focusedAskModal(),true);
-  await page.locator('#app [data-action="font-picker"]').evaluate(el=>(el as HTMLElement).click());
-  const search=page.locator('#font-search');
+  await page.locator('#app .ui-frame-panel [data-action="new-frame"], #app [data-action="export"]').first().evaluate(el=>(el as HTMLElement).click());
+  const search=page.locator('#modal-root [data-action="download-board-file"]');
   await search.waitFor({state:'attached'});
   assert.equal(await focusedAskModal(),true);
   await page.keyboard.press('Escape');
@@ -727,7 +727,7 @@ test('a new connection stays at zero when a recorded edit finishes replying',asy
 
 test('a command waiting for a picture credits only the connection it started under',async()=>{
   const desk=await keyboardBrowser();
-  const sample='**/assets/demo-reference.jpg';
+  const sample='**/assets/living.jpg';
   let release!:()=>void;
   const held=new Promise<void>(yes=>{release=yes;});
   try{
@@ -738,7 +738,7 @@ test('a command waiting for a picture credits only the connection it started und
         convertFileSrc: (p) => p,
         invoke: (cmd) => {
           if (cmd === 'board_media_import') return Promise.resolve({sha: 'a'.repeat(64), mime: 'image/jpeg', bytes: 1024});
-          if (cmd === 'board_media_path') return Promise.resolve('/assets/demo-reference.jpg');
+          if (cmd === 'board_media_path') return Promise.resolve('/assets/living.jpg');
           if (cmd === 'board_media_release') return Promise.resolve(null);
           if (cmd === 'workspace_read') return Promise.resolve({revision: 0, path: '/tmp/test', data: null});
           if (cmd === 'workspace_write') return Promise.resolve({revision: 1});
@@ -751,7 +751,7 @@ test('a command waiting for a picture credits only the connection it started und
     })();`);
     await desk.page.route(sample,async route=>{
       await held;
-      await route.fulfill({path:'public/assets/demo-reference.jpg',contentType:'image/jpeg'});
+      await route.fulfill({path:'public/assets/living.jpg',contentType:'image/jpeg'});
     },{times:1});
     await desk.page.goto('http://localhost/');
     await desk.page.waitForFunction(()=>Boolean((window as any).aphroditeAgent));
@@ -981,20 +981,6 @@ test('named project patches leave open forms untouched and record a single agent
   }
 });
 
-test('panning the board closes the open inspector list',async()=>{
-  const {page}=rig;
-  await page.locator('[data-block-id][data-kind=hero]').first().click();
-  const menu=page.locator('.inspector details.menu-select').first();
-  await page.waitForFunction(()=>document.querySelector('.studio')?.getAttribute('data-card-arriving')!=='true');
-  await menu.locator('summary').click();
-  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),true);
-  const camera=await page.locator('#app').getAttribute('data-camera');
-  await page.locator('#canvas-scroll').hover();
-  await page.mouse.wheel(0,80);
-  await page.waitForFunction(was=>document.querySelector<HTMLElement>('#app')!.dataset.camera!==was,camera);
-  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),false);
-});
-
 test('an agent reaching a file picker gets 403 naming its command row',async()=>{
   await scene('mark');
   for(const row of commands)for(const control of row.controls){
@@ -1026,30 +1012,6 @@ test('a personal file import clicks its file input',async()=>{
   });
   await Promise.all([page.waitForEvent('filechooser'),page.locator('#modal-root [data-action="import-project"]').press('Enter')]);
   assert.equal(await page.locator('input[data-upload]').getAttribute('data-clicked'),'yes');
-});
-
-test('retrying Get Vibe validates and submits the redrawn form with replacement checked',async()=>{
-  const {page}=rig;
-  await page.keyboard.press('g');
-  await page.locator('#vibe-form input[name="images"]').uncheck();
-  await page.locator('#vibe-form [type="submit"]').click();
-  const retry=page.locator('[data-action="vibe-retry-replace"]');
-  if(!await retry.count()){
-    await page.locator('[data-action="apply-vibe"]').click();
-    await page.locator('[data-action="autofill"]').first().click();
-    await page.locator('#vibe-form input[name="images"]').uncheck();
-    await page.locator('#vibe-form [type="submit"]').click();
-  }
-  await page.evaluate(()=>{
-    const validate=HTMLFormElement.prototype.reportValidity;
-    HTMLFormElement.prototype.reportValidity=function(){this.dataset.validated='yes';return validate.call(this);};
-    document.addEventListener('submit',e=>{
-      const form=e.target as HTMLFormElement;
-      document.body.dataset.retry=[form.id,form.dataset.validated,new FormData(form).get('replace')].join('/');
-    },true);
-  });
-  await retry.click();
-  assert.equal(await page.locator('body').getAttribute('data-retry'),'vibe-form/yes/on');
 });
 
 test('a browser save downloads the board for the person with its filename and bytes, while refusing agents',async()=>{

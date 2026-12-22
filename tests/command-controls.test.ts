@@ -101,7 +101,7 @@ for(const body of [changeBody,inputBody]){
 }
 
 test('every inspector field the handlers read is some row’s control, and every row’s field is read',()=>{
-  assert.ok(fields.size>=20,`found ${fields.size} fields`);
+  assert.ok(fields.size>=4,`found ${fields.size} fields`);
   for(const name of fields)assert.ok(fieldControls.has(name),`the field "${name}" is in no row`);
   for(const name of fieldControls)assert.ok(fields.has(name),`a row names the field "${name}", which no handler reads`);
 });
@@ -120,8 +120,6 @@ test('every form the submit handler answers to is some row’s control, and ever
 
 /* ---- Gestures: every edit made outside the dispatchers and the agent channel ---- */
 const gestureMarkers:Record<string,string>={
-  'catalog-drop':"before?'catalog:drop':'catalog:add'",
-  'block-move-drop':"getData('application/aphrodite-move')",
   'layer-reorder':"'layer:move'",
   'pointer':'`pointer:${command.type}`',
   'frame-move':"'frame:move'",
@@ -149,7 +147,7 @@ test('every edit committed outside a dispatcher is a gesture some row names',()=
     assert.ok(gesture,`main.ts commits outside the dispatchers with no gesture to name it: ${line.trim().slice(0,120)}`);
     assert.ok(gestureControls.has(gesture!),`the gesture "${gesture}" is in no row`);
   }
-  assert.ok(outside>=5,`found ${outside} gesture commits`);
+  assert.ok(outside>=4,`found ${outside} gesture commits`);
   for(const name of gestureControls){
     const marker=gestureMarkers[name];
     assert.ok(marker&&main.includes(marker),`a row names the gesture "${name}", which main.ts does not have`);
@@ -163,12 +161,9 @@ test('a control that runs two rows is one the interface tells apart',()=>{
     seen.set(key,[...(seen.get(key)??[]),row]);
   }
   const shared=[...seen].filter(([,rows])=>rows.length>1).map(([key,rows])=>`${key} ${rows.join(' ')}`).sort();
-  // apply-sample/apply-local: a hero or collection selected takes the picture, otherwise it becomes the reference.
   // hub-archive: archives an active board and restores an archived one on Home (L3).
   // language-settings-form: the interface language is a setting, the content language is an edit.
   assert.deepEqual(shared,[
-    'action:apply-local:{} edit.image edit.reference',
-    'action:apply-sample:{} edit.image edit.reference',
     'action:hub-archive:{} outside.project-archive outside.project-restore',
     'form:language-settings-form edit.content-language chrome.language',
   ]);

@@ -11,7 +11,6 @@ import assert from 'node:assert/strict';
 import * as model from '../src/model.ts';
 import {initialProject, parseProject, fingerprint, isApproved, type Project} from '../src/model.ts';
 import {sampleProject} from './support/sample-board.ts';
-import * as omd from '../src/design/omd.ts';
 import {ensureSpace} from '../src/editor/space.ts';
 
 const m = model as unknown as Record<string, unknown>;
@@ -67,14 +66,6 @@ const boards: [string, () => Project][] = [
   ['the English sample', () => sampleProject('en')],
   ['the Korean sample', () => sampleProject('ko')],
   // Through the import's own entry: colour names a board cannot keep, and type roles out of order.
-  ['a design-system graph import', () => {
-    const graphSystem = (omd as unknown as Record<string, unknown>).graphSystem as ((base: Project['system'], read: ReturnType<typeof omd.importDesignGraph>, name: string, description: string) => Project['system']) | undefined;
-    assert.equal(typeof graphSystem, 'function', 'omd.ts exports graphSystem');
-    const read = omd.importDesignGraph({foundations: {tokens: {'Brand Blue': {$type: 'color', $value: '#1d4ed8'}, link_hover: {$type: 'color', $value: '#1e40af'}, primary: {$type: 'color', $value: '#0f172a'}}}, typography_assets: {roles: [{id: 'body', size: 16}, {id: 'display', size: 48}, {id: 'heading', size: 32}]}});
-    const p = initialProject();
-    p.system = graphSystem!(p.system, read, 'Graph', 'Imported');
-    return p;
-  }],
   ['a mobile frame', () => { const p = initialProject(); ensureSpace(p); p.space!.frames[p.pages[0].id].preset = 'mobile'; return p; }],
   ['a free page', () => { const p = initialProject(); p.pages.push({id: 'free-1', name: 'Free', blocks: [], kind: 'html', html: '<p>Hi</p>'}); return p; }],
   ['Korean content', () => { const p = initialProject(); p.contentLanguage = 'ko'; return p; }],

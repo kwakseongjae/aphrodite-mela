@@ -21,7 +21,7 @@ import {isKept,wordsIn} from './support/vocabulary';
 export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/shortcuts.ts','src/editor/state-line.ts','src/editor/save-badge.ts','src/connect/index.ts'];
 
 test('every catalogue entry has both languages, including the shared frame notation',()=>{
-  const same=new Set(['frame.autoHeight','frame.blockLabel','item.width','item.height','item.x','item.y','qa.autofill']);
+  const same=new Set(['frame.autoHeight','frame.blockLabel','qa.autofill']);
   for(const [key,w] of Object.entries(words)){
     assert.ok(w.en.trim(),key+' has English');assert.ok(w.ko.trim(),key+' has Korean');
     if(same.has(key))assert.equal(w.en,w.ko,key);
@@ -77,10 +77,10 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     check(connectionMenuHtml({writes:1,allowed:'Claude Code',channel:'127.0.0.1:4410'},lang==='ko'),`connectionMenuHtml(${lang})`);
     covered.add('connection.undoHelp');
 
-    const cmds=commandTable({hasSelection:true,canUndo:true,canRedo:true,viewport:'desktop',sections:true,pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'About',active:false}]});
+    const cmds=commandTable({hasSelection:true,canUndo:true,canRedo:true,viewport:'desktop',pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'About',active:false}]});
     for(const c of cmds)check(lang==='ko'?c.ko:c.en,`commandTable(${lang}).${c.id}`);
     check(commandPaletteHtml(cmds,'zzyy-none',lang),`commandPaletteHtml(${lang})`);
-    for(const k of ['qa.go','qa.theme','qa.add','quick.none'] as const)covered.add(k);
+    for(const k of ['qa.go','qa.theme','quick.none'] as const)covered.add(k);
 
     check(shortcutsBodyHtml(lang),`shortcutsBodyHtml(${lang})`);
     covered.add('keys.noteHome');
@@ -170,7 +170,7 @@ function written(file:string,src:string){
 }
 test('the surface modules write no sentence of their own: no Korean letter outside the catalogue',()=>{
   const sections:Record<string,string[]>={
-    'src/main.ts':['render','panelBodyHtml','requestBarHtml','itemFactsHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml'],
+    'src/main.ts':['render','panelBodyHtml','requestBarHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml'],
     'src/workspace/onboarding.ts':['welcomeHtml'],
     'src/ui/notices.ts':['connectMarkHtml','connectionMenuHtml','troubleMarkHtml'],
   };

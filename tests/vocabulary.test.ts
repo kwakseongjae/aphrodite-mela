@@ -40,6 +40,6 @@ test('every control label in main.ts has its Korean, so a Korean screen never sh
   const literal=(n?:ts.Node)=>{if(!n)return;if(ts.isStringLiteralLike(n))labels.add(n.text);else if(ts.isConditionalExpression(n)){literal(n.whenTrue);literal(n.whenFalse);}};
   const visit=(n:ts.Node)=>{if(ts.isCallExpression(n)&&ts.isIdentifier(n.expression)){if(n.expression.text==='control')literal(n.arguments[0]);if(n.expression.text==='iconButton')literal(n.arguments[2]);}ts.forEachChild(n,visit);};
   visit(sf);
-  assert.ok(labels.has('Blocks'),'the library tab is read');
+  assert.ok(labels.has('Assets'),'the library tab is read');
   assert.deepEqual([...labels].filter(l=>controlText(l,'ko')===l),[]);
 });

@@ -47,13 +47,14 @@ export const opKinds: readonly OpKind[] = ['add', 'update', 'move', 'delete', 'f
  * of these controls really exists: an op with no way for a person to do it would leave an agent that
  * reads labels off the screen quietly behind.
  */
-export type OpControl = {kind: 'action' | 'attribute'; name: string} | {kind: 'gesture'; name: 'media-drop'} | {kind: 'not-yet'; until: string; why: string};
+export type OpControl = {kind: 'action' | 'attribute'; name: string} | {kind: 'gesture'; name: 'media-drop'} | {kind: 'not-yet'; until: string; why: string} | {kind: 'agents-only'; why: string};
 /* Writing a page's html has no control a person can reach yet: hand editing inside a page is 0.4 (plan
    §16.4), and until then an agent writes the html and a person reads, undoes and decides. Each of these
    is a named exception, pinned by tests/agent-op-actions.test.ts, not a gap that can quietly grow. */
 const HAND_EDITING: OpControl = {kind: 'not-yet', until: '0.4', why: 'a person edits inside an html page by hand from 0.4; until then they see the page, undo it and decide'};
 export const opControl: Record<OpKind, OpControl> = {
-  add: {kind: 'action', name: 'add'},
+  // Pages are no longer put together from sections on screen; an agent may still finish one made before.
+  add: {kind: 'agents-only', why: 'a person no longer makes a page from sections; they still change, move, copy and delete the ones there are'},
   update: {kind: 'attribute', name: 'data-field'},
   move: {kind: 'action', name: 'move-up'},
   delete: {kind: 'action', name: 'delete-block'},

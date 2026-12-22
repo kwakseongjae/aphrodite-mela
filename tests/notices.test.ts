@@ -148,7 +148,7 @@ test('a mark stays where it can be seen when the panel it sits in is folded',asy
   assert.match(main.slice(main.indexOf('function toggleHomeSidebar('),main.indexOf('function toggleHomeSidebar(')+1500),/classList\.(add|toggle)\('ui-home-marks-float'/,'folding the side list in place takes the marks with it');
   // 0.3-N4: on a board the marks sit in the top right cluster, which no fold takes away; only 보드만 보기 leaves the board alone.
   const {clusterRightHtml}=await import('../src/editor/frame');
-  assert.match(clusterRightHtml({language:'ko',panelOpen:false,boardName:'B',saveBadge:'',viewOnly:false,marks:mark,zoom:100,sections:true,empty:false,emptyWhy:'',view:'chat',panelPin:false,cardPin:false}),/data-notice-marks>[^]*notice-open/);
+  assert.match(clusterRightHtml({language:'ko',panelOpen:false,boardName:'B',saveBadge:'',viewOnly:false,marks:mark,zoom:100,empty:false,emptyWhy:'',view:'chat',panelPin:false,cardPin:false}),/data-notice-marks>[^]*notice-open/);
   assert.match(main,/\$\{clusterRightHtml\(fs\)\}/,'the cluster is drawn whether the panel is open or folded');
   assert.doesNotMatch(main,/<aside[^`]*\$\{clusterRightHtml/,'and never inside a panel');
 });
@@ -256,8 +256,8 @@ test('the marks ride on the page seen on its own, every copy counts writes, and 
   const main=readFileSync('src/main.ts','utf8');
   const bar=main.slice(main.indexOf('function openPageView('),main.indexOf('function closePageView('));
   assert.match(bar,/<span class="ui-notice-marks" data-notice-marks>\$\{marksHtml\(\)\}<\/span><button type="button" class="page-view-edit/,'beside Edit in the app');
-  const bump=main.slice(main.indexOf('function bumpConnect('),main.indexOf('let tokensOpen'));
-  assert.doesNotMatch(bump,/app\.querySelector/,'a write is counted on every mark, the page view\'s too');
+  const bump=main.slice(main.indexOf('function bumpConnect('),main.indexOf('\n}\n',main.indexOf('function bumpConnect(')));
+  assert.doesNotMatch(bump,/app\.querySelector/,'a write is counted on every mark there is');
   assert.match(main,/registerPop\('connection',\(\)=>connectMarkNow\(true\)\)/);
   const css=readFileSync('src/ui/screens/shell.css','utf8');
   assert.match(css,/\.ui-popover\.notice-pop\.is-placed \{ position: fixed;/);

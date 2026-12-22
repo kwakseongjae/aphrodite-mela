@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {resizeBox,localDelta} from '../src/editor/geometry';
 import {applyEditorCommand} from '../src/editor/commands';
-import {pointerLabPage} from '../src/editor/pointer-lab';
+import {pointerLabPage} from './support/pointer-lab';
 import {initialProject,parseProject,fingerprint} from '../src/model';
 import {layoutStyle,validLayout} from '../src/layout';
 import {sceneManifest} from '../src/components';

@@ -76,4 +76,4 @@ export function setViewOnly(storage:Store,board:string,on:boolean){
   catch{return false;}
 }
 /** The rows View only holds back: every edit but going to another page, which changes nothing on the board. */
-export function heldRow(row:{id:string;grade:string}|undefined){return row?.id==='outside.shelf'||(row?.grade==='edit'&&row.id!=='edit.page-switch');}
+export function heldRow(row:{id:string;grade:string}|undefined){return (row?.grade==='edit'&&row.id!=='edit.page-switch');}

@@ -159,7 +159,7 @@ test('the page and the paper are the same in both themes, and the cutouts are mu
   for(const role of ['bg-page','bg-paper','bg-media'])assert.equal(resolve('dark',role),resolve('light',role),role);
   assert.equal(themes.light['art-blend'],'multiply');
   assert.equal(themes.dark['art-blend'],'normal');
-  for(const sheet of ['src/ui/screens/surfaces.css','src/design/studio.css'])assert.doesNotMatch(readFileSync(new URL('../'+sheet,import.meta.url),'utf8'),/mix-blend-mode:\s*multiply/,sheet+' blends through the token');
+  for(const sheet of ['src/ui/screens/surfaces.css'])assert.doesNotMatch(readFileSync(new URL('../'+sheet,import.meta.url),'utf8'),/mix-blend-mode:\s*multiply/,sheet+' blends through the token');
 });
 
 /* 0.3-L5 fix 1 #5: the browser bar is on the picked paper from the first script, not after the app has started. */
@@ -186,11 +186,6 @@ test('the design is light in every place it is drawn, its fields keep its own co
   assert.match(css,/\.board-media\{background:var\(--ui-bg-media\)\}/);
   assert.match(css,/\.page-view-media\{[^}]*background:var\(--ui-bg-media\)/);
   assert.match(css,/\.reference-poster img\{[^}]*background:var\(--ui-bg-paper\)/);
-  // 0.3-L5 fix 2 (#4, #18): the same reference opened, in the sidebar, at full size and in its analysis, sits on the same paper.
-  const refCss=readFileSync(new URL('../src/reference.css',import.meta.url),'utf8');
-  assert.match(css,/\.reference-upload>img\{[^}]*background:var\(--ui-bg-paper\)/);
-  assert.match(css,/\.reference-large\{[^}]*background:var\(--ui-bg-paper\)/);
-  assert.match(refCss,/\.reference-evidence-image>img\{[^}]*background:var\(--ui-bg-paper\)/);
 });
 
 test('CI runs the theme check with the other browser checks',()=>{

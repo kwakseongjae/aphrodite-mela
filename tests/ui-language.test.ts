@@ -1,11 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {UI_LANGUAGE_KEY,readUiLanguage,detectUiLanguage,saveUiLanguage,setContentLanguage,languageSettingsHtml} from '../src/i18n';
-import {initialProject,fingerprint,isApproved,parseProject,makeBlock} from '../src/model';
+import {initialProject,fingerprint,isApproved,parseProject} from '../src/model';
 import {workspaceHome,projectCards} from '../src/workspace/home';
 import {upsertProject,type Library} from '../src/workspace/library';
-import {vibeLanguageFormHtml,localizedVibePreviewHtml} from '../src/design/vibe-language-form';
-import {planVibe} from '../src/design/vibe';
 test('device UI preference is separate from project and safely handles invalid storage',()=>{
  const data=new Map<string,string>();const storage={getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>{data.set(key,value);}};
  const p=initialProject();p.approvedFingerprint=fingerprint(p);const before=JSON.stringify(p);
@@ -31,12 +29,4 @@ test('home and project cards translate controls but preserve user names and prev
  assert.match(projectCards(library,'recent','Preview','en'),/>Rename</);
  assert.equal(JSON.stringify(library),before);
 });
-test('Get Vibe uses independent UI and sample languages and escapes reviewed changes',()=>{
- const enUi=vibeLanguageFormHtml(false,'ko','en');assert.match(enUi,/value="ko" selected/);assert.match(enUi,/Fill headings/);assert.doesNotMatch(enUi,/제목·더미/);
- const koUi=vibeLanguageFormHtml(true,'en','ko');assert.match(koUi,/value="en" selected/);assert.match(koUi,/이미지 교체/);
- const b=makeBlock('hero');b.title='<reviewed>';
- const plan=planVibe([b],'lighting',{copy:true,images:false,replace:true,language:'en'});
- assert.match(localizedVibePreviewHtml(plan,'ko'),/&lt;reviewed&gt;/);assert.match(localizedVibePreviewHtml(plan,'en'),/field changes/);
-});
-
 test('first-run UI language follows the OS locale only until a choice is saved',()=>{const data=new Map<string,string>();const storage={getItem:(k:string)=>data.get(k)??null,setItem:(k:string,v:string)=>{data.set(k,v);}};assert.equal(detectUiLanguage('ko-KR'),'ko');assert.equal(detectUiLanguage('ko'),'ko');assert.equal(detectUiLanguage('en-US'),'en');assert.equal(detectUiLanguage(undefined),'en');assert.equal(readUiLanguage(storage,'ko'),'ko');saveUiLanguage(storage,'en');assert.equal(readUiLanguage(storage,'ko'),'en');});

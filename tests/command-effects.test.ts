@@ -25,7 +25,7 @@ const tree:Record<string,string>=Object.fromEntries(sources(src).map(path=>[path
 
 /** Tauri commands that reach outside the app's own state: another app, the network, or files. */
 const EXTERNAL_COMMANDS=[
-  'open_external','open_link','update_check','update_download','update_notes','update_open','fonts_install',
+  'open_external','open_link','update_check','update_download','update_notes','update_open',
   'image_library_delete','image_library_import','image_library_reveal','references_add','references_delete','references_fetch',
   'vault_document','vault_sync','workspace_write',
   // A board file the person opened from Finder, read by the path macOS gave (0.3-P3): never a path from the page or a link.
@@ -35,7 +35,7 @@ const EXTERNAL_COMMANDS=[
 const INTERNAL_COMMANDS=[
   'skills_read','skills_status',
   'disk_begin_close','disk_end_close','connect_cells','connect_prompt_path',
-  'agent_bridge_reply','agent_bridge_start','fonts_installed','image_library_list','image_library_read','recognize_reference',
+  'agent_bridge_reply','agent_bridge_start','image_library_list','image_library_read',
   'references_list','references_poster','render_free_page','render_page','vault_read','workspace_read','workspace_recovery',
   // A free page's frame reads its copy from free-pages/ and its media from board-media/ (0.3-P2): drawing, not an edit.
   'free_page_write','board_media_path',

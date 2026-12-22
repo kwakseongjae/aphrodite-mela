@@ -28,7 +28,7 @@ const t=(k:W,l:Language,fill?:Record<string,string>)=>esc(word(k,l,fill));
 function tipButton(cls:string,ic:string,name:string,attrs:string){return `<button type="button" class="${cls}" aria-label="${name}" data-tip="${name}" ${attrs}>${icon(ic,'ui-icon')}</button>`;}
 
 export type FrameState={language:Language;panelOpen:boolean;boardName:string;saveBadge:string;viewOnly:boolean;marks:string;zoom:number;
-  sections:boolean;empty:boolean;emptyWhy:string;view:PanelView;panelPin:boolean;cardPin:boolean};
+  empty:boolean;emptyWhy:string;view:PanelView;panelPin:boolean;cardPin:boolean};
 export type PanelView='chat'|'layers'|'assets';
 export const panelViews:readonly PanelView[]=['chat','layers','assets'];
 export function isPanelView(value:unknown):value is PanelView{return panelViews.includes(value as PanelView);}
@@ -47,7 +47,7 @@ export function clusterRightHtml(s:FrameState){
 export function railHtml(s:FrameState){
   const l=s.language;
   const pop=(id:string,ic:string,name:W,keys='')=>`<button type="button" class="ui-rail-btn" data-pop="${id}" data-pop-side="right" aria-haspopup="menu" aria-expanded="false" aria-label="${t(name,l)}" data-tip="${t(name,l)}"${keys?` data-keys="${esc(keys)}"`:''}>${icon(ic,'ui-icon')}</button>`;
-  return `<nav class="ui-rail" role="toolbar" aria-orientation="vertical" aria-label="${t('rail.label',l)}" data-tip-side="right"><div class="ui-rail-pill">${pop('rail-new','frame','rail.newPage',shortcutKeys('new-frame'))}${pop('rail-file','file-plus','rail.file')}${s.sections?pop('rail-block','blocks','rail.blocks',shortcutKeys('add-component')):''}<span class="ui-rail-sep" aria-hidden="true"></span><button type="button" class="ui-rail-btn" data-action="commands" aria-label="${t('quick.name',l)}" data-tip="${t('quick.name',l)}" data-keys="${esc(shortcutKeys('commands'))}">${icon('search','ui-icon')}</button></div><button type="button" class="ui-rail-btn ui-rail-more" data-pop="rail-more" data-pop-side="right" aria-haspopup="menu" aria-expanded="false" aria-label="${t('rail.more',l)}" data-tip="${t('rail.more',l)}">${icon('ellipsis','ui-icon')}</button></nav>`;
+  return `<nav class="ui-rail" role="toolbar" aria-orientation="vertical" aria-label="${t('rail.label',l)}" data-tip-side="right"><div class="ui-rail-pill">${pop('rail-new','frame','rail.newPage',shortcutKeys('new-frame'))}${pop('rail-file','file-plus','rail.file')}<span class="ui-rail-sep" aria-hidden="true"></span><button type="button" class="ui-rail-btn" data-action="commands" aria-label="${t('quick.name',l)}" data-tip="${t('quick.name',l)}" data-keys="${esc(shortcutKeys('commands'))}">${icon('search','ui-icon')}</button></div><button type="button" class="ui-rail-btn ui-rail-more" data-pop="rail-more" data-pop-side="right" aria-haspopup="menu" aria-expanded="false" aria-label="${t('rail.more',l)}" data-tip="${t('rail.more',l)}">${icon('ellipsis','ui-icon')}</button></nav>`;
 }
 /** The left panel's head: its views, always the same in number and order, with one highlight that slides; and its pin. */
 export function panelHeadHtml(s:FrameState){
@@ -87,7 +87,6 @@ export function frameMenus(s:MenuState,themeRowsHtml:string):Record<string,strin
   return {
     'rail-new':rows([{label:'pop.newWidth'},{icon:'monitor',name:'pop.desktop',action:'new-frame-preset',data:{preset:'desktop'}},{icon:'tablet',name:'pop.tablet',action:'new-frame-preset',data:{preset:'tablet'}},{icon:'smartphone',name:'pop.mobile',action:'new-frame-preset',data:{preset:'mobile'}},'sep',{icon:'pencil',name:'pop.named',action:'new-frame',keys:shortcutKeys('new-frame')}]),
     'rail-file':rows([{icon:'image',name:'pop.media',action:'pick-media'},{icon:'file-code-2',name:'pop.html',action:'pick-html'},'sep',{note:'pop.dropNote'}]),
-    'rail-block':rows([{icon:'blocks',name:'pop.chooseBlock',action:'component-explorer',keys:shortcutKeys('add-component')},{icon:'image-plus',name:'qa.reference',action:'reference',keys:shortcutKeys('reference')},{icon:'sparkles',name:'qa.autofill',desc:'sub.autofill',action:'autofill',keys:shortcutKeys('vibe')}]),
     'rail-more':rows([{icon:'columns-3',name:'qa.tidy-frames',action:'tidy-frames'},'sep',{icon:'panel-left',name:s.panelOpen?'frame.panelClose':'frame.panelOpen',action:'panels-all',keys:shortcutKeys('panels-all')},{icon:'maximize',name:'pop.boardOnly',action:'board-only',keys:shortcutKeys('board-only')},{icon:'sun',name:'pop.theme',sub:'theme'}]),
     theme:`<div data-theme-menu data-pop-stay>${themeRowsHtml}</div>`,
     board:rows([{icon:'pencil',name:'pop.rename',action:'project'},{check:s.viewOnly,icon:'lock-keyhole',name:'lock.name',action:'view-only',why:'lock.says'},'sep',{icon:'download',name:'qa.save',action:'save-project'},{icon:'house',name:'qa.home',action:'home'}]),

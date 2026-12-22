@@ -74,7 +74,6 @@
 .ui-keys-row dd.ui-keys-seq { gap: calc(var(--ui-space-1) + var(--ui-ring)); }
 .ui-keys-alt { display: inline-flex; align-items: center; gap: var(--ui-space-1); }
 .ui-keys-or, .ui-keys-word, .ui-keys-sep { font-size: var(--ui-text-12); color: var(--ui-text-2); }
-.ui-keys-star { margin-left: var(--ui-ring); color: var(--ui-text-2); }
 .ui-keys-note { margin: 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-keys-note .ui-keys { vertical-align: calc(var(--ui-hairline) * -1); margin-right: var(--ui-hairline); }
 .ui-keys-note + .ui-keys-note { margin-top: calc(var(--ui-space-3) * -1); }

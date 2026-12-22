@@ -12,12 +12,9 @@ import {ensureSpace,tidyFrames} from '../src/editor/space';
 import {visiblePages} from '../src/editor/starter';
 import {sampleSrc,sampleImages} from '../src/design/sample-images';
 import {applyEditorCommand} from '../src/editor/commands';
-import {themeProposal,applyThemeProposal} from '../src/design/theme-proposal';
 import {layerMove} from '../src/editor/layer-reorder';
 import {canParent} from '../src/layout';
 import {supportsProvider} from '../src/providers';
-import {nodePath} from '../src/agent/context';
-import {explorerBlock} from '../src/design/component-explorer';
 import {personAt,agentDispatch} from '../src/agent/dispatch';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
 
@@ -79,12 +76,6 @@ test('tidying the frames offers Undo for the tidy',async()=>{
   await oneStep(s,q=>q.space,()=>s.action(press('tidy-frames'),person(),true));
 });
 
-test('choosing a design system and a heading font each offer Undo',async()=>{
-  const p=board(),other=systems.find(x=>x.id!==p.system.id)!;
-  const s=editor(p,[],{systems,canonicalSystem,sanitizeFamily:(f:string)=>f});
-  await oneStep(s,q=>q.system,()=>s.action(press('choose-system',{system:other.id}),person(),true));
-  await oneStep(s,q=>q.system,()=>s.action(press('font-choose',{family:'Fraunces'}),person(),true));
-});
 
 test('putting a picture on a component offers Undo for the picture',async()=>{
   const p=board(),s=editor(p,[],{sampleSrc});s.selected=hero(p).id;
@@ -92,18 +83,6 @@ test('putting a picture on a component offers Undo for the picture',async()=>{
   await oneStep(s,q=>hero(q).image,()=>s.action(press('apply-sample',{sample:id}),person(),true));
 });
 
-test('placing a component offers Undo for that one',async()=>{
-  const p=board(),s=editor(p,['function addBlock('],{catalog,makeBlock,explorerBlock,canParent,supportsProvider,nodePath,document:{querySelector:()=>null}});
-  const said=await oneStep(s,q=>currentPage(q).blocks.length,()=>(s.addBlock as (k:string,d:unknown)=>void)('cta',person()));
-  assert.match(said,/was added to the page\.$/,'a component at the top of the page is said to be on the page, not on its root');
-});
-
-
-test('applying a theme draft offers Undo for the draft, and approves nothing',async()=>{
-  const p=board(),s=editor(p,[],{applyThemeProposal});
-  await oneStep(s,q=>q.system,()=>{s.themeDraft=themeProposal(s.project,'#2255cc','serif');return s.action(press('proposal-apply'),person(),true);});
-  assert.equal(isApproved(s.project),false,'nothing was approved along the way');
-});
 
 test('removing a component offers Undo for the removal',async()=>{
   const p=board(),s=editor(p);s.selected=hero(p).id;
@@ -122,8 +101,8 @@ test('a change an agent made is never offered to the person to undo',async()=>{
 });
 
 test('another change landing takes the Undo off a toast',async()=>{
-  const p=board(),other=systems.find(x=>x.id!==p.system.id)!,s=editor(p,[],{systems,canonicalSystem});
-  await s.action(press('choose-system',{system:other.id}),person(),true);
+  const p=board(),s=editor(p);s.selected=hero(p).id;
+  await s.action(press('delete-block'),person(),true);
   assert.equal(shown(s).undo,true);
   earlier(s);
   assert.equal(/data-action="undo"/.test(toastHtml(s.toasts,{undo:s.undoToken()})),false,'its Undo would take back the later change, so it goes');
@@ -133,14 +112,14 @@ test('another change landing takes the Undo off a toast',async()=>{
 /* Astra recheck 2: the click is checked, then action() waits on the update and archive handlers before the step. An edit
    that lands in that wait is the last change by the time the step runs, so the step itself compares the toast's change. */
 test('an edit landing while Undo waits to run is not what Undo takes back',async()=>{
-  const p=board(),other=systems.find(x=>x.id!==p.system.id)!,s=editor(p,[],{systems,canonicalSystem});
-  await s.action(press('choose-system',{system:other.id}),person(),true);
+  const p=board(),gone=hero(p).id,s=editor(p);s.selected=gone;
+  await s.action(press('delete-block'),person(),true);
   const token=s.toasts.at(-1)!.undo!;assert.ok(token);
   s.updates={handle:async()=>{s.commit(()=>{s.project.name='Renamed while Undo waited';},person(),'edit.project-rename');return false;}};
   const steps=s.edits.undo.length;
   await s.action(press('undo',{undoFor:token}),person(),true);
   assert.equal(s.project.name,'Renamed while Undo waited','the edit that landed in the wait stays');
-  assert.equal(s.project.system.id,other.id,'and so does the change the toast named, as it is no longer the last');
+  assert.ok(!currentPage(s.project).blocks.some(b=>b.id===gone),'and so does the change the toast named, as it is no longer the last');
   assert.equal(s.edits.undo.length,steps+1,'no step was taken');
 });
 

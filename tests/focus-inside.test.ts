@@ -100,19 +100,10 @@ test('Quick actions draws no ring on its field, and every row is focused inside 
   assert.deepEqual(window.cuts,[],report(window.cuts));
 });
 
-test('the typeface list and the dialogs draw every focus inside the control',async()=>{
-  // (the typeface list first; then every dialog the board opens, below)
+test('the connection dialog draws every focus inside the control',async()=>{
   const {page}=rig;
   await page.goto('http://localhost/');
   await page.evaluate('scene.board()');
-  await page.evaluate(()=>{const b=document.createElement('button');b.dataset.action='font-picker';b.id='open-fonts';b.style.cssText='position:fixed;left:0;top:0;width:20px;height:20px;z-index:2147483647';document.body.append(b);});
-  await page.locator('#open-fonts').click();
-  await page.locator('#modal-root .font-list').waitFor();
-  await page.evaluate(()=>document.querySelector('#open-fonts')?.remove());
-  const fonts=await measure('#modal-root');
-  assert.ok(fonts.count>=3,'the font dialog has its field and rows');
-  assert.deepEqual(fonts.cuts,[],report(fonts.cuts));
-  await page.keyboard.press('Escape');
   await page.evaluate('scene.connections()');
   const connect=await measure('#modal-root');
   assert.deepEqual(connect.cuts,[],report(connect.cuts));

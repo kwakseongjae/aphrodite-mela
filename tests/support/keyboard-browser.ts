@@ -114,7 +114,6 @@ export async function editorBundle(){
     async function waitForCardNudge(){
       while(nudgeTimer||pendingNudgeFrames)await new Promise(requestAnimationFrame);
     }
-    let capturedDraft=null;
     /* The person has the conversation open, as on a board an agent has worked on. */
     const unfold=()=>{chatAsked=true;render();if(!readCamera(store,project.id))fitAll();};
     Object.assign(window,{scene:{
@@ -167,7 +166,6 @@ export async function editorBundle(){
       freePages:(names)=>{closePops();project.pages=names.map((name,i)=>({id:'free-'+i,name,kind:'html',html:'<p>'+name+'</p>',blocks:[]}));project.activePageId='free-0';selected='';
         delete project.space;ensureSpace(project);names.forEach((_,i)=>Object.assign(project.space.frames['free-'+i],{x:i*1500,y:0,height:900}));render();fitAll();},
       fillPages:()=>{while(project.pages.length<MAX_PAGES)project.pages.push({id:uid(),name:'Full',blocks:[]});ensureSpace(project);render();},
-      shelf:()=>showModal('Shelf','','<section>'+shelfHtml()+'</section>'),
       watchFileWrites:()=>{const put=frameHost.put.bind(frameHost);let writes=0;
         frameHost.put=(...args)=>{writes++;return put(...args);};window.scene.fileWrites=()=>writes;},
       storeLock:(id,on)=>setViewOnly(store,id,on),
@@ -175,7 +173,7 @@ export async function editorBundle(){
       approved:()=>isApproved(project),
       /* No screen draws an approval: a control the person can press, naming the board as it is now, to hold the rules behind it. */
       approveControl:()=>{document.querySelector('#test-approve')?.remove();const b=document.createElement('button');b.id='test-approve';b.dataset.action='approve';b.dataset.shown=shownState();b.textContent='Approve';b.style.cssText='position:fixed;left:0;bottom:0;z-index:9999';document.body.append(b);},
-      /* 0.3-N4: the card comes with a selection; the component search is in the panel's 자료 view. */
+      /* 0.3-N4: the card comes with a selection. */
       placeUnderCard:(id,open=false)=>{
         const r=boardSection(id).querySelector('.board-item').getBoundingClientRect(),card=app.querySelector('.ui-frame-card').getBoundingClientRect();
         const x=card.left+(open?-30:60),y=card.top+70;
@@ -183,12 +181,8 @@ export async function editorBundle(){
         return {x,y};
       },
       pick:()=>selectBlock(currentPage(project).blocks[0].id),
-      search:()=>{tab='components';showView('assets');render();},
       view:(v)=>{showView(v);render();},
       localLib:()=>localLibrary,
-      themeDraftProject:()=>themeDraft?.projectId??null,
-      captureThemeDraft:()=>{capturedDraft=themeDraft;return themeDraft?.projectId??null;},
-      restoreThemeDraft:()=>{themeDraft=capturedDraft;return themeDraft?.projectId??null;},
       drift:(name)=>{project.name=name;},
     }});
   `;

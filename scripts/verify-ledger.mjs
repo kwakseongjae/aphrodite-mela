@@ -491,14 +491,6 @@ check('an agent’s Undo while the person has unsaved words saves them first, as
   await oneChange('the person’s redo', () => presses('z', 4 | 8));
 });
 
-check('a menu change sent for the person cannot be sent again', async () => {
-  // Captured as it passes, then sent again by script with a different value: nobody is named for the second.
-  await evaluate(`(() => { window.__ledgerSaved = null; window.addEventListener('change', e => { if (e.target.id === 'radius-select') window.__ledgerSaved = e; }, true); return true; })()`);
-  matches('the person’s pick', await oneChange('pick radius', async () => pick('#radius-select', await otherOption('#radius-select'))), {row: 'edit.tokens', author: PERSON, source: 'editor:change'});
-  await changes('the same event sent again', 0, async () => evaluate(`(() => { const s = document.querySelector('#radius-select');
-    s.value = [...s.options].find(o => o.value !== s.value).value; s.dispatchEvent(window.__ledgerSaved); return true; })()`));
-});
-
 check('a file reaches a picker the person opened only from the file chooser', async () => {
   // A file the chooser hands over (CDP's DOM.setFileInputFiles sends the browser's own, trusted change)
   // lands as the person's; the same picker given a file by script and a change of its own takes nothing.
@@ -506,9 +498,8 @@ check('a file reaches a picker the person opened only from the file chooser', as
   await send('Page.enable');
   await send('Page.setInterceptFileChooserDialog', {enabled: true});
   try {
-    await personPresses('reference');
-    await sleep(300);
-    await personPresses('upload-reference');
+    await select('hero');
+    await personPresses('block-image');
     await sleep(300);
     assert.equal(await evaluate(`!!document.querySelector('input[type=file][data-upload]')`), true, 'the picker is waiting for a file');
     await changes('a script hands the picker a file', 0, () => evaluate(`(async () => {
@@ -524,10 +515,7 @@ check('a file reaches a picker the person opened only from the file chooser', as
       await sleep(800);
     });
     assert.equal(await evaluate('window.__ledgerFileChange'), true, 'the chooser’s change is the browser’s own');
-    matches('the person chooses a file', chosen, {row: 'edit.reference', author: PERSON, reason: undefined});
-    // The person row below starts from a project with no reference.
-    await personPresses('remove-reference');
-    await sleep(300);
+    matches('the person chooses a file', chosen, {row: 'edit.image', author: PERSON, reason: undefined});
   } finally {
     await evaluate(`document.querySelector('input[type=file][data-upload]')?.remove(), true`);
     await send('Page.setInterceptFileChooserDialog', {enabled: false});
@@ -537,49 +525,30 @@ check('a file reaches a picker the person opened only from the file chooser', as
 
 /* ---- every edit row the person reaches, through one of its controls, by their own input ---- */
 
-const toDirections = async () => {
-  await personPresses('reference');
-  await sleep(300);
-  if (await evaluate(`!!document.querySelector('#modal-root [data-action="demo-reference"]')`)) { await personPresses('demo-reference'); await sleep(1500); }
-  await personPresses('analyze-reference');
-  await waitFor(() => evaluate(`!!document.querySelector('#modal-root [data-action="compare-directions"]')`), 'the analysis', 30);
-  await personPresses('compare-directions');
-  await waitFor(() => evaluate(`!!document.querySelector('#modal-root [data-action="choose-direction"]')`), 'three directions', 30);
-};
-
 /** The page seen on its own before Edit in the app, so the row can say it is the one that opened. */
 let viewed = '';
 /** One control per row; `setup` is not measured, `run` must make exactly one change. */
 const person = {
-  'edit.add': {source: 'catalog:add', run: () => personPresses('add', {kind: 'cta'})},
   'edit.move': {source: 'editor:change', setup: () => select('features'), run: () => pressAt('.inspector [data-action="move-up"]')},
   'edit.duplicate': {source: 'editor:change', setup: () => select('features'), run: () => pressAt('.inspector [data-action="duplicate-block"]')},
   'edit.delete': {source: 'editor:change', setup: () => select('cta'), run: () => pressAt('.inspector [data-action="delete-block"]')},
-  'edit.variant': {source: 'editor:change', setup: () => select('hero'), run: async () => pick('#hero-variant', await otherOption('#hero-variant'))},
-  'edit.layout': {source: 'editor:change', setup: () => select('hero'), run: () => typeInto('[data-layout="height"]', '420')},
-  // A button is a kind more than one library implements; adding one selects it.
-  'edit.component-theme': {source: 'editor:change', setup: async () => { await personPresses('add', {kind: 'button'}); await sleep(300); }, run: async () => pick('#component-provider', await otherOption('#component-provider'))},
-  'edit.image': {source: 'collection:image', setup: () => select('products'), run: () => pressAt('.inspector [data-action="collection-image-demo"][data-index="0"]')},
-  'edit.reference': {source: 'editor:change', setup: () => personPresses('reference'), run: () => pressAt('#modal-root [data-action="demo-reference"]'), after: closeDialogs},
-  'edit.tokens': {source: 'editor:change', run: async () => pick('#radius-select', await otherOption('#radius-select'))},
+  'edit.variant': {source: 'editor:change', setup: () => select('hero'), run: () => typeInto('[data-kit-option="placeholder"]', 'A caption by hand')},
+  'edit.layout': {source: 'pointer:move', setup: async () => { await frameInView(); await select(1); await frameInView(); }, run: async () => drag(await at('.space-frame.active .block-wrap.selected'), await at('.space-frame.active .block-wrap[data-block-id]:not(.selected)'), 12)},
+  'edit.image': {source: 'collection:image', setup: () => select('products'), run: () => pressAt('.inspector [data-action="collection-image-clear"][data-index="0"]')},
   'edit.page-switch': {source: 'editor:change', run: async () => personPresses('page', {id: await evaluate(`[...document.querySelectorAll('.space-frame')].find(f => !f.classList.contains('active')).dataset.pageId`)})},
   // Edit in the app (0.3-P3): a page the board does not have open, seen on its own, then the person's press opens it on the board.
   'edit.page-view-edit': {source: 'editor:change', setup: async () => { viewed = await evaluate(`[...document.querySelectorAll('.space-frame')].find(f => !f.classList.contains('active')).dataset.pageId`); await personPresses('page-view', {id: viewed}); }, run: () => pressAt('.page-view [data-action="page-view-edit"]'), after: async () => { assert.equal(await evaluate('document.querySelector("#app").dataset.pageView'), '', 'the page view closed'); assert.equal(await evaluate(`document.querySelector('.space-frame.active')?.dataset.pageId`), viewed, 'and the page seen on its own is the one open on the board'); }},
-  'edit.page-add': {source: 'editor:change', setup: () => personPresses('add-page'), run: () => submit('#page-form', 'name', 'Contact')},
-  'edit.page-sample': {source: 'editor:change', run: () => personPresses('pointer-lab')},
+  'edit.page-add': {source: 'editor:change', setup: () => personPresses('new-frame'), run: () => submit('#frame-form', 'name', 'Contact')},
   'edit.page-duplicate': {source: 'editor:change', run: () => personPresses('duplicate-page')},
   'edit.page-delete': {source: 'editor:change', run: () => personPresses('delete-page')},
   'edit.page-rename': {source: 'editor:change', setup: () => personPresses('page-menu'), run: () => submit('#page-rename-form', 'name', 'Renamed by hand')},
   'edit.frame': {source: 'frame:move', setup: frameInView, run: async () => { const from = await at('.space-frame.active [data-frame-handle]'); await drag(from, {x: from.x + 90, y: from.y + 40}); }},
   'edit.project-rename': {source: 'editor:change', setup: () => personPresses('project'), run: () => submit('#rename-form', 'name', 'Ledger gate')},
   'edit.content-language': {source: 'project:content-language', setup: async () => { await personPresses('language-settings'); await sleep(200); await pick('#language-settings-form [name="contentLanguage"]', await otherOption('#language-settings-form [name="contentLanguage"]')); }, run: () => pressAt('#language-settings-form [type="submit"]')},
-  'edit.brief': {source: 'editor:change', setup: async () => { await personPresses('brief'); await sleep(200); await typeInto('#brief-form [name="brief"]', 'A calm shop for lamps'); }, run: () => pressAt('#brief-form [type="submit"]')},
-  'edit.vibe': {source: 'vibe:apply', setup: async () => { await personPresses('autofill'); await sleep(200); await pressAt('#vibe-form [type="submit"]'); await sleep(300); }, run: () => pressAt('#modal-root [data-action="apply-vibe"]')},
-  'edit.direction': {source: 'editor:change', setup: toDirections, run: () => pressAt('#modal-root [data-action="choose-direction"][data-index="0"]')},
-  'edit.proposal': {source: 'editor:change', setup: async () => { await toDirections(); await pressAt('#modal-root [data-action="propose-directions"]'); await sleep(400); }, run: async () => personPresses('proposal-keep', {id: await evaluate(`document.querySelector('[data-action="proposal-keep"]').dataset.id`)})},
+  // The board under test holds a page an older app left as a proposal (tests/fixtures/section-board.json).
+  'edit.proposal': {source: 'editor:change', run: async () => personPresses('proposal-keep', {id: await evaluate(`document.querySelector('.space-frame.proposal').dataset.pageId`)})},
   'edit.undo': {source: 'undo', run: () => presses('z', 4)},
   'edit.redo': {source: 'redo', run: () => presses('z', 4 | 8)},
-  'edit.system': {source: 'editor:change', setup: () => personPresses('systems'), run: () => pressAt('#modal-root [data-action="choose-system"][data-system="atelier"]')},
   'edit.text': {source: 'editor:change', setup: () => select('hero'), run: () => typeInto('[data-field="title"]', 'Written by hand')},
   'edit.media': {source: 'media:drop', setup: frameInView, run: async () => {
     const to = await at('#canvas-scroll');
@@ -645,16 +614,6 @@ check('the person’s ⌘Z and ⌘⇧Z are theirs', async () => {
 check('the person’s hand edit in the inspector is theirs', async () => {
   await select('hero');
   matches('hand edit', await oneChange('hand edit', () => typeInto('[data-field="text"]', 'Edited by hand')), {row: 'edit.text', author: PERSON, source: 'editor:change'});
-});
-
-check('a component the person drops from the catalog onto the page is theirs', async () => {
-  // A trusted native drop, as the catalog's own dragstart would carry it.
-  await frameInView();
-  const to = await at('.space-frame.active .block-wrap[data-block-id]:not(.selected)');
-  const data = {items: [{mimeType: 'application/aphrodite-component', data: 'cta'}], dragOperationsMask: 1};
-  matches('drop', await oneChange('drop', async () => {
-    for (const type of ['dragEnter', 'dragOver', 'drop']) await send('Input.dispatchDragEvent', {type, x: to.x, y: to.y, data});
-  }), {row: 'edit.add', author: PERSON, source: 'catalog:drop'});
 });
 
 check('a component the person drags to another place on the canvas is theirs', async () => {

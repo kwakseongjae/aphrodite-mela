@@ -126,14 +126,13 @@ test('a screen action only the person does is found by its name, and the chrome 
 
 test('choosing a file is personal even on a row with agent commands',()=>{
   const pickers={
-    'block-image':'edit.image','collection-image':'edit.image','upload-reference':'edit.reference',
-    'vibe-image':'edit.vibe','import-md':'edit.system','local-import':'outside.image-import',
+    'block-image':'edit.image','collection-image':'edit.image','local-import':'outside.image-import',
     'vault-import':'outside.vault','ws-pick-image':'outside.workspace','reference-add-image':'outside.keep',
     // 0.3-N4: looking a kept link up makes the app fetch an address, so it waits for the person's own press too.
     'reference-lookup':'outside.keep',
   };
   for(const [name,row] of Object.entries(pickers))assert.equal(personOnlyRow(name),row,name);
-  for(const name of ['collection-image-demo','demo-reference','vibe-back','choose-system','vault-note','ws-clear-image','reference-add-link'])
+  for(const name of ['collection-image-clear','vault-note','ws-clear-image','reference-add-link'])
     assert.equal(personOnlyRow(name),undefined,name);
   for(const tool of ['aphrodite_add_image','aphrodite_set_design_system','aphrodite_keep_reference'])assert.ok(toolByName[tool],tool);
 });

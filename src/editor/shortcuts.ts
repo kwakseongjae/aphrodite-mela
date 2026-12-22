@@ -54,9 +54,6 @@ export const shortcuts=[
   define('drag-unsnap',{scope:'drag',alt:true,key:'Alt'}),
   define('drag-cancel',{scope:'drag',key:'Escape'}),
   define('new-frame',{scope:'editor',key:'F'}),
-  define('add-component',{scope:'editor',key:'A'}),
-  define('reference',{scope:'editor',key:'R'}),
-  define('vibe',{scope:'editor',key:'G'}),
   define('home-search',{scope:'home',key:'/'}),
 ] as const;
 
@@ -75,7 +72,7 @@ export function shortcutWord(id:ShortcutId):string{const k=byId[id].binding.key;
 /** Primary modifier symbol derived from the table ("⌘"). */
 export const shortcutMod:string=byId['zoom-in'].caps[0];
 
-export type SheetRow={label:WordKey;items:readonly (readonly ShortcutId[])[];itemWords?:readonly (WordKey|undefined)[];section?:boolean;join?:'or'|'seq'};
+export type SheetRow={label:WordKey;items:readonly (readonly ShortcutId[])[];itemWords?:readonly (WordKey|undefined)[];join?:'or'|'seq'};
 export type SheetGroup={id:'move'|'view'|'window'|'edit';title:WordKey;column:0|1;rows:readonly SheetRow[]};
 
 /** Four groups across two columns (mock k1/k3): the same frameless body fits the dialog now and Settings later. */
@@ -110,9 +107,6 @@ export const shortcutGroups:readonly SheetGroup[]=[
     {label:'keys.dragUnsnap',items:[['drag-unsnap']]},
     {label:'keys.dragCancel',items:[['drag-cancel']]},
     {label:'qa.new-frame',items:[['new-frame']]},
-    {label:'qa.explorer',items:[['add-component']],section:true},
-    {label:'qa.reference',items:[['reference']],section:true},
-    {label:'qa.autofill',items:[['vibe']],section:true},
   ]},
 ];
 
@@ -124,8 +118,7 @@ function altHtml(ids:readonly ShortcutId[],language:Language,wordAfter?:WordKey)
 
 function rowHtml(row:SheetRow,language:Language):string{
   const sep=row.join==='seq'?'<span class="ui-keys-sep" aria-hidden="true">·</span>':`<span class="ui-keys-or">${esc(word('keys.or',language))}</span>`;
-  const star=row.section?'<span class="ui-keys-star" aria-hidden="true">*</span>':'';
-  return `<div class="ui-keys-row"><dt>${esc(word(row.label,language))}${star}</dt><dd${row.join==='seq'?' class="ui-keys-seq"':''}>${row.items.map((alt,i)=>altHtml(alt,language,row.itemWords?.[i])).join(sep)}</dd></div>`;
+  return `<div class="ui-keys-row"><dt>${esc(word(row.label,language))}</dt><dd${row.join==='seq'?' class="ui-keys-seq"':''}>${row.items.map((alt,i)=>altHtml(alt,language,row.itemWords?.[i])).join(sep)}</dd></div>`;
 }
 
 function groupHtml(group:SheetGroup,language:Language):string{
@@ -137,6 +130,6 @@ export function shortcutsBodyHtml(language:Language):string{
   const left=shortcutGroups.filter(g=>g.column===0).map(g=>groupHtml(g,language)).join('');
   const right=shortcutGroups.filter(g=>g.column===1).map(g=>groupHtml(g,language)).join('');
   const homeNote=word('keys.noteHome',language,{key:'\0'}).split('\0').map(esc).join(keyCaps(shortcutKeys('home-search')));
-  const notes=`<p class="ui-keys-note">${esc(word('keys.noteSection',language))}</p><p class="ui-keys-note">${homeNote}</p>`;
+  const notes=`<p class="ui-keys-note">${homeNote}</p>`;
   return `<div class="ui-keys-sheet"><div class="ui-keys-col">${left}</div><div class="ui-keys-col">${right}${notes}</div></div>`;
 }

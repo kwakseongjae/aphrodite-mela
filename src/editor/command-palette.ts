@@ -1,4 +1,3 @@
-import {catalog,type BlockKind} from '../model';
 import {icon,checkMark} from '../design/icon';
 import {esc} from '../html';
 import type {Language} from '../i18n';
@@ -14,22 +13,11 @@ import {shortcutKeys,shortcutKeysPair} from './shortcuts';
  * `keys` are one key per cap, space-separated. `off` says why the row cannot run now (shown greyed with the reason); `check`
  * marks the current one of a choice; `typed` keeps a row out of the first view, found by typing (0.3-SF).
  */
-export type QuickGroup='board'|'view'|'agent'|'out'|'help'|'sections';
+export type QuickGroup='board'|'view'|'agent'|'out'|'help';
 export type Command={id:string;action:string;data?:Record<string,string>;en:string;ko:string;group:QuickGroup;icon:string;keys?:string;keywords?:string[];off?:{en:string;ko:string};sub?:{en:string;ko:string};check?:boolean;typed?:true};
 
-export type PaletteContext={media?:boolean;section?:boolean;tool?:'select'|'hand';hasSelection:boolean;canUndo:boolean;canRedo:boolean;viewport:'desktop'|'mobile';kinds?:readonly {kind:BlockKind;name:string}[];pages?:readonly {id:string;name:string;active:boolean}[];sections?:boolean;theme?:ThemeChoice;recent?:readonly string[];viewOnly?:boolean};
+export type PaletteContext={media?:boolean;section?:boolean;tool?:'select'|'hand';hasSelection:boolean;canUndo:boolean;canRedo:boolean;viewport:'desktop'|'mobile';pages?:readonly {id:string;name:string;active:boolean}[];theme?:ThemeChoice;recent?:readonly string[];viewOnly?:boolean};
 
-/** The rows that work on sections (0.3-L4b): left out while the board has no section page, like their tools. */
-const sectionCommands:ReadonlySet<string>=new Set(['search','autofill','systems','theme','explorer','reference']);
-
-/**
- * Whether an action works on sections: a row above that a board without a section page leaves out, adding a component,
- * or the Archive's Analyse this (src/design/references.ts). Asked again when one runs (main.ts action), since a window
- * or a panel drawn before the board lost its last section page can still be pressed.
- */
-export function sectionOnly(action:string):boolean{
-  return action==='add'||action==='reference-promote'||commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',kinds:[]}).some(c=>sectionCommands.has(c.id)&&c.action===action);
-}
 
 /** The words that find each theme, so "dark" runs Dark and not the first theme row. */
 const themeWords:Record<ThemeChoice,WordKey>={system:'find.theme-system',light:'find.theme-light',dark:'find.theme-dark'};
@@ -42,10 +30,7 @@ function row(id:string,key:WordKey,group:QuickGroup,rest:Pick<Command,'icon'|'ac
 const why=(key:WordKey)=>({en:word(key,'en'),ko:word(key,'ko')});
 
 export function commandTable(ctx:PaletteContext):Command[]{
-  const sections=ctx.sections??true;
-  const kinds=ctx.kinds??catalog;
   const page=(ctx.pages??[]).length>0||ctx.pages===undefined;
-  const add:Command[]=kinds.filter(c=>!c.kind.startsWith('moa')).map(c=>({id:`add-${c.kind}`,action:'add',data:{kind:c.kind},en:word('qa.add','en',{name:c.name}),ko:word('qa.add','ko',{name:c.name}),group:'sections' as const,icon:'blocks'}));
   const base:Command[]=[
     row('new-frame','qa.new-frame','board',{icon:'frame',action:'new-frame',keys:shortcutKeys('new-frame')}),
     ...(ctx.pages??[]).filter(p=>!p.active).map(p=>({...row(`frame-${p.id}`,'qa.go','board',{icon:'file-text',action:'page',data:{id:p.id,nav:'fit'}},{name:p.name})})),
@@ -53,9 +38,6 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('tidy-frames','qa.tidy-frames','board',{icon:'columns-3',action:'tidy-frames'}),
     row('undo','qa.undo','board',{icon:'undo-2',action:'undo',keys:shortcutKeys('undo'),...(ctx.canUndo?{}:{off:why('why.undo')})}),
     row('redo','qa.redo','board',{icon:'redo-2',action:'redo',keys:shortcutKeys('redo'),...(ctx.canRedo?{}:{off:why('why.redo')})}),
-    row('brief','qa.brief','board',{icon:'file-text',action:'brief',sub:why('sub.brief')}),
-    row('moa','qa.moa','board',{icon:'layout-grid',action:'moa-recipe',sub:why('sub.moa'),typed:true}),
-    row('pointer-lab','qa.pointer-lab','board',{icon:'mouse-pointer-2',action:'pointer-lab',sub:why('sub.pointer-lab'),typed:true}),
     row('zoom-fit','qa.zoom-fit','view',{icon:'scan',action:'zoom-fit',keys:shortcutKeys('zoom-fit')}),
     row('zoom-frame','qa.zoom-frame','view',{icon:'frame',action:'zoom-frame',keys:shortcutKeys('zoom-frame'),...(page?{}:{off:why('why.page')})}),
     row('page-view','qa.page-view','view',{icon:'eye',action:'page-view',keys:shortcutKeys('page-view'),...(page?{}:{off:why('why.page')})}),
@@ -79,19 +61,13 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('content-language','qa.content-language','help',{icon:'type',action:'language-settings'}),
     row('shortcuts','help.shortcuts','help',{icon:'keyboard',action:'shortcuts',keys:shortcutKeys('shortcuts')}),
     row('home','qa.home','help',{icon:'house',action:'home'}),
-    row('search','qa.search','sections',{icon:'search',action:'focus-component-search'}),
-    row('autofill','qa.autofill','sections',{icon:'sparkles',action:'autofill',keys:shortcutKeys('vibe'),sub:why('sub.autofill')}),
-    row('systems','qa.systems','sections',{icon:'palette',action:'systems'}),
-    row('explorer','qa.explorer','sections',{icon:'blocks',action:'component-explorer',keys:shortcutKeys('add-component')}),
-    row('theme','qa.theme-review','sections',{icon:'swatch-book',action:'theme-review'}),
-    row('reference','qa.reference','sections',{icon:'image-plus',action:'reference',keys:shortcutKeys('reference')}),
     row('archive','qa.archive','board',{icon:'archive',action:'tab',data:{tab:'archive'},typed:true}),
   ];
   if(ctx.hasSelection)base.push(
     row('move-up','qa.move-up','board',{icon:'arrow-up',action:'move-up'}),
     row('move-down','qa.move-down','board',{icon:'arrow-down',action:'move-down'}),
   );
-  return sections?[...base,...add]:base.filter(c=>!sectionCommands.has(c.id));
+  return base;
 }
 
 export function normalizeQuery(s:string){return s.normalize('NFC').toLowerCase().replace(/[\s·\-_]/g,'');}
@@ -104,7 +80,7 @@ export function scoreCommand(c:Command,query:string,language:Language){
   if(label.startsWith(q))return 4;
   if(label.includes(q)||keywords.includes(q))return 3;
   const tokens=query.trim().split(/\s+/).map(normalizeQuery).filter(Boolean);
-  const haystack=label+keywords+normalizeQuery(c.action)+normalizeQuery(c.data?.kind??'');
+  const haystack=label+keywords+normalizeQuery(c.action);
   if(tokens.length&&tokens.every(t=>haystack.includes(t)))return 2;
   if(q.length>=3&&isSubsequence(q,label))return 1;
   return 0;
@@ -119,8 +95,8 @@ export function filterCommands(commands:Command[],query:string,language:Language
 /** What a run row is remembered by among the recent ones: its action and arguments, as the press carries them. */
 export function quickKey(action:string,data:Record<string,string|undefined>={}){return [action,...Object.keys(data).filter(k=>k!=='action'&&k!=='palette'&&data[k]!==undefined).sort().map(k=>k+'='+data[k])].join(' ');}
 
-const groupOrder:QuickGroup[]=['board','view','agent','out','help','sections'];
-const groupWord:Record<QuickGroup,WordKey>={board:'group.board',view:'group.view',agent:'group.agent',out:'group.out',help:'group.help',sections:'group.sections'};
+const groupOrder:QuickGroup[]=['board','view','agent','out','help'];
+const groupWord:Record<QuickGroup,WordKey>={board:'group.board',view:'group.view',agent:'group.agent',out:'group.out',help:'group.help'};
 
 /**
  * 빠른 실행: no title and no description; the field is the header. Recent rows first on an empty query, then the groups;

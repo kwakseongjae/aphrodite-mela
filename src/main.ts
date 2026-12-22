@@ -7,28 +7,17 @@ import {message as nativeQuestion} from '@tauri-apps/plugin-dialog';
 window.addEventListener('error',e=>{if((e.error as Error|undefined)?.name==='Held'){e.preventDefault();return;}showFatal(`${e.message}\n${e.filename??''}:${e.lineno??''}:${e.colno??''}`);});
 window.addEventListener('unhandledrejection',e=>((e as PromiseRejectionEvent).reason as Error|undefined)?.name==='Held'?e.preventDefault():showFatal(`Unhandled promise rejection: ${String((e as PromiseRejectionEvent).reason).slice(0,600)}`));
  import { icons } from './icons';
-import { assemble, canonicalSystem, catalog, currentPage, agentRevision, approvalPrint, fingerprint, importDesignMarkdown, initialProject, isApproved, makeBlock, parseProject, systems, uid, type Block, type BlockKind, type Project,safeImage,MAX_PAGES} from './model';
+import {canonicalSystem, catalog, currentPage, agentRevision, approvalPrint, fingerprint, importDesignMarkdown, initialProject, isApproved, parseProject, systems, uid, type Block, type Project,MAX_PAGES} from './model';
 import { blockHtml, esc, pageHtml, themeVars, renderTree } from './render';
-import {catalogView} from './design/catalog-view';
-import {filteredKinds,normalizeCatalogFilter,emptyCatalogFilter} from './design/catalog-filter';
-import { providers, supportsProvider } from './providers';
-import {implementations,explorerBlock,catalogMime,parseCatalogChoice,catalogGroup,type CatalogChoice} from './design/component-explorer';
-import './design/component-explorer.css';
-import {pinShelf,shelfPage} from './design/shelf';
 import {begin,end,newHistory,stepForScreen,changeAside,HumanOnlyStep,StepDoesNotFit} from './ledger/session';
 import {screenRefuses} from './editor/screens';
-import {supportsComponentTheme,componentAccent,primaryEffect,type ComponentTheme} from './design/component-theme';
 import {hydrateNativeLibraries} from './design/native-library';
 import {mountNativePreview} from './design/native-preview';
-import {themeProposal,applyThemeProposal} from './design/theme-proposal';
-import { canParent, frameStyle, layoutStyle, validLayout } from './layout';
+import {frameStyle, layoutStyle} from './layout';
 import {mountPointerEditor} from './editor/pointer-editor';
 import {applyEditorCommand,type EditorCommand} from './editor/commands';
 import {mountLayerReorder} from './editor/layer-reorder';
 import {rerenderPreservingScroll} from './editor/scroll-continuity';
-import {collectionRows} from './design/collection';
-import {pointerLabPage} from './editor/pointer-lab';
-import {moaPage} from './moa';
 import './moa.css';
 import { buildPrompt, designMarkdown, exportBundle, fileName, saveFile } from './export';
 import { tokensJson } from './design/tokens';
@@ -36,31 +25,18 @@ import { sceneManifest } from './components';
 import type { DesignSystem } from './model';
 import './style.css';
 import './page.css';
-import './reference.css';
-import { analyzeReference, composeDirections, directions, suggestCopy, type ReferenceAnalysis } from './reference';
-import { componentIdentity } from './components';
 import type { Page } from './model';
-import { isPattern, patternSpecs, patternVariants, patternStates, type PatternOptions } from './patterns';
-import { defaultPlanningText } from './pattern-render';
 import { installPatternRuntime } from './pattern-runtime';
 import './patterns.css';
 import {changeReceipt} from './agent/run';
-import {nodePath} from './agent/context';
-import {planVibe,applyVibe,type VibePlan} from './design/vibe';
-import {bridgeHtml,brandHtml} from './design/studio';
-import {vibeLanguageFormHtml as vibeFormHtml,localizedVibePreviewHtml as vibePreviewHtml,emptyPageVibeHtml} from './design/vibe-language-form';
 import {readUiLanguage,detectUiLanguage,saveUiLanguage,isLanguage,setContentLanguage,languageSettingsHtml,controlText,type Language} from './i18n';
-import {verifyReference,referenceIssue,referenceSources} from './design/bridge';
-import './design/studio.css';
 import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,type LibraryLimit} from './workspace/library';
 import {clip,halfPairIn,wholeText} from './text';
 import {readWorkspaces,writeWorkspaces,createWorkspace,renameWorkspace,setWorkspaceAvatar,setActiveWorkspace,deleteWorkspace,avatarStyle,avatarContent,DEFAULT_WORKSPACE_ID,WORKSPACE_COLORS,type Workspace,type WorkspaceAvatar,type WorkspaceBook} from './workspace/workspaces';
 import {workspaceFormHtml} from './workspace/workspace-ui';
-import {semanticTokens,resolveTokens,type SemanticToken} from './design/tokens';
-import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
 import {isWrite,judge,judgeScreenVerb,screenVerbCall,gateFor,personalSkillRefusal,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,type Verdict,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
-import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
+import {MISSING_BASE_REVISION} from './agent/errors';
 import {findInLibrary} from './agent/find';
 import {sendBridgeReply,takeWindowScreenshot} from './agent/screenshot';
 import {actionRow,commandById,commands,filePickerNotice,gradeOfKind,personalSkillRow,personRefusal} from './agent/commands.mjs';
@@ -73,23 +49,22 @@ import {troubleKind,troubleDialog,backupFormat,troubleMarkHtml,connectMarkHtml,c
 import {designContract,designTokens,componentVocabulary,closedCanvas,closedRender,HOME_CANVAS_HINT,pageHtmlRead,pageTextRead,renderRefusal,changesForReply,screenPage,screenSelectedBlock} from './agent/contract';
 import {parseBatch,type Batch,type Op} from './agent/ops';
 import {preflightBatch,runBatch,importMedia,heldBatch,type BatchResult} from './agent/apply';
-import {filesNamed,isFreePage,isBlankPage,loadFreePage,renderDocument,linkOut,FRAME_ALLOW,mediaRefusal,mediaFrame,mediaNamed,mediaMimes,type PageMedia,browserFrameHost,desktopFrameHost,type FrameHost} from './free-page';
+import {isFreePage,isBlankPage,loadFreePage,renderDocument,linkOut,FRAME_ALLOW,mediaRefusal,mediaFrame,mediaNamed,mediaMimes,type PageMedia,browserFrameHost,desktopFrameHost,type FrameHost} from './free-page';
 import {morph,frameKey} from './editor/board';
 import {isStarterPage,visiblePages,hasSectionPage,newBoard,shownPage,firstShown,placeFrame,placeNewFrames,revealStarter,fullBoard} from './editor/starter';
 import {callerMarkHtml} from './agent/caller-mark';
 import {saveBadgeHtml,type SaveState} from './editor/save-badge';
 import {exportBodyHtml} from './editor/export-view';
 import {exportPage,pageSource,pageDownload,type ExportChoice,base64} from './page-export';
-import {readBoardFile,boardFileBytes,writeBoardFile,outgoing,outgoingCount,carriedNow,heldFromAgent,contentId,readOpenLink,openLink,isBoardFileName,MAX_BOARD_FILE,BOARD_FILE,type OpenLink,type ReadBoard} from './board-file';
-import {changesSince,designOf,LEDGER_RESERVE,type Change} from './ledger/ledger';
+import {readBoardFile,boardFileBytes,writeBoardFile,outgoing,outgoingCount,carriedNow,heldFromAgent,contentId,readOpenLink,openLink,isBoardFileName,BOARD_FILE,type OpenLink,type ReadBoard} from './board-file';
+import {changesSince,designOf,type Change} from './ledger/ledger';
 import {guideFor,considerAsk,ASK_COOLDOWN_MS,ALLOWED_KEY,LEGACY_CONNECT_KEY,type AskState} from './agent/guide';
 import {describeCaller} from './agent/callers';
 import {homeStorageContents,workspaceHome,projectCards,type HubView} from './workspace/home';
 import {renameDialogHtml,deleteDialogHtml,workspaceDeleteDialogHtml,storageDialogHtml} from './workspace/home-dialogs';
 import {homeCopy} from './workspace/home-copy';
 import {sampleCategories,samplesIn,sampleSrc,sampleImages,type SampleCategory} from './design/sample-images';
-import {sanitizeFamily,fontStack,freeFonts,fontsFor,licenseNote,type FreeFont} from './design/fonts';
-import {localRef,parseLocalRef,localRefsIn,dataUrl,cachedLocal,cacheLocal,forgetLocal,hydrateLocalImages,readableImages,isWide,inScope,type LocalLibrary,type LocalImage,type LocalScope} from './design/local-images';
+import {localRef,localRefsIn,dataUrl,cachedLocal,cacheLocal,forgetLocal,hydrateLocalImages,readableImages,isWide,inScope,type LocalLibrary,type LocalImage,type LocalScope} from './design/local-images';
 import {syncKeyedChildren} from './workspace/grid-sync';
 const hubCardCache=new Map<string,Element>();
 import {nothingToSee,dockShortcut} from './editor/dock';
@@ -103,29 +78,28 @@ import {pageStorage} from './storage';
 import {boardWords} from './workspace/board-words';
 /** Everything the app keeps in the browser goes through this: a browser that refuses storage starts the app on its defaults (src/storage.ts). */
 const store=pageStorage(()=>window.localStorage);
-import {placeProposals,resolveProposal} from './agent/proposals';
+import {resolveProposal} from './agent/proposals';
 import {installMenuSelects} from './design/menu-select';
 import {parseAgentCommand,bridgeExamples,reasonOf,REMOVED_COMMAND,type AgentCommand} from './agent/bridge';
-import {agentDispatch,dispatchOf,send,isAgentSurface,refusal,sourceFor,typedInto,watchTyping,NOBODY,type AgentSurface,type Dispatch} from './agent/dispatch';
+import {agentDispatch,dispatchOf,isAgentSurface,refusal,sourceFor,typedInto,watchTyping,NOBODY,type AgentSurface,type Dispatch} from './agent/dispatch';
 import {listen as tauriListen} from '@tauri-apps/api/event';
 import {readOnboarding,writeOnboarding,welcomeHtml} from './workspace/onboarding';
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
 import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,dotGap,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
 import {pageCode,pageCodeHtml} from './editor/page-code';
-import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly,quickKey} from './editor/command-palette';
+import {blockCardHtml,blockName,pageCardHtml} from './editor/card';
+import {commandTable,commandPaletteHtml,stateLine,quickKey} from './editor/command-palette';
 import {word} from './ui/words';
 import {installTips} from './ui/tooltip';
 import {installPops,registerPop,escapePop,closePops,dismissMenus,openPops} from './ui/popover';
 import {libraryRuntimeReady,loadLibraryRuntime,needsLibraryRuntime} from './library-render';
-import {referencesPanelHtml,type ReferenceScope} from './design/references';
+import {referencesPanelHtml} from './design/references';
 import {createArchive} from './workspace/archive';
-import {fitWithin,worthShrinking,base64Of} from './design/downscale';
 import './ui/screens/home.css';
 import './ui/screens/surfaces.css';
 import './ui/screens/shell.css';
 import './ui/screens/frame.css';
 import {invoke,isTauri,convertFileSrc} from '@tauri-apps/api/core';
-import {brandLockup} from './design/logo';
 import {vaultHtml,type Vault} from './workspace/vault';
 import './workspace/vault.css';
 let vaultProjectId='',vaultState:Vault|undefined,vaultReading:{name:string;text?:string;image?:string}|undefined;
@@ -150,7 +124,7 @@ async function freePageFrame(page:Page,className:string,place?:FramePlace,d?:Dis
 /** The small tag after a page's name in the list: what kind of file it is, or how long a video runs. */
 function pageKindTag(p:Page){const m=p.media;if(m){if(m.mime.startsWith('video/')&&m.duration)return `${Math.floor(m.duration/60)}:${String(Math.round(m.duration%60)).padStart(2,'0')}`;const sub=m.mime.split('/')[1]??'';return esc(sub==='jpeg'?'JPG':sub.toUpperCase());}return p.kind==='html'?'HTML':word('frame.sections',uiLanguage);}
 /** A page made here and not filled yet: its one sentence is the board's, never the page's own html. */
-function blankHtml(){return `<p class="ui-board-blank" role="note" data-theme="light">${esc(word('frame.blankPage',uiLanguage))}</p>`;}
+function blankHtml(){return `<p class="ui-board-blank" role="note">${esc(word('frame.blankPage',uiLanguage))}</p>`;}
 function unframedHtml(p:Page){return `<div class="board-unframed" data-unframed-page="${esc(p.id)}" role="note"><strong>${esc(p.name)}</strong><span>${word('frame.cannotDraw',uiLanguage)}</span></div>`;}
 const FREE_PAGE_HEIGHT=900;
 function freePageItem(p:Page&{html:string},f:FrameLayout){const id=esc(p.id),blank=isBlankPage(p),unframed=!blank&&pageWallKnown===false;return `<div class="board-item" data-keep="item:${esc(project.id)}:${id}:${frameKey(p.id,p.html)}${unframed?`:unframed:${esc(p.name)}`:blank?`:blank:${uiLanguage}`:''}" data-keep-whole data-free-page="${id}" style="height:${f.height??FREE_PAGE_HEIGHT}px">${blank?blankHtml():unframed?unframedHtml(p):''}<div class="board-shield" data-action="page" data-id="${id}" data-frame-handle="${id}" data-board-shield="${id}"></div></div>`;}
@@ -375,8 +349,6 @@ let homeSidebar:'open'|'collapsed'=(()=>{try{return store.getItem('aphrodite-hom
 function saveWorkspaces(next:WorkspaceBook,agent=false){if(!writeWorkspaces(store,next))throw new Error(agent?'The workspaces could not be stored, so nothing changed.':ui('The workspaces could not be stored, so nothing changed.','작업 공간을 저장하지 못해 아무것도 바꾸지 않았습니다.'));workspaces=next;}
 const ui=(en:string,ko:string)=>uiLanguage==='ko'?ko:en;
 const control=(label:string)=>controlText(label,uiLanguage);
-let vibeImage='',vibePending:{plan:VibePlan;board:string;revision:string}|null=null;
-let vibeFormDraft:FormData|null=null;
 
 let theme:ThemeChoice='system';try{theme=readTheme(store);}catch{}
 applyTheme(document.documentElement,theme);
@@ -388,7 +360,9 @@ try { library=readLibrary(store);if(library.entries[0])project=parseProject(JSON
 let selected = currentPage(project).blocks.find(b => b.kind === 'hero')?.id ?? '';
 /** The block the inspector's fields were last drawn for. */
 let inspectedId:string|undefined;
-let tab: 'components' | 'layers' | 'assets' | 'archive' = 'components';
+/** What 자료 lists under the board's own files: pictures for a section page, or the archive, which is all a board without one has. */
+let tab: 'assets' | 'archive' = 'archive';
+function assetsTab(){return hasSectionPage(project)?tab:'archive';}
 /* The reference archive, with every dependency it has on the editor written down
    rather than reached for. See src/workspace/archive.ts. */
 /* The update card, with what it needs from the editor written down. See src/editor/updates.ts. */
@@ -408,10 +382,9 @@ const archive=createArchive({
   toast,
   showModal,
   refreshPanel:()=>refreshLibraryPanel(),
-  onArchiveTab:()=>tab==='archive',
+  onArchiveTab:()=>panelView==='assets'&&assetsTab()==='archive',
 });
 let device: 'desktop' | 'mobile' = 'desktop';
-let query = '';
 /** Undo, redo and the ledger's view of the last committed state (src/ledger/session.ts). */
 let edits = newHistory();
 let zoom = 100;
@@ -458,18 +431,11 @@ function bumpConnect(by:string){
   document.querySelectorAll('[data-connect-writes]').forEach(c=>{c.textContent=String(connectWrites);});
   document.querySelectorAll<HTMLElement>('[data-connect-mark]').forEach(mark=>{mark.innerHTML=callerMarkHtml(by,true);hydrateIconsIn(mark);});
 }
-let tokensOpen=false;
-const semanticLabel=(name:SemanticToken)=>({surface:ui('Surface','표면'),line:ui('Line','선'),muted:ui('Muted','보조'),danger:ui('Danger','위험'),success:ui('Success','성공'),warning:ui('Warning','주의')})[name];
 let onboarding=readOnboarding(store);
 type PanelState='open'|'collapsed';let panels:{left:PanelState;right:PanelState}=(()=>{try{const raw=JSON.parse(store.getItem('aphrodite-panels-v1')||'{}');return {left:raw.left==='collapsed'?'collapsed':'open',right:raw.right==='collapsed'?'collapsed':'open'};}catch{return {left:'open',right:'open'};}})();
 function savePanels(){try{store.setItem('aphrodite-panels-v1',JSON.stringify(panels));}catch{}}
 let cameraProjectId='';let cameraFitPending=false;let spaceHeld=false;let spaceAbort:AbortController|undefined;let cameraWriteTimer=0;
 let toastTimer = 0;
-let referenceAnalysis: ReferenceAnalysis | null = null;
-let referenceDraft: { copy: ReturnType<typeof suggestCopy>; useCrop: boolean } | null = null;
-let candidatePages: Page[] = [];
-let analysisGeneration = 0;
-let comparisonObserver: ResizeObserver | null = null;
 let pointerPosition:(()=>void)|undefined;
 let disposePointerEditor:(()=>void)|undefined;
 const app = document.querySelector<HTMLDivElement>('#app')!;
@@ -477,7 +443,6 @@ const modalRoot = document.querySelector<HTMLDivElement>('#modal-root')!;
 const icon = (name: string, cls = '') => `<i data-lucide="${name}" class="${cls}" aria-hidden="true"></i>`;
 const checkMark=()=>icon('check','ui-icon ui-check-mark');
 const button = (action: string, name: string, label: string, cls = '', rest = '') => `<button class="${cls}" data-action="${action}" ${rest}>${icon(name)}<span>${control(label)}</span></button>`;
-const iconButton = (action: string, name: string, label: string, rest = '') => `<button class="icon-button" data-action="${action}" aria-label="${control(label)}" data-tip="${control(label)}" ${rest}>${icon(name)}</button>`;
 function hydrateIcons() { createIcons({ icons, attrs: { 'stroke-width': 1.65 } }); hydrateNativeLibraries(document); }
 /** The sheet for a screen that could not be drawn. It reads no state it cannot be sure of: the app may be what stopped. */
 function fatalUp(){return !!document.querySelector('.fatal-scrim');}
@@ -759,7 +724,7 @@ function showReadBoard(read:ReadBoard,notes:string[]){
 }
 /** Counts boards opened: a handler that waited writes only within the opening it began in (0.3-R fix 2 #5), not the same board opened again. */
 let editSession=0;
-function openProject(next:Project,d?:Dispatch){editSession++;chatAsked=false;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';screen='editor';closeModal();render(d);}
+function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);chatAsked=false;localLibraryGen++;pagePicked='';screen='editor';closeModal();render(d);}
 /**
  * Every edit passes through here. What changed is read off the project before and after (see
  * src/ledger/patch.ts), recorded in the ledger under `d` — who made it, through what, and why — and
@@ -872,9 +837,9 @@ function syncStateAttributes(){
   };
   for(const [k,v] of Object.entries(state))app.setAttribute(`data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}`,v);
   const status=document.querySelector('#editor-state');
-  if(status&&page)status.innerHTML='<span class="status-dot"></span>'+stateLine({page:page.name,blocks:page.blocks.length,selectedKind:block?.kind,selectedName:catalog.find(c=>c.kind===block?.kind)?.name,selectedPage:!block&&pagePicked?project.pages.find(p=>p.id===pagePicked)?.name:undefined,system:project.system.name,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage});
+  if(status&&page)status.innerHTML='<span class="status-dot"></span>'+stateLine({page:page.name,blocks:page.blocks.length,selectedKind:block?.kind,selectedName:block&&blockName(block.kind,uiLanguage),selectedPage:!block&&pagePicked?project.pages.find(p=>p.id===pagePicked)?.name:undefined,system:project.system.name,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage});
 }
-function paletteContext(){const page=shownPage(project);return {media:!!page.media,section:!page.kind,tool:(dockTool==='hand'?'hand':'select') as 'select'|'hand',hasSelection:!!page.blocks.find(b=>b.id===selected),canUndo:edits.undo.length>0,canRedo:edits.redo.length>0,viewport:(device==='mobile'?'mobile':'desktop') as 'mobile'|'desktop',pages:visiblePages(project).map(p=>({id:p.id,name:p.name,active:p.id===page.id})),sections:hasSectionPage(project),theme,viewOnly:viewOnlyNow()};}
+function paletteContext(){const page=shownPage(project);return {media:!!page.media,section:!page.kind,tool:(dockTool==='hand'?'hand':'select') as 'select'|'hand',hasSelection:!!page.blocks.find(b=>b.id===selected),canUndo:edits.undo.length>0,canRedo:edits.redo.length>0,viewport:(device==='mobile'?'mobile':'desktop') as 'mobile'|'desktop',pages:visiblePages(project).map(p=>({id:p.id,name:p.name,active:p.id===page.id})),theme,viewOnly:viewOnlyNow()};}
 /** The rows a person last ran from 빠른 실행, newest first: this Mac's, kept for the next empty window. */
 const QUICK_RECENT='aphrodite-quick-recent-v1';
 function quickRecent():string[]{try{const v=JSON.parse(store.getItem(QUICK_RECENT)||'[]');return Array.isArray(v)?v.filter((k):k is string=>typeof k==='string').slice(0,3):[];}catch{return [];}}
@@ -1051,25 +1016,6 @@ function wsPreview(){
   chip.setAttribute('style',avatarStyle(preview));
   chip.innerHTML=avatarContent(preview);
 }
-/** Choosing a typeface: what this Mac already has, and what the app can install for you. */
-function fontPickerModal(){
-  const current=project.system.headingFamily??'';
-  const mine=(installedFonts??[]).filter(f=>!fontQuery||f.family.toLowerCase().includes(fontQuery.toLowerCase()));
-  const missing=fontsFor('all').filter(f=>!hasFamily(f.family)&&(!fontQuery||f.family.toLowerCase().includes(fontQuery.toLowerCase())));
-  const row=(family:string,note:string,installedHere:boolean)=>`<button type="button" class="font-row" data-action="font-choose" data-family="${esc(family)}" aria-pressed="${family===current}" style="font-family:${esc(fontStack({family,category:project.system.font}))}"><span class="font-row-name">${esc(family)}</span><small>${esc(note)}</small>${family===current?icon('check'):''}${installedHere?`<em class="font-mine">${ui('yours','내 폴더')}</em>`:''}</button>`;
-  const installRow=(f:FreeFont)=>`<div class="font-row font-row-install"><span class="font-row-name">${esc(f.family)}</span><small>${esc(uiLanguage==='ko'?f.ko:f.en)}</small><button type="button" class="secondary-button" data-action="font-install" data-id="${esc(f.id)}"${fontBusy===f.id?' disabled':''}>${fontBusy===f.id?ui('Installing…','설치 중…'):ui('Install','설치')}</button></div>`;
-  showModal(ui('Typeface','서체'),ui('Pick from the fonts on this Mac and freely licensed fonts the app can install.','이 Mac에 있는 서체와, 앱이 설치할 수 있는 자유 라이선스 서체에서 고릅니다.'),
-`<label class="search-box font-search">${icon('search')}<input id="font-search" autocomplete="off" aria-label="${ui('Find a font','서체 찾기')}" placeholder="${ui('Find a font…','서체 찾기…')}" value="${esc(fontQuery)}"></label>
-<div class="font-list">
-  <p class="ws-menu-label">${ui('Default','기본')}</p>
-  ${row('',ui('Follow the design system','디자인 시스템을 따름'),false)}
-  <p class="ws-menu-label">${ui('Installed on this Mac','이 Mac에 설치됨')} · ${mine.length}</p>
-  ${mine.slice(0,120).map(f=>row(f.family,'',f.installed_here)).join('')||`<p class="panel-description">${ui('Nothing matched.','일치하는 서체가 없습니다.')}</p>`}
-  ${missing.length?`<p class="ws-menu-label">${ui('Free to install','설치할 수 있는 자유 서체')} · ${missing.length}</p>${missing.map(installRow).join('')}`:''}
-</div>
-<p class="fine-print">${ui('Installing copies the font file into your own font folder. Exported HTML names the family and keeps a fallback, so a reader without it still sees a sensible page.','설치하면 서체 파일이 내 폰트 폴더에 복사됩니다. 내보낸 HTML은 서체 이름과 대체 서체를 함께 적으므로, 그 서체가 없는 사람도 무리 없이 보입니다.')}</p>`,true);
-  modalRoot.querySelector<HTMLInputElement>('#font-search')?.focus();
-}
 function workspaceModal(ws:Workspace|undefined){
   const count=ws?workspaceCounts(library)[ws.id]??0:0;
   showModal(ws?ui('Workspace settings','작업 공간 설정'):ui('New workspace','새 작업 공간'),ws?ui('Change its name and avatar, or delete it.','이름과 아바타를 바꾸거나 작업 공간을 지웁니다.'):ui('Boards are listed per workspace. Everything stays on this Mac.','보드는 작업 공간별로 보입니다. 모든 것은 이 Mac에 남습니다.'),workspaceFormHtml(uiLanguage,ws,{canDelete:workspaces.workspaces.length>1,projectCount:count}));
@@ -1114,9 +1060,15 @@ async function resolveLocalBytes(id:string,projectId=project.id):Promise<{bytes:
 function refreshLibraryPanel(){
   const host=app.querySelector('.library-content');
   if(!host)return;
-  host.innerHTML=libraryHtml();hydrateIcons();bindDragAndDrop();
+  host.innerHTML=libraryHtml(assetsTab());hydrateIcons();
   hydrateLocalImages(host,resolveLocal);
-  if(tab==='archive')archive.hydratePosters(host);
+  if(assetsTab()==='archive')archive.hydratePosters(host);
+}
+/** Draws the panel, and the archive's cards and pictures once they are read when it is what the panel shows. */
+async function openArchive(d?:Dispatch){
+  render(d);
+  if(panelView!=='assets'||assetsTab()!=='archive')return;
+  await archive.load();refreshLibraryPanel();
 }
 function hubRefresh(d?:Dispatch){
   const grid=document.querySelector('#project-grid');
@@ -1157,13 +1109,13 @@ function render(d?:Dispatch) {
   ensureSpace(project);const activeFrame=project.space!.frames[page.id];device=activeFrame.preset==='mobile'?'mobile':'desktop';
   const presetIcon:Record<FramePreset,string>={desktop:icon('monitor'),tablet:icon('tablet'),mobile:icon('smartphone'),custom:icon('monitor')};
   // 0.3-L4b: the untouched starter page is not drawn or listed, and the section tools wait for a section page (src/editor/starter.ts).
-  const sections=hasSectionPage(project),shown=visiblePages(project),boardOnly=!sections,tabs=sections?(['components', 'layers', 'assets', 'archive'] as const):tab==='archive'?(['archive'] as const):[];
-  const fs:FrameState={language:uiLanguage,panelOpen:panelIsOpen(),boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,sections,empty:!shown.length,emptyWhy:nothingToSee(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card};
+  const sections=hasSectionPage(project),shown=visiblePages(project);
+  const fs:FrameState={language:uiLanguage,panelOpen:panelIsOpen(),boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,empty:!shown.length,emptyWhy:nothingToSee(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card};
   paintApp(`
   <div class="studio" data-keep="studio" data-panel="${bare?'bare':panelIsOpen()?'open':'folded'}" data-panel-pin="${pins.panel}" data-card="${cardState()}" data-card-arriving="${cardArriving}" data-card-pin="${pins.card}">
     <main class="workbench" data-keep="workbench">
 
-      <div class="canvas-scroll space ui-floor" id="canvas-scroll" data-keep="space" data-tool="${dockTool}"><div class="space-world" id="space-world" data-keep="world">${project.pages.map(p=>{const f=project.space!.frames[p.id];const active=p.id===page.id;const w=frameWidth(f);const free=isFreePage(p),media=p.kind==='media'?p.media:undefined,item=free||!!media;return `<section class="space-frame ui-board-page ${active?'active':''} ${pagePicked===p.id?'is-picked':''} ${p.proposal?'proposal':''} ${enteredPage===p.id?'entered':''}" data-page-id="${esc(p.id)}"${isStarterPage(project,p)?' hidden':''} data-keep="frame:${esc(p.id)}" style="left:${f.x}px;top:${f.y}px;width:${w}px"><header class="frame-head ui-frame-head"><button type="button" class="frame-name" data-action="page" data-id="${esc(p.id)}" data-frame-handle="${esc(p.id)}" data-tip="${word('frame.handleHint',uiLanguage)}">${media?icon(media.mime.startsWith('video/')?'play':'image'):free?icon('file-code-2'):presetIcon[f.preset]}<span class="ui-frame-name">${esc(p.name)}</span>${p.proposal?`<em class="frame-proposal ui-pill ui-pill-agent">${word('frame.proposal',uiLanguage)} · ${esc(p.proposal.label)}</em>`:''}</button><span class="frame-meta">${frameSizeHtml(p,f,w,active&&!media,item)}</span>${p.proposal?`<span class="frame-proposal-actions"><button type="button" class="ui-btn ui-btn-primary" data-action="proposal-accept" data-id="${esc(p.id)}">${word('frame.useThis',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="proposal-keep" data-id="${esc(p.id)}">${word('frame.keepAsPage',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-quiet" data-action="proposal-discard" data-id="${esc(p.id)}">${word('frame.discard',uiLanguage)}</button></span>`:''}</header>${free?freePageItem(p,f):media?mediaItem(p,media,f):''}${active?`<div class="design-page" id="design-canvas" style="${esc(themeVars(project))}"${item?' hidden':''}><button class="canvas-add" data-action="add-section">${icon('plus')}<span>${page.blocks.length ? word('frame.addASection',uiLanguage) : word('frame.firstComponent',uiLanguage)}</span></button></div>`:item?'':`<div class="design-page design-page-inert" style="${esc(themeVars(project))}">${renderTree(p.blocks,project)}</div>`}</section>`;}).join('')}</div></div>
+      <div class="canvas-scroll space ui-floor" id="canvas-scroll" data-keep="space" data-tool="${dockTool}"><div class="space-world" id="space-world" data-keep="world">${project.pages.map(p=>{const f=project.space!.frames[p.id];const active=p.id===page.id;const w=frameWidth(f);const free=isFreePage(p),media=p.kind==='media'?p.media:undefined,item=free||!!media;return `<section class="space-frame ui-board-page ${active?'active':''} ${pagePicked===p.id?'is-picked':''} ${p.proposal?'proposal':''} ${enteredPage===p.id?'entered':''}" data-page-id="${esc(p.id)}"${isStarterPage(project,p)?' hidden':''} data-keep="frame:${esc(p.id)}" style="left:${f.x}px;top:${f.y}px;width:${w}px"><header class="frame-head ui-frame-head"><button type="button" class="frame-name" data-action="page" data-id="${esc(p.id)}" data-frame-handle="${esc(p.id)}" data-tip="${word('frame.handleHint',uiLanguage)}">${media?icon(media.mime.startsWith('video/')?'play':'image'):free?icon('file-code-2'):presetIcon[f.preset]}<span class="ui-frame-name">${esc(p.name)}</span>${p.proposal?`<em class="frame-proposal ui-pill ui-pill-agent">${word('frame.proposal',uiLanguage)} · ${esc(p.proposal.label)}</em>`:''}</button><span class="frame-meta">${frameSizeHtml(p,f,w,active&&!media,item)}</span>${p.proposal?`<span class="frame-proposal-actions"><button type="button" class="ui-btn ui-btn-primary" data-action="proposal-accept" data-id="${esc(p.id)}">${word('frame.useThis',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="proposal-keep" data-id="${esc(p.id)}">${word('frame.keepAsPage',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-quiet" data-action="proposal-discard" data-id="${esc(p.id)}">${word('frame.discard',uiLanguage)}</button></span>`:''}</header>${free?freePageItem(p,f):media?mediaItem(p,media,f):''}${active?`<div class="design-page" id="design-canvas" style="${esc(themeVars(project))}"${item?' hidden':''}></div>`:item?'':`<div class="design-page design-page-inert" style="${esc(themeVars(project))}">${renderTree(p.blocks,project)}</div>`}</section>`;}).join('')}</div></div>
 
       ${shown.length?'':`<div class="board-empty ui-empty" role="note">${icon('upload','ui-icon ui-icon-lg')}<p class="ui-empty-title">${word('frame.emptyTitle',uiLanguage)}</p><p class="ui-empty-text">${word('frame.emptyHint',uiLanguage)}</p></div>`}
     </main>
@@ -1177,15 +1129,14 @@ function render(d?:Dispatch) {
     <aside class="inspector ui-frame-card" aria-label="${esc(word('card.label',uiLanguage))}">${inspectorPanelHtml()}</aside>
     <div class="ui-frame-bottom" data-keep="request:${esc(project.id)}">${requestBarHtml()}</div>
     ${bare?bareHintHtml(uiLanguage,viewOnlyNow()):''}
-  </div><span id="editor-state" class="sr-state" role="status" aria-live="polite">${stateLine({page:page.name,blocks:page.blocks.length,selectedKind:page.blocks.find(b=>b.id===selected)?.kind,selectedName:page.blocks.find(b=>b.id===selected)?catalog.find(c=>c.kind===page.blocks.find(b=>b.id===selected)!.kind)?.name:undefined,selectedPage:!page.blocks.some(b=>b.id===selected)&&pagePicked?project.pages.find(p=>p.id===pagePicked)?.name:undefined,system:project.system.name,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage})}</span>`);
+  </div><span id="editor-state" class="sr-state" role="status" aria-live="polite">${stateLine({page:page.name,blocks:page.blocks.length,selectedKind:page.blocks.find(b=>b.id===selected)?.kind,selectedName:(b=>b&&blockName(b.kind,uiLanguage))(page.blocks.find(b=>b.id===selected)),selectedPage:!page.blocks.some(b=>b.id===selected)&&pagePicked?project.pages.find(p=>p.id===pagePicked)?.name:undefined,system:project.system.name,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage})}</span>`);
   const canvas=app.querySelector('#design-canvas')!;
   if(device==='desktop'&&page.blocks.some(b=>b.variant==='app-shell'))canvas.classList.add('moa-desktop');
-  const add=canvas.querySelector('.canvas-add')!.outerHTML;
-  canvas.innerHTML=renderTree(page.blocks,project,undefined,(b,content)=>`<div class="block-wrap${b.parentId?'':' ui-block-top'} ${selected===b.id?'selected':''}" data-block-id="${esc(b.id)}" data-kind="${b.kind}" tabindex="0" role="group" aria-label="${esc(word('frame.blockLabel',uiLanguage,{title:b.title,kind:b.kind}))}"><div class="block-selection-label" data-move-id="${b.id}">${icon('grip-vertical')}${esc(b.kind)} · ${b.provider??'own'}</div>${b.kind==='frame'?`<span class="editor-frame-name">${esc(b.title)}</span>`:''}${content}</div>`)+add;
+  canvas.innerHTML=renderTree(page.blocks,project,undefined,(b,content)=>`<div class="block-wrap${b.parentId?'':' ui-block-top'} ${selected===b.id?'selected':''}" data-block-id="${esc(b.id)}" data-kind="${b.kind}" tabindex="0" role="group" aria-label="${esc(word('frame.blockLabel',uiLanguage,{title:b.title,kind:b.kind}))}"><div class="block-selection-label" data-move-id="${b.id}">${icon('grip-vertical')}${esc(blockName(b.kind,uiLanguage))}</div>${b.kind==='frame'?`<span class="editor-frame-name">${esc(b.title)}</span>`:''}${content}</div>`);
   mountSpace(d);mountBoard(d);mountPeek();placeViewHighlight();watchBar();
   hydrateLocalImages(app,resolveLocal);
-  decorateInspector(shownPage(project));
-  hydrateIcons(); bindDragAndDrop(); syncStateAttributes();
+  bindInspector(shownPage(project));
+  hydrateIcons(); syncStateAttributes();
   const layers=app.querySelector<HTMLElement>('.layer-list');if(layers)mountLayerReorder(layers,page.blocks,layerCommit,commandDone,uiLanguage==='ko');
   mountPointer(canvas as HTMLElement,page);
 }
@@ -1197,7 +1148,7 @@ function layoutCommit(command:EditorCommand,e:Event){const d=who(e);if(!d||heldB
 /** What a move in the layer list or on the canvas says: with Undo for the change it made, or the reason nothing changed. */
 function commandDone(message:string,moved?:Change|null){if(moved)undoable(message,moved);else toast(message);}
 /** The card: its tabs, then what the tab shows. A picture or a video has no code, so its card shows 속성 and says why 코드 is off. */
-function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='media',tab=media?'props':cardTab,item=media||isFreePage(page);return `<div class="card-head">${cardTabsHtml(cardTab,uiLanguage,media)}${cardToolsHtml(uiLanguage,pins.card,!isStarterPage(project,page))}</div><div class="card-body" id="card-body" role="tabpanel" aria-labelledby="card-tab-${tab}">${tab!=='code'&&pageNamed===page.id?pagePickedHtml(page):''}${tab==='code'?pageCodeHtml(project,uiLanguage):item?itemFactsHtml(page):inspectorHtml(page)}</div>`;}
+function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='media',tab=media?'props':cardTab;return `<div class="card-head">${cardTabsHtml(cardTab,uiLanguage,media)}${cardToolsHtml(uiLanguage,pins.card,!isStarterPage(project,page))}</div><div class="card-body" id="card-body" role="tabpanel" aria-labelledby="card-tab-${tab}">${tab==='code'?pageCodeHtml(project,uiLanguage):inspectorHtml(page)}</div>`;}
 /**
  * Selecting is not editing, so it does not draw the page again. A full render() replaced the whole
  * canvas on every click — the page flashed and every picture reloaded. Only what shows the selection
@@ -1218,16 +1169,12 @@ function foldPanel(){const open=panelIsOpen();panels={left:open?'collapsed':'ope
 let bare=false,cardOpen=false,cardLeaving=false,cardTimer=0,cardArriving=false,arriveTimer=0;
 /** 0.3-SF: the page the card shows, whichever way the card was opened, and none while a block is selected or the card is put away. Written by syncPagePick alone. */
 let pagePicked='';
-/** The page picked by its name on the board: the card then starts with the page's own rows. */
-let pageNamed='';
 /** The page's size beside its name; on the open page it is the button that opens the page width menu. */
 function frameSizeHtml(p:Page,f:FrameLayout,w:number,menu:boolean,item:boolean){const text=`${w} × ${item?f.height??FREE_PAGE_HEIGHT:word('frame.autoHeight',uiLanguage)}`;return menu?`<button type="button" class="ui-frame-size ui-frame-size-btn" data-pop="frame-width" data-frame-preset="${esc(p.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(word('frame.widthMenu',uiLanguage))} · ${esc(text)}" data-tip="${esc(word('frame.widthMenu',uiLanguage))}">${esc(text)}</button>`:`<span class="ui-frame-size">${esc(text)}</span>`;}
 /** The page width menu: the widths a page can take, the current one checked. */
 function widthMenuHtml(){const page=currentPage(project),f=project.space?.frames[page.id];if(!f)return '';return `<p class="ui-menu-label">${esc(word('frame.widthMenu',uiLanguage))}</p>${framePresets.map(o=>`<button type="button" class="ui-menu-item ui-checkable" role="menuitemradio" aria-checked="${o.id===f.preset}" data-action="frame-preset" data-id="${esc(page.id)}" data-preset="${o.id}"><span>${esc(uiLanguage==='ko'?o.ko:o.en)}</span>${o.id===f.preset?checkMark():''}</button>`).join('')}`;}
-/** The page's own rows at the top of the card while the page is picked by its name: its width and 이 페이지만 보기. */
-function pagePickedHtml(page:Page){const f=project.space?.frames[page.id],preset=framePresets.find(o=>o.id===f?.preset),l=uiLanguage;return `<section class="ui-card-page" aria-label="${esc(word('card.page',l))}"><h4 class="ui-card-page-title">${esc(word('card.page',l))} · ${esc(page.name)}</h4>${page.media||!preset?'':`<div class="ui-card-page-row"><span>${esc(word('card.pageSize',l))}</span><button type="button" class="ui-btn ui-btn-secondary" data-pop="frame-width" data-frame-preset="${esc(page.id)}" aria-haspopup="menu" aria-expanded="false">${esc(l==='ko'?preset.ko:preset.en)}${icon('chevron-down','ui-icon ui-icon-xs')}</button></div>`}<div class="ui-card-page-row"><span>${esc(word('card.pageView',l))}</span><button type="button" class="ui-btn ui-btn-quiet" data-action="page-view" data-id="${esc(page.id)}">${icon('eye','ui-icon ui-icon-sm')}<span>${esc(word('frame.seeThisPageOnItsOwn',l))}</span></button></div></section>`;}
 /** Reads the picked page off the card and the selection. */
-function syncPagePick(){const page=shownPage(project),next=screen==='editor'&&cardOpen&&!cardLeaving&&!bare&&!isStarterPage(project,page)&&!page.blocks.some(b=>b.id===selected)?page.id:'';if(pageNamed&&pageNamed!==next){pageNamed='';app.querySelector('.ui-frame-card .ui-card-page')?.remove();}if(next!==pagePicked){pagePicked=next;paintPagePick();}}
+function syncPagePick(){const page=shownPage(project),next=screen==='editor'&&cardOpen&&!cardLeaving&&!bare&&!isStarterPage(project,page)&&!page.blocks.some(b=>b.id===selected)?page.id:'';if(next!==pagePicked){pagePicked=next;paintPagePick();}}
 /** Shows which page is picked, without drawing the board again. */
 function paintPagePick(){app.querySelectorAll<HTMLElement>('.space-frame[data-page-id]').forEach(s=>s.classList.toggle('is-picked',s.dataset.pageId===pagePicked));}
 let nudgeTimer=0,pendingNudgeFrames=0;
@@ -1281,14 +1228,13 @@ function panelBodyHtml(shown:Page[],page:Page,sections:boolean){
     return `<div class="ui-frame-chat"><div class="ui-frame-chat-agent">${connected?`<span class="status-dot" aria-hidden="true"></span><strong>${esc(allowedText())}</strong><span class="ui-frame-chat-meta">${esc(word('chat.terminal',l))}</span>`:`<span class="ui-frame-chat-meta">${esc(word('chat.none',l))}</span>`}${connected?`<button type="button" class="ui-icon-btn" data-action="agent-connect" aria-label="${esc(word('chat.manage',l))}" data-tip="${esc(word('chat.manage',l))}">${icon('unplug','ui-icon ui-icon-sm')}</button>`:''}</div><p class="ui-caps">${esc(word('chat.done',l))}</p>${done.length?`<ol class="ui-frame-chat-list">${done.map(c=>`<li>${icon('check','ui-icon ui-icon-sm')}<div><strong>${esc(c.reason||c.source)}</strong><span>${esc(describeCaller(c.author.name).name)}</span><span class="ui-frame-chat-meta">${where(c)}<time>${esc(time(c.at))}</time></span></div></li>`).join('')}</ol>`:`<p class="ui-empty-text">${esc(word('chat.nothing',l))}</p>`}</div>`;
   }
   if(panelView==='layers'){
-    const blocks=page.blocks.length&&!isFreePage(page)&&!page.media?(()=>{const was=tab;tab='layers';const h=libraryHtml();tab=was;return `<div class="section-label ui-list-head"><span class="ui-list-title">${esc(word('layers.blocks',l))}</span></div><div class="layers-blocks">${h}</div>`;})():'';
+    const blocks=page.blocks.length&&!isFreePage(page)&&!page.media?`<div class="section-label ui-list-head"><span class="ui-list-title">${esc(word('layers.blocks',l))}</span></div><div class="layers-blocks">${libraryHtml('layers')}</div>`:'';
     return `<div class="section-label ui-list-head"><span class="ui-list-title">${esc(word('layers.title',l))}</span><span class="ui-list-count">${shown.length}</span><button class="tiny-button ui-icon-btn" data-action="new-frame" aria-label="${word('frame.addPage',uiLanguage)}" data-tip="${word('frame.addPage',uiLanguage)}">${icon('plus','ui-icon ui-icon-sm')}</button></div>
       <div class="pages-list">${shown.map(p => `<div class="page-row ${p.id === page.id ? 'active' : ''}"><button class="ui-row ui-row-md" data-action="page" data-nav="fit" data-id="${esc(p.id)}" aria-current="${p.id === page.id}">${p.media?icon(p.media.mime.startsWith('video/')?'play':'image','ui-icon ui-icon-sm'):p.kind==='html'?icon('file-code-2','ui-icon ui-icon-sm'):icon('file','ui-icon ui-icon-sm')}<span class="ui-row-name">${esc(p.name)}</span><span class="ui-row-meta ui-mono">${pageKindTag(p)}</span></button>${p.id === page.id ? `<button class="ui-icon-btn" data-action="page-menu" aria-label="${control('Page options')}" data-tip="${control('Page options')}">${icon('ellipsis','ui-icon ui-icon-sm')}</button>` : ''}</div>`).join('')}</div>${blocks}`;
   }
   const media=project.pages.filter(p=>p.media&&!isStarterPage(project,p));
-  const sub=sections?(['components','assets','archive'] as const):(['archive'] as const);
-  const subTab=(sub as readonly string[]).includes(tab)?tab:sub[0];
-  return `<div class="ui-frame-assets-top"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-pop="rail-file" aria-haspopup="menu" aria-expanded="false">${icon('file-plus','ui-icon ui-icon-sm')}<span>${esc(word('rail.file',l))}</span></button><p class="ui-help library-drop">${esc(word('pop.dropNote',l))}</p></div><div class="section-label ui-list-head"><span class="ui-list-title">${esc(word('assets.mine',l))}</span><span class="ui-list-count">${media.length}</span></div>${media.length?`<div class="pages-list">${media.map(p=>`<div class="page-row"><button class="ui-row ui-row-md" data-action="page" data-nav="fit" data-id="${esc(p.id)}">${icon(p.media!.mime.startsWith('video/')?'play':'image','ui-icon ui-icon-sm')}<span class="ui-row-name">${esc(p.name)}</span><span class="ui-row-meta ui-mono">${esc(p.media!.mime.split('/')[1]??'')}</span></button></div>`).join('')}</div>`:`<p class="ui-empty-text ui-frame-assets-none">${esc(word('assets.none',l))}</p>`}<div class="library-tabs ui-tabs" role="tablist" aria-label="${esc(word('view.assets',l))}">${sub.map(t=>`<button role="tab" aria-selected="${t===subTab}" class="ui-tab ${t===subTab?'active':''}" data-action="tab" data-tab="${t}">${control(t==='components'?'Blocks':t[0].toUpperCase()+t.slice(1))}</button>`).join('')}</div><div class="library-content">${(()=>{const was=tab;tab=subTab;const h=libraryHtml();tab=was;return h;})()}</div>`;
+  const subTab=assetsTab();
+  return `<div class="ui-frame-assets-top"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-pop="rail-file" aria-haspopup="menu" aria-expanded="false">${icon('file-plus','ui-icon ui-icon-sm')}<span>${esc(word('rail.file',l))}</span></button><p class="ui-help library-drop">${esc(word('pop.dropNote',l))}</p></div><div class="section-label ui-list-head"><span class="ui-list-title">${esc(word('assets.mine',l))}</span><span class="ui-list-count">${media.length}</span></div>${media.length?`<div class="pages-list">${media.map(p=>`<div class="page-row"><button class="ui-row ui-row-md" data-action="page" data-nav="fit" data-id="${esc(p.id)}">${icon(p.media!.mime.startsWith('video/')?'play':'image','ui-icon ui-icon-sm')}<span class="ui-row-name">${esc(p.name)}</span><span class="ui-row-meta ui-mono">${esc(p.media!.mime.split('/')[1]??'')}</span></button></div>`).join('')}</div>`:`<p class="ui-empty-text ui-frame-assets-none">${esc(word('assets.none',l))}</p>`}${sections?`<div class="library-tabs ui-tabs" role="tablist" aria-label="${esc(word('view.assets',l))}">${(['assets','archive'] as const).map(t=>`<button role="tab" aria-selected="${t===subTab}" class="ui-tab ${t===subTab?'active':''}" data-action="tab" data-tab="${t}">${control(t==='assets'?'Assets':'Archive')}</button>`).join('')}</div>`:''}<div class="library-content">${libraryHtml(subTab)}</div>`;
 }
 /** The request bar. In-app chat is not in this build, so it never sends: with a terminal agent connected it makes the request into a line to paste; with none, it offers the connection. */
 const requestDrafts=new Map<string,string>();
@@ -1309,14 +1255,6 @@ function requestLine(){
   const pickName=selected?currentPage(project).blocks.find(b=>b.id===selected)?.title:cardOpen?shownPage(project).name:'';
   return word('bar.line',uiLanguage,{request:requestText().trim(),board:project.name,pick:pickName?word('bar.linePick',uiLanguage,{name:pickName}):''});
 }
-/** A free page or a file on the board: what it is, its size and place, and what can be done with it here. */
-function itemFactsHtml(page:Page){
-  const l=uiLanguage,f=project.space?.frames[page.id],media=page.media;
-  const kind=media?word(media.mime.startsWith('video/')?'item.video':'item.picture',l):word('item.free',l);
-  const box=f?`<div class="ui-frame-facts">${[[word('item.width',l),media?.width??frameWidth(f)],[word('item.height',l),media?.height??f.height??FREE_PAGE_HEIGHT],[word('item.x',l),Math.round(f.x)],[word('item.y',l),Math.round(f.y)]].map(([k,v])=>`<span><b>${k}</b>${esc(String(v))}</span>`).join('')}</div>`:'';
-  const file=media?`<section class="inspector-section"><h2>${esc(word('item.file',l))}</h2><dl class="ui-frame-dl"><dt>${esc(word('item.format',l))}</dt><dd>${esc(media.mime)}</dd>${media.duration?`<dt>${esc(word('item.length',l))}</dt><dd>${Math.floor(media.duration/60)}:${String(Math.round(media.duration%60)).padStart(2,'0')}</dd>`:''}</dl><p class="ui-help">${esc(word('item.mediaWhy',l))}</p></section>`:`<section class="inspector-section"><p class="ui-help">${icon('info','ui-icon ui-icon-sm')}${esc(word('item.freeWhy',l))}</p><p class="ui-help">${esc(word('item.unpack',l))}</p></section>`;
-  return `<div class="ui-frame-item"><div class="inspector-title"><span>${esc(page.name)}</span><span class="inspector-kicker">${esc(kind)}</span></div><section class="inspector-section"><h2>${esc(word('item.sizePlace',l))}</h2>${box}</section>${file}</div>`;
-}
 /** The card's tab moved: the thumb slides on the tabs already drawn, and only what the tab shows is drawn again. */
 function paintCard(){
   const aside=app.querySelector<HTMLElement>('.inspector'),tabs=aside?.querySelector<HTMLElement>('.card-tabs'),body=aside?.querySelector<HTMLElement>('.card-body');
@@ -1324,7 +1262,7 @@ function paintCard(){
   const next=new DOMParser().parseFromString(inspectorPanelHtml(),'text/html');
   tabs.dataset.at=next.querySelector<HTMLElement>('.card-tabs')!.dataset.at!;
   tabs.querySelectorAll<HTMLElement>('[role="tab"]').forEach(t=>t.setAttribute('aria-selected',String(t.dataset.tab===cardTab)));
-  body.replaceWith(next.querySelector('.card-body')!);decorateInspector(shownPage(project));hydrateIconsIn(aside);syncStateAttributes();
+  body.replaceWith(next.querySelector('.card-body')!);bindInspector(shownPage(project));hydrateIconsIn(aside);syncStateAttributes();
 }
 function selectBlock(id:string,d?:Dispatch){
   const moved=id!==selected;
@@ -1339,12 +1277,10 @@ function selectBlock(id:string,d?:Dispatch){
   canvas.querySelectorAll<HTMLElement>('.block-wrap[data-block-id]').forEach(el=>el.classList.toggle('selected',el.dataset.blockId===id));
   app.querySelectorAll<HTMLElement>('.layer[data-layer-id]').forEach(el=>el.classList.toggle('selected',el.dataset.layerId===id));
   aside.replaceChildren();
-  aside.insertAdjacentHTML('beforeend',inspectorPanelHtml());decorateInspector(shownPage(project));
+  aside.insertAdjacentHTML('beforeend',inspectorPanelHtml());bindInspector(shownPage(project));
   hydrateIconsIn(aside);paintPagePick();syncStateAttributes();
   mountPointer(canvas,page);
 }
-/** The value offered in the fixed-width field when the block uses a percentage. */
-const defaultBlockWidthPx=320;
 function cardItemId(page:Page){return page.blocks.find(b=>b.id===selected)?.id??'';}
 function bindCardTarget(root:ParentNode,page:Page){
   for(const el of root.querySelectorAll<HTMLElement>('[data-action],[data-pop],input,textarea,select,form')){
@@ -1360,39 +1296,17 @@ function dismissStaleCardMenus(){
   const form=modalRoot.querySelector<HTMLElement>('#page-rename-form[data-target-board]');
   if(form&&!currentCardTarget(form.dataset))closeModal();
 }
-function decorateInspector(page:Page){
+/** The card just drawn: its pictures looked up, and its controls bound to what they were drawn for. */
+function bindInspector(page:Page){
   inspectedId=selected;
-  const inspected = page.blocks.find(b => b.id === selected);
-  if (inspected) {
-    const identity = componentIdentity(inspected);
-    app.querySelector('.selected-component-label')?.insertAdjacentHTML('afterend', `<code class="component-contract-id">${identity.componentId} · v${identity.componentVersion}</code>${inspected.kind === 'hero' ? `<label class="edit-field">${ui('Composition','구성')}<select id="hero-variant" aria-label="Hero composition">${patternVariants("hero").map(v => `<option value="${v}" ${identity.variant===v?"selected":""}>${directions.find(d=>d.variant===v)?.name??ui('Editorial wide · 36:64','에디토리얼 와이드 · 36:64')}</option>`).join("")}</select></label>` : ''}`);
-    const select = (key: string, label: string, values: readonly string[], value: string) => `<label class="edit-field">${label}<select data-kit-option="${key}" aria-label="${label}">${values.map(v=>`<option value="${v}" ${v===value?'selected':''}>${v}</option>`).join('')}</select></label>`;
-    const options = inspected.options ?? {};
-    const extra = isPattern(inspected.kind) ? `<p class="panel-description">${esc(patternSpecs[inspected.kind].help)}</p>${select('variant',ui('Block variation','블록 변형'),patternVariants(inspected.kind),identity.variant)}${select('state',ui('Block state','블록 상태'),patternStates(inspected.kind),options.state ?? 'default')}${select('density',ui('Block density','블록 밀도'),['comfortable','compact'],options.density ?? 'comfortable')}${['cards','stats'].includes(inspected.kind)?select('columns',ui('Grid columns','그리드 열'),['1','2','3','4'],String(options.columns ?? 3)):''}` : inspected.kind==='hero' ? `<label class="edit-field">${ui('Eyebrow','아이브로')}<input data-field="eyebrow" autocomplete="off" aria-label="Hero eyebrow" value="${esc(inspected.eyebrow ?? '')}" placeholder="설정하면 기본 영문 장식 문구가 제거됩니다"></label>${select('media',ui('Hero media','히어로 미디어'),['image','calendar'],options.media ?? 'image')}<label class="edit-field">${ui('Media label','미디어 라벨')}<input data-kit-option="placeholder" autocomplete="off" aria-label="Hero media label" value="${esc(options.placeholder ?? '')}"></label>${options.media==='calendar'?`<label class="edit-field">${ui('Planning items','일정 항목')}<textarea data-kit-option="mediaText" autocomplete="off" aria-label="Hero planning items" rows="6">${esc(options.mediaText ?? defaultPlanningText)}</textarea></label><p class="panel-description">요일|업무|상태 — 이미지가 아닌 편집 가능한 HTML 일정입니다.</p>`:''}` : '';
-    app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',extra);
-    if(inspected.kind==='products')app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',select('variant',ui('Collection layout','컬렉션 배치'),patternVariants('products'),identity.variant)+`<label class="edit-field">${ui('Collection introduction','컬렉션 소개')}<textarea data-field="description" autocomplete="off" aria-label="Collection introduction" maxlength="2000">${esc(inspected.description??'')}</textarea></label><p class="panel-description">${ui('Images follow row position. Changing row order does not reorder image slots automatically. Demo lamp reuses the same fictional photo as Hero.','이미지는 행 위치에 연결됩니다. 텍스트 행의 순서를 바꾸면 이미지도 확인하세요. 데모 조명은 Hero와 같은 가상 제품 사진입니다.')}</p>${collectionRows(inspected).slice(0,30).map(row=>`<div class="collection-image-slot"><strong>${row.index+1}. ${esc(row.title)}</strong>${row.image?`<img src="${esc(row.image)}" alt="${esc(row.title)}">`:`<small>${ui('Image missing','이미지 미확보')}</small>`}<button class="plain-button" data-action="collection-image" data-index="${row.index}">${ui('Choose image','이미지 선택')} ${row.index+1}</button><button class="plain-button" data-action="collection-image-demo" data-index="${row.index}">${ui('Use demo lamp','데모 조명 사용')} ${row.index+1}</button><button class="plain-button" data-action="collection-image-clear" data-index="${row.index}">${ui('Clear slot','슬롯 비우기')} ${row.index+1}</button></div>`).join('')}`);
-    const b=inspected;
-    const candidates=Object.entries(providers).filter(([key])=>supportsProvider(key,b.kind));
-    const library=`<label class="edit-field">${ui('Implementation','구현')}<select id="component-provider" aria-label="Block implementation">${candidates.map(([key,v])=>`<option value="${key}" ${(b.provider??'own')===key?'selected':''}>${v.name}</option>`).join('')}</select></label><p class="panel-description">${esc(boardWords(providers[b.provider??'own'].source))}<br>${esc(word('msg.providers',uiLanguage))}</p>`;
-    const numeric=(key:string,label:string,value:number,min:number,max:number)=>`<label class="edit-field">${label}<input type="number" data-layout="${key}" autocomplete="off" aria-label="${label}" min="${min}" max="${max}" value="${value}"></label>`;
-    const l=b.layout??{};
-    const layout=`<h3>${ui('Layout & nesting','레이아웃·중첩')}</h3><label class="edit-field">${ui('Parent frame','상위 프레임')}<select id="parent-frame" aria-label="Parent frame"><option value="">${ui('Page root','페이지 최상위')}</option>${page.blocks.filter(x=>x.kind==='frame'&&canParent(page.blocks,b.id,x.id)).map(x=>`<option value="${x.id}" ${b.parentId===x.id?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label>${numeric('width',ui('Width percent','너비 비율'),l.width??100,10,100)}${numeric('widthPx',ui('Fixed width px','고정 너비 px'),l.widthPx??defaultBlockWidthPx,64,2000)}${numeric('height',ui('Height px','높이 px'),l.height??240,100,2000)}${b.kind==='frame'?`${select('layout-mode',ui('Frame layout','프레임 레이아웃'),['flow','free'],l.mode??'flow')}${numeric('columns',ui('Frame columns','프레임 열'),l.columns??1,1,4)}${numeric('gap',ui('Frame gap','프레임 간격'),l.gap??16,0,96)}${numeric('padding',ui('Frame padding','프레임 여백'),l.padding??24,0,96)}`:b.parentId?`${numeric('x',ui('Position X','위치 X'),l.x??0,0,1500)}${numeric('y',ui('Position Y','위치 Y'),l.y??0,0,1500)}`:''}<p class="panel-description">${esc(word('msg.nesting',uiLanguage))}</p>`;
-    app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',library+layout);
-    if(b.kind==='frame')app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',select('variant',ui('Frame recipe','프레임 레시피'),patternVariants('frame'),b.variant??'default')+'<p class="panel-description">app-* 레시피는 열·간격 규칙을 고정합니다. 일반 레이아웃 편집은 default로 전환하세요.</p>');
-  }
-  if(inspected&&supportsComponentTheme(inspected)){
-   const mode=inspected.theme?.mode??'project';
-   const effect=primaryEffect(inspected);
-   app.querySelector('#component-provider')?.closest('label')?.insertAdjacentHTML('afterend',`<p class="panel-description" role="status">${ui('Primary affects: ','메인 색상 적용 영역: ')}${ui(effect,({'fill':'채움 배경','text-border':'글자·테두리 (ghost는 글자)','border':'테두리만','neutral':'중립형 — 현재 변형의 기본 글자·배경에는 미적용'} as Record<string,string>)[effect])}</p>${mode==='custom'?`<label class="edit-field">${ui('HEX','HEX')}<input id="component-theme-hex" autocomplete="off" aria-label="Block primary hex" value="${componentAccent(inspected,project.system.accent)}" maxlength="7" pattern="#[a-fA-F0-9]{6}"></label>`:''}`);
-   app.querySelector('#component-provider')?.closest('label')?.insertAdjacentHTML('afterend',`<label class="edit-field">${ui('Block primary color','블록 메인 색상')}<select id="component-theme-mode" aria-label="Block color policy"><option value="project" ${mode==='project'?'selected':''}>${ui('Follow board','보드 색상 적용')}</option><option value="source" ${mode==='source'?'selected':''}>${ui('Adapter baseline','어댑터 기본색')}</option><option value="custom" ${mode==='custom'?'selected':''}>${ui('Custom color','개별 색상 지정')}</option></select></label>${mode==='custom'?`<label class="edit-field">${ui('Custom primary','개별 메인 색상')}<input type="color" id="component-theme-accent" aria-label="Block custom primary" value="${componentAccent(inspected,project.system.accent)}"></label>`:''}<p class="panel-description">${ui('Primary only. Fonts and surfaces still follow existing adapters. Baseline is not a full original DS.','메인 색상만 변경합니다. 폰트·표면색은 기존 어댑터를 따릅니다. 기본색은 원본 DS 전체 복원이 아닙니다.')}<br><span data-component-accent>${componentAccent(inspected,project.system.accent)}</span></p>`);
-  }
-  bindCardTarget(app.querySelector('.inspector')!,page);
+  const card=app.querySelector<HTMLElement>('.inspector')!;
+  hydrateLocalImages(card,resolveLocal);
+  bindCardTarget(card,page);
   dismissStaleCardMenus();
 }
-function libraryHtml() {
-  if (tab === 'archive') return referencesPanelHtml(archive.entries(), archive.scope(), uiLanguage === 'ko', nativeDesktop, hasSectionPage(project));
-  if (tab === 'layers') return `<div class="panel-description">${esc(word('layers.order',uiLanguage))}</div><div class="layer-list">${currentPage(project).blocks.map(b => `<button class="layer ${b.id === selected ? 'selected' : ''}" data-action="select" data-id="${b.id}" data-layer-id="${b.id}" data-tip="${esc(word('layers.reorderTip',uiLanguage,{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')}))}"><span data-layer-grip aria-hidden="true">${icon('grip-vertical')}</span>${icon(catalog.find(c => c.kind === b.kind)!.icon)}<span>${catalog.find(c => c.kind === b.kind)!.name}</span></button>`).join('') || `<p class="empty-state">${ui('Add your first block.','첫 블록을 넣으세요.')}</p>`}</div>`;
-  if (tab === 'assets') {
+function libraryHtml(view:'layers'|'assets'|'archive') {
+  if (view === 'archive') return referencesPanelHtml(archive.entries(), archive.scope(), uiLanguage === 'ko', nativeDesktop);
+  if (view === 'layers') return `<div class="panel-description">${esc(word('layers.order',uiLanguage))}</div><div class="layer-list">${currentPage(project).blocks.map(b => `<button class="layer ${b.id === selected ? 'selected' : ''}" data-action="select" data-id="${b.id}" data-layer-id="${b.id}" data-tip="${esc(word('layers.reorderTip',uiLanguage,{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')}))}"><span data-layer-grip aria-hidden="true">${icon('grip-vertical')}</span>${icon(catalog.find(c => c.kind === b.kind)!.icon)}<span>${esc(blockName(b.kind,uiLanguage))}</span></button>`).join('') || `<p class="empty-state">${esc(word('layers.none',uiLanguage))}</p>`}</div>`;
     const mine=readableImages(localLibrary);
     const chips=[{id:'all' as const,en:'All',ko:'전체'},...sampleCategories,...(nativeDesktop?[{id:'local' as const,en:'My library',ko:'내 라이브러리'}]:[])]
       .map(c=>`<button class="asset-chip" data-action="asset-category" data-category="${c.id}" aria-pressed="${assetCategory===c.id}">${esc(uiLanguage==='ko'?c.ko:c.en)}${c.id==='local'?`<small>${mine.length}</small>`:''}</button>`).join('');
@@ -1403,23 +1317,12 @@ function libraryHtml() {
     const scopeRow=assetCategory==='local'?`<div class="asset-chips asset-scopes" role="group" aria-label="${ui('Where the pictures live','사진이 있는 위치')}">${([['all','All','전체'],['project','This board','이 보드'],['global','Shared','공용']] as const).map(([id,en,ko])=>`<button class="asset-chip" data-action="local-scope" data-scope="${id}" aria-pressed="${localScope===id}">${ui(en,ko)}<small>${inScope(mine,id,project.id).length}</small></button>`).join('')}</div>`:'';
     const localTools=assetCategory==='local'?`<div class="asset-tools"><button class="secondary-button" data-action="local-import" data-scope="project">${icon('image-plus')}${ui('Add to this board','이 보드에 추가')}</button><button class="secondary-button" data-action="local-import" data-scope="global">${icon('image-plus')}${ui('Add to shared','공용에 추가')}</button><button class="secondary-button" data-action="local-reveal">${icon('folder-open')}${ui('Open the folder','폴더 열기')}</button><button class="secondary-button" data-action="local-refresh">${ui('Refresh','새로고침')}</button></div><p class="fine-print">${ui('Drop PNG, JPEG or WebP into the folder — your agent can write there too — then refresh. Nothing is uploaded.','폴더에 PNG·JPEG·WebP를 넣고 새로고침하세요. 에이전트가 직접 넣어도 됩니다. 아무것도 업로드되지 않습니다.')}</p>`:'';
     const empty=assetCategory==='local'&&!scoped.length?`<p class="panel-description">${ui('The folder is empty. Add images or let an agent write into it.','폴더가 비어 있습니다. 이미지를 추가하거나 에이전트가 넣도록 하세요.')}</p>`:'';
-    return `<div class="section-label">${ui('REFERENCE','레퍼런스')}</div><button class="reference-upload" data-action="reference">${project.reference ? `<img src="${esc(project.reference)}" alt="${ui('Uploaded reference','올린 레퍼런스')}">` : icon('image-plus')}<strong>${project.reference ? ui('View your reference','레퍼런스 보기') : ui('Bring your inspiration','영감을 가져와 보세요')}</strong><span>${ui('PNG, JPG, WebP · up to 2MB','PNG, JPG, WebP · 최대 2MB')}</span></button>
-    <div class="section-label">${ui('IMAGERY','이미지')}</div><p class="panel-description">${ui('Select a block, then pick a picture.','블록을 고른 뒤 사진을 고르세요.')}</p>
+    return `${project.reference?`<div class="section-label">${esc(word('assets.reference',uiLanguage))}</div><img class="ui-assets-reference" src="${esc(project.reference)}" alt="">`:''}<p class="panel-description">${esc(word('assets.pickFirst',uiLanguage))}</p>
     <div class="asset-chips" role="group" aria-label="${ui('Image categories','이미지 분류')}">${chips}</div>
     ${scopeRow}${localTools}${empty}<div class="asset-tiles">${tiles}</div>`;
-  }
-  return `<button class="secondary-button explorer-entry" data-action="theme-review">${ui("Compare color & font drafts","색상·폰트 초안 비교")}</button><button class="secondary-button explorer-entry" data-action="component-explorer">${ui("Compare across design systems","DS별 블록 비교")}</button><label class="search-box">${icon('search')}<input id="component-search" autocomplete="off" aria-label="Search blocks" placeholder="${ui('Find a block...','블록 찾기…')}" value="${esc(query)}"><kbd>/</kbd></label><div class="component-list">${componentCards()}</div><div class="library-hint">${icon('grip')}<span>${ui('Drag onto the canvas.','캔버스로 드래그하세요.')}<br>${ui('Or click + to add instantly.','또는 +를 눌러 바로 넣으세요.')}</span></div>`;
 }
 let assetCategory:SampleCategory|'all'|'local'='all';
 let localLibrary:LocalLibrary|undefined;let localScope:LocalScope='all';
-let installedFonts:{family:string;installed_here:boolean}[]|undefined;let fontDir='';let fontBusy='';let fontQuery='';
-async function loadFonts(force=false){
-  if(!nativeDesktop)return;
-  if(installedFonts&&!force)return;
-  try{const got=await invoke<{dir:string;fonts:{family:string;installed_here:boolean}[]}>('fonts_installed');installedFonts=got.fonts;fontDir=got.dir;}
-  catch{installedFonts=[];}
-}
-function hasFamily(family:string){return (installedFonts??[]).some(f=>f.family.toLowerCase()===family.toLowerCase());}
 /** Reads the folder once per session, and again whenever the person asks for a refresh. */
 let localLibraryGen=0;
 async function loadLocalLibrary(force=false,includeProject=screen==='editor'):Promise<LocalLibrary|undefined>{
@@ -1438,70 +1341,10 @@ const lookUpLocal=localLookups((id,scope)=>invoke<{mime:string;base64:string}>('
   else imgs.forEach(img=>{img.dataset.localMissing='gone';});
 });
 async function resolveLocal(id:string){if(cachedLocal(id))return;await lookUpLocal(id);}
-let explorerKind:BlockKind='button',explorerVariant='solid';
-let explorerGroup='All';
-let explorerFilter={...emptyCatalogFilter};
-let shelfPageIndex=0;
-function shelfHtml(){
- const slice=shelfPage(project.shelf??[],shelfPageIndex);shelfPageIndex=slice.page;
- return `<section class="catalog-shelf" aria-label="Assembly shelf"><strong>${ui('Board assembly shelf','보드 조립 선반')} · ${(project.shelf??[]).length}/12</strong><p>${ui('Saved with this board. Inspect at full size, then drag or Add. Canvas Undo does not change the shelf.','보드와 함께 저장됩니다. 크게 확인한 뒤 드래그하거나 추가하세요. 캔버스 실행 취소와는 별개입니다.')}</p><nav class="shelf-pagination" aria-label="Shelf pages">${Array.from({length:slice.pages},(_,i)=>`<button data-action="shelf-page" data-index="${i}" aria-label="Shelf page ${i+1}" aria-current="${i===slice.page?'page':'false'}">${i+1}</button>`).join('')}<small>${ui('Up to 4 live previews','실시간 미리보기 최대 4개')}</small></nav>${slice.items.map(({choice:c,index:i})=>`<article data-catalog-choice="${esc(JSON.stringify(c))}" aria-label="Drag ${c.provider} ${c.kind} ${c.variant}"><strong>${esc(c.kind)}</strong><code>${esc(c.provider)} / ${esc(c.variant)}</code><div class="shelf-preview" inert aria-hidden="true"><div class="design-page" style="${esc(themeVars(project))}">${renderTree([explorerBlock(c.kind,c.provider,c.variant)],project)}</div></div><small>${c.provider==='seed'||c.provider==='astryx'?ui('Native DS theme','DS 고유 테마'):ui('Board tokens · variant mapping','보드 토큰 · 변형별 매핑')}</small><button data-action="shelf-inspect" data-index="${i}" aria-label="Inspect ${c.provider} ${c.kind} ${c.variant}">${ui('Inspect','크게 보기')}</button><button data-action="shelf-add" data-index="${i}" aria-label="Add ${c.provider} ${c.kind} ${c.variant}">${ui('Add','추가')}</button><button data-action="shelf-remove" data-index="${i}" aria-label="Remove ${c.provider} ${c.kind} ${c.variant}">×</button></article>`).join('')||`<small>${ui('Choose “Pin to shelf” in the catalog.','카탈로그에서 선반에 담기를 선택하세요.')}</small>`}</section>`;
-}
-let inspection:{choice:CatalogChoice;projectId:string;pageId:string;parentId?:string;origin:'shelf'|'catalog';width:number}|null=null;
-function inspectChoice(choice:CatalogChoice,origin:'shelf'|'catalog'){
- const form=modalRoot.querySelector<HTMLFormElement>('#catalog-filter-form');
- if(origin==='catalog'&&form){const data=new FormData(form);explorerFilter=normalizeCatalogFilter(String(data.get('query')??''),String(data.get('provider')??'all'));}
- inspection={choice:{...choice},projectId:project.id,pageId:project.activePageId,parentId:undefined,origin,width:960};
- inspectionModal();
-}
-function inspectionModal(){
- if(!inspection)return;
- const {choice:c,width,parentId}=inspection,b=explorerBlock(c.kind,c.provider,c.variant),native=c.provider==='seed'||c.provider==='astryx';
- showModal(ui('Block preview','블록 크게 보기'),`${esc(c.provider)} / ${esc(c.kind)} / ${esc(c.variant)}`,`
- <div class="inspection-toolbar"><label>${ui('Preview width','미리보기 너비')}<select id="inspection-width" aria-label="Preview width">${[375,768,960,1440].map(n=>`<option value="${n}" ${width===n?'selected':''}>${n} px</option>`).join('')}</select></label><span>${ui('Insert into','삽입 위치')}: <strong>${esc(nodePath(currentPage(project).blocks,parentId))}</strong></span><button class="secondary-button" data-action="inspection-back">${ui('Back · keep selection','돌아가기 · 선택 유지')}</button><button class="primary-button" data-action="inspection-add">${ui('Add this implementation','이 구현 넣기')}</button></div>
- <p class="inspection-note">${native?ui('Native DS colors. Board color mapping is not supported.','DS 고유 색상입니다. 보드 색상 매핑은 지원하지 않습니다.'):ui('Board tokens with adapter-specific variant mapping. Not a full vendor theme import.','보드 토큰을 어댑터 변형별로 매핑합니다. 공식 테마 전체 이식이 아닙니다.')} ${c.kind==='frame'?ui('Empty layout container: children are assembled after insertion.','빈 레이아웃 컨테이너입니다. 삽입 후 자식 블록을 조립합니다.'):''} ${ui('Visual preview only. Scroll horizontally or vertically to see the whole block.','형태 확인용 미리보기입니다. 가로·세로 스크롤로 전체 블록을 확인하세요.')}</p>
- <div class="inspection-viewport" role="region" aria-label="Full block preview" tabindex="0"><div class="design-page" style="${esc(themeVars(project))};width:${width}px" inert>${renderTree([b],project)}</div></div>`,true);
- modalRoot.querySelector('.modal')?.classList.add('inspection-modal');
-}
-let themeDraft:ReturnType<typeof themeProposal>|null=null;
-function themeReview(fresh=false){
- if(fresh||!themeDraft||themeDraft.projectId!==project.id)themeDraft=themeProposal(project,project.system.accent,project.system.font);
- const candidate=themeDraft.candidate;
- showModal(ui('Compare colour and font drafts','색·폰트 초안 비교'),ui('A reversible theme draft. No implementation or approval runs here.','되돌릴 수 있는 테마 초안입니다. 구현 실행이나 디자인 승인은 하지 않습니다.'),`
- <div class="explorer-controls"><label>${ui('Proposed primary','초안 메인 색상')}<input type="color" id="proposal-color" aria-label="Proposed primary" value="${candidate.system.accent}"></label><label>${ui('Heading font','제목 폰트')}<select id="proposal-font" aria-label="Proposed heading font"><option value="serif" ${candidate.system.font==='serif'?'selected':''}>${ui('Editorial serif','에디토리얼 세리프')}</option><option value="sans" ${candidate.system.font==='sans'?'selected':''}>${ui('Modern sans','모던 산스')}</option></select></label><button class="secondary-button" data-action="proposal-blue">${ui('Try blue','파란색 초안')}</button><button class="secondary-button" data-action="proposal-green">${ui('Try green','초록색 초안')}</button></div>
- <div class="token-compare" aria-label="${ui('Token comparison','토큰 비교')}">${[['current',ui('Current','현재'),project.system],['proposed',ui('Proposed','제안'),candidate.system]].map(([key,label,sys])=>`<div class="token-row" data-row="${key}"><span>${label}</span>${(['accent','background','foreground'] as const).map(t=>`<b><i style="background:${(sys as typeof project.system)[t]}"></i>${esc((sys as typeof project.system)[t])}</b>`).join('')}<small>${(sys as typeof project.system).font==='serif'?ui('Serif','세리프'):ui('Sans','산스')} · ${(sys as typeof project.system).radius}px</small></div>`).join('')}${candidate.system.accent!==project.system.accent&&!currentPage(project).blocks.some(b=>['button','cta','hero','navigation','notice','products','features','tabs','stats','footer'].includes(b.kind))?`<p class="fine-print">${ui('This page has no block that uses the primary colour, so the two previews look alike. Add a button or CTA to see the difference.','이 페이지에는 메인 색상을 쓰는 블록이 없어 두 미리보기가 같아 보입니다. 버튼이나 CTA를 추가하면 차이가 보입니다.')}</p>`:''}</div>
- <p>${ui('Primary text token contrast (not a full accessibility audit)','본문 기본 토큰 대비 (전체 접근성 감사 아님)')}: ${themeDraft.bodyContrast.toFixed(2)}:1 · ${ui('Astryx/SEED keep native themes; only mapped blocks change. Fonts are local serif/sans fallbacks, not licensed brand fonts.','Astryx/SEED는 고유 테마를 유지하며 매핑된 블록만 변경됩니다. 폰트는 로컬 serif/sans 대체 글꼴이며 브랜드 전용 폰트가 아닙니다.')}</p>
- <div class="theme-comparison"><article><h3>${ui('Current','현재')}</h3><iframe title="${ui('Current theme draft','현재 테마 초안')}" sandbox="allow-scripts"></iframe></article><article><h3>${ui('Proposed · not applied','제안 · 미적용')}</h3><iframe title="${ui('Proposed theme draft','제안 테마 초안')}" sandbox="allow-scripts"></iframe></article></div>
- <div class="vibe-actions"><button class="secondary-button" data-action="proposal-export">${ui("Export draft page","초안 페이지 내보내기")}</button><button class="secondary-button" data-action="proposal-full">${ui('Large preview','초안 크게 보기')}</button><button class="primary-button" data-action="proposal-apply">${ui('Apply draft · Undo available','이 초안 적용 · 실행 취소 가능')}</button></div>`,true);
- modalRoot.querySelectorAll<HTMLIFrameElement>('.theme-comparison iframe').forEach((f,i)=>{const p=i?candidate:project;mountPagePreview(f,p,currentPage(p));});
-}
-function explorerModal(preserveDraft=true){
- const draft=modalRoot.querySelector<HTMLFormElement>('#catalog-filter-form');
- if(preserveDraft&&draft){const data=new FormData(draft);explorerFilter=normalizeCatalogFilter(String(data.get('query')??''),String(data.get('provider')??'all'));}
- const kinds=filteredKinds(explorerGroup,explorerFilter);
- if(kinds.length&&!kinds.some(c=>c.kind===explorerKind))explorerKind=kinds[0].kind;
- const variants=patternVariants(explorerKind);if(!variants.includes(explorerVariant))explorerVariant=variants[0];
- showModal(ui('Block catalog','블록 카탈로그'),ui('Compare blocks across design systems and add them to the page.','디자인 시스템별 블록을 비교하고 페이지에 넣습니다.'),catalogView(project,explorerKind,explorerVariant,explorerGroup,ui,c=>`<div class="design-page" style="${esc(themeVars(project))}">${blockHtml(explorerBlock(c.kind,c.provider,c.variant),project)}</div>`,explorerFilter),true);
- modalRoot.querySelector('.modal')?.classList.add('catalog-modal');
- refreshExplorerPins();
-}
-function refreshExplorerPins(){
- const count=modalRoot.querySelector('[data-shelf-count]');if(count)count.textContent=ui(`Assemble from shelf · ${project.shelf?.length??0}/12`,`선반에서 조립 · ${project.shelf?.length??0}/12`);
- modalRoot.querySelectorAll<HTMLButtonElement>('[data-action="explorer-pin"]').forEach(el=>{
-  const pinned=project.shelf?.some(c=>c.kind===el.dataset.kind&&c.provider===el.dataset.provider&&c.variant===el.dataset.variant);
-  el.disabled=!!pinned;el.textContent=pinned?ui('On board shelf','보드 선반에 담김'):ui('Pin to shelf','선반에 담기');
- });
-}
-function componentCards() {
-  const list = catalog.filter(c => `${c.name} ${c.description} ${c.category} ${patternVariants(c.kind).join(' ')}`.toLowerCase().includes(query.toLowerCase()));
-  return list.map(c => `<div class="component-card" draggable="true" data-component="${c.kind}"><div class="component-thumbnail thumb-${c.kind}" aria-hidden="true"><div class="mini-nav"><b></b><span></span><span></span></div><div class="mini-body"><div class="mini-lines"><b></b><span></span><span></span><em></em></div><div class="mini-image">${icon(c.icon)}</div></div></div><div class="component-info"><div><strong>${c.name}</strong><span>${c.category}${isPattern(c.kind)?` · ${patternVariants(c.kind).length} ${ui('variants','변형')}`:''}</span></div><button data-action="add" data-kind="${c.kind}" aria-label="Add ${c.name}" data-tip="${ui(`Add ${c.name}`,`${c.name} 추가`)}">${icon('plus')}</button></div></div>`).join('') || `<p class="empty-state">${ui('No matching blocks.','일치하는 블록이 없습니다.')}</p>`;
-}
-function inspectorHtml(page:Page) {
-  const b = page.id===project.activePageId ? page.blocks.find(b => b.id === selected) : undefined;
-  const design=`<div class="inspector-title"><span>${ui('Design','디자인')}</span><span class="inspector-kicker">${ui('BOARD TOKENS','보드 토큰')}</span></div>
-  <section class="inspector-section"><div class="section-heading"><h2>${ui('Look & feel','분위기와 스타일')}</h2>${iconButton('systems', 'sliders-horizontal', 'Choose design system')}</div><button class="selected-system" data-action="systems"><span class="palette-orb" style="background:${project.system.accent}">${icon('flower-2')}</span><div><strong>${esc(project.system.name)}</strong><small>${esc(boardWords(project.system.description))}</small></div>${icon('chevron-down')}</button><label class="field-label">${ui('Color palette','색상 팔레트')} <span>${ui('Shared across pages','모든 페이지에 공유')}</span></label><div class="color-swatches">${([['accent',ui('Primary','메인')],['background',ui('Background','배경')],['foreground',ui('Foreground','전경')],['surface',ui('Surface','표면')],['line',ui('Line','선')]] as const).map(([key,label])=>{const colour=key==='accent'||key==='background'||key==='foreground'?project.system[key]:resolveTokens(project.system)[key as SemanticToken];return `<span style="background:${colour}" data-tip="${label}: ${colour}"></span>`;}).join('')}</div><div class="color-inputs">${(['accent', 'background', 'foreground'] as const).map((key, i) => `<label><input type="color" aria-label="${['Primary', 'Background', 'Foreground'][i]} color" data-token="${key}" value="${project.system[key]}"><span>${[ui('Primary','메인'), ui('Canvas','캔버스'), ui('Text','텍스트')][i]}</span><code>${project.system[key].toUpperCase()}</code></label>`).join('')}</div><div class="paired-fields"><label>${ui('Typeface','서체')}<select id="font-select" aria-label="Heading typeface"><option value="serif" ${project.system.font === 'serif' ? 'selected' : ''}>${ui('Editorial serif','에디토리얼 세리프')}</option><option value="sans" ${project.system.font === 'sans' ? 'selected' : ''}>${ui('Modern sans','모던 산스')}</option></select></label><label class="font-family-field">${ui('Heading font','제목 서체')}<button type="button" class="font-pick" data-action="font-picker" style="font-family:${esc(fontStack({family:project.system.headingFamily,category:project.system.font}))}"><span>${esc(project.system.headingFamily??(project.system.font==='serif'?ui('Editorial serif','에디토리얼 세리프'):ui('Modern sans','모던 산스')))}</span>${icon('chevron-down')}</button></label><label>${ui('Radius','모서리')}<select id="radius-select" aria-label="Corner radius">${[0, 2, 4, 8, 12, 16, 24, 32, 48].map(v => `<option ${v === project.system.radius ? 'selected' : ''} value="${v}">${v} px</option>`).join('')}</select></label></div><details class="token-group"${tokensOpen?' open':''}><summary>${ui('Semantic colours','의미 색상')}<em>${semanticTokens.filter(t=>project.system[t]).length}/${semanticTokens.length}</em></summary><div class="color-inputs">${semanticTokens.map(name=>{const resolved=resolveTokens(project.system)[name];const set=!!project.system[name];return `<label${set?'':' class="token-inherited"'}><input type="color" aria-label="${name}" data-token="${name}" value="${resolved}"><span>${semanticLabel(name)}</span><code>${set?resolved.toUpperCase():ui('default','기본값')}</code></label>`;}).join('')}</div><p class="token-note">${ui('Left alone, each is what the page is painted with today. A design system that names one takes over.','비워두면 지금 페이지가 칠해지는 값 그대로입니다. 디자인 시스템이 지정하면 그쪽이 이깁니다.')}</p></details></section>`;
-  const part=`<section class="inspector-section component-inspector"><div class="section-heading"><h2>${b ? ui('Selected block','고른 블록') : ui('Block properties','블록 속성')}</h2>${icon('box')}</div>${b ? `<div class="selected-component-label">${icon(catalog.find(c => c.kind === b.kind)!.icon)}<strong>${catalog.find(c => c.kind === b.kind)!.name}</strong><span>${control(b.filled ? 'Filled' : 'Draft')}</span></div><label class="edit-field">${b.kind === 'navigation' || b.kind === 'footer' ? ui('Brand name','브랜드명') : ui('Heading','제목')}<textarea data-field="title" rows="2" autocomplete="off" aria-label="Block heading">${esc(b.title)}</textarea></label><label class="edit-field">${ui('Content','본문')}<textarea data-field="text" rows="3" autocomplete="off" aria-label="Block content">${esc(b.text)}</textarea></label><label class="edit-field">${ui('Label / action','라벨 / 동작')}<input data-field="label" autocomplete="off" aria-label="Block action label" value="${esc(b.label)}"></label>${b.kind === 'hero' || b.kind === 'products' ? `<button class="upload-inline" data-action="block-image">${icon('image-plus')}${ui('Replace image','이미지 교체')}</button>` : ''}<div class="block-tools">${iconButton('move-up', 'arrow-up', 'Move the selected block up', page.blocks[0]?.id === b.id ? 'disabled' : '')}${iconButton('move-down', 'arrow-down', 'Move the selected block down', page.blocks.at(-1)?.id === b.id ? 'disabled' : '')}${iconButton('duplicate-block', 'copy', 'Duplicate the selected block')}<span></span>${iconButton('delete-block', 'trash-2', 'Delete the selected block')}</div>` : `<p class="panel-description">${esc(word('msg.pickToEdit',uiLanguage))}</p>`}</section>`;
-  // 0.3-N4: the card comes with a selection, so what was picked leads.
-  return b?part+design:design+part;
+/** 속성: the block picked on a section page, or else the page itself. */
+function inspectorHtml(page:Page){
+  const b=page.id===project.activePageId?page.blocks.find(b=>b.id===selected):undefined,f=project.space?.frames[page.id];
+  return b?blockCardHtml(b,page,uiLanguage):isStarterPage(project,page)?'':pageCardHtml(page,f,f?.height??FREE_PAGE_HEIGHT,uiLanguage);
 }
 function focusModal(){
   if(fatalUp())return;
@@ -1518,7 +1361,6 @@ function focusModal(){
 /** A dialog in the system's frame: confirm (420) for a yes-or-no, the usual 560, and wide (960) for two columns side by side. `lead` sits above the title. */
 function showModal(title: string, subtitle: string, body: string, wide: boolean|'confirm'|'quick'|'keys' = false, lead = '', titleId = 'modal-title') {
   dismissMenus();
-  comparisonObserver?.disconnect(); comparisonObserver = null;
   if (!modalRoot.children.length) rememberFocus('dialog');
   /* A request to edit stays on top of any dialog the person did not open just now — a button's
      continuation after an await, a script's click — which goes under it and shows once it is answered.
@@ -1535,7 +1377,7 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
   hydrateNativeLibraries(modalRoot);
   syncStateAttributes();
 }
-function closeModal() { cancelPaletteRepaint();analysisGeneration++; comparisonObserver?.disconnect(); comparisonObserver = null; modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
+function closeModal() { cancelPaletteRepaint();modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
   // A request closed by anything but the person's answer (answerAsk) is still waiting: it comes back.
   offerAsk();
   offerTrouble();
@@ -1602,23 +1444,6 @@ function answerAsk(allow:boolean){
 }
 document.addEventListener('pointerdown',()=>{pointerHeld=true;clearTimeout(nudgeTimer);nudgeTimer=0;},true);
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{pointerHeld=false;setTimeout(offerAsk,0);},true);
-function systemModal() {
-  showModal(ui('Design system','디자인 시스템'), ui('Changing the system changes the colours and styles of every page.','시스템을 바꾸면 모든 페이지의 색상과 스타일이 함께 바뀝니다.'), `<div class="systems-grid">${systems.map(s => `<button class="system-option ${project.system.id === s.id ? 'active' : ''}" data-action="choose-system" data-system="${s.id}"><div class="system-preview" style="background:${s.background};color:${s.foreground};--preview-accent:${s.accent}"><span style="font-family:${s.font === 'serif' ? 'Georgia' : 'Arial'}">Aa</span><i style="background:${s.accent}"></i><i style="background:${s.foreground}"></i></div><div><strong>${s.name}</strong>${project.system.id === s.id ? icon('circle-check') : icon('arrow-up-right')}</div><p>${boardWords(s.description)}</p></button>`).join('')}</div><div class="modal-note">Material / shadcn / SEED / Astryx를 고르면 지원되는 새 블록에 어댑터가 기본 적용됩니다. 기존 블록은 Implementation에서 선택하세요. Karrot inspired / Toss는 색상 참조 프리셋입니다.</div>${button('import-md', 'file-up', 'Import a design system', 'secondary-button full-width')}<p class="fine-print">${ui('A DESIGN.md, or a design-system graph as .json. Named colours are painted; the rest is kept with the board so a round trip loses nothing.','DESIGN.md 또는 디자인 시스템 그래프(.json). 이름이 맞는 색은 화면에 적용하고, 나머지는 보드에 그대로 보관해 왕복해도 잃지 않습니다.')}</p>`);
-}
-function designBridgeModal() {
-  systemModal();
-  modalRoot.querySelector('.modal-content')!.insertAdjacentHTML('afterbegin',bridgeHtml());
-  hydrateIcons();
-}
-function briefModal() {
-  showModal(ui('Start from a brief','브리프로 시작'), ui('Write the purpose and the direction, and a draft page you can edit is made.','목적과 방향을 적으면 바로 편집할 수 있는 초안 페이지를 만듭니다.'), `<form id="brief-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" autocomplete="off" required maxlength="100" value="${esc(project.name)}"></label><label class="form-label">${ui('The direction','방향')}<textarea name="brief" rows="4" autocomplete="off" required maxlength="2000" placeholder="어떤 페이지를 만들고 싶으세요?">${esc(project.brief)}</textarea></label><div class="brief-presets">${['가구 브랜드 쇼핑몰', '크리에이티브 스튜디오 포트폴리오', '새로운 SaaS 랜딩페이지'].map(t => `<button type="button" data-action="brief-preset" data-value="${t}">${t}</button>`).join('')}</div><div class="modal-note">${icon('blocks')}로컬 템플릿 규칙으로 새 페이지를 조립합니다. 이미지 분석이나 AI 추론은 호출하지 않습니다. 기존 페이지는 유지됩니다.</div><button class="primary-button full-width" type="submit">${icon('wand-sparkles')}${ui('Assemble a new draft','새 초안 조립하기')} ${icon('arrow-right')}</button></form>`);
-}
-function autofillModal() {
-  vibePending=null;
-  if(!currentPage(project).blocks.length){showModal(ui('Get Vibe','Get Vibe'),ui('Nothing to fill yet.','아직 채울 것이 없습니다.'),emptyPageVibeHtml(uiLanguage));return;}
-  showModal(ui('Get Vibe','Get Vibe'), ui('Review changes before filling. Existing content is protected by default.','채우기 전에 변경 내용을 확인하세요. 기존 콘텐츠는 기본적으로 보호됩니다.'), vibeFormHtml(!!vibeImage,project.contentLanguage,uiLanguage),true);
-  if(vibeFormDraft){const form=modalRoot.querySelector<HTMLFormElement>('#vibe-form')!;for(const name of ['pack','language'])(form.elements.namedItem(name) as HTMLSelectElement).value=String(vibeFormDraft.get(name));for(const name of ['copy','images','replace'])(form.elements.namedItem(name) as HTMLInputElement).checked=vibeFormDraft.has(name);}
-}
 /** How the person last chose to send a page as one file: by default without its scripts, its videos beside it (0.3-P3). */
 let exportChoice:ExportChoice={scripts:false,videos:'beside'};
 /** Whether what the export dialog saves carries the board's change history: left out until the person includes it, as a file is mostly made to be handed to someone else (0.3-SF). */
@@ -1659,91 +1484,6 @@ function makePage(name:string,preset:FramePreset,width:number,d:Dispatch){
   const done=commit(()=>{ensureSpace(project);const created:Page={id:uid(),name,blocks:[],kind:'html',html:''};project.pages.push(created);project.space!.frames[created.id]=placeFrame(project,preset,width);project.activePageId=created.id;selected='';},d,'edit.page-add');
   fitFrame(project.activePageId,d);undoable(word('frame.made',uiLanguage),done);
 }
-function addBlock(kind: BlockKind, d: Dispatch, before?: string, choice?:{provider:string;variant:string}) {
-  const on=currentPage(project);
-  const pageKind=on.kind;if (pageKind) { toast(pageKind==='html'?ui('This page is HTML, so blocks cannot be added to it. Open a section page to add one.','이 페이지는 HTML이라 블록을 넣을 수 없습니다. 섹션 페이지를 열어 넣으세요.'):ui('This is a picture or a video, so blocks cannot be added to it. Open a section page to add one.','그림·영상에는 블록을 넣을 수 없습니다. 섹션 페이지를 열어 넣으세요.')); return; }
-  if (on.blocks.length >= 100) { toast(word('msg.pageFull',uiLanguage)); return; }
-  const blocks=on.blocks,b=choice?explorerBlock(kind,choice.provider,choice.variant):makeBlock(kind),target=blocks.find(x=>x.id===before);
-  b.parentId=target?(target.kind==='frame'?target.id:target.parentId):undefined;
-  if(!canParent([...blocks,b],b.id,b.parentId)){toast(word('msg.tooDeep',uiLanguage));return;}
-  if(!choice&&supportsProvider(project.system.id,kind))b.provider=project.system.id;
-  const parentName=b.parentId?nodePath(blocks,b.parentId).replace(/^Page root \/ /,''):ui('the page','페이지');
-  const done=commit(()=>{const index=target?.kind==='frame'?-1:blocks.findIndex(x=>x.id===before);blocks.splice(index<0?blocks.length:index,0,b);selected=b.id;},d,'edit.add',{source:before?'catalog:drop':'catalog:add'});
-  document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  const name=catalog.find(c => c.kind === kind)!.name;
-  undoable(ui(`${name} was added to ${parentName}.`,`${name} 블록을 ${parentName}에 넣었어요.`),done);
-}
-function bindDragAndDrop() {
- app.querySelector('.catalog-shelf')?.remove();
- hydrateNativeLibraries(app);
- app.querySelectorAll<HTMLElement>('[data-catalog-choice]').forEach(el=>{
-  // Pointer transport also works when WebKit's native HTML drag does not start.
-  el.draggable=false;
-  el.addEventListener('pointerdown',e=>{
-   if(e.button!==0||(e.target as HTMLElement).closest('button'))return;
-   const choice=parseCatalogChoice(el.dataset.catalogChoice!);if(!choice)return;
-   const start={x:e.clientX,y:e.clientY};el.setPointerCapture(e.pointerId);
-   let ghost:HTMLElement|undefined;
-   const dropTarget=(x:number,y:number)=>document.elementFromPoint(x,y)?.closest<HTMLElement>('#design-canvas');
-   const move=(event:PointerEvent)=>{
-    if(event.pointerId!==e.pointerId)return;
-    const dragging=Math.hypot(event.clientX-start.x,event.clientY-start.y)>6;
-    el.classList.toggle('shelf-dragging',dragging);
-    if(dragging&&!ghost){
-     ghost=document.createElement('div');ghost.className='drag-ghost';
-     const art=el.querySelector('.component-preview,.kit,img');
-     ghost.innerHTML=`<span class="drag-ghost-art">${art?art.outerHTML:icon('plus')}</span><span class="drag-ghost-name">${esc(el.querySelector('strong,.component-name')?.textContent?.trim()||choice.kind)}</span>`;
-     document.body.append(ghost);
-    }
-    if(ghost){
-     ghost.style.transform=`translate(${event.clientX+14}px,${event.clientY+12}px)`;
-     const over=!!dropTarget(event.clientX,event.clientY);
-     ghost.classList.toggle('over-canvas',over);
-     document.querySelector('#design-canvas')?.classList.toggle('drop-active',over);
-    }
-   };
-   const cleanup=()=>{
-    ghost?.remove();ghost=undefined;document.querySelector('#design-canvas')?.classList.remove('drop-active');
-    el.removeEventListener('pointermove',move);el.removeEventListener('pointerup',finish);el.removeEventListener('pointercancel',finish);el.removeEventListener('lostpointercapture',cleanup);document.removeEventListener('keydown',cancel);el.classList.remove('shelf-dragging');
-    if(el.hasPointerCapture(e.pointerId))el.releasePointerCapture(e.pointerId);
-   };
-   const cancel=(event:KeyboardEvent)=>{if(event.key==='Escape'){event.preventDefault();cleanup();toast(ui('Drag cancelled','드래그 취소됨'));}};
-   const finish=(event:PointerEvent)=>{
-    if(event.pointerId!==e.pointerId)return;
-    cleanup();
-    if(event.type==='pointercancel'||Math.hypot(event.clientX-start.x,event.clientY-start.y)<=6)return;
-    const hit=document.elementFromPoint(event.clientX,event.clientY);
-    if(!hit?.closest('#design-canvas')){toast(ui('Drop inside the page canvas','페이지 캔버스 안에 놓아주세요'));return;}
-    const d=who(event);if(!d)return;
-    addBlock(choice.kind,d,hit.closest<HTMLElement>('[data-block-id]')?.dataset.blockId,choice);
-   };
-   el.addEventListener('pointermove',move);el.addEventListener('pointerup',finish);el.addEventListener('pointercancel',finish);el.addEventListener('lostpointercapture',cleanup);document.addEventListener('keydown',cancel);
-  });
- });
-  app.querySelectorAll<HTMLElement>('[data-move-id]').forEach(el=>el.addEventListener('dragstart',e=>{e.dataTransfer?.setData('application/aphrodite-move',el.dataset.moveId!);}));
-  app.querySelectorAll<HTMLElement>('[data-component]').forEach(el => el.addEventListener('dragstart', e => {
-    e.dataTransfer?.setData('application/aphrodite-component', el.dataset.component!);
-    if(!e.dataTransfer)return;
-    e.dataTransfer.effectAllowed='copy';
-    // Carry the component's own thumbnail under the cursor so the shape is readable before the drop.
-    const ghost=document.createElement('div');
-    ghost.className='drag-ghost drag-ghost-native';
-    const thumb=el.querySelector('.component-thumbnail');
-    ghost.innerHTML=`<span class="drag-ghost-art">${thumb?thumb.outerHTML:icon('plus')}</span><span class="drag-ghost-name">${esc(el.querySelector('strong')?.textContent?.trim()??el.dataset.component??'')}</span>`;
-    document.body.append(ghost);
-    e.dataTransfer.setDragImage(ghost,18,18);
-    setTimeout(()=>ghost.remove(),0);
-    el.classList.add('shelf-dragging');
-  }));
-  app.querySelectorAll<HTMLElement>('[data-component]').forEach(el=>el.addEventListener('dragend',()=>{el.classList.remove('shelf-dragging');document.querySelector('#design-canvas')?.classList.remove('drop-active');}));
-  const canvas = app.querySelector<HTMLElement>('#design-canvas')!;
-  if(canvas.dataset.nativeDropBound)return;canvas.dataset.nativeDropBound='true';
-  canvas.addEventListener('drop',e=>{const raw=e.dataTransfer?.getData(catalogMime);if(!raw)return;e.preventDefault();e.stopImmediatePropagation();canvas.classList.remove('drop-active');canvas.querySelectorAll('.drop-before').forEach(el=>el.classList.remove('drop-before'));const choice=parseCatalogChoice(raw);if(!choice){toast(ui('Invalid catalog selection','유효하지 않은 카탈로그 선택입니다'));return;}const before=(e.target as HTMLElement).closest<HTMLElement>('[data-block-id]')?.dataset.blockId;const d=who(e);if(d)addBlock(choice.kind,d,before,choice);});
-  canvas.addEventListener('drop',e=>{const id=e.dataTransfer?.getData('application/aphrodite-move');if(!id)return;e.preventDefault();e.stopImmediatePropagation();const blocks=currentPage(project).blocks;const moving=blocks.find(b=>b.id===id);const target=blocks.find(b=>b.id===(e.target as HTMLElement).closest<HTMLElement>('[data-block-id]')?.dataset.blockId);if(!moving||moving===target)return;const parent=target?.kind==='frame'?target.id:target?.parentId;if(!canParent(blocks,id,parent))return;const d=who(e);if(!d)return;const moved=commit(()=>{moving.parentId=parent;blocks.splice(blocks.indexOf(moving),1);const index=target?blocks.indexOf(target):-1;blocks.splice(index<0?blocks.length:index,0,moving);selected=id;},d,'edit.move');undoable(ui('The block was moved.','블록을 옮겼어요.'),moved);});
-  canvas.addEventListener('dragover', e => { e.preventDefault(); canvas.classList.add('drop-active'); const wrap = (e.target as HTMLElement).closest('.block-wrap'); canvas.querySelectorAll('.drop-before').forEach(el => el.classList.remove('drop-before')); wrap?.classList.add('drop-before'); });
-  canvas.addEventListener('dragleave', e => { if (!canvas.contains(e.relatedTarget as Node)) { canvas.classList.remove('drop-active'); canvas.querySelectorAll('.drop-before').forEach(el => el.classList.remove('drop-before')); } });
-  canvas.addEventListener('drop', e => { e.preventDefault(); const kind = e.dataTransfer?.getData('application/aphrodite-component') as BlockKind; const before = (e.target as HTMLElement).closest<HTMLElement>('[data-block-id]')?.dataset.blockId; const d = who(e); if (catalog.some(c => c.kind === kind)) { if (d) addBlock(kind, d, before); } else { canvas.classList.remove('drop-active'); canvas.querySelectorAll('.drop-before').forEach(el => el.classList.remove('drop-before')); } });
-}
 function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<void>) {
   if(d.surface!=='ui'){d.outcome={status:403,error:filePickerNotice};return;}
   if(refusal(d))return;
@@ -1757,22 +1497,6 @@ async function readImage(file: File, agent = false): Promise<string> {
   const data = await new Promise<string>((resolve, reject) => { const reader = new FileReader(); reader.onload = () => resolve(String(reader.result)); reader.onerror = reject; reader.readAsDataURL(file); });
   await new Promise<void>((resolve, reject) => { const img = new Image(); img.onload = () => resolve(); img.onerror = () => reject(new Error(word('msg.imageBad',lang))); img.src = data; });
   return data;
-}
-function referenceModal() {
-  showModal(ui('Reference','레퍼런스'), ui('Read clues from a picture and compare directions built from real blocks.','이미지에서 단서를 읽고, 실제 블록으로 방향을 비교하세요.'), `${project.reference ? `<img class="reference-large" src="${project.reference}" alt="${ui('Your visual reference','시각 레퍼런스')}">` : `<div class="reference-empty">↗<strong>${ui('Every direction starts somewhere.','모든 방향은 어디에서든 시작됩니다.')}</strong><span>이미지 한 장부터 시작하세요.</span></div>`}<div class="export-actions">${button('upload-reference', 'upload', project.reference ? 'Replace reference' : 'Upload reference', 'secondary-button')}${project.reference ? button('analyze-reference', 'scan-text', 'Analyze reference', 'primary-button') : button('demo-reference', 'image', 'Try a sample reference', 'primary-button')}</div>${project.reference ? button('remove-reference', 'trash-2', 'Remove reference', 'text-link') : ''}<p class="fine-print">PNG / JPG / WebP, 2MB 이하. macOS: Apple Vision OCR + 로컬 픽셀 분석. 브라우저: 색상·텍스처 분석만. 외부 API 전송이나 생성 비용은 없습니다.</p>`);
-}
-function analysisModal() {
-  if (!referenceAnalysis) return;
-  const a = referenceAnalysis, copy = referenceDraft?.copy ?? suggestCopy(a.lines, project);
-  showModal(ui('Reference analysis','레퍼런스 분석'), ui('A reference is a clue. Review the copy and picture candidates, then compare.','레퍼런스는 단서입니다. 문구와 이미지 후보를 검토한 뒤 비교하세요.'), `<div class="analysis-grid"><div><div class="reference-evidence-image"><img src="${project.reference}" alt="${ui('Analyzed reference','분석한 레퍼런스')}">${a.cropBox ? `<span class="crop-overlay" style="left:${a.cropBox.x * 100}%;top:${a.cropBox.y * 100}%;width:${a.cropBox.width * 100}%;height:${a.cropBox.height * 100}%"><b>${ui('MEDIA CANDIDATE','미디어 후보')}</b></span>` : ''}</div><div class="analysis-metrics"><span>${esc(a.engine)}</span><span>${a.lines.length} ${ui('text lines','텍스트 줄')}</span><span>${(a.elapsedMs / 1000).toFixed(2)}s</span></div><div class="evidence-palette">${a.palette.map(c => `<span style="background:${c}" data-tip="${c}"></span>`).join('')}<small>${ui('Observed colors · board tokens unchanged','관찰된 색상 · 보드 토큰은 그대로입니다')}</small></div><details class="ocr-details"><summary>${ui('Inspect OCR evidence','OCR 단서 확인')} (${a.lines.length})</summary>${a.lines.map(l => `<p>${esc(l.text)} <small>${Math.round(l.confidence * 100)}%</small></p>`).join('') || `<p>${ui('No OCR evidence available.','OCR 단서가 없습니다.')}</p>`}</details></div><div><div class="modal-note">${esc(boardWords(a.warning))}</div><label class="form-label">${ui('Proposed heading','제안 제목')}<textarea id="reference-title" rows="2" autocomplete="off" maxlength="2000">${esc(copy.title)}</textarea></label><label class="form-label">${ui('Supporting copy','보조 문구')}<textarea id="reference-copy" rows="3" autocomplete="off" maxlength="4000">${esc(copy.text)}</textarea></label><label class="form-label">${ui('Action label','동작 라벨')}<input id="reference-label" autocomplete="off" maxlength="200" value="${esc(copy.label)}"></label>${a.crop ? `<label class="check-option"><input id="reference-use-crop" type="checkbox"><span><strong>${ui('Use this media candidate','이 미디어 후보 사용')}</strong><small>텍스처 기반 추정입니다. 영역에 문구가 섞였는지 확인하세요. 기본값은 빈 이미지입니다.</small></span><img class="crop-thumb" src="${a.crop}" alt="${ui('Proposed media crop','제안 미디어 영역')}"></label>` : '<p class="fine-print">명확한 이미지 영역을 찾지 못했습니다. 이미지 슬롯을 비워둡니다.</p>'}${button('compare-directions', 'columns-3', 'Compare 3 directions', 'primary-button full-width')}<p class="fine-print">같은 문구·토큰·블록으로 배치만 비교합니다. 아래 블록 문구는 편집용 플레이스홀더입니다.</p></div></div>`, true);
-}
-let candidateOrder:readonly (typeof directions)[number][] = directions;
-function compareModal() {
-  showModal(ui('Three directions','세 가지 방향'), ui(`Three directions made with ${esc(project.system.name)}'s tokens and real blocks. Pick one and it becomes a new page you can edit.`,`${esc(project.system.name)}의 토큰과 실제 블록으로 만든 세 가지 방향입니다. 하나를 고르면 편집할 수 있는 새 페이지가 됩니다.`), `<div class="direction-comparison">${candidatePages.map((p, i) => `<article class="direction-option"><div class="direction-option-heading"><span>0${i + 1}</span><div><h3>${esc(p.name)}</h3><p>${candidateOrder[i].description}</p></div></div><div class="direction-preview"><iframe title="${esc(p.name)} ${ui('preview','미리보기')}" sandbox="allow-same-origin" tabindex="-1"></iframe></div><div class="direction-option-footer"><code>aphrodite.hero / ${candidateOrder[i].variant}</code>${button('choose-direction', 'arrow-up-right', ui(`Use direction ${i + 1}`,`${i + 1}안 사용`), 'primary-button full-width', `data-index="${i}"`)}</div></article>`).join('')}</div><div class="comparison-note"><span>${icon('lock-keyhole')}${ui('Your brand stays intact. Only the composition changes.','브랜드는 그대로입니다. 구성만 바뀝니다.')}</span>${button('propose-directions','frame',ui('Spread all three on the space','3안 모두 공간에 펼치기'),'secondary-button')}${button('review-reference', 'arrow-left', 'Back to evidence', 'secondary-button')}</div>`, true);
-  modalRoot.querySelector('.modal')!.classList.add('comparison-modal');
-  modalRoot.querySelectorAll<HTMLIFrameElement>('.direction-preview>iframe').forEach((frame, i) => { mountPagePreview(frame,project,candidatePages[i]); });
-  comparisonObserver = new ResizeObserver(entries => entries.forEach(entry => { const frame = entry.target.querySelector<HTMLElement>(':scope > iframe,:scope > .native-page-preview'); if(frame)frame.style.transform = `scale(${entry.contentRect.width / 1000})`; }));
-  modalRoot.querySelectorAll('.direction-preview').forEach(el => comparisonObserver!.observe(el));
 }
 /** Whether the board a handler began on is still the one open, asked just before a late write; says so when not. */
 function sameBoard():()=>boolean{const id=project.id,session=editSession;return ()=>{if(screen==='editor'&&project.id===id&&editSession===session)return true;toast(ui('The board changed while this waited, so nothing was changed.','기다리는 사이 보드가 바뀌어 아무것도 바꾸지 않았습니다.'));return false;};}
@@ -1802,8 +1526,6 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'fatal-backup': {if(!trusted||refusal(d,'outside.render-failed-backup'))break;await saveFile(fileName(project,'aphrodite.json'),JSON.stringify(project,null,2),'application/json');break;}
     case 'fatal-backup-all': {if(!trusted||refusal(d,'outside.render-failed-backup'))break;await saveFile('aphrodite-workspace.json',JSON.stringify(liveLibrary(),null,2),'application/json');break;}
   }return;}
-  // A section tool the person presses after the board lost its last section page (an open palette, the Archive) does nothing now; an agent's goes to the open page as before.
-  if(act&&screen==='editor'&&d.author.kind!=='agent'&&sectionOnly(act)&&!hasSectionPage(project))return;
   // A handler that waits (a picker, a fetch) writes only to the board it began on (0.3-R fix 1 #5): asked again just before it commits.
   switch(act){
     case 'ask-allow': case 'ask-decline':
@@ -1817,15 +1539,13 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
   if(bound&&!currentCardTarget(el.dataset))return;
   const pageForAction=bound?project.pages.find(page=>page.id===el.dataset.targetPage)!:currentPage(project);
   const blocks = pageForAction.blocks, b = blocks.find(b => b.id === (bound?el.dataset.targetItem:selected));
-  /* The archive answers for its own actions. It needs two things it cannot reach on its own: the
-     file picker, and somewhere to hand a promoted picture — putting one on the analysis slot is the
-     editor's business, not the archive's. */
+  /* The archive answers for its own actions; the one thing it cannot reach on its own is the file picker. */
   // Relaunching puts the board on disk in place of the one on screen (0.3-R fix 2 #1): the person's alone.
   if(act==='update-relaunch'&&refusal(d,'outside.relaunch'))return;
   const fail=(error:string,status?:number)=>{if(d.author.kind==='agent')d.outcome=status?{error,status}:{error};};
   const agentFail=d.author.kind==='agent'?fail:undefined;
   if(act&&await updates.handle(act,agentFail))return;
-  if(act&&await archive.handle(act,el,pickFile.bind(null,d),src=>{if(!here())return;commit(()=>{project.reference=src;},d,'edit.reference');referenceModal();},agentFail))return;
+  if(act&&await archive.handle(act,el,pickFile.bind(null,d),agentFail))return;
   if(bound&&!currentCardTarget(el.dataset))return;
   switch (act) {
     case 'language-settings':showModal(ui('Language','언어'),ui('Interface and content are separate preferences.','앱 조작 언어와 콘텐츠 언어는 별개의 설정입니다.'),languageSettingsHtml(uiLanguage,screen==='editor'?(project.contentLanguage??'en'):undefined));break;
@@ -1835,13 +1555,12 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'vault-note': showModal(ui('Add a document','문서 추가'),ui('The document is only stored; it is never run as an instruction to an AI.','문서는 저장만 하며 AI 지시로 실행하지 않습니다.'),`<form id="vault-note-form"><label class="form-label">${ui('Filename','파일 이름')}<input name="name" autocomplete="off" value="brief.md" required maxlength="100" pattern="[A-Za-z0-9_][A-Za-z0-9_.-]*" aria-describedby="vault-note-name-help"><small class="ui-help" id="vault-note-name-help">${ui('Letters, digits, dots, underscores and hyphens.','영문 · 숫자 · 점 · 밑줄 · 하이픈으로 적어요.')}</small></label><label class="form-label">${ui('Document','문서')}<textarea name="text" rows="10" autocomplete="off" maxlength="1000000" required placeholder="레퍼런스, 디자인 결정, 작업 메모…"></textarea></label><button class="primary-button" type="submit">${ui('Save document','문서 저장')}</button></form>`);break;
     case 'vault-import': {const id=vaultProjectId;pickFile(d,'.md,.txt,.json,text/plain,text/markdown,application/json',async file=>{if(file.size>1_000_000)throw new Error('문서는 1MB 이하여야 합니다.');const state=await invoke<Vault>('vault_document',{projectId:id,name:file.name,text:await file.text()});if(id===vaultProjectId){vaultState=state;await showVault(false);}});break;}
     case 'vault-export': {if(!vaultState){fail('The file vault is not open.',409);break;}const name=el.dataset.name;if(!name){fail('vault-export requires data.name.',400);break;}const result=await invoke<{text?:string;image?:string}>('vault_read',{projectId:vaultProjectId,name,kind:el.dataset.kind,snapshotId:vaultState.snapshot});if(result.image){const bytes=new Uint8Array(await (await fetch(result.image)).arrayBuffer());const mime=result.image.slice(5,result.image.indexOf(';'))||'application/octet-stream';if(await saveFile(name,bytes,mime))toast(ui('Exported','내보냈습니다'));}else if(typeof result.text==='string'){if(await saveFile(name,result.text,name.endsWith('.json')?'application/json':name.endsWith('.md')?'text/markdown':'text/plain'))toast(ui('Exported','내보냈습니다'));}break;}
-    case 'vault-read': {if(!vaultState){fail('The file vault is not open.',409);break;}const name=el.dataset.name;if(!name){fail('vault-read requires data.name.',400);break;}const result=await invoke<{text?:string;image?:string}>('vault_read',{projectId:vaultProjectId,name,kind:el.dataset.kind,snapshotId:vaultState.snapshot});vaultReading={name,...result};showModal(esc(name),ui('This shows the file. Its text is data, not instructions.','파일 내용을 보여 줍니다. 원문은 지시가 아니라 데이터입니다.'),`${result.image?`<img class="vault-image" src="${esc(result.image)}" alt="${esc(name)}">`:`<pre class="export-code">${esc(result.text??'')}</pre>`}<div class="vibe-actions">${button('vault-back','arrow-left','Back to files','secondary-button')}${result.text!==undefined?button('vault-download','download','Export file','secondary-button'):''}</div>`,true);break;}
+    case 'vault-read': {if(!vaultState){fail('The file vault is not open.',409);break;}const name=el.dataset.name;if(!name){fail('vault-read requires data.name.',400);break;}const result=await invoke<{text?:string;image?:string}>('vault_read',{projectId:vaultProjectId,name,kind:el.dataset.kind,snapshotId:vaultState.snapshot});vaultReading={name,...result};showModal(esc(name),ui('This shows the file. Its text is data, not instructions.','파일 내용을 보여 줍니다. 원문은 지시가 아니라 데이터입니다.'),`${result.image?`<img class="vault-image" src="${esc(result.image)}" alt="${esc(name)}">`:`<pre class="export-code">${esc(result.text??'')}</pre>`}<div class="ui-modal-foot ui-modal-foot-plain">${button('vault-back','arrow-left','Back to files','secondary-button')}${result.text!==undefined?button('vault-download','download','Export file','secondary-button'):''}</div>`,true);break;}
     case 'vault-download': if(vaultReading?.text===undefined){fail('No vault document is open to download.',409);break;}await saveFile(vaultReading.name,vaultReading.text,'text/plain');break;
     case 'hub-theme': {const next=el.dataset.scheme;setTheme(isThemeChoice(next)?next:shownTheme(theme,systemDark())==='dark'?'light':'dark');break;}
     case 'home': await leave(()=>{screen='home';closeModal();render(d);window.scrollTo(0,0);});break;
     case 'commands': commandsModal(); break;
     case 'shortcuts': shortcutsModal(); break;
-    case 'focus-component-search': tab='components';showView('assets');render(d);document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
     case 'set-language': {const next=el.dataset.lang;if(next!=='en'&&next!=='ko'){fail('set-language requires data.lang ("en" or "ko").',400);break;}uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome'),keys=!!modalRoot.querySelector('.ui-keys-modal');render(d);updates.paint();if(welcome)welcomeModal();else if(keys)shortcutsModal();break;}
     case 'copy-storage-path': {try{await navigator.clipboard.writeText(storagePath);toast(ui('Path copied','경로를 복사했습니다'));}catch{toast(ui('Could not copy. Select the path and copy it.','복사하지 못했습니다. 경로를 선택해 복사하세요.'));}break;}
     case 'view-only': {
@@ -1904,16 +1623,14 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'storage-info': showModal(ui('Storage','저장 위치'),ui('Everything stays on this Mac. No account, no cloud.','모든 것이 이 Mac에만 저장됩니다. 계정도, 클라우드도 없습니다.'),storageDialogHtml(uiLanguage,storagePath));break;
     case 'hub-backup': await backupLibrary();break;
     case 'hub-recovery': await saveFile('aphrodite-recovery.json',nativeDesktop?JSON.stringify(await invoke('workspace_recovery'),null,2):store.getItem(LIBRARY_KEY)??store.getItem(LEGACY_KEY)??'{}','application/json');break;
-    case 'moa-recipe': {if(project.pages.length>=30){fail('This board already has 30 pages, which is the limit.',409);toast(fullBoard(project,uiLanguage==='ko'));break;}zoom=45;const done=commit(()=>{const page=moaPage();project.pages.push(page);project.activePageId=page.id;selected=page.blocks[0].id;},d,'edit.page-sample');undoable(ui('The Moa sample was added as a page of its own. Edit any node, and try it in Preview. Your other pages are kept.','Moa 견본을 새 페이지로 추가했어요. 노드를 하나씩 고치고 미리보기에서 눌러 볼 수 있어요. 다른 페이지는 그대로예요.'),done);break;}
-    case 'pointer-lab': {if(project.pages.length>=30){fail('This board already has 30 pages, which is the limit.',409);toast(fullBoard(project,uiLanguage==='ko'));break;}const done=commit(()=>{const page=pointerLabPage();project.pages.push(page);project.activePageId=page.id;selected=page.blocks.find(b=>b.kind==='cards')!.id;},d,'edit.page-sample');undoable(ui('The pointer lab was added as a page of its own. Your other pages are kept.','포인터 실험 페이지를 새로 추가했어요. 다른 페이지는 그대로예요.'),done);break;}
     case 'undo': history('undo',d,el.dataset.undoFor,el.dataset.seq?Number(el.dataset.seq):undefined); break;
     case 'redo': history('redo',d,undefined,el.dataset.seq?Number(el.dataset.seq):undefined); break;
-    case 'tab': {const next=el.dataset.tab;if(!['components','layers','assets','archive'].includes(next??'')){fail('tab requires data.tab ("components", "layers", "assets", or "archive").',400);break;}tab = next as typeof tab; showView(tab==='layers'?'layers':'assets'); if(tab==='archive')await archive.load(); render(d); if(tab==='archive'){const host=app.querySelector('.library-content');if(host)archive.hydratePosters(host);} break;}
+    case 'tab': {const next=el.dataset.tab;if(next!=='assets'&&next!=='archive'){fail('tab requires data.tab ("assets" or "archive").',400);break;}tab=next;showView('assets');await openArchive(d);break;}
     case 'page-view': {if(!el.dataset.id&&d.surface==='ui'&&!visiblePages(project).length){toast(nothingToSee(uiLanguage==='ko'));break;}const id=el.dataset.id??(d.surface==='ui'?shownPage(project).id:undefined);if(!id){fail('page-view requires data.id naming a page.',400);break;}if(!project.pages.some(p=>p.id===id)){fail(`No page "${id}" on this board.`,404);break;}openPageView(id,false,d); break;}
     case 'frame-preset': {const id=el.dataset.id,preset=el.dataset.preset;if(!id){fail('frame-preset requires data.id naming a page.',400);break;}if(!isFramePreset(preset)){fail('frame-preset requires a valid data.preset.',400);break;}if(!project.space?.frames[id]){fail(`No page "${id}" on this board.`,404);break;}commit(()=>{const f=project.space!.frames[id];f.preset=preset;if(preset==='custom')f.width=clampWidth(f.width??1200);else delete f.width;},d,'edit.frame');break;}
     case 'page-view-close': closePageView(); break;
     case 'page-view-edit': {if(leaving||refusal(d,'edit.page-view-edit'))break;const id=pageView?.page;if(!id||!project.pages.some(p=>p.id===id))break;closePageView();if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-view-edit');fitFrame(id,d);break;}
-    case 'page': {const id=el.dataset.id,nav=el.dataset.nav;if(!id){fail('page requires data.id naming a page.',400);break;}if(nav!==undefined&&nav!=='fit'){fail('page data.nav may only be "fit".',400);break;}if(!project.pages.some(p=>p.id===id)){fail(`No page "${id}" on this board.`,404);break;}if(d.author.kind==='agent'){if(pageView?.project===project.id){fail('Cannot switch or fit a page while viewing a page on its own.',409);break;}if(id===project.activePageId&&project.starter!==id&&nav!=='fit'){fail(`Page "${id}" is already the active page.`,409);break;}}const named=el.matches('.space-frame .frame-name');showCard(id!==project.activePageId,d);if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(nav==='fit'&&!fitFrame(id,d))fail('Cannot fit that page on the canvas right now.',409);if(named&&project.pages.some(p=>p.id===id)){if(selected)selectBlock('',d);pageNamed=id;paintCard();}break;}
+    case 'page': {const id=el.dataset.id,nav=el.dataset.nav;if(!id){fail('page requires data.id naming a page.',400);break;}if(nav!==undefined&&nav!=='fit'){fail('page data.nav may only be "fit".',400);break;}if(!project.pages.some(p=>p.id===id)){fail(`No page "${id}" on this board.`,404);break;}if(d.author.kind==='agent'){if(pageView?.project===project.id){fail('Cannot switch or fit a page while viewing a page on its own.',409);break;}if(id===project.activePageId&&project.starter!==id&&nav!=='fit'){fail(`Page "${id}" is already the active page.`,409);break;}}const named=el.matches('.space-frame .frame-name');showCard(id!==project.activePageId,d);if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(nav==='fit'&&!fitFrame(id,d))fail('Cannot fit that page on the canvas right now.',409);if(named&&project.pages.some(p=>p.id===id)){if(selected)selectBlock('',d);}break;}
     case 'select': {const id=el.dataset.id;if(d.author.kind==='agent'){if(pageView?.project===project.id){fail('Cannot select a block while viewing a page on its own.',409);break;}if(!id||!pageOnScreen().blocks.some(x=>x.id===id)){fail(id?`No block "${id}" on the open page.`:'select requires data.id naming a block on the open page.',404);break;}if(currentPage(project).id!==pageOnScreen().id){fail(`The board's first page has not been opened yet; call act page with "${pageOnScreen().id}" to open the page on screen before selecting a block on it.`,409);break;}}else{if(id===undefined){fail('select requires data.id naming a block.',400);break;}if(id&&!pageOnScreen().blocks.some(x=>x.id===id)){fail(`No block "${id}" on the open page.`,404);break;}}selectBlock(id,d); const target=document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`),scroll=app.querySelector<HTMLElement>('#canvas-scroll');if(target&&scroll){const top=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;scroll.scrollTop=Math.max(0,top-40);if(d.surface==='ui')scroll.dispatchEvent(new Event('scroll'));} break;}
     case 'dock-hand': dockTool='hand';render(d);break;
     case 'welcome-dismiss': markWelcomed();closeModal();render(d);break;
@@ -1921,7 +1638,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'panels-all': {foldPanel();render(d);break;}
     case 'panel-pin': {pins={...pins,panel:!pins.panel};savePins();render(d);break;}
     case 'card-pin': {pins={...pins,card:!pins.card};savePins();if(!pins.card&&!cardOpen)hideCardSoon(true);render(d);break;}
-    case 'panel-view': {const next=el.dataset.view;if(!isPanelView(next)){fail('panel-view requires data.view ("chat", "layers", or "assets").',400);break;}showView(next);render(d);break;}
+    case 'panel-view': {const next=el.dataset.view;if(!isPanelView(next)){fail('panel-view requires data.view ("chat", "layers", or "assets").',400);break;}showView(next);await openArchive(d);break;}
     // "+ 파일": a picture or a video chosen from this Mac goes where a dropped one would, at the middle of the board in view.
     case 'pick-media': if(heldBack(d,'edit.media'))break;pickFile(d,mediaMimes.join(','),async file=>{if(!here()||heldBack(d,'edit.media'))return;const space=spaceEl();await putMedia([file],screenToWorld(camera,{x:(space?.clientWidth??0)/2,y:(space?.clientHeight??0)/2}),d,'media:pick');});break;
     // "+ 파일" → HTML: the file comes through the same engine and wall as everything else brought in (PR #25), loaded only when asked for.
@@ -1948,7 +1665,6 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'request-focus': {focusRequest(el.dataset.request,d);break;}
     case 'request-copy': {if(!requestText().trim()){toast(word('bar.empty',uiLanguage));focusOnSurface(app.querySelector<HTMLElement>('#request-text'));break;}try{await navigator.clipboard.writeText(requestLine());toast(word('bar.copied',uiLanguage));}catch{toast(word('bar.copyFailed',uiLanguage));}break;}
     case 'new-frame-preset': {const preset=el.dataset.preset;if(!isFramePreset(preset)||preset==='custom'||!d){fail('new-frame-preset requires data.preset ("desktop", "tablet", or "mobile").',400);break;}if(project.pages.length>=30){fail('This board already has 30 pages, which is the limit.',409);toast(fullBoard(project,uiLanguage==='ko'));break;}const named=framePresets.find(o=>o.id===preset);makePage((uiLanguage==='ko'?named?.ko:named?.en)?.split(' ·')[0]??preset,preset,1200,d);showCard(false,d);break;}
-    case 'propose-directions': {if(!candidatePages.length)break;if(project.pages.length+candidatePages.length>30){toast(fullBoard(project,uiLanguage==='ko'));break;}const from=project.activePageId;const placed=candidatePages;const done=commit(()=>{ensureSpace(project);placeProposals(project,from,placed.map((p,i)=>({page:p,label:directions[i]?.name??`Direction ${i+1}`})),'reference-direction');},d,'edit.direction');candidatePages=[];closeModal();fitAll(d);undoable(ui(`${placed.length} proposals were placed below the page. Choose one from its page label.`,`페이지 아래에 ${placed.length}안을 놓았어요. 페이지 이름표에서 하나를 골라 보세요.`),done);break;}
     case 'proposal-accept': {const id=el.dataset.id;if(!id){fail('proposal-accept requires data.id naming a proposal page.',400);break;}const p=project.pages.find(x=>x.id===id);if(!p?.proposal){fail(`No proposal page "${id}" on this board.`,404);break;}const from=p.proposal.fromPageId;const done=commit(()=>{resolveProposal(project,id,'replace');selected='';},d,'edit.proposal');fitFrame(from,d);undoable(ui('The proposal replaced its source page.','제안을 원본 페이지에 적용했어요.'),done);break;}
     case 'proposal-keep': {const id=el.dataset.id;if(!id){fail('proposal-keep requires data.id naming a proposal page.',400);break;}const p=project.pages.find(x=>x.id===id);if(!p?.proposal){fail(`No proposal page "${id}" on this board.`,404);break;}const done=commit(()=>{resolveProposal(project,id,'keep');},d,'edit.proposal');fitFrame(id,d);undoable(ui('The proposal was kept as a page of its own.','제안을 별도 페이지로 남겼어요.'),done);break;}
     case 'proposal-discard': {const id=el.dataset.id;if(!id){fail('proposal-discard requires data.id naming a proposal page.',400);break;}const p=project.pages.find(x=>x.id===id);if(!p?.proposal){fail(`No proposal page "${id}" on this board.`,404);break;}const from=p.proposal.fromPageId;const done=commit(()=>{project.pages=project.pages.filter(x=>x.id!==id);if(project.space)delete project.space.frames[id];if(project.activePageId===id){project.activePageId=project.pages.some(x=>x.id===from)?from:firstShown(project).id;selected='';}},d,'edit.proposal');undoable(ui('The proposal was discarded.','제안을 버렸어요.'),done);break;}
@@ -1959,79 +1675,6 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'zoom-out': zoomCenter(stepZoom(camera.zoom,-1),d);break;
     case 'tidy-frames': {const done=commit(()=>{project.space=tidyFrames(project.space!,visiblePages(project).map(p=>p.id));},d,'edit.frame');fitAll(d);undoable(ui('The pages were tidied into a row.','페이지를 한 줄로 정리했어요.'),done);break;}
     case 'new-frame': showModal(ui('New page','새 페이지'),ui('It starts empty, and an agent you ask fills it.','빈 페이지로 시작하고, 내용은 에이전트에게 부탁해 채워요.'),`<form id="frame-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" autocomplete="off" required maxlength="60" placeholder="${ui('Home, Onboarding, Checkout','홈, 온보딩, 결제')}"></label><label class="form-label">${ui('Size','크기')}<select name="preset">${framePresets.map(o=>`<option value="${o.id}">${uiLanguage==='ko'?o.ko:o.en}</option>`).join('')}</select></label><label class="form-label ui-only-custom">${ui('Custom width (px)','사용자 지정 너비 (px)')}<input name="width" type="number" autocomplete="off" min="240" max="3200" value="1200"></label><button class="primary-button full-width" type="submit">${icon('frame')}${ui('Create page','페이지 만들기')}</button></form>`);break;
-    case 'systems': designBridgeModal(); break;
-    case 'choose-system': {const id=el.dataset.system||el.dataset.id;if(!id){fail('choose-system requires data.id naming a built-in system.',400);break;}const hit=systems.find(s=>s.id===id);if(!hit){fail(`Unknown built-in design system "${id}".`,404);break;}const done=commit(() => { project.system = canonicalSystem({ ...hit }); }, d, 'edit.system'); closeModal(); undoable(ui('The design system was applied to every page.','모든 페이지에 디자인 시스템을 적용했어요.'),done); break;}
-    case 'brief': briefModal(); break;
-    case 'brief-preset': {const field=modalRoot.querySelector<HTMLTextAreaElement>('[name="brief"]');if(!field){fail('The brief dialog is not open.',409);break;}if(!el.dataset.value){fail('brief-preset requires data.value.',400);break;}field.value = el.dataset.value; break;}
-    case 'autofill': vibeFormDraft=null;autofillModal(); break;
-    case 'vibe-back': autofillModal();break;
-    case 'vibe-retry-replace': {
-      if(!vibeFormDraft)break;
-      vibeFormDraft.set('replace','on');
-      if(d.surface!=='ui'){
-        if(currentPage(project).blocks.length)reviewVibe(vibeFormDraft);else autofillModal();
-        break;
-      }
-      autofillModal();
-      const form=modalRoot.querySelector<HTMLFormElement>('#vibe-form');
-      if(form?.reportValidity())send(form,new SubmitEvent('submit',{bubbles:true,cancelable:true}),d);
-      break;
-    }
-    case 'brand-kit': showModal(ui('Brand kit','브랜드 키트'),ui('Aphrodite\'s logo, colours, type, voice and cutouts, in one place.','Aphrodite의 로고, 색, 서체, 말투, 컷아웃을 모았습니다.'),brandHtml(uiLanguage),true); break;
-    case 'apply-omd': {
-      const before=fingerprint(project),id=el.dataset.source||el.dataset.id;
-      if(!id){fail('apply-omd requires data.id naming a reference source.',400);break;}
-      const response=await fetch('/design-sources/'+id+'.md');if(!response.ok)throw new Error('Bundled reference not available.');
-      const system=await verifyReference(id,await response.text());
-      if(!here())break;if(before!==fingerprint(project))throw new Error('Project changed. Select the reference again.');
-      const done=commit(()=>{project.system=canonicalSystem(system);},d,'edit.system',{source:'design:apply-source'});closeModal();undoable(ui('The reference\'s tokens were applied, with its original text and SHA-256 kept. It is not applied as a whole design system.','레퍼런스의 토큰을 적용하고 원문과 SHA-256을 함께 보존했어요. 디자인 시스템 전체를 적용한 것은 아니에요.'),done);break;
-    }
-    case 'omd-issue': {
-      const id=el.dataset.source;if(!id){fail('omd-issue requires data.source.',400);break;}const source=referenceSources.find(s=>s.id===id);
-      const proposal=referenceIssue(id,source?.unmapped.join(', ')??'Missing component coverage');
-      showModal(ui('oh-my-design issue proposal','oh-my-design 이슈 제안'),ui('A local proposal. It is not filed on GitHub yet.','로컬 제안입니다. GitHub에는 아직 등록하지 않습니다.'), '<pre class="export-code">'+esc(proposal)+'</pre>'+button('save-omd-issue','download','Download issue proposal','primary-button','data-source="'+id+'"'),true);break;
-    }
-    case 'save-omd-issue': {
-      const id=el.dataset.source;if(!id){fail('save-omd-issue requires data.source.',400);break;}const source=referenceSources.find(s=>s.id===id);
-      await saveFile('omd-'+id+'-coverage-issue.md',referenceIssue(id,source?.unmapped.join(', ')??'Coverage'),'text/markdown');break;
-    }
-    case 'vibe-image': pickFile(d,'image/png,image/jpeg,image/webp',async file=>{
-      const form=modalRoot.querySelector<HTMLFormElement>('#vibe-form'),values=form?new FormData(form):null;
-      vibeImage=await readImage(file);autofillModal();
-      if(values){const next=modalRoot.querySelector<HTMLFormElement>('#vibe-form')!;for(const name of ['pack','language'])(next.elements.namedItem(name) as HTMLSelectElement).value=String(values.get(name));for(const name of ['copy','images','replace'])(next.elements.namedItem(name) as HTMLInputElement).checked=values.has(name);}
-    });break;
-    case 'apply-vibe': {
-      if(!vibePending||vibePending.board!==project.id||vibePending.revision!==fingerprint(project))throw new Error('미리보기 이후 프로젝트가 바뀌었습니다. 다시 Preview하세요.');
-      const plan=vibePending.plan;
-      const done=commit(()=>{const page=currentPage(project);applyVibe(page.blocks,plan);if(plan.language)project.contentLanguage=plan.language;page.vibeReceipt={packId:plan.packId,changedFields:plan.changes.length,source:'local-authored-demo',imageSource:plan.changes.some(c=>c.field==='image'&&c.after.startsWith('data:'))?'user-upload':plan.changes.some(c=>c.field==='image')?'bundled-generated':'none',modelCalled:false};},d,'edit.vibe',{source:'vibe:apply'});
-      vibePending=null;vibeImage='';vibeFormDraft=null;closeModal();undoable(ui(`${plan.changes.length} field${plan.changes.length===1?' was':'s were'} filled in.`,`${plan.changes.length}개 필드를 채웠어요.`),done);break;
-    }
-    case 'add': addBlock(el.dataset.kind as BlockKind,d); break;
-    case 'component-explorer': explorerModal();break;
-    case 'explorer-variant-pick': explorerVariant=el.dataset.variant||explorerVariant;explorerModal();break;
-    case 'explorer-reset': explorerFilter={...emptyCatalogFilter};explorerGroup='All';explorerModal(false);break;
-    case 'explorer-group': if(!el.dataset.group){fail('explorer-group requires data.group.',400);break;}explorerGroup=el.dataset.group;explorerModal();break;
-    case 'explorer-kind-pick': if(!catalog.some(c=>c.kind===el.dataset.kind)){fail(`Unknown component kind "${el.dataset.kind??''}".`,400);break;}explorerKind=el.dataset.kind as BlockKind;explorerModal();modalRoot.querySelector<HTMLElement>(`[data-action="explorer-kind-pick"][data-kind="${explorerKind}"]`)?.focus();break;
-    case 'explorer-pin': {if(heldBack(d,'outside.shelf'))break;const c=parseCatalogChoice(JSON.stringify({kind:el.dataset.kind,provider:el.dataset.provider,variant:el.dataset.variant}));if(!c){fail('explorer-pin requires valid data.kind, data.provider, and data.variant.',400);break;}const result=pinShelf(project,c);if(result==='added'){persist();await flushDisk();tab='components';shelfPageIndex=Math.floor(((project.shelf?.length??1)-1)/4);rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');}refreshExplorerPins();toast(result==='full'?ui('Shelf full (12). Remove an item first.','선반이 가득 찼습니다(12개). 먼저 항목을 제거하세요.'):result==='duplicate'?ui('Already on this board shelf','이미 이 보드 선반에 있습니다'):ui('Pinned. Keep comparing or assemble from shelf.','담았습니다. 계속 비교하거나 선반에서 조립하세요.'));break;}
-    case 'shelf-add': {const c=project.shelf?.[Number(el.dataset.index)];if(c)addBlock(c.kind,d,undefined,c);break;}
-    case 'shelf-page': {const idx=Number(el.dataset.index);if(!Number.isInteger(idx)||idx<0){fail('shelf-page requires a whole-number data.index.',400);break;}shelfPageIndex=idx;rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');app.querySelector<HTMLElement>(`.shelf-pagination [aria-current="page"]`)?.focus();break;}
-    case 'shelf-inspect': {const c=project.shelf?.[Number(el.dataset.index)];if(c)inspectChoice(c,'shelf');break;}
-    case 'explorer-inspect': {const c=parseCatalogChoice(JSON.stringify({kind:el.dataset.kind,provider:el.dataset.provider,variant:el.dataset.variant}));if(c)inspectChoice(c,'catalog');break;}
-    case 'inspection-back': {const origin=inspection?.origin;inspection=null;if(origin==='catalog')explorerModal();else closeModal();break;}
-    case 'inspection-add': {
-      if(!inspection)break;const review=inspection;
-      if(review.projectId!==project.id||review.pageId!==project.activePageId)throw new Error(ui('Insertion context changed. Inspect again.','삽입 위치가 바뀌었습니다. 다시 확인해주세요.'));
-      closeModal();inspection=null;addBlock(review.choice.kind,d,undefined,review.choice);break;
-    }
-    case 'shelf-remove': {if(heldBack(d,'outside.shelf'))break;const idx=Number(el.dataset.index);if(!Number.isInteger(idx)||idx<0){fail('shelf-remove requires a whole-number data.index.',400);break;}if(!project.shelf||idx>=project.shelf.length){fail(`No shelf item at index ${idx}.`,404);break;}project.shelf=project.shelf.filter((_,i)=>i!==idx);persist();await flushDisk();render(d);break;}
-    case 'theme-review': themeReview(true);break;
-    case 'proposal-blue': case 'proposal-green': themeDraft=themeProposal(project,act==='proposal-blue'?'#2255cc':'#176448',themeDraft?.candidate.system.font??project.system.font);themeReview();break;
-    case 'proposal-apply': if(!themeDraft||themeDraft.projectId!==project.id){fail('No theme draft is open to apply.',409);break;}{const draft=themeDraft;const done=commit(()=>applyThemeProposal(project,draft),d,'edit.system',{source:'theme:draft-applied'});closeModal();themeDraft=null;undoable(ui('The theme draft was applied. Approving the direction is still a step of its own.','테마 초안을 적용했어요. 방향 승인은 따로 해야 해요.'),done);}break;
-    case 'proposal-full': if(themeDraft){showModal(ui('Proposed page','제안 페이지'),ui('Not applied yet. Scroll to review the whole page.','아직 적용하지 않았습니다. 스크롤해서 페이지 전체를 확인하세요.'),`<iframe class="preview-frame" title="Proposed page only" sandbox="allow-scripts"></iframe><button class="secondary-button" data-action="proposal-back">${ui('Back to comparison','비교로 돌아가기')}</button>`,true);mountPagePreview(modalRoot.querySelector<HTMLIFrameElement>('iframe')!,themeDraft.candidate,currentPage(themeDraft.candidate));}break;
-    case 'proposal-back': themeReview();break;
-    case 'proposal-export': if(!themeDraft||themeDraft.projectId!==project.id){fail('No theme draft is open to export.',409);break;}await saveFile('aphrodite-theme-draft.zip',await exportBundle(themeDraft.candidate),'application/zip');break;
-    case 'explorer-add': closeModal();addBlock(el.dataset.kind as BlockKind,d,undefined,{provider:el.dataset.provider!,variant:el.dataset.variant!});break;
-    case 'add-section': tab = 'components'; showView('assets'); render(d); document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
     case 'move-up': case 'move-down': if (b) commit(() => { const from = blocks.indexOf(b), to = from + (act === 'move-up' ? -1 : 1); if (to >= 0 && to < blocks.length) [blocks[from], blocks[to]] = [blocks[to], blocks[from]]; }, d, 'edit.move'); break;
     case 'duplicate-block': if (blocks.length >= 100) { toast(word('msg.pageFull',uiLanguage)); break; } if (b) commit(() => { const copy = { ...b, id: uid() }; blocks.splice(blocks.indexOf(b) + 1, 0, copy); selected = copy.id; }, d, 'edit.duplicate'); break;
     case 'delete-block': if (b) { const done=commit(() => { blocks.forEach(child=>{if(child.parentId===b.id)child.parentId=b.parentId;});blocks.splice(blocks.indexOf(b), 1); selected = ''; }, d, 'edit.delete'); undoable(ui('The block was removed. What was inside it stays.','블록을 지웠어요. 안에 있던 것은 그대로 남아요.'),done); } break;
@@ -2040,24 +1683,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       // The person putting a library picture on the board lets it go out with the board, one it came without included (0.3-R fix 2 #18): saved
       // even when the board already showed it, so doing what the export's notice says is enough.
       const freed=()=>{if(d.author.kind==='person'&&carriedNow(project,[src])){persist();return true;}return false;};
-      if(b&&['hero','products'].includes(b.kind)){const done=commit(()=>{b.image=src;},d,'edit.image');freed();undoable(ui('The image was put on the block.','이미지를 블록에 넣었어요.'),done);}else if(!project.reference){const done=commit(()=>{project.reference=src;},d,'edit.reference');freed();undoable(ui('It was set as the reference.','레퍼런스로 정했어요.'),done);}else if(localRefsIn(project).includes(id)&&freed())toast(ui('It goes out with the board now','이제 보드와 함께 나갑니다'));else toast(ui('Select a Hero or Collection block first.','먼저 Hero 또는 Collection 블록을 골라주세요.'));break;}
-    case 'font-picker': fontQuery='';await loadFonts();fontPickerModal();break;
-    case 'font-choose': {const family=sanitizeFamily(el.dataset.family??'');const done=commit(()=>{if(family)project.system.headingFamily=family;else delete project.system.headingFamily;},d,'edit.tokens');closeModal();undoable(family?ui(`Headings are now set in ${family}.`,`제목에 ${family} 서체를 적용했어요.`):ui('Headings are back on the design system font.','제목 서체를 디자인 시스템 기본 서체로 바꿨어요.'),done);break;}
-    case 'font-install': {
-      if(!el.dataset.id){fail('font-install requires data.id.',400);break;}
-      const font=freeFonts.find(f=>f.id===el.dataset.id);if(!font){fail(`No installable font "${el.dataset.id}".`,404);break;}
-      if(!nativeDesktop){fail('Installing fonts requires the desktop app.');break;}
-      fontBusy=font.id;fontPickerModal();
-      try{
-        for(const file of font.files){
-          const name=`${font.family.replace(/[^A-Za-z0-9]/g,'')}-${file.weight}.${file.url.endsWith('.otf')?'otf':'ttf'}`;
-          await invoke('fonts_install',{url:file.url,family:font.family,fileName:name});
-        }
-        await loadFonts(true);fontBusy='';fontPickerModal();
-        toast(`${font.family} · ${ui('installed','설치했습니다')} · ${licenseNote(font,uiLanguage).slice(0,60)}`);
-      }catch(error){fontBusy='';fontPickerModal();fail(String(error));toast(String(error));}
-      break;
-    }
+      if(b&&['hero','products'].includes(b.kind)){const done=commit(()=>{b.image=src;},d,'edit.image');freed();undoable(ui('The image was put on the block.','이미지를 블록에 넣었어요.'),done);}else if(localRefsIn(project).includes(id)&&freed())toast(ui('It goes out with the board now','이제 보드와 함께 나갑니다'));else toast(word('assets.pickFirst',uiLanguage));break;}
     /* The update people expect: fetch it, put it in place, and come back on the new version.
        Detection stays with update_check — it knows the size and the notes — and only the install
        is the plugin's. If the plugin cannot do it (an older release published no manifest, or the
@@ -2080,66 +1706,14 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       await loadLocalLibrary(true);assetCategory='local';refreshLibraryPanel();
       toast(ui('Added to your library','라이브러리에 추가했습니다'));
     });break;
-    case 'apply-sample': {const id=el.dataset.sample!;const src=sampleSrc(id);if(b&&['hero','products'].includes(b.kind)){const done=commit(()=>{b.image=src;},d,'edit.image');undoable(ui('The image was put on the block.','이미지를 블록에 넣었어요.'),done);}else if(!project.reference){const done=commit(()=>{project.reference=src;},d,'edit.reference');undoable(ui('It was set as the reference.','레퍼런스로 정했어요.'),done);}else toast(ui('Select a Hero or Collection block first.','먼저 Hero 또는 Collection 블록을 골라주세요.'));break;}
-    case 'collection-image': case 'collection-image-clear': case 'collection-image-demo': {
+    case 'apply-sample': {const src=sampleSrc(el.dataset.sample!);if(b&&['hero','products'].includes(b.kind)){const done=commit(()=>{b.image=src;},d,'edit.image');undoable(ui('The image was put on the block.','이미지를 블록에 넣었어요.'),done);}else toast(word('assets.pickFirst',uiLanguage));break;}
+    case 'collection-image': case 'collection-image-clear': {
       if(b?.kind!=='products')break;const index=Number(el.dataset.index);if(!Number.isInteger(index)||index<0||index>=Math.min(30,b.text.split('\n').length))break;
       const projectId=project.id,blockId=b.id;
       const assign=(image:string)=>{if(!here())return;const node=currentPage(project).blocks.find(n=>n.id===blockId);if(project.id!==projectId||node?.kind!=='products')return;commit(()=>{const images=[...(node.itemImages??[])];while(images.length<=index)images.push(node.image);images[index]=image;node.itemImages=images;},d,'edit.image',{source:'collection:image'});};
-      if(act==='collection-image-clear')assign('');else if(act==='collection-image-demo')assign('/assets/lighting-hero.png');else pickFile(d,'image/png,image/jpeg,image/webp',async file=>assign(await readImage(file)));break;
+      if(act==='collection-image-clear')assign('');else pickFile(d,'image/png,image/jpeg,image/webp',async file=>assign(await readImage(file)));break;
     }
     case 'block-image': if (b) pickFile(d,'image/png,image/jpeg,image/webp', async file => { const image = await readImage(file); if (!here()) return; const done=commit(() => { b.image = image; }, d, 'edit.image'); undoable(ui('The image was replaced.','이미지를 바꿨어요.'),done); }); break;
-    case 'reference': referenceModal(); break;
-    case 'demo-reference': { const response = await fetch('/assets/demo-reference.jpg'); if (!response.ok) throw new Error(d.author.kind === 'agent' ? 'Could not read the sample reference.' : '샘플을 읽지 못했습니다.'); const data = await readImage(new File([await response.blob()], 'reference.jpg', { type: 'image/jpeg' }), d.author.kind === 'agent'); if (!here()) break; commit(() => { project.reference = data; }, d, 'edit.reference'); referenceModal(); break; }
-    case 'analyze-reference': {
-      if (!project.reference) break;
-      const source = project.reference, generation = ++analysisGeneration;
-      referenceDraft = null;
-      showModal(ui('Analysing the reference','레퍼런스 분석 중'), ui('Reading the picture\'s colours, regions and text (macOS OCR) on this Mac.','이미지의 색상·영역과 macOS OCR 문구를 이 Mac에서 분석하고 있습니다.'), `<div class="analysis-loading"><span class="analysis-spinner"></span><strong>${ui('Reading your reference…','레퍼런스를 읽는 중…')}</strong><p>${ui('No upload. No generation credits.','업로드 없음. 생성 비용 없음.')}</p><small>닫으면 결과를 적용하지 않습니다.</small></div>`);
-      try { const result = await analyzeReference(source); if (generation === analysisGeneration && project.reference === source) { referenceAnalysis = result; analysisModal(); } }
-      catch (error) { if (generation === analysisGeneration) { referenceModal(); throw error; } }
-      break;
-    }
-    case 'review-reference': analysisModal(); { const checkbox = modalRoot.querySelector<HTMLInputElement>('#reference-use-crop'); if (checkbox) checkbox.checked = referenceDraft?.useCrop ?? false; } break;
-    case 'compare-directions': {
-      if (!referenceAnalysis) break;
-      const title = modalRoot.querySelector<HTMLTextAreaElement>('#reference-title')!.value.trim();
-      if (!title) { toast(word('msg.titleNeeded',uiLanguage)); break; }
-      const copy = { title, text: modalRoot.querySelector<HTMLTextAreaElement>('#reference-copy')!.value, label: modalRoot.querySelector<HTMLInputElement>('#reference-label')!.value, eyebrow: 'A NEW PERSPECTIVE' };
-      referenceDraft = { copy, useCrop: !!modalRoot.querySelector<HTMLInputElement>('#reference-use-crop')?.checked };
-      {
-        const composed = composeDirections(project, referenceAnalysis, copy, referenceDraft.useCrop);
-        candidateOrder = directions;
-        candidatePages = candidateOrder.map(d => composed.find(p => p.referenceEvidence?.direction === d.variant) ?? composed[0]);
-      }
-      compareModal(); break;
-    }
-    case 'choose-direction': {
-      if (project.pages.length >= 30) { toast(fullBoard(project,uiLanguage==='ko')); break; }
-      const candidate = candidatePages[Number(el.dataset.index)]; if (!candidate) break;
-      const done=commit(() => { const page = structuredClone(candidate); project.pages.push(page); project.activePageId = page.id; selected = page.blocks.find(b => b.kind === 'hero')!.id; }, d, 'edit.direction');
-      candidatePages = []; closeModal(); undoable(ui('The direction was added. Select any block to edit it.','방향을 추가했어요. 블록을 골라 고쳐 보세요.'),done); break;
-    }
-    case 'upload-reference': pickFile(d,'image/png,image/jpeg,image/webp', async file => { const image = await readImage(file); if (!here()) return; commit(() => { project.reference = image; }, d, 'edit.reference'); referenceModal(); }); break;
-    case 'remove-reference': commit(() => { delete project.reference; }, d, 'edit.reference'); referenceModal(); break;
-    case 'import-md': pickFile(d,'.md,.json,text/markdown,text/plain,application/json', async file => {
-      const text = await file.text();
-      if (!here()) return;
-      // A design system arrives either as the document a person wrote or as the graph a tool emits.
-      if (/\.json$/i.test(file.name)) {
-        const read = importDesignGraph(JSON.parse(text));
-        if (!read.report.read) throw new Error(ui('No tokens were found in that file.','이 파일에서 토큰을 찾지 못했습니다.'));
-        const system = graphSystem(project.system, read, read.report.name ?? file.name.replace(/\.json$/i, ''), ui('Imported from a design-system graph','디자인 시스템 그래프에서 가져옴'));
-        const done=commit(() => { project.system = system; }, d, 'edit.system');
-        closeModal();
-        // What the board kept is what is said: a colour name it cannot store is counted as not kept.
-        undoable(importSummary({...read.report, carried: Object.keys(system.carried ?? {}).length}, uiLanguage === 'ko'),done);
-        return;
-      }
-      const s = canonicalSystem(importDesignMarkdown(text, file.name, project.system));
-      const done=commit(() => { project.system = s; }, d, 'edit.system');
-      closeModal();
-      undoable(ui('The colour tokens were imported, and the original DESIGN.md is kept.','색상 토큰을 가져왔어요. 원본 DESIGN.md도 그대로 보존해요.'),done);
-    }); break;
     // Reached only from the person's own click: humanOnlyBlocked() at the top of action() refuses the rest.
     case 'approve':
     case 'approve-export': {
@@ -2235,12 +1809,9 @@ document.addEventListener('contextmenu',e=>{
 document.addEventListener('input', e => {
   if((e.target as HTMLElement).id==='request-text'){requestDrafts.set(project.id,(e.target as HTMLTextAreaElement).value);return;}
   if((e.target as HTMLElement).closest?.('#workspace-form')){const t=e.target as HTMLInputElement;if(t.name==='emoji'){modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.emoji===t.value)));if(t.value)(modalRoot.querySelector<HTMLFormElement>('#workspace-form')!.elements.namedItem('image') as HTMLInputElement).value='';}if(t.name==='color'){const f=modalRoot.querySelector<HTMLFormElement>('#workspace-form')!;(f.elements.namedItem('emoji') as HTMLInputElement).value='';(f.elements.namedItem('image') as HTMLInputElement).value='';wsAvatarDraft={kind:'color',value:t.value};modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-color"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color?.toLowerCase()===t.value.toLowerCase())));modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed','false'));}wsPreview();}
-  if((e.target as HTMLElement).id==='font-search'){fontQuery=(e.target as HTMLInputElement).value;const list=modalRoot.querySelector('.font-list');const scroll=list?.scrollTop??0;fontPickerModal();modalRoot.querySelector<HTMLInputElement>('#font-search')!.value=fontQuery;const next=modalRoot.querySelector('.font-list');if(next)next.scrollTop=scroll;return;}
   if((e.target as HTMLElement).id==='command-search'){const value=(e.target as HTMLInputElement).value;clearTimeout(paletteDebounce);paletteDebounce=window.setTimeout(flushPaletteQuery,value?90:0);return;}
   const target = e.target as HTMLInputElement;
-  if(target.id==='proposal-color'||target.id==='proposal-font'){themeDraft=themeProposal(project,target.id==='proposal-color'?target.value:themeDraft!.candidate.system.accent,target.id==='proposal-font'?target.value as 'serif'|'sans':themeDraft!.candidate.system.font);themeReview();return;}
   if(target.id==='project-search'){hubQuery=target.value;hubRefresh();return;}
-  if (target.id === 'component-search') { query = target.value; document.querySelector('.component-list')!.innerHTML = componentCards(); hydrateIcons(); bindDragAndDrop(); }
 });
 /** A typed field commits as focus leaves. Keep the controls under the pointer mounted until the native click. */
 function paintEditedBlock(b:Block,layoutOnly=false){
@@ -2264,7 +1835,6 @@ function paintEditedBlock(b:Block,layoutOnly=false){
   pointerPosition?.();
   const move=document.querySelector<HTMLElement>('.editor-move');if(move)move.setAttribute('aria-label',`Move ${b.title}`);
   document.querySelectorAll<HTMLElement>('.editor-handle').forEach(h=>h.setAttribute('aria-label',`Resize ${b.title} ${h.dataset.handle}`));
-  const filled=app.querySelector('.selected-component-label>span');if(filled)filled.textContent=control(b.filled?'Filled':'Draft');
   app.querySelector('[data-action="undo"]')?.toggleAttribute('disabled',!edits.undo.length);
   app.querySelector('[data-action="redo"]')?.toggleAttribute('disabled',!edits.redo.length);
   syncStateAttributes();
@@ -2272,9 +1842,6 @@ function paintEditedBlock(b:Block,layoutOnly=false){
 document.addEventListener('change', e => {
   if(screen==='home')return;
   const target = e.target as HTMLInputElement;
-  if(target.id==='explorer-kind'){explorerKind=target.value as BlockKind;explorerModal();modalRoot.querySelector<HTMLElement>('#explorer-kind')?.focus();return;}
-  if(target.id==='inspection-width'&&inspection){const width=Number(target.value);if([375,768,960,1440].includes(width)){inspection.width=width;inspectionModal();modalRoot.querySelector<HTMLElement>('#inspection-width')?.focus();}return;}
-  if(target.id==='explorer-variant'){explorerVariant=target.value;explorerModal();modalRoot.querySelector<HTMLElement>('#explorer-variant')?.focus();return;}
   // Everything below changes the design: it is the person's own input, an agent's `type`, or a menu passing either on.
   const d = who(e); if (!d) return;
   const bound=target.hasAttribute('data-target-board');
@@ -2289,54 +1856,13 @@ document.addEventListener('change', e => {
     commit(() => { b[key] = value; b.filled = true; }, d, 'edit.text', {updateUI: false});
     paintEditedBlock(b);
   }
-  else if(target.id==='component-provider' && b && supportsProvider(target.value,b.kind)) commit(()=>{b.provider=target.value as keyof typeof providers;if(!supportsComponentTheme(b))delete b.theme;},d,'edit.component-theme');
-  else if(target.id==='component-theme-mode'&&b&&supportsComponentTheme(b)&&['project','source','custom'].includes(target.value))commit(()=>{b.theme=target.value==='custom'?{mode:'custom',accent:componentAccent(b,project.system.accent)}:{mode:target.value as ComponentTheme['mode']};},d,'edit.component-theme',{source:'theme:component-policy'});
-  else if(['component-theme-accent','component-theme-hex'].includes(target.id)&&b&&supportsComponentTheme(b)){
-    if(!/^#[a-f0-9]{6}$/i.test(target.value)){target.value=componentAccent(b,project.system.accent);toast(ui('Use six-digit HEX, for example #2255cc','6자리 HEX를 입력하세요. 예: #2255cc'));return;}
-    commit(()=>{b.theme={mode:'custom',accent:target.value};},d,'edit.component-theme',{source:'theme:component-color',updateUI:false});
-    const accent=componentAccent(b,project.system.accent);
-    for(const input of app.querySelectorAll<HTMLInputElement>('#component-theme-accent,#component-theme-hex'))input.value=accent;
-    const readout=app.querySelector('[data-component-accent]');if(readout)readout.textContent=accent;
-    paintEditedBlock(b);
-  }
-  else if(target.id==='parent-frame' && b && canParent(currentPage(project).blocks,b.id,target.value||undefined)) commit(()=>{b.parentId=target.value||undefined;},d,'edit.layout');
-  else if(target.dataset.layout && b) {
-    const key=target.dataset.layout,layout={...b.layout,[key]:Number(target.value)};
-    if(key==='width')delete layout.widthPx;
-    if(validLayout(layout)){
-      commit(()=>{b.layout=layout;},d,'edit.layout',{updateUI:false});
-      if(key==='width')app.querySelector<HTMLInputElement>('[data-layout="widthPx"]')!.value=String(defaultBlockWidthPx);
-      paintEditedBlock(b,true);
-    }else{toast('레이아웃 입력 범위를 확인해주세요.');render();}
-  }
-  else if(target.dataset.kitOption==='layout-mode' && b?.kind==='frame' && ['flow','free'].includes(target.value)) commit(()=>{b.layout={...b.layout,mode:target.value as 'flow'|'free'};},d,'edit.layout');
-  else if (target.id === 'hero-variant' && b?.kind === 'hero' && patternVariants('hero').includes(target.value)) commit(() => { b.variant = target.value; }, d, 'edit.variant');
-  else if (target.dataset.kitOption && b) {
+  else if ((target.dataset.kitOption==='mediaText'||target.dataset.kitOption==='placeholder') && b?.kind==='hero') {
     const key=target.dataset.kitOption;
-    if (key==='variant' && patternVariants(b.kind).includes(target.value)) commit(()=>{b.variant=target.value;},d,'edit.variant');
-    else if (key==='mediaText'||key==='placeholder'){
-      commit(()=>{b.options={...b.options,[key]:target.value.slice(0,key==='placeholder'?200:20000)};},d,'edit.variant',{updateUI:false});
-      target.value=b.options![key]!;paintEditedBlock(b);
-    }
-    else if (['state','density','columns','media'].includes(key)) commit(()=>{b.options={...b.options,[key]:key==='columns'?Number(target.value):target.value} as PatternOptions;},d,'edit.variant');
+    commit(()=>{b.options={...b.options,[key]:target.value.slice(0,key==='placeholder'?200:20000)};},d,'edit.variant',{updateUI:false});
+    target.value=b.options![key]!;paintEditedBlock(b);
   }
-  else if (target.dataset.token) {
-    const token = target.dataset.token as 'accent' | 'background' | 'foreground' | SemanticToken;
-    commit(() => { (project.system as unknown as Record<string,string>)[token] = target.value; }, d, 'edit.tokens');
-  }
-  else if (target.id === 'font-select') commit(() => { project.system.font = target.value as 'serif' | 'sans'; }, d, 'edit.tokens');
-  else if (target.id === 'radius-select') commit(() => { project.system.radius = Number(target.value); }, d, 'edit.tokens');
   document.querySelector('#canvas-scroll')!.scrollTop = scroll;
 });
-function reviewVibe(data:FormData){
-    vibeFormDraft=data;
-    if(!data.has('copy')&&!data.has('images')){toast(word('msg.fillWhat',uiLanguage));return;}
-    const language=data.get('language');if(language!=='en'&&language!=='ko')throw new Error('Unsupported content language');
-    const plan=planVibe(currentPage(project).blocks,String(data.get('pack')),{copy:data.has('copy'),images:data.has('images'),replace:data.has('replace'),image:vibeImage,language,brandName:project.name});
-    vibePending={plan,board:project.id,revision:fingerprint(project)};
-    const unsupportedNames=[...new Set(plan.unsupported.map(id=>catalog.find(c=>c.kind===currentPage(project).blocks.find(b=>b.id===id)?.kind)?.name).filter((n):n is string=>!!n))];
-    showModal(ui('Review Get Vibe changes','Get Vibe 변경 검토'),ui('Not applied yet. Review before applying.','아직 적용되지 않았습니다. 확인 후 적용하세요.'),vibePreviewHtml(plan,uiLanguage,unsupportedNames,data.has('replace')),true);
-}
 document.addEventListener('submit', async e => {
   e.preventDefault(); const form = e.target as HTMLFormElement; const data = new FormData(form); const name = String(data.get('name') ?? '').trim();
   // Who sent it, read before any await. A form that changes the design does nothing for nobody.
@@ -2369,26 +1895,19 @@ document.addEventListener('submit', async e => {
     return;
   }
   if(form.id==='frame-form'){if(!d)return;if(project.pages.length>=30){toast(fullBoard(project,uiLanguage==='ko'));return;}const preset=(isFramePreset(data.get('preset'))?data.get('preset'):'desktop') as FramePreset;closeModal();makePage(name.slice(0,60)||ui('Page','페이지'),preset,clampWidth(Number(data.get('width')||1200)),d);return;}
-  if(form.id==='catalog-filter-form'){explorerFilter=normalizeCatalogFilter(String(data.get('query')??''),String(data.get('provider')??'all'));explorerModal();modalRoot.querySelector<HTMLElement>('[aria-label="Search catalog"]')?.focus();return;}
   if(form.id==='language-settings-form'){
     const nextUi=data.get('uiLanguage'),nextContent=data.get('contentLanguage');
     if(!isLanguage(nextUi)||(nextContent!==null&&!isLanguage(nextContent))){toast(ui('Unsupported language.','지원하지 않는 언어입니다.'));return;}
     try{saveUiLanguage(store,nextUi);}catch{toast(ui('Could not save interface preference. Nothing changed.','언어 설정을 저장하지 못했습니다. 변경하지 않았습니다.'));return;}
     uiLanguage=nextUi;
-    vibeFormDraft=null;
     if(d&&screen==='editor'&&isLanguage(nextContent)&&nextContent!==(project.contentLanguage??'en'))commit(()=>setContentLanguage(project,nextContent),d,'edit.content-language',{source:'project:content-language',updateUI:false});
     closeModal();render();toast(ui('Language preferences saved. Existing copy preserved.','언어 설정을 저장했습니다. 기존 문구는 유지됩니다.'));return;
   }
   // The forms below change the design; `d!` there is this line's doing.
-  if (['brief-form', 'rename-form', 'page-rename-form'].includes(form.id) && !d) return;
-  if (form.id === 'brief-form' && project.pages.length >= 30) { toast(fullBoard(project,uiLanguage==='ko')); return; }
-  if (form.id !== 'vibe-form' && !name) { toast(word('msg.nameNeeded',uiLanguage)); return; }
+  if (['rename-form', 'page-rename-form'].includes(form.id) && !d) return;
+  if (!name) { toast(word('msg.nameNeeded',uiLanguage)); return; }
   if(form.id==='vault-note-form'){try{vaultState=await invoke<Vault>('vault_document',{projectId:vaultProjectId,name,text:String(data.get('text')??'')});await showVault(false);}catch(error){toast(String(error));}return;}
-  if(form.id==='vibe-form'){reviewVibe(data);return;}
-  if (form.id === 'brief-form') {
-    const brief = String(data.get('brief')).trim(); if (!brief) return;
-    const done=commit(() => { project.name = name; project.brief = brief; const page = { id: uid(), name: `Draft ${project.pages.length + 1}`, blocks: assemble(brief).map(k => makeBlock(k)) }; project.pages.push(page); project.activePageId = page.id; selected = page.blocks[1]?.id ?? ''; }, d!, 'edit.brief'); closeModal(); undoable(ui('The draft was assembled. Try Get Vibe to see its mood.','초안을 조립했어요. Get Vibe로 분위기를 확인해 보세요.'),done);
-  } else if (form.id === 'rename-form') { commit(() => { project.name = name; }, d!, 'edit.project-rename'); closeModal(); }
+  if (form.id === 'rename-form') { commit(() => { project.name = name; }, d!, 'edit.project-rename'); closeModal(); }
   else if (form.id === 'page-rename-form') { if(!currentCardTarget(form.dataset))return;const page=shownPage(project);commit(() => { page.name = name; }, d!, 'edit.page-rename'); closeModal(); }
   else if (form.id === 'new-project-form' || form.id==='hub-rename-form') {try{if(form.id==='new-project-form'){await leave(async()=>{const next=newBoard(name);saveLibrary(()=>upsertProject(library,next,undefined,workspaces.activeId));await bounded(flushDisk());openProject(next);});}else{await guardSwitch();const entry=library.entries.find(e=>e.project.id===data.get('projectId'));
       // The rename is a change to that board, recorded in its own ledger under whoever sent it, by the rule every change keeps (0.3-R): a name put back brings no approval back.
@@ -2725,7 +2244,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         try{
           const kept=await invoke<Record<string,unknown>>('references_add',{item:{kind:c.url?'link':'note',url:c.url,title:c.title,note:c.note,tags:c.tags,addedBy:caller},project:scope});
           await archive.load(true);
-          if(tab==='archive')refreshLibraryPanel();
+          refreshLibraryPanel();
           return {kept};
         }catch(error){return {error:String(error)};}
       }
@@ -2737,7 +2256,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         const scope=hit.scope==='project'?project.id:undefined;
         try{await invoke('references_delete',{id:c.id,project:scope});}catch(error){return {error:String(error)};}
         await archive.load(true);
-        if(tab==='archive')refreshLibraryPanel();
+        refreshLibraryPanel();
         return {removed:c.id};
       }
       case 'library':{
@@ -3078,7 +2597,7 @@ document.addEventListener('keydown', e => {
     if(e.shiftKey&&!e.metaKey&&!e.ctrlKey&&(e.code==='Digit1'||e.code==='Digit2')){e.preventDefault();if(e.code==='Digit1')fitAll(who(e));else fitFrame(project.activePageId,who(e));return;}
     if((e.metaKey||e.ctrlKey)&&!e.altKey&&(e.code==='Digit0'||e.code==='Equal'||e.code==='Minus'||e.key==='0'||e.key==='='||e.key==='+'||e.key==='-')){e.preventDefault();if(e.code==='Digit0'||e.key==='0')zoomCenter(1,who(e));else if(e.code==='Minus'||e.key==='-')zoomCenter(stepZoom(camera.zoom,-1),who(e));else zoomCenter(stepZoom(camera.zoom,1),who(e));return;}
   }
-  if(screen==='editor'&&!modalRoot.children.length&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.length===1){const hit=dockShortcut(e.key,hasSectionPage(project));if(hit){e.preventDefault();if(hit.tool){const btn=document.createElement('button');btn.dataset.action=hit.tool.action;void action(btn,dispatchOf(e)).catch(error=>toast(error instanceof Error?error.message:String(error)));}return;}}
+  if(screen==='editor'&&!modalRoot.children.length&&!e.metaKey&&!e.ctrlKey&&!e.altKey&&e.key.length===1){const hit=dockShortcut(e.key);if(hit){e.preventDefault();if(hit.tool){const btn=document.createElement('button');btn.dataset.action=hit.tool.action;void action(btn,dispatchOf(e)).catch(error=>toast(error instanceof Error?error.message:String(error)));}return;}}
   if(screen==='home'){if(e.key==='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();document.querySelector<HTMLInputElement>('#project-search')?.focus();}return;}
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); history(e.shiftKey ? 'redo' : 'undo', who(e)); }
   else if ((e.metaKey||e.ctrlKey)&&e.shiftKey&&(e.code==='Backslash'||e.key==='\\'||e.key==='|')) { e.preventDefault(); bare=!bare; closePops(); render(); }

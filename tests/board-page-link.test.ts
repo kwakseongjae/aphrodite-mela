@@ -5,7 +5,7 @@ import {frameWidth} from '../src/editor/space';
 import {personAt} from '../src/agent/dispatch';
 import {stepForScreen} from '../src/ledger/session';
 import {hopLimit} from '../src/page-hops';
-import {isFreePage} from '../src/free-page';
+import {isBlankPage,isFreePage} from '../src/free-page';
 import {esc} from '../src/html';
 import {shortcutKeys,shortcutWord} from '../src/editor/shortcuts';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
@@ -22,7 +22,7 @@ test('a frame link opens the hidden page for viewing and only Edit in the app re
     document:{addEventListener:listen,querySelectorAll:()=>[frame]},addEventListener:listen,fitFrame:(id:string)=>fits.push(id),
     askOpen:()=>false,pageView:undefined,pageViewRoot,pageViewKey:()=>'',pageViewEntered:false,
     pageViewStopped:false,pageViewHops:hopLimit(2),ui:(en:string)=>en,esc,shortcutKeys,shortcutWord,icon:noop,hydrateIconsIn:noop,syncStateAttributes:noop,marksHtml:()=>'',
-    isStarterPage,isFreePage,freePageFrame:()=>Promise.resolve({isConnected:false}),mountPagePreview:noop,
+    isStarterPage,isFreePage,isBlankPage,freePageFrame:()=>Promise.resolve({isConnected:false}),mountPagePreview:noop,
     persist:()=>saves.push(JSON.stringify(project)),toast:(s:string)=>notices.push(s)};
   editorCalls(['function commit(','function enterPage(','function leavePage(','function openPageView(','function closePageView(',
     'async function action(',"document.addEventListener('dblclick'","addEventListener('message'"],screen);

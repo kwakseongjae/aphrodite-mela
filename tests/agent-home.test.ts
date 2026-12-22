@@ -763,8 +763,8 @@ test('board tools raise main ordinary toasts when no allow dialog is open, draw 
 
   // 3. Toast text still translates project -> board via boardWords.
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
-  await page.evaluate(() => (window as any).scene.toast('Project changed since preview. Create a new preview.'));
-  assert.ok((await toastTexts()).some(t => t.includes('Board changed since preview.')), 'toast translates project -> board for the person');
+  await page.evaluate(() => (window as any).scene.toast('Project changed. Reopen the vault after saving.'));
+  assert.ok((await toastTexts()).some(t => t.includes('Board changed. Reopen')), 'toast translates project -> board for the person');
 });
 
 test('agents cannot press hub-archive or other toggle/shortcut controls around named rows, while the person still can (D)', async () => {

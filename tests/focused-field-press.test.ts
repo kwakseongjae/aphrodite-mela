@@ -88,30 +88,13 @@ test('the hero media label is committed by the first press on Code',async()=>{
   assert.equal(await page.locator('.card-tabs [data-tab="code"]').getAttribute('aria-selected'),'true');
 });
 
-test('a typed custom colour updates the swatch before the first press opens More',async()=>{
-  const {page}=rig;
-  await page.evaluate('scene.mark()');
-  const added=await page.evaluate<{ok:boolean}>(`(async()=>{const c=await window.aphroditeAgent.run('contract');const r=await window.aphroditeAgent.run('apply',{page_id:c.active_page_id,ops:[{op:'add',component_kind:'button'}],reason:'Add a button to style',base_revision:c.revision},'astra');if(r.ok){const c2=await window.aphroditeAgent.run('contract');const btn=c2.pages.find(p=>p.page_id===c.active_page_id).blocks.find(b=>b.kind==='button');if(btn)await window.aphroditeAgent.run('act',{action:'select',data:{id:btn.block_id}},'astra');}return r;})()`);
-  assert.ok(added.ok,JSON.stringify(added));
-  await page.locator('summary[aria-label="Block color policy"]').click();
-  await page.locator('.menu-select[open] [data-value="custom"]').click();
-  await page.locator('#component-theme-hex').fill('#2255cc');
-  await downOn('[data-pop="card-more"]','#component-theme-hex');
-  assert.equal(await page.locator('#component-theme-accent').inputValue(),'#2255cc');
-  assert.equal(currentPage(await board()).blocks.find(b=>b.kind==='button')!.theme?.accent,'#2255cc');
-  await page.mouse.up();
-  assert.ok(await page.locator('[data-pop-menu="card-more"]').isVisible());
-});
-
 for(const [name,button,result] of [
   ['Properties tab','.card-tabs [data-tab="props"]','.card-tabs [data-tab="props"][aria-selected="true"]'],
   ['Code tab','.card-tabs [data-tab="code"]','.card-tabs [data-tab="code"][aria-selected="true"]'],
   ['card pin','[data-action="card-pin"]','.studio[data-card-pin="true"]'],
   ['card More','[data-pop="card-more"]','[data-pop-menu="card-more"]'],
-  ['heading font','[data-action="font-picker"]','#font-search'],
   ['rail New page','.ui-rail [data-pop="rail-new"]','[data-pop-menu="rail-new"]'],
   ['rail File','.ui-rail [data-pop="rail-file"]','[data-pop-menu="rail-file"]'],
-  ['rail Components','.ui-rail [data-pop="rail-block"]','[data-pop-menu="rail-block"]'],
   ['rail Quick actions','.ui-rail [data-action="commands"]','#command-search'],
   ['rail More','.ui-rail [data-pop="rail-more"]','[data-pop-menu="rail-more"]'],
 ]){

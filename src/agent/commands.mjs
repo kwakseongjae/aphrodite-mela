@@ -68,25 +68,19 @@ const hubMoveRefusal = "Moving boards between workspaces on Home is the person's
 const workspaceControlRefusal = 'Agents cannot manage workspaces through screen controls; pass workspace_id to aphrodite_create_board or ask the person on Home.';
 const localDeleteRefusal = 'Agents cannot press local-delete controls; call aphrodite_delete_image instead.';
 const referenceDeleteRefusal = 'Agents cannot press reference-delete; call aphrodite_forget_reference instead.';
-const addControlRefusal = 'Agents cannot press component-add controls; call aphrodite_apply_edits with {"op":"add","component_kind":…} and page_id instead.';
 const moveControlRefusal = 'Agents cannot press move-up or move-down; call aphrodite_apply_edits with {"op":"move","block_id":…,"direction":…} and page_id instead.';
 const duplicateBlockRefusal = 'Agents cannot press duplicate-block; there is no named op for duplicating a component yet.';
 const deleteBlockRefusal = 'Agents cannot press delete-block; call aphrodite_apply_edits with {"op":"delete","block_id":…} and page_id instead.';
 const applyImageRefusal = 'Agents cannot press apply-sample or apply-local; call aphrodite_apply_edits with {"op":"update","block_id":…,"image":…} (ids from aphrodite_list_images) and page_id instead.';
-const collectionImageRefusal = 'Agents cannot press collection-image-clear or collection-image-demo; there is no named op for a picture on one item of a list yet.';
+const collectionImageRefusal = 'Agents cannot press collection-image-clear; there is no named op for a picture on one item of a list yet.';
 const duplicatePageRefusal = 'Agents cannot press duplicate-page; there is no named op for duplicating a page yet.';
 const deletePageRefusal = 'Agents cannot press delete-page; there is no named op for deleting a page yet.';
 const pageRenameRefusal = 'Agents cannot press page-menu; call aphrodite_apply_edits with {"op":"page","page_id":…,"name":…} instead.';
-const vibeControlRefusal = 'Get Vibe is the person\'s control; write words and pictures directly with aphrodite_apply_edits update ops.';
-const directionControlRefusal = 'Reference analysis and direction comparison are the person\'s controls.';
 const exportDialogRefusal = 'Agents cannot press export; call aphrodite_export_contract or aphrodite_export_files instead.';
 const zoomFrameRefusal = 'Agents cannot press zoom-frame; call act page with the page\'s id and nav: "fit" (with reason and base_revision) to show one page, or act zoom-fit for the whole board.';
 const copyHtmlRefusal = 'Agents cannot press copy-page-html; read the page with aphrodite_get_page_html instead.';
 const cardTabRefusal = 'Agents cannot press card-tab; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
 const commandsModalRefusal = 'Agents cannot press commands; call aphrodite_use_interface with action "act" for allowed controls or aphrodite_apply_edits to edit.';
-const explorerInspectRefusal = 'Agents cannot press explorer-inspect; call aphrodite_list_components to inspect available components instead.';
-const shelfInspectRefusal = 'Agents cannot press shelf-inspect; it is not available to agents yet.';
-const themeDraftRefusal = 'Agents cannot press theme-draft preview controls; call aphrodite_set_design_system to apply design tokens directly.';
 /** Default refusal for every screen action control not explicitly marked `agentPress: true`. */
 export const defaultAgentControlRefusal = "This control is the person's; agents change the board with aphrodite_apply_edits and the other named tools and can point with select, page and zoom-fit.";
 export const openLinkNotice = {en: 'Only the person at the screen can open an external link.', ko: '외부 링크는 화면 앞의 사람만 열 수 있어요.'};
@@ -850,10 +844,10 @@ const commandsForScheme = scheme => {
     },
     reason: 'required',
     revision: 'checked',
-    ledger: sources('agent:system', 'editor:change', 'design:apply-source', 'theme:draft-applied'),
+    ledger: sources('agent:system'),
     author: 'transport',
-    surfaces: BOTH_PANEL,
-    controls: [action('systems'), action('choose-system'), filePicker('import-md'), action('apply-omd'), action('proposal-apply')],
+    surfaces: MCP_PANEL,
+    controls: [],
     route: {method: 'POST', path: '/agent/system'},
     example: {id: 'toss', reason: 'The person asked for the Toss look.', base_revision: 'r2:1:2:3'},
     mcp: {
@@ -1239,18 +1233,6 @@ const commandsForScheme = scheme => {
 
   /* ---- Edits a person makes on the screen. Each lands in the ledger and is one undo step. ---- */
   {
-    id: 'edit.add',
-    label: {en: 'Add a component', ko: '컴포넌트 추가'},
-    grade: 'edit',
-    input: {type: 'object', properties: {kind: {type: 'string'}, provider: {type: 'string'}, variant: {type: 'string'}}, required: ['kind'], additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('catalog:add', 'catalog:drop'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [screenShortcut('add', addControlRefusal), screenShortcut('explorer-add', addControlRefusal), screenShortcut('shelf-add', addControlRefusal), screenShortcut('inspection-add', addControlRefusal), gesture('catalog-drop')],
-  },
-  {
     id: 'edit.move',
     label: {en: 'Move a component', ko: '컴포넌트 옮기기'},
     grade: 'edit',
@@ -1260,7 +1242,7 @@ const commandsForScheme = scheme => {
     ledger: sources('editor:change', 'layer:move'),
     author: 'transport',
     surfaces: UI,
-    controls: [screenShortcut('move-up', moveControlRefusal), screenShortcut('move-down', moveControlRefusal), gesture('layer-reorder'), gesture('block-move-drop')],
+    controls: [screenShortcut('move-up', moveControlRefusal), screenShortcut('move-down', moveControlRefusal), gesture('layer-reorder')],
   },
   {
     id: 'edit.duplicate',
@@ -1288,15 +1270,15 @@ const commandsForScheme = scheme => {
   },
   {
     id: 'edit.variant',
-    label: {en: 'Change a component’s variant and options', ko: '컴포넌트 변형과 옵션 바꾸기'},
+    label: {en: 'Change the caption or the schedule on a hero’s picture', ko: '첫 화면 그림 위의 글이나 일정 바꾸기'},
     grade: 'edit',
-    input: {type: 'object', properties: {variant: {type: 'string'}, option: {type: 'string'}, value: {type: 'string'}}, additionalProperties: false},
+    input: {type: 'object', properties: {option: {type: 'string'}, value: {type: 'string'}}, additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [field('hero-variant'), field('data-kit-option')],
+    controls: [field('data-kit-option')],
   },
   {
     id: 'edit.layout',
@@ -1308,23 +1290,9 @@ const commandsForScheme = scheme => {
     ledger: sources('editor:change', 'pointer:move', 'pointer:resize'),
     author: 'transport',
     surfaces: UI,
-    controls: [field('data-layout'), field('parent-frame'), field('data-kit-option', {option: 'layout-mode'}), gesture('pointer')],
+    controls: [gesture('pointer')],
   },
   {
-    id: 'edit.component-theme',
-    label: {en: 'Change a component’s provider and colour', ko: '컴포넌트 공급자와 색 바꾸기'},
-    grade: 'edit',
-    input: {type: 'object', properties: {provider: {type: 'string'}, mode: {type: 'string'}, accent: {type: 'string'}}, additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change', 'theme:component-policy', 'theme:component-color'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [field('component-provider'), field('component-theme-mode'), field('component-theme-accent'), field('component-theme-hex')],
-  },
-  {
-    /* `apply-sample` and `apply-local` share their control with edit.reference: a hero or a collection
-       selected takes the picture, otherwise it becomes the reference. */
     id: 'edit.image',
     label: {en: 'Put a picture on a component', ko: '컴포넌트에 사진 넣기'},
     grade: 'edit',
@@ -1334,31 +1302,7 @@ const commandsForScheme = scheme => {
     ledger: sources('editor:change', 'collection:image'),
     author: 'transport',
     surfaces: UI,
-    controls: [screenShortcut('apply-sample', applyImageRefusal), screenShortcut('apply-local', applyImageRefusal), filePicker('block-image'), filePicker('collection-image'), screenShortcut('collection-image-clear', collectionImageRefusal), screenShortcut('collection-image-demo', collectionImageRefusal)],
-  },
-  {
-    id: 'edit.reference',
-    label: {en: 'Set or remove the reference picture', ko: '레퍼런스 사진 정하기·빼기'},
-    grade: 'edit',
-    input: {type: 'object', properties: {image: {type: 'string'}}, additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [action('reference'), filePicker('upload-reference'), action('demo-reference'), action('remove-reference'), action('reference-promote'), screenShortcut('apply-sample', applyImageRefusal), screenShortcut('apply-local', applyImageRefusal)],
-  },
-  {
-    id: 'edit.tokens',
-    label: {en: 'Change a colour, the typeface or the radius', ko: '색·서체·모서리 바꾸기'},
-    grade: 'edit',
-    input: {type: 'object', properties: {token: {type: 'string'}, value: {type: 'string'}}, additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [field('data-token'), field('font-select'), field('radius-select'), action('font-picker'), field('font-search'), action('font-choose')],
+    controls: [screenShortcut('apply-sample', applyImageRefusal), screenShortcut('apply-local', applyImageRefusal), filePicker('block-image'), filePicker('collection-image'), screenShortcut('collection-image-clear', collectionImageRefusal)],
   },
   {
     /* A page switch is an edit with the ledger's view flag: it is undone like one, and hidden from readers by default. */
@@ -1398,18 +1342,6 @@ const commandsForScheme = scheme => {
     surfaces: UI,
     controls: [action('new-frame'), form('frame-form'),
       action('new-frame-preset', {preset: 'desktop'}), action('new-frame-preset', {preset: 'tablet'}), action('new-frame-preset', {preset: 'mobile'})],
-  },
-  {
-    id: 'edit.page-sample',
-    label: {en: 'Add a sample page', ko: '샘플 페이지 추가'},
-    grade: 'edit',
-    input: NOTHING,
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [action('moa-recipe'), action('pointer-lab')],
   },
   {
     id: 'edit.page-duplicate',
@@ -1508,42 +1440,6 @@ const commandsForScheme = scheme => {
     controls: [form('language-settings-form')],
   },
   {
-    id: 'edit.brief',
-    label: {en: 'Start a draft page from a brief', ko: '브리프로 초안 페이지 만들기'},
-    grade: 'edit',
-    input: {type: 'object', properties: {name: {type: 'string'}, brief: {type: 'string'}}, required: ['name', 'brief'], additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [action('brief'), action('brief-preset'), form('brief-form')],
-  },
-  {
-    id: 'edit.vibe',
-    label: {en: 'Fill the page with sample copy and pictures', ko: '샘플 문구·사진으로 채우기'},
-    grade: 'edit',
-    input: {type: 'object', properties: {pack: {type: 'string'}, copy: {type: 'boolean'}, images: {type: 'boolean'}, replace: {type: 'boolean'}, language: {type: 'string'}}, additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('vibe:apply', 'editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [screenShortcut('autofill', vibeControlRefusal), filePicker('vibe-image'), screenShortcut('vibe-back', vibeControlRefusal), screenShortcut('vibe-retry-replace', vibeControlRefusal), form('vibe-form'), screenShortcut('apply-vibe', vibeControlRefusal)],
-  },
-  {
-    id: 'edit.direction',
-    label: {en: 'Compare directions from a reference and place one', ko: '레퍼런스로 방향 비교하고 놓기'},
-    grade: 'edit',
-    input: {type: 'object', properties: {index: {type: 'integer'}}, additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [screenShortcut('analyze-reference', directionControlRefusal), screenShortcut('review-reference', directionControlRefusal), screenShortcut('compare-directions', directionControlRefusal), screenShortcut('choose-direction', directionControlRefusal), screenShortcut('propose-directions', directionControlRefusal)],
-  },
-  {
     id: 'edit.proposal',
     label: {en: 'Accept, keep or discard a proposal', ko: '제안 적용·유지·버리기'},
     grade: 'edit',
@@ -1590,8 +1486,8 @@ const commandsForScheme = scheme => {
     ...plain,
     surfaces: UI,
     controls: [
-      action('save-project'), action('disk-backup'), action('save-omd-issue'),
-      action('proposal-export'), action('hub-backup'), action('hub-recovery'), action('vault-download'), action('vault-export'),
+      action('save-project'), action('disk-backup'),
+      action('hub-backup'), action('hub-recovery'), action('vault-download'), action('vault-export'),
       /* The person's answer to a close that could not save (0.3-R ⑤): keep the board as a file, then close. */
       listener('close-keep'),
     ],
@@ -1705,15 +1601,6 @@ const commandsForScheme = scheme => {
     controls: [action('ws-delete'), action('ws-delete-confirm')],
   },
   {
-    id: 'outside.shelf',
-    label: {en: 'Pin a component to the shelf, or take it off', ko: '선반에 담기·빼기'},
-    grade: 'outside',
-    input: {type: 'object', properties: {kind: {type: 'string'}, provider: {type: 'string'}, variant: {type: 'string'}, index: {type: 'integer'}}, additionalProperties: false},
-    ...plain,
-    surfaces: UI,
-    controls: [action('explorer-pin'), action('shelf-remove')],
-  },
-  {
     /* Opening the files writes them too: the project's snapshot and DESIGN.md are synced to disk first. */
     id: 'outside.vault',
     label: {en: 'Open the project’s files, or write a document into them', ko: '프로젝트 파일 열기·문서 쓰기'},
@@ -1731,15 +1618,6 @@ const commandsForScheme = scheme => {
     ...plain,
     surfaces: UI,
     controls: [action('reference-open'), action('local-reveal'), listener('external-link'), personControl('open-link', openLinkNotice)],
-  },
-  {
-    id: 'outside.fonts',
-    label: {en: 'Install a free font', ko: '무료 서체 설치'},
-    grade: 'outside',
-    input: {type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false},
-    ...plain,
-    surfaces: UI,
-    controls: [action('font-install')],
   },
   {
     id: 'outside.update',
@@ -1781,9 +1659,8 @@ const commandsForScheme = scheme => {
   chrome('chrome.home', 'Move around Home', '홈 둘러보기', [
     action('home'), action('home-sidebar'), action('ws-switch'), action('hub-filter'), action('hub-view'), action('hub-theme'), field('project-search'),
   ]),
-  chrome('chrome.select', 'Select, pick a tool, or find a component', '선택·도구·컴포넌트 찾기', [
-    agentAction('select'), action('dock-select'), action('dock-hand'), action('tab'), action('focus-component-search'),
-    action('add-section'), field('component-search'),
+  chrome('chrome.select', 'Select, or pick a tool', '선택·도구', [
+    agentAction('select'), action('dock-select'), action('dock-hand'), action('tab'),
   ], {type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false}),
   chrome('chrome.zoom', 'Zoom and fit', '확대·맞춤', [
     agentAction('zoom-fit'), screenShortcut('zoom-frame', zoomFrameRefusal), action('zoom-100'), action('zoom-in'), action('zoom-out'),
@@ -1800,8 +1677,8 @@ const commandsForScheme = scheme => {
     screenShortcut('card-tab', cardTabRefusal, {tab: 'props'}), screenShortcut('card-tab', cardTabRefusal, {tab: 'code'}),
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
-    screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'),
-    action('project'), action('omd-issue'), action('notice-open'),
+    screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('storage-info'),
+    action('project'), action('notice-open'),
   ]),
   chrome('chrome.shortcuts', 'Show keyboard shortcuts', '키보드 단축키 보기', [
     action('shortcuts'),
@@ -1809,19 +1686,11 @@ const commandsForScheme = scheme => {
   chrome('chrome.page-view', 'See a page on its own, or go back to the board', '페이지만 보기·보드로 돌아가기', [
     action('page-view'), action('page-view-close'),
   ]),
-  chrome('chrome.catalog', 'Browse and compare components', '컴포넌트 둘러보기·비교', [
-    action('component-explorer'), action('explorer-variant-pick'), action('explorer-reset'), action('explorer-group'), action('explorer-kind-pick'),
-    screenShortcut('explorer-inspect', explorerInspectRefusal), action('inspection-back'), screenShortcut('shelf-inspect', shelfInspectRefusal), action('shelf-page'), form('catalog-filter-form'),
-    field('explorer-kind'), field('explorer-variant'), field('inspection-width'),
-  ]),
   chrome('chrome.library', 'Browse pictures and references', '사진·레퍼런스 둘러보기', [
     action('asset-category'), action('local-scope'), action('local-refresh'), action('reference-scope'),
   ]),
   chrome('chrome.vault', 'Read a file from the project’s files', '프로젝트 파일 읽기', [
     action('vault-read'),
-  ]),
-  chrome('chrome.theme-draft', 'Compare colour and font drafts', '색·서체 초안 비교', [
-    screenShortcut('theme-review', themeDraftRefusal), screenShortcut('proposal-blue', themeDraftRefusal), screenShortcut('proposal-green', themeDraftRefusal), screenShortcut('proposal-full', themeDraftRefusal), screenShortcut('proposal-back', themeDraftRefusal), field('proposal-color'), field('proposal-font'),
   ]),
   chrome('chrome.language', 'Change the interface language', '인터페이스 언어 바꾸기', [
     action('set-language'), action('language-settings'), form('language-settings-form'),

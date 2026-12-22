@@ -102,7 +102,6 @@ test('every way a board goes out holds back what it came without, and every way 
   assert.equal((main.match(/exportBundle\(board,/g) ?? []).length, (main.match(/exportBundle\(board,go\.local,go\.host(?:,[^)]+)?\)/g) ?? []).length, 'every handoff of a board');
   assert.match(main, /writeBoardFile\(board,\{\.\.\.go\.host,local:go\.local\}\)/, 'the board file');
   assert.match(main, /exportPage\(pageSource\(page\),choice,go\.host\),name,go\.host\)/, 'the page, and the videos beside it');
-  assert.match(main, /exportPage\(pageSource\(page\), exportChoice, outgoing\(project, frameHost\)\.host/, 'and the page the export window shows');
   assert.equal((main.match(/carriedNow\(project,Object\.values\(media\)/g) ?? []).length, 1, 'a drop or paste; an agent\'s media_add never (0.3-R fix 3 #7)');
   assert.equal((main.match(/carriedNow\(project,\[`local:/g) ?? []).length, 0, 'adding a picture to the library frees nothing, the person\'s or an agent\'s (0.3-R fix 4 #1, fix 5 #3)');
 });

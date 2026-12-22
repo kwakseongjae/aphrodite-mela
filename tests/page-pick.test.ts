@@ -71,7 +71,7 @@ const rings=()=>rig.page.locator('.space-frame.is-picked').evaluateAll(all=>all.
 const picked=(id:string)=>rig.page.waitForFunction(id=>document.querySelector('#app')?.getAttribute('data-page-picked')===id,id,{timeout:5_000});
 const press=async(selector:string,options={})=>{await rig.page.evaluate('scene.settle()');await rig.page.locator(selector).first().click(options);};
 const shield=(id:string)=>press(`.space-frame[data-page-id="${id}"] .board-shield`,{position:{x:40,y:40}});
-async function marked(id:string,why:string,rows=0){
+async function marked(id:string,why:string){
   await picked(id).catch(()=>assert.fail(`${why}: no page is marked`));
   assert.deepEqual(await rings(),[id],`${why}: that page and only that page`);
   assert.equal(await rig.page.locator(`.space-frame[data-page-id="${id}"]`).evaluate(el=>getComputedStyle(el).outlineStyle),'solid',`${why}: the ring is drawn`);
@@ -79,7 +79,7 @@ async function marked(id:string,why:string,rows=0){
   assert.ok(seen>=1.5&&seen<=2.5,`${why}: the ring is ${seen}px on screen, whatever the zoom`);
   assert.equal(await colour(`.space-frame[data-page-id="${id}"] .ui-frame-name`),await token('--ui-select-text'),`${why}: its name is blue`);
   assert.equal(await rig.page.locator('.studio').getAttribute('data-card'),'shown',`${why}: the card is open`);
-  assert.equal(await rig.page.locator('.ui-frame-card .ui-card-page').count(),rows,`${why}: the page's own rows come with its name alone`);
+  assert.equal(await rig.page.locator('.ui-frame-card .ui-card-page').count(),1,`${why}: the card is the page's`);
 }
 async function unmarked(why:string){await picked('').catch(()=>assert.fail(`${why}: a page is still marked`));assert.deepEqual(await rings(),[],why);}
 
@@ -88,8 +88,8 @@ test('the page whose card is open is marked, by its body, its name or the icon b
   assert.deepEqual(await rings(),[],'nothing is picked as the board opens');
   await shield('free-0');await marked('free-0','the open page, by its body');
   await shield('free-1');await marked('free-1','another page, by its body');
-  await press('.space-frame[data-page-id="free-2"] .frame-name svg, .space-frame[data-page-id="free-2"] .frame-name i');await marked('free-2','another page, by its icon',1);
-  await press('.space-frame[data-page-id="free-0"] .ui-frame-name');await marked('free-0','another page, by its name',1);
+  await press('.space-frame[data-page-id="free-2"] .frame-name svg, .space-frame[data-page-id="free-2"] .frame-name i');await marked('free-2','another page, by its icon');
+  await press('.space-frame[data-page-id="free-0"] .ui-frame-name');await marked('free-0','another page, by its name');
   await page.keyboard.press('Escape');await unmarked('the card closed');await shield('free-0');await marked('free-0','the same page, by its body');
 });
 

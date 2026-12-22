@@ -103,7 +103,7 @@ test('European layouts zoom out on ⌘− (key:"-", code:"Slash") and open the s
   assert.equal(await page.locator('#modal-root .modal').count(), 0);
 });
 
-test('the editor help menu has the 9 rows in order, opens the sheet on ⌘/, and Home has 3 rows', async () => {
+test('the editor help menu has the 8 rows in order, opens the sheet on ⌘/, and Home has 2 rows', async () => {
   const {page} = rig;
   // Switch to Korean to verify Korean labels and order.
   await page.evaluate('scene.welcome()');
@@ -120,11 +120,10 @@ test('the editor help menu has the 9 rows in order, opens the sheet on ⌘/, and
       key: el.querySelector('.ui-menu-key')?.textContent ?? '',
     })),
   );
-  assert.equal(rows.length, 9, 'editor help menu has exactly 9 rows including the three theme rows');
-  assert.deepEqual(rows.slice(0, 6), [
+  assert.equal(rows.length, 8, 'editor help menu has exactly 8 rows including the three theme rows');
+  assert.deepEqual(rows.slice(0, 5), [
     {action: 'commands', text: '빠른 실행', key: '⌘K'},
     {action: 'shortcuts', text: '키보드 단축키', key: '⌘/'},
-    {action: 'brand-kit', text: '브랜드 키트', key: ''},
     {action: 'https://github.com/kwakseongjae/aphrodite-mela/releases', text: '릴리스 노트', key: ''},
     {action: 'https://github.com/kwakseongjae/aphrodite-mela/issues', text: '문제 신고', key: ''},
     {action: 'language-settings', text: '언어', key: ''},
@@ -137,7 +136,7 @@ test('the editor help menu has the 9 rows in order, opens the sheet on ⌘/, and
   assert.equal(await page.locator('#modal-title').textContent(), '키보드 단축키');
   await page.keyboard.press('Escape');
 
-  // Home help menu has 3 rows, no taste, no shortcuts.
+  // Home help menu has 2 rows, no taste, no shortcuts.
   await page.evaluate('scene.home()');
   await page.locator('details.folio-help > summary').click();
   const homeRows = await page.locator('details.folio-help .ui-menu-item').evaluateAll(els =>
@@ -147,7 +146,6 @@ test('the editor help menu has the 9 rows in order, opens the sheet on ⌘/, and
     })),
   );
   assert.deepEqual(homeRows, [
-    {action: 'brand-kit', text: '브랜드 키트'},
     {action: 'https://github.com/kwakseongjae/aphrodite-mela/releases', text: '릴리스 노트'},
     {action: 'https://github.com/kwakseongjae/aphrodite-mela/issues', text: '문제 신고'},
   ]);
@@ -478,41 +476,6 @@ test('the shortcuts sheet focuses its named dialog container synchronously on op
   assert.equal(await page.locator('#modal-title').textContent(), 'Keyboard shortcuts', 'open sheet redraws back into English');
   await page.keyboard.press('Escape');
   assert.equal(await page.evaluate(() => document.activeElement?.id), 'request-text', 'closing after language redraw still returns focus to request bar');
-});
-
-test('the rail blocks menu shows Get Vibe with its quiet second line in both languages and leaves other rows unchanged', async () => {
-  const {page} = rig;
-  for (const [lang, expectedSub] of [['ko', '샘플 문구와 그림 채우기'], ['en', 'Fill sample copy and images']] as const) {
-    await page.evaluate(l => { localStorage.setItem('aphrodite-ui-language', l); }, lang);
-    await page.reload();
-    await page.evaluate('scene.board()');
-    await page.locator('.ui-rail [data-pop="rail-block"]').click();
-    const menu = page.locator('.ui-pop[data-pop-menu="rail-block"]');
-    await menu.waitFor();
-    const rows = await menu.locator('.ui-menu-item').evaluateAll(els => els.map(el => {
-      const sub = el.querySelector<HTMLElement>('.ui-menu-sub');
-      const name = el.querySelector<HTMLElement>('.ui-menu-name') ?? el.querySelector<HTMLElement>('span');
-      const itemStyle = getComputedStyle(el);
-      const subStyle = sub ? getComputedStyle(sub) : null;
-      return {
-        action: (el as HTMLElement).dataset.action ?? '',
-        name: name?.textContent ?? '',
-        sub: sub?.textContent ?? '',
-        subSmaller: subStyle ? parseFloat(subStyle.fontSize) < parseFloat(itemStyle.fontSize) : false,
-        subQuieter: subStyle ? subStyle.color !== itemStyle.color : false,
-      };
-    }));
-    assert.deepEqual(rows.map(r => ({action: r.action, sub: r.sub})), [
-      {action: 'component-explorer', sub: ''},
-      {action: 'reference', sub: ''},
-      {action: 'autofill', sub: expectedSub},
-    ], `${lang} rail-block shows second line only on Get Vibe`);
-    const vibe = rows.find(r => r.action === 'autofill')!;
-    assert.equal(vibe.name, 'Get Vibe');
-    assert.equal(vibe.subSmaller, true, `${lang} second line is smaller than row title`);
-    assert.equal(vibe.subQuieter, true, `${lang} second line is quieter than row title`);
-    await page.keyboard.press('Escape');
-  }
 });
 
 test('closing a dialog after a set-language redraw returns focus to the replacement data-pop or data-action control', async () => {

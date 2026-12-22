@@ -83,7 +83,7 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   const applyImg = agentControlRefusal('apply-sample') ?? '';
   assert.doesNotMatch(applyImg, /reference picture/i, `applyImageRefusal must not mention board reference picture: ${applyImg}`);
   assert.match(applyImg, /aphrodite_apply_edits/);
-  for (const action of ['duplicate-block', 'duplicate-page', 'delete-page', 'collection-image-clear', 'collection-image-demo']) {
+  for (const action of ['duplicate-block', 'duplicate-page', 'delete-page', 'collection-image-clear']) {
     const msg = agentControlRefusal(action) ?? '';
     assert.doesNotMatch(msg, /not available to agents yet|cannot be set by an agent yet/i, `${action} must not claim unavailability while patch exists: ${msg}`);
     assert.doesNotMatch(msg, /\bpatch\b/i, `${action} must not advertise patch: ${msg}`);
@@ -141,10 +141,7 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
 
   // Branch-only schema keys added solely for now-refused screen presses are removed.
   const keysOf = (id: string) => Object.keys((commandById[id].input?.properties as Record<string, unknown> | undefined) ?? {});
-  assert.equal(keysOf('edit.reference').includes('id'), false, 'edit.reference drops branch-only id');
-  assert.equal(keysOf('edit.tokens').includes('family'), false, 'edit.tokens drops branch-only family');
   assert.equal(keysOf('edit.frame').includes('id'), false, 'edit.frame drops branch-only id');
-  assert.equal(keysOf('edit.brief').includes('value'), false, 'edit.brief drops branch-only value');
   assert.deepEqual(keysOf('outside.save-file'), [], 'outside.save-file returns to NOTHING');
   assert.equal(keysOf('outside.vault').includes('id'), false, 'outside.vault drops branch-only id');
   assert.deepEqual(keysOf('outside.project-open'), ['id'], 'outside.project-open keeps only id for hub-open');
@@ -154,7 +151,6 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   assert.deepEqual(keysOf('chrome.request'), [], 'chrome.request returns to NOTHING');
   assert.deepEqual(keysOf('chrome.dialogs'), [], 'chrome.dialogs returns to NOTHING');
   assert.deepEqual(keysOf('chrome.page-view'), [], 'chrome.page-view returns to NOTHING');
-  assert.deepEqual(keysOf('chrome.catalog'), [], 'chrome.catalog returns to NOTHING');
   assert.deepEqual(keysOf('chrome.library'), [], 'chrome.library returns to NOTHING');
   assert.deepEqual(keysOf('chrome.vault'), [], 'chrome.vault returns to NOTHING');
   assert.deepEqual(keysOf('chrome.language'), [], 'chrome.language returns to NOTHING');
@@ -213,9 +209,9 @@ test('one gate order function covers (verb x door state x kind of control) clean
 
   // 3. Refused act controls (specific and default, plus unlisted): 423 when closed, 403 when open (even under lease).
   for (const [input, specific] of [
-    ['add', true],
+    ['delete-block', true],
     ['move-up', true],
-    ['choose-system', false],
+    ['tidy-frames', false],
     ['unlisted-probe-action', false],
   ] as const) {
     for (const verb of ['act', 'ui-act'] as const) {
@@ -300,7 +296,7 @@ test('every action name in commands.mjs and in action() of src/main.ts (plus an 
 
   // Verify disconnected door-before-refusal on non-person-only controls, and person-only-before-door on static person-only names.
   await page.evaluate('scene.resetDoor([], false)');
-  for (const name of ['add', 'move-up', 'choose-system', 'close-modal', 'proposal-apply', 'shortcuts', 'unlisted-probe-action']) {
+  for (const name of ['move-up', 'close-modal', 'proposal-accept', 'shortcuts', 'unlisted-probe-action']) {
     const r = await runAgent('act', {action: name, data: {}});
     assert.equal(r.status, 423, `disconnected act ${name} must return 423, got ${JSON.stringify(r)}`);
   }

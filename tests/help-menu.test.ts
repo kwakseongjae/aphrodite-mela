@@ -5,14 +5,14 @@ import {helpItems,homeHelpItems,helpMenuHtml,type HelpItem} from '../src/editor/
 
 const entries=helpItems.filter((item):item is HelpItem=>item!=='separator');
 
-test('help items keep the slimmed order with two separators and nine rows with theme',()=>{
+test('help items keep the slimmed order with two separators and eight rows with theme',()=>{
   assert.deepEqual(helpItems.map(item=>item==='separator'?'separator':item.id),[
-    'commands','shortcuts','separator','brand-kit','release-notes','report-issue','separator','language-settings',
+    'commands','shortcuts','separator','release-notes','report-issue','separator','language-settings',
   ]);
-  assert.equal(entries.length,6);
+  assert.equal(entries.length,5);
   assert.equal(helpItems.filter(item=>item==='separator').length,2);
   const withTheme=helpMenuHtml('ko',helpItems,'help-menu','system');
-  assert.equal((withTheme.match(/class="ui-menu-item/g)??[]).length,9);
+  assert.equal((withTheme.match(/class="ui-menu-item/g)??[]).length,8);
 });
 
 test('helpMenuHtml renders separators, action buttons, blank-target links, ⌘K once, and ⌘/ once',()=>{
@@ -61,9 +61,9 @@ test('an injected quote or angle bracket in a label cannot break out',()=>{
   assert.match(ko,/href="https:\/\/example\.test\/&quot;onclick=1"/);
 });
 
-test('the home menu has only the three rows that work from home and no shortcuts or taste row',()=>{
+test('the home menu has only the two rows that work from home and no shortcuts or taste row',()=>{
   const ids=homeHelpItems.map(item=>item==='separator'?'separator':item.id);
-  assert.deepEqual(ids,['brand-kit','release-notes','report-issue'],'three rows and no dangling separators');
+  assert.deepEqual(ids,['release-notes','report-issue'],'two rows and no dangling separators');
   const html=helpMenuHtml('ko',homeHelpItems,'folio-menu');
   assert.match(html,/<div class="folio-menu ui-menu"/,'a caller can name its own menu, and it is still the system menu');
   assert.doesNotMatch(html,/data-action="commands"/);

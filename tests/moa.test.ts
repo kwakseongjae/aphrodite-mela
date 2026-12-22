@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {moaPage} from '../src/moa';
+import {moaPage} from './support/moa-page';
 import {initialProject,parseProject} from '../src/model';
 import {sceneManifest} from '../src/components';
 import {moaHtml} from '../src/moa-render';

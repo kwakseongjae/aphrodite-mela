@@ -11,7 +11,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
 
 /* 0.3-N4: 보기 전용 holds back the person's own edits, never an agent's, and is never an approval (plan §20.4 rule 3; lead 11/30). */
 test('every edit row but going to another page is held back; nothing else is',()=>{
-  for(const row of commands)assert.equal(heldRow(row),row.id==='outside.shelf'||row.grade==='edit'&&row.id!=='edit.page-switch',row.id);
+  for(const row of commands)assert.equal(heldRow(row),row.grade==='edit'&&row.id!=='edit.page-switch',row.id);
   assert.ok(!commands.some(r=>r.grade==='human'&&heldRow(r)),'approving is not an edit it holds');
   assert.equal(commands.find(r=>r.id==='chrome.view-only')?.author,'person-only','only the person switches it');
 });
@@ -145,7 +145,6 @@ test('each person write path consults the board lock before its first persistent
   collect(source);
   const effects:Record<string,string>={
     commit:'change();',history:'stepForScreen(',putMedia:'frameHost.put(',
-    'action explorer-pin':'pinShelf(','action shelf-remove':'project.shelf=',
     'Home rename form':'changeAside(','action apply-local':'carriedNow(',
     'action pick-html':'importHtml(source','action pick-media':'putMedia(',
     'action local-delete-confirm':"invoke('image_library_delete'",'action local-import':"invoke<{id:string}>('image_library_import'",
@@ -398,25 +397,10 @@ test('locked drops and clipboard pastes refuse before storing any file bytes',as
   }finally{await stopReceipts(page).catch(()=>{});await cdp.detach();await page.context().clearPermissions();}
 });
 
-test('the shelf and Home rename check the stored lock on their target board',async()=>{
-  const {page}=rig;
-  const catalog=async()=>{await page.locator('.ui-rail [data-pop="rail-block"]').click();await page.locator('.ui-pop [data-action="component-explorer"]').click();};
-  await catalog();
-  // Two layouts of the same built-in component exercise the lock without booting vendor frames on reopen.
-  await page.locator('[data-action="explorer-kind-pick"][data-kind="hero"]').click();
-  const pin=page.locator('[data-action="explorer-pin"][data-kind="hero"]');
-  await pin.first().click();await page.keyboard.press('Escape');
-  const pinned=JSON.parse(await board());
-  assert.ok(pinned.shelf.length>0);await quick('보기 전용');
-  await catalog();
-  assert.ok(await pin.first().isDisabled(),'the original layout is already on the shelf');
-  const pinMessages=await observeReceipts(page,()=>pin.nth(1).click());
-  assert.ok(pinMessages.some(text=>/보기 전용이라/.test(text)),JSON.stringify(pinMessages));
-  assert.equal(await board(),JSON.stringify(pinned,null,2));await page.keyboard.press('Escape');
-  await page.evaluate('scene.shelf()');
-  await page.locator('[data-action="shelf-remove"]').first().click();
-  assert.equal(await board(),JSON.stringify(pinned,null,2));
-  await page.keyboard.press('Escape');await page.locator('.ui-cluster [data-action="home"]').click();
+test('Home rename checks the stored lock on its target board',async()=>{
+  const {page}=rig,pinned=JSON.parse(await board());
+  await quick('보기 전용');
+  await page.locator('.ui-cluster [data-action="home"]').click();
   const card=page.locator('[data-project-id="'+pinned.id+'"]');
   await card.locator('.folio-more summary').click();
   const renameMessages=await observeReceipts(page,()=>card.locator('[data-action="hub-rename"]').click());

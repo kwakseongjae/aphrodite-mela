@@ -21,6 +21,3 @@
 .layer [data-layer-grip]{display:inline-flex;min-width:24px;min-height:28px;align-items:center;justify-content:center;touch-action:none;cursor:grab}
 .layer.layer-drop-before{box-shadow:inset 0 3px var(--ui-select)}
 .layer.layer-drop-after{box-shadow:inset 0 -3px var(--ui-select)}
-.collection-image-slot{padding:10px 0;border-top:1px solid var(--ui-line);display:flex;flex-wrap:wrap;gap:6px}
-.collection-image-slot strong{width:100%;font-size:11px;overflow-wrap:anywhere}
-.collection-image-slot img{width:60px;height:45px;object-fit:cover}

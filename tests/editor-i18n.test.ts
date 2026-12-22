@@ -9,7 +9,7 @@ const i18n=readFileSync(new URL('../src/i18n.ts',import.meta.url),'utf8');
 
 const chrome=[
   'Export','Keyboard shortcuts','Quick actions','Agent connection','Click to edit · Drag to move the page',
-  'Page options','See this page on its own','Selected block','Heading','Content','Replace image','Board library',
+  'Page options','Board library','New page','Size',
 ];
 
 function escapeRe(value:string){return value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
@@ -21,12 +21,8 @@ function wrapped(phrase:string){
 }
 
 test('controlText maps representative editor chrome labels to Korean and leaves English unchanged',()=>{
+  assert.equal(controlText('Page options','ko'),'페이지 옵션');
   assert.equal(controlText('Export','ko'),'내보내기');
-  assert.equal(controlText('Start from a brief','ko'),'브리프로 시작');
-  assert.equal(controlText('Choose design system','ko'),'디자인 시스템 선택');
-  assert.equal(controlText('Get Vibe','ko'),'Get Vibe');
-  assert.equal(controlText('Draft','ko'),'초안');
-  assert.equal(controlText('Filled','ko'),'채움');
   assert.equal(controlText('Export','en'),'Export');
 });
 
@@ -44,10 +40,8 @@ test('editor chrome strings are wrapped in ui/control or listed in controls, not
 /** 0.3-N7c: the sentences written outside the catalogue no longer call a page a frame or a picked block a component. */
 const retiredPhrases:Record<string,readonly string[]>={
   'src/main.ts':['New frame','A frame is a page','Frame name','Create frame','The frames were tidied','Selected component','Component properties','Component variation','Component state','Component density','Component primary color','Add your first component','Select a component, then','The component was removed','The image was put on the component','Any component still using it','Pick any component','\'새 프레임\'','프레임은 곧 페이지','프레임 이름','프레임 만들기','프레임을 한 줄로','선택한 컴포넌트','컴포넌트 속성','컴포넌트 변형','컴포넌트 상태','컴포넌트 밀도','컴포넌트 메인 색상','첫 컴포넌트','컴포넌트를 선택한 뒤','컴포넌트를 ${parentName}','컴포넌트를 지웠어요','이미지를 컴포넌트에','사진을 쓰던 컴포넌트','컴포넌트를 골라','The component was moved','컴포넌트를 옮겼어요','placed below the frame','its frame label','프레임 아래에','프레임 이름표','source frame','원본 프레임','Collection component','Collection 컴포넌트','no component that uses','쓰는 컴포넌트','Component catalog','컴포넌트 카탈로그','Compare components across','디자인 시스템별 컴포넌트','Component preview','컴포넌트 크게 보기','whole component','전체 컴포넌트를','자식 컴포넌트','Full component preview','mapped components','매핑된 컴포넌트','No matching components','일치하는 컴포넌트','DS별 컴포넌트','Search components','Find a component','컴포넌트 찾기','real components','실제 컴포넌트',"ui('Frame','프레임')",'control(t[0].toUpperCase()'],
-  'src/design/catalog-view.ts':['Every layout of this component','이 컴포넌트의','Find a component','컴포넌트 찾기','Component index','컴포넌트 인덱스','No matching components','일치하는 컴포넌트'],
   'src/i18n.ts':['Move component up','Move component down','Duplicate component','Delete component'],
   'src/editor/pointer-editor.ts':['The component was moved','컴포넌트를 옮겼어요'],
-  'src/design/vibe-language-form.ts':['no components yet','into components that are already','unsupported components','Components this pack','Add components from the catalog','카탈로그에서 컴포넌트 추가','아직 컴포넌트가','놓인 컴포넌트에','미지원 컴포넌트','샘플이 없는 컴포넌트'],
 };
 test('the sentences outside the catalogue name pages and blocks with the same words (0.3-N7c)',()=>{
   for(const [file,phrases] of Object.entries(retiredPhrases)){

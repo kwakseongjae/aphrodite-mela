@@ -11,13 +11,6 @@ const ALSO_CLOSED_SHORTCUTS: Array<{control: string; mustMention: RegExp; palett
   {control: 'copy-page-html', mustMention: /aphrodite_get_page_html/i},
   {control: 'card-tab', mustMention: /aphrodite_get_contract/i, paletteQuery: 'Show code'},
   {control: 'commands', mustMention: /aphrodite_use_interface/i},
-  {control: 'explorer-inspect', mustMention: /aphrodite_list_components/i},
-  {control: 'shelf-inspect', mustMention: /not available to agents yet/i},
-  {control: 'theme-review', mustMention: /aphrodite_set_design_system/i, paletteQuery: 'Compare colour and font drafts'},
-  {control: 'proposal-blue', mustMention: /aphrodite_set_design_system/i},
-  {control: 'proposal-green', mustMention: /aphrodite_set_design_system/i},
-  {control: 'proposal-full', mustMention: /aphrodite_set_design_system/i},
-  {control: 'proposal-back', mustMention: /aphrodite_set_design_system/i},
 ];
 
 let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
@@ -130,10 +123,10 @@ test('the six pressable controls never return ok:true silently when precondition
   // Controls formerly open by default are now refused 403.
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
   for (const name of [
-    'frame-preset', 'choose-system', 'proposal-apply', 'proposal-export', 'proposal-accept',
+    'frame-preset', 'proposal-accept',
     'brief-preset', 'reference-promote', 'vault-open', 'shortcuts',
     'font-install', 'update-install', 'panel-view', 'page-view', 'notice-open', 'set-language',
-    'shelf-remove', 'ws-switch', 'download-bundle', 'request-focus',
+    'ws-switch', 'download-bundle', 'request-focus',
   ]) {
     const res = await run('act', {action: name, data: {}}, 'loopback');
     assert.equal(res.status, 403, `${name} must now be refused 403, got ${JSON.stringify(res)}`);
