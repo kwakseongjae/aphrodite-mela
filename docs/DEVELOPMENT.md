@@ -31,14 +31,14 @@ npm install
 
 ```
 src/main.ts            render loop, action dispatcher (data-action → case), Space wiring, modes, agent gate
-src/editor/            dock.ts · command-palette.ts · space.ts (camera/frames math) · pointer-editor.ts · dev-panel.ts
+src/editor/            dock.ts · command-palette.ts · space.ts (camera/frames math) · pointer-editor.ts · page-code.ts
 src/agent/             authority.ts · proposals.ts · bridge.ts (channel parser) · run.ts (receipts)
-src/design/            studio.ts (brand kit) · catalog-view.ts · menu-select.ts · icon.ts
+src/design/            tokens.ts · fonts.ts · menu-select.ts · icon.ts
 src/workspace/         home.ts · library.ts · vault.ts · onboarding.ts
 src/vendor/            coverage.ts (single source of truth for adapters) · runtime.tsx · mui/ astryx/ seed/ shadcn/
 src/model.ts           Project/Page/Block types, parseProject validation, initialProject
 src/export.ts          exportBundle: DESIGN.md · PROMPT.md · tokens.json · SCENE.json · HTML · assets/uploads
-src-tauri/src/         main.rs · workspace.rs (disk library) · vault.rs · reference.rs (Vision OCR) · agent.rs (loopback bridge)
+src-tauri/src/         main.rs · workspace.rs (disk library) · vault.rs · image_library.rs · agent.rs (loopback bridge)
 site/                  landing page; script.js pins the download VERSION
 tests/                 one file per module; fixtures build projects with initialProject()
 docs/                  contracts, release notes, roadmap checkpoints, validation evidence
