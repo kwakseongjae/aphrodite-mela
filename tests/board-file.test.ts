@@ -5,6 +5,7 @@ import {createHash} from 'node:crypto';
 import {zipSync, strToU8, type Zippable} from 'fflate';
 import {boardFileBytes, readBoardFile, writeBoardFile, readZip, readOpenLink, openLink, checkEntries, contentId, BoardFileError, MAX_BOARD_FILE, BOARD_FILE} from '../src/board-file';
 import {sizeOf} from '../src/ledger/types';
+import {designOf} from '../src/ledger/ledger';
 import {upsertProject} from '../src/workspace/library';
 import {ensureSpace} from '../src/editor/space';
 import {existsSync, readdirSync, statSync} from 'node:fs';
@@ -51,6 +52,23 @@ function board(): Project {
   return p;
 }
 const written = async (p = board()) => { const s = store(); await s.host.put(new Blob([PNG], {type: 'image/png'})); return (await writeBoardFile(p, s.host)).bytes; };
+
+test('a board sent without its history carries nothing of it: no change, no name, no reason, and no file only the history names', async () => {
+  const p = board(), s = store(), OLD = new Uint8Array([...PNG, 7]);
+  await s.host.put(new Blob([PNG], {type: 'image/png'})); await s.host.put(new Blob([OLD], {type: 'image/png'}));
+  p.ledger!.changes[1].reason = `Took out media:${sha(OLD)} because the client disliked it.`;
+  const {bytes, left} = await writeBoardFile(designOf(p), s.host), zip = readZip(bytes, s.host.maxBytes);
+  assert.deepEqual(zip.names.filter(n => n.startsWith('ledger/') || n.includes(sha(OLD))), []);
+  const words = zip.names.filter(n => /\.(json|html)$/.test(n)).map(n => new TextDecoder().decode(zip.read(n))).join('\n');
+  for (const said of ['claude-code', 'the client disliked it', 'agent:apply', 'approvedFingerprint']) assert.ok(!words.includes(said), said);
+  assert.deepEqual(left, []);
+  const got = await readBoardFile(bytes, store().host);
+  assert.equal(got.project.ledger, undefined);
+  assert.equal(got.project.pages[1].html, p.pages[1].html);
+  assert.deepEqual(got.project.space, p.space);
+  assert.equal(isApproved(got.project), false);
+  assert.ok(p.ledger, 'the board sent keeps its own history');
+});
 
 test('a board goes out and comes back as a new board: its pages, its files and its history, with no approval', async () => {
   const p = board();

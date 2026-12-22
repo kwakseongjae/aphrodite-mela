@@ -13,6 +13,7 @@ import {personAt,agentDispatch} from '../src/agent/dispatch';
 import {exportPage,pageSource} from '../src/page-export';
 import {buildPrompt,fileName} from '../src/export';
 import {esc} from '../src/html';
+import {designOf} from '../src/ledger/ledger';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
 import {reachable} from './support/surfaces.ts';
 
@@ -31,6 +32,13 @@ test('a board without one offers the board file first and the open page as one H
   assert.match(html, /data-export-scripts/, 'the page keeps its scripts choice');
   assert.match(html, /class="ui-btn ui-btn-primary ui-btn-md" data-action="download-board-file"/, 'saving the board is the main answer');
   for (const gone of ['approve-export', 'export-tab', 'copy-prompt', 'download-bundle', 'export-code', 'PROMPT.md']) assert.ok(!html.includes(gone), gone);
+});
+
+test('the export dialog is in one language: no Korean on the English screen, whole Korean sentences on the Korean one', () => {
+  for (const sections of [true, false]) for (const approved of [true, false]) assert.doesNotMatch(exportBodyHtml({...base, ko: false, sections, approved}), /[ㄱ-ㅎ가-힣]/);
+  const ko = exportBodyHtml(base);
+  assert.match(ko, /초안으로 내보내요\. 아직 디자인 방향을 승인하지 않았어요\./);
+  assert.doesNotMatch(exportBodyHtml(base) + exportBodyHtml({...base, sections: false}), /니다[.<]/, 'one tone in one dialog');
 });
 
 test('with no page of its own in view, a board without a section page still offers its board file', () => {
@@ -52,10 +60,10 @@ test('a stale index.html tab returns to board export after an agent removes the 
   const label=(en:string)=>en;
   const screen={...editorActions(project),uiLanguage:'en',ui:label,control:label,icon:noop,esc,shownPage,isApproved,
     shownState:()=>'',BOARD_FILE:{extension:'aph'},exportBodyHtml,buildPrompt,pageSource,fileName,frameHost:{},
-    exportChoice:{scripts:true,videos:'out'},outgoing:()=>({host:{}}),exportPage:(...args:Parameters<typeof exportPage>)=>{exports++;return exportPage(...args);},
+    exportChoice:{scripts:true,videos:'out'},exportHistory:true,designOf,outgoing:()=>({host:{}}),exportPage:(...args:Parameters<typeof exportPage>)=>{exports++;return exportPage(...args);},
     showModal:(_title:string,_subtitle:string,html:string)=>{body=html;},modalRoot:{querySelector:(s:string)=>
       s.includes('export-tab')&&body.includes('class="export-tabs')?tab:s==='.export-code'&&body.includes('class="export-code')?code:null}};
-  editorCalls(['function commit(','async function action(','function openExport(','function exportModal(','function pageExportHtml('],screen);
+  editorCalls(['function commit(','async function action(','function openExport(','function exportModal(','function paintCarried(','function boardToSend(','function pageExportHtml('],screen);
   const {commit,action}=screen as typeof screen & {commit:Function;action:Function};
   const active=project.activePageId;
   commit(()=>project.pages.push({id:'article',name:'Article',kind:'html',html:'<p>Article</p>',blocks:[]}),person,'edit.page-add');

@@ -99,7 +99,7 @@
 .ui-sel-hover { position: fixed; z-index: 34; box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-select); pointer-events: none; }
 
 /* 0.3-N5: the page itself selected by its name is the one blue thing; the open page alone is not. Its top sections are dotted. */
-.ui-board-page.is-picked { outline: var(--ui-ring) solid var(--ui-select); outline-offset: 0; }
+.ui-board-page.is-picked { outline: calc(var(--ui-ring) * var(--inv, 1)) solid var(--ui-select); outline-offset: 0; }
 .ui-board-page.is-picked .ui-frame-name { color: var(--ui-select-text); }
 .ui-board-page.is-picked .ui-block-top { outline: var(--ui-hairline) dashed var(--ui-select); outline-offset: calc(var(--ui-hairline) * -1); }
 /* The page's size beside its name opens the page width menu. */

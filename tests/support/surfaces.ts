@@ -57,6 +57,7 @@ export const states:Record<string,()=>string>={
   helpKo:()=>helpMenuHtml('ko'),
   palette:()=>commandPaletteHtml(commandTable(ctx),'','en'),
   paletteQuery:()=>commandPaletteHtml(commandTable(ctx),'frame','en'),
+  paletteTyped:()=>['Moa','Pointer lab','Archive'].map(q=>commandPaletteHtml(commandTable(ctx),q,'en')).join(''),
   paletteNone:()=>commandPaletteHtml(commandTable(ctx),'zzzzqqq','ko'),
   toasts:()=>toastHtml([{id:1,message:'Saved',count:1,at:0},{id:2,message:'Deleted',count:3,at:0},{id:3,message:'Page removed.',count:1,at:0,undo:'p:1'}],{undo:'p:1'}),
   updateOffer:()=>updateNoticeHtml(info,'offer','en'),

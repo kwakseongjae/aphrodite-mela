@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {ensureSpace,nextFramePosition,tidyFrames,moveFrame,zoomAt,screenToWorld,fitCamera,unionBox,stepZoom,sanitizeSpace,frameWidth,readCamera,writeCamera,type Space} from '../src/editor/space';
+import {ensureSpace,nextFramePosition,tidyFrames,moveFrame,zoomAt,screenToWorld,fitCamera,unionBox,stepZoom,sanitizeSpace,frameWidth,readCamera,writeCamera,dotGap,MIN_ZOOM,MAX_ZOOM,type Space} from '../src/editor/space';
+import {editorCalls,noop} from './support/editor-calls';
 
 test('ensureSpace gives every page a frame in a row and drops frames of deleted pages',()=>{
   const project:{pages:{id:string}[];space?:Space}={pages:[{id:'a'},{id:'b'}],space:{frames:{zombie:{x:0,y:0,preset:'desktop'}}}};
@@ -84,4 +85,29 @@ test('parseProject keeps a valid space layout and drops a broken one',async()=>{
   assert.deepEqual(parsed.space,{frames:{[p.pages[0].id]:{x:24,y:0,preset:'mobile'}}});
   p.space={frames:{[p.pages[0].id]:{x:Number.NaN,y:0,preset:'mobile'}}};
   assert.deepEqual(parseProject(JSON.stringify(p)).space,{frames:{}});
+});
+
+test('the floor\'s dots stay 12 to 24px apart on screen at every zoom, the 16px grid stepped by doubling and halving',()=>{
+  for(let zoom=MIN_ZOOM;zoom<=MAX_ZOOM;zoom+=0.005){
+    const gap=dotGap(zoom),step=gap/zoom;
+    assert.ok(gap>=12&&gap<=24,`${zoom}: ${gap}px`);
+    assert.ok(Math.abs(Math.log2(step/16)-Math.round(Math.log2(step/16)))<1e-9,`${zoom}: a ${step}px step on the board`);
+  }
+  assert.equal(dotGap(1),16,'100% keeps its 16px grid');
+  assert.deepEqual([0.75,0.5,0.25,0.16].map(z=>Math.round(dotGap(z)/z)),[16,32,64,128]);
+  assert.deepEqual([Number.NaN,0,-1].map(z=>dotGap(z)>=12&&dotGap(z)<=24),[true,true,true],'a zoom that is no zoom does not hang the board');
+});
+
+test('the camera draws the floor with that gap, and a dot that stays from one step to the next stays where it was',()=>{
+  const style:Record<string,any>={setProperty:noop},space={style,dispatchEvent:noop};
+  const screen={camera:{x:100,y:40,zoom:1},zoom:100,dotGap,spaceEl:()=>space,document:{getElementById:()=>({style:{}}),querySelector:()=>null},app:{dataset:{}},cameraLabel:()=>'',scheduleCameraWrite:noop,Event:class{}};
+  editorCalls(['function applyCamera('],screen);
+  const {applyCamera}=screen as typeof screen&{applyCamera:()=>void};
+  for(const zoom of [0.1,0.16,0.37,0.76,1,1.6,4]){
+    screen.camera={x:100,y:40,zoom};applyCamera();
+    const [w,h]=style.backgroundSize.split(' ').map(parseFloat),[x,y]=style.backgroundPosition.split(' ').map(parseFloat);
+    assert.ok(w>=12&&w<=24&&w===h,`${zoom}: ${style.backgroundSize}`);
+    // A dot is drawn at the middle of its tile: one always sits on the board's own zero.
+    assert.ok(Math.abs(x+w/2-100)<1e-3&&Math.abs(y+h/2-40)<1e-3,`${zoom}: ${style.backgroundPosition}`);
+  }
 });

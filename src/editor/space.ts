@@ -92,6 +92,13 @@ export function moveFrame(space:Space,id:string,x:number,y:number,grid=8):Space{
 export function clampZoom(z:number):number{return Math.min(MAX_ZOOM,Math.max(MIN_ZOOM,Number.isFinite(z)?z:1));}
 export function screenToWorld(camera:Camera,p:{x:number;y:number}):{x:number;y:number}{return {x:(p.x-camera.x)/camera.zoom,y:(p.y-camera.y)/camera.zoom};}
 export function worldToScreen(camera:Camera,p:{x:number;y:number}):{x:number;y:number}{return {x:p.x*camera.zoom+camera.x,y:p.y*camera.zoom+camera.y};}
+/** The gap between the floor's dots on screen: the 16px grid of 100%, doubled as the board shrinks and halved as it grows, so it stays between 12 and 24px. */
+export function dotGap(zoom:number):number{
+  let gap=16*clampZoom(zoom);
+  while(gap<12)gap*=2;
+  while(gap>24)gap/=2;
+  return gap;
+}
 /** Zooms so the world point under `anchor` (viewport coordinates) stays put. */
 export function zoomAt(camera:Camera,anchor:{x:number;y:number},nextZoom:number):Camera{
   const zoom=clampZoom(nextZoom);
