@@ -14,7 +14,7 @@
  */
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';
-import {openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
+import {becomes, openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
 import {commands, commandById} from '../src/agent/commands.mjs';
 import {mkdtempSync, writeFileSync, unlinkSync, rmdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
@@ -138,7 +138,7 @@ async function openPage(id = HOME) {
   const before = await seq();
   await evaluate(`(() => { const b = document.createElement('button'); b.dataset.action = 'page'; b.dataset.id = ${JSON.stringify(id)}; document.querySelector('#app').append(b); b.click(); b.remove(); return true; })()`);
   await sleep(300);
-  assert.equal(await activePage(), id, `page ${id} is open`);
+  await becomes(() => activePage(), id, `page ${id} is open`);
   assert.equal(await seq(), before, 'opening a page records nothing');
 }
 const activePage = () => evaluate(`document.querySelector('.space-frame.active')?.dataset.pageId ?? null`);
@@ -169,7 +169,7 @@ check('a board of sections is open and the door is open to agents', async () => 
   await personPresses('agent-connect-toggle');
   await sleep(250);
   await closeDialogs();
-  assert.equal((await agent('state')).state.writes, 'on', 'agents may edit alongside the person');
+  await becomes(async () => (await agent('state')).state.writes, 'on', 'agents may edit alongside the person');
   await sleep(5_200); // the person's press holds the screen for five seconds
 });
 
@@ -280,7 +280,7 @@ check('the person\'s ⌘Z takes back an agent\'s whole replacement of an html pa
   await oneChange('html_set', async () => read('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'html_set', page_id: briefing.id, html: '<p>Rewritten whole.</p>'}]}));
   matches('⌘Z after html_set', await oneChange('⌘Z after html_set', () => presses('z', 4)), {row: 'edit.undo', author: PERSON, source: 'undo'});
   assert.equal((await read('html', {page_id: briefing.id})).html, before);
-  assert.equal(await activePage(), briefing.id, 'the person sees the page their undo changed');
+  await becomes(() => activePage(), briefing.id, 'the person sees the page their undo changed');
   await sleep(5_200); // the person's press holds the screen for five seconds
 });
 
@@ -500,7 +500,7 @@ check('a file reaches a picker the person opened only from the file chooser', as
     await select('hero');
     await personPresses('block-image');
     await sleep(300);
-    assert.equal(await evaluate(`!!document.querySelector('input[type=file][data-upload]')`), true, 'the picker is waiting for a file');
+    await becomes(() => evaluate(`!!document.querySelector('input[type=file][data-upload]')`), true, 'the picker is waiting for a file');
     await changes('a script hands the picker a file', 0, () => evaluate(`(async () => {
       const c = document.createElement('canvas'); c.width = c.height = 8; c.getContext('2d').fillRect(0, 0, 8, 8);
       const blob = await new Promise(r => c.toBlob(r, 'image/png')); const t = new DataTransfer(); t.items.add(new File([blob], 'agent.png', {type: 'image/png'}));

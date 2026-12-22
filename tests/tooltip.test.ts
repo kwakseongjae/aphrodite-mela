@@ -65,6 +65,8 @@ test('the first tooltip waits, a neighbour shows at once, and pressing hides it 
     await page.clock.install();
     await page.evaluate('scene.board()');
     const a=page.locator('.ui-rail [data-pop="rail-new"]'),b=page.locator('.ui-rail [data-pop="rail-file"]');
+    // Installed, the clock still runs; stopped, only runFor moves it, however long a step takes here.
+    await page.clock.pauseAt(await page.evaluate(()=>Date.now()+1000));
     await a.hover();
     await page.clock.runFor(300);
     assert.equal(await tip(page),null,'not yet');

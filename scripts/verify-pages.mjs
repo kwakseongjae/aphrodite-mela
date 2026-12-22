@@ -15,7 +15,7 @@ import {createServer} from 'node:http';
 import dgram from 'node:dgram';
 import {createServer as createNetServer} from 'node:net';
 import {createHash} from 'node:crypto';
-import {openApp, openPage, runChecks, sleep, waitFor, CDP_TIMEOUT_MS} from './lib/headless.mjs';
+import {becomes, openApp, openPage, runChecks, sleep, waitFor, CDP_TIMEOUT_MS} from './lib/headless.mjs';
 import {appPolicy} from '../src/csp.mjs';
 import {framedDocument, renderShell, FRAME_PREFIX_END, FRAME_ALLOW} from '../src/free-page.ts';
 import {requestProbe} from './wall/probes.mjs';
@@ -125,7 +125,7 @@ check('the app itself runs under that policy without being refused anything', as
   assert.deepEqual(violations, [], JSON.stringify(violations));
   // The board under test holds a proposal nothing below looks at; the person puts it away, since the checks fill the board to the most pages it takes.
   await personPresses('proposal-discard', {id: await evaluate(`document.querySelector('.space-frame.proposal').dataset.pageId`)});
-  assert.equal(await evaluate(`document.querySelectorAll('.space-frame').length`), 2, 'the desktop page and the mobile one');
+  await becomes(() => evaluate(`document.querySelectorAll('.space-frame').length`), 2, 'the desktop page and the mobile one');
   // The person opens the door, so the agent's pages below are written.
   await personPresses('agent-connect-toggle');
   await sleep(250);
@@ -295,7 +295,7 @@ check('one press on a free page selects it, and presses nothing inside it', asyn
   assert.equal(await active(), sampleId, 'the sample is the page being looked at');
   const before = await seq();
   await click(await inPage(enterId, 140, 60));
-  assert.equal(await active(), enterId, 'the press selected the free page');
+  await becomes(() => active(), enterId, 'the press selected the free page');
   assert.equal(await pressed(), 0, 'and pressed nothing inside it');
   // 0.3-N4: the card comes with the pick; once a double press can no longer be under way, the board moves the page out from under it, at the same zoom; a page the card does not reach stays where it is.
   await waitFor(() => evaluate(`document.querySelector('.studio')?.dataset.cardArriving === 'false'`), 'the card in'); await sleep(150);
@@ -307,16 +307,16 @@ check('one press on a free page selects it, and presses nothing inside it', asyn
 check('two presses go in, and a press inside reaches the page', async () => {
   const before = await seq();
   await click(await inPage(enterId, 140, 60), 2);
-  assert.equal(await entered(enterId), true, 'in');
+  await becomes(() => entered(enterId), true, 'in');
   await reached(await inPage(enterId, 140, 60));
   await click(await inPage(enterId, 140, 60));
-  assert.equal(await pressed(), 1, 'the button inside was pressed once');
+  await becomes(() => pressed(), 1, 'the button inside was pressed once');
   assert.equal(await seq(), before, 'going in is not an edit');
 });
 
 check('a press outside comes back out, and the same press on the page presses nothing', async () => {
   await click(await emptySpot());
-  assert.equal(await entered(enterId), false, 'out');
+  await becomes(() => entered(enterId), false, 'out');
   await click(await inPage(enterId, 140, 60));
   assert.equal(await pressed(), 1, 'still one press');
 });
@@ -328,7 +328,7 @@ check('a double press on a page where the card comes goes into the page: the car
   await presses('Escape');
   await waitFor(()=>evaluate("document.querySelector('.studio').dataset.card === 'hidden'"),'card to close');
   await chooseQuick('[data-action="zoom-fit"]');
-  assert.equal(await active(),sampleId);
+  await becomes(() => active(), sampleId);
   const at=await inPage(enterId,140,60);
   await mouse('mouseMoved',at,{button:'none'});
   await mouse('mousePressed',at,{buttons:1});await mouse('mouseReleased',at);
@@ -339,12 +339,12 @@ check('a double press on a page where the card comes goes into the page: the car
   assert.equal(await seq(),before,'the second press recorded no board or view change');
   assert.equal(await entered(enterId), true, 'in, not swallowed by the card');
   await click(await emptySpot());
-  assert.equal(await entered(enterId), false, 'and out again');
+  await becomes(() => entered(enterId), false, 'and out again');
   // The checks after press and wheel on this page while its card shows or fades: the person brings it back from Layers, which fits it beside its card.
   await chooseView('layers');
   await pressVisible('.pages-list [data-action="page"][data-id="'+enterId+'"]');
   await waitFor(()=>evaluate("document.querySelector('.studio').dataset.card === 'shown'"),'card to show');
-  assert.ok(await evaluate(`(() => { const p = document.querySelector('[data-page-id="${enterId}"] .board-item').getBoundingClientRect(), c = document.querySelector('.studio > .inspector').getBoundingClientRect(); return p.right < c.left; })()`), 'the page is clear of the card');
+  await becomes(async () => !!(await evaluate(`(() => { const p = document.querySelector('[data-page-id="${enterId}"] .board-item').getBoundingClientRect(), c = document.querySelector('.studio > .inspector').getBoundingClientRect(); return p.right < c.left; })()`)), true, 'the page is clear of the card');
   await click(await emptySpot());
 });
 
@@ -355,7 +355,7 @@ check('outside the page the wheel moves the board; inside it, the page', async (
   await sleep(300);
   assert.notEqual(await camera(), was, 'the board moved');
   await click(await inPage(enterId, 140, 60), 2);
-  assert.equal(await entered(enterId), true);
+  await becomes(() => entered(enterId), true);
   was = await camera();
   const inside = await inPage(enterId, 400, 400);
   await reached(inside);
@@ -367,7 +367,7 @@ check('outside the page the wheel moves the board; inside it, the page', async (
 
 check('Esc typed inside the page comes back out', async () => {
   await click(await inPage(enterId, 140, 60));
-  assert.equal(await pressed(), 2);
+  await becomes(() => pressed(), 2);
   await send('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
   await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
   await sleep(300);
@@ -380,7 +380,7 @@ check('a link to #somewhere scrolls inside the page instead of loading the app i
   await reached(await inPage(enterId, 140, 220));
   await click(await inPage(enterId, 140, 220));
   await sleep(300);
-  assert.ok((await messages('scrolled')).slice(scrolled).some(y => y > 1500), 'scrolled to the far paragraph');
+  await becomes(async () => !!((await messages('scrolled')).slice(scrolled).some(y => y > 1500)), true, 'scrolled to the far paragraph');
   assert.deepEqual(await messages('boot'), ['enter'], 'the page did not start again');
 });
 
@@ -388,7 +388,7 @@ check('a link to page:<id> shows that page on the board and changes nothing', as
   const before = await seq(), was = await camera();
   await click(await inPage(enterId, 140, 280));
   await sleep(400);
-  assert.notEqual(await camera(), was, 'the board moved to the page');
+  await becomes(async () => (await camera()) !== was, true, 'the board moved to the page');
   assert.equal(await seq(), before, 'nothing was recorded');
 });
 
@@ -401,8 +401,8 @@ check('a link out of the app is only shown to the person, with the address, unti
   await reached(await inPage(enterId, 140, 160));
   await click(await inPage(enterId, 140, 160));
   await sleep(400);
-  assert.equal(await evaluate(`document.querySelector('#modal-root .link-host')?.textContent`), 'example.com', 'the host is shown on its own');
-  assert.equal(await evaluate(`document.querySelector('#modal-root .link-address')?.textContent`), 'https://example.com/outside', 'and the whole address');
+  await becomes(() => evaluate(`document.querySelector('#modal-root .link-host')?.textContent`), 'example.com', 'the host is shown on its own');
+  await becomes(() => evaluate(`document.querySelector('#modal-root .link-address')?.textContent`), 'https://example.com/outside', 'and the whole address');
   assert.equal(await targets(), pages, 'nothing was opened');
   await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`);
 });
@@ -462,6 +462,7 @@ check('a file past what a board holds, or of another kind, is refused with its r
   const before = await seq();
   await dropFiles(['notes.txt', 'huge.mp4'], await emptySpot());
   await sleep(1200);
+  await becomes(() => evaluate(`document.querySelector('#toast').textContent`), /notes\.txt[\s\S]*huge\.mp4|huge\.mp4[\s\S]*notes\.txt/, 'both files are answered for');
   const said = await evaluate(`document.querySelector('#toast').textContent`);
   assert.match(said, /notes\.txt is not a PNG, JPEG, GIF, WebP, MP4 or WebM/);
   assert.match(said, /huge\.mp4 is 101 MB; a file on a board holds at most 100 MB in the browser/);
@@ -471,17 +472,19 @@ check('a file past what a board holds, or of another kind, is refused with its r
 check('pressing play plays the video, and selecting other pages leaves it playing', async () => {
   const video = (await mediaItems()).find(m => m.tag === 'VIDEO').page;
   const play = await evaluate(`(() => { const r = document.querySelector('[data-board-play="${video}"]').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2}; })()`);
+  // The clip is short: round again, so it is still playing however long the steps below take, and only something that stops it stops it.
+  await evaluate(`(document.querySelector('[data-page-id="${video}"] video').loop = true)`);
   await click(play);
   await sleep(600);
   await evaluate(`(document.querySelector('[data-page-id="${video}"] video').__mark = 1, true)`);
-  assert.equal(await evaluate(`!document.querySelector('[data-page-id="${video}"] video').paused`), true, 'playing');
+  await becomes(() => evaluate(`!document.querySelector('[data-page-id="${video}"] video').paused`), true, 'playing');
   const t0 = await evaluate(`document.querySelector('[data-page-id="${video}"] video').currentTime`);
   await click(await inPage(enterId, 140, 60));
   await sleep(500);
   const now = await evaluate(`(() => { const v = document.querySelector('[data-page-id="${video}"] video'); return {mark: v.__mark, paused: v.paused, t: v.currentTime}; })()`);
   assert.equal(now.mark, 1, 'the same video element');
   assert.equal(now.paused, false, 'still playing');
-  assert.ok(now.t > t0, 'and moving on');
+  assert.notEqual(now.t, t0, 'and moving on');
 });
 
 check('a page shows a board picture it names as media:<sha256>', async () => {
@@ -543,7 +546,7 @@ check('on a board of ten pages, selecting, moving and zooming load none of them 
   await mouse('mouseReleased', {x: handle.x + 72, y: handle.y + 48});
   await sleep(400);
   await personClicks('zoom-in'); await sleep(200); await personClicks('zoom-out'); await sleep(400);
-  assert.equal(await active(), ids[3], 'the last press selected its page');
+  await becomes(() => active(), ids[3], 'the last press selected its page');
   result.tenBoots = await boots();
   assert.equal(await boots(), 10, 'no page started again');
 });
@@ -568,7 +571,7 @@ check('a copy of the project imported from the editor opens with frames of its o
   await personPresses('page', {id: enterId}); await sleep(300);
   await personClicks('zoom-frame'); await sleep(500);
   await click(await inPage(enterId, 140, 60), 2);
-  assert.equal(await entered(enterId), true);
+  await becomes(() => entered(enterId), true);
   await evaluate(`(document.querySelector('[data-page-id="${enterId}"] iframe').__mark = 'original', true)`);
   const boots = (await messages('boot')).filter(b => b === 'enter').length;
   const lib = JSON.parse(await evaluate(`localStorage.getItem('aphrodite-project-library-v1')`));
@@ -605,7 +608,7 @@ check('files read while the person moves to another project are placed nowhere',
   await personPresses('home'); await sleep(400);
   await personPresses('hub-open', {id: original}); await sleep(3500);
   await evaluate('window.__restoreOnload(), true', BIG_REPLY_MS);
-  assert.match(await evaluate(`document.querySelector('#toast').textContent`), /board changed while the files were read|보드가 바뀌어/);
+  await becomes(() => evaluate(`document.querySelector('#toast').textContent`), /board changed while the files were read|보드가 바뀌어/);
   const lib = JSON.parse(await evaluate(`localStorage.getItem('aphrodite-project-library-v1')`));
   const counts = Object.fromEntries(lib.entries.map(e => [e.project.id, e.project.pages.filter(p => p.kind === 'media').length]));
   result.moving = counts;
@@ -647,6 +650,7 @@ const typeIntoTitle = async text => {
   await personPresses('page', {id: section}); await sleep(600);
   const id = await evaluate(`document.querySelector('.space-frame.active [data-block-id][data-kind="hero"], .space-frame.active [data-block-id]').dataset.blockId`);
   await personPresses('select', {id}); await sleep(400);
+  await waitFor(() => evaluate(`!!document.querySelector('[data-field="title"]')`), 'the title field', 40);
   const focused = await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return document.activeElement === t; })()`);
   assert.equal(focused, true, 'the title field has the focus');
   await send('Input.insertText', {text});
@@ -690,7 +694,7 @@ check('an unnamed batch is refused, and a named batch lands on its page after an
   const pages = (await agent('contract', {})).pages;
   const section = pages.find(p => p.block_count > 0).page_id, other = pages.find(p => p.page_id !== section).page_id;
   await personPresses('page', {id: section}); await sleep(5_200); // the person's press holds the screen for five seconds
-  assert.equal(await active(), section);
+  await becomes(() => active(), section);
   const rev = await revision();
   const unnamed = await agent('apply', {reason: WHY, base_revision: rev, ops: [{op: 'add', component_kind: 'cta'}]});
   assert.equal(unnamed.status, 400, JSON.stringify(unnamed).slice(0, 300));
@@ -764,18 +768,18 @@ check('a page opens on its own, framed the way every free page is; inside it the
   const before = await seq(), boots = await viewBoots();
   await personPresses('page-view', {id: viewId});
   await waitFor(async () => (await viewBoots()) > boots, 'the page to start on its own');
-  assert.equal(await pageView(), viewId);
+  await becomes(() => pageView(), viewId);
   const frame = await evaluate(`(() => { const f = document.querySelector('#page-view-root iframe'); return f && {sandbox: f.getAttribute('sandbox'), allow: f.getAttribute('allow'), page: f.dataset.framePage, inert: f.inert}; })()`);
   assert.deepEqual(frame, {sandbox: 'allow-scripts', allow: FRAME_ALLOW, page: viewId, inert: false});
   const at = await evaluate(`(() => { const r = document.querySelector('#page-view-root iframe').getBoundingClientRect(); return {x: r.left + 140, y: r.top + 60}; })()`);
   await reached(at);
   await click(at);
-  assert.deepEqual(await messages('alonePressed'), [1], 'a press reaches the page at once');
+  await becomes(() => messages('alonePressed'), [1], 'a press reaches the page at once');
   await click({x: at.x, y: at.y + 100});
   await waitFor(async () => (await pageView()) === sampleId, 'a page: link to show that page on its own');
   assert.equal(await active(), viewId, 'the board\'s open page is the one it was');
   await personPresses('page-view-close'); await sleep(300);
-  assert.equal(await pageView(), '');
+  await becomes(() => pageView(), '');
   const again = await viewBoots();
   await personPresses('page-view', {id: viewId});
   await waitFor(async () => (await viewBoots()) > again, 'the page to start again');
@@ -793,8 +797,8 @@ check('Edit in the app opens the page on the board, which is looking and records
   await personPresses('page-view', {id: viewId}); await sleep(600);
   const before = await seq();
   await personPresses('page-view-edit', {id: viewId}); await sleep(500);
-  assert.equal(await pageView(), '');
-  assert.equal(await active(), viewId);
+  await becomes(() => pageView(), '');
+  await becomes(() => active(), viewId);
   assert.equal(await seq(), before);
 });
 
@@ -889,7 +893,7 @@ check('a link to a board in another workspace opens it in its own workspace, so 
   await personClicks('ws-new'); await sleep(400);
   assert.equal(await personSubmits('#workspace-form', {name: 'Elsewhere'}), true);
   await sleep(600);
-  assert.notEqual((await where()).active, before.active, 'another workspace is open');
+  await becomes(async () => ((await where()).active) !== before.active, true, 'another workspace is open');
   await evaluate(`window.aphroditeOpenLink(${JSON.stringify(boardLink(board))})`);
   await waitFor(async () => (await agent('contract', {})).project?.project_id === board, 'the board to open');
   const after = await where();
@@ -917,6 +921,7 @@ check('a page seen on its own cannot show other pages by itself, and two pages c
   await personPresses('page-view', {id: a});
   await sleep(1_500);
   assert.equal(await pageView(), a, 'its own calls show nothing else');
+  await waitFor(() => evaluate(`!!document.querySelector('#page-view-root iframe')`), 'the frame of the page seen on its own', 40);
   const at = await evaluate(`(() => { const r = document.querySelector('#page-view-root iframe').getBoundingClientRect(); return {x: r.left + 100, y: r.top + 100}; })()`);
   await reached(at);
   await click(at);
@@ -967,7 +972,7 @@ check('a page seen on its own shows another only once its frame itself has the k
   await personPresses('page-view', {id}); await sleep(1_500);
   const again = await boots();
   await pump(1_500);
-  assert.ok((await boots()) > again, 'opened anew and pressed into, it shows pages again');
+  await becomes(async () => !!((await boots()) > again), true, 'opened anew and pressed into, it shows pages again');
   await personPresses('page-view-close'); await sleep(300);
   await evaluate(`window.aphroditeOpenLink(${JSON.stringify(boardLink(home))})`);
   await waitFor(async () => (await agent('contract', {})).project?.project_id === home, 'back on the board the other checks use');
@@ -986,7 +991,7 @@ check('a page sent as one file runs nothing and reaches nothing where it is open
   await personPresses('page', {id}); await sleep(300);
   const save = await downloads();
   await personPresses('export'); await sleep(600);
-  assert.equal(await evaluate(`!!document.querySelector('[data-export-page] [data-export-scripts]') && !document.querySelector('[data-export-page] [data-export-scripts]').checked`), true, 'scripts are left out unless chosen');
+  await becomes(() => evaluate(`!!document.querySelector('[data-export-page] [data-export-scripts]') && !document.querySelector('[data-export-page] [data-export-scripts]').checked`), true, 'scripts are left out unless chosen');
   const file = await save('download-page-html');
   assert.equal(file.name, 'sent-alone.html');
   const html = file.bytes.toString('utf8');
@@ -1009,7 +1014,7 @@ check('a page sent as one file runs nothing and reaches nothing where it is open
     result.exported = {bytes: file.bytes.length};
   } finally { opened.close(); }
   await evaluate(`(() => { const box = document.querySelector('[data-export-scripts]'); box.click(); return true; })()`); await sleep(500);
-  assert.ok(await evaluate(`!!document.querySelector('[data-export-page] .export-page-note[role="note"]')`), 'choosing the scripts says in one line where they will run');
+  await becomes(async () => !!(await evaluate(`!!document.querySelector('[data-export-page] .export-page-note[role="note"]')`)), true, 'choosing the scripts says in one line where they will run');
   const withScripts = (await save('download-page-html')).bytes.toString('utf8');
   assert.equal(withScripts, '\ufeff' + hostile, 'with its scripts, the page is the one stored, and nothing more');
   // 0.3-P3-fix1 #7: the file, its record and its toast follow the choice made when Save was pressed, whatever the box says after.
@@ -1034,8 +1039,8 @@ check('a page sent as one file runs nothing and reaches nothing where it is open
     await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
     await open();
     await sleep(600);
-    assert.equal(await evaluate(`!!document.querySelector('[data-export-page]')`), true, `${opening} opens the dialog`);
-    assert.equal(await evaluate(`document.querySelector('[data-export-scripts]').checked`), false, `opened by ${opening}, the dialog leaves the scripts out`);
+    await becomes(() => evaluate(`!!document.querySelector('[data-export-page]')`), true, `${opening} opens the dialog`);
+    await becomes(() => evaluate(`document.querySelector('[data-export-scripts]').checked`), false, `opened by ${opening}, the dialog leaves the scripts out`);
     await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
   }
   await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`);
@@ -1296,9 +1301,9 @@ check('a board saved as a board file opens again as a new board, its pages runni
   let other = open.pages.find(p => p.kind === 'html' && p.page_id !== viewId)?.page_id;
   if (!other) { await sleep(5_200); const made = await agent('apply', {reason: 'verify-pages: a page to choose over.', base_revision: open.revision, ops: [{op: 'html_page', name: 'Beside it', html: '<p>Beside it</p>'}]}); assert.ok(made.ok, JSON.stringify(made).slice(0, 300)); other = made.created_pages[0].page_id; }
   await personPresses('choice-make', {board: open.project.project_id, page: viewId, compared: `${viewId} ${other}`, shown: JSON.stringify({[viewId]: await hash(viewId), [other]: await hash(other)})}); await sleep(400);
-  assert.equal(await evaluate('document.querySelector("#app").dataset.choice'), 'chosen', 'a page of the board sent is chosen here');
+  await becomes(() => evaluate('document.querySelector("#app").dataset.choice'), 'chosen', 'a page of the board sent is chosen here');
   // The history is left out until the person includes it (0.3-SF); this board goes with it, to see whose it becomes.
-  assert.equal(await evaluate(`document.querySelector('[data-export-history]')?.checked`), false, 'the history is left out until the person includes it');
+  await becomes(() => evaluate(`document.querySelector('[data-export-history]')?.checked`), false, 'the history is left out until the person includes it');
   await pressVisible('#modal-root .ui-check:has([data-export-history])'); await sleep(300);
   const save = await downloads();
   const board = await save('download-board-file');
@@ -1316,6 +1321,7 @@ check('a board saved as a board file opens again as a new board, its pages runni
   await send('DOM.setFileInputFiles', {nodeId, files: [fileAt(sentFile)]});
   await waitFor(async () => (await evaluate(`JSON.parse(localStorage.getItem('aphrodite-project-library-v1')).entries.length`)) > lib.entries.length, 'the board to open', 30);
   await sleep(1000);
+  await waitFor(async () => (await agent('contract', {})).project?.project_id !== sent.project.project_id, 'the new board on screen', 40);
   const got = await agent('contract', {});
   assert.notEqual(got.project.project_id, sent.project.project_id, 'a new board');
   assert.deepEqual(got.pages.map(p => [p.page_id, p.name, p.kind ?? null]), sent.pages.map(p => [p.page_id, p.name, p.kind ?? null]), 'the same pages');
@@ -1479,7 +1485,8 @@ check('while a board is being left nothing can be typed into it, and what was ty
     const dwelt = await evaluate(`({leaving: window.aphroditeLeaving(), inert: document.querySelector('#app').inert})`);
     assert.equal(dwelt.leaving > 0 && dwelt.inert, true, way + ': 400 ms into the leaving the editor takes input again or the leaving is over: ' + JSON.stringify(dwelt));
     // 3: nothing gives the focus back, and a second word does not land.
-    const focused = await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); t.focus(); return document.activeElement === t; })()`);
+    await waitFor(() => evaluate(`!!document.querySelector('[data-field="title"]')`), 'the title field', 40);
+  const focused = await evaluate(`(() => { const t = document.querySelector('[data-field="title"]'); t.focus(); return document.activeElement === t; })()`);
     const second = await valueOfTitle();
     await send('Input.insertText', {text: word});
     assert.equal(await valueOfTitle(), second, way + ': a word typed after asking the title for focus went into it');
@@ -1632,9 +1639,9 @@ check('on a board received as a file, its words as sent: a step made on them is 
   assert.ok(again.ok, JSON.stringify(again).slice(0, 300));
   await sleep(5_200);
   await presses('z', 4); await sleep(800);
-  assert.match(await html(), /media:c{64} is named here, after/, '⌘Z takes the step back, its passage read as received');
+  await becomes(() => html(), /media:c{64} is named here, after/, '⌘Z takes the step back, its passage read as received');
   await presses('z', 4 | 8); await sleep(800);
-  assert.match(await html(), /media:c{64} is named here, once more/, '⌘⇧Z puts it again');
+  await becomes(() => html(), /media:c{64} is named here, once more/, '⌘⇧Z puts it again');
   assert.doesNotMatch(await evaluate(`document.querySelector('#toast').textContent`), /no longer fits|맞지 않아/, 'no step was skipped');
   await evaluate(`window.aphroditeOpenLink(${JSON.stringify(boardLink(home))}), true`);
   await waitFor(async () => (await agent('contract', {})).project?.project_id === home, 'back on the board');
@@ -1705,9 +1712,9 @@ check('while a board is being left, ⌘Z, ⌘⇧Z, ⌘K and Edit in the app from
   const titled = async () => (await titleOf(typed) ?? '').endsWith(' 되돌림');
   assert.equal(await titled(), true, 'the words are on the board');
   await presses('z', 4); await sleep(600);
-  assert.equal(await titled(), false, '⌘Z takes them back on the board');
+  await becomes(() => titled(), false, '⌘Z takes them back on the board');
   await presses('z', 12); await sleep(600);
-  assert.equal(await titled(), true, '⌘⇧Z puts them back');
+  await becomes(() => titled(), true, '⌘⇧Z puts them back');
   await presses('z', 4); await sleep(600);
   const [beforeR, seenR] = await leaveAndBack(async () => { await evaluate('document.activeElement?.blur?.(), true'); await presses('z', 12); await sleep(200); });
   assert.deepEqual(seenR, beforeR, '⌘⇧Z took no step on the board being left');
@@ -1724,7 +1731,7 @@ check('while a board is being left, ⌘Z, ⌘⇧Z, ⌘K and Edit in the app from
   await sleep(5_200);
   await personPresses('page-view', {id: page}); await sleep(600);
   let closed;
-  const [before4, seen4] = await leaveAndBack(async () => { await evaluate(`document.querySelector('#page-view-root [data-action="page-view-close"]')?.focus(), true`); await presses('Escape'); await sleep(300); closed = await evaluate(`!document.querySelector('#page-view-root iframe')`); });
+  const [before4, seen4] = await leaveAndBack(async () => { await evaluate(`document.querySelector('#page-view-root [data-action="page-view-close"]')?.focus(), true`); await presses('Escape'); await sleep(300); closed = await waitFor(() => evaluate(`!document.querySelector('#page-view-root iframe')`), 'the page to close', 10).catch(() => false); });
   assert.equal(closed, true, 'Escape closed the page seen on its own while the board was left');
   assert.deepEqual(seen4, before4, 'and the board took no step');
   await sleep(5_200);
@@ -1955,6 +1962,7 @@ check('without the page wall no free page is in any frame, on the board or on it
   const light = await evaluate(token('light')), dark = await evaluate(token('dark'));
   await send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-color-scheme', value: 'dark'}]});
   await sleep(200);
+  await becomes(() => evaluate(sunken), dark, 'with the Mac in dark mode the placeholder is the dark one');
   const inDark = await evaluate(sunken);
   await personClicks('hub-theme'); await sleep(200);
   const picked = await evaluate(sunken), pickedTheme = await evaluate('document.documentElement.dataset.theme ?? null');
@@ -1982,13 +1990,13 @@ check('without the page wall no free page is in any frame, on the board or on it
   assert.ok(spot, 'a placeholder can be pressed');
   const pick = {page_id: spot.id};
   await click(spot);
-  assert.equal(await active(), pick.page_id, 'one press on the placeholder selects its page');
+  await becomes(() => active(), pick.page_id, 'one press on the placeholder selects its page');
   const renamed = await agent('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'page', page_id: pick.page_id, name: 'Renamed while not drawn'}]});
   assert.ok(renamed.ok, JSON.stringify(renamed).slice(0, 300));
   await waitFor(() => evaluate(`[...document.querySelectorAll('.board-unframed strong')].some(s => s.textContent === 'Renamed while not drawn')`), 'the placeholder to show the new name');
   await personPresses('page-view', {id: wordsId}); await sleep(1500);
   assert.equal(await evaluate(`document.querySelectorAll('#page-view-root iframe').length`), 0, 'the page on its own makes no frame');
-  assert.equal(await evaluate(`document.querySelector('#page-view-root .board-unframed')?.dataset.unframedPage`), wordsId, 'it shows the placeholder');
+  await becomes(() => evaluate(`document.querySelector('#page-view-root .board-unframed')?.dataset.unframedPage`), wordsId, 'it shows the placeholder');
   await personPresses('page-view-close');
 });
 

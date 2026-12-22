@@ -11,7 +11,7 @@
  */
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
-import {openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
+import {becomes, openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
 
 const {pressVisible, chooseQuick, chooseView, agent, reload, personClicks, personPresses, personSubmits, personTypes, evaluate, send, close, seedSectionBoard} = await openApp({port: 4183, cdp: 9334, profile: '/tmp/aphrodite-authority-profile'});
 const checks = [];
@@ -127,7 +127,7 @@ check('the person allows it with one click, and the agent may write', async () =
   await pressVisible('.ui-frame-chat-agent [data-action="agent-connect"]');
   await pressVisible('#modal-root [data-action="agent-connect-toggle"]');
   await sleep(300);
-  assert.equal(await writes('claude-code'), 'off', 'the switch in that window closed the door');
+  await becomes(() => writes('claude-code'), 'off', 'the switch in that window closed the door');
   await key('Escape', 'Escape', 27);
   assert.equal((await agent('edit', {reason: WHY, base_revision: await rev(), blockId: target.blockId, field: 'title', text: 'After the door closed'})).status, 423, 'and the agent can no longer write');
   await sleep(200);
@@ -180,7 +180,7 @@ check('a request that arrives mid-press waits for the release', async () => {
 
 check('a request left open is not replaced by the next asker, and Allow lets in the name on screen', async () => {
   assert.equal((await agent('connect', {}, 'zed')).status, 'asked');
-  await sleep(200);
+  await waitFor(() => evaluate(`!!document.querySelector('#modal-root .ask-dialog')`), 'the request on screen', 40);
   const shown = await evaluate(`(() => { const d = document.querySelector('#modal-root .ask-dialog'); return d ? {id: d.dataset.askId, by: d.dataset.askBy} : null; })()`);
   assert.equal(shown?.by, 'zed', 'the dialog carries who asked');
   assert.ok(shown?.id, 'and which request it is');
@@ -248,7 +248,7 @@ check('while a request is open, nothing but the person answers or closes it', as
   // Script in the page closing it is not the person either: the request comes back, still unanswered.
   await personClicks('welcome-dismiss');
   await sleep(200);
-  assert.match(await dialog(), /kiro/, 'the request is back, not declined');
+  await becomes(() => dialog(), /kiro/, 'the request is back, not declined');
   assert.equal((await agent('connect', {}, 'kiro')).status, 'waiting', 'and nothing was recorded for the person');
   await press('close-modal');
   assert.equal(await dialog(), '');
@@ -282,11 +282,11 @@ check('the person turns it on, and the panel says so', async () => {
   await personPresses('agent-connect-toggle');
   await sleep(120);
   await key('Escape', 'Escape', 27);
-  assert.equal(await writes('claude-code'), 'on');
+  await becomes(() => writes('claude-code'), 'on');
   await chooseView('chat');
-  assert.equal(await evaluate(`!!document.querySelector('.ui-frame-chat-agent .status-dot')`), true, 'the activity panel shows the connection');
-  assert.match(await evaluate(`document.querySelector('.ui-frame-chat-agent').textContent`), /고칠 수 있어요|may change/, 'in words, before any program has come');
-  assert.equal(await evaluate(`!!document.querySelector('.ui-frame-chat-agent [data-action="agent-connect"]')`), true, 'beside the control that ends it');
+  await becomes(() => evaluate(`!!document.querySelector('.ui-frame-chat-agent .status-dot')`), true, 'the activity panel shows the connection');
+  await becomes(() => evaluate(`document.querySelector('.ui-frame-chat-agent').textContent`), /고칠 수 있어요|may change/, 'in words, before any program has come');
+  await becomes(() => evaluate(`!!document.querySelector('.ui-frame-chat-agent [data-action="agent-connect"]')`), true, 'beside the control that ends it');
 });
 
 check('now the agent may write, and the write is not refused by the rule', async () => {
@@ -333,7 +333,7 @@ check('disconnecting closes the door again', async () => {
   const target = await firstBlock();
   await personPresses('agent-disconnect');
   await sleep(120);
-  assert.equal(await writes('claude-code'), 'off');
+  await becomes(() => writes('claude-code'), 'off');
   const refused = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: target.blockId, field: 'title', text: 'x'});
   assert.equal(refused.status, 423);
 });
@@ -365,9 +365,9 @@ check('the person allows an agent by name, and a restart remembers it', async ()
   assert.equal(write.status, undefined, JSON.stringify(write));
   assert.equal(await titleOf(target.blockId, 'claude-code'), 'remembered', 'the remembered agent edit landed on the open board');
   await chooseView('chat');
-  assert.match(await evaluate(`document.querySelector('.ui-frame-chat-agent')?.textContent ?? ''`), /Claude Code/, 'the activity panel names who is let in, as a person knows it');
+  await becomes(() => evaluate(`document.querySelector('.ui-frame-chat-agent')?.textContent ?? ''`), /Claude Code/, 'the activity panel names who is let in, as a person knows it');
   await personPresses('agent-connect');
-  await sleep(250);
+  await waitFor(() => evaluate(`!!document.querySelector('#modal-root .connect-allowed')`), 'the names let in', 40);
   const listed = await evaluate(`document.querySelector('#modal-root .connect-allowed')?.textContent ?? ''`);
   assert.match(listed, /Claude Code/, 'Connect an agent lists it the same way');
   assert.match(listed, /claude-code/, 'with the name it sent');
@@ -501,7 +501,7 @@ check('only a person can switch View only through the board menu and Quick actio
     assert.deepEqual((await agent('contract',{},'claude-code')).pages,board.pages);
   }
   await chooseQuick('[data-action="view-only"]');
-  assert.equal(await evaluate("document.querySelector('#app').dataset.viewOnly"),'false');
+  await becomes(() => evaluate("document.querySelector('#app').dataset.viewOnly"), 'false');
 });
 
 check('an agent that puts the chosen page back after a change leaves it needing the person\'s look', async () => {
@@ -601,13 +601,13 @@ check('off the editor no board is open: a rename on Home stays, and nothing an a
   assert.equal((await stored()).chosen, chosenPage);
   await personPresses('hub-open', {id});
   await waitFor(() => evaluate('document.querySelector("#app").dataset.screen === "editor"'), 'the board open again');
-  assert.equal(await choice(), 'chosen');
+  await becomes(() => choice(), 'chosen');
 });
 
 check('disconnecting forgets the name, and the next request asks again', async () => {
   await personPresses('agent-disconnect');
   await sleep(200);
-  assert.equal(await evaluate(`localStorage.getItem('aphrodite-allowed-agents')`), null, 'nothing is remembered');
+  await becomes(() => evaluate(`localStorage.getItem('aphrodite-allowed-agents')`), null, 'nothing is remembered');
   await restart();
   assert.equal(await writes('claude-code'), 'off');
   const asked = await agent('connect', {}, 'claude-code');
@@ -624,8 +624,8 @@ check('the person can disconnect one agent and keep another', async () => {
   assert.equal(await writes('astra'), 'on');
   await personPresses('agent-forget', {name: 'astra'});
   await sleep(150);
-  assert.equal(await writes('astra'), 'off', 'astra is out');
-  assert.equal(await writes('claude-code'), 'on', 'claude-code stays');
+  await becomes(() => writes('astra'), 'off', 'astra is out');
+  await becomes(() => writes('claude-code'), 'on', 'claude-code stays');
   await personPresses('agent-disconnect');
 });
 

@@ -6,6 +6,8 @@
  * first as an ordinary DOM click, the second as a genuinely trusted event, which is the only way to
  * exercise the code that tells the two apart.
  */
+import assert from 'node:assert/strict';
+import {isDeepStrictEqual} from 'node:util';
 import {spawn} from 'node:child_process';
 import {rmSync, existsSync, readFileSync, statSync, readdirSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -112,6 +114,23 @@ export async function waitFor(fn, what, tries = 60) {
     await sleep(500);
   }
   throw new Error(`timed out waiting for ${what}`);
+}
+/**
+ * What a press or a call leads to, asserted once the page has got there: a slow machine is given time, and nothing else is let through.
+ * `want` is a value or a pattern. It has to hold on a second look, so a state passed through on the way to another does not count.
+ */
+export async function becomes(read, want, message, timeoutMs = 20_000) {
+  const fits = got => want instanceof RegExp ? want.test(got) : isDeepStrictEqual(got, want), until = Date.now() + timeoutMs;
+  let got, thrown;
+  for (let held = 0; held < 2;) {
+    thrown = undefined;
+    try { got = await read(); } catch (error) { thrown = error; }
+    held = !thrown && fits(got) ? held + 1 : 0;
+    if (!held && Date.now() > until) break;
+    if (held < 2) await sleep(100);
+  }
+  if (thrown) throw thrown;
+  if (want instanceof RegExp) assert.match(got ?? '', want, message); else assert.deepStrictEqual(got, want, message);
 }
 
 /**
@@ -222,6 +241,8 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
       return message.result?.result?.value;
     };
 
+    // CPU_RATE=4 runs a gate as a machine four times slower would.
+    if (Number(process.env.CPU_RATE) > 1) await send('Emulation.setCPUThrottlingRate', {rate: Number(process.env.CPU_RATE)});
     // The app follows the Mac's light or dark (0.3-L5): a gate sees the light one whatever the machine it runs on is set to,
     // and a check of the dark one asks for it.
     await send('Emulation.setEmulatedMedia', {features: [{name: 'prefers-color-scheme', value: 'light'}]});
@@ -247,8 +268,8 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
       await sleep(150);
       await evaluate(`document.querySelector('#person-press')?.remove(), true`);
     };
-    /** The person filling in a dialog and pressing its button. */
-    const personSubmits = (formSelector, values) => evaluate(
+    /** The person filling in a dialog and pressing its button, once the dialog is there. */
+    const personSubmits = async (formSelector, values) => await waitFor(() => evaluate(`!!document.querySelector(${JSON.stringify(formSelector)})`), formSelector, 40) && evaluate(
       `(() => { const form = document.querySelector(${JSON.stringify(formSelector)});
         if (!form) return false;
         for (const [name, value] of Object.entries(${JSON.stringify(values)})) {
