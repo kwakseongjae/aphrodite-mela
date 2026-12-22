@@ -140,6 +140,8 @@ export async function editorBundle(){
       saveHome:()=>saveLibrary(library),
       redraw:()=>render(),
       waitForCardNudge,
+      /* The board after the card has moved it, fitted between the panel and the card: every page can be pressed. */
+      settle:async()=>{await waitForCardNudge();fitAll();},
       dispatchBoard:async(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();
         await waitForCardNudge();return {blockId:selected,pageId:project.activePageId,revision:agentRevision(project)};},

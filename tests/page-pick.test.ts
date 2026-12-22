@@ -68,7 +68,8 @@ test('이 페이지만 보기 is in the card of a selected page, first in the ca
 /* 0.3-SF: whichever way the card was opened, the page it shows wears the ring and the blue name, and no other page does. */
 const rings=()=>rig.page.locator('.space-frame.is-picked').evaluateAll(all=>all.map(el=>(el as HTMLElement).dataset.pageId));
 const picked=(id:string)=>rig.page.waitForFunction(id=>document.querySelector('#app')?.getAttribute('data-page-picked')===id,id,{timeout:5_000});
-const shield=(id:string)=>rig.page.locator(`.space-frame[data-page-id="${id}"] .board-shield`).click({position:{x:40,y:40}});
+const press=async(selector:string,options={})=>{await rig.page.evaluate('scene.settle()');await rig.page.locator(selector).first().click(options);};
+const shield=(id:string)=>press(`.space-frame[data-page-id="${id}"] .board-shield`,{position:{x:40,y:40}});
 async function marked(id:string,why:string,rows=0){
   await picked(id).catch(()=>assert.fail(`${why}: no page is marked`));
   assert.deepEqual(await rings(),[id],`${why}: that page and only that page`);
@@ -86,10 +87,8 @@ test('the page whose card is open is marked, by its body, its name or the icon b
   assert.deepEqual(await rings(),[],'nothing is picked as the board opens');
   await shield('free-0');await marked('free-0','the open page, by its body');
   await shield('free-1');await marked('free-1','another page, by its body');
-  // The third page is under the open card: it is pressed with the card put away.
-  await page.keyboard.press('Escape');await unmarked('the card closed');await page.waitForFunction(()=>{const card=document.querySelector('.ui-frame-card')!.getBoundingClientRect(),at=document.elementFromPoint(card.left+card.width/2,card.top+20);return !at?.closest('.ui-frame-card');});
-  await page.locator('.space-frame[data-page-id="free-2"] .frame-name svg, .space-frame[data-page-id="free-2"] .frame-name i').first().click();await marked('free-2','another page, by its icon',1);
-  await page.locator('.space-frame[data-page-id="free-0"] .ui-frame-name').click();await marked('free-0','another page, by its name',1);
+  await press('.space-frame[data-page-id="free-2"] .frame-name svg, .space-frame[data-page-id="free-2"] .frame-name i');await marked('free-2','another page, by its icon',1);
+  await press('.space-frame[data-page-id="free-0"] .ui-frame-name');await marked('free-0','another page, by its name',1);
   await page.keyboard.press('Escape');await unmarked('the card closed');await shield('free-0');await marked('free-0','the same page, by its body');
 });
 
