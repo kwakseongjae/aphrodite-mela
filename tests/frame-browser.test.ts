@@ -84,13 +84,13 @@ test('a double press where the card comes goes to the board: the card takes no p
     const target=await page.evaluate(id=>(window as any).scene.placeUnderCard(id),id);
     assert.equal(await page.evaluate(p=>(document.elementFromPoint(p.x,p.y) as HTMLElement).dataset.boardShield,target),id);
     await page.evaluate(()=>{(window as unknown as {presses:boolean[]}).presses=[];document.addEventListener('pointerdown',e=>(window as unknown as {presses:boolean[]}).presses.push(!!(e.target as HTMLElement).closest?.('.ui-frame-card')),true);});
-    // A person's double press: the second press comes a moment after the first has brought the card in. The page's clock counts
-    // that moment, so a slow machine cannot turn it into a press after the double press was over.
+    // A slow double press: the second press comes just before the card takes the pointer, so a shorter guard fails here. The page's
+    // clock counts that moment, so a slow machine cannot turn it into a press after the double press was over.
     await page.mouse.click(target.x,target.y);
     assert.equal(await page.locator('#app').getAttribute('data-frame'),id,'the first press switched pages and rendered');
     assert.equal(await page.locator('.studio').getAttribute('data-card-arriving'),'true');
     const before=await page.evaluate('scene.boardJson()');
-    await page.clock.runFor(120);
+    await page.clock.runFor(400);
     // The slide-in keeps the browser's own time: the second press waits until the card is over the spot, or there would be nothing to miss.
     await page.waitForFunction(p=>{const card=document.querySelector('.ui-frame-card')!,r=card.getBoundingClientRect();return !card.getAnimations().length&&getComputedStyle(card).visibility==='visible'&&p.x>r.left&&p.x<r.right&&p.y>r.top&&p.y<r.bottom;},target);
     await page.mouse.click(target!.x,target!.y,{clickCount:2});
