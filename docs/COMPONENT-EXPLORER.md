@@ -2,7 +2,7 @@
 
 ## Implemented
 
-Library → **DS별 컴포넌트 비교 / Compare across design systems** opens a kind-first comparison dialog. Select a component kind and shared variation; cards show actual renderer output, provider identity, source/license description, project-token vs native-theme behavior, and an unambiguous Add provider/kind/variant accessible name. Preview content is inert so the agent selects the explicit Add action rather than accidentally exercising a sample control. Larger sections/cards are partial previews, not full-page acceptance evidence.
+Library → **DS별 블록 비교 / Compare across design systems** opens a kind-first comparison dialog. Select a component kind and shared variation; cards show actual renderer output, provider identity, source/license description, project-token vs native-theme behavior, and an unambiguous Add provider/kind/variant accessible name. Preview content is inert so the agent selects the explicit Add action rather than accidentally exercising a sample control. Larger sections/cards are partial previews, not full-page acceptance evidence.
 
 Button: own, MUI, Astryx, SEED, adapted shadcn. Input/cards: own and MUI. Other kinds: only currently supported adapters (often own). HIG remains guidance, not a fictitious library. This is not a full vendor catalog port. Shared variant names describe current adapter mappings, not identical upstream APIs.
 

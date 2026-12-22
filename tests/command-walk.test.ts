@@ -549,7 +549,7 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
         if (mode === 'declined') await decline(true);
         else await reset([], true);
         if (mode === 'asked') assert.equal((await run('connect', {}, 'astra', 'loopback')).status, 'asked');
-        for (const query of ['save', 'view', 'Save the picked page as HTML', 'View only']) {
+        for (const query of ['save', 'view', 'Save the selected page as HTML', 'View only']) {
           for (const surface of agentSurfaces) {
             for (const [kind, payload] of [['command', {query}], ['ui', {action: 'command', query}]] as const) {
               const reply = await run(kind, payload, 'astra', surface);
@@ -560,7 +560,7 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
         assert.equal((await run('act', {action: 'view-only'}, 'astra', 'loopback')).status, 403, `Home ${mode} static person-only stays 403`);
       }
       await reset(['astra'], true);
-      for (const query of ['save', 'view', 'Save the picked page as HTML', 'View only']) {
+      for (const query of ['save', 'view', 'Save the selected page as HTML', 'View only']) {
         const reply = await run('command', {query}, 'astra', 'loopback');
         assert.equal(reply.status, 403, `Home allowed (${hiddenKind} hidden) "${query}": ${JSON.stringify(reply)}`);
         assert.equal(reply.error, agentCommandRefusal, `Home allowed refuses command identically without reading hidden ${hiddenKind} board`);

@@ -9,7 +9,7 @@ test('catalog has exact accessible provider choices without changing the project
  assert.deepEqual(calls,['own','mui','astryx','seed','shadcn']);
  for(const provider of calls)for(const action of ['Inspect','Pin','Add'])assert.ok(html.includes(`aria-label="${action} ${provider} button outline"`));
  assert.ok(html.includes('Source palette'));assert.ok(html.includes('Board palette'));
- assert.ok(html.includes('aria-label="Component index"'));assert.ok(html.includes('data-shelf-count'));
+ assert.ok(html.includes('aria-label="Block index"'));assert.ok(html.includes('data-shelf-count'));
  assert.equal(fingerprint(p),before);
 });
 test('layout catalog does not claim unavailable official layout adapters; user labels escaped',()=>{

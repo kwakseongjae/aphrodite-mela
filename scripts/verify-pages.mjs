@@ -482,7 +482,7 @@ check('with a picture selected, adding a component changes nothing and says why'
   await personPresses('add', {kind: 'cta'});
   await sleep(400);
   assert.equal(await seq(), before, 'nothing was added');
-  assert.match(await evaluate(`document.querySelector('#toast').textContent`), /picture or a video, which has no sections|그림·영상에는 섹션이 없습니다/);
+  assert.match(await evaluate(`document.querySelector('#toast').textContent`), /picture or a video, so blocks cannot be added|그림·영상에는 블록을 넣을 수 없습니다/);
 });
 
 check('a file past what a board holds, or of another kind, is refused with its reason, and nothing lands', async () => {

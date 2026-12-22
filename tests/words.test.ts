@@ -12,6 +12,7 @@ import {connectionMenuHtml} from '../src/ui/notices';
 import {commandTable,commandPaletteHtml} from '../src/editor/command-palette';
 import {shortcutsBodyHtml,shortcutLabel,shortcutWord} from '../src/editor/shortcuts';
 import {importReport} from '../src/import/report';
+import {isKept,wordsIn} from './support/vocabulary';
 
 /**
  * 0.3-N4: every sentence and name on the frame's new surfaces lives in one catalogue, in English and Korean.
@@ -105,6 +106,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'bar.agent':{name:'Claude Code'},
     'bar.line':{request:'Tighten spacing',board:'Light Atelier',pick:''},
     'bar.linePick':{name:'Hero'},
+    'status.selectedPage':{name:'Home'},
     'bar.last':{name:'Claude Code',reason:'Tighten spacing'},
     'msg.approveYours':{commands:shortcutLabel('commands')},
     'layers.reorderTip':{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')},
@@ -200,4 +202,22 @@ test('the check notices a sentence written into a surface, in either language, a
 
 test('an interpolated English label is scanned at its declaration',()=>{
   for(const label of ['Add page','Close'])assert.equal(written('x.ts',"const label='"+label+"';const html=`<b>${label}</b>`;").length,1,label);
+});
+
+/**
+ * 0.3-N7c: a page is 페이지 / page and a block is 블록 / block in every catalogue sentence; selecting on the board is 고르다
+ * in Korean and select in English. The retired words and the sentences that keep one (each with the other thing it names)
+ * are in tests/support/vocabulary.ts, shared with the guard that reads all of src/. A blank such as {frame} is a key's
+ * name, not a word. `find` keeps old names on purpose and is not read; agent.* is agent-facing text (a later chunk).
+ */
+const catalogueHits=(key:string)=>(['en','ko'] as const).flatMap(l=>{const text=words[key as WordKey][l];return isKept({file:'src/ui/words.ts',text})?[]:wordsIn(text).map(r=>`${key}.${l} ${r}`);});
+test('one vocabulary: no catalogue sentence uses a retired word for a page, a block or selecting, unless it names a different thing (0.3-N7c)',()=>{
+  assert.deepEqual(Object.keys(words).filter(k=>!/^agent\./.test(k)).flatMap(catalogueHits),[]);
+});
+
+test('the vocabulary check fails on an old word for a page, a block or selecting, in either language',()=>{
+  for(const s of ['The frame was made.','Add components','Pages are frames on the board','⇧1 shows everything','Add a section','Check the screens','What you picked','Nested elements'])assert.ok(wordsIn(s).length,s);
+  for(const s of ['프레임을 만들었어요.','컴포넌트 추가','{select}로 선택하고','지금 프레임을','화면 순서대로 쌓이는 구성 요소입니다.','섹션 추가','구성요소'])assert.ok(wordsIn(s).length,s);
+  for(const s of ['The page was made.','Add a block','Select tool','Section page','What you selected'])assert.deepEqual(wordsIn(s),[],s);
+  for(const s of ['페이지를 만들었어요.','블록 넣기','고르기 도구','고른 페이지 맞춤','섹션 페이지'])assert.deepEqual(wordsIn(s),[],s);
 });
