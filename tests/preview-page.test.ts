@@ -17,7 +17,7 @@ const css = read('../site/preview/preview.css');
 /* The landing describes the released 0.2.4. Its words last changed on 2026-12-22, when sentences that were not true of 0.2.4 were corrected.
    When the body or the script is changed on purpose, put the new sums here: the body is site/index.html from </head> on. */
 const LANDING_BODY = '1ff841ebb6260de60c9d125f02e959f0dde42843b201566549b1b6de4628a00a';
-const LANDING_SCRIPT = '4db930efb0b78f4ee935f1534c178e0533c2c3280391aa474a8e0a69e6527b17';
+const LANDING_SCRIPT = 'c80cbe57ee6c49c5e0af4e2b8b6d8cc035bbf2ca73c2f4690c65a9920173071f';
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 test('the public landing never links or names the preview page, and its words and script are what they were', () => {

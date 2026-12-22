@@ -79,7 +79,7 @@ Two files, both yours to read and edit in any text editor. The archive holds onl
 
 **Download** the DMG for your Mac from the [latest release](https://github.com/kwakseongjae/aphrodite-mela/releases/latest) — Apple Silicon (`_aarch64.dmg`) or Intel (`_x64.dmg`). Signed with a Developer ID and notarized; macOS 13 or later, and both are built and tested on every release.
 
-First run offers English or Korean, a sample project or a blank one, and a short tour. Updates install themselves from a card in the corner that names the version and what changed — dismissable per version, or switched off entirely.
+First run offers English or Korean, a sample project or a blank one, and a short tour. When a new version is out, a card in the corner names it and what changed; press Install and Aphrodite downloads it and reopens — dismissable per version, or switched off entirely.
 
 <details>
 <summary><b>Run from source</b></summary>
