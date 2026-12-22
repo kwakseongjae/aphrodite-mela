@@ -11,9 +11,6 @@
 .ui-connect-mark.caller-mark { overflow: hidden; background: var(--ui-bg-raised); }
 .ui-connect-mark.caller-mark .caller-logo { display: block; width: var(--ui-icon-20); height: var(--ui-icon-20); }
 .ui-connect-mark.caller-mark .caller-logo.caller-logo-blossom { width: calc(var(--ui-icon-20) * 1.75); height: calc(var(--ui-icon-20) * 1.75); max-width: none; }
-.ui-strip .caller-mark.caller-mark-sm { display: inline-flex; align-items: center; justify-content: center; width: var(--ui-icon-16); height: var(--ui-icon-16); margin-right: var(--ui-space-1); overflow: hidden; vertical-align: text-bottom; }
-.ui-strip .caller-mark-sm .caller-logo { width: var(--ui-icon-16); height: var(--ui-icon-16); }
-.ui-strip .caller-mark-sm .caller-logo.caller-logo-blossom { width: calc(var(--ui-icon-16) * 1.75); height: calc(var(--ui-icon-16) * 1.75); max-width: none; }
 .ui-modal .ask-who-name { display: block; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); font-weight: var(--ui-w-semibold); color: var(--ui-text-1); }
 .ui-modal .ask-who-via { display: block; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-agent-text); }
 .ui-modal .ask-dialog { font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); }
@@ -26,10 +23,8 @@
 .ui-modal .ask-raw { margin: var(--ui-space-2) 0 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-modal .ask-name { font-family: var(--ui-font-mono); color: var(--ui-text-1); word-break: break-all; }
 
-/* The export: where the direction stands, the handoff files to read, this page alone, and the three ways out. */
-.ui-modal .export-status { margin: 0 0 var(--ui-space-3); }
+/* The export: what can leave the app, one card each, and what goes along with it. */
 .ui-modal .export-carried { margin: 0 0 var(--ui-space-3); }
-.ui-modal .export-tabs { padding: 0; }
 .ui-modal .export-code { max-height: calc(var(--ui-control-lg) * 5); margin: var(--ui-space-3) 0 0; padding: var(--ui-space-3) var(--ui-space-4); overflow: auto; border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); color: var(--ui-text-2); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); white-space: pre-wrap; word-break: break-word; }
 .ui-modal .export-page { display: grid; justify-items: start; gap: var(--ui-space-3); margin: var(--ui-space-4) 0 0; padding: var(--ui-space-4); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); }
 .ui-modal .export-page-title { font-weight: var(--ui-w-semibold); }
@@ -39,21 +34,17 @@
 .ui-modal .export-page-videos[hidden] { display: none; }
 .ui-modal .export-video-option { grid-template-columns: var(--ui-icon-16) minmax(0, 1fr); padding: var(--ui-space-3); }
 .ui-modal .export-video-option .ui-option-radio { margin-top: calc((var(--ui-lh-13) - var(--ui-icon-16)) / 2); }
-.ui-modal .export-contents { display: flex; flex-wrap: wrap; gap: var(--ui-space-2) var(--ui-space-4); margin: var(--ui-space-4) 0 0; }
-.ui-modal .export-contents > span { display: inline-flex; align-items: center; gap: var(--ui-space-1); }
-.ui-modal .export-fine { margin: var(--ui-space-2) 0 0; }
 .ui-modal .export-actions { flex-wrap: wrap; }
-/* The one choice about what is saved here: whether the board's change history goes too. */
-.ui-modal .export-history { display: grid; justify-items: start; gap: var(--ui-space-1); margin: var(--ui-space-3) 0 0; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); }
-.ui-modal .export-history > .ui-help { margin: 0; }
+/* What else goes into the files saved here, a sentence each: only what the board has. */
+.ui-modal .export-also { display: grid; justify-items: start; gap: var(--ui-space-2); margin: var(--ui-space-3) 0 0; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); }
+.ui-modal .export-also .ui-check-label { overflow-wrap: anywhere; }
 /* A board with no section page: the open page as one HTML file, and the board as one file. */
 .ui-modal .export-choices { display: grid; gap: var(--ui-space-3); }
 .ui-modal .export-choices > .export-page { margin: 0; }
 .ui-modal .export-board { display: grid; grid-template-columns: var(--ui-control-md) minmax(0, 1fr); column-gap: var(--ui-space-3); align-items: start; padding: var(--ui-space-4); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); }
+.ui-modal .export-handoff { margin-top: var(--ui-space-3); }
 
 /* The left panel: the board's name and where it is saved, the search, this board's pages, the section tools, and the drop hint at its foot. */
-.ui-side.library .panel-home { display: inline-flex; flex-shrink: 0; align-self: flex-start; margin-top: var(--ui-space-1); border-radius: var(--ui-radius-1); }
-.ui-side.library .panel-home img { display: block; width: var(--ui-icon-20); height: var(--ui-icon-20); }
 .ui-side.library .panel-project { appearance: none; display: inline-flex; align-self: flex-start; justify-content: flex-start; align-items: center; gap: var(--ui-space-1); max-width: 100%; padding: 0; border: 0; background: none; color: var(--ui-text-1); font-family: inherit; text-align: left; cursor: default; }
 .ui-side.library .panel-project > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-side.library .panel-project > .ui-icon { flex-shrink: 0; color: var(--ui-text-2); }
@@ -62,14 +53,12 @@
 .ui-side.library .pages-list { flex-shrink: 0; max-height: calc(var(--ui-control-md) * 6); overflow: auto; padding: 0 var(--ui-space-2) var(--ui-space-2); }
 .ui-side.library .page-row { display: flex; align-items: center; gap: var(--ui-space-1); }
 .ui-side.library .page-row > .ui-row { flex: 1 1 auto; min-width: 0; }
-.ui-side.library .library-tabs { flex-shrink: 0; gap: var(--ui-space-3); padding: 0 var(--ui-space-3); border-top: var(--ui-hairline) solid var(--ui-line); }
+.ui-side.library .library-tabs { flex-shrink: 0; gap: var(--ui-space-3); padding: 0 var(--ui-space-4); }
 /* In a short window the tab's content keeps room for a few rows, and the panel scrolls instead of squeezing it shut. */
 .ui-side.library .library-content { min-height: calc(var(--ui-control-lg) * 4); }
-.ui-side.library .library-bottom { flex-shrink: 0; align-items: center; }
-.ui-side.library .library-bottom > .ui-icon { flex-shrink: 0; color: var(--ui-text-2); }
 .ui-side.library .library-drop { flex: 1 1 auto; min-width: 0; }
 
-/* Marks (src/ui/notices.ts): how things stand now, beside Preview and Export, and in home's side list. */
+/* Marks (src/ui/notices.ts): how things stand now, at the top right of a board and in home's side list. */
 .ui-notice-marks { display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; margin-right: auto; }
 .ui-notice-marks:empty, .ui-home-marks:empty { display: none; }
 .ui-pagebar > .ui-notice-marks { margin-right: 0; }
@@ -114,7 +103,6 @@
 .ui-modal.fatal-sheet .ui-modal-title { font-size: var(--ui-text-20); line-height: var(--ui-lh-20); letter-spacing: var(--ui-track-20); }
 .ui-modal.fatal-sheet .fatal-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); margin-top: var(--ui-space-5); }
 .ui-modal.fatal-sheet .fatal-close { position: absolute; top: var(--ui-space-3); right: var(--ui-space-3); }
-.ui-strip .ui-btn > .ui-kbd { margin-left: var(--ui-space-1); }
 
 /* The agent connection dialog. */
 .ui-modal .connect-lead { margin: 0 0 var(--ui-space-4); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-2); word-break: keep-all; }

@@ -1,6 +1,6 @@
 import type {Block} from '../model';
 import {canParent} from '../layout';
-import {localDelta,resizeBox,clamp,type Box,type Handle} from './geometry';
+import {clamp} from './geometry';
 import type {EditorCommand} from './commands';
 import {nearestGuide,edgeVelocity} from './assists';
 import {shortcutLabel,shortcutWord} from './shortcuts';
@@ -26,7 +26,7 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
   let active=false,frame=0,restore:(()=>void)|undefined;
   function position(){
     if(active)return;
-    const el=item();const inert=!!document.querySelector('#app')?.hasAttribute('inert');if(inert)hud.hidden=true;overlay.classList.toggle('is-locked',locked());if(!el||inert){overlay.hidden=true;size.hidden=true;return;}
+    const el=item();const inert=!!document.querySelector('#app')?.hasAttribute('inert');if(inert)hud.hidden=true;if(!el||inert){overlay.hidden=true;size.hidden=true;return;}
     const r=el.getBoundingClientRect(),clip=scroll.getBoundingClientRect();
     overlay.hidden=r.bottom<clip.top+8||r.top>clip.bottom-8;
     Object.assign(overlay.style,{left:`${r.left}px`,top:`${r.top}px`,width:`${r.width}px`,height:`${r.height}px`,clipPath:`inset(${Math.max(-14,clip.top-r.top)}px ${Math.max(-14,r.right-clip.right)}px ${Math.max(-14,r.bottom-clip.bottom)}px ${Math.max(-14,clip.left-r.left)}px)`});
@@ -40,8 +40,7 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
   }
   if(block){
     // The whole box moves it (a drag that starts inside the block, below); this keeps the name for a screen reader and takes no pointer.
-    const move=document.createElement('button');move.className='editor-move ui-sel-move';move.setAttribute('aria-label',`Move ${block.title}`);move.dataset.handle='move';move.tabIndex=-1;overlay.append(move);
-    for(const h of ['n','ne','e','se','s','sw','w','nw']){const b=document.createElement('button');b.className=`editor-handle ui-sel-handle${h.length===1?' ui-sel-edge':''}`;b.dataset.handle=h;b.setAttribute('aria-label',`Resize ${block.title} ${h}`);overlay.append(b);}
+    const move=document.createElement('button');move.className='editor-move ui-sel-move';move.setAttribute('aria-label',`Move ${block.title}`);move.tabIndex=-1;overlay.append(move);
   }
   canvas.addEventListener('click',e=>{
     if((e.target as HTMLElement).closest('[data-action]'))return;
@@ -49,12 +48,7 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
     if(el){e.preventDefault();e.stopImmediatePropagation();o.select(el.dataset.blockId!);}
   },{capture:true,signal});
   // Geometry is transient until pointerup. No project mutations or React remounts during a gesture.
-  overlay.addEventListener('pointerdown',e=>{
-    const handle=(e.target as HTMLElement).closest<HTMLElement>('[data-handle]')?.dataset.handle;
-    if(!handle||!block||!item()||e.button!==0||locked()||canvas.clientWidth<=650)return;
-    e.preventDefault();e.stopPropagation();begin(handle,{x:e.clientX,y:e.clientY},e);
-  },{signal});
-  // A drag that starts anywhere inside the selected block moves it, once the pointer has travelled as far as a resize needs (8px);
+  // A drag that starts anywhere inside the selected block moves it, once the pointer has travelled 8px;
   // a press without a drag stays a press, so it selects what is under it as it always did. Controls inside the block keep their presses.
   canvas.addEventListener('pointerdown',e=>{
     const t=e.target as HTMLElement,selectedItem=item();
@@ -62,34 +56,29 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
     if(t.closest('[data-action],input,textarea,select,iframe'))return;
     if(scroll.dataset.tool==='hand'||scroll.classList.contains('pan-ready'))return;
     const from={x:e.clientX,y:e.clientY},id=e.pointerId,wait=new AbortController();
-    window.addEventListener('pointermove',ev=>{if(ev.pointerId===id&&Math.hypot(ev.clientX-from.x,ev.clientY-from.y)>=8){wait.abort();document.getSelection()?.removeAllRanges();begin('move',from,{pointerId:id,altKey:ev.altKey});}},{signal:wait.signal});
+    window.addEventListener('pointermove',ev=>{if(ev.pointerId===id&&Math.hypot(ev.clientX-from.x,ev.clientY-from.y)>=8){wait.abort();document.getSelection()?.removeAllRanges();begin(from,{pointerId:id,altKey:ev.altKey});}},{signal:wait.signal});
     for(const type of ['pointerup','pointercancel'])window.addEventListener(type,ev=>{if((ev as PointerEvent).pointerId===id)wait.abort();},{signal:wait.signal});
     signal.addEventListener('abort',()=>wait.abort(),{once:true});
   },{signal});
-  function begin(handle:string,startPoint:{x:number;y:number},e:{pointerId:number;altKey:boolean}){
+  function begin(startPoint:{x:number;y:number},e:{pointerId:number;altKey:boolean}){
     const el:HTMLElement=item()!;
     if(!block||!el)return;
     active=true;hover.hidden=true;
     const rect=el.getBoundingClientRect();
     const scale=rect.width/el.offsetWidth;
-    const parent=o.blocks.find(b=>b.id===block.parentId),free=parent?.layout?.mode==='free';
-    const start:Box={x:block.layout?.x??0,y:block.layout?.y??0,width:el.offsetWidth,height:el.offsetHeight};
     const oldStyle=el.getAttribute('style')??'';
     const shield=document.createElement('div');shield.className='editor-gesture-shield';document.body.append(shield);
     try{overlay.setPointerCapture(e.pointerId);}catch{/* the press already ended */}
-    let next={...start},last={...startPoint},moved=false,target:HTMLElement|undefined,alt=e.altKey;
+    let last={...startPoint},moved=false,target:HTMLElement|undefined,alt=e.altKey;
     let moveLeft=rect.left,moveTop=rect.top,previousTime=performance.now();
-    const scrollStart={x:scroll.scrollLeft,y:scroll.scrollTop};
     const clearTargets=()=>canvas.querySelectorAll('.editor-drop-target').forEach(e=>e.classList.remove('editor-drop-target'));
     const restoreStyle=()=>{el.setAttribute('style',oldStyle);clearTargets();guides.replaceChildren();};restore=restoreStyle;
-    function snap(left:number,top:number,width:number,height:number,mode:string,parentId?:string){
+    function snap(left:number,top:number,width:number,height:number,parentId?:string){
       const xs:number[]=[],ys:number[]=[];
       const parentElement=parentId?canvas.querySelector<HTMLElement>(`[data-block-id="${parentId}"] .layout-frame`):canvas;
       const candidates=[parentElement,...o.blocks.filter(b=>b.parentId===parentId&&b.id!==block!.id).map(b=>canvas.querySelector<HTMLElement>(`[data-block-id="${b.id}"]`)?.parentElement)];
       for(const candidate of candidates){if(!candidate||el.contains(candidate))continue;const r=candidate.getBoundingClientRect();xs.push(r.left,r.left+r.width/2,r.right);ys.push(r.top,r.top+r.height/2,r.bottom);}
-      const xEdges=mode==='move'?[left,left+width/2,left+width]:mode.includes('e')?[left+width]:mode.includes('w')?[left]:[];
-      const yEdges=mode==='move'?[top,top+height/2,top+height]:mode.includes('s')?[top+height]:mode.includes('n')?[top]:[];
-      const x=alt?{delta:0}:nearestGuide(xEdges,xs),y=alt?{delta:0}:nearestGuide(yEdges,ys);
+      const x=alt?{delta:0}:nearestGuide([left,left+width/2,left+width],xs),y=alt?{delta:0}:nearestGuide([top,top+height/2,top+height],ys);
       guides.replaceChildren();const clip=scroll.getBoundingClientRect();
       for(const [axis,result] of [['x',x],['y',y]] as const){if(result.guide===undefined)continue;const line=document.createElement('div');line.className=`editor-guide ${axis}`;Object.assign(line.style,axis==='x'?{left:`${result.guide}px`,top:`${clip.top}px`,height:`${clip.height}px`}:{top:`${result.guide}px`,left:`${clip.left}px`,width:`${clip.width}px`});guides.append(line);}
       return {x:x.delta,y:y.delta};
@@ -103,29 +92,17 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
     }
     function paint(schedule=true){
       if(!active)return;
-      // A handle straddles the block's edge, half of it over the next section. A press there that
-      // wobbles a few pixels is a click on that section, not a resize: 4px took one on 11/18.
+      // A press that wobbles a few pixels is a click on what is under it, not a move.
       moved ||= Math.hypot(last.x-startPoint.x,last.y-startPoint.y)>=8;
       const now=performance.now(),dt=Math.min(32,now-previousTime)/1000;previousTime=now;
       if(moved&&schedule){const clip=scroll.getBoundingClientRect();if(last.x>=clip.left&&last.x<=clip.right&&last.y>=clip.top&&last.y<=clip.bottom){scroll.scrollLeft+=edgeVelocity(last.x,clip.left,clip.right)*dt;scroll.scrollTop+=edgeVelocity(last.y,clip.top,clip.bottom)*dt;}}
-      const scrollDelta={x:scroll.scrollLeft-scrollStart.x,y:scroll.scrollTop-scrollStart.y};
-      const delta=localDelta(startPoint,{x:last.x+scrollDelta.x,y:last.y+scrollDelta.y},scale);
-      if(moved&&handle==='move'){
+      if(moved){
         clearTargets();target=candidate();target?.classList.add('editor-drop-target');
         moveLeft=rect.left+last.x-startPoint.x;moveTop=rect.top+last.y-startPoint.y;
         const t=o.blocks.find(b=>b.id===target?.dataset.blockId),pid=t?.kind==='frame'?t.id:t?.parentId;
-        if(o.blocks.find(b=>b.id===pid)?.layout?.mode==='free'){const s=snap(moveLeft,moveTop,rect.width,rect.height,'move',pid);moveLeft+=s.x;moveTop+=s.y;}else guides.replaceChildren();
+        if(o.blocks.find(b=>b.id===pid)?.layout?.mode==='free'){const s=snap(moveLeft,moveTop,rect.width,rect.height,pid);moveLeft+=s.x;moveTop+=s.y;}else guides.replaceChildren();
         Object.assign(overlay.style,{left:`${moveLeft}px`,top:`${moveTop}px`,clipPath:'none'});placeSize({left:moveLeft,bottom:moveTop+rect.height,width:rect.width},el.offsetWidth,el.offsetHeight,false);
         {const inside=target?.dataset.kind==='frame',at=target?.getAttribute('aria-label')??'Page root';say(o.ko?`이동 · ${inside?'프레임 안으로':'앞에 삽입'} · ${at} · ${shortcutLabel('drag-unsnap')} 스냅 해제 · ${shortcutWord('drag-cancel')} 취소`:`Move · ${inside?'inside':'before'} · ${at} · ${shortcutLabel('drag-unsnap')} no snapping · ${shortcutWord('drag-cancel')} cancel`);}
-      }else if(moved){
-        next=resizeBox(start,delta,handle as Handle,free);
-        const origin={x:rect.left-scrollDelta.x,y:rect.top-scrollDelta.y};
-        const s=snap(origin.x+(next.x-start.x)*scale,origin.y+(next.y-start.y)*scale,next.width*scale,next.height*scale,handle!,block!.parentId);
-        next=resizeBox(start,{x:delta.x+s.x/scale,y:delta.y+s.y/scale},handle as Handle,free);
-        el.style.width=`${next.width}px`;el.style.height=`${next.height}px`;el.style.overflow='auto';
-        if(free){el.style.left=`${next.x}px`;el.style.top=`${next.y}px`;}
-        const r=el.getBoundingClientRect();Object.assign(overlay.style,{left:`${r.left}px`,top:`${r.top}px`,width:`${r.width}px`,height:`${r.height}px`});placeSize(r,next.width,next.height,false);
-        say(`${next.width} × ${next.height} px${guides.childElementCount?o.ko?' · 스냅':' · snapped':''}`);
       }
       if(schedule)frame=requestAnimationFrame(()=>paint());
     }
@@ -148,23 +125,17 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
         if(under&&under.dataset.blockId!==block!.id)o.select(under.dataset.blockId!);
         return;
       }
-      if(handle!=='move'){
-        const layout={...block!.layout,widthPx:next.width,height:next.height};if(free){layout.x=next.x;layout.y=next.y;}
-        const done=commitKeepingViewport({type:'resize',id:block!.id,layout},ev);
-        if(done)o.announce(o.ko?`크기를 ${next.width} × ${next.height}px로 바꿨어요.`:`The size was changed to ${next.width} × ${next.height} px.`,done);else o.announce(o.ko?'변경 사항 없음 · 기존 크기 유지':'Nothing changed · the size stays');
-      }else{
-        const r=canvas.getBoundingClientRect();
-        if(last.x<r.left||last.x>r.right||last.y<r.top||last.y>r.bottom){position();say(o.ko?'캔버스 밖입니다 · 이동 취소':'Outside the board · not moved',true);return;}
-        const t=o.blocks.find(b=>b.id===target?.dataset.blockId),parentId=t?.kind==='frame'?t.id:t?.parentId;
-        const parent=o.blocks.find(b=>b.id===parentId);
-        let x:number|undefined,y:number|undefined;
-        if(parent?.layout?.mode==='free'){
-          const container=canvas.querySelector<HTMLElement>(`[data-block-id="${parent.id}"] .layout-frame`)!;const pr=container.getBoundingClientRect();
-          x=clamp(Math.round((moveLeft-pr.left)/scale),0,1500);y=clamp(Math.round((moveTop-pr.top)/scale),0,1500);
-        }
-        const done=commitKeepingViewport({type:'move',id:block!.id,parentId,beforeId:t?.kind==='frame'?undefined:t?.id,x,y},ev);
-        if(done)o.announce(o.ko?'블록을 옮겼어요.':'The block was moved.',done);else o.announce(o.ko?'이동할 수 없습니다 · 기존 위치 유지':'It cannot go there · it stays where it was');
+      const r=canvas.getBoundingClientRect();
+      if(last.x<r.left||last.x>r.right||last.y<r.top||last.y>r.bottom){position();say(o.ko?'캔버스 밖입니다 · 이동 취소':'Outside the board · not moved',true);return;}
+      const t=o.blocks.find(b=>b.id===target?.dataset.blockId),parentId=t?.kind==='frame'?t.id:t?.parentId;
+      const parent=o.blocks.find(b=>b.id===parentId);
+      let x:number|undefined,y:number|undefined;
+      if(parent?.layout?.mode==='free'){
+        const container=canvas.querySelector<HTMLElement>(`[data-block-id="${parent.id}"] .layout-frame`)!;const pr=container.getBoundingClientRect();
+        x=clamp(Math.round((moveLeft-pr.left)/scale),0,1500);y=clamp(Math.round((moveTop-pr.top)/scale),0,1500);
       }
+      const done=commitKeepingViewport({type:'move',id:block!.id,parentId,beforeId:t?.kind==='frame'?undefined:t?.id,x,y},ev);
+      if(done)o.announce(o.ko?'블록을 옮겼어요.':'The block was moved.',done);else o.announce(o.ko?'이동할 수 없습니다 · 기존 위치 유지':'It cannot go there · it stays where it was');
     }
     overlay.addEventListener('pointermove',ev=>{if(ev.pointerId===e.pointerId){last={x:ev.clientX,y:ev.clientY};alt=ev.altKey;}},{signal:gs});
     overlay.addEventListener('pointerup',ev=>{if(ev.pointerId!==e.pointerId)return;last={x:ev.clientX,y:ev.clientY};alt=ev.altKey;paint(false);finish(false,ev);},{signal:gs});
@@ -185,7 +156,7 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
   document.addEventListener('scroll',()=>{hover.hidden=true;},{capture:true,signal});
   document.addEventListener('scroll',position,{capture:true,signal});window.addEventListener('resize',position,{signal});
   const observer=new ResizeObserver(position);observer.observe(canvas);if(item())observer.observe(item()!);
-  const modalObserver=new MutationObserver(position);modalObserver.observe(document.querySelector('#app')!,{attributes:true,attributeFilter:['inert','data-view-only']});
+  const modalObserver=new MutationObserver(position);modalObserver.observe(document.querySelector('#app')!,{attributes:true,attributeFilter:['inert']});
   position();
   o.onPosition?.(position);
   return ()=>{o.onPosition?.(undefined);active=false;cancelAnimationFrame(frame);restore?.();abort.abort();observer.disconnect();modalObserver.disconnect();overlay.remove();size.remove();hover.remove();hud.remove();guides.remove();canvas.classList.remove('editor-design');};

@@ -1,20 +1,17 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assemble, currentPage, fingerprint, importDesignMarkdown, initialProject, isApproved, makeBlock, parseProject, safeImage } from '../src/model.ts';
+import { currentPage, fingerprint, importDesignMarkdown, initialProject, makeBlock, parseProject, safeImage } from '../src/model.ts';
 
 test('project round-trip preserves ordered composition and tokens', () => {
   const p = initialProject();
-  assert.deepEqual(parseProject(JSON.stringify(p)), { ...p, reference: undefined, approvedFingerprint: undefined });
+  assert.deepEqual(parseProject(JSON.stringify(p)), { ...p, reference: undefined });
   assert.deepEqual(currentPage(p).blocks.map(b => b.kind), ['navigation', 'hero', 'features', 'products', 'footer']);
 });
-test('review becomes stale when any page, token, or reference changes', () => {
+test('the design\'s print moves with any page, token or reference, and not with the page that is open', () => {
   for (const change of [p => { p.system.accent = '#123456'; }, p => { p.pages[0].blocks[1].title = 'New title'; }, p => { p.reference = 'data:image/png;base64,AAAA'; }, p => { p.pages[0].name = 'New page'; } ] satisfies ((p: ReturnType<typeof initialProject>) => void)[]) {
-    const p = initialProject(); p.approvedFingerprint = fingerprint(p); assert.equal(isApproved(p), true);
-    change(p); assert.equal(isApproved(p), false);
+    const p = initialProject(), was = fingerprint(p); change(p); assert.notEqual(fingerprint(p), was);
   }
-});
-test('changing active page does not invalidate a reviewed project', () => {
-  const p = initialProject(); p.pages.push({ id: 'page2', name: 'About', blocks: [] }); p.approvedFingerprint = fingerprint(p); p.activePageId = 'page2'; assert.equal(isApproved(p), true);
+  const p = initialProject(); p.pages.push({ id: 'page2', name: 'About', blocks: [] }); const was = fingerprint(p); p.activePageId = 'page2'; assert.equal(fingerprint(p), was);
 });
 test('unsafe imports reject CSS, image injection, invalid kinds and duplicate IDs', () => {
   const cases = [p => { p.system.accent = '#fff;position:fixed'; }, p => { p.pages[0].blocks[0].image = 'javascript:alert(1)'; }, p => { p.pages[0].blocks[0].kind = 'script' as never; }, p => { p.pages[0].blocks[1].id = p.pages[0].blocks[0].id; }, p => { p.pages[0].blocks[0].id = 'bad"selector'; }, p => { p.activePageId = 'missing'; }, p => { p.system.radius = -1; } ] satisfies ((p: ReturnType<typeof initialProject>) => void)[];
@@ -34,9 +31,7 @@ test('DESIGN import reads named tokens and preserves the original source without
   assert.equal(imported.originalMarkdown, raw); assert.equal(imported.radius, base.radius);
   assert.throws(() => importDesignMarkdown('A vague mood and an unrelated #ff6f0f.', 'bad.md', base));
 });
-test('local brief composition is deterministic and produces distinct structures', () => {
-  assert.deepEqual(assemble('가구 쇼핑몰'), ['navigation', 'hero', 'products', 'features', 'footer']);
-  assert.notDeepEqual(assemble('가구 쇼핑몰'), assemble('SaaS landing page'));
+test('a block starts unfilled, and a filled one brings its sample picture', () => {
   assert.equal(makeBlock('hero').filled, false); assert.equal(makeBlock('hero', true).image, '/assets/interior.jpg');
 });
 

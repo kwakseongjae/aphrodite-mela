@@ -8,7 +8,7 @@ import {shortcutLabel} from '../editor/shortcuts';
  * - card: one card in one place that stays until the person decides. The new version (src/update-notice.ts).
  * - dialog: what would lose work if it were left alone. The folder the boards live in is gone, the disk is full,
  *   the saved copy changed under this window. It opens without a press, so it starts on what loses nothing.
- * - mark: how things stand now, small, beside Preview and Export. "Not saved" opens the dialog again; "Connected"
+ * - mark: how things stand now, small, at the top right of a board. "Not saved" opens the dialog again; "Connected"
  *   says who may edit, how many changes they made, and holds the person's Disconnect.
  *
  * A screen that could not be drawn is the one sheet in the middle, for when nothing else can be trusted.
@@ -59,7 +59,7 @@ const details = (summary: string, text: string) =>
  */
 export type TroubleFacts = {native?: boolean; reimport?: boolean; windowBoards?: number};
 export function backupFormat(ko:boolean){
-  return ko?'보드 가져오기가 읽는 형식의 파일이에요(승인은 다시 해야 해요).':'It is in the format Import board reads (approvals have to be given again).';
+  return ko?'보드 가져오기가 읽는 형식의 파일이에요. 고른 페이지는 이 Mac에서 고른 것으로 치지 않아요.':'It is in the format Import board reads. A chosen page in it does not count as chosen on this Mac.';
 }
 
 export function troubleDialog(t: Trouble, where: 'home' | 'editor' | 'page', ko: boolean, o: TroubleFacts = {}): {title: string; subtitle: string; body: string} {
@@ -73,7 +73,7 @@ export function troubleDialog(t: Trouble, where: 'home' | 'editor' | 'page', ko:
     ? T('Closing this leaves a mark at the bottom left, which opens it again.', '닫아도 왼쪽 아래의 표시에서 다시 열 수 있어요.')
     : where === 'page'
       ? T('Closing this leaves a mark beside Edit in the app, which opens it again.', '닫아도 "앱에서 편집" 옆의 표시에서 다시 열 수 있어요.')
-      : T('Closing this leaves a mark beside Preview, which opens it again.', '닫아도 미리보기 옆의 표시에서 다시 열 수 있어요.');
+      : T('Closing this leaves a mark at the top right, which opens it again.', '닫아도 오른쪽 위의 표시에서 다시 열 수 있어요.');
   if (t.kind === 'vanished') {
     const n = t.boards;
     return {

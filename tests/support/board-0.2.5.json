@@ -1,0 +1,242 @@
+{
+ "version": 1,
+ "id": "board-from-0-2-5",
+ "name": "Lamp shop",
+ "brief": "For us only: win back the readers who left for a cheaper shop.",
+ "system": {
+  "id": "atelier",
+  "name": "Atelier",
+  "description": "Warm, editorial & quietly confident",
+  "accent": "#344e41",
+  "background": "#faf8f3",
+  "foreground": "#292d27",
+  "radius": 2,
+  "font": "serif",
+  "source": "Aphrodite original project preset. Not an external brand system."
+ },
+ "pages": [
+  {
+   "id": "page-1",
+   "name": "Home",
+   "blocks": [
+    {
+     "id": "p1-block-1",
+     "kind": "navigation",
+     "title": "form & field",
+     "text": "Collection · Our story · Journal",
+     "label": "Explore collection",
+     "image": "",
+     "filled": true
+    },
+    {
+     "id": "p1-block-2",
+     "kind": "hero",
+     "title": "Objects for\na slower life.",
+     "text": "Thoughtful furniture and everyday objects.\nMade with care. Made to stay.",
+     "label": "Discover the collection",
+     "image": "/assets/interior.jpg",
+     "filled": true
+    },
+    {
+     "id": "p1-block-3",
+     "kind": "features",
+     "title": "Good things take intention.",
+     "text": "Honest materials|Solid wood, natural fibers. Nothing to hide.\nMade to last|Considered details, for years of everyday living.\nA lighter footprint|Small batches. Thoughtfully sourced.",
+     "label": "OUR APPROACH",
+     "image": "",
+     "filled": true
+    },
+    {
+     "id": "p1-block-4",
+     "kind": "products",
+     "title": "Find your everyday favorite.",
+     "text": "The reading chair|From $240\nThe quiet corner|From $180\nA place to gather|From $620",
+     "label": "THE CONSIDERED COLLECTION",
+     "image": "/assets/chair.jpg",
+     "filled": true
+    },
+    {
+     "id": "p1-block-5",
+     "kind": "footer",
+     "title": "form & field",
+     "text": "Thoughtfully made. Intentionally yours.",
+     "label": "© 2026 Form & Field",
+     "image": "",
+     "filled": true
+    }
+   ],
+   "vibeReceipt": {
+    "packId": "lighting",
+    "changedFields": 3,
+    "source": "local-authored-demo",
+    "imageSource": "none",
+    "modelCalled": false
+   }
+  },
+  {
+   "id": "page-2",
+   "name": "Editorial balance",
+   "referenceEvidence": {
+    "engine": "Apple Vision + pixels",
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "textLines": 0,
+    "palette": [
+     "#b89668",
+     "#ffffff"
+    ],
+    "elapsedMs": 123,
+    "direction": "split",
+    "mediaUsed": false
+   },
+   "blocks": [
+    {
+     "id": "p2-block-1",
+     "kind": "navigation",
+     "title": "Lamp shop",
+     "text": "Overview · Details · Contact",
+     "label": "Explore",
+     "image": "",
+     "filled": true
+    },
+    {
+     "id": "p2-block-2",
+     "kind": "hero",
+     "title": "Lamp shop",
+     "text": "A quiet lamp shop for people who read at night.",
+     "label": "Explore",
+     "image": "",
+     "filled": true,
+     "eyebrow": "YOUR NEXT CHAPTER",
+     "variant": "split"
+    },
+    {
+     "id": "p2-block-3",
+     "kind": "features",
+     "title": "The details that make a difference.",
+     "text": "Your first benefit|Describe a useful, specific benefit.\nYour second benefit|Add a reason to believe.\nYour third benefit|Explain what comes next.",
+     "label": "WHAT TO EXPECT",
+     "image": "",
+     "filled": false
+    },
+    {
+     "id": "p2-block-4",
+     "kind": "cta",
+     "title": "Take the next step.",
+     "text": "Replace this with a clear invitation for your audience.",
+     "label": "Get in touch",
+     "image": "",
+     "filled": false
+    },
+    {
+     "id": "p2-block-5",
+     "kind": "footer",
+     "title": "Lamp shop",
+     "text": "Your brand statement.",
+     "label": "Contact · Privacy",
+     "image": "",
+     "filled": false
+    }
+   ]
+  },
+  {
+   "id": "page-3",
+   "name": "Visual first",
+   "referenceEvidence": {
+    "engine": "Apple Vision + pixels",
+    "sourceFingerprint": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "textLines": 0,
+    "palette": [
+     "#b89668",
+     "#ffffff"
+    ],
+    "elapsedMs": 123,
+    "direction": "image-left",
+    "mediaUsed": false
+   },
+   "blocks": [
+    {
+     "id": "p3-block-1",
+     "kind": "navigation",
+     "title": "Lamp shop",
+     "text": "Overview · Details · Contact",
+     "label": "Explore",
+     "image": "",
+     "filled": true
+    },
+    {
+     "id": "p3-block-2",
+     "kind": "hero",
+     "title": "Lamp shop",
+     "text": "A quiet lamp shop for people who read at night.",
+     "label": "Explore",
+     "image": "",
+     "filled": true,
+     "eyebrow": "YOUR NEXT CHAPTER",
+     "variant": "image-left"
+    },
+    {
+     "id": "p3-block-3",
+     "kind": "features",
+     "title": "The details that make a difference.",
+     "text": "Your first benefit|Describe a useful, specific benefit.\nYour second benefit|Add a reason to believe.\nYour third benefit|Explain what comes next.",
+     "label": "WHAT TO EXPECT",
+     "image": "",
+     "filled": false
+    },
+    {
+     "id": "p3-block-4",
+     "kind": "cta",
+     "title": "Take the next step.",
+     "text": "Replace this with a clear invitation for your audience.",
+     "label": "Get in touch",
+     "image": "",
+     "filled": false
+    },
+    {
+     "id": "p3-block-5",
+     "kind": "footer",
+     "title": "Lamp shop",
+     "text": "Your brand statement.",
+     "label": "Contact · Privacy",
+     "image": "",
+     "filled": false
+    }
+   ],
+   "proposal": {
+    "fromPageId": "page-1",
+    "label": "Image left",
+    "kind": "reference-direction"
+   }
+  }
+ ],
+ "activePageId": "page-1",
+ "reference": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEElEQVR4nGPYMS0DjhhwcgCUUhSJjyNFOwAAAABJRU5ErkJggg==",
+ "approvedFingerprint": "4400:51174acc:d574ab1a",
+ "contentLanguage": "ko",
+ "shelf": [
+  {
+   "kind": "button",
+   "provider": "mui",
+   "variant": "outline"
+  }
+ ],
+ "space": {
+  "frames": {
+   "page-1": {
+    "x": 0,
+    "y": 0,
+    "preset": "desktop"
+   },
+   "page-2": {
+    "x": 1600,
+    "y": 0,
+    "preset": "desktop"
+   },
+   "page-3": {
+    "x": 0,
+    "y": 1400,
+    "preset": "desktop"
+   }
+  }
+ }
+}

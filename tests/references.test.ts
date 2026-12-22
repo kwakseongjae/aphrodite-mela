@@ -39,7 +39,7 @@ test('a lookup explains each outcome in the chosen language and only marks an un
   t.after(()=>{if(original)Object.defineProperty(globalThis,'window',original);else Reflect.deleteProperty(globalThis,'window');});
   for(const korean of [false,true]){
     const messages:string[]=[];
-    const archive=createArchive({desktop:true,project:()=>project,
+    const archive=createArchive({held:()=>false,desktop:true,project:()=>project,
       ui:(en,ko)=>korean?ko:en,toast:text=>messages.push(text),showModal:()=>{},
       refreshPanel:()=>{},onArchiveTab:()=>true});
     await archive.load();
@@ -61,6 +61,30 @@ test('a lookup explains each outcome in the chosen language and only marks an un
       }
     }
   }
+});
+
+test('a record keeps and gives up nothing of its own archive, also when it became one while a picture or a page was on its way',async t=>{
+  const project=initialProject(),saved=[entry({id:'own',scope:'project'}),entry({id:'all',scope:'shared'})],writes:string[]=[];
+  let record=false,arrives=()=>{};
+  const invoke=async(command:string)=>{
+    if(command==='references_list')return {entries:saved};
+    if(command==='references_fetch'){arrives();return {url:'https://example.com',title:'T',poster:''};}
+    writes.push(command);
+  };
+  const original=Object.getOwnPropertyDescriptor(globalThis,'window');
+  Object.defineProperty(globalThis,'window',{configurable:true,value:{__TAURI_INTERNALS__:{invoke}}});
+  t.after(()=>{if(original)Object.defineProperty(globalThis,'window',original);else Reflect.deleteProperty(globalThis,'window');});
+  const archive=createArchive({held:(_row,board)=>record&&board===project.id,desktop:true,project:()=>project,ui:en=>en,toast:()=>{},showModal:()=>{},refreshPanel:()=>{},onArchiveTab:()=>true});
+  await archive.load();
+  let picked=0;
+  const act=(action:string,dataset:Record<string,string>)=>archive.handle(action,{dataset} as unknown as HTMLElement,()=>{picked++;},()=>{});
+  arrives=()=>{record=true;};
+  await act('reference-lookup',{id:'own'});
+  assert.deepEqual(writes,[],'it became a record while the page was fetched');
+  await act('reference-delete',{id:'own'});await act('reference-lookup',{id:'own'});await act('reference-add-image',{scope:'project'});
+  assert.deepEqual([writes,picked],[[],0]);
+  await act('reference-delete',{id:'all'});await act('reference-add-image',{scope:'global'});
+  assert.deepEqual([writes,picked],[['references_delete'],1],'what every board shares is not the record\'s');
 });
 
 test('a chip shows its own scope, and All shows both',()=>{
@@ -97,7 +121,7 @@ test('what an entry says cannot become markup',()=>{
 
 test('an empty archive says what to do, not nothing',()=>{
   const html=referencesPanelHtml([],'all',true,true);
-  assert.match(html,/아직 아무것도 없습니다/);
+  assert.match(html,/아직 아무것도 없어요/);
   assert.doesNotMatch(html,/reference-card/);
 });
 
@@ -107,9 +131,8 @@ test('the browser build says where the archive lives instead of showing an empty
   assert.doesNotMatch(html,/reference-card/);
 });
 
-test('a card offers promotion, and only a link offers its source',()=>{
+test('only a link offers its source',()=>{
   const linked=referencesPanelHtml([entry()],'all',false,true);
-  assert.match(linked,/data-action="reference-promote"/);
   assert.match(linked,/data-action="reference-open"/);
   const noted=referencesPanelHtml([entry({kind:'note',url:undefined,title:'warm and editorial'})],'all',false,true);
   assert.doesNotMatch(noted,/data-action="reference-open"/,'there is nothing to open');

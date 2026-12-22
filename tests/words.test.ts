@@ -7,7 +7,6 @@ import {fileURLToPath} from 'node:url';
 import vm from 'node:vm';
 import {build} from 'esbuild';
 import {words,word,type WordKey} from '../src/ui/words';
-import {tourSteps} from '../src/workspace/onboarding';
 import {connectionMenuHtml} from '../src/ui/notices';
 import {commandTable,commandPaletteHtml} from '../src/editor/command-palette';
 import {shortcutsBodyHtml,shortcutLabel,shortcutWord} from '../src/editor/shortcuts';
@@ -22,7 +21,7 @@ import {isKept,wordsIn} from './support/vocabulary';
 export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/shortcuts.ts','src/editor/state-line.ts','src/editor/save-badge.ts','src/connect/index.ts'];
 
 test('every catalogue entry has both languages, including the shared frame notation',()=>{
-  const same=new Set(['frame.autoHeight','frame.blockLabel','item.width','item.height','item.x','item.y','qa.autofill']);
+  const same=new Set(['frame.autoHeight','frame.blockLabel']);
   for(const [key,w] of Object.entries(words)){
     assert.ok(w.en.trim(),key+' has English');assert.ok(w.ko.trim(),key+' has Korean');
     if(same.has(key))assert.equal(w.en,w.ko,key);
@@ -37,7 +36,6 @@ test('word() throws on an unfilled placeholder in tests and fills every supplied
   assert.equal(word('quick.none','en',{q:'spin'}),'Quick actions found nothing for “spin”.');
   assert.equal(word('qa.go','en',{name:'Home'}),'Go to page · Home');
   assert.throws(()=>word('qa.go','en'),/missing fill for \{name\}/);
-  assert.throws(()=>word('msg.approveYours','ko'),/missing fill for \{commands\}/);
   assert.throws(()=>word('pageView.backKey','en'),/missing fill for \{key\}/);
   for(const [key,w] of Object.entries(words))assert.deepEqual([...w.en.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort(),[...w.ko.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort(),key+': both sides take the same blanks');
 });
@@ -76,18 +74,13 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
   const check=(out:string,label:string)=>assert.doesNotMatch(out,/\{\w+\}/,label+' left an unfilled placeholder: '+out);
 
   for(const lang of ['en','ko'] as const){
-    for(const sections of [true,false]){
-      for(const step of tourSteps(lang,sections))check(step.body,`tourSteps(${lang},${sections}).${step.id}`);
-    }
-    for(const k of ['tour.agentBody','tour.frameBody','tour.searchPages','tour.searchSections','tour.searchKey','tour.boardKeys','tour.sectionKeys'] as const)covered.add(k);
-
     check(connectionMenuHtml({writes:1,allowed:'Claude Code',channel:'127.0.0.1:4410'},lang==='ko'),`connectionMenuHtml(${lang})`);
     covered.add('connection.undoHelp');
 
-    const cmds=commandTable({hasSelection:true,canUndo:true,canRedo:true,approved:false,viewport:'desktop',sections:true,pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'About',active:false}]});
+    const cmds=commandTable({hasSelection:true,canUndo:true,canRedo:true,viewport:'desktop',pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'About',active:false}]});
     for(const c of cmds)check(lang==='ko'?c.ko:c.en,`commandTable(${lang}).${c.id}`);
     check(commandPaletteHtml(cmds,'zzyy-none',lang),`commandPaletteHtml(${lang})`);
-    for(const k of ['qa.go','qa.theme','qa.add','quick.none'] as const)covered.add(k);
+    for(const k of ['qa.go','qa.theme','quick.none'] as const)covered.add(k);
 
     check(shortcutsBodyHtml(lang),`shortcutsBodyHtml(${lang})`);
     covered.add('keys.noteHome');
@@ -102,17 +95,21 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'frame.blockLabel':{title:'Hero',kind:'hero'},
     'connect.lead':{undo:shortcutLabel('undo')},
     'ask.undo':{undo:shortcutLabel('undo')},
-    'frame.madeAdd':{add:shortcutLabel('add-component')},
-    'bar.agent':{name:'Claude Code'},
-    'bar.line':{request:'Tighten spacing',board:'Light Atelier',pick:''},
-    'bar.linePick':{name:'Hero'},
     'status.selectedPage':{name:'Home'},
-    'bar.last':{name:'Claude Code',reason:'Tighten spacing'},
-    'msg.approveYours':{commands:shortcutLabel('commands')},
     'layers.reorderTip':{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')},
     'import.name':{n:'1'},
     'import.left':{n:'2'},
     'connect.prompt':{path:'/Applications/Aphrodite.app/Contents/MacOS/aphrodite-mcp'},
+    'choice.made':{page:'Home'},
+    'choice.no.reason':{n:'200'},
+    'choice.forgotten':{n:'2'},
+    'choice.full':{mb:'4.2',board:'Home'},
+    'choice.fullStanding':{mb:'4.2',board:'Home'},
+    'choice.letGo':{boards:'‘Home’ (2)'},
+    'choice.letGoStanding':{board:'Home',n:'2'},
+    'choice.takenBack':{boards:'‘Home’ (2)'},
+    'kind.oneoff':{n:'30'},
+    'kind.moved':{n:'2'},
     'agent.alreadyArchived':{board:'Light Atelier'},
     'agent.notArchived':{board:'Light Atelier'},
     'agent.noticeCreated':{agent:'Claude Code',board:'Light Atelier'},
@@ -180,8 +177,8 @@ function written(file:string,src:string){
 }
 test('the surface modules write no sentence of their own: no Korean letter outside the catalogue',()=>{
   const sections:Record<string,string[]>={
-    'src/main.ts':['render','panelBodyHtml','requestBarHtml','itemFactsHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml','reviewCardHtml'],
-    'src/workspace/onboarding.ts':['welcomeHtml','tourSteps','tourCardHtml'],
+    'src/main.ts':['render','panelBodyHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml'],
+    'src/workspace/onboarding.ts':['welcomeHtml'],
     'src/ui/notices.ts':['connectMarkHtml','connectionMenuHtml','troubleMarkHtml'],
   };
   for(const [file,names] of Object.entries(sections)){

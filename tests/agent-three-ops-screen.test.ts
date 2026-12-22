@@ -62,7 +62,7 @@ function design(base: Any, p: Any, withOpenPage = false): Any {
   return JSON.parse(text);
 }
 
-/** The sample board with a second section page beside it, the first page open, its first block selected. */
+/** A board of sections with a second section page beside it, the first page open, its first block selected. */
 async function twoPages() {
   const c0 = await run('contract');
   const p1 = c0.active_page_id as string;
@@ -82,7 +82,7 @@ beforeEach(async () => {
   await rig.page.goto('http://localhost/');
   await rig.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
   await rig.page.goto('http://localhost/');
-  await rig.page.locator('[data-action="welcome-sample"]').click();
+  await rig.page.evaluate('scene.sample()');
   await rig.page.locator('.space-frame.active').waitFor();
   await rig.page.evaluate('scene.board()');
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
@@ -250,7 +250,8 @@ test('on a new board whose first page is hidden, the visible pages are targets a
   const byPerson = await board();
   assert.equal(byPerson.activePageId, y, 'the person\'s delete opens the next page shown');
   await personUndo();
-  assert.deepEqual(design(start, await board(), true), design(start, start, true));
+  assert.deepEqual(design(start, await board()), design(start, start), 'the undo is exact');
+  assert.equal((await board()).activePageId, x, 'and it opens the page it brought back, which is no part of the design');
   const gone = await apply({ops: [{op: 'delete_page', page_id: x}]});
   assert.equal(gone.ok, true, JSON.stringify(gone).slice(0, 400));
   assert.deepEqual(design(start, await board(), true), design(start, byPerson, true), 'the op leaves what the person\'s delete leaves, open page and all');
@@ -468,7 +469,7 @@ test('Use this and Keep as page on a received proposal of itself keep every page
     assert.equal(await seq(), at + 1, `${name}: one change`);
     assert.equal((await lastChange(at)).author.kind, 'person');
     await personUndo();
-    assert.deepEqual(design(start, await board(), true), design(start, start, true), `${name}: the undo is exact`);
+    assert.deepEqual(design(start, await board()), design(start, start), `${name}: the undo is exact`);
   }
 });
 
@@ -511,6 +512,7 @@ test('the card "more" menu offers Delete again when an agent copies the only pag
   const others = c0.pages.filter((p: Any) => p.page_id !== only).map((p: Any) => ({op: 'delete_page', page_id: p.page_id}));
   if (others.length) assert.equal((await apply({ops: others})).ok, true);
   await rig.page.keyboard.press('Meta+k');
+  await rig.page.locator('#command-search').fill('card-tab');
   await rig.page.locator('#command-list [data-action="card-tab"]').first().click();
   await rig.page.waitForFunction(() => document.querySelector('.studio')?.getAttribute('data-card-arriving') === 'false');
   await rig.page.locator('[data-pop="card-more"]').click();
@@ -528,7 +530,7 @@ test('the card "more" menu offers Delete again when an agent copies the only pag
 test('in Korean, both notices name the proposal\'s source page', async () => {
   await rig.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'ko'); });
   await rig.page.goto('http://localhost/');
-  await rig.page.locator('[data-action="welcome-sample"]').click();
+  await rig.page.evaluate('scene.sample()');
   await rig.page.locator('.space-frame.active').waitFor();
   await rig.page.evaluate('scene.board()');
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");

@@ -34,12 +34,11 @@ export const shortcuts=[
   define('zoom-100',{scope:'editor',mod:true,key:'0'}),
   define('zoom-fit',{scope:'editor',shift:true,key:'1'}),
   define('zoom-frame',{scope:'editor',shift:true,key:'2'}),
-  define('preview',{scope:'editor',key:'P'}),
+  define('page-view',{scope:'editor',key:'P'}),
   define('panels-all',{scope:'editor',mod:true,key:'\\'}),
   define('board-only',{scope:'editor',mod:true,shift:true,key:'\\'}),
   define('card-hide',{scope:'editor',key:'Escape'}),
   define('commands',{scope:'editor',mod:true,key:'K'}),
-  define('request-focus',{scope:'editor',mod:true,key:'L'}),
   define('shortcuts',{scope:'editor',mod:true,key:'/'}),
   define('menu-up',{scope:'menu',key:'ArrowUp'}),
   define('menu-down',{scope:'menu',key:'ArrowDown'}),
@@ -54,9 +53,6 @@ export const shortcuts=[
   define('drag-unsnap',{scope:'drag',alt:true,key:'Alt'}),
   define('drag-cancel',{scope:'drag',key:'Escape'}),
   define('new-frame',{scope:'editor',key:'F'}),
-  define('add-component',{scope:'editor',key:'A'}),
-  define('reference',{scope:'editor',key:'R'}),
-  define('vibe',{scope:'editor',key:'G'}),
   define('home-search',{scope:'home',key:'/'}),
 ] as const;
 
@@ -72,10 +68,8 @@ export function shortcutKeysPair(a:ShortcutId,b:ShortcutId):string{return [...by
 export function shortcutLabel(id:ShortcutId):string{return byId[id].caps.join('');}
 /** Prose name of a shortcut for sentences (e.g. "Esc", "Enter", "⌘Z", "Space"). */
 export function shortcutWord(id:ShortcutId):string{const k=byId[id].binding.key;return k==='Escape'?'Esc':k==='Enter'?'Enter':shortcutLabel(id);}
-/** Primary modifier symbol derived from the table ("⌘"). */
-export const shortcutMod:string=byId['zoom-in'].caps[0];
 
-export type SheetRow={label:WordKey;items:readonly (readonly ShortcutId[])[];itemWords?:readonly (WordKey|undefined)[];section?:boolean;join?:'or'|'seq'};
+export type SheetRow={label:WordKey;items:readonly (readonly ShortcutId[])[];itemWords?:readonly (WordKey|undefined)[];join?:'or'|'seq'};
 export type SheetGroup={id:'move'|'view'|'window'|'edit';title:WordKey;column:0|1;rows:readonly SheetRow[]};
 
 /** Four groups across two columns (mock k1/k3): the same frameless body fits the dialog now and Settings later. */
@@ -89,14 +83,13 @@ export const shortcutGroups:readonly SheetGroup[]=[
     {label:'qa.zoom-frame',items:[['zoom-frame']]},
   ]},
   {id:'view',title:'keys.group.view',column:0,rows:[
-    {label:'qa.preview',items:[['preview']]},
+    {label:'qa.page-view',items:[['page-view']]},
     {label:'qa.panels-all',items:[['panels-all']]},
     {label:'qa.board-only',items:[['board-only']]},
     {label:'keys.cardHide',items:[['card-hide']]},
   ]},
   {id:'window',title:'keys.group.window',column:0,rows:[
     {label:'help.quick',items:[['commands']]},
-    {label:'qa.request',items:[['request-focus']]},
     {label:'help.shortcuts',items:[['shortcuts']]},
     {label:'keys.menuRun',items:[['menu-up','menu-down'],['menu-run']],itemWords:['quick.move','quick.run'],join:'seq'},
     {label:'keys.close',items:[['close']]},
@@ -110,9 +103,6 @@ export const shortcutGroups:readonly SheetGroup[]=[
     {label:'keys.dragUnsnap',items:[['drag-unsnap']]},
     {label:'keys.dragCancel',items:[['drag-cancel']]},
     {label:'qa.new-frame',items:[['new-frame']]},
-    {label:'qa.explorer',items:[['add-component']],section:true},
-    {label:'qa.reference',items:[['reference']],section:true},
-    {label:'qa.autofill',items:[['vibe']],section:true},
   ]},
 ];
 
@@ -124,8 +114,7 @@ function altHtml(ids:readonly ShortcutId[],language:Language,wordAfter?:WordKey)
 
 function rowHtml(row:SheetRow,language:Language):string{
   const sep=row.join==='seq'?'<span class="ui-keys-sep" aria-hidden="true">·</span>':`<span class="ui-keys-or">${esc(word('keys.or',language))}</span>`;
-  const star=row.section?'<span class="ui-keys-star" aria-hidden="true">*</span>':'';
-  return `<div class="ui-keys-row"><dt>${esc(word(row.label,language))}${star}</dt><dd${row.join==='seq'?' class="ui-keys-seq"':''}>${row.items.map((alt,i)=>altHtml(alt,language,row.itemWords?.[i])).join(sep)}</dd></div>`;
+  return `<div class="ui-keys-row"><dt>${esc(word(row.label,language))}</dt><dd${row.join==='seq'?' class="ui-keys-seq"':''}>${row.items.map((alt,i)=>altHtml(alt,language,row.itemWords?.[i])).join(sep)}</dd></div>`;
 }
 
 function groupHtml(group:SheetGroup,language:Language):string{
@@ -137,6 +126,6 @@ export function shortcutsBodyHtml(language:Language):string{
   const left=shortcutGroups.filter(g=>g.column===0).map(g=>groupHtml(g,language)).join('');
   const right=shortcutGroups.filter(g=>g.column===1).map(g=>groupHtml(g,language)).join('');
   const homeNote=word('keys.noteHome',language,{key:'\0'}).split('\0').map(esc).join(keyCaps(shortcutKeys('home-search')));
-  const notes=`<p class="ui-keys-note">${esc(word('keys.noteSection',language))}</p><p class="ui-keys-note">${homeNote}</p>`;
+  const notes=`<p class="ui-keys-note">${homeNote}</p>`;
   return `<div class="ui-keys-sheet"><div class="ui-keys-col">${left}</div><div class="ui-keys-col">${right}${notes}</div></div>`;
 }

@@ -148,7 +148,7 @@ test('home, the help menu and the palette offer the same three looks, with the o
   assert.match(home,/<details class="folio-theme"><summary class="ui-icon-btn" aria-label="테마" data-tip="테마 · 어둡게">/);
   assert.deepEqual(rows(helpMenuHtml('en',undefined,undefined,'system')),['system:true','light:false','dark:false'],'the help menu');
   assert.deepEqual(rows(helpMenuHtml('en')),[],'a menu given no theme has none');
-  const looks=commandTable({hasSelection:false,canUndo:false,canRedo:false,approved:false,viewport:'desktop',theme:'light'}).filter(c=>c.action==='hub-theme');
+  const looks=commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',theme:'light'}).filter(c=>c.action==='hub-theme');
   assert.deepEqual(looks.map(c=>c.data?.scheme+':'+(c.check?'current':'')),['system:','light:current','dark:'],'Quick actions');
   assert.ok(!/data-theme=/.test(home+helpMenuHtml('ko',undefined,undefined,'dark')),'no control carries data-theme, which would paint itself in that theme');
 });
@@ -186,11 +186,6 @@ test('the design is light in every place it is drawn, its fields keep its own co
   assert.match(css,/\.board-media\{background:var\(--ui-bg-media\)\}/);
   assert.match(css,/\.page-view-media\{[^}]*background:var\(--ui-bg-media\)/);
   assert.match(css,/\.reference-poster img\{[^}]*background:var\(--ui-bg-paper\)/);
-  // 0.3-L5 fix 2 (#4, #18): the same reference opened, in the sidebar, at full size and in its analysis, sits on the same paper.
-  const refCss=readFileSync(new URL('../src/reference.css',import.meta.url),'utf8');
-  assert.match(css,/\.reference-upload>img\{[^}]*background:var\(--ui-bg-paper\)/);
-  assert.match(css,/\.reference-large\{[^}]*background:var\(--ui-bg-paper\)/);
-  assert.match(refCss,/\.reference-evidence-image>img\{[^}]*background:var\(--ui-bg-paper\)/);
 });
 
 test('CI runs the theme check with the other browser checks',()=>{

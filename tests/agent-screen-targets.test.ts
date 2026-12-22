@@ -11,17 +11,14 @@ import {keyboardBrowser} from './support/keyboard-browser';
 const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length;
 
 const REFUSED_BY_SECTION_1: Array<{rowId: string; controls: string[]; mustMention: RegExp; mustNotMention?: RegExp; paletteQuery?: string; hiddenPaletteQuery?: string}> = [
-  {rowId: 'edit.add', controls: ['add', 'explorer-add', 'shelf-add', 'inspection-add'], mustMention: /aphrodite_apply_edits.*"add".*page_id/i, paletteQuery: 'Add CTA'},
   {rowId: 'edit.move', controls: ['move-up', 'move-down'], mustMention: /aphrodite_apply_edits.*"move".*block_id/i, paletteQuery: 'Move the selected block up', hiddenPaletteQuery: 'Move the selected block down'},
   {rowId: 'edit.duplicate', controls: ['duplicate-block'], mustMention: /aphrodite_apply_edits.*"duplicate".*block_id.*page_id/i, mustNotMention: /\bpatch\b|no named op/i},
   {rowId: 'edit.delete', controls: ['delete-block'], mustMention: /aphrodite_apply_edits.*"delete".*block_id/i},
   {rowId: 'edit.image', controls: ['apply-sample', 'apply-local'], mustMention: /aphrodite_apply_edits.*"update".*block_id.*image/i},
-  {rowId: 'edit.image', controls: ['collection-image-clear', 'collection-image-demo'], mustMention: /no named op/i, mustNotMention: /\bpatch\b|cannot be set by an agent yet/i},
+  {rowId: 'edit.image', controls: ['collection-image-clear'], mustMention: /no named op/i, mustNotMention: /\bpatch\b|cannot be set by an agent yet/i},
   {rowId: 'edit.page-duplicate', controls: ['duplicate-page'], mustMention: /aphrodite_apply_edits.*"duplicate_page".*page_id/i, mustNotMention: /\bpatch\b|no named op/i, paletteQuery: 'Duplicate the selected page'},
   {rowId: 'edit.page-delete', controls: ['delete-page'], mustMention: /aphrodite_apply_edits.*"delete_page".*page_id/i, mustNotMention: /\bpatch\b|no named op/i},
   {rowId: 'edit.page-rename', controls: ['page-menu'], mustMention: /aphrodite_apply_edits.*"page".*page_id.*name/i},
-  {rowId: 'edit.vibe', controls: ['autofill', 'vibe-back', 'vibe-retry-replace', 'apply-vibe'], mustMention: /update/i, paletteQuery: 'Get Vibe'},
-  {rowId: 'edit.direction', controls: ['analyze-reference', 'review-reference', 'compare-directions', 'choose-direction', 'propose-directions'], mustMention: /person/i},
 ];
 
 test('target mechanism (row.target, rowTarget, checkTarget, targetIdsOf, block_id/page_id on act/command/ui, and 409 target words) is completely removed', () => {
@@ -61,7 +58,7 @@ beforeEach(async () => {
   await rig.page.goto('http://localhost/');
   await rig.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
   await rig.page.goto('http://localhost/');
-  await rig.page.locator('[data-action="welcome-sample"]').click();
+  await rig.page.evaluate('scene.sample()');
   await rig.page.locator('.space-frame.active').waitFor();
   await rig.page.evaluate('scene.board()');
   await rig.page.evaluate('scene.mark()');
@@ -197,7 +194,7 @@ test('every "instead" aphrodite_apply_edits route mutates only the named block o
   assert.equal(vis.blocks.some((b: any) => b.block_id === 'vis-cta'), false, 'delete removed vis-cta on visible page');
 });
 
-test('all ten screen-edit rows are refused 423 when closed and 403 when connected across act, command (including when hidden), and ui on all surfaces, while the person can still press them', async () => {
+test('every screen-edit row that names its own way are refused 423 when closed and 403 when connected across act, command (including when hidden), and ui on all surfaces, while the person can still press them', async () => {
   const agentControlRefusal = (commandsMod as Record<string, unknown>).agentControlRefusal as (name: string) => string | undefined;
   assert.equal(typeof agentControlRefusal, 'function');
 

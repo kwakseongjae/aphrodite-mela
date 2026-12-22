@@ -1,24 +1,26 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,existsSync} from 'node:fs';
-import {sculptureStates,sculptureImage,sculptureAssetRoot} from '../src/design/sculpture';
+
+const root='brand/sculpture-v2';
 
 test('every state has a real square RGBA Blender render and atlas coordinates',()=>{
-  const manifest=JSON.parse(readFileSync(`public${sculptureAssetRoot}/manifest.json`,'utf8'));
+  const manifest=JSON.parse(readFileSync(`${root}/manifest.json`,'utf8'));
   assert.equal(manifest.version,2);
   assert.deepEqual(manifest.sunglassesStates,['get-vibe','success']);
   assert.match(manifest.generator,/^Blender /);
   assert.equal(manifest.default,'idle');
-  assert.equal(sculptureStates.length,8);
-  for(const [i,[state]] of sculptureStates.entries()){
-    const png=readFileSync(`public${sculptureImage(state)}`);
+  const states=Object.keys(manifest.states);
+  assert.equal(states.length,8);
+  for(const [i,state] of states.entries()){
+    const png=readFileSync(`${root}/${state}.png`);
     assert.equal(png.subarray(1,4).toString(),'PNG');
     assert.equal(png.readUInt32BE(16),512);assert.equal(png.readUInt32BE(20),512);
     assert.equal(png[25],6); // RGBA, not a painted checkerboard.
     assert.equal(manifest.states[state].x,(i%4)*512);
     assert.equal(manifest.states[state].y,Math.floor(i/4)*512);
   }
-  assert.ok(existsSync(`public${sculptureAssetRoot}/atlas.png`));
+  assert.ok(existsSync(`${root}/atlas.png`));
 });
 test('classic and vibe GLBs are self-contained and sunglasses are opt-in',{skip:existsSync('lab/sculpture/models-v2/aphrodite-classic-v2.glb')?false:'local-only fixture under lab/ (git-ignored) is not present'},()=>{
   for(const variant of ['classic','vibe']){

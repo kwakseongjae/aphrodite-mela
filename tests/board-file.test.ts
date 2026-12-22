@@ -11,14 +11,14 @@ import {existsSync, readdirSync, statSync} from 'node:fs';
 import {execFileSync} from 'node:child_process';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
-import {initialProject, isApproved, fingerprint, parseProject, uid, type Project} from '../src/model';
+import {initialProject, fingerprint, parseProject, uid, type Project} from '../src/model';
 import {parseBatch} from '../src/agent/ops';
 import {MAX_EXPORT_FILE} from '../src/page-export';
 
 /**
  * 0.3-P3: a board file is someone else's. Nothing in it is taken on its word: names off a list, sizes
  * added up before anything is unpacked and held while it is, every page, file and change checked, and no
- * approval, ever. A received board is always a new board.
+ * word of an approval, ever. A received board is always a new board.
  */
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 const sha = (bytes: Uint8Array) => createHash('sha256').update(bytes).digest('hex');
@@ -47,7 +47,7 @@ function board(): Project {
   // Laid out on the board, as every board the app saves is: where each frame stands goes with the board.
   ensureSpace(p);
   p.space!.frames.free = {...p.space!.frames.free, x: 777, y: 333};
-  p.approvedFingerprint = fingerprint(p);
+  Object.assign(p, {approvedFingerprint: fingerprint(p), approvedBefore: true});
   return p;
 }
 /** A board file with its history in it, as the person can choose to send one: what the reader is held to. */
@@ -60,21 +60,21 @@ test('a board file carries nothing of the history unless it is asked for: no cha
   const {bytes, left} = await writeBoardFile(p, s.host), zip = readZip(bytes, s.host.maxBytes);
   assert.deepEqual(zip.names.filter(n => n.startsWith('ledger/') || n.includes(sha(OLD))), []);
   const words = zip.names.filter(n => /\.(json|html)$/.test(n)).map(n => new TextDecoder().decode(zip.read(n))).join('\n');
-  for (const said of ['claude-code', 'the client disliked it', 'agent:apply', 'approvedFingerprint']) assert.ok(!words.includes(said), said);
+  for (const said of ['claude-code', 'the client disliked it', 'agent:apply', 'approvedBefore']) assert.ok(!words.includes(said), said);
   assert.deepEqual(left, []);
   const got = await readBoardFile(bytes, store().host);
   assert.equal(got.project.ledger, undefined);
   assert.equal(got.project.pages[1].html, p.pages[1].html);
   assert.deepEqual(got.project.space, p.space);
-  assert.equal(isApproved(got.project), false);
+  assert.equal(got.project.approvedBefore, undefined);
   assert.ok(p.ledger, 'the board sent keeps its own history');
   const asked = readZip((await writeBoardFile(p, s.host, {history: true})).bytes, s.host.maxBytes);
   assert.match(new TextDecoder().decode(asked.read('ledger/changes.json')), /the client disliked it/, 'asked for, it is inside');
 });
 
-test('a board goes out and comes back as a new board: its pages, its files and its history, with no approval', async () => {
+test('a board goes out and comes back as a new board: its pages, its files and its history, and nothing of its approval', async () => {
   const p = board();
-  assert.ok(isApproved(p), 'the board sent was approved');
+  assert.equal(p.approvedBefore, true, 'the board sent was approved on its Mac');
   const bytes = await written(p);
   const s = store();
   const got = await readBoardFile(bytes, s.host);
@@ -82,8 +82,7 @@ test('a board goes out and comes back as a new board: its pages, its files and i
   assert.deepEqual(got.project.pages.map(x => [x.id, x.name, x.kind]), p.pages.map(x => [x.id, x.name, x.kind]));
   assert.equal(got.project.pages[1].html, p.pages[1].html, 'the page is the one sent, scripts and all');
   assert.deepEqual(got.project.space, p.space, 'each frame stands where it stood');
-  assert.equal(got.project.approvedFingerprint, undefined);
-  assert.equal(isApproved(got.project), false, 'no file gives an approval');
+  assert.deepEqual([got.project.approvedBefore, 'approvedFingerprint' in got.project], [undefined, false], 'which says nothing here');
   assert.equal(s.kept.size, 0, 'nothing is placed while the file is read');
   await got.place();
   assert.deepEqual([...s.kept.keys()], [PIC], 'placing puts its file on this board');
@@ -98,7 +97,7 @@ test('what board.json and the history say about approval and the board\'s own id
   const files: Zippable = {'board.json': strToU8(JSON.stringify({...p, aphroditeBoardFile: 1, ledger: undefined, pages: p.pages.map(x => ({...x, html: undefined}))})), 'pages/0002.html': strToU8(p.pages[1].html!)};
   files['ledger/changes.json'] = strToU8(JSON.stringify(p.ledger));
   const got = await readBoardFile(zipSync(files), store().host);
-  assert.equal(isApproved(got.project), false);
+  assert.deepEqual([got.project.approvedBefore, 'approvedFingerprint' in got.project], [undefined, false]);
   assert.notEqual(got.project.id, p.id);
 });
 
@@ -368,7 +367,7 @@ test('the words are counted as they are unpacked, and the reading stops at the p
   const entries: Zippable = {'board.json': strToU8(JSON.stringify({...p, aphroditeBoardFile: 1, ledger: undefined, pages: Array.from({length: 11}, (_, i) => ({id: 'p' + i, name: 'P', blocks: [], kind: 'html'}))}))};
   const a = new Uint8Array(1_950_000).fill(0x61);
   for (let i = 0; i < 11; i++) entries[`pages/${String(i + 1).padStart(4, '0')}.html`] = [a, {level: 1}];
-  await refused(zipSync(entries), /more than 20,000,024 characters by pages\/0011\.html/);
+  await refused(zipSync(entries), /more than 20,000,051 characters by pages\/0011\.html/);
 });
 
 test('a file holding an entry the board does not name, a newer format, or a file bigger than this host takes is refused whole', async () => {
@@ -504,7 +503,7 @@ test('an approval in a received history cannot be sent back: the patch that woul
   const approval = got.project.ledger!.changes.flatMap(c => c.ops).find(op => (op as {field?: string}).field === 'approvedFingerprint');
   assert.ok(approval, 'the history someone sent holds their approval');
   const replay = parseBatch({reason: 'Replaying what they did.', base_revision: 'r2:1:2:3', patch: [{...approval, value: fingerprint(got.project)}]});
-  assert.ok('error' in replay && /Approving a direction is the person's decision/.test(replay.error), JSON.stringify(replay));
+  assert.ok('error' in replay && /the person's decision/.test(replay.error), JSON.stringify(replay));
 });
 
 /* The board file's name is the owner's to change in one line: its extension, MIME type and macOS type are in

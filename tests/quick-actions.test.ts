@@ -55,15 +55,3 @@ test('Enter resolves the edited query immediately and reopening cancels the prev
     assert.ok(await page.locator('#command-list [data-action="new-frame"]').count()>0);
   }finally{await isolated.close();}
 });
-test('unmatched words go to the request bar, and its shortcut works inside Quick actions',async()=>{
-  const {page}=rig;
-  for(const key of ['Enter','Meta+l']){
-    await page.keyboard.press('Meta+k');
-    const text='zzyy <wave> '+key;
-    await page.locator('#command-search').fill(text);
-    await page.locator('.ui-quick-none').waitFor();await page.keyboard.press(key);
-    assert.equal(await page.locator('#command-search').count(),0);
-    const field=page.locator('#request-text');
-    assert.ok(await field.evaluate(el=>el===document.activeElement));assert.equal(await field.inputValue(),text);
-  }
-});

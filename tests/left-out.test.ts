@@ -13,7 +13,7 @@ import {createHash} from 'node:crypto';
 import {zipSync, strToU8} from 'fflate';
 import * as boardFile from '../src/board-file.ts';
 import {readBoardFile, writeBoardFile} from '../src/board-file.ts';
-import {initialProject, parseProject, fingerprint, approvalPrint, agentRevision, type Project} from '../src/model.ts';
+import {initialProject, parseProject, fingerprint, designHash, agentRevision, type Project} from '../src/model.ts';
 import {diffProject} from '../src/ledger/patch.ts';
 import {importedProject} from '../src/workspace/library.ts';
 import {exportPage} from '../src/page-export.ts';
@@ -75,11 +75,11 @@ test('a project file opened from disk counts every file it names as not carried'
   assert.deepEqual([...(read.leftOut ?? [])].sort(), [MINE, 'local:0123456789abcdef'].sort());
 });
 
-test('the list is no part of the design: not in the fingerprint, the approval, the revision or the ledger, and a read keeps it', () => {
+test('the list is no part of the design: not in its prints, the revision or the ledger, and a read keeps it', () => {
   const p = initialProject();
   const q = {...JSON.parse(JSON.stringify(p)), leftOut: [MINE]} as Project;
   assert.equal(fingerprint(q), fingerprint(p));
-  assert.equal(approvalPrint(q), approvalPrint(p));
+  assert.equal(designHash(q), designHash(p));
   assert.equal(agentRevision(q), agentRevision(p));
   assert.deepEqual(diffProject(p, q), []);
   assert.deepEqual((parseProject(JSON.stringify(q)) as Project & {leftOut?: string[]}).leftOut, [MINE]);
@@ -100,9 +100,9 @@ test('every way a board goes out holds back what it came without, and every way 
   const {readFileSync} = await import('node:fs');
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   assert.equal((main.match(/exportBundle\(board,/g) ?? []).length, (main.match(/exportBundle\(board,go\.local,go\.host(?:,[^)]+)?\)/g) ?? []).length, 'every handoff of a board');
-  assert.match(main, /writeBoardFile\(board,\{\.\.\.go\.host,local:go\.local\},\{history\}\)/, 'the board file');
+  assert.match(main, /outgoing\(asSent\(board,sent\),/, 'what is counted is what goes');
+  assert.match(main, /writeBoardFile\(board,\{\.\.\.go\.host,local:go\.local\},\{\.\.\.sent,/, 'the board file');
   assert.match(main, /exportPage\(pageSource\(page\),choice,go\.host\),name,go\.host\)/, 'the page, and the videos beside it');
-  assert.match(main, /exportPage\(pageSource\(page\), exportChoice, outgoing\(project, frameHost\)\.host/, 'and the page the export window shows');
   assert.equal((main.match(/carriedNow\(project,Object\.values\(media\)/g) ?? []).length, 1, 'a drop or paste; an agent\'s media_add never (0.3-R fix 3 #7)');
   assert.equal((main.match(/carriedNow\(project,\[`local:/g) ?? []).length, 0, 'adding a picture to the library frees nothing, the person\'s or an agent\'s (0.3-R fix 4 #1, fix 5 #3)');
 });

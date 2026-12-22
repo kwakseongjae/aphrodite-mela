@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {openApp, runChecks, sleep} from './lib/headless.mjs';
 
-const {agent, evaluate, personClicks, personPresses, personSubmits, presses, close} =
+const {agent, evaluate, personPresses, presses, close, openNewBoard} =
   await openApp({port: 4187, cdp: 9338, profile: '/tmp/aphrodite-se-profile'});
 const checks = [];
 /** `system` needs a reason since 0.3-2b, as every edit an agent makes by name does. */
@@ -16,10 +16,7 @@ const accent = () => evaluate(`document.querySelector('#design-canvas [style*="-
   || getComputedStyle(document.querySelector('.design-page')).getPropertyValue('--brand')`);
 
 check('a project is open and the person opens the door', async () => {
-  await personClicks('welcome-blank');
-  await sleep(400);
-  assert.equal(await personSubmits('#new-project-form', {name: 'Contract'}), true);
-  await sleep(600);
+  await openNewBoard('Contract');
   await personPresses('agent-connect-toggle');
   await sleep(250);
   await presses('Escape');
@@ -82,11 +79,12 @@ check('the contract comes back as words an agent can act on', async () => {
   assert.ok(out.tokens.color.primary.$value, 'tokens.json arrives as an object, not a string');
 });
 
-/** Approving is a human click. The contract has to say when it has not happened. */
-check('an unapproved composition is handed over as a draft, and says so', async () => {
+/** Choosing is a human click. The contract has to say when it has not happened. */
+check('a board nobody has chosen a page on says so when it is handed over', async () => {
   const out = await agent('export');
-  assert.equal(out.approved, false);
-  assert.match(out.note, /DRAFT/);
+  assert.equal(out.choice.status, 'none');
+  assert.match(out.choice.note, /No page is chosen/);
+  assert.match(out.prompt, /No page is chosen on this board now/);
 });
 
 await runChecks(checks, close);

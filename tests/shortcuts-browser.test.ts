@@ -26,22 +26,22 @@ test('⌘/ and Ctrl+/ open and close the shortcuts sheet from anywhere including
   await page.keyboard.press('Meta+Slash');
   assert.equal(await page.locator('#modal-root .modal').count(), 0, 'Meta+/ closes when already open');
 
-  // From a focused text field (#request-text): Ctrl+/ opens, Esc closes and returns focus.
-  const request = page.locator('#request-text');
+  // From a focused control: Ctrl+/ opens, Esc closes and returns focus.
+  const request = page.locator('.ui-rail [data-action="commands"]');
   await request.focus();
   assert.ok(await request.evaluate(el => el === document.activeElement));
   await page.keyboard.press('Control+Slash');
   await modal.waitFor();
-  assert.equal(await modal.count(), 1, 'Ctrl+/ opens from a focused textarea');
+  assert.equal(await modal.count(), 1, 'Ctrl+/ opens from a focused control');
   // Focus stays inside on Tab.
   await page.keyboard.press('Tab');
   assert.ok(await page.evaluate(() => !!document.activeElement?.closest('#modal-root .ui-keys-modal')), 'Tab keeps focus inside');
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('#modal-root .modal').count(), 0, 'Esc closes the sheet');
-  assert.ok(await request.evaluate(el => el === document.activeElement), 'focus returns to the text field');
+  assert.ok(await request.evaluate(el => el === document.activeElement), 'focus returns to it');
 });
 
-test('bare ? and / open nothing on the board, / stays in the request bar, and / on Home focuses search', async () => {
+test('bare ? and / open nothing on the board, / stays in a field, and / on Home focuses search', async () => {
   const {page} = rig;
   await page.mouse.click(720, 450);
   await page.keyboard.press('?');
@@ -49,16 +49,11 @@ test('bare ? and / open nothing on the board, / stays in the request bar, and / 
   await page.keyboard.press('/');
   assert.equal(await page.locator('#modal-root .modal').count(), 0, 'bare / opens nothing on the board');
 
-  // Typing / in the request bar leaves / in the text.
-  const request = page.locator('#request-text');
-  await request.focus();
-  await page.keyboard.type('/skill');
-  assert.equal(await request.inputValue(), '/skill');
-  assert.equal(await page.locator('#modal-root .modal').count(), 0);
-
-  // ⌘K still opens Quick actions.
+  // ⌘K still opens Quick actions, and / in its field is text.
   await page.keyboard.press('Meta+k');
   await page.locator('#command-search').waitFor();
+  await page.keyboard.type('/skill');
+  assert.equal(await page.locator('#command-search').inputValue(), '/skill');
   await page.keyboard.press('Escape');
 
   // Home's / still focuses #project-search, while ⌘/ on Home focuses nothing and opens nothing.
@@ -417,8 +412,8 @@ test('the shortcuts sheet focuses its named dialog container synchronously on op
       }).observe(root, {childList: true});
     });
 
-    // 1. Opened by ⌘/ from the request bar.
-    const request = page.locator('#request-text');
+    // 1. Opened by ⌘/ from a control on the board.
+    const request = page.locator('.ui-rail [data-action="commands"]');
     await request.focus();
     await page.keyboard.press('Meta+Slash');
     await page.locator('#modal-root .ui-keys-modal').waitFor();
@@ -435,7 +430,7 @@ test('the shortcuts sheet focuses its named dialog container synchronously on op
     await page.keyboard.press('Tab');
     assert.equal(await page.evaluate(() => !!document.activeElement?.closest('#modal-root .ui-keys-modal')), true, `${lang} second Tab stays inside sheet`);
     await page.keyboard.press('Escape');
-    assert.equal(await page.evaluate(() => document.activeElement?.id), 'request-text', `${lang} Escape returns focus to request bar`);
+    assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.action), 'commands', `${lang} Escape returns focus to its opener`);
 
     // 2. Opened from the Help menu row (by keyboard Enter).
     await page.evaluate(() => { (window as unknown as {__openFocus?: unknown}).__openFocus = undefined; });
@@ -459,7 +454,7 @@ test('the shortcuts sheet focuses its named dialog container synchronously on op
 
   // 3. Agents are refused set-language (403); a person-side set-language redraws the open sheet and still restores focus to the original opener.
   await page.evaluate('scene.mark()');
-  await page.locator('#request-text').focus();
+  await page.locator('.ui-rail [data-action="commands"]').focus();
   await page.keyboard.press('Meta+Slash');
   await page.locator('#modal-root .ui-keys-modal').waitFor();
   assert.equal(await page.locator('#modal-title').textContent(), 'Keyboard shortcuts');
@@ -477,42 +472,7 @@ test('the shortcuts sheet focuses its named dialog container synchronously on op
   await setLang('en');
   assert.equal(await page.locator('#modal-title').textContent(), 'Keyboard shortcuts', 'open sheet redraws back into English');
   await page.keyboard.press('Escape');
-  assert.equal(await page.evaluate(() => document.activeElement?.id), 'request-text', 'closing after language redraw still returns focus to request bar');
-});
-
-test('the rail blocks menu shows Get Vibe with its quiet second line in both languages and leaves other rows unchanged', async () => {
-  const {page} = rig;
-  for (const [lang, expectedSub] of [['ko', '샘플 문구와 그림 채우기'], ['en', 'Fill sample copy and images']] as const) {
-    await page.evaluate(l => { localStorage.setItem('aphrodite-ui-language', l); }, lang);
-    await page.reload();
-    await page.evaluate('scene.board()');
-    await page.locator('.ui-rail [data-pop="rail-block"]').click();
-    const menu = page.locator('.ui-pop[data-pop-menu="rail-block"]');
-    await menu.waitFor();
-    const rows = await menu.locator('.ui-menu-item').evaluateAll(els => els.map(el => {
-      const sub = el.querySelector<HTMLElement>('.ui-menu-sub');
-      const name = el.querySelector<HTMLElement>('.ui-menu-name') ?? el.querySelector<HTMLElement>('span');
-      const itemStyle = getComputedStyle(el);
-      const subStyle = sub ? getComputedStyle(sub) : null;
-      return {
-        action: (el as HTMLElement).dataset.action ?? '',
-        name: name?.textContent ?? '',
-        sub: sub?.textContent ?? '',
-        subSmaller: subStyle ? parseFloat(subStyle.fontSize) < parseFloat(itemStyle.fontSize) : false,
-        subQuieter: subStyle ? subStyle.color !== itemStyle.color : false,
-      };
-    }));
-    assert.deepEqual(rows.map(r => ({action: r.action, sub: r.sub})), [
-      {action: 'component-explorer', sub: ''},
-      {action: 'reference', sub: ''},
-      {action: 'autofill', sub: expectedSub},
-    ], `${lang} rail-block shows second line only on Get Vibe`);
-    const vibe = rows.find(r => r.action === 'autofill')!;
-    assert.equal(vibe.name, 'Get Vibe');
-    assert.equal(vibe.subSmaller, true, `${lang} second line is smaller than row title`);
-    assert.equal(vibe.subQuieter, true, `${lang} second line is quieter than row title`);
-    await page.keyboard.press('Escape');
-  }
+  assert.equal(await page.evaluate(() => (document.activeElement as HTMLElement | null)?.dataset.action), 'commands', 'closing after language redraw still returns focus to its opener');
 });
 
 test('closing a dialog after a set-language redraw returns focus to the replacement data-pop or data-action control', async () => {

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {agentCommandRefusal, agentControlRefusal, agentMayPress, commands, commandById, defaultAgentControlRefusal, filePickerNotice, loopbackRoutes, mcpTools, personOnlyRow, type Row} from '../src/agent/commands.mjs';
 import * as commandsMod from '../src/agent/commands.mjs';
 import * as authorityMod from '../src/agent/authority';
-import {DOOR_ERROR, doorActions, HUMAN_ONLY_ERROR} from '../src/agent/authority';
+import {DOOR_ERROR, doorActions, humanOnlyActions, humanOnlyError} from '../src/agent/authority';
 import {parseAgentCommand, REMOVED_COMMAND} from '../src/agent/bridge';
 import {renderApplyOps, renderChannelRoutes, renderChannelSummary, renderCommandTableMarkdown, renderGuideTools, renderMcpReadmeTools, syncAgentChannel, syncMcpReadme} from '../src/agent/docs.mjs';
 import {guideFor, playbook, toolList} from '../src/agent/guide';
@@ -28,7 +28,7 @@ const rowEntryIn = (doc: string, id: string): string => {
 test('the agent guide lists every row with its name, description and input from the table', () => {
   const guide = guideFor({
     mode: 'design', holder: null, projectName: '빛공방', pageCount: 2,
-    approved: false, canWrite: false, askedRecently: false,
+    choice: 'none', canWrite: false, askedRecently: false,
   });
   assert.ok(guide.includes(toolList), 'guideFor includes the generated tool list');
   for (const row of commands) {
@@ -187,7 +187,7 @@ test('generated documents and the judge share one person-only predicate and agre
   assert.deepEqual(
     pressableRows,
     [
-      {id: 'edit.page-switch', controls: ['page']},
+      {id: 'chrome.page-switch', controls: ['page']},
       {id: 'edit.undo', controls: ['undo']},
       {id: 'edit.redo', controls: ['redo']},
       {id: 'outside.project-open', controls: ['hub-open']},
@@ -198,8 +198,8 @@ test('generated documents and the judge share one person-only predicate and agre
   );
   assert.deepEqual(
     chromeRows.filter(r => r.controls.some(c => c.kind === 'action' && agentMayPress(c.name))).map(r => r.id),
-    ['chrome.select', 'chrome.zoom'],
-    'among chrome rows, only chrome.select and chrome.zoom hold a control an agent can act on',
+    ['chrome.page-switch', 'chrome.select', 'chrome.zoom'],
+    'among chrome rows, only chrome.page-switch, chrome.select and chrome.zoom hold a control an agent can act on',
   );
 
   for (const row of commands) {
@@ -263,7 +263,7 @@ test('no agent-facing string (refusals, tool titles and descriptions, schemas, p
     ['agentCommandRefusal', agentCommandRefusal],
     ['defaultAgentControlRefusal', defaultAgentControlRefusal],
     ['filePickerNotice', filePickerNotice],
-    ['HUMAN_ONLY_ERROR', HUMAN_ONLY_ERROR],
+    ...humanOnlyActions.map((name): [string, string] => [name, humanOnlyError(name)]),
     ['DOOR_ERROR', DOOR_ERROR],
     ['REMOVED_COMMAND', REMOVED_COMMAND],
     ['playbook', playbook],

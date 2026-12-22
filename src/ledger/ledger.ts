@@ -14,12 +14,13 @@
  */
 import {agentRevision, MAX_PROJECT, type Project} from '../model';
 import {anchorsOf, diffProject, isViewOnly, type PatchOp} from './patch';
-import {capAnchors, compact, forSaving, MAX_REASON, sizeOf, slim, type Author, type Change, type Ledger} from './types';
+import {capAnchors, compact, forSaving, MAX_REASON, sizeOf, slim, type Author, type Change, type ChoiceNote, type Ledger} from './types';
+import type {Act, Deletion} from '../choice/choice';
 import {clip, wholeText} from '../text';
 export {readLedger, compact, slim, forSaving, capAnchors, MAX_ANCHORS, LEDGER_BUDGET, LEDGER_RESERVE, MAX_REASON, UNKNOWN, type Author, type Change, type Ledger} from './types';
 
-/** `cleared`: the change cleared the approval as the system does (src/ledger/session.ts), and wrote none of its own. */
-export type UndoEntry = {seq: number; ops: PatchOp[]; inverse: PatchOp[]; cleared?: true};
+/** `choice`: the person's act on the choice, which no op says; its step is theirs alone. `deleted`: the page they chose, deleted by them. `forgot`: the history's entries as they were before what they forgot went from them. */
+export type UndoEntry = {seq: number; ops: PatchOp[]; inverse: PatchOp[]; choice?: Act; deleted?: Deletion; forgot?: Change[]};
 
 export const UNDO_LIMIT = 200;
 
@@ -40,14 +41,14 @@ function anchored(ops: PatchOp[]): Change['anchors'] {
   return capAnchors(anchorsOf(ops));
 }
 
-export type ChangeMeta = {author: Author; source: string; reason?: string; undoes?: number; redoes?: number; at?: string; id?: string};
+export type ChangeMeta = {author: Author; source: string; reason?: string; undoes?: number; redoes?: number; at?: string; id?: string; choice?: ChoiceNote};
 
 /**
  * Records the step from `before` to `after` in the ledger and returns the undo entry for it, or null
- * when the design did not change. `ops`, when given, must be `diffProject(before, after)`.
+ * when the design did not change and nothing is noted of the choice. `ops`, when given, must be `diffProject(before, after)`.
  */
 export function record(ledger: Ledger, before: Project, after: Project, meta: ChangeMeta, ops = diffProject(before, after)): {change: Change; undo: UndoEntry} | null {
-  if (!ops.length) return null;
+  if (!ops.length && !meta.choice) return null;
   const seq = ledger.seq + 1;
   // Cut on whole characters and mended: what is recorded is saved, and the save takes no half of a pair (src/text.ts).
   const reason = meta.reason === undefined ? undefined : clip(wholeText(meta.reason.trim()), MAX_REASON);
@@ -66,6 +67,7 @@ export function record(ledger: Ledger, before: Project, after: Project, meta: Ch
     view: isViewOnly(ops, before, after),
     ...(meta.undoes !== undefined ? {undoes: meta.undoes} : {}),
     ...(meta.redoes !== undefined ? {redoes: meta.redoes} : {}),
+    ...(meta.choice ? {choice: meta.choice} : {}),
     size: 0,
   };
   change.size = sizeOf(change);
@@ -114,6 +116,31 @@ export function fitSaved(project: Project): void {
   if (!ledger) return;
   // The saved project is the design with `,"ledger":` and the ledger added, wherever the key falls.
   compact(ledger, MAX_PROJECT - JSON.stringify(designOf(project)).length - ',"ledger":'.length);
+}
+
+/**
+ * What the person forgot, gone from the history too: of the choices `ids` it says that one was made and when, and no more,
+ * and the entries that touched `pages`, whose words went with them, keep who, when and why without the content. In place;
+ * the entries as they were are given back, for the undo that puts them back while the window is open (remember).
+ */
+export function forgetIn(ledger: Ledger | undefined, ids: ReadonlySet<string>, pages: ReadonlySet<string>): Change[] {
+  const was: Change[] = [];
+  if (ledger) ledger.changes = ledger.changes.map(c => {
+    const said = !!c.choice && ids.has(c.choice.id), holds = !!c.ops.length && pages.size > 0 && (!!c.anchors.truncated || c.anchors.pages.some(p => pages.has(p)));
+    if (!said && !holds) return c;
+    was.push(c);
+    const {choice, ...rest} = c, next: Change = {...rest, ...(choice ? {choice: said ? {act: choice.act, id: choice.id, page: {id: choice.page.id, name: ''}, ...(choice.count ? {count: choice.count} : {}), forgotten: true as const} : choice} : {}), ...(holds ? {ops: [], compacted: true as const} : {})};
+    next.size = sizeOf(next);
+    return next;
+  });
+  return was;
+}
+/** Puts those entries back where they still are, as they were. */
+export function remember(ledger: Ledger | undefined, was: readonly Change[]): void {
+  if (!ledger || !was.length) return;
+  const by = new Map(was.map(c => [c.id, c]));
+  ledger.changes = ledger.changes.map(c => by.get(c.id) ?? c);
+  compact(ledger);
 }
 
 export function emptyLedger(): Ledger {

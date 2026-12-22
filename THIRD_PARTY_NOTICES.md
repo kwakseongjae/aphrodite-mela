@@ -50,8 +50,6 @@ License reference: https://unsplash.com/license . Used as prototype reference ph
 
 ## Runtime dependencies
 
-`public/assets/demo-reference.jpg` is a resized JPEG of this prototype's actual rendered Form & Field page, including the stock photos above. It is a demo screenshot, not a generated design or an external brand screenshot. Crops retain the underlying photo rights caveats. Apple Vision OCR runs using the installed macOS system framework; no OCR model weights or API credentials are bundled.
-
 Tauri: MIT / Apache-2.0. Vite, TypeScript, fflate and lucide retain their upstream license files in installed packages; consult the locked dependency versions for distribution. App source is an independent prototype; this notice does not set a new project-wide license for the user's code.
 
 ## Bundled UI libraries (official-component previews and exported React source)

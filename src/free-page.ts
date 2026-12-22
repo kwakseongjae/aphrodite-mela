@@ -31,6 +31,11 @@ export function isFreePage(page: {kind?: unknown; html?: unknown}): page is {kin
   return page.kind === 'html' && typeof page.html === 'string';
 }
 
+/** An html page nothing has been put in yet: the board says so in its place (src/main.ts blankHtml). */
+export function isBlankPage(page: {kind?: unknown; html?: unknown}): boolean {
+  return isFreePage(page) && !page.html.trim();
+}
+
 /** Why a page takes no sections, as a sentence, or undefined for a section page: an html page or a media item has none. */
 export function noSections(page: {id: string; kind?: unknown}): string | undefined {
   if (page.kind === 'html') return `page ${page.id} is an html page, which has no sections. Change it with html_set or html_replace.`;
@@ -606,12 +611,13 @@ export function htmlWindow(html: string, range: {start?: number; end?: number} =
   return {start, end, length: html.length, more: end < html.length, html: html.slice(start, end)};
 }
 
-/** The files a project names: its media items' and every `media:<sha256>` in its pages' html. */
-export function filesNamed(project: {pages: {media?: PageMedia; kind?: PageKind; html?: string}[]}): string[] {
+/** The files a project names: its media items', every `media:<sha256>` in its pages' html, and those in the pages kept with its choices (src/choice/choice.ts). */
+export function filesNamed(project: {pages: {media?: PageMedia; kind?: PageKind; html?: string}[]; kept?: Record<string, string>}): string[] {
   const named = new Set<string>();
   for (const page of project.pages) {
     if (page.media) named.add(page.media.src.slice('media:'.length));
     if (page.kind === 'html' && typeof page.html === 'string') for (const sha of mediaNamed(page.html)) named.add(sha);
   }
+  for (const text of Object.values(project.kept ?? {})) for (const sha of mediaNamed(text)) named.add(sha);
   return [...named];
 }

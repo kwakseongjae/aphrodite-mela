@@ -115,8 +115,8 @@ test('a source comes from the row the edit belongs to',()=>{
   assert.equal(sourceFor('edit.text'),'editor:change','the person’s field edit, not the agent’s route');
   assert.equal(sourceFor('edit.text','agent:edit'),'agent:edit');
   assert.equal(sourceFor('edit.system','agent:system'),'agent:system');
-  assert.equal(sourceFor('edit.add','catalog:drop'),'catalog:drop');
-  assert.throws(()=>sourceFor('edit.add','editor:change'),/does not write "editor:change"/);
+  assert.equal(sourceFor('edit.media','media:drop'),'media:drop');
+  assert.throws(()=>sourceFor('edit.media','editor:change'),/does not write "editor:change"/);
   assert.throws(()=>sourceFor('read.contract'),/not a row that writes/);
   assert.throws(()=>sourceFor('edit.nope'),/not a row that writes/);
 });
@@ -140,8 +140,8 @@ test('main.ts has no other way to say who is editing',()=>{
 });
 
 test('all app DOM event senders and automatic camera scrolls have an identified origin',()=>{
-  // press.ts forwards a fresh key release, menu-select.ts forwards a person's choice, and
-  // the Vibe retry submits the person's validated form. All three use send, guarded by sendAs.
+  // press.ts forwards a fresh key release and menu-select.ts forwards a person's choice.
+  // Both use send, guarded by sendAs.
   // Pointer editing restores the viewport after pointerup. Selection, camera movement and
   // scroll continuity notify listeners for the UI. The file picker clicks its connected
   // input only for the UI. saveFile clicks a detached download anchor, which reaches no app
@@ -152,7 +152,6 @@ test('all app DOM event senders and automatic camera scrolls have an identified 
     'ui/press.ts route send click',
     'design/menu-select.ts enhanceSelect send input',
     'design/menu-select.ts enhanceSelect send change',
-    'main.ts action vibe-retry-replace send submit',
     'editor/pointer-editor.ts commitKeepingViewport replacement.dispatchEvent',
     'editor/scroll-continuity.ts rerenderPreservingScroll el.dispatchEvent',
     'export.ts saveFile link.click',
@@ -165,11 +164,10 @@ test('all app DOM event senders and automatic camera scrolls have an identified 
     'main.ts mountSpace applyCamera(d)',
     'main.ts mountSpace fitAll(d)',
     'main.ts nudgeForCard applyCamera()',
-    // The first tour starts on its timer. The free page asks for another frame by message.
-    'main.ts syncTour startTour()',
+    // The free page asks for another frame by message.
     'main.ts (module) fitFrame(m.id)',
   ];
-  const cameraDispatch=new Map([['mountSpace',0],['applyCamera',0],['fitAll',0],['fitFrame',1],['zoomCenter',1],['startTour',0]]);
+  const cameraDispatch=new Map([['mountSpace',0],['applyCamera',0],['fitAll',0],['fitFrame',1],['zoomCenter',1]]);
   const root=new URL('../src/',import.meta.url);
   const found:string[]=[];
   const files=readdirSync(root,{recursive:true,encoding:'utf8'}).filter(file=>/\.[cm]?[jt]sx?$/.test(file)&&!file.startsWith('generated/'));
@@ -290,10 +288,10 @@ test('agent routes and named controls dispatch no DOM events and click no contro
       const {result,calls}=await page.evaluate<{result:{error?:string;ok?:boolean};calls:string[]}>(`window.observeCommand(${JSON.stringify(kind)},${JSON.stringify(payload)})`);
       assert.deepEqual(calls,[],label);
       assert.doesNotMatch(result.error??'',/cannot send a DOM event|writing is off|person is using the screen/,label);
-      if(['chrome.select / select','chrome.zoom / zoom-fit','edit.page-switch / page'].includes(label))
+      if(['chrome.select / select','chrome.zoom / zoom-fit','chrome.page-switch / page'].includes(label))
         assert.equal(result.ok,true,label+' '+(result.error??''));
     }
-    // Both transport adapters and the window API enter runAgentCommand (approval-human-only).
+    // Both transport adapters and the window API enter runAgentCommand (choice-human-only).
     // Exercise each route sample, then the names reachable via act, including chrome and Home.
     // Form-, field- and gesture-only controls have no action name an agent can send.
     for(const row of commands){

@@ -14,7 +14,7 @@
 import assert from 'node:assert/strict';
 import {openApp, runChecks, sleep} from './lib/headless.mjs';
 
-const {chooseView, pressVisible, agent, evaluate, reload, personClicks, personPresses, personSubmits, presses, send, close} =
+const {chooseView, pressVisible, agent, evaluate, reload, personClicks, personPresses, personSubmits, send, close, openNewBoard} =
   await openApp({port: 4193, cdp: 9344, profile: '/tmp/aphrodite-ws-check'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
@@ -33,10 +33,7 @@ const clickData = (action, data = {}) => evaluate(
     Object.assign(b.dataset, ${JSON.stringify(data)}); document.querySelector('#app').append(b); b.click(); b.remove(); return true; })()`);
 
 check('a blank start has one workspace and no projects', async () => {
-  await personClicks('welcome-blank');
-  await sleep(400);
-  assert.equal(await personSubmits('#new-project-form', {name: 'First'}), true);
-  await sleep(700);
+  await openNewBoard('First');
   await personClicks('home');
   await sleep(500);
   assert.equal(await cards(), 1, 'the project we just made is listed');
@@ -171,33 +168,22 @@ check('a project is never lost by moving it', async () => {
   assert.equal(total, 2, 'both projects still exist after the move');
 });
 
-/* 0.3-L4b: a new board looks empty, and the section tools come with a section page (src/editor/starter.ts). */
+/* 0.3-L4b: a new board looks empty (src/editor/starter.ts). */
 const drawn = () => evaluate(`[...document.querySelectorAll('.space-frame:not([hidden])')].map(f => f.querySelector('.frame-name span')?.textContent)`);
-/** 0.3-N4: the section tools live in the panel's 자료 view (its component tabs), on the rail (블록 넣기) and in 빠른 실행 (reference, and the design system the panel's card used to open). */
 const view = chooseView;
-const sectionTools = async () => { await view('assets'); await sleep(150);
-  const got = await evaluate(`({tabs: !!document.querySelector('.library-tabs [data-tab="components"]'), add: !!document.querySelector('.ui-rail [data-pop="rail-block"]')})`);
-  await pressVisible('.ui-rail [data-action="commands"]'); await sleep(250);
-  got.media = await evaluate(`!!document.querySelector('#command-list [data-action="reference"]')`);
-  got.system = await evaluate(`!!document.querySelector('#command-list [data-action="systems"]')`);
-  for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', {type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
-  await sleep(150);
-  return {tabs: got.tabs, add: got.add, media: got.media, system: got.system}; };
-check('a new board shows no frame and no section tools, and A opens nothing', async () => {
+check('a new board shows no frame, and A opens nothing', async () => {
   await clickData('new-project'); await sleep(400);
   assert.equal(await personSubmits('#new-project-form', {name: 'Empty board'}), true);
   await sleep(900);
-  if(await evaluate("!!document.querySelector('.tour-card')"))await pressVisible('.tour-card [data-action="tour-skip"]'); await sleep(300);
   assert.deepEqual(await drawn(), [], 'no frame is drawn');
   await view('layers'); await sleep(150);
   assert.equal(await evaluate(`document.querySelectorAll('.pages-list .ui-row').length`), 0, 'and none is listed');
-  assert.deepEqual(await sectionTools(), {tabs: false, add: false, media: false, system: false});
   assert.equal(await evaluate(`!!document.querySelector('.board-empty')`), true, 'the board says it is empty and how to fill it');
   await evaluate('document.activeElement?.blur(), true');
   await send('Input.dispatchKeyEvent', {type: 'keyDown', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65, text: 'a'});
   await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'a', code: 'KeyA', windowsVirtualKeyCode: 65});
   await sleep(400);
-  assert.equal(await evaluate(`document.querySelector('#modal-root').children.length`), 0, 'A, whose button is not there, opens nothing');
+  assert.equal(await evaluate(`document.querySelector('#modal-root').children.length`), 0, 'A is no shortcut');
 });
 check('a picture pasted onto a new board is the only thing on it', async () => {
   await send('Emulation.setFocusEmulationEnabled', {enabled: true});
@@ -211,22 +197,14 @@ check('a picture pasted onto a new board is the only thing on it', async () => {
   assert.equal(await evaluate(`!!document.querySelector('.space-frame:not([hidden]) .board-media')`), true, 'and it is the picture');
   await sleep(800);
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('[hidden]')].filter(e => getComputedStyle(e).display !== 'none').map(e => e.className || e.tagName)`), [], 'nothing the app hides shows: not the "not on this Mac" line over a picture that is there');
-  assert.deepEqual(await sectionTools(), {tabs: false, add: false, media: false, system: false}, 'a picture is no section page');
   assert.equal(await evaluate(`!!document.querySelector('.board-empty')`), false);
 });
-check('a new frame is drawn, empty, and brings the section tools; deleting its last section keeps it', async () => {
+check('a new page is drawn empty, and says on itself how it is filled', async () => {
   await clickData('new-frame'); await sleep(300);
   assert.equal(await personSubmits('#frame-form', {name: 'Landing'}), true);
   await sleep(700);
-  assert.ok((await drawn()).includes('Landing'), 'the frame is on the board');
-  assert.deepEqual(await sectionTools(), {tabs: true, add: true, media: true, system: true});
-  await personPresses('add', {kind: 'hero'}); await sleep(500);
-  assert.equal(await evaluate(`document.querySelectorAll('#design-canvas [data-block-id]').length`), 1, 'a section went in');
-  const added = await evaluate(`document.querySelector('#design-canvas [data-block-id]').dataset.blockId`);
-  await personPresses('delete-block', {id: added}); await sleep(500);
-  assert.equal(await evaluate(`document.querySelectorAll('#design-canvas [data-block-id]').length`), 0, 'and came out');
-  assert.ok((await drawn()).includes('Landing'), 'the frame stays when its last section is deleted');
-  assert.equal((await sectionTools()).tabs, true);
+  assert.ok((await drawn()).includes('Landing'), 'the page is on the board');
+  assert.match(await evaluate(`document.querySelector('.space-frame.active .ui-board-blank')?.textContent ?? ''`), /에이전트|agent/i);
 });
 
 /* 0.3-L4-3 fix 1: a new board's hidden page, from the board's side (src/editor/starter.ts). */
@@ -240,7 +218,7 @@ const sideBySide = () => evaluate(`(() => { const r = [...document.querySelector
 const newBoard = async name => {
   await clickData('new-project'); await sleep(400);
   assert.equal(await personSubmits('#new-project-form', {name}), true);
-  await sleep(900); if(await evaluate("!!document.querySelector('.tour-card')"))await pressVisible('.tour-card [data-action="tour-skip"]'); await sleep(300);
+  await sleep(900);
 };
 const BRIEFING = '<!doctype html><html><body><h1>Briefing</h1></body></html>';
 check('a new board starts with the camera at its start, wherever the last board was looked at', async () => {
@@ -268,14 +246,14 @@ check('the first page an agent puts on that board is in view', async () => {
   await sleep(900);
   assert.equal(await inView(made.created_pages[0].page_id), true, 'the page is on screen');
 });
-check('with the hidden page still the open one, export offers the agent\'s page and preview shows it', async () => {
+check('with the hidden page still the open one, export offers the agent\'s page and 이 페이지만 보기 shows it', async () => {
   const page = await evaluate(`document.querySelector('.space-frame:not([hidden])')?.dataset.pageId`);
   await personPresses('export'); await sleep(500);
   assert.equal(await evaluate(`document.querySelector('#modal-root [data-action="download-page-html"]')?.dataset.id`), page, 'the page in the dialog is the one on the board');
   await personPresses('close-modal'); await sleep(300);
-  await personPresses('preview'); await sleep(600);
-  assert.match(await evaluate(`document.querySelector('#modal-root .ui-modal-text')?.textContent ?? ''`), /Briefing/);
-  await personPresses('close-modal'); await sleep(300);
+  await pressVisible('.ui-cluster-right [data-action="page-view"]'); await sleep(600);
+  assert.equal(await evaluate(`document.querySelector('#app').dataset.pageView`), page);
+  await personPresses('page-view-close'); await sleep(300);
 });
 check('an unnamed batch is refused, and a named section on the hidden starter page shows that page beside the agent\'s', async () => {
   await sleep(5300);
@@ -291,8 +269,8 @@ check('an unnamed batch is refused, and a named section on the hidden starter pa
 });
 check('a page added to a new board takes the board\'s first place', async () => {
   await newBoard('Placement board');
-  await clickData('add-page'); await sleep(300);
-  assert.equal(await personSubmits('#page-form', {name: 'About'}), true);
+  await clickData('new-frame'); await sleep(300);
+  assert.equal(await personSubmits('#frame-form', {name: 'About'}), true);
   await sleep(700);
   assert.deepEqual(await evaluate(`[...document.querySelectorAll('.space-frame:not([hidden])')].map(f => f.style.left)`), ['0px']);
 });

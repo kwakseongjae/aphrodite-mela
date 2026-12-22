@@ -29,7 +29,7 @@ const HTML_FILE = join(filesDir, 'page.html');
 writeFileSync(HTML_FILE, '<!doctype html><html><head><title>Brought in</title></head><body><h1>Brought in by hand</h1><img src="missing.png"><img src="https://example.invalid/picture.png"></body></html>');
 const removeFiles = () => { try { unlinkSync(PICTURE); unlinkSync(HTML_FILE); rmdirSync(filesDir); } catch {} };
 
-const {pressVisible, chooseView, evaluate, send, personClicks, personPresses, presses, close} = await openApp({port: 4207, cdp: 9367, profile: '/tmp/aphrodite-ledger-profile'});
+const {pressVisible, chooseView, evaluate, send, personClicks, personPresses, presses, close, agent, openSectionBoard} = await openApp({port: 4207, cdp: 9367, profile: '/tmp/aphrodite-ledger-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 
@@ -130,8 +130,21 @@ async function drag(from, to, steps = 8) {
   await mouse('mouseReleased', to);
   await sleep(400);
 }
-/** Selecting is not an edit, so it is done the quickest way. `kind` is a component kind, or a number for the nth component on the page. */
-async function select(kind) {
+/** The page of sections the checks work on (tests/fixtures/section-board.json). */
+const HOME = 'fixture-1';
+/** Opens a page, wherever the check before left the board: an undo goes to the page it changed. Going to a page is looking, so it is done the quickest way and records nothing. */
+async function openPage(id = HOME) {
+  if (await activePage() === id) return;
+  const before = await seq();
+  await evaluate(`(() => { const b = document.createElement('button'); b.dataset.action = 'page'; b.dataset.id = ${JSON.stringify(id)}; document.querySelector('#app').append(b); b.click(); b.remove(); return true; })()`);
+  await sleep(300);
+  assert.equal(await activePage(), id, `page ${id} is open`);
+  assert.equal(await seq(), before, 'opening a page records nothing');
+}
+const activePage = () => evaluate(`document.querySelector('.space-frame.active')?.dataset.pageId ?? null`);
+/** Selecting is not an edit, so it is done the quickest way. `kind` is a component kind, or a number for the nth component on `page`, opened first. */
+async function select(kind, page = HOME) {
+  await openPage(page);
   const id = typeof kind === 'number'
     ? await evaluate(`[...document.querySelectorAll('.space-frame.active .block-wrap[data-block-id]')].filter(e => !e.parentElement.closest('.block-wrap'))[${kind}]?.dataset.blockId ?? null`)
     : await evaluate(`document.querySelector('.space-frame.active .block-wrap[data-kind=${kind}]')?.dataset.blockId ?? null`);
@@ -147,20 +160,16 @@ const frameInView = async () => { await personClicks('zoom-frame'); await sleep(
 const closeDialogs = async () => { await presses('Escape'); await sleep(200); };
 const blockOf = kind => evaluate(`document.querySelector('.space-frame.active .block-wrap[data-kind=${kind}]')?.dataset.blockId ?? null`);
 
-check('a sample project is open and the door is open to agents', async () => {
+check('a board of sections is open and the door is open to agents', async () => {
   // Wide enough that the inspector and the layer list are on screen to be pressed.
   await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
-  await personClicks('welcome-sample');
-  await waitFor(() => evaluate('!!document.querySelector(".space-frame.active [data-block-id]")'), 'the sample canvas');
+  await openSectionBoard();
+  await waitFor(() => evaluate('!!document.querySelector(".space-frame.active [data-block-id]")'), 'the section canvas');
   await personPresses('agent-connect');
   await personPresses('agent-connect-toggle');
   await sleep(250);
   await closeDialogs();
-  await waitFor(() => evaluate(`document.querySelector('.tour-card [data-action="tour-skip"]')?.checkVisibility()`), 'the visible tour Skip button');
-  await personClicks('tour-skip');
-  assert.equal(await evaluate(`document.querySelector('.tour-card') === null`), true, 'Skip removed the tour card');
-  assert.equal(await evaluate(`document.querySelector('#app').dataset.onboarding`), 'done', 'Skip finished onboarding');
-  assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), true, 'agents may edit alongside the person');
+  assert.equal((await agent('state')).state.writes, 'on', 'agents may edit alongside the person');
   await sleep(5_200); // the person's press holds the screen for five seconds
 });
 
@@ -170,7 +179,7 @@ const systems = ['mono', 'toss', 'seed', 'karrot', 'shadcn', 'mui'];
 const payloads = {
   // Sent with a revision, a batch names its page (0.3-R fix 1 #6).
   'edit.apply': async () => ({reason: WHY, base_revision: await revision(), page_id: await (async () => { const pages = (await read('contract', {})).pages; return (pages.find(p => p.active && !p.kind) ?? pages.find(p => !p.kind)).page_id; })(), ops: [{op: 'add', component_kind: 'cta'}]}),
-  'edit.text': async surface => ({reason: WHY, base_revision: await revision(), field: 'title', text: `Written by an agent on ${surface}`, blockId: await blockOf('hero')}),
+  'edit.text': async surface => { await openPage(); return {reason: WHY, base_revision: await revision(), field: 'title', text: `Written by an agent on ${surface}`, blockId: await blockOf('hero')}; },
   'edit.system': async () => ({reason: WHY, base_revision: await revision(), id: systems.shift()}),
   'edit.project-rename': async surface => ({reason: WHY, base_revision: await revision(), name: `Renamed by agent on ${surface}`}),
 };
@@ -193,6 +202,7 @@ for (const row of named) {
 }
 
 check('edit and system without a reason change nothing and say why', async () => {
+  await openPage();
   for (const [kind, payload] of [['edit', {field: 'title', text: 'No reason', blockId: await blockOf('hero')}], ['system', {id: 'astryx'}]]) {
     const before = await seq();
     const result = await read(kind, payload);
@@ -202,6 +212,7 @@ check('edit and system without a reason change nothing and say why', async () =>
 });
 
 check('edit and system written against an older revision are refused with what changed since', async () => {
+  await openPage();
   const old = await revision();
   await agentOn('loopback', 'apply', {reason: WHY, base_revision: old, page_id: (await read('contract', {})).pages.find(p => p.active && !p.kind).page_id, ops: [{op: 'add', component_kind: 'cta'}]});
   await sleep(300);
@@ -263,40 +274,24 @@ check('the six ways an html change can fail all leave the page, the ledger and t
   }
 });
 
-check('the person\'s ⌘Z takes back an agent\'s whole replacement of an html page, exactly', async () => {
+check('the person\'s ⌘Z takes back an agent\'s whole replacement of an html page, exactly, and opens the page it changed', async () => {
+  await openPage();
   const before = (await read('html', {page_id: briefing.id})).html;
   await oneChange('html_set', async () => read('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'html_set', page_id: briefing.id, html: '<p>Rewritten whole.</p>'}]}));
   matches('⌘Z after html_set', await oneChange('⌘Z after html_set', () => presses('z', 4)), {row: 'edit.undo', author: PERSON, source: 'undo'});
   assert.equal((await read('html', {page_id: briefing.id})).html, before);
+  assert.equal(await activePage(), briefing.id, 'the person sees the page their undo changed');
   await sleep(5_200); // the person's press holds the screen for five seconds
 });
 
 /* ---- the screen verbs: what they reach is recorded as the agent's, never the person's ---- */
 
-let startPageId = '';
-const onStartPage = async () => {
-  const contract = await read('contract', {});
-  if (!startPageId) startPageId = contract.active_page_id;
-  assert.equal(contract.active_page_id, startPageId, 'the starting page is still on screen');
-  assert.ok(await blockOf('hero'), 'the starting page hero is on screen');
-};
-const restoreStartPage = async seqToUndo => {
-  const cur = await read('state');
-  assert.equal(cur.seq, seqToUndo, 'the page switch is on top of the ledger');
-  const undone = await read('act', {action: 'undo', data: {seq: String(seqToUndo)}, reason: WHY, base_revision: cur.revision});
-  assert.equal(undone.ok, true, JSON.stringify(undone));
-  await sleep(300);
-  const fit = await read('act', {action: 'page', data: {id: startPageId, nav: 'fit'}, reason: WHY, base_revision: await revision()});
-  assert.equal(fit.ok, true, JSON.stringify(fit));
-  await sleep(300);
-  await onStartPage();
-};
-
-check('act: the action it runs is recorded as the agent, with the reason given', async () => {
-  await onStartPage();
-  const change = await oneChange('act page', async () => read('act', {action: 'page', data: {id: briefing.id}, reason: WHY, base_revision: await revision()}));
-  matches('act page', change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
-  await restoreStartPage(change.seq);
+check('act: going to another page is looking, and records nothing', async () => {
+  await openPage();
+  await changes('act page', 0, async () => { const went = await read('act', {action: 'page', data: {id: briefing.id}}); assert.equal(went.ok, true, JSON.stringify(went)); return went; });
+  assert.equal((await read('contract', {})).active_page_id, briefing.id, 'and the page is open');
+  await changes('act page, fitted', 0, async () => { const back = await read('act', {action: 'page', data: {id: HOME, nav: 'fit'}}); assert.equal(back.ok, true, JSON.stringify(back)); return back; });
+  assert.equal((await read('contract', {})).active_page_id, HOME, 'and back');
 });
 
 // Retired: "use_interface: an action whose handler waits before it commits is still the agent's" was
@@ -305,6 +300,7 @@ check('act: the action it runs is recorded as the agent, with the reason given',
 // awaits before committing now, so we do not keep a check name that the check does not earn.
 
 async function selectByName(kind) {
+  await openPage();
   const id = await blockOf(kind);
   assert.ok(id, `a ${kind} is on the page`);
   const select = () => read('act', {action:'select', data:{id}});
@@ -321,13 +317,15 @@ check('edit: a field an agent changes is recorded as the agent', async () => {
 });
 
 check('act: an agent’s Undo naming the change seq is recorded as the agent', async () => {
+  await openPage();
+  await oneChange('a title to undo', async () => read('edit', {blockId: await blockOf('hero'), field: 'title', text: 'To be taken back', reason: WHY, base_revision: await revision()}));
   const cur = await read('state');
   const change = await oneChange('act undo', async () => read('act', {action: 'undo', data: {seq: String(cur.seq)}, reason: WHY, base_revision: cur.revision}));
   matches('act undo', change, {row: 'edit.undo', author: AGENT, source: 'undo', reason: WHY});
 });
 
 check('command: palette commands are refused 403 for agents and record no change', async () => {
-  await onStartPage();
+  await openPage();
   await changes('command page refused', 0, async () => {
     const reply = await read('command', {query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()});
     assert.equal(reply.status, 403, JSON.stringify(reply));
@@ -336,10 +334,11 @@ check('command: palette commands are refused 403 for agents and record no change
 
 for (const surface of AGENT_SURFACES.filter(s => commandById['screen.ui'].surfaces[s])) {
   check(`use_interface on ${surface}: its act is recorded as the agent and its command is refused 403`, async () => {
-    await onStartPage();
-    const change = await oneChange(`ui act on ${surface}`, async () => agentOn(surface, 'ui', {action: 'act', name: 'page', data: {id: briefing.id}, reason: WHY, base_revision: await revision()}));
-    matches(`ui act on ${surface}`, change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
-    await restoreStartPage(change.seq);
+    await openPage();
+    const made = await oneChange(`a name to undo on ${surface}`, async () => read('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'page', page_id: briefing.id, name: `Briefing ${surface}`}]}));
+    const change = await oneChange(`ui act on ${surface}`, async () => agentOn(surface, 'ui', {action: 'act', name: 'undo', data: {seq: String(made.seq)}, reason: WHY, base_revision: await revision()}));
+    matches(`ui act on ${surface}`, change, {row: 'edit.undo', author: AGENT, source: 'undo', reason: WHY});
+    assert.equal(await activePage(), HOME, 'an agent’s undo on another page takes the person nowhere');
     await changes(`ui command on ${surface} refused`, 0, async () => {
       const reply = await agentOn(surface, 'ui', {action: 'command', query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()});
       assert.equal(reply.status, 403, JSON.stringify(reply));
@@ -491,14 +490,6 @@ check('an agent’s Undo while the person has unsaved words saves them first, as
   await oneChange('the person’s redo', () => presses('z', 4 | 8));
 });
 
-check('a menu change sent for the person cannot be sent again', async () => {
-  // Captured as it passes, then sent again by script with a different value: nobody is named for the second.
-  await evaluate(`(() => { window.__ledgerSaved = null; window.addEventListener('change', e => { if (e.target.id === 'radius-select') window.__ledgerSaved = e; }, true); return true; })()`);
-  matches('the person’s pick', await oneChange('pick radius', async () => pick('#radius-select', await otherOption('#radius-select'))), {row: 'edit.tokens', author: PERSON, source: 'editor:change'});
-  await changes('the same event sent again', 0, async () => evaluate(`(() => { const s = document.querySelector('#radius-select');
-    s.value = [...s.options].find(o => o.value !== s.value).value; s.dispatchEvent(window.__ledgerSaved); return true; })()`));
-});
-
 check('a file reaches a picker the person opened only from the file chooser', async () => {
   // A file the chooser hands over (CDP's DOM.setFileInputFiles sends the browser's own, trusted change)
   // lands as the person's; the same picker given a file by script and a change of its own takes nothing.
@@ -506,9 +497,8 @@ check('a file reaches a picker the person opened only from the file chooser', as
   await send('Page.enable');
   await send('Page.setInterceptFileChooserDialog', {enabled: true});
   try {
-    await personPresses('reference');
-    await sleep(300);
-    await personPresses('upload-reference');
+    await select('hero');
+    await personPresses('block-image');
     await sleep(300);
     assert.equal(await evaluate(`!!document.querySelector('input[type=file][data-upload]')`), true, 'the picker is waiting for a file');
     await changes('a script hands the picker a file', 0, () => evaluate(`(async () => {
@@ -524,10 +514,7 @@ check('a file reaches a picker the person opened only from the file chooser', as
       await sleep(800);
     });
     assert.equal(await evaluate('window.__ledgerFileChange'), true, 'the chooser’s change is the browser’s own');
-    matches('the person chooses a file', chosen, {row: 'edit.reference', author: PERSON, reason: undefined});
-    // The person row below starts from a project with no reference.
-    await personPresses('remove-reference');
-    await sleep(300);
+    matches('the person chooses a file', chosen, {row: 'edit.image', author: PERSON, reason: undefined});
   } finally {
     await evaluate(`document.querySelector('input[type=file][data-upload]')?.remove(), true`);
     await send('Page.setInterceptFileChooserDialog', {enabled: false});
@@ -537,49 +524,32 @@ check('a file reaches a picker the person opened only from the file chooser', as
 
 /* ---- every edit row the person reaches, through one of its controls, by their own input ---- */
 
-const toDirections = async () => {
-  await personPresses('reference');
-  await sleep(300);
-  if (await evaluate(`!!document.querySelector('#modal-root [data-action="demo-reference"]')`)) { await personPresses('demo-reference'); await sleep(1500); }
-  await personPresses('analyze-reference');
-  await waitFor(() => evaluate(`!!document.querySelector('#modal-root [data-action="compare-directions"]')`), 'the analysis', 30);
-  await personPresses('compare-directions');
-  await waitFor(() => evaluate(`!!document.querySelector('#modal-root [data-action="choose-direction"]')`), 'three directions', 30);
-};
-
 /** The page seen on its own before Edit in the app, so the row can say it is the one that opened. */
 let viewed = '';
 /** One control per row; `setup` is not measured, `run` must make exactly one change. */
 const person = {
-  'edit.add': {source: 'catalog:add', run: () => personPresses('add', {kind: 'cta'})},
   'edit.move': {source: 'editor:change', setup: () => select('features'), run: () => pressAt('.inspector [data-action="move-up"]')},
   'edit.duplicate': {source: 'editor:change', setup: () => select('features'), run: () => pressAt('.inspector [data-action="duplicate-block"]')},
   'edit.delete': {source: 'editor:change', setup: () => select('cta'), run: () => pressAt('.inspector [data-action="delete-block"]')},
-  'edit.variant': {source: 'editor:change', setup: () => select('hero'), run: async () => pick('#hero-variant', await otherOption('#hero-variant'))},
-  'edit.layout': {source: 'editor:change', setup: () => select('hero'), run: () => typeInto('[data-layout="height"]', '420')},
-  // A button is a kind more than one library implements; adding one selects it.
-  'edit.component-theme': {source: 'editor:change', setup: async () => { await personPresses('add', {kind: 'button'}); await sleep(300); }, run: async () => pick('#component-provider', await otherOption('#component-provider'))},
-  'edit.image': {source: 'collection:image', setup: () => select('products'), run: () => pressAt('.inspector [data-action="collection-image-demo"][data-index="0"]')},
-  'edit.reference': {source: 'editor:change', setup: () => personPresses('reference'), run: () => pressAt('#modal-root [data-action="demo-reference"]'), after: closeDialogs},
-  'edit.tokens': {source: 'editor:change', run: async () => pick('#radius-select', await otherOption('#radius-select'))},
-  'edit.page-switch': {source: 'editor:change', run: async () => personPresses('page', {id: await evaluate(`[...document.querySelectorAll('.space-frame')].find(f => !f.classList.contains('active')).dataset.pageId`)})},
-  // Edit in the app (0.3-P3): a page the board does not have open, seen on its own, then the person's press opens it on the board.
-  'edit.page-view-edit': {source: 'editor:change', setup: async () => { viewed = await evaluate(`[...document.querySelectorAll('.space-frame')].find(f => !f.classList.contains('active')).dataset.pageId`); await personPresses('page-view', {id: viewed}); }, run: () => pressAt('.page-view [data-action="page-view-edit"]'), after: async () => { assert.equal(await evaluate('document.querySelector("#app").dataset.pageView'), '', 'the page view closed'); assert.equal(await evaluate(`document.querySelector('.space-frame.active')?.dataset.pageId`), viewed, 'and the page seen on its own is the one open on the board'); }},
-  'edit.page-add': {source: 'editor:change', setup: () => personPresses('add-page'), run: () => submit('#page-form', 'name', 'Contact')},
-  'edit.page-sample': {source: 'editor:change', run: () => personPresses('pointer-lab')},
+  // The caption is drawn, and so has a field, only where a hero has no picture: the one on the board's mobile page.
+  'edit.variant': {source: 'editor:change', setup: () => select('hero', 'fixture-7'), run: () => typeInto('.inspector [data-kit-option="placeholder"]', 'A caption by hand')},
+  'edit.layout': {source: 'pointer:move', setup: async () => { await select(1); await frameInView(); }, run: async () => drag(await at('.space-frame.active .block-wrap.selected'), await at('.space-frame.active .block-wrap[data-block-id]:not(.selected)'), 12)},
+  'edit.image': {source: 'collection:image', setup: () => select('products'), run: () => pressAt('.inspector [data-action="collection-image-clear"][data-index="0"]')},
+  // An older board's reference picture (the board under test holds one), taken out from the panel.
+  'edit.reference': {source: 'editor:change', setup: () => chooseView('assets'), run: () => pressAt('.library [data-action="remove-reference"]'), after: () => chooseView('chat')},
+  // Edit in the app (0.3-P3): a page the board shows, seen on its own, then the person's press opens it on the board: looking, which records nothing. (The hidden page a new board has is put on it, a change: tests/board-page-link.test.ts, verify-workspaces.)
+  'edit.page-view-edit': {source: 'editor:change', looks: true, setup: async () => { viewed = await evaluate(`[...document.querySelectorAll('.space-frame')].find(f => !f.classList.contains('active')).dataset.pageId`); await personPresses('page-view', {id: viewed}); }, run: () => pressAt('.page-view [data-action="page-view-edit"]'), after: async () => { assert.equal(await evaluate('document.querySelector("#app").dataset.pageView'), '', 'the page view closed'); assert.equal(await evaluate(`document.querySelector('.space-frame.active')?.dataset.pageId`), viewed, 'and the page seen on its own is the one open on the board'); }},
+  'edit.page-add': {source: 'editor:change', setup: () => personPresses('new-frame'), run: () => submit('#frame-form', 'name', 'Contact')},
   'edit.page-duplicate': {source: 'editor:change', run: () => personPresses('duplicate-page')},
   'edit.page-delete': {source: 'editor:change', run: () => personPresses('delete-page')},
   'edit.page-rename': {source: 'editor:change', setup: () => personPresses('page-menu'), run: () => submit('#page-rename-form', 'name', 'Renamed by hand')},
   'edit.frame': {source: 'frame:move', setup: frameInView, run: async () => { const from = await at('.space-frame.active [data-frame-handle]'); await drag(from, {x: from.x + 90, y: from.y + 40}); }},
   'edit.project-rename': {source: 'editor:change', setup: () => personPresses('project'), run: () => submit('#rename-form', 'name', 'Ledger gate')},
   'edit.content-language': {source: 'project:content-language', setup: async () => { await personPresses('language-settings'); await sleep(200); await pick('#language-settings-form [name="contentLanguage"]', await otherOption('#language-settings-form [name="contentLanguage"]')); }, run: () => pressAt('#language-settings-form [type="submit"]')},
-  'edit.brief': {source: 'editor:change', setup: async () => { await personPresses('brief'); await sleep(200); await typeInto('#brief-form [name="brief"]', 'A calm shop for lamps'); }, run: () => pressAt('#brief-form [type="submit"]')},
-  'edit.vibe': {source: 'vibe:apply', setup: async () => { await personPresses('autofill'); await sleep(200); await pressAt('#vibe-form [type="submit"]'); await sleep(300); }, run: () => pressAt('#modal-root [data-action="apply-vibe"]')},
-  'edit.direction': {source: 'editor:change', setup: toDirections, run: () => pressAt('#modal-root [data-action="choose-direction"][data-index="0"]')},
-  'edit.proposal': {source: 'editor:change', setup: async () => { await toDirections(); await pressAt('#modal-root [data-action="propose-directions"]'); await sleep(400); }, run: async () => personPresses('proposal-keep', {id: await evaluate(`document.querySelector('[data-action="proposal-keep"]').dataset.id`)})},
+  // The board under test holds a page an older app left as a proposal (tests/fixtures/section-board.json).
+  'edit.proposal': {source: 'editor:change', run: async () => personPresses('proposal-keep', {id: await evaluate(`document.querySelector('.space-frame.proposal').dataset.pageId`)})},
   'edit.undo': {source: 'undo', run: () => presses('z', 4)},
   'edit.redo': {source: 'redo', run: () => presses('z', 4 | 8)},
-  'edit.system': {source: 'editor:change', setup: () => personPresses('systems'), run: () => pressAt('#modal-root [data-action="choose-system"][data-system="atelier"]')},
   'edit.text': {source: 'editor:change', setup: () => select('hero'), run: () => typeInto('[data-field="title"]', 'Written by hand')},
   'edit.media': {source: 'media:drop', setup: frameInView, run: async () => {
     const to = await at('#canvas-scroll');
@@ -617,8 +587,8 @@ for (const row of onScreen) {
   check(`${row.id} by the person's own input: one change, the person's, from the row's source`, async () => {
     const recipe = person[row.id];
     if (recipe.setup) { await recipe.setup(); await sleep(250); }
-    const change = await oneChange(`${row.id} by hand`, recipe.run);
-    matches(`${row.id} by hand`, change, {row: row.id, author: PERSON, source: recipe.source, reason: undefined});
+    if (recipe.looks) await changes(`${row.id} by hand`, 0, recipe.run);
+    else matches(`${row.id} by hand`, await oneChange(`${row.id} by hand`, recipe.run), {row: row.id, author: PERSON, source: recipe.source, reason: undefined});
     if (recipe.after) await recipe.after();
     if (await evaluate(`document.querySelector('#modal-root').children.length`)) await closeDialogs();
   });
@@ -647,18 +617,7 @@ check('the person’s hand edit in the inspector is theirs', async () => {
   matches('hand edit', await oneChange('hand edit', () => typeInto('[data-field="text"]', 'Edited by hand')), {row: 'edit.text', author: PERSON, source: 'editor:change'});
 });
 
-check('a component the person drops from the catalog onto the page is theirs', async () => {
-  // A trusted native drop, as the catalog's own dragstart would carry it.
-  await frameInView();
-  const to = await at('.space-frame.active .block-wrap[data-block-id]:not(.selected)');
-  const data = {items: [{mimeType: 'application/aphrodite-component', data: 'cta'}], dragOperationsMask: 1};
-  matches('drop', await oneChange('drop', async () => {
-    for (const type of ['dragEnter', 'dragOver', 'drop']) await send('Input.dispatchDragEvent', {type, x: to.x, y: to.y, data});
-  }), {row: 'edit.add', author: PERSON, source: 'catalog:drop'});
-});
-
 check('a component the person drags to another place on the canvas is theirs', async () => {
-  await frameInView();
   const target = await select(0);
   await select(1);
   await frameInView();
@@ -669,7 +628,9 @@ check('a component the person drags to another place on the canvas is theirs', a
 });
 
 check('a layer the person drags to a new place is theirs', async () => {
-  await evaluate(`(() => { const b = document.createElement('button'); b.dataset.action = 'tab'; b.dataset.tab = 'layers'; document.querySelector('#app').append(b); b.click(); b.remove(); return true; })()`);
+  await openPage();
+  // The layers are a view of the left panel, which the person opens from its head.
+  await chooseView('layers');
   await sleep(300);
   // Both rows are measured after one scroll: scrolling to the second could move the first out from under its measure.
   const grips = await evaluate(`(() => { const pair = [...document.querySelectorAll('[data-layer-grip]')].slice(1, 3); pair[0]?.scrollIntoView({block: 'center'}); return pair.map(g => { const r = g.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height}; }); })()`);

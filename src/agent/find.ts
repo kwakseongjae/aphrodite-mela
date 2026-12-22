@@ -4,6 +4,7 @@ import {isStarterPage} from '../editor/starter';
 import {clip, wholeText} from '../text';
 import type {Library, ProjectEntry} from '../workspace/library';
 import {DEFAULT_WORKSPACE_ID} from '../workspace/workspaces';
+import {kindOf} from '../workspace/kinds';
 import {editableFields} from './bridge';
 
 export const FIND_DEFAULT_LIMIT = 20;
@@ -25,6 +26,8 @@ export type FindMatch =
       page_count: number;
       revision: string;
       updated_at: string;
+      /** What the person keeps it as (src/workspace/kinds.ts), when it is not a draft. */
+      board_kind?: 'oneoff' | 'record';
       snippet?: string;
     }
   | {
@@ -213,6 +216,7 @@ export function findInLibrary(library: Library, options: FindOptions = {}): Find
         page_count: p.pages.filter(pg => !isStarterPage(p, pg)).length,
         revision: agentRevision(p),
         updated_at: entry.updatedAt,
+        ...(kindOf(entry) !== 'draft' ? {board_kind: kindOf(entry) as 'oneoff' | 'record'} : {}),
         ...(snippet ? {snippet} : {}),
       })) break scan;
     }

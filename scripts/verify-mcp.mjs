@@ -85,9 +85,9 @@ check('every tool is named, described and annotated honestly', async () => {
   assert.deepEqual(destructive, ['aphrodite_delete_image'], 'deleting a picture is the only destructive tool');
 });
 
-check('nothing that could approve a direction is offered', async () => {
+check('nothing that could choose a page or reopen a record is offered', async () => {
   const text = JSON.stringify(manifest).toLowerCase();
-  assert.ok(!manifest.some(t => t.name.includes('approve')), 'no approval tool exists');
+  for (const word of ['approve', 'choose', 'choice', 'kind', 'reopen']) assert.ok(!manifest.some(t => t.name.includes(word)), `no tool to ${word}`);
   assert.match(text, /person|human/, 'the tools say whose decision that is');
 });
 

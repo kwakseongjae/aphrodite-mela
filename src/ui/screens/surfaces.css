@@ -1,6 +1,6 @@
 /*
  * Surfaces drawn outside main.ts (0.3-L4 ②): where the parts go on the help menu, the command
- * palette, the toast stack, the update card, the welcome sheet and tour, the files dialog
+ * palette, the toast stack, the update card, the first-run sheet, the files dialog
  * and the language dialog. Colour, type and controls come from components.css; this sheet places them.
  */
 
@@ -10,10 +10,8 @@
 
 /* The command palette, inside the dialog frame (src/editor/command-palette.ts). */
 
-/* The toast stack (#toast in index.html, src/design/toasts.ts): above the dock on the board, low on home. */
-.ui-toast-stack { position: fixed; left: 50%; bottom: var(--ui-space-5); transform: translateX(-50%); z-index: 100; display: grid; justify-items: center; gap: var(--ui-space-2); max-width: calc(var(--ui-control-lg) * 13); pointer-events: none; font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); word-break: keep-all; }
-.ui-toast-stack[data-screen="editor"] { bottom: calc(var(--ui-space-7) * 2); }
-.ui-toast-stack > .ui-toast { appearance: none; margin: 0; border: 0; font: inherit; text-align: left; cursor: default; pointer-events: auto; max-width: 100%; height: auto; min-height: var(--ui-control-lg); padding: var(--ui-space-2) var(--ui-space-4); animation: ui-toast-in var(--ui-dur) var(--ui-ease); }
+/* The toast stack (#toast in index.html, src/design/toasts.ts): low in the middle, on the board and on Home. */
+.ui-toast-stack { position: fixed; left: 50%; bottom: var(--ui-space-5); transform: translateX(-50%); z-index: 100; display: grid; justify-items: center; gap: var(--ui-space-2); max-width: calc(var(--ui-control-lg) * 13); pointer-events: none; font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); word-break: keep-all; }.ui-toast-stack > .ui-toast { appearance: none; margin: 0; border: 0; font: inherit; text-align: left; cursor: default; pointer-events: auto; max-width: 100%; height: auto; min-height: var(--ui-control-lg); padding: var(--ui-space-2) var(--ui-space-4); animation: ui-toast-in var(--ui-dur) var(--ui-ease); }
 .ui-toast-stack > .ui-toast.ui-toast-undo { padding-right: var(--ui-space-2); }
 .ui-toast-text { min-width: 0; }
 .ui-toast > .ui-toast-text { appearance: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
@@ -40,19 +38,9 @@
 .ui-update .update-more { position: relative; }
 .ui-update .update-menu { position: absolute; right: 0; bottom: calc(100% + var(--ui-space-1)); z-index: 1; }
 
-/* The welcome sheet and the tour (src/workspace/onboarding.ts). */
-.ui-welcome { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--ui-space-6); align-items: center; font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); word-break: keep-all; }
-.ui-welcome-art { padding: var(--ui-space-4); border-radius: var(--ui-radius-3); background: var(--ui-bg-sunken); }
-.ui-welcome-art > img { display: block; width: 100%; height: auto; mix-blend-mode: var(--ui-art-blend); }
-.ui-welcome-body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ui-space-4); min-width: 0; }
-.ui-welcome-points { display: flex; flex-direction: column; gap: var(--ui-space-3); margin: 0; padding: 0; list-style: none; }
-.ui-welcome-points > li { display: flex; align-items: flex-start; gap: var(--ui-space-3); }
-.ui-welcome-points > li > .ui-icon { margin-top: calc(var(--ui-space-1) / 2); color: var(--ui-mark); }
-.ui-welcome-points strong { display: block; margin-bottom: calc(var(--ui-space-1) / 2); font-weight: var(--ui-w-semibold); }
-.ui-welcome-points span { color: var(--ui-text-2); }
-.ui-welcome-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
-.ui-welcome-body > .ui-help { margin: 0; }
-.ui-popover.tour-card { position: absolute; pointer-events: auto; animation: ui-toast-in var(--ui-dur) var(--ui-ease); }
+/* The first-run sheet (src/workspace/onboarding.ts). */
+.ui-welcome { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-4); font-family: var(--ui-font-sans); }
+.ui-welcome-art { display: block; margin: 0 0 var(--ui-space-3); mix-blend-mode: var(--ui-art-blend); }
 
 /* The files dialog's body (src/workspace/vault.ts). */
 .ui-vault { display: flex; flex-direction: column; gap: var(--ui-space-3); font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); word-break: keep-all; }
@@ -84,12 +72,11 @@
 .ui-keys-row dd.ui-keys-seq { gap: calc(var(--ui-space-1) + var(--ui-ring)); }
 .ui-keys-alt { display: inline-flex; align-items: center; gap: var(--ui-space-1); }
 .ui-keys-or, .ui-keys-word, .ui-keys-sep { font-size: var(--ui-text-12); color: var(--ui-text-2); }
-.ui-keys-star { margin-left: var(--ui-ring); color: var(--ui-text-2); }
 .ui-keys-note { margin: 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-keys-note .ui-keys { vertical-align: calc(var(--ui-hairline) * -1); margin-right: var(--ui-hairline); }
 .ui-keys-note + .ui-keys-note { margin-top: calc(var(--ui-space-3) * -1); }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-toast-stack > .ui-toast, .ui-popover.tour-card, .ui-update > .ui-progress[data-indeterminate] > .ui-progress-bar { animation: none; }
+  .ui-toast-stack > .ui-toast, .ui-update > .ui-progress[data-indeterminate] > .ui-progress-bar { animation: none; }
   .ui-modal.ui-keys-modal::after { transition: none; }
 }

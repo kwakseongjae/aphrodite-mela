@@ -135,11 +135,11 @@ test('with reduced motion the tooltip appears without a fade',async()=>{
   await page.emulateMedia({reducedMotion:null});
 });
 
-test('a control that cannot be used looks it: Preview on an empty board is dimmed like a disabled one',async()=>{
+test('a control that cannot be used looks it: seeing one page on an empty board is dimmed like a disabled one',async()=>{
   const {page}=rig;
   await page.evaluate('scene.board("Empty")');
-  const off=page.locator('[data-action="preview"][aria-disabled="true"]').first();
-  assert.ok(await off.count(),'Preview is off on an empty board');
+  const off=page.locator('[data-action="page-view"][aria-disabled="true"]').first();
+  assert.ok(await off.count(),'it is off on an empty board');
   assert.equal(await off.evaluate(el=>getComputedStyle(el).opacity),'0.4');
 });
 

@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import {initialProject,makeBlock,parseProject,fingerprint} from '../src/model';
 import {sceneManifest} from '../src/components';
 import {collectionRows} from '../src/design/collection';
-import {planVibe} from '../src/design/vibe';
 import {layerMove} from '../src/editor/layer-reorder';
 import {applyEditorCommand} from '../src/editor/commands';
 import {changeReceipt} from '../src/agent/run';
@@ -16,11 +15,6 @@ test('reference variants and per-item media round-trip and are included in scene
  assert.deepEqual(collectionRows(products).map(r=>r.image),products.itemImages);
  delete products.itemImages;assert.ok(collectionRows(products).every(r=>r.image===products.image));
  for(const bad of [['https://untrusted/image.png'],Array(31).fill(''),[null]])assert.throws(()=>parseProject(JSON.stringify({...p,pages:[{...p.pages[0],blocks:[{...products,itemImages:bad}]}]})),/collection images/);
-});
-test('missing media counts visible product slots after planned copy changes',()=>{
- const b=makeBlock('products');let plan=planVibe([b],'lighting',{copy:true,images:true,replace:false,language:'en'});
- assert.equal(plan.missingAssets.length,1);assert.deepEqual(plan.missingImageSlots.map(s=>s.index),[0,1,2]);
- b.itemImages=['/assets/lighting-hero.png',''];plan=planVibe([b],'lighting',{copy:true,images:true,replace:false,language:'en'});assert.deepEqual(plan.missingImageSlots.map(s=>s.index),[1,2]);
 });
 test('layer drop positions are reversible, reject cycles and report pure order changes',()=>{
  const p=initialProject(),blocks=p.pages[0].blocks,[nav,hero,feature,products]=blocks,before=structuredClone(p);

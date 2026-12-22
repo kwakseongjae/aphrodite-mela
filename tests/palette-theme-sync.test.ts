@@ -6,7 +6,7 @@ import {editorCalls,noop} from './support/editor-calls';
 /* 0.3-L5 fix 2 (#7, #23): a theme picked in another tab moves the open palette's check too (0.3-N4: the check of 빠른 실행), keeping what was typed. */
 test('a theme picked in another tab marks the new theme current in the open palette',()=>{
   let painted='';
-  const ctx={hasSelection:false,canUndo:false,canRedo:false,approved:false,viewport:'desktop' as const,theme:'light'};
+  const ctx={hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop' as const,theme:'light'};
   const list={replaceWith:(next:{html:string})=>{painted=next.html;}},search={value:'theme',setAttribute:noop,removeAttribute:noop};
   const screen={theme:'light',screen:'editor',uiLanguage:'en',ctx,commandPaletteHtml,commandTable,applyTheme:noop,paintPaper:async()=>{},themeRows:()=>'',hydrateIconsIn:noop,render:noop,
     document:{documentElement:{},querySelectorAll:()=>[]},

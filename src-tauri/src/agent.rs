@@ -482,7 +482,7 @@ mod tests {
         }
         let actual: Vec<String> = ROUTES.iter().map(|s| (*s).to_string()).collect();
         assert_eq!(actual, expected, "src-tauri/src/agent.rs ROUTES must match src/agent/commands.mjs");
-        for forbidden in ["approve", "allow", "decline", "disconnect", "forget", "repoint", "delete", "connect_ask", "connect_preview", "connect_apply", "connect_remove"] {
+        for forbidden in ["approve", "choice", "choose", "kind", "reopen", "allow", "decline", "disconnect", "forget", "repoint", "delete", "connect_ask", "connect_preview", "connect_apply", "connect_remove"] {
             assert!(!ROUTES.iter().any(|r| r.contains(forbidden)), "person-only verb {forbidden} must not have an agent route");
         }
     }
@@ -496,6 +496,7 @@ mod tests {
         assert_eq!(route_kind(&Method::Get, "/agent/"), None);
         assert_eq!(route_kind(&Method::Get, "/agent"), None);
         assert_eq!(route_kind(&Method::Post, "/agent/approve"), None, "nothing approves");
+        for path in ["/agent/choice", "/agent/choice-make", "/agent/kind-set"] { assert_eq!(route_kind(&Method::Post, path), None, "nothing decides for the person"); }
         assert_eq!(route_kind(&Method::Put, "/agent/apply"), None);
         assert_eq!(route_kind(&Method::Get, "/AGENT/STATE"), None);
     }

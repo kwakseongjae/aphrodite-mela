@@ -1,6 +1,6 @@
 /**
  * One popover for every menu of the frame (0.3-N4): a trigger carries `data-pop="<id>"` (and `data-pop-side`: bottom by
- * default, right on the rail, top above the request bar); what the menu holds comes from the function registered for that id,
+ * default, right on the rail, top above the foot); what the menu holds comes from the function registered for that id,
  * and its rows are ordinary `ui-menu-item` controls with their `data-action`, so pressing one runs through the same
  * dispatcher as any button. It opens under (or beside) its trigger and stays in the window; it closes on a row, on Escape,
  * on a press outside it, when the window changes size and when the board scrolls; Escape and a row give the focus back to
@@ -12,7 +12,7 @@ import {pressOrigin} from './press';
 type Side='top'|'right'|'bottom'|'left';
 type Open={selector:string;id:string;box:HTMLElement;trigger:HTMLElement;level:number};
 const menus=new Map<string,()=>string>();
-let layer:HTMLElement|undefined,open:Open[]=[],hydrate:(el:HTMLElement)=>void=()=>{},changed:()=>void=()=>{};
+let layer:HTMLElement|undefined,open:Open[]=[],hydrate:(el:HTMLElement)=>void=()=>{};
 
 /** What the menu with this id holds, drawn each time it opens. */
 export function registerPop(id:string,items:()=>string){menus.set(id,items);}
@@ -35,7 +35,6 @@ export function closePops(level=0,focusBack=false){
   const trigger=(p:Open)=>p.trigger.isConnected?p.trigger:document.querySelector<HTMLElement>(p.selector);
   for(const p of closing){p.box.remove();trigger(p)?.setAttribute('aria-expanded','false');}
   if(focusBack)trigger(closing[0])?.focus({preventScroll:true});
-  changed();
 }
 export function dismissMenus(){
   closePops(0,!!document.activeElement?.closest('.ui-pop'));
@@ -69,9 +68,7 @@ export function openPop(trigger:HTMLElement,byKey=false,level=0){
   const scope=region?'.'+CSS.escape(region.classList[0])+' ':'';
   const selector=scope+`[data-${level?'sub':'pop'}="${CSS.escape(id)}"]`+[...trigger.classList].map(cls=>'.'+CSS.escape(cls)).join('');
   open.push({id,box,trigger,level,selector});
-  // Told once it shows, and again once its fade has ended, so what points at a row (the tour) finds it visible.
-  box.addEventListener('transitionend',()=>changed(),{once:true});
-  requestAnimationFrame(()=>{box.classList.add('is-open');changed();});
+  requestAnimationFrame(()=>box.classList.add('is-open'));
   if(byKey)rows(box)[0]?.focus({preventScroll:true});
 }
 function move(box:HTMLElement,by:number|'first'|'last'){
@@ -81,10 +78,10 @@ function move(box:HTMLElement,by:number|'first'|'last'){
   list[next].focus({preventScroll:true});
 }
 
-/** Installs the popover layer and its listeners; `hydrateIcons` draws the icons a menu's rows carry, `onChange` hears a menu open or close. */
-export function installPops(hydrateIcons:(el:HTMLElement)=>void,onChange:()=>void=()=>{}){
-  if(layer)return;hydrate=hydrateIcons;changed=onChange;
-  // First in the body: what opened on top of a menu later (a tour card, a dialog) takes Escape before it.
+/** Installs the popover layer and its listeners; `hydrateIcons` draws the icons a menu's rows carry. */
+export function installPops(hydrateIcons:(el:HTMLElement)=>void){
+  if(layer)return;hydrate=hydrateIcons;
+  // First in the body: what opened on top of a menu later (a dialog) takes Escape before it.
   layer=document.createElement('div');layer.className='ui-pop-layer';document.body.prepend(layer);
   // A trigger opens its menu (a second press closes it); detail 0 is a click made by a key, which focuses the first row.
   document.addEventListener('click',e=>{

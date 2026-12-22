@@ -8,16 +8,19 @@
  * Every size is added up from the zip's own directory before a byte is unpacked, and no entry unpacks past
  * the size it declared or a cap of its own. The project is read by parseProject, each page by htmlProblem,
  * each file by its first bytes and the hash of its bytes, which must be its name, and the history by
- * readLedger. A received board is always a new board: a new id, and no approval, which no file can give.
+ * readLedger. A received board is always a new board: a new id, and a choice it carries is the other copy's.
  */
 import {Inflate, strFromU8, strToU8, zipSync, type Zippable} from 'fflate';
 import {LEFT_OUT_ALL, MAX_LEFT_OUT, MAX_PROJECT, parseProject, uid, type Project} from './model';
 import {filesNamed, htmlProblem, isFreePage, MAX_PAGE_HTML, mediaExtension, mediaNamed, sniffBoardFile, sniffMedia, type FrameHost} from './free-page';
 import {LEDGER_BUDGET, readLedger} from './ledger/types';
-import {designOf, fitSaved} from './ledger/ledger';
+import {fitSaved} from './ledger/ledger';
 import {MAX_EXPORT_FILE} from './page-export';
 import {savedText, utf8Length} from './workspace/library';
 import {localRefsIn} from './design/local-images';
+import {vouch} from './choice/choice';
+import {asSent, type Sent} from './sent';
+import {boardKinds, type BoardKind} from './workspace/kinds';
 import {halfPairIn} from './text';
 import {boardScheme} from './board-scheme.mjs';
 import named from '../src-tauri/board-file.json';
@@ -44,13 +47,15 @@ const PAGE = /^pages\/(\d{4})\.html$/;
 const pageEntry = (index: number) => `pages/${String(index + 1).padStart(4, '0')}.html`;
 /** board.json says which board file format it is; a reader refuses a newer one by name (0.3-P3-fix2 #6). */
 const FORMAT_KEY = 'aphroditeBoardFile';
+/** What the board was kept as where it was sent from (src/workspace/kinds.ts): information, never what it is here. */
+const KIND_KEY = 'aphroditeSentAs';
 export const BOARD_FILE_FORMAT = 1;
 /**
  * What a board file's texts may come to, in characters, read as they are unpacked and counted the same by the writer
  * (0.3-P3-fix3 #6): what a project holds, and the file's own envelope (its format) on top. The texts are the project's
  * words less what JSON adds around them, so a project a save holds always fits.
  */
-const MAX_TEXTS = MAX_PROJECT + JSON.stringify({[FORMAT_KEY]: BOARD_FILE_FORMAT}).length;
+const MAX_TEXTS = MAX_PROJECT + JSON.stringify({[FORMAT_KEY]: BOARD_FILE_FORMAT, [KIND_KEY]: 'record'}).length;
 const MEDIA = /^media\/([0-9a-f]{64})\.(png|jpg|gif|webp|mp4|webm|woff2?|ttf|otf|wav|ogg|mp3)$/;
 /** A picture from the image library a section page shows (`local:<id>`), carried by its id: what src-tauri/src/image_library.rs keeps, at most 12 MB. */
 const LOCAL = /^local\/([0-9a-f]{16})\.(png|jpg|webp)$/;
@@ -252,6 +257,8 @@ export function carriedNow(project: Project, files: string[]): boolean {
 
 /** What a board file was read into: the project, never yet saved anywhere, the files it carried and those left out and why. */
 export type ReadBoard = {
+  /** What it was kept as where it was sent from, to say; here it starts as a draft, as every board does. */
+  sentAs: BoardKind;
   project: Project; files: number; left: {file: string; why: string}[];
   /** The image library's pictures it carried, for the caller to put in this board's library once the board is in. */
   pictures: {id: string; mime: string; name: string; read: () => Uint8Array}[];
@@ -293,10 +300,11 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
   const format = raw[FORMAT_KEY];
   if (typeof format === 'number' && format > BOARD_FILE_FORMAT) refuse(`it was made by a newer Aphrodite (board file format ${format}); this one reads format ${BOARD_FILE_FORMAT}`);
   if (format !== BOARD_FILE_FORMAT) refuse('board.json does not say it is a board file this Aphrodite reads');
-  delete raw[FORMAT_KEY];
+  const sentAs = boardKinds.find(k => k === raw[KIND_KEY]) ?? 'draft';
+  delete raw[FORMAT_KEY]; delete raw[KIND_KEY];
   // What a file says about approval, its own id and its history is not read from board.json: a received
-  // board is new, unapproved, and its history comes from ledger/ alone.
-  delete raw.approvedFingerprint; delete raw.ledger; delete raw.leftOut;
+  // board is new, was approved nowhere on this Mac, and its history comes from ledger/ alone.
+  delete raw.approvedFingerprint; delete raw.approvedBefore; delete raw.ledger; delete raw.leftOut;
   // The board is measured with the id it was written with, so one a save held still fits (0.3-P3-fix4); it is given
   // its own new id once read. An id a board could not have is measured as a new one.
   if (typeof raw.id !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(raw.id)) raw.id = uid();
@@ -351,13 +359,14 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
   let project: Project;
   try {
     project = parseProject(JSON.stringify(raw));
+    // The choice it carries is the other copy's, whoever it names: nobody here made it (src/choice/choice.ts).
+    vouch(project, new Date().toISOString(), 'file');
     const ledger = history ? readLedger(history) : undefined;
     if (ledger) { project.ledger = ledger; fitSaved(project); }
     // Read again from the text it would be written as (0.3-R fix 3 #12): a history with no room left goes, not the board.
     project = parseProject(savedText(project));
     project.id = uid();
   } catch (error) { refuse(`board.json: ${error instanceof Error ? error.message : String(error)}`); }
-  delete project!.approvedFingerprint;
   // What it came without, as this reader found it (0.3-R ④): shown wherever this Mac has it, never sent on with the board.
   if (left.length) project!.leftOut = [...new Set(left.map(l => l.file))];
   // A list that would be cut is no list: such a board is refused, never sent on with files it named and did not carry (0.3-R fix 2 #13).
@@ -368,7 +377,7 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
   // The board given back is read from that text, so what is saved and what opens agree (0.3-R fix 3 #12).
   project = parseProject(saved);
   return {
-    project: project!, files: verified.length, left, pictures,
+    sentAs, project: project!, files: verified.length, left, pictures,
     place: async () => {
       for (const [sha, name, mime] of verified) {
         const stored = await host.put(new Blob([zip.read(name) as Uint8Array<ArrayBuffer>], {type: mime}));
@@ -384,13 +393,15 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
  * any file is read; the image library's pictures, small, are read first to be measured. Each html page is an entry
  * named by its place in the board (pages/0001.html), never by its id. A file the board names but does not have is
  * left out and said so.
- * Approval does not travel: the person who opens it has not approved anything. The history does only when `history` asks for
- * it: the file is made to be handed to someone else.
+ * That a board was approved on this Mac does not travel. The history does only when `history` asks for it, since the file is made to
+ * be handed to someone else, and what else goes is `asSent`'s to say. The choices go with the pages kept beside them, inside
+ * board.json, so an older Aphrodite still opens the file and reads no choice: all of them with the history, the standing one alone without it.
  */
-export async function writeBoardFile(whole: Project, host: Pick<FrameHost, 'stat' | 'read'> & {local?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>}, options?: {history?: boolean}): Promise<{bytes: Uint8Array; left: string[]}> {
-  const project = options?.history ? whole : designOf(whole);
-  const board = JSON.parse(JSON.stringify({...project, ledger: undefined, approvedFingerprint: undefined, leftOut: undefined})) as Project & Record<string, unknown>;
+export async function writeBoardFile(whole: Project, host: Pick<FrameHost, 'stat' | 'read'> & {local?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>}, sent: Sent & {kind?: BoardKind} = {}): Promise<{bytes: Uint8Array; left: string[]}> {
+  const project = asSent(whole, sent);
+  const board = JSON.parse(JSON.stringify({...project, ledger: undefined, approvedBefore: undefined, leftOut: undefined})) as Project & Record<string, unknown>;
   board[FORMAT_KEY] = BOARD_FILE_FORMAT;
+  if (sent.kind && sent.kind !== 'draft') board[KIND_KEY] = sent.kind;
   const texts: Record<string, string> = {};
   const half = halfPairWhere(project);
   if (half) refuse(`${half} holds half of a surrogate pair on its own, which no file can carry and no Mac can save. Write the whole character, or leave it out.`);

@@ -102,14 +102,14 @@ function complaints(file:string,source:string){
 test('every text field the app draws asks the browser for no suggestions of earlier values',()=>{
   const fields=sources().flatMap(([f,s])=>fieldsIn(f,s));
   assert.deepEqual(files.filter(f=>f.endsWith('.tsx')),[],'the walk cannot read JSX: draw the field in a template, or teach the walk JSX first');
-  assert.ok(fields.filter(f=>f.text).length>=30,`the walk found only ${fields.filter(f=>f.text).length} text fields; it no longer reads the templates`);
+  assert.ok(fields.filter(f=>f.text).length>=20,`the walk found only ${fields.filter(f=>f.text).length} text fields; it no longer reads the templates`);
   assert.deepEqual(fields.filter(f=>f.unreadable).map(f=>`${f.file}:${f.line} ${f.mark}`),[],'write each field as one whole tag, or give createElement a variable, so the walk can read it');
   assert.deepEqual(sources().flatMap(([f,s])=>complaints(f,s)),[]);
 });
 
 test('the walk flags a field whose autocomplete is taken away, and only that one',()=>{
   const main=readFileSync(new URL('main.ts',src),'utf8');
-  const at=main.indexOf('id="page-form"'),start=main.indexOf('<input',at),end=main.indexOf('>',start)+1;
+  const at=main.indexOf('id="frame-form"'),start=main.indexOf('<input',at),end=main.indexOf('>',start)+1;
   const tag=main.slice(start,end).replace(/\sautocomplete="[^"]*"/,'');
   const withOff=main.slice(0,start)+tag.replace('<input','<input autocomplete="off"')+main.slice(end);
   const without=main.slice(0,start)+tag+main.slice(end);

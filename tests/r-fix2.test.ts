@@ -63,8 +63,6 @@ test('queued opens and late handlers keep to the screen and the opening they beg
   assert.match(main, /function sameBoard\(\):\(\)=>boolean\{const id=project\.id,session=editSession;return \(\)=>\{if\(screen==='editor'&&project\.id===id&&editSession===session\)return true;/);
   const open = main.slice(main.indexOf("case 'hub-open':"), main.indexOf("case 'hub-open':") + 400);
   assert.match(open, /await leave\(\(\)=>\{\n[^\n]*\n\s*if\(screen!=='home'\)(?:return;|\{d\.outcome=)/);
-  const demo = main.slice(main.indexOf("case 'demo-reference':"), main.indexOf('\n', main.indexOf("case 'demo-reference':")));
-  assert.ok(demo.indexOf('if (!here()) break;') > demo.indexOf('await readImage('), 'the sample reference, after its fetch');
   assert.match(main, /const assign=\(image:string\)=>\{if\(!here\(\)\)return;/, 'a collection picture');
 });
 
@@ -112,9 +110,9 @@ test('doing what the notice says sends the picture: putting it back takes it off
   assert.equal(sent.pictures, 1, 'and now it goes out');
   assert.deepEqual(await counted(p, outgoing(p, files, local)), {count: 0, bytes: 0, locals: 1, held: 0, all: false, pictures: 0});
   const apply = main.slice(main.indexOf("case 'apply-local':"), main.indexOf("case '", main.indexOf("case 'apply-local':") + 20));
-  assert.equal((apply.match(/freed\(\)/g) ?? []).length, 3, 'whether it went on a section, became the reference, or is on the board already');
+  assert.equal((apply.match(/freed\(\)/g) ?? []).length, 2, 'whether it went on a block or is on the board already');
   assert.match(apply, /\}else if\(localRefsIn\(project\)\.includes\(id\)&&freed\(\)\)toast\(/, 'a picture the board already shows, the reference say, is freed by pressing it, and said so only when it was');
-  assert.match(apply, /const freed=\(\)=>\{if\(d\.author\.kind==='person'&&carriedNow\(project,\[src\]\)\)\{persist\(\);return true;\}return false;\};/);
+  assert.match(apply, /const freed=\(\)=>\{if\(d\.author\.kind==='person'&&carriedNow\(project,\[src\]\)\)\{persist\(true,d\);return true;\}return false;\};/);
   assert.match(main, /function carriedSummary\(board:Project\):Promise<string>\{\n\s*const go=outgoing\(board,frameHost,id=>resolveLocalBytes\(id,board\.id\)\);const \{count,bytes,locals,held,all,pictures\}=await outgoingCount\(board,go\);/);
 });
 test('a board whose list could not be read does not tell the person to put a file back, since that cannot send it', () => {
@@ -122,13 +120,11 @@ test('a board whose list could not be read does not tell the person to put a fil
   assert.match(main, /withheldNote\(go\.withheld\.size,go\.all\)/);
 });
 
-/* 19: what a read or an import adds after the cap was checked (an approval in today's form, a clearing recorded, the list of
-   files a board came without) is held to the cap on the text that is written: the history gives way, the approval and the
-   list are kept whole. */
+/* 19: what a read or an import adds after the cap was checked (the list of files a board came without, that it was approved before
+   pages could be chosen) is held to the cap on the text that is written: the history gives way, the list and the fact are kept. */
 import {emptyLedger, record, designOf} from '../src/ledger/ledger.ts';
-import {APPROVAL_CLEARED, SYSTEM} from '../src/ledger/types.ts';
 import {readLibrary, LIBRARY_KEY} from '../src/workspace/library.ts';
-import {MAX_PROJECT} from '../src/model.ts';
+import {fingerprint, MAX_PROJECT} from '../src/model.ts';
 /** A board `under` characters under the cap with its history, naming `refs` files, its history `changes` big edits long. */
 function nearCap(refs: number, under: number, changes: number, extra: Partial<Project> = {}): Project {
   let p = initialProject(); delete p.ledger;
@@ -161,13 +157,12 @@ test('a board file is held to the cap with the list of files it came without, be
   assert.equal(got.project.leftOut?.length, 3000);
   assert.ok(JSON.stringify(got.project).length <= MAX_PROJECT, `${JSON.stringify(got.project).length} characters`);
 });
-test('a library read that records a stale approval\'s clearing holds the board to the cap before it is written back', () => {
-  const p = nearCap(0, 10, 3, {approvedFingerprint: 'stale'});
+test('a library read that keeps the fact of an old approval holds the board to the cap before it is written back', () => {
+  const p = nearCap(0, 80, 3); Object.assign(p, {approvedFingerprint: fingerprint(p)});
   const values = new Map<string, string>([[LIBRARY_KEY, JSON.stringify({version: 1, entries: [{project: p, createdAt: '2026-11-24T00:00:00.000Z', updatedAt: '2026-11-24T00:00:00.000Z', pinned: false, archived: false}]})]]);
   const read = readLibrary({getItem: (k: string) => values.get(k) ?? null, setItem: () => {}} as never);
   const got = read.entries[0].project;
-  assert.equal(got.approvedFingerprint, undefined);
-  assert.equal(got.ledger?.changes.at(-1)?.reason, APPROVAL_CLEARED, 'the clearing is recorded');
+  assert.deepEqual([got.approvedBefore, 'approvedFingerprint' in got], [true, false]);
   assert.ok(JSON.stringify(got).length <= MAX_PROJECT, `${JSON.stringify(got).length} characters`);
 });
 
@@ -217,14 +212,13 @@ test('a frame\'s copy is written with the names of the copies the window\'s fram
   assert.match(readFileSync(new URL('../src-tauri/src/board.rs', import.meta.url), 'utf8'), /pub fn free_page_write\(app: AppHandle, page: String, key: String, html: String, shown: Option<Vec<String>>\)/);
 });
 
-/* 9 (low): the single-project form before the library drops a stale approval with the clearing in the board's own ledger too. */
+/* 9 (low): the single-project form before the library keeps the fact of an approval that held, and none of a stale one. */
 import {LEGACY_KEY} from '../src/workspace/library.ts';
-test('moving the single-project form into the library records the clearing of a stale approval', () => {
-  const p = {...initialProject(), approvedFingerprint: 'stale'};
-  const values = new Map<string, string>([[LEGACY_KEY, JSON.stringify(p)]]);
-  const read = readLibrary({getItem: (k: string) => values.get(k) ?? null, setItem: () => {}} as never);
-  const got = read.entries[0].project;
-  assert.equal(got.approvedFingerprint, undefined);
-  assert.equal(got.ledger?.changes.at(-1)?.reason, APPROVAL_CLEARED);
-  assert.deepEqual(got.ledger?.changes.at(-1)?.author, SYSTEM, 'by the system');
+test('moving the single-project form into the library keeps whether it was approved, and nothing else of it', () => {
+  for (const [held, want] of [['stale', undefined], [undefined, true]] as const) {
+    const p = initialProject(); Object.assign(p, {approvedFingerprint: held ?? fingerprint(p)});
+    const values = new Map<string, string>([[LEGACY_KEY, JSON.stringify(p)]]);
+    const got = readLibrary({getItem: (k: string) => values.get(k) ?? null, setItem: () => {}} as never).entries[0].project;
+    assert.deepEqual([got.approvedBefore, 'approvedFingerprint' in got, got.choices], [want, false, undefined]);
+  }
 });

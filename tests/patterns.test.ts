@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { patternSpecs, type PatternKind } from '../src/patterns';
-import { initialProject, makeBlock, parseProject, fingerprint, isApproved, catalog } from '../src/model';
+import { initialProject, makeBlock, parseProject, fingerprint, catalog } from '../src/model';
 import { componentIdentity, sceneManifest } from '../src/components';
 import { patternHtml, planningHtml } from '../src/pattern-render';
 
@@ -20,10 +20,10 @@ test('invalid pattern options and cross-component variants reject import',()=>{
   }
   const p=initialProject();p.pages[0].blocks=[{...makeBlock('button'),variant:'week'}];assert.throws(()=>parseProject(JSON.stringify(p)));
 });
-test('variation/state edits invalidate approval; hero calendar retains editable child data',()=>{
-  const p=initialProject(),b=p.pages[0].blocks[1];p.approvedFingerprint=fingerprint(p);
+test('variation/state edits change the design; hero calendar retains editable child data',()=>{
+  const p=initialProject(),b=p.pages[0].blocks[1];const was=fingerprint(p);
   b.options={media:'calendar',mediaText:'월|사용자 업무|진행 중',placeholder:'제품 미리보기'};
-  assert.equal(isApproved(p),false);const q=parseProject(JSON.stringify(p));
+  assert.notEqual(fingerprint(p),was);const q=parseProject(JSON.stringify(p));
   assert.equal(sceneManifest(q).pages[0].nodes[1].children[0].slots.text,'월|사용자 업무|진행 중');
 });
 test('all user-controlled pattern text is escaped, including status attributes',()=>{

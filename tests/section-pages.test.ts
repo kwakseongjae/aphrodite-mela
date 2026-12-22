@@ -1,20 +1,19 @@
 /**
  * 0.3-L4b: a new board looks empty. The section page every project is made with is kept (the model, its fingerprint, the
  * ledger and undo do not change), but while it carries the new board's mark it is not drawn, not listed and takes no
- * place on the board; the section tools show only once the board has a section page to use them on.
+ * place on the board; nothing on screen makes a page from sections any more.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialProject, fingerprint, agentRevision, type Project} from '../src/model.ts';
+import {initialProject, makeBlock, parseProject, fingerprint, agentRevision, type Project} from '../src/model.ts';
 import {parseBatch, type Batch} from '../src/agent/ops.ts';
 import {runBatch} from '../src/agent/apply.ts';
 import {newBoard, isStarterPage, visiblePages, hasSectionPage, placementSpace} from '../src/editor/starter.ts';
 import {dockShortcut} from '../src/editor/dock.ts';
 import {railHtml, frameMenus} from '../src/editor/frame.ts';
-import {moaPage} from '../src/moa';
-import {personAt} from '../src/agent/dispatch';
-import {editorActions,editorCalls,noop} from './support/editor-calls';
-import {commandTable, filterCommands, sectionOnly} from '../src/editor/command-palette.ts';
+import {moaPage} from './support/moa-page';
+import {begin, end, newHistory, stepForScreen} from '../src/ledger/session';
+import {commandTable} from '../src/editor/command-palette.ts';
 import {referencesPanelHtml, type Reference} from '../src/design/references.ts';
 import {ensureSpace} from '../src/editor/space.ts';
 
@@ -90,58 +89,43 @@ test('a board whose first page is shown (no mark) places the next item beside it
   assert.ok(beside.x > 0, 'the empty page is on the board, so the new one goes to its right');
 });
 
-test('without a section page the rail has no add, reference or Get Vibe, and A, R and G do nothing', () => {
-  const state = {language:'en' as const,panelOpen:true,boardName:'Board',saveBadge:'',viewOnly:false,marks:'',zoom:100,sections:false,empty:false,emptyWhy:'',view:'chat' as const,panelPin:false,cardPin:false};
-  const none = railHtml(state), menus = frameMenus({language: 'en', panelOpen: true, viewOnly: false, media: false, theme: 'system'}, '');
-  assert.doesNotMatch(none, /data-pop="rail-block"/, 'the menu of add, reference and Get Vibe is not on the rail');
-  for (const id of ['rail-new', 'rail-file', 'rail-more']) for (const action of ['component-explorer', 'reference', 'autofill']) assert.doesNotMatch(menus[id], new RegExp(`data-action="${action}"`), id + ' ' + action);
-  assert.match(menus['rail-new'], /data-action="new-frame"/, 'making a frame, which starts section work, stays');
-  for (const key of ['A', 'R', 'G']) assert.equal(dockShortcut(key, false), null, key);
-  assert.equal(dockShortcut('F', false)?.tool?.action, 'new-frame');
-  const some = railHtml({...state, sections: true});
-  assert.match(some, /data-pop="rail-block"/);
-  assert.equal(dockShortcut('A')?.tool?.action, 'component-explorer');
+/* Pages are no longer made from sections: whether a board has one changes no tool and no key. */
+test('no board, with a section page or without, offers to make a page from sections: not the rail, its menus, a key or 빠른 실행', () => {
+  const state = {language:'en' as const,panelOpen:true,boardName:'Board',saveBadge:'',viewOnly:false,marks:'',zoom:100,empty:false,emptyWhy:'',view:'chat' as const,panelPin:false,cardPin:false};
+  const menus = frameMenus({language: 'en', panelOpen: true, viewOnly: false, media: false, theme: 'system'}, '');
+  const actions = [railHtml(state), ...Object.values(menus)].flatMap(html => [...html.matchAll(/data-(?:action|pop)="([\w-]+)"/g)].map(m => m[1]));
+  actions.push(...commandTable({hasSelection: true, canUndo: true, canRedo: true, viewport: 'desktop'}).map(c => c.action));
+  for (const gone of ['rail-block', 'component-explorer', 'reference', 'autofill', 'systems', 'theme-review', 'brief', 'moa-recipe', 'pointer-lab', 'add', 'add-section', 'focus-component-search']) assert.ok(!actions.includes(gone), gone);
+  assert.ok(actions.includes('new-frame'));
+  assert.ok(commandTable({hasSelection: false, canUndo: false, canRedo: false, viewport: 'desktop'}).some(c => c.action === 'tab' && c.data?.tab === 'archive'), 'the Archive still opens from the palette');
+  for (const key of ['A', 'R', 'G']) assert.equal(dockShortcut(key), null, key);
+  assert.equal(dockShortcut('F')?.tool?.action, 'new-frame');
 });
 
-test('without a section page the palette offers no section tool, but still the new frame and the Archive', () => {
-  const ctx = {hasSelection: false, canUndo: false, canRedo: false, approved: false, viewport: 'desktop' as const};
-  const none = commandTable({...ctx, sections: false}).map(c => c.action);
-  for (const action of ['focus-component-search', 'autofill', 'systems', 'theme-review', 'component-explorer', 'reference', 'add']) assert.ok(!none.includes(action), action);
-  assert.ok(none.includes('new-frame'));
-  assert.ok(none.includes('moa-recipe'));
-  assert.ok(commandTable({...ctx, sections: false}).some(c => c.action === 'tab' && c.data?.tab === 'archive'), 'the Archive opens from the palette');
-  const some = commandTable(ctx).map(c => c.action);
-  for (const action of ['focus-component-search', 'autofill', 'systems', 'component-explorer', 'reference', 'add']) assert.ok(some.includes(action), action);
-});
-
-test('a section tool is asked again when it runs: a palette drawn before the board lost its last section page cannot run one', () => {
-  for (const action of ['focus-component-search', 'autofill', 'systems', 'theme-review', 'component-explorer', 'reference', 'add', 'reference-promote']) assert.equal(sectionOnly(action), true, action);
-  for (const action of ['new-frame', 'moa-recipe', 'tab', 'page', 'export', 'preview', 'undo', 'reference-add-image', 'reference-open', 'reference-delete']) assert.equal(sectionOnly(action), false, action);
-});
-
-test('on a board without a section page the Archive keeps its pictures and links, and offers no analysis', () => {
+test('the Archive keeps its pictures and links, and offers no analysis', () => {
   const kept: Reference = {id: 'a1', kind: 'link', scope: 'shared', url: 'https://www.example.com/a', title: 'A lamp', addedAt: '2026-09-16T09:00:00Z', addedBy: 'you'};
-  const none = referencesPanelHtml([kept], 'all', false, true, false);
-  assert.doesNotMatch(none, /data-action="reference-promote"/);
-  for (const action of ['reference-add-image', 'reference-add-link', 'reference-open', 'reference-delete', 'reference-scope']) assert.match(none, new RegExp(`data-action="${action}"`), action);
-  assert.match(referencesPanelHtml([kept], 'all', false, true), /data-action="reference-promote"/, 'with a section page it is offered as before');
+  const html = referencesPanelHtml([kept], 'all', false, true);
+  assert.doesNotMatch(html, /analy/i);
+  for (const action of ['reference-add-image', 'reference-add-link', 'reference-open', 'reference-delete', 'reference-scope']) assert.match(html, new RegExp(`data-action="${action}"`), action);
 });
 
-test('the check is the person\'s: an agent\'s section action still goes to the open page, as its batches do', async () => {
-  const {readFileSync} = await import('node:fs');
-  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  assert.match(main, /if\(act&&screen==='editor'&&d\.author\.kind!=='agent'&&sectionOnly\(act\)&&!hasSectionPage\(project\)\)return;/);
-});
-
-test('choosing Moa from the palette on an empty board adds its own page in one change',async()=>{
-  const project=fresh(),screen={...editorActions(project),moaPage,zoom:100,toast:noop,undoable:noop,ui:(en:string)=>en};
-  editorCalls(['function commit(','async function action('],screen);
-  const rows=commandTable({hasSelection:false,canUndo:false,canRedo:false,approved:false,viewport:'desktop',sections:hasSectionPage(project)});
-  const hit=filterCommands(rows,'Moa','en')[0];
-  assert.equal(hit?.action,'moa-recipe');
-  await (screen as typeof screen & {action:Function}).action({dataset:{action:hit.action}},personAt({isTrusted:true}),true);
-  const [page]=visiblePages(project);
-  assert.equal(page.id,project.activePageId);assert.equal(page.name,'Moa · Weekly workspace');
-  assert.ok(page.blocks.some(b=>b.kind==='moacard'));assert.equal(project.starter,project.pages[0].id);
-  assert.equal(screen.edits.undo.length,1);assert.equal(project.ledger?.seq,1);
+test('a board an older app made opens as it was: its sample pages, what it set aside, its reference and its history, and a step back still works', () => {
+  const p = initialProject();
+  p.pages.push(moaPage()); p.shelf = [{kind: 'button', provider: 'mui', variant: 'outline'}]; p.reference = '/assets/chair.jpg';
+  p.pages[0].vibeReceipt = {packId: 'lighting', changedFields: 3, source: 'local-authored-demo', imageSource: 'none', modelCalled: false};
+  p.pages.push({id: 'p1', name: 'One', blocks: [makeBlock('hero', true)], proposal: {fromPageId: p.pages[0].id, label: 'Split', kind: 'reference-direction'}});
+  ensureSpace(p);
+  const history = newHistory(p), title = p.pages[0].blocks[1].title;
+  // Changes recorded under names the command table no longer has.
+  for (const source of ['vibe:apply', 'catalog:add', 'theme:draft-applied', 'design:apply-source']) {
+    const before = begin(p, history);
+    p.pages[0].blocks[1].title = source;
+    end(p, before, {author: {kind: 'person', name: 'you'}, source}, history);
+  }
+  const read = parseProject(JSON.stringify(p));
+  assert.deepEqual(JSON.parse(JSON.stringify(read)), JSON.parse(JSON.stringify(p)));
+  assert.deepEqual(read.ledger!.changes.map(c => c.source), ['vibe:apply', 'catalog:add', 'theme:draft-applied', 'design:apply-source']);
+  let back = read;
+  for (let i = 0; i < 4; i++) back = stepForScreen(back, 'undo', history, {kind: 'person', name: 'you'})!.project;
+  assert.equal(back.pages[0].blocks[1].title, title);
 });

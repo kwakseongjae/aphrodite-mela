@@ -9,7 +9,7 @@
  * URL that would swamp the reply, so it is described instead), and it never grows without a bound —
  * a big project comes back trimmed with a note saying how to ask for less.
  */
-import {catalog, isApproved, proposalSource, type Block, type Page, type Project} from '../model';
+import {catalog, proposalSource, type Block, type Page, type Project} from '../model';
 import {implementations, catalogGroup} from '../design/component-explorer';
 import {patternVariants} from '../patterns';
 import {frameWidth} from '../editor/space';
@@ -17,9 +17,11 @@ import {isStarterPage, shownPage} from '../editor/starter';
 import {fontStack} from '../design/fonts';
 import {htmlWindow, isFreePage, pageText, HTML_WINDOW} from '../free-page';
 import {clip} from '../text';
+import {toldOfChoice} from '../choice/told';
+import type {BoardKind} from '../workspace/kinds';
 
 export type ContractFormat = 'concise' | 'detailed';
-export type ContractOptions = {format?: ContractFormat; pageId?: string; pageViewId?: string; maxPages?: number; maxBlocks?: number};
+export type ContractOptions = {format?: ContractFormat; pageId?: string; pageViewId?: string; maxPages?: number; maxBlocks?: number; kind?: BoardKind};
 
 export const MAX_PAGES = 8;
 export const MAX_BLOCKS = 60;
@@ -134,10 +136,12 @@ export function designContract(project: Project, selectedId: string, options: Co
       project_id: project.id,
       name: project.name,
       brief,
-      approved: isApproved(project),
+      // What the person keeps the board as: a record is changed by nobody until they reopen it.
+      ...(options.kind ? {board_kind: options.kind} : {}),
       content_language: project.contentLanguage ?? 'en',
       page_count: project.pages.length,
     },
+    choice: toldOfChoice(project),
     system: {
       id: project.system.id,
       name: project.system.name,

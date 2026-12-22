@@ -25,9 +25,10 @@ test('Astra 14 — the verification gate leaves a running app alone by default',
   assert.match(gate.stdout,/all 12 checks passed/);
 });
 
-test('Astra 15 — the standalone Cargo instructions prepare both sidecars',()=>{
+test('Astra 15 — the standalone Cargo instructions prepare the sidecar, and the app carries no other helper',()=>{
   const doc=readFileSync('docs/DEVELOPMENT.md','utf8');
-  assert.match(doc,/node scripts\/build-vision\.mjs[\s\S]{0,160}node scripts\/build-mcp\.mjs/);
+  assert.match(doc,/Standalone Cargo builds[\s\S]{0,200}node scripts\/build-mcp\.mjs/);
+  assert.deepEqual(JSON.parse(readFileSync('src-tauri/tauri.conf.json','utf8')).bundle.externalBin,['bin/aphrodite-mcp']);
 });
 
 test('Opus 10 — the release transcript runs the matrix executable and the guide links directly to its docs',()=>{

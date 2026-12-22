@@ -30,16 +30,6 @@ test('the board file and the handoff leave the history out, and carry it once th
   await openExport();assert.equal(await page.locator(choice).isChecked(),false,'each time the dialog opens it is left out again');
 });
 
-/* The theme draft's ZIP and an agent's own export are handed to someone too, and neither has a box to tick. */
-test('the ZIP of a theme draft carries nothing of the history',async()=>{
-  const {page}=rig;await page.route('**/assets/*',route=>route.fulfill({body:Buffer.from('iVBORw0KGgo=','base64'),contentType:'image/png'}));await changed();
-  await page.keyboard.press('Meta+k');await page.locator('#command-list [data-action="theme-review"]').click();
-  await page.locator('#modal-root [data-action="proposal-blue"]').click();
-  const draft=await saved('proposal-export'),sent=JSON.parse(draft.text('project.aphrodite.json'));
-  assert.equal(sent.system.accent,'#2255cc','the draft itself');assert.equal(sent.ledger,undefined);
-  for(const name of draft.names.filter(n=>/json|html|md$/.test(n)))assert.doesNotMatch(draft.text(name),/Set the block title/,name);
-});
-
 /** The desktop's own side, stood in for: the save dialog answers with a path, and the file written there is kept. */
 const desktop=`(()=>{window.__saved=[];window.isTauri=true;window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{
   if(cmd==='plugin:dialog|save'){await window.__picking;return '/tmp/'+args.options.defaultPath;}
@@ -47,6 +37,7 @@ const desktop=`(()=>{window.__saved=[];window.isTauri=true;window.__TAURI_INTERN
   if(cmd==='workspace_read')return {revision:0,path:'/tmp/test',data:null};if(cmd==='workspace_write')return {revision:1};
   if(cmd==='agent_bridge_start')return {port:0,token:'t',file:'/tmp/e'};if(cmd==='opened_take')return {links:[],files:[]};if(cmd==='plugin:event|listen')return 1;
   if(cmd==='image_library_list')return {dir:'',images:[]};return {};}};})();`;
+/* An agent's own export is handed to someone too, and has no box to tick. */
 test('an agent\'s handoff leaves the history out, and carries it only when the agent asks by name: the answer and a line on screen then say so',async()=>{
   const desk=await keyboardBrowser();
   try{
@@ -70,6 +61,25 @@ test('an agent\'s handoff leaves the history out, and carries it only when the a
   }finally{await desk.close();}
 });
 
+test('an agent\'s handoff says which page the person chose and why, and never how a page looked before it was deleted or edited unless the history is asked for',async()=>{
+  const desk=await keyboardBrowser();
+  try{
+    const {page}=desk;await page.addInitScript(desktop);await page.goto('http://localhost/');await page.waitForFunction(()=>Boolean((window as any).aphroditeAgent));
+    await page.route('**/assets/*',route=>route.fulfill({body:Buffer.from('iVBORw0KGgo=','base64'),contentType:'image/png'}));
+    await page.evaluate("scene.board('Notes')");await page.evaluate("scene.freePages(['One','SECRET-NAME','Three'])");await page.evaluate('scene.edit()');await page.evaluate('scene.mark()');
+    const run=(kind:string,payload={})=>page.evaluate(([k,p])=>{(window as any).scene.idle();return (window as any).aphroditeAgent.run(k,p,'claude-code','loopback');},[kind,payload] as const) as Promise<Record<string,any>>;
+    const apply=async(ops:unknown[])=>{const done=await run('apply',{reason:'x',base_revision:(await run('state')).revision,ops});assert.ok(done.ok,JSON.stringify(done));};
+    await apply([{op:'html_set',page_id:'free-1',html:'<p>SECRET-WORDS</p>'},{op:'html_set',page_id:'free-2',html:'<p>SECRET-PRICE</p>'}]);
+    await page.evaluate(async()=>{const s=(window as any).scene;s.control({action:'choice-make',board:s.open().id,page:'free-0',shown:s.shown(),reason:'Because it is clear'});});await page.mouse.click(20,20);
+    assert.equal(await page.evaluate('scene.choice()'),'chosen');
+    await apply([{op:'delete_page',page_id:'free-1'},{op:'html_set',page_id:'free-2',html:'<p>public</p>'}]);
+    const words=async(more={})=>{const reply=await run('export',{format:'files',...more});assert.match(String(reply.saved),/\.zip$/,JSON.stringify(reply));const files=unzipSync(new Uint8Array(await page.evaluate(()=>(window as any).__saved.at(-1))));return Object.values(files).map(b=>strFromU8(b)).join('\n');};
+    const plain=await words();
+    assert.equal(/SECRET/.test(plain),false);assert.match(plain,/Their reason: "Because it is clear"/);
+    assert.equal(/SECRET-WORDS/.test(await words({include_history:true})),true);
+  }finally{await desk.close();}
+});
+
 test('the line that an agent\'s file carries the history is seen while another agent is asking to edit',async()=>{
   const desk=await keyboardBrowser();
   try{
@@ -85,14 +95,6 @@ test('the line that an agent\'s file carries the history is seen while another a
     assert.equal(await page.locator('.ask-dialog').count(),1,'the request is still waiting');
     assert.match(await page.locator('#toast').innerText(),/change history|변경 기록/);
   }finally{await desk.close();}
-});
-
-test('approving in the export dialog keeps what the person had chosen there',async()=>{
-  const {page}=rig;await changed();await openExport();
-  await page.locator('#modal-root .ui-check:has([data-export-history])').click();
-  await page.locator('#modal-root [data-action="approve-export"]').click();await page.locator('#modal-root .export-status.approved').waitFor();
-  assert.equal(await page.locator(choice).isChecked(),true,'the history goes with it as it was going to');
-  await openExport();assert.equal(await page.locator(choice).isChecked(),false);
 });
 
 test('a board nothing has changed on is asked nothing about a history',async()=>{

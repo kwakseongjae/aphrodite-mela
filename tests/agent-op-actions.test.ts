@@ -19,6 +19,7 @@ test('every edit operation has a real control in the interface',()=>{
   for(const kind of opKinds){
     const control=opControl[kind];
     if(control.kind==='not-yet'){assert.ok(NOT_YET.includes(kind),`op "${kind}" has no control and is not one of the named exceptions`);continue;}
+    if(control.kind==='agents-only'){assert.equal(kind,'add','adding a section is the one thing only agents still do');assert.ok(control.why.length>20);continue;}
     // A gesture is a control a row of the command table names, which tests/command-controls.test.ts finds in main.ts.
     const found=control.kind==='action'
       ? main.includes(`case '${control.name}':`)

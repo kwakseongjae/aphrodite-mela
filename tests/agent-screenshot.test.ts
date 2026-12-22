@@ -67,7 +67,7 @@ test('aphrodite_get_screenshot refuses with 423 when disconnected and answers de
   await page.goto('http://localhost/');
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
   await page.goto('http://localhost/');
-  await page.locator('[data-action="welcome-sample"]').click();
+  await page.evaluate('scene.sample()');
   await page.locator('.space-frame.active').waitFor();
   await page.evaluate('scene.board()');
   // Disconnected: 423 with its own connection sentence (not "writing is off") on every surface.

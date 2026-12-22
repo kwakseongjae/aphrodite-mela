@@ -11,13 +11,13 @@ import {keyboardBrowser} from './support/keyboard-browser';
  * 3. What a press does hangs on no unseen state: the one global state is 보기 전용, and while it is on it is always in sight.
  * 4. What cannot be done is not hidden: it says why, in one sentence.
  * 5. Folding the frame changes what is seen, never what can be done.
- * 6. An agent has one name and one place: the 대화 view and the request bar's line, under the name it is listed by.
+ * 6. An agent has one name and one place: the 대화 view, under the name it is listed by.
  */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});
 beforeEach(async()=>{if(rig.page.url()!=='about:blank')await rig.page.evaluate(()=>localStorage.clear());await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');});
-const sample=async()=>{await rig.page.locator('[data-action="welcome-sample"]').click();await rig.page.locator('.space-frame.active').waitFor();await rig.page.evaluate('scene.board()');};
+const sample=async()=>{await rig.page.evaluate('scene.sample()');await rig.page.locator('.space-frame.active').waitFor();await rig.page.evaluate('scene.board()');};
 /** What the app's own chrome says: its text and the names it gives its controls, without the person's design on the board. */
 const chromeWords=()=>rig.page.evaluate(()=>{
   const out:string[]=[];
@@ -53,7 +53,7 @@ test('rule 1: keys 1 and 2 change nothing, and what the Dev mode showed is the c
   await page.keyboard.press('2');assert.equal(await page.locator('.inspector').innerHTML(),before,'2 alone');await page.keyboard.press('1');
   assert.equal(await page.locator('.inspector').innerHTML(),before);
   await page.locator('[data-action="card-tab"][data-tab="code"]').click();
-  assert.ok(await page.locator('.inspector .dev-panel').count(),'the code tab shows the handoff view');
+  assert.ok(await page.locator('.inspector .ui-page-code pre').count(),'the code tab shows the page\'s html');
   assert.equal(await page.locator('.card-tabs').getAttribute('data-at'),'1','the thumb moved to 코드');
   assert.equal(await page.locator('#app').getAttribute('data-card-tab'),'code');
   await page.reload();await page.evaluate('scene.board()');
@@ -109,7 +109,7 @@ test('rule 3: 보기 전용 is in sight whenever it is on: folded, picked, on ev
   await page.evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());await page.keyboard.press('h');
   assert.equal(await page.locator('#canvas-scroll').getAttribute('data-tool'),'hand');
   assert.equal(await page.locator('#canvas-scroll').evaluate(el=>getComputedStyle(el).cursor),'grab');
-  await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('dock-hand');await page.locator('#command-list [data-action="dock-hand"]').waitFor();
   assert.equal(await page.locator('#command-list [data-action="dock-hand"] .ui-quick-check').count()+await page.locator('#command-list [data-action="dock-hand"][aria-checked="true"]').count()>0,true,'빠른 실행 shows which tool is held');
   await page.keyboard.press('Escape');await page.keyboard.press('v');
   // The other things a person sets (the folds, the pins, the view, the tab) change where things are, never what a press does: rule 5.
@@ -117,12 +117,12 @@ test('rule 3: 보기 전용 is in sight whenever it is on: folded, picked, on ev
 
 test('rule 4: on the frame nothing is switched off in silence: every control that is off says why in one sentence',async()=>{
   const {page}=rig;
-  const offs=async()=>page.evaluate(()=>[...document.querySelectorAll<HTMLElement>('.ui-cluster *, .ui-rail *, .ui-frame-panel-head *, .card-head *, .ui-frame-bottom *, .ui-pop-layer *, #command-list *')]
+  const offs=async()=>page.evaluate(()=>[...document.querySelectorAll<HTMLElement>('.ui-cluster *, .ui-rail *, .ui-frame-panel-head *, .card-head *, .ui-pop-layer *, #command-list *')]
     .filter(el=>el.matches('button,a,input,textarea')&&((el as HTMLButtonElement).disabled||el.getAttribute('aria-disabled')==='true'))
     .map(el=>({name:el.getAttribute('aria-label')||el.textContent!.trim(),native:(el as HTMLButtonElement).disabled,why:el.dataset.why??el.querySelector('.ui-quick-why')?.textContent??''})));
   await page.evaluate('scene.board("Empty")');
   const empty=await offs();
-  assert.ok(empty.some(o=>/미리보기|Preview/.test(o.name)),'Preview is off on an empty board, and is checked here');
+  assert.ok(empty.some(o=>/이 페이지만 보기|on its own/.test(o.name)),'seeing one page is off on an empty board, and is checked here');
   await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
   const duplicate=page.locator('#command-list [data-action="duplicate-page"]'),state=await page.evaluate('scene.boardJson()');
   assert.equal(await duplicate.getAttribute('aria-disabled'),'true');
@@ -138,7 +138,7 @@ test('rule 5: folding the panel or leaving only the board changes what is seen, 
   const rows=async()=>{await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();const got=await page.locator('#command-list [data-palette]').evaluateAll(els=>els.map(e=>JSON.stringify([Object.entries((e as HTMLElement).dataset).sort(),e.getAttribute('aria-disabled'),(e.textContent??'').trim()])).sort());await page.keyboard.press('Escape');return got;};
   const hand=async()=>{
     for(const [action,tool] of [['dock-hand','hand'],['dock-select','select']]){
-      await page.keyboard.press('Meta+k');await page.locator('[data-palette][data-action="'+action+'"]').last().click();
+      await page.keyboard.press('Meta+k');await page.locator('#command-search').fill(action);await page.locator('[data-palette][data-action="'+action+'"]').last().click();
       assert.equal(await page.locator('#canvas-scroll').getAttribute('data-tool'),tool);
     }
   };
@@ -147,26 +147,23 @@ test('rule 5: folding the panel or leaving only the board changes what is seen, 
   assert.deepEqual(await rows(),open,'folded');await hand();
   await page.keyboard.press('Meta+Shift+Backslash');assert.equal(await page.locator('.studio').getAttribute('data-panel'),'bare');
   assert.deepEqual(await rows(),open,'only the board');await hand();
-  await page.keyboard.press('Meta+l');
-  assert.equal(await page.evaluate(()=>document.activeElement?.id),'request-text','⌘L reaches the request bar from only the board too');
 });
 
-test('rule 6: an agent is named once, the same way, in the 대화 view and on the request bar\'s line, and nowhere else',async()=>{
+test('rule 6: who is connected is said once on the board, in the 대화 view, with the way to disconnect beside it',async()=>{
   const {page}=rig;
   await sample();
   await page.locator('#view-chat').click();
   await page.evaluate(()=>(window as any).aphroditeAgent.run('connect',{},'claude-code'));
   await page.locator('[data-action="ask-allow"]').click();
-  for(const selector of ['.ui-frame-chat .ui-list-title','.ui-bar-agent'])assert.equal(((await page.locator(selector).innerText()).match(/Claude Code/g)??[]).length,1,selector);
+  const named=async(sel:string)=>((await page.locator(sel).allInnerTexts()).join(' ').match(/Claude Code/g)??[]).length;
+  assert.equal(await named('.ui-frame-chat-agent'),1);
+  assert.equal(await named('.ui-cluster'),0);
+  assert.equal(await page.locator('.studio .connect-mark').count(),0,'no mark at the top right');
   const got=await page.evaluate('scene.titleEdit("Set by the agent")') as {ok?:boolean};
   assert.ok(got.ok);
-  const chat=await page.locator('.ui-frame-panel').innerText(),line=await page.locator('.ui-bar-status').innerText();
-  const name=/Claude Code/.exec(line)?.[0];
-  assert.ok(name,'the request bar names the agent: '+line);
-  assert.equal((line.match(/Claude Code/g)??[]).length,1);
-  assert.equal((chat.match(/Claude Code/g)??[]).length,2,'one connection heading and one change attribution');
-  await page.locator('.connect-mark button').click();await page.locator('.ui-pop [data-action="agent-disconnect"]').click();
-  assert.equal(await page.locator('.ui-frame-chat,.ui-bar-agent,.ui-bar-status').count(),0);
+  assert.equal(await named('.ui-frame-panel'),2,'one connection line and one change attribution');
+  await page.locator('.ui-frame-chat-agent [data-action="agent-connect"]').click();await page.locator('.connect-allowed [data-action="agent-forget"]').click();await page.keyboard.press('Escape');
+  assert.equal(await named('.ui-frame-chat-agent'),0,'let go of');assert.equal(await named('.ui-frame-chat-list'),1,'what it did stays');
   for(const view of ['layers','assets']){await page.locator(`[data-action="panel-view"][data-view="${view}"]`).click();assert.doesNotMatch(await page.locator('.ui-frame-panel').innerText(),/Claude Code|claude-code/,view);}
-  assert.doesNotMatch(await page.locator('.ui-frame-panel, .ui-frame-bottom').allInnerTexts().then(t=>t.join(' ')),/claude-code/,'never by its raw id');
+  assert.doesNotMatch(await page.locator('.ui-frame-panel').allInnerTexts().then(t=>t.join(' ')),/claude-code/,'never by its raw id');
 });

@@ -37,13 +37,13 @@ test('an export names, reads and saves the board open when Save was pressed, nev
     const body = action(name), after = body.slice(body.indexOf('await '));
     assert.doesNotMatch(after, /\bproject\b|currentPage\(/, `${name}: after its first wait it names only what it held`);
     assert.match(body, /const board=project[,;]/, `${name}: it holds the board Save was pressed on`);
-    if (name !== 'download-page-html') assert.match(body.slice(0, body.indexOf('await ')), /[ ,]history=exportHistory[,;]/, `${name}: and whether the history goes with it, as it was chosen then`);
+    if (name !== 'download-page-html') assert.match(body.slice(0, body.indexOf('await ')), /[ ,]sent=exportSent\(\)[,;]/, `${name}: and what goes with it, as it was chosen then`);
     assert.doesNotMatch(body, /\b(?:exportRun|recordRun|receipt)\(/, `${name}: carries no run receipts`);
     assert.doesNotMatch(after, /local:resolveLocalBytes|,resolveLocalBytes,/, `${name}: its pictures come from that board's library`);
     if (name !== 'download-page-html') assert.match(body, /resolveLocalBytes\(id,board\.id\)/, `${name}: the library of the board held, by its id`);
   }
   // An agent's export of the files goes the same way.
-  const agentExport = main.slice(main.indexOf("if(c.format==='files'){"), main.indexOf('approved:isApproved(', main.indexOf("if(c.format==='files'){")) + 40);
+  const agentExport = main.slice(main.indexOf("if(c.format==='files'){"), main.indexOf('choice:toldOfChoice(', main.indexOf("if(c.format==='files'){")) + 40);
   assert.doesNotMatch(agentExport.slice(agentExport.indexOf('await ')), /\bproject\b/, 'an agent\'s export of the files too');
   assert.doesNotMatch(agentExport, /\b(?:exportRun|recordRun|receipt)\(/, 'an agent\'s export carries no run receipts');
   assert.match(agentExport, /resolveLocalBytes\(id,board\.id\)/);

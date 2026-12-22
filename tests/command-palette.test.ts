@@ -4,81 +4,71 @@ import {commandTable,filterCommands,commandPaletteHtml,stateLine,normalizeQuery,
 import {controlText} from '../src/i18n';
 import {word,words} from '../src/ui/words';
 
-const ctx={hasSelection:true,canUndo:true,canRedo:false,approved:false,viewport:'desktop' as const};
+const ctx={hasSelection:true,canUndo:true,canRedo:false,viewport:'desktop' as const};
 
-test('the palette lists every addable kind plus navigation/design/review/file commands, never Approve',()=>{
+test('the palette lists board, view, export and help rows, makes nothing from sections, and never approves',()=>{
   const cmds=commandTable(ctx);
-  assert.ok(cmds.some(c=>c.action==='add'&&c.data?.kind==='hero'));
-  assert.ok(cmds.some(c=>c.action==='add'&&c.data?.kind==='button'));
-  assert.ok(!cmds.some(c=>c.action==='add'&&c.data?.kind?.startsWith('moa')));
-  for(const a of ['autofill','systems','theme-review','component-explorer','export','preview','undo','redo','move-up','move-down'])assert.ok(cmds.some(c=>c.action===a),a);
-  assert.ok(!cmds.some(c=>c.action==='agent'),'assembly console is removed from quick actions');
-  assert.ok(!cmds.some(c=>c.action==='approve'));
+  for(const a of ['new-frame','export','page-view','undo','redo','move-up','move-down'])assert.ok(cmds.some(c=>c.action===a),a);
+  for(const gone of ['add','autofill','systems','theme-review','component-explorer','brief','agent','approve'])assert.ok(!cmds.some(c=>c.action===gone),gone);
   const noSel=commandTable({...ctx,hasSelection:false});
-  assert.ok(!noSel.some(c=>c.action==='delete'));
+  assert.ok(!noSel.some(c=>c.action==='move-up'));
 });
 
 test('filtering matches English, Korean and action ids',()=>{
   const cmds=commandTable(ctx);
-  assert.ok(filterCommands(cmds,'hero','en').some(c=>c.action==='add'&&c.data?.kind==='hero'));
-  assert.ok(filterCommands(cmds,'디자인 시스템','ko').some(c=>c.action==='systems'));
-  assert.ok(filterCommands(cmds,'theme-review','en').some(c=>c.action==='theme-review'));
+  assert.ok(filterCommands(cmds,'shortcuts','en').some(c=>c.action==='shortcuts'));
+  assert.ok(filterCommands(cmds,'내보내기','ko').some(c=>c.action==='export'));
+  assert.ok(filterCommands(cmds,'zoom-fit','en').some(c=>c.action==='zoom-fit'));
   assert.equal(filterCommands(cmds,'zzzz-none','en').length,0);
 });
 
 test('palette html carries real data-action hooks, grouped, escaped, with shortcuts',()=>{
   const html=commandPaletteHtml(commandTable(ctx),'','ko');
   assert.match(html,/id="command-search"/);assert.match(html,/role="listbox"/);
-  assert.match(html,/data-palette data-action="add" data-kind="hero"/);
-  assert.match(html,/<span class="ui-keys"><kbd class="ui-kbd">⌘<\/kbd><kbd class="ui-kbd">Z<\/kbd><\/span>/,'one cap per key');assert.match(html,/data-action="add" data-kind="hero"[^>]*>(?:(?!<\/button>)[\s\S])*?<span class="ui-quick-name">Editorial hero 추가<\/span>/);
+  assert.match(html,/data-palette data-action="new-frame"/);
+  assert.match(html,/<span class="ui-keys"><kbd class="ui-kbd">⌘<\/kbd><kbd class="ui-kbd">Z<\/kbd><\/span>/,'one cap per key');assert.match(html,/data-action="export"[^>]*>(?:(?!<\/button>)[\s\S])*?<span class="ui-quick-name">내보내기<\/span>/);
   const empty=commandPaletteHtml(commandTable(ctx),'<script>','en');
   assert.doesNotMatch(empty,/<script>/);assert.match(empty,/Quick actions found nothing for “&lt;script&gt;”/);
 });
 
-test('state line summarises page, selection, system, approval, viewport and save state',()=>{
-  const en=stateLine({page:'Home',blocks:7,selectedKind:'hero',selectedName:'Editorial hero',system:'Atelier',approved:false,viewport:'mobile',saved:true,language:'en'});
-  assert.match(en,/Page Home/);assert.match(en,/7 blocks/);assert.match(en,/Selected Editorial hero/);assert.match(en,/Draft/);assert.match(en,/Mobile 390px/);assert.match(en,/Saved/);
-  const ko=stateLine({page:'홈',blocks:0,system:'Toss inspired',approved:true,viewport:'desktop',saved:false,language:'ko'});
-  assert.match(ko,/0 블록/);assert.match(ko,/고른 것 없음/);assert.match(ko,/승인됨/);assert.match(ko,/저장 안 됨/);
+test('state line summarises page, selection, system, viewport and save state',()=>{
+  const en=stateLine({page:'Home',blocks:7,selectedKind:'hero',selectedName:'Editorial hero',system:'Atelier',viewport:'mobile',saved:true,language:'en'});
+  assert.match(en,/Page Home/);assert.match(en,/7 blocks/);assert.match(en,/Selected Editorial hero/);assert.doesNotMatch(en,/Draft|Approved/);assert.match(en,/Mobile 390px/);assert.match(en,/Saved/);
+  const ko=stateLine({page:'홈',blocks:0,system:'Toss inspired',viewport:'desktop',saved:false,language:'ko'});
+  assert.match(ko,/0 블록/);assert.match(ko,/고른 것 없음/);assert.doesNotMatch(ko,/승인|초안/);assert.match(ko,/저장 안 됨/);
   // 0.3-N7c fix 1: a page picked by its name tag is what is selected, in both languages.
-  const pageKo=stateLine({page:'홈',blocks:3,selectedPage:'홈',system:'x',approved:false,viewport:'desktop',saved:true,language:'ko'});
+  const pageKo=stateLine({page:'홈',blocks:3,selectedPage:'홈',system:'x',viewport:'desktop',saved:true,language:'ko'});
   assert.match(pageKo,/고른 페이지 홈/);assert.doesNotMatch(pageKo,/고른 것 없음/);
-  assert.match(stateLine({page:'Home',blocks:3,selectedPage:'Home',system:'x',approved:false,viewport:'desktop',saved:true,language:'en'}),/Selected page Home/);
-  assert.doesNotMatch(stateLine({page:'<b>',blocks:1,system:'x',approved:false,viewport:'desktop',saved:true,language:'en'}),/<b>/);
+  assert.match(stateLine({page:'Home',blocks:3,selectedPage:'Home',system:'x',viewport:'desktop',saved:true,language:'en'}),/Selected page Home/);
+  assert.doesNotMatch(stateLine({page:'<b>',blocks:1,system:'x',viewport:'desktop',saved:true,language:'en'}),/<b>/);
 });
 
-test('groups come in the decided order, the section rows and their long add list last',()=>{
+test('groups come in the decided order',()=>{
   const html=commandPaletteHtml(commandTable(ctx),'','en');
   const idx=(label:string)=>html.indexOf(`<p class="ui-quick-label" aria-hidden="true">${label}</p>`);
-  const order=['Board and pages','View','Chat and agents','Export and share','Settings and help','Section pages'].map(idx);
+  const order=['Board and pages','View','Chat and agents','Export and share','Settings and help'].map(idx);
   assert.ok(order.every(i=>i>=0),'every group is shown');
   assert.deepEqual([...order].sort((a,b)=>a-b),order);
-  assert.ok(html.lastIndexOf('data-action="add"')>idx('Section pages'));
 });
 
 test('ranked search normalises spaces, ranks starts-with first, and lists only what it found',()=>{
   const cmds=commandTable(ctx);
-  assert.equal(normalizeQuery('디자인 시스템'),'디자인시스템');
-  assert.equal(normalizeQuery('Get Vibe'),'getvibe');
-  assert.equal(filterCommands(cmds,'디자인시스템','ko')[0].action,'systems');
-  const design=filterCommands(cmds,'디자인','ko');
-  assert.ok(design.some(c=>c.action==='systems')&&design.some(c=>c.action==='component-explorer'));
-  assert.ok(design.findIndex(c=>c.action==='systems')<design.findIndex(c=>c.action==='component-explorer'));
-  assert.equal(scoreCommand(design[0],'디자인','ko'),4,'a name that starts with the query comes first');
-  assert.ok(design.every(c=>scoreCommand(c,'디자인','ko')>0),'nothing unrelated is appended');
-  assert.equal(filterCommands(cmds,'getvibe','en')[0].action,'autofill');
+  assert.equal(normalizeQuery('전체 보기'),'전체보기');
+  assert.equal(normalizeQuery('Zoom to-fit'),'zoomtofit');
+  assert.equal(filterCommands(cmds,'전체보기','ko')[0].action,'zoom-fit');
+  const page=filterCommands(cmds,'페이지','ko');
+  assert.equal(scoreCommand(page[0],'페이지','ko')>=4,true,'a row named or found by exactly the word comes first');
+  assert.ok(page.every(c=>scoreCommand(c,'페이지','ko')>0),'nothing unrelated is appended');
   assert.ok(!filterCommands(cmds,'xo','en').some(c=>c.action==='export'));
   assert.equal(scoreCommand(cmds.find(c=>c.action==='export')!,'xo','en'),0);
   assert.deepEqual(filterCommands(cmds,'','en'),cmds);
   assert.deepEqual(filterCommands(cmds,'  ','ko'),cmds);
-  const html=commandPaletteHtml(cmds,'디자인','ko');
+  const html=commandPaletteHtml(cmds,'페이지','ko');
   assert.doesNotMatch(html,/ui-quick-label/,'typing shows ranked rows without group heads');
-  assert.match(html,/data-action="systems"/);assert.match(html,/data-action="component-explorer"/);
-  assert.ok(html.indexOf('data-action="systems"')<html.indexOf('data-action="component-explorer"'));
 });
 
 test('the palette lists other frames as navigate entries and skips the active one',()=>{
-  const list=commandTable({hasSelection:false,canUndo:false,canRedo:false,approved:false,viewport:'desktop',pages:[{id:'a',name:'Home',active:true},{id:'b',name:'Checkout',active:false}]});
+  const list=commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',pages:[{id:'a',name:'Home',active:true},{id:'b',name:'Checkout',active:false}]});
   const frames=list.filter(c=>c.id.startsWith('frame-'));
   assert.equal(frames.length,1);
   assert.deepEqual(frames[0].data,{id:'b',nav:'fit'});
@@ -88,7 +78,7 @@ test('the palette lists other frames as navigate entries and skips the active on
 
 /* 0.3-L5 fix 1 #8: a theme is found by its own words, and the names Home had before it was called a board still find it (an agent's palette command used them). */
 test('each theme is found first by its own words, and Home by its old names too',()=>{
-  const table=commandTable({hasSelection:false,canUndo:false,canRedo:false,approved:false,viewport:'desktop'});
+  const table=commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop'});
   for(const [query,scheme] of [['dark','dark'],['light','light'],['match the system','system'],['어둡게','dark'],['밝게','light'],['다크','dark'],['라이트','light'],['시스템 설정','system']] as const)
     for(const language of ['en','ko'] as const)assert.equal(filterCommands(table,query,language)[0]?.data?.scheme,scheme,query+' in '+language);
   for(const [query,language] of [['All projects (home)','en'],['All projects','en'],['프로젝트 목록(홈)','ko'],['프로젝트 목록','ko']] as const)
@@ -97,7 +87,7 @@ test('each theme is found first by its own words, and Home by its old names too'
 
 /* 0.3-L5 fix 2 (#8, #19): a theme's own word runs that theme on Enter, even beside a frame whose name holds the same word; the list keeps the rank it was found in. */
 test('"dark" and "light" run their themes first even beside a frame named with the word',()=>{
-  const table=commandTable({hasSelection:false,canUndo:false,canRedo:false,approved:false,viewport:'desktop',pages:[{id:'d',name:'Dark mockup',active:false},{id:'l',name:'Light study',active:false}]});
+  const table=commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',pages:[{id:'d',name:'Dark mockup',active:false},{id:'l',name:'Light study',active:false}]});
   for(const [query,scheme] of [['dark','dark'],['light','light'],['어둡게','dark'],['밝게','light']] as const)for(const language of ['en','ko'] as const){
     assert.equal(filterCommands(table,query,language)[0]?.data?.scheme,scheme,query+' in '+language);
     const first=/<button[^>]*data-palette[^>]*>/.exec(commandPaletteHtml(table,query,language))![0];
@@ -128,7 +118,7 @@ test('each row has its icon, its name and one cap per key',()=>{
 });
 test('recent rows come first on an empty window, newest first, at most three, and not while typing',()=>{
   const table=commandTable(ctx);
-  const recent=[quickKey('export'),quickKey('hub-theme',{scheme:'dark'}),quickKey('zoom-fit'),quickKey('preview')];
+  const recent=[quickKey('export'),quickKey('hub-theme',{scheme:'dark'}),quickKey('zoom-fit'),quickKey('page-view')];
   const html=commandPaletteHtml(table,'','ko',recent);
   assert.ok(html.indexOf('>최근<')>=0&&html.indexOf('>최근<')<html.indexOf('>보드와 페이지<'));
   const head=html.slice(html.indexOf('>최근<'),html.indexOf('>보드와 페이지<'));
@@ -147,7 +137,8 @@ test('a row that cannot run now is greyed with its reason, never lit, and comes 
   const html=commandPaletteHtml(table,'','en');
   const undo=/<button[^>]*data-action="undo"[^>]*>[\s\S]*?<\/button>/.exec(html)![0];
   assert.match(undo,/aria-disabled="true"/);assert.match(undo,/There is nothing to undo yet\./);assert.doesNotMatch(undo,/is-active/);
-  for(const action of ['duplicate-page','download-page-html','preview','zoom-frame'])assert.match(buttonFor(html,action),/aria-disabled="true"/,action);
+  for(const action of ['duplicate-page','page-view'])assert.match(buttonFor(html,action),/aria-disabled="true"/,action);
+  for(const action of ['download-page-html','zoom-frame'])assert.match(buttonFor(commandPaletteHtml(table,action,'en'),action),/aria-disabled="true"/,action);
   assert.equal((html.match(/is-active/g)??[]).length,1,'one row is lit');
   assert.match(/<button[^>]*is-active[^>]*>/.exec(html)![0],/data-action="new-frame"/);
   const found=filterCommands(table,'re','en');
@@ -157,21 +148,14 @@ test('a row that cannot run now is greyed with its reason, never lit, and comes 
 });
 test('nothing found says so in a sentence, in both languages',()=>{
   assert.match(commandPaletteHtml(commandTable(ctx),'회전','ko'),/빠른 실행에서 “회전”에 맞는 것을 찾지 못했어요\./);
-  assert.match(commandPaletteHtml(commandTable(ctx),'spin','en'),/Quick actions found nothing for “spin”\./);
-});
-test('section-only rows appear only on a board with a section page',()=>{
-  const without=commandPaletteHtml(commandTable({...ctx,sections:false}),'','en'),withSections=commandPaletteHtml(commandTable({...ctx,sections:true}),'','en');
-  assert.doesNotMatch(without,/>Section pages</);assert.doesNotMatch(without,/data-action="component-explorer"/);
-  assert.match(withSections,/>Section pages</);assert.match(withSections,/data-action="component-explorer"/);
+  assert.match(commandPaletteHtml(commandTable(ctx),'quokka','en'),/Quick actions found nothing for “quokka”\./);
 });
 
 test('each row has one short name; an explanation is a quiet second line, never brackets in the name',()=>{
   for(const language of both){
-    const table=commandTable({...ctx,canUndo:true,canRedo:true,sections:true,pages:[{id:'a',name:'Home',active:true}]});
-    for(const c of table)if(!c.id.startsWith('frame-')&&!c.id.startsWith('add-'))assert.doesNotMatch(language==='ko'?c.ko:c.en,/[()]/,c.id+' in '+language);
-    const html=commandPaletteHtml(table,'','en');
-    assert.match(buttonFor(html,'brief'),/<span class="ui-quick-sub">/);
-    for(const [action,query] of [['moa-recipe','Moa'],['pointer-lab','Pointer lab']])assert.match(buttonFor(commandPaletteHtml(table,query,'en'),action),/<span class="ui-quick-sub">/,action);
+    const table=commandTable({...ctx,canUndo:true,canRedo:true,pages:[{id:'a',name:'Home',active:true}]});
+    for(const c of table)if(!c.id.startsWith('frame-'))assert.doesNotMatch(language==='ko'?c.ko:c.en,/[()]/,c.id+' in '+language);
+    assert.match(buttonFor(commandPaletteHtml(table,'hand','en'),'dock-hand'),/<span class="ui-quick-sub">/);
   }
 });
 test('the header holds the icon, the field and the esc cap, and nothing between the field and esc',()=>{
@@ -179,16 +163,12 @@ test('the header holds the icon, the field and the esc cap, and nothing between 
   assert.match(head,/^<i data-lucide="search"[^>]*><\/i><input [^>]*id="command-search"[^>]*><span class="ui-keys"><kbd class="ui-kbd">esc<\/kbd><\/span>$/);
 });
 
-test('the Moa recipe, the pointer lab and the Archive are found by typing and wait out of the first view, on every board',()=>{
-  const rows=[['data-action="moa-recipe"','Moa','모아'],['data-action="pointer-lab"','Pointer lab','포인터 랩'],['data-action="tab" data-tab="archive"','Archive','아카이브']] as const;
-  for(const sections of [true,false])for(const language of both){
-    const table=commandTable({...ctx,sections}),first=commandPaletteHtml(table,'',language);
-    for(const [row,en,ko] of rows){
-      assert.ok(!first.includes(row),row+' is not in the first view');
-      for(const query of [en,ko])assert.match(commandPaletteHtml(table,query,language),new RegExp(`^(?:(?!data-palette).)*data-palette ${row}`,'s'),`${query} finds ${row} first in ${language}`);
-    }
+test('the Archive is found first by typing and waits out of the first view',()=>{
+  const row='data-action="tab" data-tab="archive"',table=commandTable(ctx);
+  for(const language of both){
+    assert.ok(!commandPaletteHtml(table,'',language).includes(row),'the Archive is not in the first view');
+    for(const query of ['Archive','아카이브'])assert.match(commandPaletteHtml(table,query,language),new RegExp(`^(?:(?!data-palette).)*data-palette ${row}`,'s'),`${query} finds it first in ${language}`);
   }
-  const table=commandTable(ctx);
   assert.ok(commandPaletteHtml(table,'','ko',['tab tab=archive']).includes('data-tab="archive"'),'one just run is among the recent ones');
 });
 test('the Archive has one name in Korean, 아카이브, on its tab, its row and everywhere else',()=>{
@@ -201,3 +181,18 @@ function buttonFor(html:string,action:string){
   const row=html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)?.find(b=>b.includes('data-action="'+action+'"'));
   assert.ok(row,action+' is rendered');return row;
 }
+
+test('빠른 실행 opens on at most twelve rows on any board, the recent ones among them and none said twice, and typing finds the rest',()=>{
+  const pages=Array.from({length:30},(_,i)=>({id:'p'+i,name:'Page '+i,active:i===0}));
+  const contexts=[{},{pages:[]},{pages},{pages,section:true,hasSelection:true},{pages,viewOnly:true,media:true}];
+  const recents=[[],[quickKey('export')],[quickKey('hub-theme',{scheme:'dark'}),quickKey('zoom-100'),quickKey('page',{id:'p3',nav:'fit'})]];
+  for(const extra of contexts)for(const recent of recents){
+    const table=commandTable({...ctx,...extra}),html=commandPaletteHtml(table,'','ko',recent);
+    const rows=[...html.matchAll(/<button[^>]*data-palette data-action="([^"]+)"([^>]*)>/g)].map(m=>m[1]+m[2].replace(/.*?( data-[\w-]+="[^"]*")?$/,'$1'));
+    assert.ok(rows.length<=12&&rows.length>=10,rows.length+' rows');
+    assert.equal(new Set(rows).size,rows.length,'none twice: '+rows);
+  }
+  const table=commandTable({...ctx,pages});
+  for(const [query,action] of [['Page 17','page'],['확대','zoom-in'],['어둡게','hub-theme'],['보기 전용','view-only'],['백업','save-project'],['코드','card-tab'],['언어','language-settings']])
+    assert.ok(filterCommands(table,query,'ko').some(c=>c.action===action),query+' finds '+action);
+});

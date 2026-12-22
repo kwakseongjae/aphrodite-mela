@@ -69,11 +69,12 @@ test('every data-action the markup emits is some row’s control',()=>{
 
 test('what is emitted but never handled, and handled but never shown, are exactly the known lists',()=>{
   assert.deepEqual([...emitted.keys()].filter(n=>!handled.has(n)).sort(),[]);
-  assert.deepEqual([...handled].filter(n=>!emitted.has(n)).sort(),[]);
+  // The engine answers these before the screens that offer them are drawn: choosing a page, and what a board is kept as.
+  assert.deepEqual([...handled].filter(n=>!emitted.has(n)).sort(),['choice-forget','choice-forget-all','choice-reason','choice-withdraw','kind-reopen','kind-set']);
 });
 
 test('every command-palette entry is some row’s control',()=>{
-  const palette=commandTable({hasSelection:true,canUndo:true,canRedo:true,approved:false,viewport:'desktop',pages:[{id:'a',name:'A',active:false},{id:'b',name:'B',active:true}]});
+  const palette=commandTable({hasSelection:true,canUndo:true,canRedo:true,viewport:'desktop',pages:[{id:'a',name:'A',active:false},{id:'b',name:'B',active:true}]});
   for(const entry of palette){
     assert.ok(actionControls.has(entry.action),`palette "${entry.id}" runs "${entry.action}", which is in no row`);
     if(entry.action==='card-tab')assert.ok(named('action').some(x=>x.control.name==='card-tab'&&x.control.data?.tab===entry.data?.tab),`card-tab ${entry.data?.tab} is a row's control`);
@@ -100,7 +101,7 @@ for(const body of [changeBody,inputBody]){
 }
 
 test('every inspector field the handlers read is some row’s control, and every row’s field is read',()=>{
-  assert.ok(fields.size>=20,`found ${fields.size} fields`);
+  assert.ok(fields.size>=4,`found ${fields.size} fields`);
   for(const name of fields)assert.ok(fieldControls.has(name),`the field "${name}" is in no row`);
   for(const name of fieldControls)assert.ok(fields.has(name),`a row names the field "${name}", which no handler reads`);
 });
@@ -112,15 +113,13 @@ for(const m of submitBody.matchAll(/form\.id\s*===\s*'([a-z][a-z0-9-]*)'/g))form
 for(const m of submitBody.matchAll(/\[((?:'[a-z0-9-]+',?\s*)+)\]\.includes\(form\.id\)/g))for(const id of m[1].matchAll(/'([a-z0-9-]+)'/g))forms.add(id[1]);
 
 test('every form the submit handler answers to is some row’s control, and every row’s form is answered',()=>{
-  assert.ok(forms.size>=13,`found ${forms.size} forms`);
+  assert.ok(forms.size>=9,`found ${forms.size} forms`);
   for(const id of forms)assert.ok(formControls.has(id),`the form "${id}" is in no row`);
   for(const id of formControls)assert.ok(forms.has(id),`a row names the form "${id}", which the submit handler does not answer`);
 });
 
 /* ---- Gestures: every edit made outside the dispatchers and the agent channel ---- */
 const gestureMarkers:Record<string,string>={
-  'catalog-drop':"before?'catalog:drop':'catalog:add'",
-  'block-move-drop':"getData('application/aphrodite-move')",
   'layer-reorder':"'layer:move'",
   'pointer':'`pointer:${command.type}`',
   'frame-move':"'frame:move'",
@@ -134,6 +133,8 @@ test('every edit committed outside a dispatcher is a gesture some row names',()=
   const covered=[
     actionBody,changeBody,submitBody,
     between(main,'function applyBatch(','(window as unknown as {aphroditeAgent'),
+    // Called by the new-page action and form alone.
+    between(main,'function makePage(','\n}\n'),
   ];
   const lines=main.split('\n');
   let offset=0,outside=0;
@@ -146,7 +147,7 @@ test('every edit committed outside a dispatcher is a gesture some row names',()=
     assert.ok(gesture,`main.ts commits outside the dispatchers with no gesture to name it: ${line.trim().slice(0,120)}`);
     assert.ok(gestureControls.has(gesture!),`the gesture "${gesture}" is in no row`);
   }
-  assert.ok(outside>=5,`found ${outside} gesture commits`);
+  assert.ok(outside>=4,`found ${outside} gesture commits`);
   for(const name of gestureControls){
     const marker=gestureMarkers[name];
     assert.ok(marker&&main.includes(marker),`a row names the gesture "${name}", which main.ts does not have`);
@@ -160,12 +161,9 @@ test('a control that runs two rows is one the interface tells apart',()=>{
     seen.set(key,[...(seen.get(key)??[]),row]);
   }
   const shared=[...seen].filter(([,rows])=>rows.length>1).map(([key,rows])=>`${key} ${rows.join(' ')}`).sort();
-  // apply-sample/apply-local: a hero or collection selected takes the picture, otherwise it becomes the reference.
   // hub-archive: archives an active board and restores an archived one on Home (L3).
   // language-settings-form: the interface language is a setting, the content language is an edit.
   assert.deepEqual(shared,[
-    'action:apply-local:{} edit.image edit.reference',
-    'action:apply-sample:{} edit.image edit.reference',
     'action:hub-archive:{} outside.project-archive outside.project-restore',
     'form:language-settings-form edit.content-language chrome.language',
   ]);

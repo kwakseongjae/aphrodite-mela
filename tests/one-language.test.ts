@@ -6,8 +6,6 @@ import {boardWords} from '../src/workspace/board-words';
 
 /* 0.3-SF: a screen is in one language. A Korean sentence in the editor's own code has its English beside it, or is one that is thrown in Korean and said in English where a person sees it (src/workspace/board-words.ts). */
 const KOREAN=/[ㄱ-ㅎㅏ-ㅣ가-힣]/;
-/** What still has Korean only, by the function or the control it is in: the design-system, brief and reference dialogs, which are being taken out. */
-const left=new Set(['systemModal','briefModal','referenceModal','analysisModal','demo-reference','analyze-reference']);
 function alone(file:string):{where:string;text:string}[]{
   const source=ts.createSourceFile(file,readFileSync(new URL('../'+file,import.meta.url),'utf8'),ts.ScriptTarget.Latest,true),found:{where:string;text:string}[]=[];
   const paired=(n:ts.Node)=>{for(let child=n,at=n.parent;at;child=at,at=at.parent){
@@ -25,13 +23,11 @@ function alone(file:string):{where:string;text:string}[]{
 }
 
 test('no Korean sentence of the editor, the library or a board\'s reader is left alone on an English screen',()=>{
-  const seen=new Set<string>(),bare:string[]=[];
-  for(const file of ['src/main.ts','src/design/studio.ts','src/editor/pointer-editor.ts','src/workspace/library.ts','src/model.ts'])for(const {where,text} of alone(file)){
-    if(left.has(where)){seen.add(where);continue;}
+  const bare:string[]=[];
+  for(const file of ['src/main.ts','src/editor/pointer-editor.ts','src/workspace/library.ts','src/model.ts'])for(const {where,text} of alone(file)){
     if(KOREAN.test(boardWords(text,'en')))bare.push(`${file} ${where}: ${text.slice(0,90)}`);
   }
   assert.deepEqual(bare,[]);
-  assert.deepEqual([...left].filter(name=>!seen.has(name)),[],'and nothing is excused that has none left');
 });
 
 test('a sentence thrown in Korean reaches a person in the language of the screen, and an agent as it was thrown',()=>{
