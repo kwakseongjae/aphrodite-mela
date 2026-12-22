@@ -1317,8 +1317,11 @@ check('a board saved as a board file opens again as a new board, its pages runni
   await chooseView('layers');await pressVisible('.pages-list [data-action="page"][data-id="'+viewId+'"]');
   await pressVisible('.ui-cluster-right [data-action="export"]');await sleep(600);
   // What a screen showed of an html page is the hash of its html (src/choice/choice.ts printOf).
-  const shownHtml = (await agent('html', {page_id: viewId})).html;
-  await personPresses('choice-make', {page: viewId, shown: JSON.stringify({[viewId]: createHash('sha256').update(shownHtml).digest('hex')})}); await sleep(400);
+  const hash = async id => createHash('sha256').update((await agent('html', {page_id: id})).html).digest('hex');
+  const open = await agent('contract');
+  let other = open.pages.find(p => p.kind === 'html' && p.page_id !== viewId)?.page_id;
+  if (!other) { await sleep(5_200); const made = await agent('apply', {reason: 'verify-pages: a page to choose over.', base_revision: open.revision, ops: [{op: 'html_page', name: 'Beside it', html: '<p>Beside it</p>'}]}); assert.ok(made.ok, JSON.stringify(made).slice(0, 300)); other = made.created_pages[0].page_id; }
+  await personPresses('choice-make', {board: open.project.project_id, page: viewId, compared: `${viewId} ${other}`, shown: JSON.stringify({[viewId]: await hash(viewId), [other]: await hash(other)})}); await sleep(400);
   assert.equal(await evaluate('document.querySelector("#app").dataset.choice'), 'chosen', 'a page of the board sent is chosen here');
   // The history is left out until the person includes it (0.3-SF); this board goes with it, to see whose it becomes.
   assert.equal(await evaluate(`document.querySelector('[data-export-history]')?.checked`), false, 'the history is left out until the person includes it');

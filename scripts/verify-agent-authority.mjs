@@ -466,12 +466,13 @@ async function openBoard(){
   await inEditor();await skipTour();
 }
 const choice = () => evaluate(`document.querySelector('#app').dataset.choice`);
-/** An html page of the agent's own to choose: what a screen showed of one is the hash of its html (src/choice/choice.ts printOf). */
-let chosenPage = '';
+/** Two html pages of the agent's own, one to choose over the other: what a screen showed of one is the hash of its html (src/choice/choice.ts printOf). */
+let chosenPage = '', otherPage = '';
+const OTHER = '<p>The other page</p>', hash = text => createHash('sha256').update(text).digest('hex');
 const pageHtml = async () => (await agent('html', {page_id: chosenPage}, 'claude-code')).html;
-const shownNow = async () => JSON.stringify({[chosenPage]: createHash('sha256').update(await pageHtml()).digest('hex')});
+const shownNow = async () => JSON.stringify({[chosenPage]: hash(await pageHtml()), [otherPage]: hash(OTHER)});
 /** The person's own press on a control to choose the page, over the page as it is now or as `shown` says it was. */
-const personChooses = async shown => { await personPresses('choice-make', {page: chosenPage, shown: shown ?? await shownNow()}); await sleep(200); };
+const personChooses = async shown => { const board = (await agent('contract', {}, 'claude-code')).project.project_id; await personPresses('choice-make', {board, page: chosenPage, compared: `${chosenPage} ${otherPage}`, shown: shown ?? await shownNow()}); await sleep(200); };
 /** The person's own mouse on a button drawn on the screen (a trusted click), wherever it is. */
 const pressOn = async selector => {
   const p = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('nothing matches ${selector}'); el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const hit = document.elementFromPoint(x, y); if (!el.contains(hit)) throw new Error('${selector} is covered by ' + hit?.outerHTML.slice(0, 120)); return {x, y}; })()`);
@@ -514,9 +515,9 @@ check('an agent that puts the chosen page back after a change leaves it needing 
   assert.equal(await writes('claude-code'), 'on', 'claude-code may write');
   await openBoard();
   await sleep(5_200);
-  const made = await agent('apply', {reason: WHY, base_revision: await rev('claude-code'), ops: [{op: 'html_page', name: 'To choose', html: FIRST}]}, 'claude-code');
+  const made = await agent('apply', {reason: WHY, base_revision: await rev('claude-code'), ops: [{op: 'html_page', name: 'To choose', html: FIRST}, {op: 'html_page', name: 'Beside it', html: OTHER}]}, 'claude-code');
   assert.ok(made.ok, JSON.stringify(made).slice(0, 300));
-  chosenPage = made.created_pages[0].page_id;
+  [chosenPage, otherPage] = made.created_pages.map(p => p.page_id);
   await personChooses();
   assert.equal(await choice(), 'chosen', 'the person chose with their own mouse');
   const {seq} = await setPage('<p>Changed by the agent</p>');

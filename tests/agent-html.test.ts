@@ -111,7 +111,7 @@ test('what an html page may hold is checked where it is written: no paths on thi
 test('no html path writes a choice: a page an agent changes is no longer the one the person chose as it was', () => {
   const {project, id} = withFreePage();
   project.ledger = emptyLedger();
-  const history = newHistory(project), done = choose(project, {act: 'choose', page: id, shown: shownPrints(project, project.pages.map(p => p.id))}, {author: {kind: 'person', name: 'you'}, person: {id: '', name: ''}, at: '2026-12-22T00:00:00.000Z', id: 'c1'}, history, 'choice:make');
+  const history = newHistory(project), done = choose(project, {board: project.id, act: 'choose', page: id, shown: shownPrints(project, project.pages.map(p => p.id))}, {author: {kind: 'person', name: 'you'}, person: {id: '', name: ''}, at: '2026-12-22T00:00:00.000Z', id: 'c1'}, history, 'choice:make');
   assert.ok(done.ok, JSON.stringify(done));
   const payloads: Record<string, unknown>[] = [
     {ops: [{op: 'html_set', page_id: id, html: '<p>Other</p>'}]},

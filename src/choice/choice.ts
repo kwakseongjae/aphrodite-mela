@@ -85,12 +85,13 @@ function sameContent(before: Board, was: Page, after: Board, now: Page): boolean
 
 /* ---------- the person's acts ---------- */
 
-export type Order =
-  /** `compared` is every page put side by side, the chosen one among them; left out, it is every page the board shows. `shown` is shownPrints of the screen. */
+/** `board` is the board the screen showed: a copy of one may hold the same pages, and even the same choice. */
+export type Order = {board: string} & (
+  /** `compared` is every page put side by side, the chosen one among them; left out, it is every page the board shows. `shown` is shownPrints of the screen, and holds every page the choice is made among: one the person did not see is never one they passed over. */
   | {act: 'choose'; page: string; compared?: readonly string[]; shown: Readonly<Record<string, string>>; reason?: string}
   /** Both name the choice the screen showed, so one made since is never the one changed. */
   | {act: 'reason'; choice: string; reason?: string}
-  | {act: 'withdraw'; choice: string};
+  | {act: 'withdraw'; choice: string});
 export type Actor = {author: Author; person: Person; at: string; id: string};
 /** What an act did, for the undo that takes it back. */
 export type Act =
@@ -112,6 +113,7 @@ const everyChoice = (choices: Choices | undefined): Choice[] => choices ? [...(c
 
 export function decide(board: Project, order: Order, actor: Actor): Decided | Refused {
   if (actor.author.kind !== 'person' || actor.author.elsewhere) return refused('person_only', CHOICE_ERROR);
+  if (order.board !== board.id) return refused('changed', 'that was another board. Look at this one, then choose.');
   const now: Choices = board.choices ?? {earlier: []}, by: Person = {id: actor.person.id, name: clip(wholeText(actor.person.name), 100)};
   if (order.act === 'choose') {
     const line = oneLine(order.reason);
@@ -124,7 +126,7 @@ export function decide(board: Project, order: Order, actor: Actor): Decided | Re
     if (!asked.includes(page.id) || (asked.length < 2 && on.length > 1)) return refused('compared', 'a choice is made among two or more pages, the chosen one with them.');
     const texts: Kept = {}, keep = (p: Page): KeptPage => { const text = contentOf(board, p), print = textHash(text); texts[print] = text; return {id: p.id, name: wholeText(p.name), kind: kindOf(p), print}; };
     const kept = keep(page), over = on.filter(p => p.id !== page.id && asked.includes(p.id)).map(keep);
-    for (const p of [kept, ...over]) { const shown = order.shown[p.id]; if (shown === undefined ? p === kept || !!order.compared : shown !== p.print) return refused('changed', 'the pages changed since they were shown. Look at them again, then choose.'); }
+    for (const p of [kept, ...over]) if (order.shown[p.id] !== p.print) return refused('changed', 'the pages changed since they were shown. Look at them again, then choose.');
     const choice: Choice = {id: actor.id, at: actor.at, by, page: kept, over, ...line};
     return {ok: true, texts, choices: capped({standing: choice, earlier: [...(now.standing ? [ended(now.standing, 'replaced', actor.author, actor.at)] : []), ...now.earlier]}), act: {act: 'choose', choice, ...(now.standing ? {over: now.standing} : {})}};
   }

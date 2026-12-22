@@ -9,18 +9,23 @@ import {agentRevision, initialProject, parseProject, type Page, type Project} fr
 import {begin, changeAside, choose, end, HumanOnlyStep, newHistory, step, stepForScreen, type History} from '../src/ledger/session.ts';
 import {applyPatch, diffProject, PatchError} from '../src/ledger/patch.ts';
 import {textHash} from '../src/ledger/sha256.ts';
-import {choiceStatus, printOf, shownPrints, vouch, type Actor, type Choice, type Order} from '../src/choice/choice.ts';
+import {choiceStatus, printOf, shownPrints, vouch, type Actor, type Choice} from '../src/choice/choice.ts';
 import type {Author} from '../src/ledger/types.ts';
+import {designOf} from '../src/ledger/ledger.ts';
+import {importedProject} from '../src/workspace/library.ts';
+import {readBoardFile, writeBoardFile} from '../src/board-file.ts';
 
 const ME: Author = {kind: 'person', name: 'you'}, BOT: Author = {kind: 'agent', name: 'claude-code'}, AT = '2026-12-22T05:00:00.000Z';
 const html = (id: string, text = id): Page => ({id, name: 'Page ' + id, blocks: [], kind: 'html', html: `<p>${text}</p>`});
+/** An act on the choice, of the board in hand. */
+type Bare = {act: 'reason'; choice: string; reason?: string} | {act: 'withdraw'; choice: string};
 let n = 0;
 const actor = (author = ME): Actor => ({author, person: {id: '', name: ''}, at: AT, id: `choice-${++n}`});
 function rig(...pages: Page[]) {
   const r = {p: {...initialProject(), pages, activePageId: pages[0].id} as Project, h: undefined as unknown as History,
     edit(change: (p: Project) => void, author = ME) { const before = begin(r.p, r.h); change(r.p); return end(r.p, before, {author, source: 'editor:change'}, r.h); },
-    choose(page: string, reason?: string, author = ME, compared?: string[]) { return choose(r.p, {act: 'choose', page, compared, reason, shown: shownPrints(r.p, r.p.pages.map(x => x.id))}, actor(author), r.h, 'choice:make'); },
-    act(order: Order, author = ME) { return choose(r.p, order, actor(author), r.h, 'choice:make'); },
+    choose(page: string, reason?: string, author = ME, compared?: string[]) { return choose(r.p, {board: r.p.id, act: 'choose', page, compared, reason, shown: shownPrints(r.p, r.p.pages.map(x => x.id))}, actor(author), r.h, 'choice:make'); },
+    act(order: Bare, author = ME) { return choose(r.p, {board: r.p.id, ...order}, actor(author), r.h, 'choice:make'); },
     step(direction: 'undo' | 'redo', author = ME) { const done = stepForScreen(r.p, direction, r.h, author); if (done) r.p = done.project; return done; }};
   r.h = newHistory(r.p);
   return r;
@@ -134,13 +139,14 @@ test('no change, patch, drift or change made aside writes a choice', () => {
 
 test('a choice the board has no room for keeps the choice and says which pages were not kept', () => {
   const r = rig(html('a'), html('b'));
-  choose(r.p, {act: 'choose', page: 'a', shown: shownPrints(r.p, ['a', 'b'])}, actor(), r.h, 'choice:make', () => false);
+  choose(r.p, {board: r.p.id, act: 'choose', page: 'a', shown: shownPrints(r.p, ['a', 'b'])}, actor(), r.h, 'choice:make', () => false);
   assert.deepEqual([choiceStatus(r.p), r.p.kept, r.p.choices!.standing!.page.left, r.p.choices!.standing!.over[0].left], ['chosen', undefined, 'room', 'room']);
 });
 
+const NO_FILES = {maxBytes: 1000, stat: async () => undefined, read: async () => undefined, put: async () => { throw new Error('there are none'); }} as never;
 /** A small generator with a seed, so a failure names a run that fails again. */
 const random = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-test('over random edits, undos, agents\' calls and boards sent and received, a choice is only ever the person\'s', () => {
+test('over random edits, undos, agents\' calls and boards sent and received, a choice is only ever the person\'s', async () => {
   const seen = new Set<string>();
   for (let seed = 1; seed <= 400; seed++) {
     const next = random(seed), any = <T>(list: readonly T[]) => list[Math.floor(next() * list.length)];
@@ -148,7 +154,7 @@ test('over random edits, undos, agents\' calls and boards sent and received, a c
     // What must stay true of a choice for good, by its id.
     const marked = new Set<string>(), deleted = new Set<string>(), reasons = new Map<string, string | undefined>();
     for (let i = 0; i < 40; i++) {
-      const was = JSON.parse(JSON.stringify(r.p)) as Project, revision = agentRevision(r.p), author = any([ME, BOT]), what = any(['edit', 'edit', 'rename', 'move', 'delete', 'add', 'undo', 'undo', 'redo', 'choose', 'choose', 'choose', 'reason', 'reason', 'withdraw', 'drift', 'drift', 'forge', 'aside', 'send', 'reopen'] as const);
+      const was = JSON.parse(JSON.stringify(r.p)) as Project, revision = agentRevision(r.p), author = any([ME, BOT]), what = any(['edit', 'edit', 'rename', 'move', 'delete', 'add', 'undo', 'undo', 'redo', 'choose', 'choose', 'choose', 'reason', 'reason', 'withdraw', 'drift', 'drift', 'forge', 'aside', 'send', 'receive', 'receive', 'reopen'] as const);
       const page = any(r.p.pages), text = '<p>' + any(['a', 'b', 'x', 'y']) + '</p>', topped = (what === 'redo' ? r.h.redo : r.h.undo).at(-1);
       let theirs = false;
       if (what === 'edit') r.edit(p => { p.pages.find(x => x.id === page.id)!.html = text; }, author);
@@ -163,6 +169,13 @@ test('over random edits, undos, agents\' calls and boards sent and received, a c
       else if (what === 'forge') { r.p.choices = {...(r.p.choices ?? {earlier: []}), standing: {...(r.p.choices?.standing ?? {id: 'forged', at: AT, by: {id: '', name: ''}, over: []}), page: {id: page.id, name: page.name, kind: 'html', print: printOf(r.p, page)}} as Choice}; delete r.p.choices.standing!.look; r.edit(p => { p.brief = 'b' + i; }, author); }
       else if (what === 'aside') changeAside(r.p, p => { p.name = 'n' + i; p.pages[0].html = text; }, {author, source: 'home:rename'}), r.h = newHistory(r.p);
       else if (what === 'reopen') { r.p = parseProject(JSON.stringify(r.p)); vouch(r.p, AT); r.h = newHistory(r.p); }
+      else if (what === 'receive') {
+        // The board goes to another copy and work goes on there: as a project file, or as a board file with or without its history.
+        const raw = JSON.stringify(r.p), sent = any(['project', 'board', 'bare'] as const);
+        r.p = sent === 'project' ? importedProject(raw, {version: 1, entries: []}) : (await readBoardFile((await writeBoardFile(sent === 'bare' ? designOf(r.p) : r.p, NO_FILES)).bytes, NO_FILES)).project;
+        r.h = newHistory(r.p);
+        assert.notEqual(choiceStatus(r.p), 'chosen', `seed ${seed}, step ${i}: a received board says it was chosen here`);
+      }
       else { const file = parseProject(JSON.stringify(r.p)); vouch(file, AT, 'file'); assert.ok([file.choices?.standing, ...(file.choices?.earlier ?? [])].every(c => !c || c.elsewhere)); assert.notEqual(choiceStatus(file), 'chosen'); }
       begin(r.p, r.h);
       seen.add(what);
@@ -188,5 +201,5 @@ test('over random edits, undos, agents\' calls and boards sent and received, a c
       assert.deepEqual(parseProject(JSON.stringify(r.p)).choices, r.p.choices, `${at}: not read as it was saved`);
     }
   }
-  assert.equal(seen.size, 15, 'every kind of step ran');
+  assert.equal(seen.size, 16, 'every kind of step ran');
 });

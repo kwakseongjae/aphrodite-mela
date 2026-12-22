@@ -66,7 +66,8 @@ export function countedFrom(entry: ProjectEntry, now: string): KindFields {
 /** When a one-off moves to the archive, in milliseconds; undefined for any other board and one already there. */
 export function movesAt(entry: ProjectEntry): number | undefined {
   if (kindOf(entry) !== 'oneoff' || entry.archived) return undefined;
-  return Date.parse(later(entry.countFrom, lastChange(entry.project.ledger?.changes)) ?? entry.updatedAt) + ONEOFF_DAYS * DAY;
+  // A save has already brought it up to the newest change, held to the day it was saved: the history is not asked again.
+  return Date.parse(entry.countFrom ?? entry.updatedAt) + ONEOFF_DAYS * DAY;
 }
 /** Whole days left, as a card says it: at least 1 until the move is due. */
 export const daysLeft = (entry: ProjectEntry, now: string): number | undefined => { const at = movesAt(entry); return at === undefined ? undefined : Math.max(0, Math.ceil((at - Date.parse(now)) / DAY)); };

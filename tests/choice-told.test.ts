@@ -19,7 +19,7 @@ const html = (id: string): Page => ({id, name: 'Page ' + id, blocks: [], kind: '
 let n = 0;
 function rig() {
   const p: Project = {...initialProject(), pages: [html('a'), html('b')], activePageId: 'a'}, h = newHistory(p);
-  return {p, choose: (page: string, reason?: string, name = '') => { const r = choose(p, {act: 'choose', page, reason, shown: shownPrints(p, ['a', 'b'])}, {author: ME, person: {id: '', name}, at: AT, id: 'told-' + ++n}, h, 'choice:make'); assert.ok(r.ok); },
+  return {p, choose: (page: string, reason?: string, name = '') => { const r = choose(p, {board: p.id, act: 'choose', page, reason, shown: shownPrints(p, ['a', 'b'])}, {author: ME, person: {id: '', name}, at: AT, id: 'told-' + ++n}, h, 'choice:make'); assert.ok(r.ok); },
     edit: (change: (p: Project) => void, author: typeof ME | typeof BOT = ME) => { const before = begin(p, h); change(p); end(p, before, {author, source: 'agent:apply'}, h); }};
 }
 const store = (project: unknown) => ({getItem: (k: string) => k === LIBRARY_KEY ? JSON.stringify({version: 1, entries: [{project, createdAt: AT, updatedAt: AT, pinned: false, archived: false}]}) : null, setItem() {}});

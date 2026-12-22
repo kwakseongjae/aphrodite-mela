@@ -15,7 +15,7 @@ const media = (id: string): Page => ({id, name: 'Picture', blocks: [], kind: 'me
 const board = (...pages: Page[]): Project => ({...initialProject(), pages, activePageId: pages[0].id});
 let n = 0;
 const me = (over: Partial<Actor> = {}): Actor => ({author: {kind: 'person', name: 'you'}, person: {id: '', name: ''}, at: AT, id: `choice-${++n}`, ...over});
-const pick = (p: Project, page: string, more: Partial<Extract<Order, {act: 'choose'}>> = {}): Order => ({act: 'choose', page, shown: shownPrints(p, p.pages.map(x => x.id)), ...more});
+const pick = (p: Project, page: string, more: Partial<Extract<Order, {act: 'choose'}>> = {}): Order => ({board: p.id, act: 'choose', page, shown: shownPrints(p, p.pages.map(x => x.id)), ...more});
 function chosen(p: Project, order: Order, actor = me()) {
   const done = decide(p, order, actor);
   assert.ok(done.ok, JSON.stringify(done));
@@ -41,7 +41,7 @@ test('nobody but a person decides, whatever act they send', () => {
   chosen(p, pick(p, 'a'));
   const id = p.choices!.standing!.id, before = JSON.stringify(p);
   for (const author of [{kind: 'agent', name: 'claude-code'}, {kind: 'unknown', name: 'system'}, {kind: 'person', name: 'you', elsewhere: true}] as Actor['author'][])
-    for (const order of [pick(p, 'b'), {act: 'reason', choice: id, reason: 'x'}, {act: 'withdraw', choice: id}] as Order[])
+    for (const order of [pick(p, 'b'), {board: p.id, act: 'reason', choice: id, reason: 'x'}, {board: p.id, act: 'withdraw', choice: id}] as Order[])
       assert.deepEqual(decide(p, order, me({author})), {ok: false, code: 'person_only', error: CHOICE_ERROR});
   assert.equal(JSON.stringify(p), before);
 });
@@ -61,18 +61,30 @@ test('a choice is refused over pages that changed since they were shown, are gon
   assert.equal(code(pick(p, 'a', {reason: '😀'.repeat(MAX_CHOICE_REASON)})), 'ok', 'counted in characters as a person counts them');
   chosen(p, pick(p, 'a'));
   assert.equal(code(pick(p, 'b'), p, me({id: p.choices!.standing!.id})), 'used_id');
-  assert.equal(code({act: 'withdraw', choice: 'another'}), 'none');
+  assert.equal(code({board: p.id, act: 'withdraw', choice: 'another'}), 'none');
+});
+
+test('a screen holds the board and the pages it showed: a copy of the board, or a page added since, is not what the person chose among', () => {
+  const p = board(html('a'), html('b')), order = pick(p, 'a'), copy = {...parseProject(JSON.stringify(p)), id: 'copy'};
+  const code = (q: Project, o: Order) => { const r = decide(q, o, me()); return r.ok ? 'ok' : r.code; };
+  assert.equal(code(copy, order), 'changed', 'the same pages on another board');
+  chosen(p, order);
+  const standing = p.choices!.standing!.id, received = {...parseProject(JSON.stringify(p)), id: 'copy'};
+  for (const act of ['reason', 'withdraw'] as const) assert.equal(code(received, {board: p.id, act, choice: standing}), 'changed', 'nor the same choice on it');
+  const drawn = pick(p, 'a'); p.pages.push(html('late'));
+  assert.equal(code(p, drawn), 'changed', 'a page the person never saw is not one they passed over');
+  assert.equal(code(p, pick(p, 'a')), 'ok');
 });
 
 test('choosing again keeps the one before; a reason is written only by who chose; withdrawing leaves none', () => {
   const p = board(html('a'), html('b')), jisu = {id: 'u1', name: '지수'}, minho = {id: 'u2', name: '민호'};
   const first = chosen(p, pick(p, 'a', {reason: 'One'}), me({person: jisu})).standing!;
-  const theirs = decide(p, {act: 'reason', choice: first.id, reason: 'Mine now'}, me({person: minho}));
+  const theirs = decide(p, {board: p.id, act: 'reason', choice: first.id, reason: 'Mine now'}, me({person: minho}));
   assert.equal(!theirs.ok && theirs.code, 'not_yours');
-  assert.equal(chosen(p, {act: 'reason', choice: first.id, reason: 'Two'}, me({person: jisu})).standing!.reason, 'Two');
+  assert.equal(chosen(p, {board: p.id, act: 'reason', choice: first.id, reason: 'Two'}, me({person: jisu})).standing!.reason, 'Two');
   const again = chosen(p, pick(p, 'b'), me({person: minho}));
   assert.deepEqual([again.standing!.page.id, again.earlier.map(c => [c.id, c.reason, c.ended!.how])], ['b', [[first.id, 'Two', 'replaced']]]);
-  const gone = chosen(p, {act: 'withdraw', choice: again.standing!.id}, me({person: jisu}));
+  const gone = chosen(p, {board: p.id, act: 'withdraw', choice: again.standing!.id}, me({person: jisu}));
   assert.equal(gone.standing, undefined);
   assert.deepEqual(gone.earlier.map(c => c.ended!.how), ['withdrawn', 'replaced']);
   assert.equal(choiceStatus(p), 'none');
@@ -149,7 +161,7 @@ test('a file\'s choice is the other copy\'s: marked, its texts checked, and neve
   assert.equal(choiceStatus(file), 'chosen_elsewhere');
   assert.ok(file.choices!.earlier.every(c => c.elsewhere && c.ended!.by.elsewhere));
   assert.equal(file.choices!.standing!.over[0].left, 'missing', 'a text that is not what its hash says is not kept');
-  const mine = decide(file, {act: 'reason', choice: file.choices!.standing!.id, reason: 'x'}, me());
+  const mine = decide(file, {board: file.id, act: 'reason', choice: file.choices!.standing!.id, reason: 'x'}, me());
   assert.equal(!mine.ok && mine.code, 'not_yours', 'nobody here writes a reason under their name');
   chosen(file, pick(file, 'b'));
   assert.equal(choiceStatus(file), 'chosen');

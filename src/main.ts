@@ -406,6 +406,7 @@ const archive=createArchive({
   toast,
   showModal,
   refreshPanel:()=>refreshLibraryPanel(),
+  held:(row,board)=>{const no=!!recordRefuses(row,board);if(no)toast(word('record.held',uiLanguage));return no;},
   onArchiveTab:()=>tab==='archive',
 });
 let device: 'desktop' | 'mobile' = 'desktop';
@@ -1857,7 +1858,6 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
   const fail=(error:string,status?:number)=>{if(d.author.kind==='agent')d.outcome=status?{error,status}:{error};};
   const agentFail=d.author.kind==='agent'?fail:undefined;
   if(act&&await updates.handle(act,agentFail))return;
-  if(act==='reference-delete'&&archive.entries().find(r=>r.id===el.dataset.id)?.scope==='project'&&heldBack(d,'outside.unkeep'))return;
   if(act&&await archive.handle(act,el,pickFile.bind(null,d),src=>{if(!here())return;commit(()=>{project.reference=src;},d,'edit.reference');referenceModal();},agentFail))return;
   if(bound&&!currentCardTarget(el.dataset))return;
   switch (act) {
@@ -2183,10 +2183,10 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'design-md': showModal('DESIGN.md', ui('The tokens and component contract of this work. Checking against the full OmD spec is not connected yet.','현재 작업의 토큰과 컴포넌트 계약입니다. OmD 전체 규격 검증은 아직 연결되지 않았습니다.'), `<pre class="export-code">${esc(designMarkdown(project))}</pre>${button('save-design', 'download', 'Save DESIGN.md', 'primary-button')}`, true); break;
     case 'save-design': if (await saveFile('DESIGN.md', designMarkdown(project), 'text/markdown')) toast(ui('DESIGN.md saved','DESIGN.md를 저장했습니다')); break;
     /* The person's own press only: humanOnlyBlocked() at the top refuses the rest, and commit's own rule asks again (decideChoice, decideKind).
-       data-page is the page, data-compared the ids put side by side, data-shown the prints of what the screen showed (choice.ts shownPrints). */
-    case 'choice-make': {let shown:Record<string,string>={};try{shown=JSON.parse(el.dataset.shown??'{}') as Record<string,string>;}catch{/* nothing shown, so nothing is chosen */}decideChoice({act:'choose',page:el.dataset.page??'',...(el.dataset.compared?{compared:el.dataset.compared.split(' ')}:{}),shown,...(el.dataset.reason?{reason:el.dataset.reason}:{})},d);break;}
-    case 'choice-reason': decideChoice({act:'reason',choice:el.dataset.choice??'',reason:el.dataset.reason??''},d);break;
-    case 'choice-withdraw': decideChoice({act:'withdraw',choice:el.dataset.choice??''},d);break;
+       data-board is the board shown, data-page the page, data-compared the ids put side by side, data-shown the prints of what the screen showed (choice.ts shownPrints). */
+    case 'choice-make': {let shown:Record<string,string>={};try{shown=JSON.parse(el.dataset.shown??'{}') as Record<string,string>;}catch{/* nothing shown, so nothing is chosen */}decideChoice({board:el.dataset.board??'',act:'choose',page:el.dataset.page??'',...(el.dataset.compared?{compared:el.dataset.compared.split(' ')}:{}),shown,...(el.dataset.reason?{reason:el.dataset.reason}:{})},d);break;}
+    case 'choice-reason': decideChoice({board:el.dataset.board??'',act:'reason',choice:el.dataset.choice??'',reason:el.dataset.reason??''},d);break;
+    case 'choice-withdraw': decideChoice({board:el.dataset.board??'',act:'withdraw',choice:el.dataset.choice??''},d);break;
     case 'kind-set': decideKind(el.dataset.id??'',el.dataset.kind as BoardKind,d);break;
     case 'kind-reopen': if(kindOf(entryOf(el.dataset.id??''))==='record')decideKind(el.dataset.id??'','draft',d,'kind.reopened');break;
     case 'export': openExport(); break;

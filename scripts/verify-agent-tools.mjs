@@ -139,14 +139,15 @@ check('an unknown component kind is refused with the real ones listed', async ()
 });
 
 const choice = () => evaluate(`document.querySelector('#app').dataset.choice`);
-const CHOSEN = '<p>As it was chosen</p>';
+const CHOSEN = '<p>As it was chosen</p>', OTHER = '<p>The other page</p>', hash = text => createHash('sha256').update(text).digest('hex');
 let chosenPage = '';
 check('an agent cannot put the choice back with redo, nor take it away with undo', async () => {
-  const made = await agent('apply', {reason: WHY, base_revision: await rev(), ops: [{op: 'html_page', name: 'To choose', html: CHOSEN}]});
+  const made = await agent('apply', {reason: WHY, base_revision: await rev(), ops: [{op: 'html_page', name: 'To choose', html: CHOSEN}, {op: 'html_page', name: 'Beside it', html: OTHER}]});
   assert.ok(made.ok, JSON.stringify(made).slice(0, 300));
   chosenPage = made.created_pages[0].page_id;
+  const other = made.created_pages[1].page_id, board = (await agent('contract')).project.project_id;
   // What a screen showed of an html page is the hash of its html (src/choice/choice.ts printOf).
-  await pressDoor('choice-make', {page: chosenPage, shown: JSON.stringify({[chosenPage]: createHash('sha256').update(CHOSEN).digest('hex')})});
+  await pressDoor('choice-make', {board, page: chosenPage, compared: `${chosenPage} ${other}`, shown: JSON.stringify({[chosenPage]: hash(CHOSEN), [other]: hash(OTHER)})});
   await sleep(250);
   assert.equal(await choice(), 'chosen', 'the person chose');
   const chooseSeq = String((await agent('state')).seq);

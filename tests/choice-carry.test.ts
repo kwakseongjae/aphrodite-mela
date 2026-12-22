@@ -23,7 +23,7 @@ const none: Library = {version: 1, entries: []};
 let n = 0;
 function chosen(pages: Page[], page = pages[0].id, reason = 'Clear') {
   const p: Project = {...initialProject(), pages, activePageId: pages[0].id}, h = newHistory(p);
-  const done = choose(p, {act: 'choose', page, reason, shown: shownPrints(p, pages.map(x => x.id))}, {author: ME, person: {id: 'u1', name: '지수'}, at: AT, id: `carry-${++n}`}, h, 'choice:make');
+  const done = choose(p, {board: p.id, act: 'choose', page, reason, shown: shownPrints(p, pages.map(x => x.id))}, {author: ME, person: {id: 'u1', name: '지수'}, at: AT, id: `carry-${++n}`}, h, 'choice:make');
   assert.ok(done.ok, JSON.stringify(done));
   return {p, h, edit: (change: (p: Project) => void) => { const before = begin(p, h); change(p); end(p, before, {author: ME, source: 'editor:change'}, h); }};
 }

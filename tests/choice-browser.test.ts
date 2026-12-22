@@ -23,6 +23,7 @@ beforeEach(async () => {
 });
 /** The person's own press on a control carrying `data`. */
 async function press(data: Record<string, string>) {
+  if (data.action.startsWith('choice-') && data.board === undefined) data = {board: await id(), ...data};
   await rig.page.evaluate(d => (window as any).scene.control(d), data);
   await rig.page.mouse.click(20, 20);
   await rig.page.evaluate(() => new Promise(r => setTimeout(r, 30)));
@@ -60,6 +61,8 @@ test('a page that changed after the screen showed it is not chosen, and the pers
   await press({action: 'choice-make', page: 'free-0', shown});
   assert.equal(await scene('choice()'), 'none');
   assert.match(await toasts(), /페이지가 바뀌었어요/);
+  await pick('free-0', {board: 'another-board'});
+  assert.equal(await scene('choice()'), 'none', 'a control drawn for another board chooses nothing on this one');
 });
 
 test('no press made by code and no agent on any transport chooses, gives a reason, takes one back or sets a kind', async () => {
