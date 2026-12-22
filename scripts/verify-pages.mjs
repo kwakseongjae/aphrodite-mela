@@ -123,6 +123,9 @@ check('the app itself runs under that policy without being refused anything', as
   await personPresses('page-view-close');
   const violations = await evaluate('window.__violations');
   assert.deepEqual(violations, [], JSON.stringify(violations));
+  // The board under test holds a proposal nothing below looks at; the person puts it away, since the checks fill the board to the most pages it takes.
+  await personPresses('proposal-discard', {id: await evaluate(`document.querySelector('.space-frame.proposal').dataset.pageId`)});
+  assert.equal(await evaluate(`document.querySelectorAll('.space-frame').length`), 2, 'the desktop page and the mobile one');
   // The person opens the door, so the agent's pages below are written.
   await personPresses('agent-connect-toggle');
   await sleep(250);
