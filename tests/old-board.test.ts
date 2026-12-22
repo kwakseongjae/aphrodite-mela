@@ -91,6 +91,20 @@ test('the export dialog says what can be saved: the page in view only where it i
   await openExport();assert.equal(await page.locator('[data-export-page]').count(),1);assert.equal(await says(),'이 보드나 보고 있는 페이지를 파일로 저장해요.');
 });
 
+test('the sections of an old board are put in order by hand, in the layers and on the card, each one change of the person\'s',async()=>{
+  await open();const {page}=rig,order=async()=>(await board()).pages[0].blocks.map(b=>b.id),was=await order();
+  await page.locator('.ui-cluster [data-action="panels-all"]').click();await page.locator('[data-action="panel-view"][data-view="layers"]').click();
+  const grip=async(id:string)=>{const g=page.locator(`[data-layer-id="${id}"] [data-layer-grip]`);await g.scrollIntoViewIfNeeded();return (await g.boundingBox())!;};
+  const from=await grip(was[1]),to=await grip(was[2]);
+  await page.mouse.move(from.x+from.width/2,from.y+from.height/2);await page.mouse.down();
+  await page.mouse.move(to.x+to.width/2,to.y+to.height*.9,{steps:8});await page.mouse.up();
+  assert.deepEqual(await order(),[was[0],was[2],was[1],...was.slice(3)],'the row went where it was let go');
+  await page.locator(`[data-layer-id="${was[1]}"]`).click();
+  await page.locator('.inspector [data-action="move-up"]').click();
+  assert.deepEqual(await order(),was,'and the card puts it back');
+  assert.deepEqual((await board()).ledger!.changes.filter(c=>!c.view).map(c=>[c.author.kind,c.source]),[['person','layer:move'],['person','editor:change']]);
+});
+
 const choice='[data-export-brief]',words=/left for a cheaper shop/;
 async function saved(action:string){const [file]=await Promise.all([rig.page.waitForEvent('download',{timeout:20_000}),rig.page.locator(`#modal-root [data-action="${action}"]`).click()]);const files=unzipSync(new Uint8Array(await readFile(await file.path())));return Object.entries(files).filter(([n])=>/json$|md$|html$/.test(n)).map(([n,b])=>[n,strFromU8(b)] as const);}
 const openExport=async()=>{await rig.page.locator('.ui-cluster [data-action="export"]').click();await rig.page.locator('#modal-root [data-action="download-board-file"]').waitFor();};
