@@ -1328,6 +1328,9 @@ check('a board saved as a board file opens again as a new board, its pages runni
   await pressVisible('.ui-cluster-right [data-action="export"]');await sleep(600);
   if (await evaluate(`!!document.querySelector('[data-action="approve-export"]')`)) { await pressVisible('#modal-root [data-action="approve-export"]'); await sleep(400); }
   assert.equal(await evaluate('document.querySelector("#app").dataset.approval'), 'approved', 'the board sent is approved here');
+  // The history is left out until the person includes it (0.3-SF); this board goes with it, to see whose it becomes.
+  assert.equal(await evaluate(`document.querySelector('[data-export-history]')?.checked`), false, 'the history is left out until the person includes it');
+  await pressVisible('#modal-root .ui-check:has([data-export-history])'); await sleep(300);
   const save = await downloads();
   const board = await save('download-board-file');
   assert.ok(board.name.endsWith(`.${BOARD_FILE.extension}`), board.name);
@@ -1638,6 +1641,7 @@ check('on a board received as a file, its words as sent: a step made on them is 
   await sleep(5_200);
   const save = await downloads();
   await personPresses('export'); await sleep(600);
+  await pressVisible('#modal-root .ui-check:has([data-export-history])'); await sleep(300);
   const file = await save('download-board-file');
   await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
   writeFileSync(fileAt(`history.${BOARD_FILE.extension}`), file.bytes);

@@ -140,6 +140,8 @@ export async function editorBundle(){
       saveHome:()=>saveLibrary(library),
       redraw:()=>render(),
       waitForCardNudge,
+      /* The board after the card has moved it, fitted between the panel and the card: every page can be pressed. */
+      settle:async()=>{await waitForCardNudge();fitAll();},
       dispatchBoard:async(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();
         await waitForCardNudge();return {blockId:selected,pageId:project.activePageId,revision:agentRevision(project)};},
@@ -156,6 +158,8 @@ export async function editorBundle(){
         else p.media={src:'media:'+'a'.repeat(64),width:32,height:24,mime:'image/png'};
         Object.assign(project.space.frames[p.id],{x:0,y:0,height:456});render();
       },
+      freePages:(names)=>{closePops();project.pages=names.map((name,i)=>({id:'free-'+i,name,kind:'html',html:'<p>'+name+'</p>',blocks:[]}));project.activePageId='free-0';selected='';
+        delete project.space;ensureSpace(project);names.forEach((_,i)=>Object.assign(project.space.frames['free-'+i],{x:i*1500,y:0,height:900}));render();fitAll();},
       fillPages:()=>{while(project.pages.length<MAX_PAGES)project.pages.push({id:uid(),name:'Full',blocks:[]});ensureSpace(project);render();},
       shelf:()=>showModal('Shelf','','<section>'+shelfHtml()+'</section>'),
       watchFileWrites:()=>{const put=frameHost.put.bind(frameHost);let writes=0;

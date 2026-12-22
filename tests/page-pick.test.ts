@@ -64,3 +64,52 @@ test('이 페이지만 보기 is in the card of a selected page, first in the ca
   await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
   assert.equal(await page.locator(`#command-list [data-action="page-view"][data-id="${id}"]`).count(),1);
 });
+
+/* 0.3-SF: whichever way the card was opened, the page it shows wears the ring and the blue name, and no other page does. */
+const rings=()=>rig.page.locator('.space-frame.is-picked').evaluateAll(all=>all.map(el=>(el as HTMLElement).dataset.pageId));
+const picked=(id:string)=>rig.page.waitForFunction(id=>document.querySelector('#app')?.getAttribute('data-page-picked')===id,id,{timeout:5_000});
+const press=async(selector:string,options={})=>{await rig.page.evaluate('scene.settle()');await rig.page.locator(selector).first().click(options);};
+const shield=(id:string)=>press(`.space-frame[data-page-id="${id}"] .board-shield`,{position:{x:40,y:40}});
+async function marked(id:string,why:string,rows=0){
+  await picked(id).catch(()=>assert.fail(`${why}: no page is marked`));
+  assert.deepEqual(await rings(),[id],`${why}: that page and only that page`);
+  assert.equal(await rig.page.locator(`.space-frame[data-page-id="${id}"]`).evaluate(el=>getComputedStyle(el).outlineStyle),'solid',`${why}: the ring is drawn`);
+  const seen=await rig.page.locator(`.space-frame[data-page-id="${id}"]`).evaluate(el=>parseFloat(getComputedStyle(el).outlineWidth)*Number(document.querySelector<HTMLElement>('#app')!.dataset.camera!.split(',')[2]));
+  assert.ok(seen>=1.5&&seen<=2.5,`${why}: the ring is ${seen}px on screen, whatever the zoom`);
+  assert.equal(await colour(`.space-frame[data-page-id="${id}"] .ui-frame-name`),await token('--ui-select-text'),`${why}: its name is blue`);
+  assert.equal(await rig.page.locator('.studio').getAttribute('data-card'),'shown',`${why}: the card is open`);
+  assert.equal(await rig.page.locator('.ui-frame-card .ui-card-page').count(),rows,`${why}: the page's own rows come with its name alone`);
+}
+async function unmarked(why:string){await picked('').catch(()=>assert.fail(`${why}: a page is still marked`));assert.deepEqual(await rings(),[],why);}
+
+test('the page whose card is open is marked, by its body, its name or the icon beside it, and the mark follows the next one picked',async()=>{
+  const {page}=rig;await page.evaluate("scene.freePages(['One','Two','Three'])");
+  assert.deepEqual(await rings(),[],'nothing is picked as the board opens');
+  await shield('free-0');await marked('free-0','the open page, by its body');
+  await shield('free-1');await marked('free-1','another page, by its body');
+  await press('.space-frame[data-page-id="free-2"] .frame-name svg, .space-frame[data-page-id="free-2"] .frame-name i');await marked('free-2','another page, by its icon',1);
+  await press('.space-frame[data-page-id="free-0"] .ui-frame-name');await marked('free-0','another page, by its name',1);
+  await page.keyboard.press('Escape');await unmarked('the card closed');await shield('free-0');await marked('free-0','the same page, by its body');
+});
+
+test('the mark goes when the card closes, and comes with the card opened from the layers or from Quick actions',async()=>{
+  const {page}=rig;await page.evaluate("scene.freePages(['One','Two'])");
+  await shield('free-1');await marked('free-1','by its body');
+  await page.keyboard.press('Escape');await unmarked('Escape closes the card');
+  await shield('free-1');await marked('free-1','picked again');
+  await page.locator('#canvas-scroll').click({position:{x:720,y:860}});await unmarked('a press on the empty board');
+  await page.evaluate("scene.view('layers')");
+  await page.locator('.pages-list [data-action="page"][data-id="free-0"]').click();await marked('free-0','from the layers');
+  await page.keyboard.press('Escape');await unmarked('closed again');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('Show properties');await page.keyboard.press('Enter');
+  await marked('free-0','from Quick actions');
+});
+
+test('a pinned card stays when nothing is picked, and marks no page then',async()=>{
+  const {page}=rig;await page.evaluate("scene.freePages(['One','Two'])");
+  await shield('free-0');await marked('free-0','by its body');
+  await page.locator('.ui-frame-card [data-action="card-pin"]').click();await marked('free-0','pinned');
+  await page.locator('#canvas-scroll').click({position:{x:720,y:860}});await unmarked('a press on the empty board');
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','the pinned card stays');
+  await shield('free-1');await marked('free-1','picked under a pinned card');
+});
