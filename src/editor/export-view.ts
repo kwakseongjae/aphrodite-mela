@@ -18,20 +18,23 @@ export type ExportView = {
   old?: {n: number; on: boolean; settled: boolean};
   /** The description written on the board, which no screen shows, and whether it goes into what is saved here; undefined when there is none. */
   brief?: {text: string; on: boolean};
+  /** Whether the page chosen goes, with the reason and what it was chosen over; undefined when none is. */
+  choice?: {reason?: string; on: boolean};
 };
-/** How much of the description the dialog shows: enough to know it by. */
-const BRIEF_SHOWN = 80;
+/** How much of the description and of the reason the dialog shows: enough to know them by. */
+const WORDS_SHOWN = 80;
 
 export function exportBodyHtml(v: ExportView): string {
   const t = (en: string, ko: string) => v.ko ? ko : en;
   const carried = '<p class="ui-help export-carried" data-export-carried hidden></p>';
   // What else goes into both files: only what this board has, a sentence each with the same control, so a plain board shows none.
-  const line = (attribute: string, on: boolean, sentence: string, settled = false) => `<label class="ui-check"><input class="ui-check-input" type="checkbox" ${attribute} ${on ? 'checked' : ''} ${settled ? 'disabled' : ''}><span class="ui-check-box">${icon('check', 'ui-icon')}</span><span class="ui-check-label">${sentence}</span></label>`;
-  const words = v.brief && esc(clip(v.brief.text.trim(), BRIEF_SHOWN)) + (v.brief.text.trim().length > BRIEF_SHOWN ? '…' : '');
+  const quote = (text: string | undefined) => { const words = text?.trim(); return words ? `<span class="ui-check-help">“${esc(clip(words, WORDS_SHOWN))}${words.length > WORDS_SHOWN ? '…' : ''}”</span>` : ''; };
+  const line = (attribute: string, on: boolean, sentence: string, {settled = false, words}: {settled?: boolean; words?: string} = {}) => `<label class="ui-check"><input class="ui-check-input" type="checkbox" ${attribute} ${on ? 'checked' : ''} ${settled ? 'disabled' : ''}><span class="ui-check-box">${icon('check', 'ui-icon')}</span><span class="ui-check-label">${sentence}</span>${quote(words)}</label>`;
   const lines = [
-    v.brief && line('data-export-brief', v.brief.on, t(`Include the description written on this board earlier: “${words}”`, `이 보드에 예전에 적은 설명도 함께 담아요: “${words}”`)),
+    v.brief && line('data-export-brief', v.brief.on, t('Include the description written on this board earlier.', '이 보드에 예전에 적은 설명도 함께 담아요.'), {words: v.brief.text}),
+    v.choice && line('data-export-choice', v.choice.on, v.choice.reason ? t('Include which page was chosen and why.', '고른 결과와 이유도 함께 담아요.') : t('Include which page was chosen.', '고른 결과도 함께 담아요.'), {words: v.choice.reason}),
     v.history !== undefined && line('data-export-history', v.history, t('Include the change history: who changed what, when and why, and what was deleted.', '누가 언제 무엇을 왜 고쳤는지와 지운 내용이 적힌 변경 기록도 함께 담아요.')),
-    v.old && line('data-export-old', v.old.on, t(`Include how ${v.old.n} page${v.old.n > 1 ? 's' : ''} you deleted or edited looked before.`, `지우거나 고친 페이지 ${v.old.n}장의 예전 모습도 함께 담아요.`), v.old.settled),
+    v.old && line('data-export-old', v.old.on, t(`Include how ${v.old.n} page${v.old.n > 1 ? 's' : ''} you deleted or edited looked before.`, `지우거나 고친 페이지 ${v.old.n}장의 예전 모습도 함께 담아요.`), {settled: v.old.settled}),
   ].filter(Boolean);
   const choices = lines.length ? `<div class="export-also">${lines.join('')}</div>` : '';
   // Where there are two files the choices are for both, so they stand below them.

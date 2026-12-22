@@ -191,11 +191,17 @@ function shows(board: Pick<Project, 'pages' | 'kept'>, choice: Choice, id: strin
   const all = [choice.page, ...choice.over], ids = new Set(all.map(p => p.id));
   return localRefsIn({pages: board.pages.filter(p => ids.has(p.id)), kept: Object.fromEntries(all.flatMap(p => board.kept?.[p.print] !== undefined ? [[p.print, board.kept[p.print]]] : []))}).includes(id);
 }
+/** The board with the pages its choices let go of to make room, `gone`, beside those it keeps: an undo brings them back (src/workspace/library.ts bringBack), with their pictures. */
+function remembered<T extends Pick<Project, 'kept' | 'choices'>>(board: T, gone: Kept | undefined): T {
+  if (!gone) return board;
+  const named = new Set(everyChoice(board.choices).flatMap(c => [c.page, ...c.over].map(p => p.print)));
+  return {...board, kept: {...Object.fromEntries(Object.entries(gone).filter(([print]) => named.has(print))), ...board.kept}};
+}
 /** Whether deleting that picture would empty what the person chose among: no agent may (main.ts). */
-export const choiceShows = (board: Pick<Project, 'pages' | 'kept' | 'choices'>, id: string): boolean => (!!board.choices?.standing && shows(board, board.choices.standing, id)) || localRefsIn({pages: [], kept: board.kept}).includes(id);
+export const choiceShows = (board: Pick<Project, 'pages' | 'kept' | 'choices'>, id: string, gone?: Kept): boolean => (!!board.choices?.standing && shows(board, board.choices.standing, id)) || localRefsIn({pages: [], kept: remembered(board, gone).kept}).includes(id);
 /** The choices once that picture was deleted, by `author`: each that shows it needs another look. The same object when none does. */
-export function pictureGone(board: Pick<Project, 'pages' | 'kept' | 'choices'>, id: string, author: Author, at: string): Choices | undefined {
-  const had = board.choices;
+export function pictureGone(given: Pick<Project, 'pages' | 'kept' | 'choices'>, id: string, author: Author, at: string, gone?: Kept): Choices | undefined {
+  const board = remembered(given, gone), had = given.choices;
   if (!had || !everyChoice(had).some(c => shows(board, c, id))) return had;
   const mark = (c: Choice) => shows(board, c, id) ? looked(c, author, at) : c;
   return {...(had.standing ? {standing: mark(had.standing)} : {}), earlier: had.earlier.map(mark)};
@@ -343,6 +349,14 @@ export function withoutOldPages(board: Project): Project {
   hold(out, {...(standing ? {standing: all(standing)} : {}), earlier: earlier.map(all)}, Object.keys(texts).length ? texts : undefined);
   return out;
 }
+/** The board with every page a choice names called what it is called now, and `deleted` when it is gone: what it was called goes with how it looked. */
+export function tellPresentNames(board: Project, deleted: string): Project {
+  if (!board.choices) return board;
+  const now = new Map(board.pages.map(p => [p.id, p.name])), told = (p: KeptPage): KeptPage => ({...p, name: now.get(p.id) ?? deleted}), all = (c: Choice): Choice => ({...c, page: told(c.page), over: c.over.map(told)}), {standing, earlier} = board.choices;
+  return {...board, choices: {...(standing ? {standing: all(standing)} : {}), earlier: earlier.map(all)}};
+}
+/** The board with nothing of what was chosen on it, why, or over what. */
+export function withoutChoices(board: Project): Project { const {choices: _choices, kept: _kept, ...rest} = board; return rest; }
 /** A page as it was when it was chosen or passed over, on a board of its own to draw it on, or why it cannot be shown. */
 export function openKept(board: Project, page: KeptPage): {board: Project; page: Page} | {left: Left} {
   const text = board.kept?.[page.print];

@@ -318,7 +318,7 @@ function parsePatchOne(raw: unknown, index: number): {op: PatchOp} | {error: str
   const o = raw as Record<string, unknown>;
   const kind = str(o.op, 20);
   if (!kind || !(PATCH_OPS as readonly string[]).includes(kind)) return {error: unknownValue(`${where}.op`, String(o.op ?? ''), PATCH_OPS)};
-  if (omitted(o)) return {error: `${where} carries a picture that aphrodite_get_changes left out ({"$omitted": …}). It cannot be replayed; set that picture with an update op and an image id instead.`};
+  if (omitted(o)) return {error: `${where} carries a picture or words that were left out of the history ({"$omitted": …}). It cannot be replayed; set a picture with an update op and an image id instead.`};
   if (JSON.stringify(o).length > MAX_VALUE) return {error: `${where} is larger than ${MAX_VALUE} characters.`};
   const id = (key: string): string | {error: string} => {
     const value = str(o[key], 200);

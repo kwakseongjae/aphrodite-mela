@@ -61,6 +61,25 @@ test('an agent\'s handoff leaves the history out, and carries it only when the a
   }finally{await desk.close();}
 });
 
+test('an agent\'s handoff says which page the person chose and why, and never how a page looked before it was deleted or edited unless the history is asked for',async()=>{
+  const desk=await keyboardBrowser();
+  try{
+    const {page}=desk;await page.addInitScript(desktop);await page.goto('http://localhost/');await page.waitForFunction(()=>Boolean((window as any).aphroditeAgent));
+    await page.route('**/assets/*',route=>route.fulfill({body:Buffer.from('iVBORw0KGgo=','base64'),contentType:'image/png'}));
+    await page.evaluate("scene.board('Notes')");await page.evaluate("scene.freePages(['One','SECRET-NAME','Three'])");await page.evaluate('scene.edit()');await page.evaluate('scene.mark()');
+    const run=(kind:string,payload={})=>page.evaluate(([k,p])=>{(window as any).scene.idle();return (window as any).aphroditeAgent.run(k,p,'claude-code','loopback');},[kind,payload] as const) as Promise<Record<string,any>>;
+    const apply=async(ops:unknown[])=>{const done=await run('apply',{reason:'x',base_revision:(await run('state')).revision,ops});assert.ok(done.ok,JSON.stringify(done));};
+    await apply([{op:'html_set',page_id:'free-1',html:'<p>SECRET-WORDS</p>'},{op:'html_set',page_id:'free-2',html:'<p>SECRET-PRICE</p>'}]);
+    await page.evaluate(async()=>{const s=(window as any).scene;s.control({action:'choice-make',board:s.open().id,page:'free-0',shown:s.shown(),reason:'Because it is clear'});});await page.mouse.click(20,20);
+    assert.equal(await page.evaluate('scene.choice()'),'chosen');
+    await apply([{op:'delete_page',page_id:'free-1'},{op:'html_set',page_id:'free-2',html:'<p>public</p>'}]);
+    const words=async(more={})=>{const reply=await run('export',{format:'files',...more});assert.match(String(reply.saved),/\.zip$/,JSON.stringify(reply));const files=unzipSync(new Uint8Array(await page.evaluate(()=>(window as any).__saved.at(-1))));return Object.values(files).map(b=>strFromU8(b)).join('\n');};
+    const plain=await words();
+    assert.equal(/SECRET/.test(plain),false);assert.match(plain,/Their reason: "Because it is clear"/);
+    assert.equal(/SECRET-WORDS/.test(await words({include_history:true})),true);
+  }finally{await desk.close();}
+});
+
 test('the line that an agent\'s file carries the history is seen while another agent is asking to edit',async()=>{
   const desk=await keyboardBrowser();
   try{

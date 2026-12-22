@@ -367,6 +367,8 @@ export const words={
   'choice.full':pair('Pages kept with earlier choices take {mb} MB, most of it on ‘{board}’. Forget earlier choices there to make room.','전에 고른 것에 남겨 둔 페이지가 {mb}MB를 차지하고 있어요. ‘{board}’에서 전에 고른 것을 지우면 자리가 생겨요.'),
   'choice.fullStanding':pair('Pages kept with your choices take {mb} MB, most of it on ‘{board}’. Take the choice there back and then forget it to make room.','고를 때 남겨 둔 페이지가 {mb}MB를 차지하고 있어요. ‘{board}’에서 고른 것을 거둔 뒤에 지우면 자리가 생겨요.'),
   'choice.forgotten':pair('{n} earlier choice(s) forgotten, with the pages kept for them. The history says only when they were made.','전에 고른 것 {n}개를 남겨 둔 페이지와 함께 지웠어요. 변경 기록에는 골랐던 때만 남아요.'),
+  'choice.forgottenCopies':pair('Copies saved earlier on this Mac hold them until they are saved over.','이 Mac에 전에 저장해 둔 사본에는 새로 저장될 때까지 남아 있어요.'),
+  'choice.deletedPage':pair('Deleted page','지운 페이지'),
   'choice.no.person_only':pair('Choosing is yours to do: press it yourself.','고르기는 직접 눌러야 할 수 있어요.'),
   'choice.no.no_page':pair('That page is no longer on the board, so nothing was chosen.','그 페이지가 보드에 없어서 고르지 않았어요.'),
   'choice.no.changed':pair('The pages changed since you saw them. Look again, then choose.','보신 뒤에 페이지가 바뀌었어요. 다시 보고 골라 주세요.'),

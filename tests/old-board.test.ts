@@ -105,7 +105,7 @@ for(const [name,stored,approved] of [['a board 0.2.5 approved',raw,true],['the b
   for(const [kind,text] of Object.entries(told))assert.doesNotMatch(text.replace(/"approved_before":"This board was approved on this Mac before pages could be chosen\.[^"]*"/g,''),/approv|승인/i,kind);
   assert.equal(/approved_before/.test(told.contract),!!approved);
   await page.locator('#test-choose').evaluate(el=>el.remove());await openExport();
-  assert.equal(await page.locator('#modal-root .export-also .ui-check').count(),2,'the description and the history: the pages are as they were chosen');
+  assert.equal(await page.locator('#modal-root .export-also .ui-check').count(),3,'the description, the choice and the history: the pages are as they were chosen');
   await page.locator('#modal-root .ui-check:has([data-export-brief])').click();
   for(const action of ['download-board-file','download-bundle']){
     const files=await saved(action),sent=JSON.parse(files.find(([n])=>n===(action==='download-bundle'?'project.aphrodite.json':'board.json'))![1]) as Project;
@@ -140,7 +140,7 @@ const openExport=async()=>{await rig.page.locator('.ui-cluster [data-action="exp
 test('the export dialog says an old board\'s description goes along, in its own words, and both files go without it once it is left out',async()=>{
   await open();const {page}=rig;await openExport();
   assert.equal(await page.locator(choice).count(),1);assert.equal(await page.locator(choice).isChecked(),true);
-  assert.match(await page.locator('.ui-check:has([data-export-brief])').innerText(),/예전에 적은 설명도 함께 담아요: “For us only: win back/);
+  assert.match(await page.locator('.ui-check:has([data-export-brief])').innerText(),/예전에 적은 설명도 함께 담아요\.\s*“For us only: win back/);
   for(const action of ['download-board-file','download-bundle'])assert.ok((await saved(action)).some(([,text])=>words.test(text)),action+': said, and so it is');
   await page.locator('#modal-root .ui-check:has([data-export-brief])').click();
   for(const action of ['download-board-file','download-bundle']){

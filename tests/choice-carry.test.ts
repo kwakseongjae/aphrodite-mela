@@ -97,6 +97,39 @@ test('left out of a file, how a page looked before it was deleted or edited stay
   assert.match(JSON.stringify(p.kept), /SECRET-B.*SECRET-C|SECRET-C.*SECRET-B/, 'the board here keeps its own');
 });
 
+test('what is left out of a file is in none of its bytes, whichever of the four things the person includes, in the board file and the files to build from alike', async () => {
+  const p: Project = {...initialProject(), brief: 'BRIEF-FIRST', pages: [html('a'), {...html('b', 'LOOK-B'), name: 'GONE-B'}, {...html('c', 'LOOK-C'), name: 'WAS-C'}, html('d')], activePageId: 'a'}, h = newHistory(p), BOT = {kind: 'agent' as const, name: 'claude-code'};
+  const pick = (page: string, reason: string) => assert.ok(choose(p, {board: p.id, act: 'choose', page, reason, shown: shownPrints(p, p.pages.map(x => x.id))}, {author: ME, person: {id: 'u1', name: '지수'}, at: AT, id: `carry-${++n}`}, h, 'choice:make').ok);
+  const change = (by: typeof ME | typeof BOT, source: string, reason: string | undefined, go: () => void) => { const before = begin(p, h); go(); end(p, before, {author: by, source, ...(reason ? {reason} : {})}, h); };
+  pick('d', 'WHY-EARLIER');
+  change(BOT, 'agent:apply', 'HISTORY-REASON', () => { p.brief = 'BRIEF-SECOND'; });
+  change(ME, 'editor:change', undefined, () => { p.brief = 'BRIEF-NOW'; });
+  pick('a', 'WHY-NOW');
+  change(ME, 'editor:change', undefined, () => { p.pages = p.pages.filter(x => x.id !== 'b'); p.pages[1].name = 'NOW-C'; p.pages[1].html = '<p>public</p>'; });
+  (globalThis as {window?: unknown}).window ??= {};
+  const was = JSON.stringify(p), yes = [true, false];
+  for (const brief of yes) for (const choice of yes) for (const history of yes) for (const old of yes) {
+    const sent: Sent = {brief, choice, history, old}, files = {aph: (await writeBoardFile(p, host(), sent)).bytes, zip: await exportBundle(p, undefined, host(), sent)};
+    for (const [kind, bytes] of Object.entries(files)) {
+      const all = Object.entries(unzipSync(bytes)).map(([name, b]) => name + '\n' + strFromU8(b)).join('\n'), at = kind + ' ' + JSON.stringify(sent), looks = choice && (old || history);
+      for (const [word, goes] of Object.entries({'BRIEF-NOW': brief, 'BRIEF-SECOND': brief && history, 'WHY-NOW': choice, 'WHY-EARLIER': choice && history, 'HISTORY-REASON': history, 'LOOK-B': looks, 'LOOK-C': looks, 'GONE-B': looks, 'WAS-C': looks, 'NOW-C': true, '지운 페이지': choice && !looks}))
+        assert.equal(all.includes(word), goes, `${word}, ${at}`);
+      assert.equal(/"(?:choices|kept|choice)":/.test(all), choice, at);
+    }
+    const got = (await readBoardFile(files.aph, host())).project;
+    assert.equal(choiceStatus(got) !== 'none', choice);
+    if (history) {
+      const changes = got.ledger!.changes;
+      assert.equal(changes.length, p.ledger!.changes.length, 'every entry stays');
+      assert.deepEqual(changes.filter(c => c.ops.some(op => op.op === 'set' && op.on === 'project' && op.field === 'brief')).map(c => c.author.kind), ['agent', 'person'], 'and says the description changed');
+      assert.deepEqual(changes.filter(c => c.source === 'choice:make').length, 2, 'or that a page was chosen');
+    }
+  }
+  assert.equal(JSON.stringify(p), was, 'the board here keeps all of it');
+  const english = await writeBoardFile(p, host(), {language: 'en'});
+  assert.match(strFromU8(unzipSync(english.bytes)['board.json']), /Deleted page/);
+});
+
 test('a library picture only an earlier choice shows is in the handoff with the history and not without it', async () => {
   const id = 'a'.repeat(16), section = (x: string, image: string): Page => ({id: x, name: x, blocks: [{...makeBlock('hero', true), id: x + '-hero', image}]});
   const {p, h, edit} = chosen([section('a', 'local:' + id), section('b', '')]);

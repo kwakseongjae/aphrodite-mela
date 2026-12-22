@@ -50,18 +50,22 @@ test('the history choice stands below both files where there are two, since both
 });
 
 test('what else goes into the files is one list: a line for each thing the board has, one sentence each with the same control, and nothing on a plain board', () => {
-  const lines = (html: string) => [...html.matchAll(/<label class="ui-check">([\s\S]*?)<\/label>/g)].map(m => ({attribute: m[1].match(/data-export-[a-z]+/)![0], words: m[1].replace(/<[^>]*>/g, '').trim(), rest: m[1].replace(/data-export-[a-z]+|checked|disabled|<span class="ui-check-label">[^<]*<\/span>/g, '').replace(/\s+/g, ' ')}));
-  const all = {brief: {text: 'Lamps', on: true}, history: false, old: {n: 3, on: false, settled: false}};
+  const lines = (html: string) => [...html.matchAll(/<label class="ui-check">([\s\S]*?)<\/label>/g)].map(m => ({attribute: m[1].match(/data-export-[a-z]+/)![0], words: m[1].replace(/<span class="ui-check-help">[^<]*<\/span>/g, '').replace(/<[^>]*>/g, '').trim(), rest: m[1].replace(/data-export-[a-z]+|checked|disabled|<span class="ui-check-(?:label|help)">[^<]*<\/span>/g, '').replace(/\s+/g, ' ')}));
+  const all = {brief: {text: 'Lamps', on: true}, choice: {reason: 'Clear', on: true}, history: false, old: {n: 3, on: false, settled: false}};
   for (const sections of [true, false]) for (const ko of [true, false]) {
     const plain = exportBodyHtml({...base, sections, ko}), full = exportBodyHtml({...base, sections, ko, ...all}), got = lines(full);
     assert.deepEqual(lines(plain), [], 'a plain board is asked nothing'); assert.doesNotMatch(plain, /export-also/);
-    assert.deepEqual(got.map(l => l.attribute), ['data-export-brief', 'data-export-history', 'data-export-old']);
+    assert.deepEqual(got.map(l => l.attribute), ['data-export-brief', 'data-export-choice', 'data-export-history', 'data-export-old']);
     assert.equal(new Set(got.map(l => l.rest)).size, 1, 'the same control');
-    for (const l of got) assert.equal((l.words.match(/[.?!](?=\s|$)|”$/g) ?? []).length, 1, `one sentence: ${l.words}`);
+    for (const l of got) assert.equal((l.words.match(/[.?!](?=\s|$)/g) ?? []).length, 1, `one sentence: ${l.words}`);
     assert.equal((full.match(/ui-help/g) ?? []).length, (plain.match(/ui-help/g) ?? []).length, 'and no second line under any');
-    for (const one of ['brief', 'history', 'old'] as const) assert.equal(lines(exportBodyHtml({...base, sections, ko, [one]: all[one]})).length, 1, one);
+    for (const one of ['brief', 'choice', 'history', 'old'] as const) assert.equal(lines(exportBodyHtml({...base, sections, ko, [one]: all[one]})).length, 1, one);
   }
   assert.match(exportBodyHtml({...base, ...all}), /지우거나 고친 페이지 3장의 예전 모습도 함께 담아요\./);
+  const chosen = exportBodyHtml({...base, choice: {reason: '<b>' + '가'.repeat(200), on: true}});
+  assert.match(chosen, /data-export-choice checked[\s\S]*고른 결과와 이유도 함께 담아요\.<\/span><span class="ui-check-help">“&lt;b&gt;가+…”<\/span>/, 'its first words, as words');
+  assert.ok(chosen.length < exportBodyHtml(base).length + 900);
+  assert.match(exportBodyHtml({...base, choice: {on: false}}), /data-export-choice  >[\s\S]*고른 결과도 함께 담아요\.<\/span><\/label>/, 'with no reason it speaks of none');
   const settled = exportBodyHtml({...base, history: true, old: {n: 1, on: true, settled: true}});
   assert.match(settled, /data-export-old checked disabled/, 'the history holds those words anyway, so with it they go');
 });

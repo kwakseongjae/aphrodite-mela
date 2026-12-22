@@ -76,7 +76,7 @@ import {nothingToSee,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {archiveDue,followKinds,kindOf,ONEOFF_DAYS,recordHolds,recordRefusal,setArchived,setKind,type BoardKind,type KindRefusal} from './workspace/kinds';
-import {choiceShows,choiceStatus,oldPagesKept,shownPrints,withoutHistory,MAX_CHOICE_REASON,type Kept,type Order,type Person} from './choice/choice';
+import {choiceShows,choiceStatus,oldPagesKept,shownPrints,MAX_CHOICE_REASON,type Kept,type Order,type Person} from './choice/choice';
 import {FROM_A_FILE,toldOfChoice} from './choice/told';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
@@ -1603,9 +1603,11 @@ let exportHistory=false;
 let exportOld=false;
 /** Whether it carries the description written on the board, from when a page was drafted from one: no screen shows it, so the dialog says it goes along and the person may leave it out. */
 let exportBrief=true;
+/** Whether it carries the page the person chose, why and over what: it goes along, the dialog says so with the reason, and they may leave it out. */
+let exportChosen=true;
 /** What the dialog is set to send, and how many of those pages it has to say. */
-function exportSent():Sent{return {history:exportHistory,old:exportOld,brief:exportBrief};}
-function oldToSend(){const n=oldPagesKept(exportHistory?project:withoutHistory(project));return n?{old:{n,on:exportHistory||exportOld,settled:exportHistory}}:{};}
+function exportSent():Sent{return {history:exportHistory,old:exportOld,brief:exportBrief,choice:exportChosen,language:uiLanguage};}
+function oldToSend(){const n=oldPagesKept(asSent(project,{...exportSent(),old:true}));return n?{old:{n,on:exportHistory||exportOld,settled:exportHistory}}:{};}
 /** The page as one file, for an html page or a media item: whether its scripts go too (said in one line when they do), and what becomes of its videos. */
 function pageExportHtml(page:Page){return `<div class="export-page ui-card" data-export-page><strong class="export-page-title">${ui('This page as one HTML file','이 페이지를 HTML 파일 하나로')}</strong>${page.kind==='html'?`<label class="ui-check"><input class="ui-check-input" type="checkbox" data-export-scripts ${exportChoice.scripts?'checked':''}><span class="ui-check-box">${icon('check','ui-icon')}</span><span class="ui-check-label">${ui('Include the page’s scripts','페이지의 스크립트 포함')}</span></label>${exportChoice.scripts?`<p class="export-page-note" role="note">${ui(`Its scripts will run in the browser of whoever opens the file, where this app cannot keep them in. To hand it over running, send the board as a .${BOARD_FILE.extension} file.`,`받는 사람의 브라우저에서 스크립트가 그대로 돌고, 거기에는 이 앱의 벽이 없어요. 움직이는 그대로 건네려면 보드를 .${BOARD_FILE.extension} 파일로 보내 주세요.`)}</p>`:''}`:''}${page.kind==='html'&&!exportChoice.scripts?`<p class="export-page-quiet ui-help" data-export-cleaned>${ui('Without its scripts it also goes without its forms\' addresses, frames inside it, formulas written in MathML, and links to its other pages.','스크립트 없이 보내면 폼이 보내는 주소, 안에 띄운 틀, MathML로 쓴 수식, 다른 페이지로 가는 링크도 빠져요.')}</p>`:''}<div class="export-page-videos" data-export-videos hidden><label class="ui-option export-video-option"><input class="ui-option-input" type="radio" name="export-videos" value="beside" ${exportChoice.videos==='beside'?'checked':''}><span class="ui-option-radio"></span><span class="ui-option-name">${ui('Videos beside it, as files in a .zip','영상은 옆에 파일로 (.zip)')}</span></label><label class="ui-option export-video-option"><input class="ui-option-input" type="radio" name="export-videos" value="out" ${exportChoice.videos==='out'?'checked':''}><span class="ui-option-radio"></span><span class="ui-option-name">${ui('Leave the videos out','영상은 빼기')}</span></label></div><button class="ui-btn ui-btn-secondary" data-action="download-page-html" data-id="${esc(page.id)}">${icon('download','ui-icon ui-icon-sm')}<span>${ui('Download this page','이 페이지 내려받기')}</span></button></div>`;}
 /** The export dialog as a way in opens it: the scripts left out again, whichever way that is (0.3-P3-fix1). */
@@ -1619,10 +1621,10 @@ async function carriedSummary(board:Project):Promise<string>{
 }
 /** What an export says of the files the board came without (0.3-R ④), or nothing when it held none back. */
 function withheldNote(n:number,all=false){return !n?'':all?ui(`${n} file(s) were not sent: the board's record of what it came without could not be read.`,`받을 때 없던 파일의 기록을 읽지 못해 ${n}개를 싣지 않았습니다`):ui(`${n} file(s) the board came without were not sent with it. To send one, put it on the board again.`,`받을 때 없던 파일 ${n}개는 싣지 않았습니다. 실으려면 보드에 다시 놓으세요`);}
-function openExport(){exportChoice={scripts:false,videos:'beside'};exportHistory=false;exportOld=false;exportBrief=true;exportModal();}
+function openExport(){exportChoice={scripts:false,videos:'beside'};exportHistory=false;exportOld=false;exportBrief=true;exportChosen=true;exportModal();}
 function exportModal() {
   const page = shownPage(project), own = !!page.kind;
-  showModal(ui('Export','내보내기'), own ? ui('Save this board, or the page in view, as a file.','이 보드나 보고 있는 페이지를 파일로 저장해요.') : ui('Save this board as a file.','이 보드를 파일로 저장해요.'), exportBodyHtml({sections: hasSectionPage(project), ko: uiLanguage === 'ko', pageCard: own ? pageExportHtml(page) : '', boardExtension: BOARD_FILE.extension, ...(project.ledger?.changes.length ? {history: exportHistory} : {}), ...oldToSend(), ...(project.brief.trim() ? {brief: {text: project.brief, on: exportBrief}} : {})}));
+  showModal(ui('Export','내보내기'), own ? ui('Save this board, or the page in view, as a file.','이 보드나 보고 있는 페이지를 파일로 저장해요.') : ui('Save this board as a file.','이 보드를 파일로 저장해요.'), exportBodyHtml({sections: hasSectionPage(project), ko: uiLanguage === 'ko', pageCard: own ? pageExportHtml(page) : '', boardExtension: BOARD_FILE.extension, ...(project.ledger?.changes.length ? {history: exportHistory} : {}), ...oldToSend(), ...(project.choices?.standing ? {choice: {reason: project.choices.standing.reason, on: exportChosen}} : {}), ...(project.brief.trim() ? {brief: {text: project.brief, on: exportBrief}} : {})}));
   // The videos choice shows only for a page that has a video, asked of the files' kinds without reading them.
   // The answer goes only into the dialog that asked: one drawn since, for this page or another, asks again for itself.
   // What goes out with the board (0.3-R ④): its pictures and videos, how many and how big, and how many it came without stay here.
@@ -1631,7 +1633,7 @@ function exportModal() {
   const videos = modalRoot.querySelector<HTMLElement>('[data-export-videos]');
   if (own && videos) void Promise.all(mediaNamed(pageSource(page)).map(sha => frameHost.stat(sha))).then(files => { if (videos.isConnected && files.some(f => f?.mime.startsWith('video/'))) videos.hidden = false; });
 }
-modalRoot.addEventListener('change', e => { const input = e.target as HTMLInputElement; const also = ['data-export-brief', 'data-export-history', 'data-export-old'].find(name => input.hasAttribute?.(name)); if (also) { if (also === 'data-export-brief') exportBrief = input.checked; else if (also === 'data-export-history') exportHistory = input.checked; else exportOld = input.checked; exportModal(); modalRoot.querySelector<HTMLElement>(`[${also}]`)?.focus(); return; } if (!input.matches?.('[data-export-scripts],[name="export-videos"]')) return; exportChoice = input.matches('[data-export-scripts]') ? {...exportChoice, scripts: input.checked} : {...exportChoice, videos: input.value === 'out' ? 'out' : 'beside'}; exportModal(); });
+modalRoot.addEventListener('change', e => { const input = e.target as HTMLInputElement; const also = ['data-export-brief', 'data-export-choice', 'data-export-history', 'data-export-old'].find(name => input.hasAttribute?.(name)); if (also) { if (also === 'data-export-brief') exportBrief = input.checked; else if (also === 'data-export-choice') exportChosen = input.checked; else if (also === 'data-export-history') exportHistory = input.checked; else exportOld = input.checked; exportModal(); modalRoot.querySelector<HTMLElement>(`[${also}]`)?.focus(); return; } if (!input.matches?.('[data-export-scripts],[name="export-videos"]')) return; exportChoice = input.matches('[data-export-scripts]') ? {...exportChoice, scripts: input.checked} : {...exportChoice, videos: input.value === 'out' ? 'out' : 'beside'}; exportModal(); });
 function pageOnScreen():Page{return screenPage(project,pageView?.project===project.id?pageView.page:undefined);}
 /** A new page: an empty HTML page of the chosen width, for an agent to fill. */
 function makePage(name:string,preset:FramePreset,width:number,d:Dispatch){
@@ -2500,7 +2502,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
             const board=project,name=fileName(board,'zip');
             const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));
             const history=!!c.includeHistory&&!!board.ledger?.changes.length;
-            const bytes=await exportBundle(board,go.local,go.host,{history});
+            const bytes=await exportBundle(board,go.local,go.host,{history,language:uiLanguage});
             const saved=await saveFile(name,bytes,'application/zip');
             if(!saved)return {error:'the person cancelled the save'};
             // Seen even over a request to edit: the save dialog showed the person a file name and nothing of this.

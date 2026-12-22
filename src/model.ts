@@ -128,8 +128,6 @@ export function designHash(p: Project): string { return `c1:${hashOf(canonicalJs
  * chose is no part of it: choosing makes no agent's base_revision stale.
  */
 export function agentRevision(p: Project): string { return `r2:${hashOf(canonicalJson({ board: p.id, design: designFields(p), frames: p.pages.map(page => p.space?.frames[page.id] ?? null) }))}`; }
-/** The board without the description written on it, for a file sent on. */
-export function withoutBrief(p: Project): Project { return p.brief ? { ...p, brief: '' } : p; }
 export function safeImage(value: string) {
   return /^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(value) || /^\/assets\/(interior|chair|living)\.jpg$/.test(value) || value==='/assets/lighting-hero.png' || isSampleSrc(value) || isLocalRef(value) ? value : '';
 }
