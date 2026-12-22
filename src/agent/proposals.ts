@@ -1,6 +1,8 @@
 import {esc} from '../html';
 import {pagesLeftRefusal, proposalSource, type Page, type PageProposal, type Project} from '../model';
 import {FRAME_GAP, frameWidth, type FrameLayout} from '../editor/space';
+import {firstShown} from '../editor/starter';
+
 export const PROPOSAL_ROW_OFFSET=1400;
 
 function sourceLayout(project:Project,fromPageId:string):FrameLayout{
@@ -75,7 +77,7 @@ export function discardProposals(project:Project,fromPageId:string):number{
   // A board keeps a page (src/model.ts pagesLeftRefusal): proposals that are all it has stay.
   if(pagesLeftRefusal(project.pages,project.pages.filter(p=>!ids.includes(p.id))))return 0;
   for(const id of ids)dropPage(project,id);
-  if(!project.pages.some(p=>p.id===project.activePageId))project.activePageId=fromPageId;
+  if(!project.pages.some(p=>p.id===project.activePageId))project.activePageId=(project.pages.find(p=>p.id===fromPageId)??firstShown(project)).id;
   return ids.length;
 }
 
