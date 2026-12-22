@@ -29,19 +29,21 @@ const MEASURE=String.raw`(rootSel,every)=>{
     const look=(e)=>{const s=getComputedStyle(e);return [s.boxShadow,s.outlineStyle,s.outlineColor,s.outlineWidth,s.borderTopColor,s.borderBottomColor,s.backgroundColor].join('|');};
     for(const el of reach){
       document.activeElement?.blur?.();
-      const rest=getComputedStyle(el),restShadow=shadows(rest.boxShadow),restOutline=rest.outlineStyle!=='none'&&parseFloat(rest.outlineWidth)>0?rest.outlineColor+rest.outlineWidth+rest.outlineOffset:'';
-      const before=look(el);
+      // A checkbox is invisible and draws itself, its focus too, on the box beside it.
+      const drawn=el.matches('.ui-check-input')?el.nextElementSibling:el;
+      const rest=getComputedStyle(drawn),restShadow=shadows(rest.boxShadow),restOutline=rest.outlineStyle!=='none'&&parseFloat(rest.outlineWidth)>0?rest.outlineColor+rest.outlineWidth+rest.outlineOffset:'';
+      const before=look(drawn);
       el.focus();
       if(document.activeElement!==el)continue;
       count++;
-      const cs=getComputedStyle(el);
-      if(el.id!=='command-search'&&look(el)===before)cuts.push({el:name(el),why:'no focus indicator'});
+      const cs=getComputedStyle(drawn);
+      if(el.id!=='command-search'&&look(drawn)===before)cuts.push({el:name(el),why:'no focus indicator'});
       const added=shadows(cs.boxShadow).filter(s=>!restShadow.includes(s));
       if(added.some(outward))cuts.push({el:name(el),why:'outward box-shadow '+cs.boxShadow});
       const width=parseFloat(cs.outlineWidth);
       if(cs.outlineStyle!=='none'&&width>0&&!/rgba\([^)]*,\s*0\)|transparent/.test(cs.outlineColor)&&cs.outlineColor+cs.outlineWidth+cs.outlineOffset!==restOutline&&parseFloat(cs.outlineOffset)>-width)
         cuts.push({el:name(el),why:'outline outside the box ('+cs.outlineWidth+' offset '+cs.outlineOffset+')'});
-      const box=el.getBoundingClientRect();
+      const box=drawn.getBoundingClientRect();
       for(let a=el.closest('.space-world')?null:el.parentElement;a&&a!==document.documentElement;a=a.parentElement){
         const s=getComputedStyle(a);
         if(s.overflowX==='visible'&&s.overflowY==='visible'&&s.overflow!=='clip')continue;
