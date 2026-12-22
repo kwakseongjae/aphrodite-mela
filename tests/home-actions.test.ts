@@ -6,6 +6,7 @@ import {workspaceHome} from '../src/workspace/home';
 import {workspaceFormHtml} from '../src/workspace/workspace-ui';
 import {renameDialogHtml,deleteDialogHtml,workspaceDeleteDialogHtml,storageDialogHtml} from '../src/workspace/home-dialogs';
 import {troubleDialog,troubleMarkHtml,type Trouble} from '../src/ui/notices';
+import {settingsHtml} from '../src/workspace/settings';
 
 /**
  * Everything a person can reach from home, read off the markup: each data-action with its arguments,
@@ -75,8 +76,8 @@ const before:Record<string,string[]>={
   storage:["copy-storage-path","hub-backup","hub-recovery"],
 };
 
-/** Controls deliberately removed from home (0.3-N7b: the taste row left both help menus; 0.3-LG: the brand kit went with the section tools). */
-const removed=new Set(['taste','brand-kit']);
+/** Controls deliberately removed from home (0.3-N7b: the taste row left both help menus; 0.3-LG: the brand kit went with the section tools; 0.3-TN2: the theme, the language and the storage place are in Settings, one press away). */
+const removed=new Set(['taste','brand-kit','details.folio-lang','hub-theme[scheme=dark]','hub-theme[scheme=light]','hub-theme[scheme=system]','set-language[lang=en]','set-language[lang=ko]','storage-info']);
 
 export function dropped(){
   return Object.entries(before).flatMap(([state,was])=>{const now=new Set(reachable(states[state]()));return was.filter(x=>!removed.has(x)&&!now.has(x)).map(x=>state+': '+x);});
@@ -89,6 +90,12 @@ test('every state of home still offers everything it offered before it moved ont
     const now=new Set(reachable(draw()));
     for(const gone of removed)assert.ok(!now.has(gone),`${state} no longer carries ${gone}`);
   }
+});
+
+test('what left the side list is in Settings, and Settings is on every state of home',()=>{
+  const inside=new Set(reachable(settingsHtml('en','system')));
+  for(const x of removed)if(/^(hub-theme|set-language|storage-info)/.test(x))assert.ok(inside.has(x),x);
+  for(const state of ['projects','none','searchEmpty','archive','list','collapsed','noBook'])assert.ok(new Set(reachable(states[state]())).has('settings'),state);
 });
 
 test('the check notices a control that goes missing',()=>{

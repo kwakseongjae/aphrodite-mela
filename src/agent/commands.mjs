@@ -1675,7 +1675,7 @@ const commandsForScheme = scheme => {
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
     screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('storage-info'),
-    action('project'), action('notice-open'), action('ask-pick'),
+    action('project'), action('notice-open'), action('ask-pick'), action('settings'),
   ]),
   chrome('chrome.shortcuts', 'Show keyboard shortcuts', '키보드 단축키 보기', [
     action('shortcuts'),

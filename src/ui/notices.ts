@@ -176,14 +176,14 @@ export function troubleMarkHtml(t: Trouble | undefined, ko: boolean): string {
     + '<span class="ui-dot ui-dot-warn" aria-hidden="true"></span><span>' + label + '</span></button>';
 }
 
-export type ConnectState = {holderMark?: string; writes: number; allowed: string; channel: string};
+export type ConnectState = {holderMark?: string; writes: number; allowed: string; /** The programs that are here, when any is; the mark names them, the menu says who may come. */ who?: string; channel: string};
 /**
  * The mark that says an agent may edit. Who is let in and how many changes they made are on the mark; what that
  * means, the channel, and the person's own Disconnect (agent-disconnect, src/agent/authority.ts doorActions) open
  * under it. The data-connect-* hooks are what a write updates in place (src/main.ts bumpConnect).
  */
 export function connectMarkHtml(s: ConnectState, ko: boolean): string {
-  const name = s.allowed || word('connection.anAgent',ko?'ko':'en');
+  const name = s.who || s.allowed || word('connection.anAgent',ko?'ko':'en');
   return '<span class="ui-notice-mark notice-mark-connect connect-mark"><button type="button" data-pop="connection" data-pop-label="' + word('connection.label',ko?'ko':'en') + '" aria-expanded="false" aria-haspopup="menu" class="ui-btn ui-btn-secondary ui-btn-md">'
     + '<span class="ui-dot ui-dot-ok" aria-hidden="true"></span><span class="connect-mark-logo" data-connect-mark>' + (s.holderMark ?? '') + '</span>'
     + '<b data-connect-who>' + esc(name) + '</b><span class="ui-row-meta">' + word('connection.changes',ko?'ko':'en') + ' <b data-connect-writes>' + s.writes + '</b></span></button></span>';

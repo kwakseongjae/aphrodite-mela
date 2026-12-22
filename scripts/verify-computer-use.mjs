@@ -40,7 +40,7 @@ check('a presenter opens a board of sections and allows Astra’s request', asyn
   assert.equal((await run('state')).state.writes, 'on');
 });
 
-check('the conversation panel names the allowed agent', async () => {
+check('the activity panel names the allowed agent', async () => {
   await chooseView('chat');
   assert.match(await evaluate(`document.querySelector('.ui-frame-chat-agent').textContent`), /astra/i);
 });

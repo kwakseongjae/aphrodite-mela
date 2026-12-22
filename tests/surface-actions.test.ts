@@ -11,7 +11,7 @@ const offers:Record<string,string[]>={
   cardTools:["card-pin","pop:card-more"],
   railNew:["new-frame","new-frame-preset[preset=desktop]","new-frame-preset[preset=mobile]","new-frame-preset[preset=tablet]"],
   railFile:["pick-html","pick-media"],
-  railMore:["agent-connect","board-only","panels-all","tidy-frames"],
+  railMore:["agent-connect","board-only","panels-all","settings","tidy-frames"],
   boardMenu:["home","project","save-project","view-only"],
   zoomMenu:["zoom-100","zoom-fit","zoom-frame","zoom-in","zoom-out"],
   cardMore:["delete-page","download-page-html","duplicate-page","page-menu"],

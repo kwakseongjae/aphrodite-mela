@@ -21,7 +21,7 @@ export type PaletteContext={media?:boolean;section?:boolean;tool?:'select'|'hand
 
 /** The words that find each theme, so "dark" runs Dark and not the first theme row. */
 const themeWords:Record<ThemeChoice,WordKey>={system:'find.theme-system',light:'find.theme-light',dark:'find.theme-dark'};
-const themeIcon:Record<ThemeChoice,string>={system:'monitor',light:'sun',dark:'moon'};
+const themeIcon:Record<ThemeChoice,{icon:string}>={system:{icon:'monitor'},light:{icon:'sun'},dark:{icon:'moon'}};
 
 /** A row named from the catalogue: its shown name in both languages, and everything it is found by. */
 function row(id:string,key:WordKey,group:QuickGroup,rest:Pick<Command,'icon'|'action'>&Partial<Command>,fill:Record<string,string>={}):Command{
@@ -50,12 +50,13 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('board-only','qa.board-only','view',{icon:'maximize',action:'board-only',keys:shortcutKeys('board-only')}),
     row('card-props','qa.card-props','view',{icon:'sliders-horizontal',action:'card-tab',data:{tab:'props'}}),
     row('card-code','qa.card-code','view',{icon:'file-code-2',action:'card-tab',data:{tab:'code'},...(ctx.media?{off:why('card.codeOffMedia')}:{})}),
-    ...themeChoices.map(c=>({...row(`look-${c}`,'qa.theme','view',{icon:themeIcon[c],action:'hub-theme',data:{scheme:c},check:ctx.theme===c},{name:themeLabel[c].en}),ko:word('qa.theme','ko',{name:themeLabel[c].ko}),keywords:[...findWords('qa.theme'),...(words[themeWords[c]].find??[])]})),
+    ...themeChoices.map(c=>({...row(`look-${c}`,'qa.theme','view',{...themeIcon[c],action:'hub-theme',data:{scheme:c},check:ctx.theme===c},{name:themeLabel[c].en}),ko:word('qa.theme','ko',{name:themeLabel[c].ko}),keywords:[...findWords('qa.theme'),...(words[themeWords[c]].find??[])]})),
     row('view-only','qa.view-only','view',{icon:'lock-keyhole',action:'view-only',check:!!ctx.viewOnly,sub:why('lock.says')}),
     row('agent-connect','qa.agent-connect','agent',{icon:'unplug',action:'agent-connect'}),
     row('export','qa.export','out',{icon:'arrow-up-right',action:'export'}),
     row('page-html','qa.download-page-html','out',{icon:'file-code-2',action:'download-page-html',...(!page?{off:why('why.page')}:ctx.section?{off:why('why.sectionHtml')}:{})}),
     row('save','qa.save','out',{icon:'download',action:'save-project'}),
+    row('settings','settings.name','help',{icon:'settings',action:'settings',keys:shortcutKeys('settings')}),
     row('language','qa.language','help',{icon:'languages',action:'language-settings'}),
     row('shortcuts','help.shortcuts','help',{icon:'keyboard',action:'shortcuts',keys:shortcutKeys('shortcuts')}),
     row('home','qa.home','help',{icon:'house',action:'home'}),

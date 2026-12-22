@@ -37,7 +37,7 @@ test('every menu that marks a current choice puts one green check at the row\'s 
 
 test('the board menu\'s 보기 전용 keeps its lock in front and its check at the end',()=>{
   for(const viewOnly of [true,false]){
-    const board=frameMenus({language:'ko',panelOpen:true,viewOnly,media:false,theme:'system'},'').board;
+    const board=frameMenus({language:'ko',panelOpen:true,viewOnly,media:false}).board;
     const row=rows(board,/data-action="view-only"/)[0];
     assert.match(row,new RegExp(`role="menuitemcheckbox" aria-checked="${viewOnly}"`));
     assert.match(row,/^<button[^>]*class="[^"]*\bui-checkable\b[^>]*><i data-lucide="lock-keyhole"/,'the lock leads, like its neighbours\' icons');

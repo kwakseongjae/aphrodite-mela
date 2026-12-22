@@ -71,6 +71,7 @@ import {nothingToSee,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {helpMenuItems,themeRows} from './editor/help-menu';
+import {settingsHtml} from './workspace/settings';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
 import {importReport} from './import/report';
@@ -451,6 +452,7 @@ function countConnectedChange(change:Change|null,d:Dispatch){
 function bumpConnect(by:string){
   connectWrites++;connectWriter=by;
   document.querySelectorAll('[data-connect-writes]').forEach(c=>{c.textContent=String(connectWrites);});
+  document.querySelectorAll('[data-connect-who]').forEach(n=>{n.textContent=connectedPrograms().map(callerText).join(', ')||allowedText();});
   document.querySelectorAll<HTMLElement>('[data-connect-mark]').forEach(mark=>{mark.innerHTML=callerMarkHtml(by,true);hydrateIconsIn(mark);});
 }
 let onboarding=readOnboarding(store);
@@ -881,6 +883,8 @@ function syncKeysFade(modal=modalRoot.querySelector<HTMLElement>('.ui-keys-modal
   const body=modal?.querySelector<HTMLElement>('.ui-modal-body');if(!modal||!body)return;
   modal.classList.toggle('has-more',body.scrollHeight-body.clientHeight-body.scrollTop>1);
 }
+/** Settings; `at` is the choice just made, which keeps the focus as the dialog is drawn again. */
+function settingsModal(at=''){showModal(word('settings.name',uiLanguage),'',settingsHtml(uiLanguage,theme));if(at)modalRoot.querySelector<HTMLElement>('.ui-settings '+at)?.focus();}
 function shortcutsModal(){
   if(screen!=='editor')return;
   showModal(word('help.shortcuts',uiLanguage),'',shortcutsBodyHtml(uiLanguage),'keys');
@@ -900,6 +904,7 @@ function showTheme(next:ThemeChoice){
   theme=next;
   applyTheme(document.documentElement,next);
   void paintPaper();
+  if(modalRoot.querySelector('.ui-settings'))settingsModal(`[data-scheme="${next}"]`);
   if(screen==='home'){render();return;}
   // The rows are drawn again in place; one that held the focus hands it to the new mark, so the keys keep working in an open menu.
   document.querySelectorAll<HTMLElement>('[data-theme-menu]').forEach(group=>{const held=group.contains(document.activeElement);group.querySelectorAll('[data-scheme]').forEach(row=>row.remove());group.insertAdjacentHTML('beforeend',themeRows(theme,uiLanguage));hydrateIconsIn(group);if(group.closest('.ui-pop'))group.querySelectorAll<HTMLElement>('.ui-menu-item').forEach(row=>{row.tabIndex=-1;});if(held)group.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();});
@@ -925,7 +930,7 @@ window.addEventListener('storage',e=>{
 });
 window.addEventListener('storage',e=>{if(e.key!==themeKey&&e.key!==null)return;const next=readTheme({getItem:k=>store.getItem(k)});if(next!==theme)showTheme(next);});
 
-/** The mark that saving stopped, at the top right of a board, on a page seen on its own and in home's side list. Who is connected is said once on a board, in the conversation panel, and by home's own mark. */
+/** The mark that saving stopped, at the top right of a board, on a page seen on its own and in home's side list. Who is connected is said once on a board, in the activity panel, and by home's own mark. */
 function marksHtml(home=false){return troubleMarkHtml(troubleNow(),uiLanguage==='ko')+(home?connectMarkNow():'');}
 /** What each slot was last painted with: a save that changes nothing there does not take the focus out of an open mark. */
 const marksPainted=new WeakMap<Element,string>();
@@ -951,7 +956,7 @@ function refreshConnection(){
     if(chat)chat.innerHTML=panelBodyHtml(visiblePages(project),currentPage(project),hasSectionPage(project));
   }
   const left=allowedText(),copy=homeCopy[uiLanguage];
-  document.querySelectorAll<HTMLElement>('.folio-toggle').forEach(b=>{b.setAttribute('aria-checked',String(connectMode));b.dataset.tip=connectMode?(left?`${copy.agentOn} · ${left}`:copy.agentOn):copy.agentOff;const note=b.querySelector('.folio-toggle-left');if(!left)note?.remove();else if(note)note.textContent=left;else b.querySelector('.folio-switch')?.insertAdjacentHTML('beforebegin',`<small class="folio-toggle-left">${left}</small>`);});
+  document.querySelectorAll<HTMLElement>('.folio-toggle').forEach(b=>{b.setAttribute('aria-checked',String(connectMode));b.dataset.tip=connectMode?(left?`${copy.agentOn} · ${left}`:copy.agentOn):copy.agentOff;});
   hydrateIcons();syncStateAttributes();
 }
 
@@ -959,7 +964,7 @@ function refreshConnection(){
 function connectMarkNow(menu=false){
   if(connectionMode()!=='connected')return '';
   const channel=agentEndpoint?`127.0.0.1:${agentEndpoint.port}`:(nativeDesktop?word('connection.channelOff',uiLanguage):'window.aphroditeAgent');
-  return (menu?connectionMenuHtml:connectMarkHtml)({holderMark:connectWriter?callerMarkHtml(connectWriter,true):'',writes:connectWrites,allowed:allowedText(),channel},uiLanguage==='ko');
+  return (menu?connectionMenuHtml:connectMarkHtml)({holderMark:(connectWriter||connectedPrograms()[0])?callerMarkHtml(connectWriter||connectedPrograms()[0],true):'',writes:connectWrites,allowed:allowedText(),who:[...new Set(connectedPrograms().map(callerText))].join(', '),channel},uiLanguage==='ko');
 }
 /** What stopped saving, read off the state the store already keeps: the folder gone, the store unread, a save refused. */
 /* Unsaved work comes first, so its backup choices are always one press away; the folder that went missing is kept apart from the last write. */
@@ -1048,7 +1053,7 @@ function toggleHomeSidebar(d?:Dispatch){
   if(!home){render(d);return;}
   home.dataset.sidebar=homeSidebar;
   // The marks keep the corner: out of the folded list, back by the agent switch when it opens (src/workspace/home.ts).
-  const marks=home.querySelector<HTMLElement>('.ui-home-marks');if(marks){marks.classList.toggle('ui-home-marks-float',homeSidebar==='collapsed');if(homeSidebar==='collapsed')home.prepend(marks);else home.querySelector('.ui-home-foot')?.prepend(marks);}
+  const marks=home.querySelector<HTMLElement>('.ui-home-marks');if(marks){marks.classList.toggle('ui-home-marks-float',homeSidebar==='collapsed');if(homeSidebar==='collapsed')home.prepend(marks);else home.querySelector('.ui-home-agents')?.prepend(marks);}
   const t=homeCopy[uiLanguage];
   const existing=home.querySelector<HTMLElement>('.folio-side-tab');
   if(homeSidebar==='collapsed'){
@@ -1135,7 +1140,7 @@ function render(d?:Dispatch) {
 
       <div class="canvas-scroll space ui-floor" id="canvas-scroll" data-keep="space" data-tool="${dockTool}"><div class="space-world" id="space-world" data-keep="world">${project.pages.map(p=>{const f=project.space!.frames[p.id];const active=p.id===page.id;const w=frameWidth(f);const free=isFreePage(p),media=p.kind==='media'?p.media:undefined,item=free||!!media;return `<section class="space-frame ui-board-page ${active?'active':''} ${pagePicked===p.id?'is-picked':''} ${p.proposal?'proposal':''} ${enteredPage===p.id?'entered':''}" data-page-id="${esc(p.id)}"${isStarterPage(project,p)?' hidden':''} data-keep="frame:${esc(p.id)}" style="left:${f.x}px;top:${f.y}px;width:${w}px"><header class="frame-head ui-frame-head"><button type="button" class="frame-name" data-action="page" data-id="${esc(p.id)}" data-frame-handle="${esc(p.id)}" data-tip="${word('frame.handleHint',uiLanguage)}">${pageNoHtml(p.id)}<span class="ui-frame-name">${esc(p.name)}</span>${p.proposal?`<em class="frame-proposal ui-pill ui-pill-agent">${word('frame.proposal',uiLanguage)} · ${esc(p.proposal.label)}</em>`:''}</button><span class="frame-meta">${frameSizeHtml(p,f,w,active&&!media,item)}</span>${p.proposal?`<span class="frame-proposal-actions"><button type="button" class="ui-btn ui-btn-primary" data-action="proposal-accept" data-id="${esc(p.id)}">${word('frame.useThis',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="proposal-keep" data-id="${esc(p.id)}">${word('frame.keepAsPage',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-quiet" data-action="proposal-discard" data-id="${esc(p.id)}">${word('frame.discard',uiLanguage)}</button></span>`:''}</header>${free?freePageItem(p,f):media?mediaItem(p,media,f):''}${active?`<div class="design-page" id="design-canvas" style="${esc(themeVars(project))}"${item?' hidden':''}></div>`:item?'':`<div class="design-page design-page-inert" style="${esc(themeVars(project))}">${renderTree(p.blocks,project)}</div>`}</section>`;}).join('')}</div></div>
 
-      ${shown.length?'':`<div class="board-empty ui-empty" role="note"><p class="ui-empty-text">${word('frame.emptyHint',uiLanguage)}</p><div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn-secondary" data-pop="rail-file" aria-haspopup="menu" aria-expanded="false">${word('rail.file',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="agent-connect">${word('chat.connect',uiLanguage)}</button></div></div>`}
+      ${shown.length?'':`<div class="board-empty ui-empty" role="note"><p class="ui-empty-text">${word('frame.emptyHint',uiLanguage)}</p><div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn-secondary" data-pop="ask" aria-haspopup="menu" aria-expanded="false">${word('ask.open',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-pop="rail-file" aria-haspopup="menu" aria-expanded="false">${word('rail.file',uiLanguage)}</button></div></div>`}
     </main>
     <div class="ui-topbar" aria-hidden="true"></div>
     ${clusterLeftHtml(fs)}
@@ -1230,24 +1235,26 @@ function hideCardSoon(now=false){clearTimeout(cardTimer);if(!cardOpen)return;if(
 /** The picked page is moved out from under the card by as much as the card covers it, the zoom kept. */
 function nudgeForCard(d?:Dispatch){
   const card=app.querySelector<HTMLElement>('.ui-frame-card'),frame=app.querySelector<HTMLElement>('.space-frame.active');if(!card||!frame||cardState()!=='shown')return;
-  // What was picked, or else its frame: when the card covers it (its middle is under the card), the board moves aside just that far, at the same zoom (0.3-N3d 다11).
+  // What was picked, or else its frame: when the card covers any of it, the board moves aside just that far, at the same zoom (0.3-N3d 다11), and never past the panel.
   const picked=(selected&&frame.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(selected)}"]`))||frame;
   const c=card.getBoundingClientRect(),f=picked.getBoundingClientRect(),over=f.right-c.left+16,room=viewInsets().left;
-  if(over>0&&f.left+f.width/2>c.left-16&&f.top<c.bottom&&f.bottom>c.top){const by=Math.min(over,Math.max(0,f.left-room));if(by>0){camera={...camera,x:camera.x-by};if(d)applyCamera(d);else applyCamera();}}
+  if(over>0&&f.top<c.bottom&&f.bottom>c.top){const by=Math.min(over,Math.max(0,f.left-room));if(by>0){camera={...camera,x:camera.x-by};if(d)applyCamera(d);else applyCamera();}}
 }
 /** An agent may edit here now, and what agents have done on this board so far. */
 function agentConnected(){return connectionMode()==='connected'&&allowedAgents.length>0;}
+/** The programs let in by name; while the door is open to any, the one that has worked here since. None is said to be connected before it comes. */
+function connectedPrograms(){if(!agentConnected())return [];const named=allowedAgents.filter(a=>a!==ANYONE);return named.length?named:connectWriter?[connectWriter]:[];}
 function agentWork(){return (project.ledger?.changes??[]).filter(c=>c.author.kind==='agent'&&!c.view);}
 /** What the left panel shows: the views are always the same three, in the same order (plan §23.2, rule 2); none opens empty. */
 function panelBodyHtml(shown:Page[],page:Page,sections:boolean){
   const l=uiLanguage;
   if(panelView==='chat'){
-    const connected=agentConnected(),done=agentWork().slice(-30).reverse();
+    const connected=agentConnected(),done=agentWork().slice(-30).reverse(),programs=connectedPrograms();
     if(!connected&&!done.length)return `<div class="ui-empty ui-frame-chat-none"><p class="ui-empty-title">${esc(word('chat.none',l))}</p><p class="ui-empty-text">${esc(word('chat.noneText',l))}</p><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect"><span>${esc(word('chat.connect',l))}</span></button></div>`;
     const time=(at:string)=>{const d=new Date(at),lang=l==='ko'?'ko-KR':'en-US';return Number.isNaN(d.getTime())?'':d.toDateString()===new Date().toDateString()?d.toLocaleTimeString(lang,{hour:'numeric',minute:'2-digit'}):d.toLocaleDateString(lang,{month:'long',day:'numeric'});};
     // One row a change: what was done, then the page by its number and name, who and when. A row whose page is still here goes to it.
     const rowOf=(c:Change)=>{const p=shown.find(x=>x.id===c.anchors.pages[0]),body=`<strong>${esc(c.reason||c.source)}</strong><span class="ui-frame-chat-meta">${p?`<span class="ui-frame-chat-page">${pageNoHtml(p.id)}${esc(p.name)}</span>`:''}<span>${esc(describeCaller(c.author.name).name)}</span><time>${esc(time(c.at))}</time></span>`;return p?`<button type="button" class="ui-row" data-action="page" data-nav="fit" data-id="${esc(p.id)}">${body}</button>`:`<div class="ui-row">${body}</div>`;};
-    return `<div class="ui-frame-chat"><div class="ui-frame-chat-agent">${connected?`<span class="status-dot" aria-hidden="true"></span><strong>${esc(allowedText())}</strong><span class="ui-frame-chat-meta">${esc(word('chat.terminal',l))}</span>`:`<span class="ui-frame-chat-meta">${esc(word('chat.none',l))}</span>`}${connected?`<button type="button" class="ui-icon-btn" data-action="agent-connect" aria-label="${esc(word('chat.manage',l))}" data-tip="${esc(word('chat.manage',l))}">${icon('unplug','ui-icon ui-icon-sm')}</button>`:`<button type="button" class="ui-btn ui-btn-secondary" data-action="agent-connect">${esc(word('chat.connect',l))}</button>`}</div>${done.length?`<ol class="ui-frame-chat-list" aria-label="${esc(word('chat.done',l))}">${done.map(c=>`<li>${rowOf(c)}</li>`).join('')}</ol>`:`<p class="ui-empty-text">${esc(word('chat.nothing',l))}</p>`}</div>`;
+    return `<div class="ui-frame-chat">${programs.length?`<div class="ui-frame-chat-agent">${programs.map(p=>`${callerMarkHtml(p,true)}<strong>${esc(describeCaller(p).name)}</strong>`).join('')}<span class="status-dot" aria-hidden="true"></span><button type="button" class="ui-icon-btn" data-action="agent-connect" aria-label="${esc(word('chat.manage',l))}" data-tip="${esc(word('chat.manage',l))}">${icon('unplug','ui-icon ui-icon-sm')}</button></div>`:''}${done.length?`<ol class="ui-frame-chat-list" aria-label="${esc(word('chat.done',l))}">${done.map(c=>`<li>${rowOf(c)}</li>`).join('')}</ol>`:`<p class="ui-empty-text">${esc(word('chat.nothing',l))}</p>`}</div>`;
   }
   if(panelView==='layers'){
     const blocks=page.blocks.length&&!isFreePage(page)&&!page.media?`<div class="section-label ui-list-head"><span class="ui-list-title">${esc(word('layers.blocks',l))}</span></div><div class="layers-blocks">${libraryHtml('layers')}</div>`:'';
@@ -1562,7 +1569,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'home': await leave(()=>{screen='home';closeModal();render(d);window.scrollTo(0,0);});break;
     case 'commands': commandsModal(); break;
     case 'shortcuts': shortcutsModal(); break;
-    case 'set-language': {const next=el.dataset.lang;if(next!=='en'&&next!=='ko'){fail('set-language requires data.lang ("en" or "ko").',400);break;}uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome'),keys=!!modalRoot.querySelector('.ui-keys-modal');render(d);updates.paint();if(welcome)welcomeModal();else if(keys)shortcutsModal();break;}
+    case 'settings': settingsModal(); break;
+    case 'set-language': {const next=el.dataset.lang;if(next!=='en'&&next!=='ko'){fail('set-language requires data.lang ("en" or "ko").',400);break;}uiLanguage=next;try{saveUiLanguage(store,next);}catch{}const welcome=!!modalRoot.querySelector('.welcome'),keys=!!modalRoot.querySelector('.ui-keys-modal'),settings=!!modalRoot.querySelector('.ui-settings');render(d);updates.paint();if(welcome)welcomeModal();else if(keys)shortcutsModal();else if(settings)settingsModal(`[data-lang="${next}"]`);break;}
     case 'copy-storage-path': {try{await navigator.clipboard.writeText(storagePath);toast(ui('Path copied','경로를 복사했습니다'));}catch{toast(ui('Could not copy. Select the path and copy it.','복사하지 못했습니다. 경로를 선택해 복사하세요.'));}break;}
     case 'view-only': {
       const on=!viewOnlyNow(),saved=setViewOnly(store,project.id,on);
@@ -1572,7 +1580,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next))break;if(next==='code'&&shownPage(project).media){toast(word('card.codeOffMedia',uiLanguage));break;}if(bare){bare=false;render(d);}if(next!==cardTab){cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();}showCard(false,d);break;}
     case 'dock-select': dockTool='select';selected='';render(d);break;
     case 'ask-pick': {if(!isAskTool(el.dataset.tool))break;askTool=el.dataset.tool;const box=document.querySelector<HTMLElement>('.ui-pop [data-ask]');if(!box)break;const held=box.contains(document.activeElement);box.outerHTML=askMenu();const now=document.querySelector<HTMLElement>('.ui-pop [data-ask]')!;hydrateIconsIn(now);now.querySelectorAll<HTMLElement>('.ui-menu-item,[role=menuitem]').forEach(row=>{row.tabIndex=-1;});if(held)now.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();break;}
-    case 'ask-copy': {const page=shownPage(project);if(isStarterPage(project,page))break;try{await navigator.clipboard.writeText(askText({language:uiLanguage,tool:askTool,board:project.name,page:page.name,id:page.id,html:page.media?undefined:pageCode(project,page)}));toast(word('ask.copied',uiLanguage,{tool:askNames[askTool]}));}catch{toast(word('code.copyFailed',uiLanguage));}break;}
+    case 'ask-copy': {const page=askPage();try{await navigator.clipboard.writeText(askText({language:uiLanguage,tool:askTool,board:project.name,page:page?.name,id:page?.id,html:page&&!page.media?pageCode(project,page):undefined}));toast(word('ask.copied',uiLanguage,{tool:askNames[askTool]}));}catch{toast(word('code.copyFailed',uiLanguage));}break;}
     case 'copy-page-html': {const page=shownPage(project);if(isStarterPage(project,page)||page.media)break;try{await navigator.clipboard.writeText(pageCode(project,page));toast(word('code.copied',uiLanguage));}catch{toast(word('code.copyFailed',uiLanguage));}break;}
     case 'home-sidebar': toggleHomeSidebar(d);break;
     case 'ws-switch': {const id=el.dataset.id;if(!id){fail('ws-switch requires data.id naming a workspace.',400);break;}if(!workspaces.workspaces.some(w=>w.id===id)){fail(`No workspace "${id}".`,404);break;}if(id===workspaces.activeId)break;saveWorkspaces(setActiveWorkspace(workspaces,id),d.author.kind==='agent');hubCardCache.clear();hubQuery='';render(d);break;}
@@ -2406,12 +2414,14 @@ installPops(hydrateIconsIn);
 registerPop('connection',()=>connectMarkNow(true));
 registerPop('help',()=>helpMenuItems(uiLanguage,undefined,theme));
 /** The frame's menus (src/editor/frame.ts frameMenus), drawn each time one opens. */
-const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panelIsOpen(),viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:project.pages.length===1,theme,pageId:shownPage(project).id},themeRows(theme,uiLanguage));
-for(const id of ['rail-new','rail-file','rail-more','theme','board','zoom','card-more'])registerPop(id,()=>menuNow()[id]);
+const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panelIsOpen(),viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:project.pages.length===1,pageId:shownPage(project).id});
+for(const id of ['rail-new','rail-file','rail-more','board','zoom','card-more'])registerPop(id,()=>menuNow()[id]);
 registerPop('frame-width',widthMenuHtml);
 /** The program the person asks, for this launch, and those that may edit here now. */
 let askTool:AskTool='claude-code';
-function askMenu(){const page=shownPage(project),anyone=agentConnected()&&allowedAgents.includes(ANYONE);return askMenuHtml({language:uiLanguage,page:page.name,number:pageNo(page.id),tool:askTool,mark:tool=>tool==='gemini'?'<span class="caller-mark caller-mark-sm caller-letter" aria-hidden="true">G</span>':callerMarkHtml(tool,true),connected:askTools.filter(tool=>(tool==='claude-code'||tool==='codex')&&(anyone||agentConnected()&&allowedAgents.some(a=>describeCaller(a).name===askNames[tool])))});}
+/** The page the request is about: the one picked, or the one that holds the picked block; none asks for a new page. */
+function askPage():Page|undefined{const page=shownPage(project);return !isStarterPage(project,page)&&(pagePicked===page.id||page.blocks.some(b=>b.id===selected))?page:undefined;}
+function askMenu(){const page=askPage(),anyone=agentConnected()&&allowedAgents.includes(ANYONE);return askMenuHtml({language:uiLanguage,page:page?.name,number:page&&pageNo(page.id),tool:askTool,mark:tool=>tool==='gemini'?`<span class="caller-mark caller-mark-sm" aria-hidden="true">${icon('message-square','ui-icon')}</span>`:callerMarkHtml(tool,true),connected:askTools.filter(tool=>(tool==='claude-code'||tool==='codex')&&(anyone||agentConnected()&&allowedAgents.some(a=>describeCaller(a).name===askNames[tool])))});}
 registerPop('ask',askMenu);
 /** The panel's one highlight sits under its view; set from the tab drawn, so a change of view slides it there. */
 function placeViewHighlight(){const views=app.querySelector<HTMLElement>('.ui-views'),on=views?.querySelector<HTMLElement>('[aria-selected="true"]');if(!views||!on)return;views.style.setProperty('--ui-views-x',`${on.offsetLeft}px`);views.style.setProperty('--ui-views-w',`${on.offsetWidth}px`);}
@@ -2581,6 +2591,7 @@ document.addEventListener('keydown', e => {
     return;
   }
   if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&(e.code==='KeyK'||e.key.toLowerCase()==='k')){e.preventDefault();if(modalRoot.querySelector('#command-search'))closeModal();else commandsModal();return;}
+  if((e.metaKey||e.ctrlKey)&&!e.altKey&&!e.shiftKey&&e.key===','){e.preventDefault();if(modalRoot.querySelector('.ui-settings'))closeModal();else if(!modalRoot.children.length)settingsModal();return;}
   if(screen==='editor'&&(e.metaKey||e.ctrlKey)&&!e.altKey&&(e.key==='/'||(!e.shiftKey&&e.key.length!==1&&e.code==='Slash'))){e.preventDefault();if(modalRoot.querySelector('.ui-keys-modal'))closeModal();else shortcutsModal();return;}
   if (modalRoot.children.length||topSurface().kind==='toast')return;
   if ((e.target as HTMLElement).matches('input,textarea,select')) return;

@@ -92,7 +92,7 @@ test('a board whose first page is shown (no mark) places the next item beside it
 /* Pages are no longer made from sections: whether a board has one changes no tool and no key. */
 test('no board, with a section page or without, offers to make a page from sections: not the rail, its menus, a key or 빠른 실행', () => {
   const state = {language:'en' as const,panelOpen:true,boardName:'Board',saveBadge:'',viewOnly:false,marks:'',zoom:100,empty:false,emptyWhy:'',view:'chat' as const,panelPin:false,cardPin:false};
-  const menus = frameMenus({language: 'en', panelOpen: true, viewOnly: false, media: false, theme: 'system'}, '');
+  const menus = frameMenus({language: 'en', panelOpen: true, viewOnly: false, media: false});
   const actions = [railHtml(state), ...Object.values(menus)].flatMap(html => [...html.matchAll(/data-(?:action|pop)="([\w-]+)"/g)].map(m => m[1]));
   actions.push(...commandTable({hasSelection: true, canUndo: true, canRedo: true, viewport: 'desktop'}).map(c => c.action));
   for (const gone of ['rail-block', 'component-explorer', 'reference', 'autofill', 'systems', 'theme-review', 'brief', 'moa-recipe', 'pointer-lab', 'add', 'add-section', 'focus-component-search']) assert.ok(!actions.includes(gone), gone);

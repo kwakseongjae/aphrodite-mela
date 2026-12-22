@@ -21,19 +21,20 @@
 .ui-home-nav { display: flex; flex-direction: column; gap: var(--ui-hairline); padding: 0 var(--ui-space-2); }
 .ui-home-nav { margin-bottom: auto; }
 .ui-home-foot { flex-direction: column; align-items: stretch; gap: var(--ui-hairline); padding: var(--ui-space-2); }
-/* The switch is the row's own: the words on the left, on or off at the right edge. */
-.ui-switch.ui-home-agent { flex-direction: row-reverse; align-items: flex-start; justify-content: space-between; gap: var(--ui-space-3); width: 100%; padding: var(--ui-space-1) var(--ui-space-2) var(--ui-space-2); }
-.ui-home-agent-text { display: flex; flex-direction: column; min-width: 0; }
-.ui-home-agent-text > b { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); font-weight: var(--ui-w-regular); color: var(--ui-text-1); }
-.ui-home-agent-text > span, .ui-home-agent-text > small { font-size: var(--ui-text-11); line-height: var(--ui-lh-11); color: var(--ui-text-2); }
-.ui-home-agent-text > .folio-toggle-left { color: var(--ui-agent-text); }
-/* On, the line under it is who is let in, unless the row above says so; the sentence stays its tooltip. */
-.ui-home-marks:has(.connect-mark) ~ .ui-home-agent .folio-toggle-left, .ui-switch.ui-home-agent[aria-checked="true"] .ui-home-agent-on:has(~ .folio-toggle-left), .ui-switch.ui-home-agent[aria-checked="true"] .ui-home-agent-off, .ui-switch.ui-home-agent[aria-checked="false"] .ui-home-agent-on { display: none; }
-.ui-home-storage { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); }
-.ui-home-storage > .ui-dot { width: var(--ui-dot-sm); height: var(--ui-dot-sm); }
+/* One row for agents: who is let in, by mark and name, and the switch at its edge. A save that stopped takes a row above. */
+.ui-home-agents { display: flex; flex-wrap: wrap; align-items: center; min-height: var(--ui-control-sm); }
+.ui-home-agents > .ui-home-marks { display: contents; }
+.ui-home-agents .notice-mark-trouble { flex: 1 0 100%; }
+.ui-home-agents .connect-mark { flex: 1 1 0; min-width: 0; }
+.ui-home-agents .connect-mark > button > :is(.ui-dot, .ui-row-meta) { display: none; }
+.ui-switch.ui-home-agent { flex: 1 1 0; flex-direction: row-reverse; justify-content: space-between; min-height: var(--ui-control-sm); padding: 0 var(--ui-space-2); }
+.ui-home-agents:has(.connect-mark) > .ui-home-agent { flex: 0 0 auto; }
+.ui-home-agents:has(.connect-mark) .ui-home-agent-text { display: none; }
+.ui-home-agent-text { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-1); }
+/* One row for settings; it says how the work is kept only when it is not. */
+.ui-home-storage:not(:has(.ui-dot-warn)) > .ui-row-meta { position: absolute; opacity: 0; pointer-events: none; }
 .ui-home-tools { display: flex; align-items: center; }
-.ui-home-tools > .folio-lang > .ui-btn { padding: 0 var(--ui-space-2); font-weight: var(--ui-w-regular); }
-.ui-home-tools > .folio-lang { margin-right: auto; }
+.ui-home-tools > .ui-row { flex: 1 1 auto; min-width: 0; }
 .ui-home-tools > details { position: relative; }
 .ui-home-tools .ui-menu { position: absolute; bottom: calc(100% + var(--ui-space-1)); left: 0; z-index: 40; }
 
@@ -122,3 +123,8 @@
 .ui-home-facts { display: flex; flex-direction: column; gap: var(--ui-space-2); margin: 0; padding: 0; list-style: none; }
 .ui-home-facts > li { display: flex; align-items: center; gap: var(--ui-space-2); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-home-facts b { font-weight: var(--ui-w-medium); color: var(--ui-text-1); }
+
+/* Settings (src/workspace/settings.ts): a name on the left, its control on the right. */
+.ui-settings { display: grid; }
+.ui-settings-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-4); min-height: var(--ui-bar-h); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-1); }
+.ui-settings-row + .ui-settings-row { border-top: var(--ui-hairline) solid var(--ui-line); }

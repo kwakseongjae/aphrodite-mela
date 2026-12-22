@@ -76,7 +76,7 @@ test('a disabled palette row stays disabled for the person while agent command i
   assert.equal(actUndo.status,409);assert.match(String(actUndo.error??''),/nothing to undo/i);assert.deepEqual(await board(),was);
 });
 
-test('allow and disconnect repaint the conversation panel immediately',async()=>{
+test('allow and disconnect repaint the activity panel immediately',async()=>{
   const {page}=rig;await page.locator('#view-chat').click();
   assert.ok(await page.locator('.ui-frame-chat-none').isVisible());
   await page.evaluate('scene.request()');await page.locator('[data-action="ask-allow"]').click();
@@ -85,7 +85,7 @@ test('allow and disconnect repaint the conversation panel immediately',async()=>
   await page.locator('.modal [data-action="agent-connect-toggle"]').click();await page.keyboard.press('Escape');
   assert.ok(await page.locator('.ui-frame-chat-none [data-action="agent-connect"]').isVisible());
 });
-test('the board has no request box, and an agent is connected from the conversation panel, the more menu or 빠른 실행',async()=>{
+test('the board has no request box, and an agent is connected from the activity panel, the more menu or 빠른 실행',async()=>{
   const {page}=rig,connect=page.locator('.modal [data-action="agent-connect-toggle"]');
   assert.equal(await page.locator('#request-text, .ui-bar, .ui-frame-bottom, [data-action="request-copy"], [data-action="request-focus"]').count(),0);
   await page.keyboard.press('Meta+l');
@@ -95,7 +95,7 @@ test('the board has no request box, and an agent is connected from the conversat
   await page.keyboard.press('Enter');await page.keyboard.press('Escape');
   await page.locator('#view-chat').click();
   const ways:[string,()=>Promise<unknown>][]=[
-    ['the conversation panel',()=>page.locator('.ui-frame-chat-none [data-action="agent-connect"]').click()],
+    ['the activity panel',()=>page.locator('.ui-frame-chat-none [data-action="agent-connect"]').click()],
     ['the more menu',async()=>{await page.locator('.ui-rail [data-pop="rail-more"]').click();await page.locator('.ui-pop [data-action="agent-connect"]').click();}],
     ['빠른 실행',()=>quick('agent-connect')],
   ];

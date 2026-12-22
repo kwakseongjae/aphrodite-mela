@@ -121,7 +121,7 @@ check('the person allows it with one click, and the agent may write', async () =
   assert.equal(allowed.error, undefined, JSON.stringify(allowed));
   assert.equal(allowed.status, undefined, JSON.stringify(allowed));
   assert.equal(await titleOf(target.blockId), 'Asked and allowed', 'the edit landed on the live block');
-  // The person opens the connection from the conversation panel and turns it off there, as they would.
+  // The person opens the connection from the activity panel and turns it off there, as they would.
   await chooseView('chat');
   await pressVisible('.ui-frame-chat-agent [data-action="agent-connect"]');
   await pressVisible('#modal-root [data-action="agent-connect-toggle"]');
@@ -283,7 +283,7 @@ check('the person turns it on, and the panel says so', async () => {
   await key('Escape', 'Escape', 27);
   assert.equal(await writes('claude-code'), 'on');
   await chooseView('chat');
-  assert.equal(await evaluate(`!!document.querySelector('.ui-frame-chat-agent .status-dot')`), true, 'the conversation panel shows the connection');
+  assert.equal(await evaluate(`document.querySelector('.ui-frame-chat-none') === null && document.querySelector('.ui-frame-chat-agent') === null`), true, 'the activity panel no longer says nobody is let in, and names no program before one comes');
 });
 
 check('now the agent may write, and the write is not refused by the rule', async () => {
@@ -362,7 +362,7 @@ check('the person allows an agent by name, and a restart remembers it', async ()
   assert.equal(write.status, undefined, JSON.stringify(write));
   assert.equal(await titleOf(target.blockId, 'claude-code'), 'remembered', 'the remembered agent edit landed on the open board');
   await chooseView('chat');
-  assert.match(await evaluate(`document.querySelector('.ui-frame-chat-agent')?.textContent ?? ''`), /Claude Code/, 'the conversation panel names who is let in, as a person knows it');
+  assert.match(await evaluate(`document.querySelector('.ui-frame-chat-agent')?.textContent ?? ''`), /Claude Code/, 'the activity panel names who is let in, as a person knows it');
   await personPresses('agent-connect');
   await sleep(250);
   const listed = await evaluate(`document.querySelector('#modal-root .connect-allowed')?.textContent ?? ''`);

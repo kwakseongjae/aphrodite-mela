@@ -88,10 +88,13 @@ test('a disabled trigger and a disabled submenu refuse pointer and keyboard pres
   await trigger().evaluate(el=>el.setAttribute('aria-disabled','true'));await trigger().click({force:true});
   assert.equal(await menu().count(),0);
   const more=page.locator('[data-pop="rail-more"]');await more.press('Enter');
-  const sub=page.locator('.ui-pop [data-sub]');await sub.evaluate(el=>el.setAttribute('aria-disabled','true'));
-  await sub.focus();await page.keyboard.press('ArrowRight');
-  assert.equal(await page.locator('[data-pop-menu="theme"]').count(),0);
-  await sub.click({force:true});assert.equal(await page.locator('[data-pop-menu="theme"]').count(),0);
+  // No menu holds a submenu today; a row is made one here, so the way they open stays held.
+  const sub=page.locator('.ui-pop [data-action="settings"]');await sub.evaluate(el=>{delete (el as HTMLElement).dataset.action;(el as HTMLElement).dataset.sub='zoom';});
+  const at=page.locator('.ui-pop [data-sub]');await at.focus();await page.keyboard.press('ArrowRight');assert.equal(await page.locator('[data-pop-menu="zoom"]').count(),1,'it opens while it can');await page.keyboard.press('ArrowLeft');
+  await at.evaluate(el=>el.setAttribute('aria-disabled','true'));
+  await at.focus();await page.keyboard.press('ArrowRight');
+  assert.equal(await page.locator('[data-pop-menu="zoom"]').count(),0);
+  await at.click({force:true});assert.equal(await page.locator('[data-pop-menu="zoom"]').count(),0);
 });
 
 for(const surface of ['quick','request','fatal'] as const)test(surface+' dismisses the menu before presenting its controls',async()=>{

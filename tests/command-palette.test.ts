@@ -46,7 +46,7 @@ test('state line summarises page, selection, system, viewport and save state',()
 test('groups come in the decided order',()=>{
   const html=commandPaletteHtml(commandTable(ctx),'','en');
   const idx=(label:string)=>html.indexOf(`<p class="ui-quick-label" aria-hidden="true">${label}</p>`);
-  const order=['Board and pages','View','Chat and agents','Export and share','Settings and help'].map(idx);
+  const order=['Board and pages','View','Activity and agents','Export and share','Settings and help'].map(idx);
   assert.ok(order.every(i=>i>=0),'every group is shown');
   assert.deepEqual([...order].sort((a,b)=>a-b),order);
 });

@@ -137,15 +137,14 @@ test('a pick kept by another tab is shown, and not written again',()=>{
   assert.doesNotMatch(listener![1],/saveTheme|setTheme/,'and writes nothing back');
 });
 
-/* 0.3-L5: the one switch is offered in three places with one action: home's theme menu, the editor's help menu and the command palette. */
-test('home, the help menu and the palette offer the same three looks, with the one in use marked',async()=>{
-  const {workspaceHome}=await import('../src/workspace/home.ts');
+/* 0.3-L5: the one switch is offered in three places with one action: Settings, the editor's help menu and the command palette. */
+test('Settings, the help menu and the palette offer the same three looks, with the one in use marked',async()=>{
+  const {settingsHtml}=await import('../src/workspace/settings.ts');
   const {helpMenuHtml}=await import('../src/editor/help-menu.ts');
   const {commandTable}=await import('../src/editor/command-palette.ts');
   const rows=(html:string)=>[...html.matchAll(/<button[^>]*role="menuitemradio" aria-checked="(true|false)" data-action="hub-theme" data-scheme="(\w+)"/g)].map(m=>m[2]+':'+m[1]);
-  const home=workspaceHome({version:1,entries:[]},'recent','','','dark','ko');
-  assert.deepEqual(rows(home),['system:false','light:false','dark:true'],'home');
-  assert.match(home,/<details class="folio-theme"><summary class="ui-icon-btn" aria-label="테마" data-tip="테마 · 어둡게">/);
+  const home=settingsHtml('ko','dark');
+  assert.deepEqual([...home.matchAll(/data-action="hub-theme" data-scheme="(\w+)" aria-pressed="(true|false)"/g)].map(m=>m[1]+':'+m[2]),['system:false','light:false','dark:true'],'Settings');
   assert.deepEqual(rows(helpMenuHtml('en',undefined,undefined,'system')),['system:true','light:false','dark:false'],'the help menu');
   assert.deepEqual(rows(helpMenuHtml('en')),[],'a menu given no theme has none');
   const looks=commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',theme:'light'}).filter(c=>c.action==='hub-theme');

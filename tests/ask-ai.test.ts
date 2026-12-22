@@ -16,6 +16,22 @@ test('a program connected to the board is told which page to read; a chat is giv
   for(const tool of ['claude-code','codex'] as const){const text=askText({...at,tool});assert.match(text,/Festival/);assert.match(text,/page_id: p2/);assert.doesNotMatch(text,/<p>/);}
   for(const tool of ['chatgpt','gemini'] as const){const text=askText({...at,tool});assert.ok(text.endsWith('<p>Two</p>'));assert.doesNotMatch(text,/page_id/);assert.doesNotMatch(askText({...at,tool,html:undefined}),/</,'a picture has no HTML');}
 });
+test('with no page the request is for a new one: the board for a connected program, a file from a chat',()=>{
+  const at={language:'en' as const,board:'Festival'};
+  assert.match(askText({...at,tool:'claude-code'}),/new page on the board “Festival”/);assert.match(askText({...at,tool:'gemini'}),/one HTML file/);
+});
+test('an empty board, and a board with nothing picked, ask for a new page: the bar and the empty board open the same thing',async()=>{
+  const {page}=rig;
+  await page.locator('.ui-cluster-ask').click();await pop().waitFor();assert.match(await pop().locator('.ui-ask-page').innerText(),/New page/,'nothing picked');await page.keyboard.press('Escape');
+  await page.evaluate("scene.board('Empty')");
+  const ways=page.locator('.board-empty button');assert.deepEqual(await ways.allInnerTexts(),['Ask an AI','Add a file']);
+  for(const way of [page.locator('.ui-cluster-ask'),ways.first()]){
+    assert.notEqual(await way.getAttribute('aria-disabled'),'true');await way.click();await pop().waitFor();
+    assert.match(await pop().locator('.ui-ask-page').innerText(),/New page/);await page.keyboard.press('Escape');assert.equal(await pop().count(),0);
+  }
+  await ways.first().click();await pop().locator('[data-action="ask-copy"]').click();await page.waitForFunction(()=>(window as any).copied);
+  assert.match(await page.evaluate(()=>(window as any).copied),/new page on the board “Empty”/);
+});
 test('the request is about the page that is picked, by its number and name, and a choice stays open and changes what is copied',async()=>{
   const {page}=rig;await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();
   await page.locator('.ui-cluster-ask').click();await pop().waitFor();
@@ -52,4 +68,30 @@ test('Home draws a board\'s pages small and still: a frame that runs no script a
   assert.equal(await frame.getAttribute('sandbox'),'');
   assert.equal(await frame.evaluate(el=>!!el.closest('[inert]')),true);
   assert.equal(await frame.contentFrame().locator('body').innerText(),'Hello');
+});
+test('a picked page the card would cover even in part is moved clear of it, and never under the panel',async()=>{
+  const {page}=rig;const edge=(sel:string)=>page.locator(sel).evaluate(el=>{const r=el.getBoundingClientRect();return {l:r.left,r:r.right,w:r.width};});
+  await page.evaluate("scene.freePages(['One','Two'])");
+  const was=await edge('.space-frame[data-page-id="free-1"]');
+  await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();await page.waitForTimeout(900);
+  const card=await edge('.ui-frame-card'),now=await edge('.space-frame[data-page-id="free-1"]');
+  assert.ok(was.r>card.l&&was.l+was.w/2<card.l,'the card would cover its edge, not its middle');
+  assert.ok(now.r<=card.l,JSON.stringify({now,card}));assert.equal(Math.round(now.w),Math.round(was.w),'at the same zoom');
+});
+test('Settings holds the look, the language and the storage place, and opens from Home, the more menu, Quick actions and ⌘,',async()=>{
+  const {page}=rig,dialog=page.locator('#modal-root .ui-settings');
+  const close=async()=>{await page.keyboard.press('Escape');assert.equal(await dialog.count(),0);};
+  await page.keyboard.press('Meta+Comma');await dialog.waitFor();
+  assert.deepEqual(await dialog.locator('.ui-settings-row > span').allInnerTexts(),['Theme','Language','Storage']);
+  await dialog.locator('[data-scheme="dark"]').click();
+  assert.equal(await page.evaluate(()=>document.documentElement.dataset.theme),'dark');assert.equal(await dialog.locator('[data-scheme="dark"]').getAttribute('aria-pressed'),'true');
+  assert.equal(await page.evaluate(()=>(document.activeElement as HTMLElement).dataset.scheme),'dark','the choice keeps the focus');
+  await dialog.locator('[data-lang="ko"]').click();assert.equal(await page.locator('#modal-title').innerText(),'설정');await dialog.locator('[data-lang="en"]').click();
+  await page.keyboard.press('Meta+Comma');assert.equal(await dialog.count(),0,'the same keys close it');
+  await page.locator('[data-pop="rail-more"]').click();await page.locator('.ui-pop [data-action="settings"]').click();await dialog.waitFor();await close();
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('settings');await page.keyboard.press('Enter');await dialog.waitFor();await close();
+  await page.evaluate('scene.home()');await page.locator('.ui-home-foot [data-action="settings"]').click();await dialog.waitFor();
+  await dialog.locator('[data-action="storage-info"]').click();assert.equal(await page.locator('#modal-title').innerText(),'Storage');await page.keyboard.press('Escape');
+  await page.keyboard.press('Meta+Comma');await dialog.waitFor();await close();
+  assert.equal(await page.locator('.ui-home-foot > div').count(),2,'one row for agents, one for settings');
 });
