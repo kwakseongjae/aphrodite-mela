@@ -28,7 +28,7 @@ const drag = async (from, to, steps = 6) => {
   await mouse('mouseReleased', to); await sleep(400);
 };
 const blocks = () => evaluate(`Array.from(document.querySelectorAll('.space-frame.active .block-wrap[data-block-id]')).filter(e => !e.parentElement.closest('.block-wrap')).map(e => e.dataset.blockId)`);
-/** A point inside the block, clear of the selection chrome that sits on its edges and of the frame's floating parts (0.3-N4: the panel, the card and the request bar float over the board). */
+/** A point inside the block, clear of the selection chrome that sits on its edges and of the frame's floating parts (0.3-N4: the panel and the card float over the board). */
 const inside = id => evaluate(`(() => { const r = document.querySelector('[data-block-id="${id}"]').getBoundingClientRect(); const first = {x: r.left + r.width * 0.3, y: r.top + Math.min(r.height / 2, 60)};
   const own = p => document.elementFromPoint(p.x, p.y)?.closest('[data-block-id]')?.dataset.blockId === '${id}';
   if (!own(first)) throw Error('The sampling point is covered for block '+${JSON.stringify(id)});

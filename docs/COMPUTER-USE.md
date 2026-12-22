@@ -5,7 +5,7 @@ The controls and shortcuts below are for the person using the desktop app or bro
 ## Complete scenario
 
 1. Open Aphrodite and press **New board**, or bring a board file in.
-2. Connect the agent you already use (**Connect an agent** in the request bar) and allow it when it asks. Ask it for a page; the page lands on the board as HTML.
+2. Connect the agent you already use (**Connect an agent** in the conversation panel, the more menu or Quick actions) and allow it when it asks. Ask it for a page; the page lands on the board as HTML.
 3. Or press **New page** (F) for an empty HTML page of the size you choose. It says one sentence until an agent fills it.
 4. Ask for a second and a third version. They stand side by side on the board; drag a page by its name to move it.
 5. Press **See this page on its own** (P) to see one page without the board around it.
@@ -117,7 +117,6 @@ The editor is one board that fills the window; everything else floats over it. T
 - **Tool rail** (`.ui-rail`, left edge): New page (`data-pop="rail-new"`: 1440, 834 and 390 wide via `new-frame-preset`, or a named frame via `new-frame`, F), Add a file (`data-pop="rail-file"`: a picture or a video `pick-media`, an HTML file `pick-html`), Quick actions (`commands`, ⌘K) and a separate "…" (`data-pop="rail-more"`). Select (V) and Hand (H) stay on their keys and in Quick actions.
 - **Left panel** (`.ui-frame-panel`): three views, always the same three in the same order: 대화 (`panel-view` `chat`: who is connected and what agents did on this board; the panel stays folded until an agent has connected or done something), 레이어 (`layers`: the pages and the blocks of this page), 자료 (`assets`: Add a file, the board's pictures and videos, and on a board of sections the picture library and the archive). ⌘\ folds and unfolds it; its pin (`panel-pin`) keeps it beside the board.
 - **Card** (`.ui-frame-card`, right): comes with a selection. 속성 (`card-tab` `props`) names what was picked: for a page its size and position and one sentence on how it is changed, for a block its words, its pictures and its place. 코드 (`card-tab` `code`) shows the page's own HTML and copies it (`copy-page-html`). Its pin (`card-pin`) keeps it open with nothing picked. When it would cover what was picked, the board moves aside at the same zoom.
-- **Request bar** (`.ui-frame-bottom`, ⌘L): in this build it never sends. With a terminal agent connected it turns the request into a line to paste (`request-copy`) and shows the agent's last change; with none, it offers the connection. Notices and the new-version card sit above it.
 - **Board only** (⇧⌘\, `board-only`): everything but the board steps away; one line says how to come back, with 보기 전용 when it is on.
 - **보기 전용** (`view-only`, person-only): holds back the person's own edits on this board; an agent's edits follow its connection setting. It is never an approval.
 - No control carries a native `title`; names show in one tooltip (`data-tip`, keys in `data-keys`, a reason in `data-why`).

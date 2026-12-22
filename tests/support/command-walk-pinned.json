@@ -966,17 +966,6 @@
       "inApp": false
     }
   },
-  "chrome.request": {
-    "grade": "chrome",
-    "author": "person-only",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
   "chrome.view-only": {
     "grade": "chrome",
     "author": "person-only",

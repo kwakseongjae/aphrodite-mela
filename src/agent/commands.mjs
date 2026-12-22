@@ -1510,7 +1510,7 @@ const commandsForScheme = scheme => {
     input: NOTHING,
     ...plain,
     surfaces: UI,
-    controls: [action('copy-storage-path'), screenShortcut('copy-page-html', copyHtmlRefusal), personControl('request-copy')],
+    controls: [action('copy-storage-path'), screenShortcut('copy-page-html', copyHtmlRefusal)],
   },
   {
     /* What a screen that could not be drawn said, copied for a report: the person's, read before it is taken anywhere (0.3-G2b fix 1). */
@@ -1668,9 +1668,6 @@ const commandsForScheme = scheme => {
   chrome('chrome.panels', 'Fold the panel, pin it or the card, change its view, or leave only the board', '패널 접기·고정, 카드 고정, 보기 바꾸기, 보드만 보기', [
     action('panels-all'), action('panel-pin'), action('panel-view', {view: 'chat'}), action('panel-view', {view: 'layers'}), action('panel-view', {view: 'assets'}),
     action('card-pin'), action('board-only'),
-  ]),
-  chrome('chrome.request', 'The request bar: go to it and write in it', '요청창: 가서 적기', [
-    action('request-focus'), field('request-text'),
   ]),
   chrome('chrome.view-only', 'View only on this board, for the person\'s own hands', '이 보드의 보기 전용, 사람의 손에만', [personControl('view-only')]),
   chrome('chrome.card-tab', 'Properties or Code on the card', '카드의 속성·코드', [

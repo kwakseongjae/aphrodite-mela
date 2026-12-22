@@ -1,6 +1,5 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {blockCardHtml} from '../src/editor/card';
 import {decorationCopy} from '../src/design/decoration-copy';
 import {sampleProject} from './support/sample-board';
@@ -19,9 +18,4 @@ test('the caption field is on the card only where the page draws a caption of it
   assert.doesNotMatch(blockCardHtml(hero,page,'ko','en'),field);
   assert.match(blockCardHtml({...hero,image:''},page,'ko','en'),field);
   assert.match(blockCardHtml({...hero,options:{...hero.options,media:'calendar'}},page,'ko','en'),field);
-});
-
-test('a notice on a board clears the request box at its foot',()=>{
-  const css=readFileSync(new URL('../src/ui/screens/surfaces.css',import.meta.url),'utf8');
-  assert.match(css,/\.ui-toast-stack\[data-screen="editor"\] \{ bottom: calc\(var\(--ui-space-7\) \* 2 \+ var\(--ui-space-5\)\); \}/);
 });

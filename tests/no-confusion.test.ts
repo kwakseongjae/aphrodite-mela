@@ -11,7 +11,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
  * 3. What a press does hangs on no unseen state: the one global state is 보기 전용, and while it is on it is always in sight.
  * 4. What cannot be done is not hidden: it says why, in one sentence.
  * 5. Folding the frame changes what is seen, never what can be done.
- * 6. An agent has one name and one place: the 대화 view and the request bar's line, under the name it is listed by.
+ * 6. An agent has one name and one place: the 대화 view, under the name it is listed by.
  */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
@@ -117,7 +117,7 @@ test('rule 3: 보기 전용 is in sight whenever it is on: folded, picked, on ev
 
 test('rule 4: on the frame nothing is switched off in silence: every control that is off says why in one sentence',async()=>{
   const {page}=rig;
-  const offs=async()=>page.evaluate(()=>[...document.querySelectorAll<HTMLElement>('.ui-cluster *, .ui-rail *, .ui-frame-panel-head *, .card-head *, .ui-frame-bottom *, .ui-pop-layer *, #command-list *')]
+  const offs=async()=>page.evaluate(()=>[...document.querySelectorAll<HTMLElement>('.ui-cluster *, .ui-rail *, .ui-frame-panel-head *, .card-head *, .ui-pop-layer *, #command-list *')]
     .filter(el=>el.matches('button,a,input,textarea')&&((el as HTMLButtonElement).disabled||el.getAttribute('aria-disabled')==='true'))
     .map(el=>({name:el.getAttribute('aria-label')||el.textContent!.trim(),native:(el as HTMLButtonElement).disabled,why:el.dataset.why??el.querySelector('.ui-quick-why')?.textContent??''})));
   await page.evaluate('scene.board("Empty")');
@@ -147,8 +147,6 @@ test('rule 5: folding the panel or leaving only the board changes what is seen, 
   assert.deepEqual(await rows(),open,'folded');await hand();
   await page.keyboard.press('Meta+Shift+Backslash');assert.equal(await page.locator('.studio').getAttribute('data-panel'),'bare');
   assert.deepEqual(await rows(),open,'only the board');await hand();
-  await page.keyboard.press('Meta+l');
-  assert.equal(await page.evaluate(()=>document.activeElement?.id),'request-text','⌘L reaches the request bar from only the board too');
 });
 
 test('rule 6: who is connected is said once on the board, in the 대화 view, with the way to disconnect beside it',async()=>{
@@ -159,7 +157,7 @@ test('rule 6: who is connected is said once on the board, in the 대화 view, wi
   await page.locator('[data-action="ask-allow"]').click();
   const named=async(sel:string)=>((await page.locator(sel).allInnerTexts()).join(' ').match(/Claude Code/g)??[]).length;
   assert.equal(await named('.ui-frame-chat-agent'),1);
-  for(const sel of ['.ui-cluster','.ui-frame-bottom'])assert.equal(await named(sel),0,sel);
+  assert.equal(await named('.ui-cluster'),0);
   assert.equal(await page.locator('.studio .connect-mark').count(),0,'no mark at the top right');
   const got=await page.evaluate('scene.titleEdit("Set by the agent")') as {ok?:boolean};
   assert.ok(got.ok);
@@ -167,5 +165,5 @@ test('rule 6: who is connected is said once on the board, in the 대화 view, wi
   await page.locator('.ui-frame-chat-agent [data-action="agent-connect"]').click();await page.locator('.connect-allowed [data-action="agent-forget"]').click();await page.keyboard.press('Escape');
   assert.equal(await named('.ui-frame-chat-agent'),0,'let go of');assert.equal(await named('.ui-frame-chat-list'),1,'what it did stays');
   for(const view of ['layers','assets']){await page.locator(`[data-action="panel-view"][data-view="${view}"]`).click();assert.doesNotMatch(await page.locator('.ui-frame-panel').innerText(),/Claude Code|claude-code/,view);}
-  assert.doesNotMatch(await page.locator('.ui-frame-panel, .ui-frame-bottom').allInnerTexts().then(t=>t.join(' ')),/claude-code/,'never by its raw id');
+  assert.doesNotMatch(await page.locator('.ui-frame-panel').allInnerTexts().then(t=>t.join(' ')),/claude-code/,'never by its raw id');
 });

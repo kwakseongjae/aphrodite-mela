@@ -52,7 +52,6 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('card-code','qa.card-code','view',{icon:'file-code-2',action:'card-tab',data:{tab:'code'},...(ctx.media?{off:why('card.codeOffMedia')}:{})}),
     ...themeChoices.map(c=>({...row(`look-${c}`,'qa.theme','view',{icon:themeIcon[c],action:'hub-theme',data:{scheme:c},check:ctx.theme===c},{name:themeLabel[c].en}),ko:word('qa.theme','ko',{name:themeLabel[c].ko}),keywords:[...findWords('qa.theme'),...(words[themeWords[c]].find??[])]})),
     row('view-only','qa.view-only','view',{icon:'lock-keyhole',action:'view-only',check:!!ctx.viewOnly,sub:why('lock.says')}),
-    row('request','qa.request','agent',{icon:'message-square',action:'request-focus',keys:shortcutKeys('request-focus')}),
     row('agent-connect','qa.agent-connect','agent',{icon:'unplug',action:'agent-connect'}),
     row('export','qa.export','out',{icon:'arrow-up-right',action:'export'}),
     row('page-html','qa.download-page-html','out',{icon:'file-code-2',action:'download-page-html',...(!page?{off:why('why.page')}:ctx.section?{off:why('why.sectionHtml')}:{})}),
@@ -96,7 +95,7 @@ export function quickKey(action:string,data:Record<string,string|undefined>={}){
 
 /** What 빠른 실행 opens on, the ones worth most first: at most twelve rows with the recent ones among them. */
 export const FIRST_ROWS=12;
-const first=['new-frame','page-view','export','undo','zoom-fit','request','duplicate-page','tidy-frames','agent-connect','shortcuts','board-only','home'];
+const first=['new-frame','page-view','export','undo','zoom-fit','duplicate-page','tidy-frames','agent-connect','shortcuts','board-only','home'];
 const groupOrder:QuickGroup[]=['board','view','agent','out','help'];
 const groupWord:Record<QuickGroup,WordKey>={board:'group.board',view:'group.view',agent:'group.agent',out:'group.out',help:'group.help'};
 
@@ -121,7 +120,6 @@ export function commandPaletteHtml(commands:Command[],query:string,language:Lang
     items=section(word('quick.recent',language),recentRows)+groupOrder.map(g=>section(word(groupWord[g],language),shown.filter(c=>c.group===g))).join('');
   }else items=filterCommands(commands,query,language).map(button).join('');
   const none=`<li class="ui-quick-none" role="status">${icon('search-x','ui-icon')}<b>${esc(word('quick.none',language,{q:query.trim()}))}</b><span>${esc(word('quick.noneSub',language))}</span></li>`;
-  if(!items)items=none+button(row('request-query','quick.ask','agent',{icon:'message-square',action:'request-focus',data:{request:query}}));
   return `<div class="ui-quick-head">${icon('search','ui-icon')}<input id="command-search" class="ui-quick-field" type="search" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="command-list" aria-autocomplete="list"${active>=0?` aria-activedescendant="quick-row-${active}"`:''} aria-label="${esc(word('quick.name',language))}" placeholder="${esc(word('quick.field',language))}" value="${esc(query)}">${keyCaps(shortcutKeys('close'))}</div><ul class="ui-quick-list" role="listbox" aria-label="${esc(word('quick.list',language))}" id="command-list">${items||none}</ul><div class="ui-quick-foot" aria-hidden="true"><span>${keyCaps(shortcutKeysPair('menu-up','menu-down'))}${esc(word('quick.move',language))}</span><span>${keyCaps(shortcutKeys('menu-run'))}${esc(word('quick.run',language))}</span><span>${keyCaps(shortcutKeys('close'))}${esc(word('quick.close',language))}</span></div>`;
 }
 

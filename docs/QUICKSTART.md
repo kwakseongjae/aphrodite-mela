@@ -1,6 +1,6 @@
 # Quick start
 
-Five minutes from a fresh download to a board with your agent's pages on it. Everything here runs on your Mac; nothing is uploaded.
+Five minutes from a fresh download to a board with your agent's pages on it. The app uploads none of your work; an agent you connect reads the open board and sends what it reads to its model's company.
 
 ## 1 · Install
 
@@ -19,7 +19,7 @@ Where things live: projects and the per-project vault are under `~/Library/Appli
 | Step | Do | See |
 |---|---|---|
 | Make a board | Press **New board** on Home and name it | An empty board that says how to fill it |
-| Connect | Press **Connect an agent** in the request bar, and allow the agent when it asks | The conversation panel names who is connected and lists what it did |
+| Connect | Open the conversation panel, press **Connect an agent**, and allow the agent when it asks | The conversation panel names who is connected and lists what it did |
 | Ask | In your terminal, ask the agent to put two or three versions of a page on the board | Each page lands on the board as HTML, side by side |
 | Compare | Press `P` to see one page on its own; `Esc` brings the board back | The page fills the window and runs as it would in a browser |
 | Look closer | Press a page | The card shows its name, size and position; **Code** shows its HTML with one button that copies it |

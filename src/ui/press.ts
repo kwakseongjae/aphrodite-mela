@@ -48,7 +48,7 @@ export function focusOnSurface(el:HTMLElement|null|undefined){
 }
 
 const NON_IDENTITY_DATA=new Set(['data-action','data-pop','data-tip','data-why','data-keys','data-tip-side','data-pop-label','data-pop-side','data-pop-stay','data-first-focus','data-palette','data-mounted','data-save-badge','data-discard-generation','data-shown']);
-const FOCUS_LANDMARKS=['.page-view','.ui-frame-panel','.ui-rail','.ui-cluster-left','.ui-cluster-right','.ui-cluster','.ui-frame-card','.help-fab','.ui-heading','.ui-empty','.folio-sidebar','.ui-bar'] as const;
+const FOCUS_LANDMARKS=['.page-view','.ui-frame-panel','.ui-rail','.ui-cluster-left','.ui-cluster-right','.ui-cluster','.ui-frame-card','.help-fab','.ui-heading','.ui-empty','.folio-sidebar'] as const;
 type FocusIdentity={selector:string;index:number;count?:number};
 const returns=new Map<Kind,HTMLElement>();
 const lastFocus=new WeakMap<HTMLElement,HTMLElement>();

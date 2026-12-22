@@ -76,60 +76,33 @@ test('a disabled palette row stays disabled for the person while agent command i
   assert.equal(actUndo.status,409);assert.match(String(actUndo.error??''),/nothing to undo/i);assert.deepEqual(await board(),was);
 });
 
-test('copying the request requires the person at the board',async()=>{
-  const {page}=rig;await page.evaluate('scene.mark()');await page.evaluate('scene.redraw()');
-  await page.locator('#request-text').fill('Please review');
-  await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText(){document.body.dataset.copied='yes';}}}));
-  await page.locator('[data-action="request-copy"]').evaluate(el=>(el as HTMLElement).click());
-  await page.waitForTimeout(20);assert.equal(await page.locator('body').getAttribute('data-copied'),null);
-  for(const home of [false,true]){
-    if(home)await page.evaluate('scene.home()');
-    const got=await page.evaluate(()=>(window as any).aphroditeAgent.run('act',{action:'request-copy'},'astra'));
-    assert.equal(got.status,403);assert.equal(await page.locator('body').getAttribute('data-copied'),null);
-  }
-});
-
-test('allow and disconnect repaint the visible chat and request controls immediately',async()=>{
+test('allow and disconnect repaint the conversation panel immediately',async()=>{
   const {page}=rig;await page.locator('#view-chat').click();
   assert.ok(await page.locator('.ui-frame-chat-none').isVisible());
   await page.evaluate('scene.request()');await page.locator('[data-action="ask-allow"]').click();
-  assert.ok(await page.locator('.ui-bar [data-action="request-copy"]').isVisible());
   assert.ok(await page.locator('.ui-frame-chat').isVisible());
   await page.locator('.ui-frame-chat [data-action="agent-connect"]').click();
   await page.locator('.modal [data-action="agent-connect-toggle"]').click();await page.keyboard.press('Escape');
-  assert.ok(await page.locator('.ui-frame-chat-none').isVisible());
-  assert.ok(await page.locator('.ui-bar [data-action="agent-connect"]').isVisible());
+  assert.ok(await page.locator('.ui-frame-chat-none [data-action="agent-connect"]').isVisible());
 });
-test('with no agent connected the request bar holds the one way to connect, and folding, a narrow window or the board alone keep a way there',async()=>{
-  const {page}=rig;await page.locator('#view-chat').click();
-  assert.ok(await page.locator('.ui-frame-chat-none').isVisible());
-  // Owner 12/01: the chat view only says what will show there; the request bar's button is the one to press.
-  assert.equal(await page.locator('.ui-frame-chat-none [data-action="agent-connect"], .ui-frame-chat-none button').count(),0);
-  assert.equal(await page.locator('#app [data-action="agent-connect"]:visible').count(),1);
-  assert.ok(await page.locator('.ui-bar [data-action="agent-connect"]').isVisible());
-  await page.keyboard.press('Meta+Backslash');await page.waitForTimeout(250);
-  assert.ok(await page.locator('.ui-bar [data-action="agent-connect"]').isVisible(),'folded');
-  await page.keyboard.press('Meta+Backslash');await page.waitForTimeout(250);
-  await page.setViewportSize({width:820,height:700});await page.waitForTimeout(250);
-  assert.ok(await page.locator('.ui-bar [data-action="agent-connect"]').isVisible(),'narrow');
-  await page.setViewportSize({width:1440,height:900});
+test('the board has no request box, and an agent is connected from the conversation panel, the more menu or 빠른 실행',async()=>{
+  const {page}=rig,connect=page.locator('.modal [data-action="agent-connect-toggle"]');
+  assert.equal(await page.locator('#request-text, .ui-bar, .ui-frame-bottom, [data-action="request-copy"], [data-action="request-focus"]').count(),0);
+  await page.keyboard.press('Meta+l');
+  assert.equal(await page.evaluate(()=>document.activeElement?.matches('input,textarea')??false),false,'⌘L goes nowhere');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('zzqqxx');await page.locator('.ui-quick-none').waitFor();
+  assert.equal(await page.locator('#command-list button').count(),0,'words nothing answers to offer no row');
+  await page.keyboard.press('Enter');await page.keyboard.press('Escape');
+  await page.locator('#view-chat').click();
+  const ways:[string,()=>Promise<unknown>][]=[
+    ['the conversation panel',()=>page.locator('.ui-frame-chat-none [data-action="agent-connect"]').click()],
+    ['the more menu',async()=>{await page.locator('.ui-rail [data-pop="rail-more"]').click();await page.locator('.ui-pop [data-action="agent-connect"]').click();}],
+    ['빠른 실행',()=>quick('agent-connect')],
+  ];
+  for(const [way,go] of ways){await go();assert.ok(await connect.isVisible(),way);await page.keyboard.press('Escape');assert.equal(await connect.count(),0);}
   await page.keyboard.press('Meta+Shift+Backslash');await page.waitForTimeout(250);
-  await quick('agent-connect');
-  assert.ok(await page.locator('.modal [data-action="agent-connect-toggle"]').isVisible(),'board alone');
+  await quick('agent-connect');assert.ok(await connect.isVisible(),'board alone');
 });
-test('the request draft follows its board and the field keeps its selection across a redraw',async()=>{
-  const {page}=rig,id=(await board()).id;
-  const field=page.locator('#request-text');
-  await field.fill('Board A words');await field.evaluate(el=>{(el as HTMLTextAreaElement).setSelectionRange(2,5);(window as any).oldField=el;});
-  await page.evaluate('scene.redraw()');
-  assert.deepEqual(await field.evaluate(el=>[el===(window as any).oldField,el===document.activeElement,(el as HTMLTextAreaElement).selectionStart,(el as HTMLTextAreaElement).selectionEnd]),[true,true,2,5]);
-  await page.evaluate('scene.board("B")');
-  assert.equal(await field.inputValue(),'');await field.fill('B words');
-  await page.locator('.ui-cluster [data-action="home"]').click();
-  await page.locator('[data-action="hub-open"][data-id="'+id+'"]').first().click();
-  assert.equal(await field.inputValue(),'Board A words');
-});
-
 test('the HTML picker reports the actual omissions and the board page limit',async()=>{
   const {page}=rig;
   await finishChoice(await openFilePicker(),'<img src="https://example.invalid/image.png"><img src="missing.png">');

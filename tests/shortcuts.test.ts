@@ -2377,7 +2377,7 @@ test('the shortcuts sheet renders ⌘/ for itself, 4 groups in both languages, n
     assert.doesNotMatch(html, /<input\b/i, 'the sheet has no search field');
     assert.doesNotMatch(html, /\btitle="/i, 'no browser-default tooltip attribute');
     assert.equal((html.match(/<section class="ui-keys-group">/g) ?? []).length, 4, 'four groups');
-    assert.equal((html.match(/<div class="ui-keys-row">/g) ?? []).length, 23, 'twenty-three rows');
+    assert.equal((html.match(/<div class="ui-keys-row">/g) ?? []).length, 22, 'twenty-two rows');
     assert.match(html, lang === 'ko'
       ? /키보드 단축키<\/dt><dd>[\s\S]*?<kbd class="ui-kbd">⌘<\/kbd><kbd class="ui-kbd">\/<\/kbd>/
       : /Keyboard shortcuts<\/dt><dd>[\s\S]*?<kbd class="ui-kbd">⌘<\/kbd><kbd class="ui-kbd">\/<\/kbd>/,
@@ -2423,7 +2423,7 @@ test('E1, E2 & E3: sheet rows share Quick Actions word keys, follow sentence rul
       assert.equal(word(row.label, 'ko'), qa.ko, `sheet row for ${id} matches Quick Actions KO name`);
     }
   }
-  assert.ok(matched >= 13, `at least 13 shared commands matched between sheet and Quick Actions (got ${matched})`);
+  assert.ok(matched >= 12, `at least 12 shared commands matched between sheet and Quick Actions (got ${matched})`);
 
   // Quick actions names are short names alone; descriptions live in the quiet second line (`sub`).
   const hand = palette.find(c => c.id === 'tool-hand')!;

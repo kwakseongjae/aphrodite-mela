@@ -95,8 +95,6 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'frame.blockLabel':{title:'Hero',kind:'hero'},
     'connect.lead':{undo:shortcutLabel('undo')},
     'ask.undo':{undo:shortcutLabel('undo')},
-    'bar.line':{request:'Tighten spacing',board:'Light Atelier',pick:''},
-    'bar.linePick':{name:'Hero'},
     'status.selectedPage':{name:'Home'},
     'msg.approveYours':{commands:shortcutLabel('commands')},
     'layers.reorderTip':{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')},
@@ -170,7 +168,7 @@ function written(file:string,src:string){
 }
 test('the surface modules write no sentence of their own: no Korean letter outside the catalogue',()=>{
   const sections:Record<string,string[]>={
-    'src/main.ts':['render','panelBodyHtml','requestBarHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml'],
+    'src/main.ts':['render','panelBodyHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml'],
     'src/workspace/onboarding.ts':['welcomeHtml'],
     'src/ui/notices.ts':['connectMarkHtml','connectionMenuHtml','troubleMarkHtml'],
   };

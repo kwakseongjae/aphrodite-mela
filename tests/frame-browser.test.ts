@@ -60,11 +60,14 @@ test('with reduced motion nothing slides or fades, and folding ends the same',as
   assert.equal(await page.locator('#app').getAttribute('data-panel-visible'),'true');
 });
 
-test('the new-version card sits above the request bar on a board',async()=>{
+test('the new-version card keeps the lower left corner, beside the panel when that is open',async()=>{
   const {page}=rig;
-  const [card,bar]=await page.evaluate(()=>{const layer=document.querySelector<HTMLElement>('.ui-update-layer')!;layer.hidden=false;layer.innerHTML='<div class="ui-card" style="width:320px;height:120px"></div>';
-    return [layer.getBoundingClientRect().bottom,document.querySelector('.ui-frame-bottom')!.getBoundingClientRect().top];});
-  assert.ok(card<=bar,`the card (${card}) ends above the request bar (${bar})`);
+  await page.evaluate(()=>{const layer=document.querySelector<HTMLElement>('.ui-update-layer')!;layer.hidden=false;layer.innerHTML='<div class="ui-card" style="width:320px;height:120px"></div>';});
+  const at=(sel:string)=>page.locator(sel).evaluate(el=>{const r=el.getBoundingClientRect();return {l:r.left,r:r.right,b:r.bottom};});
+  await panelOpen();await page.waitForTimeout(250);
+  assert.ok((await at('.ui-update-layer')).l>=(await at('.ui-frame-panel')).r,'clear of the panel');
+  await page.keyboard.press('Meta+Backslash');await page.waitForTimeout(250);
+  const card=await at('.ui-update-layer');assert.ok(card.l<=24&&card.b<=page.viewportSize()!.height,'in the corner');
 });
 
 test('a double press where the card comes goes to the board: the card takes no pointer as it arrives, and nothing on it is pressed',async()=>{
@@ -150,23 +153,13 @@ test('the card lingers a moment after the pick goes, Esc puts it away, and its p
   }finally{await isolated.close();}
 });
 
-test('with the panel open the request bar docks under it in its column; folded, it floats clear of the card, at any width',async()=>{
-  const {page}=rig;
-  await panelOpen();await page.evaluate('scene.pick()');await page.waitForTimeout(500);
-  const rects=()=>page.evaluate(()=>['.ui-frame-bottom','.ui-frame-panel','.ui-frame-card','.ui-rail'].map(s=>{const r=document.querySelector(s)!.getBoundingClientRect();return {l:r.left,r:r.right,t:r.top,b:r.bottom};}));
-  for(const width of [1440,1280,1100]){
-    await page.setViewportSize({width,height:800});await page.waitForTimeout(250);
-    const [bar,panel]=await rects();
-    assert.ok(Math.abs(bar.l-panel.l)<=1&&Math.abs(bar.r-panel.r)<=1,`at ${width} the bar (${bar.l}–${bar.r}) is the panel's width (${panel.l}–${panel.r})`);
-    assert.ok(bar.t>=panel.b,`at ${width} the bar (${bar.t}) is under the panel (${panel.b})`);
-    assert.ok(bar.b<=800,'and inside the window');
-  }
-  await page.keyboard.press('Meta+Backslash');await page.waitForTimeout(250);
-  for(const width of [1440,1280,1100]){
-    await page.setViewportSize({width,height:800});await page.waitForTimeout(250);
-    const [bar,,card,rail]=await rects();
-    assert.ok(bar.l>=rail.r&&bar.r<=card.l,`folded at ${width}, the bar (${bar.l}–${bar.r}) floats between the rail (${rail.r}) and the card (${card.l})`);
-  }
+test('the open panel reaches the foot of the board, pinned or not',async()=>{
+  const {page}=rig;await panelOpen();await page.waitForTimeout(250);
+  const foot=()=>page.locator('.ui-frame-panel').evaluate(el=>innerHeight-el.getBoundingClientRect().bottom);
+  assert.equal(await foot(),12);
+  await page.locator('[data-action="panel-pin"]').click();await page.waitForTimeout(250);
+  assert.equal(await foot(),0);
+  await page.locator('[data-action="panel-pin"]').click();
 });
 
 test('no screen asks for an approval: not the card, not 빠른 실행, not the export dialog',async()=>{

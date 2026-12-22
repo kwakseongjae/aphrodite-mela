@@ -39,7 +39,6 @@ export const shortcuts=[
   define('board-only',{scope:'editor',mod:true,shift:true,key:'\\'}),
   define('card-hide',{scope:'editor',key:'Escape'}),
   define('commands',{scope:'editor',mod:true,key:'K'}),
-  define('request-focus',{scope:'editor',mod:true,key:'L'}),
   define('shortcuts',{scope:'editor',mod:true,key:'/'}),
   define('menu-up',{scope:'menu',key:'ArrowUp'}),
   define('menu-down',{scope:'menu',key:'ArrowDown'}),
@@ -93,7 +92,6 @@ export const shortcutGroups:readonly SheetGroup[]=[
   ]},
   {id:'window',title:'keys.group.window',column:0,rows:[
     {label:'help.quick',items:[['commands']]},
-    {label:'qa.request',items:[['request-focus']]},
     {label:'help.shortcuts',items:[['shortcuts']]},
     {label:'keys.menuRun',items:[['menu-up','menu-down'],['menu-run']],itemWords:['quick.move','quick.run'],join:'seq'},
     {label:'keys.close',items:[['close']]},

@@ -194,7 +194,6 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `chrome.select` | screen (agent press: `select`) | chrome | ui | `{id}` | Select, or pick a tool |
 | `chrome.zoom` | screen (agent press: `zoom-fit`) | chrome | ui | `{}` | Zoom and fit |
 | `chrome.panels` | screen | chrome | ui | `{}` | Fold the panel, pin it or the card, change its view, or leave only the board |
-| `chrome.request` | screen | chrome | ui | `{}` | The request bar: go to it and write in it |
 | `chrome.view-only` | screen (person-only) | chrome | ui | `{}` | View only on this board, for the person's own hands |
 | `chrome.card-tab` | screen | chrome | ui | `{}` | Properties or Code on the card |
 | `chrome.dialogs` | screen | chrome | ui | `{}` | Open or close a dialog |

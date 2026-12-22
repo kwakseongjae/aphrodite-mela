@@ -226,7 +226,7 @@ for(const menu of ['connected mark','rail menu','editor help','folio-ws','folio-
     const trigger=page.locator(rail?'.ui-rail [data-pop="rail-new"]':help?'.help-fab > [data-pop]':mark?'.connect-mark > button':details+' > summary').first();
     const open=page.locator(!home||mark?'.ui-pop':details+'[open]').first();
     await trigger.click();
-    const outside=page.locator(home?'#project-search':'#request-text');
+    const outside=page.locator(home?'#project-search':'.ui-rail [data-action="commands"]');
     await outside.focus();
     assert.ok(await outside.evaluate(el=>el===document.activeElement));
     assert.ok(await open.isVisible());

@@ -126,7 +126,7 @@ test('the six pressable controls never return ok:true silently when precondition
     'frame-preset', 'proposal-accept',
     'brief-preset', 'reference-promote', 'vault-open', 'shortcuts',
     'font-install', 'update-install', 'panel-view', 'page-view', 'notice-open', 'set-language',
-    'ws-switch', 'download-bundle', 'request-focus',
+    'ws-switch', 'download-bundle',
   ]) {
     const res = await run('act', {action: name, data: {}}, 'loopback');
     assert.equal(res.status, 403, `${name} must now be refused 403, got ${JSON.stringify(res)}`);

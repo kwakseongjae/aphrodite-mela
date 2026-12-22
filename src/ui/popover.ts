@@ -1,6 +1,6 @@
 /**
  * One popover for every menu of the frame (0.3-N4): a trigger carries `data-pop="<id>"` (and `data-pop-side`: bottom by
- * default, right on the rail, top above the request bar); what the menu holds comes from the function registered for that id,
+ * default, right on the rail, top above the foot); what the menu holds comes from the function registered for that id,
  * and its rows are ordinary `ui-menu-item` controls with their `data-action`, so pressing one runs through the same
  * dispatcher as any button. It opens under (or beside) its trigger and stays in the window; it closes on a row, on Escape,
  * on a press outside it, when the window changes size and when the board scrolls; Escape and a row give the focus back to
