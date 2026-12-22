@@ -1,6 +1,11 @@
 import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {HOME_FRAMES} from '../src/workspace/home-pages';
+import {HOME_WEIGHT,pageWeight} from '../src/workspace/page-glance';
+import {readFileSync} from 'node:fs';
+import {appPolicy} from '../src/csp.mjs';
+import {framedDocument} from '../src/free-page';
+import {contrastRatio} from '../src/design/contrast';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 /* 0.3-TN2 fix 1: Home shows real pages and stays quick: frames only near the view, taken away when far, never more than the ceiling, and none drawn again by typing. */
@@ -59,4 +64,37 @@ test('a page its scripts draw, one that waits to be revealed, a page with nothin
 test('no page on Home runs a script, takes a file for itself or asks for the desktop\'s copy',async()=>{
   const {page}=rig;await boards(1);await settled();
   assert.deepEqual(await page.locator('.ui-home-frame').evaluateAll(all=>all.map(f=>[f.getAttribute('sandbox'),f.hasAttribute('srcdoc'),f.hasAttribute('src')])),Array(4).fill(['',true,false]));
+});
+test('a page too heavy to draw at once shows its name, and Home answers while it is there; one with a large picture in it is drawn',async()=>{
+  const {page}=rig,rules=(n:number)=>'<style>'+Array.from({length:n},(_,i)=>`body div:not(.z${i}) p:nth-child(odd) span{opacity:1}`).join('')+'</style>',rows=(n:number)=>'<div><p><span>word</span></p></div>'.repeat(n);
+  const pages=[['Many rules',rules(3000)+rows(2000)+'<script>1</script>'],['Many rules, no script',rules(3000)+rows(2000)],['Rules a script page is read by',rules(400)+rows(1000)+'<script>1</script>'],['Long',rows(12000)],['A picture inside','<h1>These words stand beside a large picture</h1><img src="data:image/png;base64,'+'A'.repeat(1_500_000)+'">']];
+  for(const [name,html] of pages.slice(0,2))assert.ok(pageWeight(html).pairs>HOME_WEIGHT.draw,name);assert.ok(pageWeight(pages[3][1]).text>HOME_WEIGHT.text);assert.ok(pageWeight(pages[4][1]).text<200);
+  await page.evaluate(()=>{(window as any).worst=0;let last=performance.now();setInterval(()=>{const now=performance.now();(window as any).worst=Math.max((window as any).worst,now-last);last=now;},10);});
+  await page.evaluate(p=>(window as any).scene.manyBoards(p),pages.map(([name,html])=>[{name,html}]));await settled();
+  assert.deepEqual((await page.locator('.ui-home-name').allInnerTexts()).sort(),['Long','Many rules','Many rules, no script','Rules a script page is read by']);assert.equal(await frames(),1);
+  // Reading and drawing these held the window for four seconds and more; a loaded machine is given room.
+  assert.ok(await page.evaluate('worst')as number<1500,'the longest the window did not answer: '+await page.evaluate('worst'));
+});
+test('a poster of a few large words is drawn though it has a script',async()=>{
+  const {page}=rig;await page.evaluate(()=>(window as any).scene.manyBoards([[{name:'Poster',html:'<style>body{background:#f3c}</style><h1>봄 축제</h1><script>1</script>'},{name:'Loading',html:'<div id="root">Loading</div><script>1</script>'}]]));await settled();
+  assert.equal(await frames(),1);assert.deepEqual(await page.locator('.ui-home-name').allInnerTexts(),['Loading']);
+});
+test('what a card\'s menu says when there is nowhere to move a board reads at 4.5 in both themes, in the colour it is drawn',async()=>{
+  const {page}=rig,hex=(c:string)=>'#'+(c.match(/\d+/g)??[]).slice(0,3).map(n=>(+n).toString(16).padStart(2,'0')).join('');await boards(1);
+  for(const theme of ['light','dark']){
+    await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);await page.locator('.folio-card').first().hover();await page.locator('.folio-card .folio-more').first().evaluate((el:HTMLDetailsElement)=>{el.open=true;});await page.waitForTimeout(250);
+    const [fg,bg,seen]=await page.locator('.folio-menu-empty').first().evaluate(el=>{let seen=1,ground='';for(let at:Element|null=el;at;at=at.parentElement){const s=getComputedStyle(at);if(!ground&&!/rgba\(0, 0, 0, 0\)|transparent/.test(s.backgroundColor))ground=s.backgroundColor;if(!ground||at===el)seen*=+s.opacity;}return [getComputedStyle(el).color,ground,seen] as [string,string,number];}).then(([a,b,seen])=>[hex(a),hex(b),seen] as const);
+    assert.equal(seen,1,theme+': nothing thins it');assert.ok(contrastRatio(fg,bg)>=4.5,`${theme}: ${fg} on ${bg} is ${contrastRatio(fg,bg).toFixed(2)}`);
+  }
+});
+test('a font written into a page is its own on Home in the desktop app too: the app\'s rules hold a still page as well as its own do',async()=>{
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated,font=readFileSync(new URL('../public/fonts/GeistMonoVariable.woff2',import.meta.url)).toString('base64'),doc=framedDocument(`<style>@font-face{font-family:Mine;src:url(data:font/woff2;base64,${font})}h1{font:40px Mine}</style><h1>Words</h1>`,{media:()=>undefined,origins:[]});
+    const refused:string[]=[];page.on('console',m=>{if(/font/i.test(m.text())&&/Content Security Policy|refused/i.test(m.text()))refused.push(m.text());});
+    for(const [policy,lets] of [[appPolicy('desktop'),true],[appPolicy('desktop').replace(/font-src[^;]*; /,''),false]] as const){
+      refused.length=0;await page.route('**/still',route=>route.fulfill({contentType:'text/html',headers:{'content-security-policy':policy},body:'<!doctype html><iframe sandbox="" style="width:600px;height:200px" srcdoc="'+doc.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'"></iframe>'}));
+      await page.goto('http://localhost/still');await page.waitForTimeout(500);assert.equal(refused.length===0,lets,refused.join());await page.unroute('**/still');
+    }
+  }finally{await isolated.close();}
 });
