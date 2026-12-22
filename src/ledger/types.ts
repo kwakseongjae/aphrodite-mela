@@ -33,7 +33,7 @@ export type Change = {
   anchors: {pages: string[]; nodes: string[]; truncated?: true};
   baseRevision: string;
   revision: string;
-  /** Only where the person was looking moved — the page they opened, a frame dragged on the space. */
+  /** Only where things are seen moved: a frame dragged on the space, or the page left open with it. (Going to a page is no change; an older history may hold one.) */
   view: boolean;
   undoes?: number;
   redoes?: number;

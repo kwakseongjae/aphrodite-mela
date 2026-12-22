@@ -212,7 +212,7 @@ test('the property and Dev panels inspect the shown page and clear page details 
   screen.cardTab='props';
   assert.equal(screen.project.activePageId,screen.project.starter);
   assert.doesNotMatch(inspectorPanelHtml(),/data-field=|class="block-tools"/);
-  commit(()=>{screen.project.activePageId='brief';},personAt({isTrusted:true}),'edit.page-switch');
+  commit(()=>{screen.project.activePageId='brief';},personAt({isTrusted:true}),'edit.page-view-edit');
   assert.match(inspectorPanelHtml(),/<textarea[^>]+data-field="title"[^>]*>Shown component<\/textarea>/);
   commit(()=>{screen.project.pages.pop();screen.project.activePageId=project.activePageId;},personAt({isTrusted:true}),'edit.page-delete');
   assert.doesNotMatch(inspectorPanelHtml(),/data-field="title"/);

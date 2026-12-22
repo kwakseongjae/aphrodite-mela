@@ -818,15 +818,14 @@ check('a page opens on its own, framed the way every free page is; inside it the
   assert.equal(await seq(), before, 'nothing was recorded');
 });
 
-check('Edit in the app opens the page on the board, as the person\'s own step', async () => {
+check('Edit in the app opens the page on the board, which is looking and records nothing', async () => {
   await personPresses('page', {id: sampleId}); await sleep(300);
   await personPresses('page-view', {id: viewId}); await sleep(600);
   const before = await seq();
   await personPresses('page-view-edit', {id: viewId}); await sleep(500);
   assert.equal(await pageView(), '');
   assert.equal(await active(), viewId);
-  const {changes} = await agent('changes', {since: before, include_view: true, limit: 5});
-  assert.deepEqual(changes.map(c => [c.author.kind, c.view]), [['person', true]]);
+  assert.equal(await seq(), before);
 });
 
 check('an agent\'s reply carries a link that opens its page on its own; following one edits nothing, and one for a board this Mac lacks changes nothing on screen', async () => {

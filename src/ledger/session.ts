@@ -16,7 +16,7 @@ import {applyPatch, diffProject} from './patch';
 import {designOf, emptyLedger, record, UNDO_LIMIT, UNKNOWN, type Author, type Change, type UndoEntry} from './ledger';
 import type {ChoiceNote} from './types';
 import {CHOICE_ERROR, decide, fitKept, hold, keptSize, noteFacts, settle, stepAct, type Actor, type Choice, type Choices, type Facts, type Kept, type Order, type Refused} from '../choice/choice';
-import {placeRevealed,settleStarter} from '../editor/starter';
+import {firstShown,placeRevealed,settleStarter} from '../editor/starter';
 
 /** Mends half pairs (src/text.ts) in the board itself, the design and not its ledger, which records what was mended. */
 function mendDesign(project: Project): void {
@@ -98,6 +98,12 @@ function reconcile(project: Project, history: History): Project {
     }
   } else history.last = seen(project, history);
   return history.last;
+}
+
+/** Which page is open is the window's own, not a change: the state the next change is read against has it too, and nothing is recorded. */
+export function lookAt(project: Project, page: string, history: History): void {
+  project.activePageId = page;
+  if (history.last) history.last.activePageId = page;
 }
 
 /** Call before an edit. Returns the design as it stands, for `end`. */
@@ -198,6 +204,8 @@ export function step(project: Project, direction: 'undo' | 'redo', history: Hist
   if (author.kind !== 'person' && entry.choice) throw new HumanOnlyStep();
   const {choices: had, kept: _kept, ...current} = designOf(project) as Project, at = nowIso();
   const next = applyPatch(current, ops);
+  // The page open may be one this step takes away: it was only being looked at, so another opens.
+  if (!next.pages.some(p => p.id === next.activePageId)) next.activePageId = firstShown(next).id;
   mendDesign(next);
   settleStarter(current, next);
   if (history.shownStarter && entry.seq <= history.shownStarter.through) placeRevealed(next, history.shownStarter.id);

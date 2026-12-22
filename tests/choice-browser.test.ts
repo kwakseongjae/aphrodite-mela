@@ -152,7 +152,7 @@ test('a record refuses the person and agents on every path, reads as before, and
   const read = await agent('contract');
   assert.ok(read.ok && read.revision === base_revision);
   assert.ok((await agent('act', {action: 'page', data: {id: 'free-1'}, reason, base_revision})).ok, 'going to a page is no change');
-  assert.equal((await scene<any>('entry()')).project.activePageId, 'free-1');
+  assert.notEqual((await scene<any>('entry()')).project.activePageId, 'free-1', 'and none is kept');
   assert.equal((await agent('act', {action: 'kind-reopen', data: {id: boardId}})).code, 'person_only');
   // On Home no board is open: an edit with no board named is not answered for the one left in memory.
   await scene('home()');
@@ -163,6 +163,22 @@ test('a record refuses the person and agents on every path, reads as before, and
   await press({action: 'kind-reopen', id: boardId});
   assert.equal((await scene<any>('entry()')).kind, undefined);
   assert.ok((await agent('apply', {reason, base_revision, ops: [{op: 'page', page_id: 'free-0', name: 'x'}]})).ok);
+});
+
+for (const kind of ['draft', 'record']) test(`going to another page of a ${kind} writes nothing, for the person or an agent, and the window keeps the page`, async () => {
+  const boardId = await id(), c = await agent('contract');
+  assert.ok((await agent('apply', {reason: 'A name.', base_revision: c.revision, ops: [{op: 'page', page_id: 'free-2', name: '라'}]})).ok);
+  if (kind === 'record') await press({action: 'kind-set', id: boardId, kind});
+  const entry = async () => JSON.stringify(await scene('entry()')), was = await entry(), open = () => rig.page.locator('#app').getAttribute('data-frame'), seq = (await agent('state')).seq, undo = await rig.page.locator('#app').getAttribute('data-undo');
+  await press({action: 'page', id: 'free-1'});
+  assert.equal(await open(), 'free-1');
+  for (const to of ['free-2', 'free-0', 'free-2']) { assert.ok((await agent('act', {action: 'page', data: {id: to}})).ok); assert.equal(await open(), to); }
+  await rig.page.evaluate(() => document.querySelector('#test-control')?.remove());
+  assert.equal(await entry(), was);
+  assert.deepEqual([(await agent('state')).seq, await rig.page.locator('#app').getAttribute('data-undo')], [seq, undo], 'nothing recorded, nothing to undo');
+  if (kind === 'draft') { await rig.page.keyboard.press('Meta+z'); assert.deepEqual([(await board()).pages[2].name, await open()], ['다', 'free-2'], 'undo takes back the change, not the looking'); }
+  await scene('home()'); await scene('saveHome()'); await press({action: 'hub-open', id: boardId});
+  assert.equal(await open(), 'free-2', 'opened again in this window, it is where it was');
 });
 
 test('a batch still copying its files when the board becomes a record places nothing', async () => {

@@ -28,8 +28,8 @@ export const recordRefusal = (): KindRefusal => ({code: 'record', error: RECORD_
 
 /** Rows that change what belongs to a board without being an edit to its design. Moving a record between workspaces, pinning it and the person's archiving it arrange the library and leave the board as it is. */
 const RECORD_ROWS: ReadonlySet<string> = new Set(['human.choice', 'outside.shelf', 'outside.image-import', 'outside.image-delete', 'outside.keep', 'outside.unkeep', 'outside.vault-write', 'outside.project-delete']);
-/** Whether a record refuses this command-table row, whoever asks. Every edit is one but going to another page, which changes nothing on the board. */
-export const recordHolds = (row: {id: string; grade: string} | undefined): boolean => !!row && (RECORD_ROWS.has(row.id) || (row.grade === 'edit' && row.id !== 'edit.page-switch'));
+/** Whether a record refuses this command-table row, whoever asks: every edit, and the rows above. */
+export const recordHolds = (row: {id: string; grade: string} | undefined): boolean => !!row && (row.grade === 'edit' || RECORD_ROWS.has(row.id));
 
 /** Sets what a board is kept as. The library given back is another one, or the refusal says why not. */
 export function setKind(library: Library, id: string, kind: BoardKind, by: {author: Author; person: Person}, now: string): {library: Library} | KindRefusal {

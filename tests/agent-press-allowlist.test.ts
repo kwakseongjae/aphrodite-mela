@@ -96,7 +96,7 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   assert.equal(zoomFrame.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length, 1, `zoomFrameRefusal must be one sentence: ${zoomFrame}`);
   assert.match(zoomFrame, /act page/i, `zoomFrameRefusal must point to act page: ${zoomFrame}`);
   assert.match(zoomFrame, /nav:\s*"fit"/i, `zoomFrameRefusal must name nav: "fit": ${zoomFrame}`);
-  assert.match(zoomFrame, /reason.*base_revision|base_revision.*reason/i, `zoomFrameRefusal must name reason and base_revision: ${zoomFrame}`);
+  assert.doesNotMatch(zoomFrame, /reason|base_revision/i, `looking takes neither a reason nor a revision: ${zoomFrame}`);
   assert.match(zoomFrame, /act zoom-fit/i, `zoomFrameRefusal must name act zoom-fit: ${zoomFrame}`);
 
   // Tool description, generated lines for screen.act/screen.command, and playbook read the mark directly and name the six.
@@ -421,7 +421,7 @@ test('command and ui command are refused without resolving any palette (editor a
   assert.equal(await page.locator('#app').getAttribute('data-page-view'), '', 'Page View closed');
 
   // 3b. Hidden-starter edges: select refuses 409 when activePageId is the hidden starter (never ok with 0 selected blocks);
-  // activating the visible page lets select succeed; naming the hidden starter reveals it with 0 ledger changes.
+  // activating the visible page lets select succeed; naming the hidden starter is refused, as looking writes nothing.
   await page.evaluate("scene.board('Starter Edge Board'); scene.resetDoor(['claude-code'], false)");
   const starterId = (await runAgent('contract')).pages[0].page_id as string;
   const seedVis = await runAgent('apply', {
@@ -447,28 +447,30 @@ test('command and ui command are refused without resolving any palette (editor a
   assert.match(String(selHidden.error ?? ''), /act page.*"vis-p"|act page with "vis-p"/i, `hidden-starter select refusal points to act page with vis-p: ${selHidden.error}`);
   assert.equal(await page.locator('#design-canvas .block-wrap.selected').count(), 0);
 
-  // Opening vis-p with act page (including nav:"fit") records a page switch because activePageId moves off the hidden starter, then select succeeds.
+  // Opening vis-p with act page (including nav:"fit") records nothing, then select succeeds.
   const seqBeforeOpenVis = (await runAgent('state')).seq as number;
   const activateVis = await runAgent('act', {action: 'page', data: {id: 'vis-p', nav: 'fit'}, reason: 'Open visible page.', base_revision: await rev()});
   assert.equal(activateVis.ok, true, JSON.stringify(activateVis));
-  assert.equal((await runAgent('state')).seq, seqBeforeOpenVis + 1, 'opening the visible page off the hidden starter records a page switch even with nav:"fit"');
+  assert.equal((await runAgent('state')).seq, seqBeforeOpenVis, 'opening the visible page off the hidden starter records nothing');
   const selAfter = await runAgent('act', {action: 'select', data: {id: 'vis-b'}});
   assert.equal(selAfter.ok, true, JSON.stringify(selAfter));
   assert.equal(await page.locator('#design-canvas .block-wrap.selected[data-block-id="vis-b"]').count(), 1, 'DOM selects vis-b');
   assert.ok(await page.locator('.inspector [data-field="title"]').count() > 0, 'inspector renders selected block fields');
 
-  // Revealing a hidden starter page via act page succeeds without recording a ledger change (stated exception).
+  // Going to the hidden starter page would put it on the board, so it is refused, and nothing on the board moves.
   await page.evaluate("scene.board('Starter Reveal Board'); scene.resetDoor(['claude-code'], false)");
   const revealId = (await runAgent('contract')).pages[0].page_id as string;
   assert.equal(await page.locator(`.space-frame[data-page-id="${revealId}"][hidden]`).count(), 1, 'starter starts hidden');
   const seqBeforeReveal = (await runAgent('state')).seq as number;
-  const revealed = await runAgent('act', {action: 'page', data: {id: revealId, nav: 'fit'}, reason: 'Reveal starter page.', base_revision: await rev()});
-  assert.equal(revealed.ok, true, JSON.stringify(revealed));
-  assert.equal((await runAgent('state')).seq, seqBeforeReveal, 'revealing starter page records no ledger change');
-  assert.equal(await page.locator(`.space-frame[data-page-id="${revealId}"]:not([hidden])`).count(), 1, 'starter is now visible');
+  const revealed = await runAgent('act', {action: 'page', data: {id: revealId, nav: 'fit'}, reason: 'Open starter page.', base_revision: await rev()});
+  assert.equal(revealed.status, 409, JSON.stringify(revealed));
+  assert.match(String(revealed.error), /does not show it yet.*aphrodite_apply_edits/);
+  assert.equal((await runAgent('state')).seq, seqBeforeReveal);
+  assert.equal(await page.locator(`.space-frame[data-page-id="${revealId}"][hidden]`).count(), 1, 'starter stays hidden');
 
   // 4. hub-open: 409 in editor; on Home rejects unknown key `name` (400), missing id (400), unknown id (404), opens valid id.
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
+  await page.evaluate('scene.edit()'); // saves the board, so Home has it
   const boardId = (await runAgent('contract')).project.project_id as string;
   assert.equal((await runAgent('act', {action: 'hub-open', data: {id: boardId}})).status, 409);
   await page.evaluate("scene.resetDoor(['claude-code'], true)");

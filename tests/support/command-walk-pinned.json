@@ -629,9 +629,9 @@
       "inApp": false
     }
   },
-  "edit.page-switch": {
-    "grade": "edit",
-    "author": "transport",
+  "chrome.page-switch": {
+    "grade": "chrome",
+    "author": "person-only",
     "personOnly": false,
     "agentPressControls": [
       "page"

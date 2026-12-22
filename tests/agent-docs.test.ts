@@ -187,7 +187,7 @@ test('generated documents and the judge share one person-only predicate and agre
   assert.deepEqual(
     pressableRows,
     [
-      {id: 'edit.page-switch', controls: ['page']},
+      {id: 'chrome.page-switch', controls: ['page']},
       {id: 'edit.undo', controls: ['undo']},
       {id: 'edit.redo', controls: ['redo']},
       {id: 'outside.project-open', controls: ['hub-open']},
@@ -198,8 +198,8 @@ test('generated documents and the judge share one person-only predicate and agre
   );
   assert.deepEqual(
     chromeRows.filter(r => r.controls.some(c => c.kind === 'action' && agentMayPress(c.name))).map(r => r.id),
-    ['chrome.select', 'chrome.zoom'],
-    'among chrome rows, only chrome.select and chrome.zoom hold a control an agent can act on',
+    ['chrome.page-switch', 'chrome.select', 'chrome.zoom'],
+    'among chrome rows, only chrome.page-switch, chrome.select and chrome.zoom hold a control an agent can act on',
   );
 
   for (const row of commands) {

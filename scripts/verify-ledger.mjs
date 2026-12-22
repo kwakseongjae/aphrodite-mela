@@ -280,23 +280,18 @@ const onStartPage = async () => {
   assert.equal(contract.active_page_id, startPageId, 'the starting page is still on screen');
   assert.ok(await blockOf('hero'), 'the starting page hero is on screen');
 };
-const restoreStartPage = async seqToUndo => {
-  const cur = await read('state');
-  assert.equal(cur.seq, seqToUndo, 'the page switch is on top of the ledger');
-  const undone = await read('act', {action: 'undo', data: {seq: String(seqToUndo)}, reason: WHY, base_revision: cur.revision});
-  assert.equal(undone.ok, true, JSON.stringify(undone));
-  await sleep(300);
+const restoreStartPage = async () => {
   const fit = await read('act', {action: 'page', data: {id: startPageId, nav: 'fit'}, reason: WHY, base_revision: await revision()});
   assert.equal(fit.ok, true, JSON.stringify(fit));
   await sleep(300);
   await onStartPage();
 };
 
-check('act: the action it runs is recorded as the agent, with the reason given', async () => {
+check('act: going to another page is looking, and records nothing', async () => {
   await onStartPage();
-  const change = await oneChange('act page', async () => read('act', {action: 'page', data: {id: briefing.id}, reason: WHY, base_revision: await revision()}));
-  matches('act page', change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
-  await restoreStartPage(change.seq);
+  await changes('act page', 0, async () => { const went = await read('act', {action: 'page', data: {id: briefing.id}}); assert.equal(went.ok, true, JSON.stringify(went)); return went; });
+  assert.equal((await read('contract', {})).active_page_id, briefing.id, 'and the page is open');
+  await restoreStartPage();
 });
 
 // Retired: "use_interface: an action whose handler waits before it commits is still the agent's" was
@@ -337,9 +332,9 @@ check('command: palette commands are refused 403 for agents and record no change
 for (const surface of AGENT_SURFACES.filter(s => commandById['screen.ui'].surfaces[s])) {
   check(`use_interface on ${surface}: its act is recorded as the agent and its command is refused 403`, async () => {
     await onStartPage();
-    const change = await oneChange(`ui act on ${surface}`, async () => agentOn(surface, 'ui', {action: 'act', name: 'page', data: {id: briefing.id}, reason: WHY, base_revision: await revision()}));
-    matches(`ui act on ${surface}`, change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
-    await restoreStartPage(change.seq);
+    const made = await oneChange(`a name to undo on ${surface}`, async () => read('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'page', page_id: briefing.id, name: `Briefing ${surface}`}]}));
+    const change = await oneChange(`ui act on ${surface}`, async () => agentOn(surface, 'ui', {action: 'act', name: 'undo', data: {seq: String(made.seq)}, reason: WHY, base_revision: await revision()}));
+    matches(`ui act on ${surface}`, change, {row: 'edit.undo', author: AGENT, source: 'undo', reason: WHY});
     await changes(`ui command on ${surface} refused`, 0, async () => {
       const reply = await agentOn(surface, 'ui', {action: 'command', query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()});
       assert.equal(reply.status, 403, JSON.stringify(reply));
@@ -562,9 +557,8 @@ const person = {
   'edit.image': {source: 'collection:image', setup: () => select('products'), run: () => pressAt('.inspector [data-action="collection-image-demo"][data-index="0"]')},
   'edit.reference': {source: 'editor:change', setup: () => personPresses('reference'), run: () => pressAt('#modal-root [data-action="demo-reference"]'), after: closeDialogs},
   'edit.tokens': {source: 'editor:change', run: async () => pick('#radius-select', await otherOption('#radius-select'))},
-  'edit.page-switch': {source: 'editor:change', run: async () => personPresses('page', {id: await evaluate(`[...document.querySelectorAll('.space-frame')].find(f => !f.classList.contains('active')).dataset.pageId`)})},
-  // Edit in the app (0.3-P3): a page the board does not have open, seen on its own, then the person's press opens it on the board.
-  'edit.page-view-edit': {source: 'editor:change', setup: async () => { viewed = await evaluate(`[...document.querySelectorAll('.space-frame')].find(f => !f.classList.contains('active')).dataset.pageId`); await personPresses('page-view', {id: viewed}); }, run: () => pressAt('.page-view [data-action="page-view-edit"]'), after: async () => { assert.equal(await evaluate('document.querySelector("#app").dataset.pageView'), '', 'the page view closed'); assert.equal(await evaluate(`document.querySelector('.space-frame.active')?.dataset.pageId`), viewed, 'and the page seen on its own is the one open on the board'); }},
+  // Edit in the app (0.3-P3): a page the board shows, seen on its own, then the person's press opens it on the board: looking, which records nothing. (The hidden page a new board has is put on it, a change: tests/board-page-link.test.ts, verify-workspaces.)
+  'edit.page-view-edit': {source: 'editor:change', looks: true, setup: async () => { viewed = await evaluate(`[...document.querySelectorAll('.space-frame')].find(f => !f.classList.contains('active')).dataset.pageId`); await personPresses('page-view', {id: viewed}); }, run: () => pressAt('.page-view [data-action="page-view-edit"]'), after: async () => { assert.equal(await evaluate('document.querySelector("#app").dataset.pageView'), '', 'the page view closed'); assert.equal(await evaluate(`document.querySelector('.space-frame.active')?.dataset.pageId`), viewed, 'and the page seen on its own is the one open on the board'); }},
   'edit.page-add': {source: 'editor:change', setup: () => personPresses('add-page'), run: () => submit('#page-form', 'name', 'Contact')},
   'edit.page-sample': {source: 'editor:change', run: () => personPresses('pointer-lab')},
   'edit.page-duplicate': {source: 'editor:change', run: () => personPresses('duplicate-page')},
@@ -617,8 +611,8 @@ for (const row of onScreen) {
   check(`${row.id} by the person's own input: one change, the person's, from the row's source`, async () => {
     const recipe = person[row.id];
     if (recipe.setup) { await recipe.setup(); await sleep(250); }
-    const change = await oneChange(`${row.id} by hand`, recipe.run);
-    matches(`${row.id} by hand`, change, {row: row.id, author: PERSON, source: recipe.source, reason: undefined});
+    if (recipe.looks) await changes(`${row.id} by hand`, 0, recipe.run);
+    else matches(`${row.id} by hand`, await oneChange(`${row.id} by hand`, recipe.run), {row: row.id, author: PERSON, source: recipe.source, reason: undefined});
     if (recipe.after) await recipe.after();
     if (await evaluate(`document.querySelector('#modal-root').children.length`)) await closeDialogs();
   });

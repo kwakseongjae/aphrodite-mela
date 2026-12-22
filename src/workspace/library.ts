@@ -60,21 +60,23 @@ export function entryFor(project:Project,now=new Date().toISOString(),workspaceI
   if(workspaceId!==undefined)entry.workspaceId=requireWorkspaceId(workspaceId);
   return entry;
 }
-/** The same design, frames and choices: what a record holds still. */
-const sameBoard=(a:Project,b:Project)=>agentRevision(a)===agentRevision(b)&&canonicalJson(a.choices??null)===canonicalJson(b.choices??null);
+/** Whether two boards as a read gives them differ in anything but which page is open, which is where someone is looking and no part of the board (src/ledger/session.ts lookAt). */
+const sameBoard=(a:Project,b:Project)=>(a.ledger?.seq??0)===(b.ledger?.seq??0)&&JSON.stringify({...a,activePageId:''})===JSON.stringify({...b,activePageId:''});
 /**
  * The library with `project` saved into it. The project is serialized once; only when that is over what
  * a project holds does its history give way, in place (fitSaved), and it is serialized again — so what
- * stays in memory is what was saved, and the next save does not meet the same history.
+ * stays in memory is what was saved, and the next save does not meet the same history. A board nothing changed is given back
+ * as it was, its date with it, and a record always is (src/workspace/kinds.ts).
  */
 export function upsertProject(library:Library,project:Project,now=new Date().toISOString(),workspaceId?:string):Library{
   const existing=library.entries.find(e=>e.project.id===project.id);
   if(!existing&&library.entries.length>=200)throw new Error('최대 200개 프로젝트를 지원합니다.');
   if(workspaceId!==undefined)requireWorkspaceId(workspaceId);
-  // The last guard of a record (src/workspace/kinds.ts): a change that reached a save is not saved over it. Which page is open is.
-  if(existing&&kindOf(existing)==='record'&&!sameBoard(existing.project,project))return library;
-  const raw=savedText(project);
-  const made=existing?{...existing,project:parseProject(raw),updatedAt:now,...(workspaceId!==undefined?{workspaceId}:{})}:entryFor(project,now,workspaceId,raw);
+  // The last guard of a record: a change that reached a save is not saved over it.
+  if(existing&&kindOf(existing)==='record')return library;
+  const raw=savedText(project),read=existing&&parseProject(raw);
+  if(existing&&(workspaceId===undefined||workspaceId===existing.workspaceId)&&sameBoard(existing.project,read!))return library;
+  const made=existing?{...existing,project:read!,updatedAt:now,...(workspaceId!==undefined?{workspaceId}:{})}:entryFor(project,now,workspaceId,raw);
   const next={...made,...countedFrom(made,now)};
   return {version:1,entries:existing?library.entries.map(e=>e===existing?next:e):[next,...library.entries]};
 }

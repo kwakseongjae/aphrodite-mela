@@ -37,20 +37,25 @@ test('only a person sets a kind or reopens a record', () => {
   assert.deepEqual(['code' in none && none.code, 'code' in odd && odd.code], ['no_board', 'unknown_kind']);
 });
 
-test('a record refuses every edit there is but going to another page, and what else changes the board', () => {
-  for (const row of commands) if (row.grade === 'edit') assert.equal(recordHolds(row), row.id !== 'edit.page-switch', row.id);
+test('a record refuses every edit there is, and what else changes the board, and lets everyone look at another page', () => {
+  for (const row of commands) if (row.grade === 'edit') assert.ok(recordHolds(row), row.id);
+  assert.ok(!recordHolds(commands.find(r => r.id === 'chrome.page-switch')));
   const also = commands.filter(r => r.grade !== 'edit' && recordHolds(r)).map(r => r.id).sort();
   assert.deepEqual(also.filter(id => id !== 'human.choice'), ['outside.image-delete', 'outside.image-import', 'outside.keep', 'outside.project-delete', 'outside.shelf', 'outside.unkeep', 'outside.vault-write']);
   for (const row of commands) if (row.grade === 'read') assert.ok(!recordHolds(row), row.id);
 });
 
-test('a record keeps the board it holds whatever a save brings, and still notes which page is open', () => {
+test('a record keeps the board it holds whatever a save brings, and a save of a board nothing changed keeps its date', () => {
   const p = initialProject(); p.pages.push({id: 'second', name: 'Second', blocks: []});
   const record = set(lib(p), 'record', day(1)), id = record.entries[0].project.id;
   const changed = JSON.parse(JSON.stringify(record.entries[0].project)) as Project; changed.brief = 'Slipped past every guard';
   assert.equal(upsertProject(record, changed, day(2)).entries[0], record.entries[0]);
   const opened = JSON.parse(JSON.stringify(record.entries[0].project)) as Project; opened.activePageId = 'second';
-  assert.equal(upsertProject(record, opened, day(2)).entries[0].project.activePageId, 'second');
+  assert.equal(upsertProject(record, opened, day(2)), record);
+  const draft = lib(p, day(0)), looked = {...JSON.parse(JSON.stringify(draft.entries[0].project)), activePageId: 'second'} as Project;
+  assert.equal(upsertProject(draft, looked, day(2)), draft, 'which page is open is no change');
+  looked.shelf = [{kind: 'hero', provider: 'own', variant: 'split'}];
+  assert.deepEqual([upsertProject(draft, looked, day(2)).entries[0].updatedAt, upsertProject(draft, looked, day(2)).entries[0].project.activePageId], [day(2), 'second'], 'a change is, though no history says it, and the page goes with it');
   const h = newHistory(opened), done = choose(opened, {board: opened.id, act: 'choose', page: 'second', shown: shownPrints(opened, opened.pages.map(x => x.id))}, {...ME, at: day(2), id: 'c1'}, h, 'choice:make');
   assert.ok(done.ok);
   assert.equal(upsertProject(record, opened, day(2)).entries[0].project.choices, undefined, 'a choice is a change to a record too');

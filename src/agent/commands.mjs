@@ -81,7 +81,7 @@ const vibeControlRefusal = 'Get Vibe is the person\'s control; write words and p
 const directionControlRefusal = 'Reference analysis and direction comparison are the person\'s controls.';
 const exportDialogRefusal = 'Agents cannot press export or export-tab; call aphrodite_export_contract or aphrodite_export_files instead.';
 const previewControlRefusal = 'Agents cannot press preview; call aphrodite_get_render with page_id instead.';
-const zoomFrameRefusal = 'Agents cannot press zoom-frame; call act page with the page\'s id and nav: "fit" (with reason and base_revision) to show one page, or act zoom-fit for the whole board.';
+const zoomFrameRefusal = 'Agents cannot press zoom-frame; call act page with the page\'s id and nav: "fit" to show one page, or act zoom-fit for the whole board.';
 const devCopyRefusal = 'Agents cannot press dev-copy; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
 const cardTabRefusal = 'Agents cannot press card-tab; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
 const commandsModalRefusal = 'Agents cannot press commands; call aphrodite_use_interface with action "act" for allowed controls or aphrodite_apply_edits to edit.';
@@ -256,7 +256,7 @@ const commandsForScheme = scheme => {
         'Every change to the project since a point, in order: who made it (a person, which agent, or unknown for an edit caught after the fact), where it came from, the reason when one was given, which pages and components it touched, and the ops themselves. The person\'s own edits on the canvas are here too, in the same form, so you can see what they did by hand instead of guessing from a screenshot.',
         '',
         'Call it at the start of each turn with the `seq` from your last reply, and before you edit. Every reply carries `revision`: send it as `base_revision` with aphrodite_apply_edits, and a batch written against an older state is refused with what changed, instead of quietly writing over the person\'s work.',
-        'Undo does not erase anything here: it appears as its own change that names the one it took back (`undoes`). Changes that only moved the view — opening another page, dragging a frame around the space — are left out unless you pass include_view.',
+        'Undo does not erase anything here: it appears as its own change that names the one it took back (`undoes`). Changes that only moved the view (a frame dragged around the space) are left out unless you pass include_view. Going to another page is no change and is never listed.',
         'What the person did about their choice is here as a change with no ops and a `choice`: a page chosen, a reason, a choice taken back; an edit that touched the chosen page carries `needs_look` or `page_deleted`. It moves no revision, so every reply also says the choice as it stands.',
         'Each change names at most 500 components in its anchors; one with `anchors.truncated` touched more, so take it to have touched the pages it names whole.',
         'A change whose author says `elsewhere: true` came with a board someone sent as a board file: it was made in their copy, by whoever it names, never by the person here or by you.',
@@ -1374,19 +1374,8 @@ const commandsForScheme = scheme => {
     surfaces: UI,
     controls: [field('data-token'), field('font-select'), field('radius-select'), action('font-picker'), field('font-search'), action('font-choose')],
   },
-  {
-    /* A page switch is an edit with the ledger's view flag: it is undone like one, and hidden from readers by default. */
-    id: 'edit.page-switch',
-    label: {en: 'Go to a page', ko: '페이지로 이동'},
-    grade: 'edit',
-    input: {type: 'object', properties: {id: {type: 'string'}, nav: {type: 'string', enum: ['fit']}}, required: ['id'], additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [agentAction('page')],
-  },
+  /* Which page is open is the window's own: nothing on the board changes, so nothing is recorded and undo does not walk back through it. */
+  chrome('chrome.page-switch', 'Go to a page', '페이지로 이동', [agentAction('page')], {type: 'object', properties: {id: {type: 'string'}, nav: {type: 'string', enum: ['fit']}}, required: ['id'], additionalProperties: false}),
   {
     /* Edit in the app, from a page seen on its own: the person going from looking at a page to working on it (0.3-P3-fix1). */
     id: 'edit.page-view-edit',

@@ -11,7 +11,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
 
 /* 0.3-N4: 보기 전용 holds back the person's own edits, never an agent's, and is never a choice (plan §20.4 rule 3; lead 11/30). */
 test('every edit row but going to another page is held back; nothing else is',()=>{
-  for(const row of commands)assert.equal(heldRow(row),row.id==='outside.shelf'||row.grade==='edit'&&row.id!=='edit.page-switch',row.id);
+  for(const row of commands)assert.equal(heldRow(row),row.id==='outside.shelf'||row.grade==='edit',row.id);
   assert.ok(!commands.some(r=>r.grade==='human'&&heldRow(r)),'choosing is not an edit it holds');
   assert.equal(commands.find(r=>r.id==='chrome.view-only')?.author,'person-only','only the person switches it');
 });

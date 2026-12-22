@@ -165,7 +165,7 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `edit.image` | screen | edit | ui | `{image?, index?}` | Put a picture on a component |
 | `edit.reference` | screen | edit | ui | `{image?}` | Set or remove the reference picture |
 | `edit.tokens` | screen | edit | ui | `{token?, value?}` | Change a colour, the typeface or the radius |
-| `edit.page-switch` | screen (agent press: `page`) | edit | ui | `{id, nav?: "fit"}` | Go to a page |
+| `chrome.page-switch` | screen (agent press: `page`) | chrome | ui | `{id, nav?: "fit"}` | Go to a page |
 | `edit.page-view-edit` | screen (person-only) | edit | ui | `{}` | Edit the page seen on its own |
 | `edit.page-add` | screen | edit | ui | `{name?, preset?, width?}` | Add a page or a frame |
 | `edit.page-sample` | screen | edit | ui | `{}` | Add a sample page |
