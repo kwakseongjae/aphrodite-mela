@@ -9,7 +9,7 @@
  * URL that would swamp the reply, so it is described instead), and it never grows without a bound —
  * a big project comes back trimmed with a note saying how to ask for less.
  */
-import {catalog, isApproved, type Block, type Page, type Project} from '../model';
+import {catalog, isApproved, proposalSource, type Block, type Page, type Project} from '../model';
 import {implementations, catalogGroup} from '../design/component-explorer';
 import {patternVariants} from '../patterns';
 import {frameWidth} from '../editor/space';
@@ -99,7 +99,7 @@ function pageJson(page: Page, project: Project, activePageId: string, format: Co
   if (isFreePage(page)) out.html_length = page.html.length;
   if (page.media) out.media = page.media;
   // A proposal whose source page is gone does not name that page as if it were there (0.3-N1c fix 1).
-  if (page.proposal) out.proposal = project.pages.some(p => p.id === page.proposal!.fromPageId) ? {label: page.proposal.label, kind: page.proposal.kind, from_page_id: page.proposal.fromPageId} : {label: page.proposal.label, kind: page.proposal.kind, from_page_id: null, from_page_gone: true};
+  if (page.proposal) out.proposal = proposalSource(project.pages, page) ? {label: page.proposal.label, kind: page.proposal.kind, from_page_id: page.proposal.fromPageId} : {label: page.proposal.label, kind: page.proposal.kind, from_page_id: null, from_page_gone: true};
   if (blocks.length < page.blocks.length) out.blocks_truncated = true;
   return out;
 }

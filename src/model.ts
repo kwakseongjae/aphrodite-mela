@@ -47,6 +47,10 @@ export function pagesLeftRefusal(before: readonly Page[], after: readonly Page[]
   if (before.some(p => !p.proposal) && !after.some(p => !p.proposal)) return 'no-plain-page';
   return undefined;
 }
+/** The page a proposal was made from, or undefined when it is gone; a proposal of itself, which a received board may hold, counts as one whose source is gone (0.3-N1c fix 3). */
+export function proposalSource(pages: readonly Page[], page: Page): Page | undefined {
+  return page.proposal && page.proposal.fromPageId !== page.id ? pages.find(p => p.id === page.proposal!.fromPageId) : undefined;
+}
 /** How many pages (and media items) a project holds, and how long a page's name may be. */
 export const MAX_PAGES = 30;
 export const MAX_PAGE_NAME = 100;
