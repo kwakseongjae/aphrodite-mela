@@ -47,6 +47,13 @@ test('the board menu\'s 보기 전용 keeps its lock in front and its check at t
   assert.doesNotMatch(popRowsHtml([{check:false,name:'lock.name'}],'en'),/ui-menu-check/);
 });
 
+test('the card menu says from the start why its page cannot be deleted, to a screen reader too',()=>{
+  const row=(state:{onlyPage?:boolean;onlyPlainPage?:boolean})=>rows(frameMenus({language:'en',panelOpen:true,viewOnly:false,media:false,theme:'system',...state},'')['card-more'],/data-action="delete-page"/)[0];
+  for(const [state,why] of [[{onlyPage:true},'This is the only page on the board.'],[{onlyPage:true,onlyPlainPage:true},'This is the only page on the board that is not a proposal.']] as const)
+    assert.ok(row(state).includes(` aria-disabled="true" data-why="${why}" aria-description="${why}"`),why);
+  assert.doesNotMatch(row({}),/aria-disabled|data-why|aria-description/);
+});
+
 test('one rule draws the check: 16px, the strong stroke, the success colour, with room kept at the right',()=>{
   const css=readFileSync('src/ui/components.css','utf8');
   const rule=(sel:string)=>css.match(new RegExp('(?:^|\\n)'+sel.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+' \\{([^}]*)\\}'))?.[1]??'';

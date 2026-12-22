@@ -86,7 +86,7 @@ test('an unknown operation is named with the ones that exist',()=>{
   assert.doesNotMatch(clone,/…|in all\)/,'nothing is left out');
   assert.match(bad({ops:[{op:'deletepage',page_id:'a'}]}),/Closest match: "delete_page"/);
   // 0.3-N1c fix 2: a patch op's name sent as an op points at the op that does the same.
-  assert.match(bad({ops:[{op:'remove_page',page_id:'a'}]}),/Closest match: "delete_page"/);
+  for(const [patch,op] of [['remove_page','delete_page'],['remove_block','delete'],['move_block','move'],['insert_block','add']])assert.match(bad({ops:[{op:patch,page_id:'a'}]}),new RegExp(`Closest match: "${op}"`),patch);
   assert.match(bad({ops:[{op:'approve'}]}),/unknown ops\[0\]\.op "approve"/,'approval is not an operation');
   assert.match(bad({ops:['add a hero']}),/must be an object/);
 });
