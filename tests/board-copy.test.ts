@@ -40,9 +40,9 @@ function desktop({data,own,ids}:{data:string;own:string;ids:Record<string,string
 const shelf=(boards:number)=>{const first=initialProject();first.name='First';first.pages[0].blocks[1].image=`local:${OWN}`;first.reference=`local:${SHARED}`;
   let library:Library={version:1,entries:[]};for(let i=1;i<boards;i++)library=upsertProject(library,newBoard(`Board ${i}`),`2026-12-01T00:00:00.${String(i).padStart(3,'0')}Z`,DEFAULT_WORKSPACE_ID);
   return {first,library:upsertProject(library,first,'2026-12-02T00:00:00.000Z',DEFAULT_WORKSPACE_ID)};};
-/** Home, on the desktop, with a board that has two pictures of its own and names a shared one. */
-async function home({boards=1,language='en',clock=false}={}){
-  const {first,library}=shelf(boards);page=await rig.page.context().newPage();await page.setViewportSize({width:1440,height:900});page.setDefaultTimeout(10_000);
+/** Home, on the desktop, with a board that has two pictures of its own and names a shared one. `unplaced`: the board says no workspace, as one from before there were any. */
+async function home({boards=1,language='en',clock=false,unplaced=false}={}){
+  const {first,library}=shelf(boards);if(unplaced)delete library.entries[0].workspaceId;page=await rig.page.context().newPage();await page.setViewportSize({width:1440,height:900});page.setDefaultTimeout(10_000);
   if(clock)await page.clock.install();
   const at='2026-12-01T00:00:00.000Z',avatar={kind:'color',value:'#3a4531'},book={version:1,workspaces:[{id:DEFAULT_WORKSPACE_ID,name:'Personal',avatar,createdAt:at},{id:'other',name:'Other',avatar,createdAt:at}],activeId:DEFAULT_WORKSPACE_ID};
   await page.addInitScript(kept=>{for(const [key,value] of Object.entries(kept))localStorage.setItem(key,value);},{'aphrodite-ui-language':language,[WORKSPACES_KEY]:JSON.stringify(book),[ONBOARDING_KEY]:JSON.stringify({welcomed:true,toured:true})});
@@ -136,4 +136,14 @@ test('a duplicate goes beside the board where that is by then, and a board opene
   await page.evaluate(()=>{(document.querySelector('.ui-rail') as HTMLElement).dataset.probe='1';});
   await page.evaluate('lib.go()');await until('JSON.parse(lib.data).entries.length===2');await page.waitForFunction(()=>/Duplicated as/.test(document.querySelector('#toast')!.textContent!));
   assert.equal(await page.locator('.ui-rail[data-probe="1"]').count(),1,'the editor is as it was');
+});
+
+test('a duplicate of a board that says no workspace stays where that board is seen, whichever workspace is open by then',async()=>{
+  const h=await home({unplaced:true});assert.equal((await h.boards())[0].workspaceId,undefined);
+  await page.evaluate("lib.hold('image_library_import')");await h.press();await until("lib.calls.includes('image_library_import')");
+  await page.locator('details.folio-ws > summary').click();await page.locator('[data-action="ws-switch"][data-id="other"]').click();
+  await page.waitForFunction(()=>!document.querySelector('#project-grid [data-project-id]'));
+  await page.evaluate('lib.go()');await until('JSON.parse(lib.data).entries.length===2');
+  const copy=(await h.boards()).find(e=>e.project.id!==h.first.id)!;assert.equal(copy.workspaceId??DEFAULT_WORKSPACE_ID,DEFAULT_WORKSPACE_ID,'beside the board, not in the workspace opened meanwhile');
+  assert.equal(await h.cards(),0,'and it is not shown here');
 });
