@@ -35,7 +35,7 @@ export function windowWithDisk(state:'ordinary'|'missing'|'browser-full'='ordina
     SAVE_LIMIT:1000,within:async(p:Promise<unknown>)=>{await p.catch(noop);return true;},nativeClose:()=>({ready:Promise.resolve(true),release:noop}),readImage:(v:unknown)=>v,
     selected:currentPage(board).blocks.find(b=>b.kind==='hero')!.id,undoable:noop,pickFile:(_d:unknown,_accept:string,fn:Function)=>{s.finishImage=fn;},openProject:noop,newHistory:noop,
     confirm:(m:string)=>{questions.push(m);return true;},saveFile:async(_name:string,text:string)=>{files.push(text);return true;},fileName:()=>'board.json'};
-  editorCalls(['function persist(','function saveLibrary(','function queueLibrary(','async function flushDisk(','function saveChanged(','function refreshBackupFormat(','function attachDiskQueue(','function backupLibrary(','function everyBoardLabel(','function liveLibrary(','function storeLimit(','function keptWhy(','function sayLetGo(','function asFound(',
+  editorCalls(['function persist(','function saveLibrary(','function queueLibrary(','async function flushDisk(','function saveChanged(','function refreshBackupFormat(','function attachDiskQueue(','function backupLibrary(','function everyBoardLabel(','function liveLibrary(','function storeLimit(','function keptWhy(','function sayLetGo(','function dropGone(','const entryOf=','function asFound(',
     'function troubleNow(','function askReload(','async function reloadFromDisk(','async function reloadFromDiskNow(','function closeWindow(','async function action(','function commit('],s);
   editorCalls(['const saves=new WindowSaves'],s);
   s.saves=runInNewContext('saves',s);

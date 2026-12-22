@@ -61,7 +61,7 @@ import {exportBodyHtml} from './editor/export-view';
 import {exportPage,pageSource,pageDownload,type ExportChoice,base64} from './page-export';
 import {readBoardFile,boardFileBytes,writeBoardFile,outgoing,outgoingCount,carriedNow,heldFromAgent,contentId,readOpenLink,openLink,isBoardFileName,BOARD_FILE,type OpenLink,type ReadBoard} from './board-file';
 import {changesSince,designOf,type Change} from './ledger/ledger';
-import {reasonGiven} from './ledger/types';
+import {opsGiven,reasonGiven} from './ledger/types';
 import {asSent,type Sent} from './sent';
 import {guideFor,considerAsk,ASK_COOLDOWN_MS,ALLOWED_KEY,LEGACY_CONNECT_KEY,type AskState} from './agent/guide';
 import {describeCaller} from './agent/callers';
@@ -2140,7 +2140,7 @@ async function actViaButton(actionName:string,data:Record<string,string>,d:Dispa
 /** Where a change stands for an agent: the revision to send back as base_revision (the board, its design and its frames: agentRevision), and the ledger's last number. */
 function revisionInfo(){return {revision:agentRevision(project),seq:project.ledger?.seq??0};}
 /** A change as an agent reads it from aphrodite_get_changes, without what an older app recorded of an approval. */
-function publicChange(c:Change){return {id:c.id,...(c.parent?{parent:c.parent}:{}),seq:c.seq,at:c.at,author:c.author,source:c.source,...(reasonGiven(c.reason)?{reason:reasonGiven(c.reason)}:{}),view:c.view,...(c.undoes!==undefined?{undoes:c.undoes}:{}),...(c.redoes!==undefined?{redoes:c.redoes}:{}),anchors:c.anchors,base_revision:c.baseRevision,revision:c.revision,...(c.choice?{choice:c.choice}:{}),...(c.author.elsewhere&&(c.reason!==undefined||c.choice?.reason!==undefined)?{caution:FROM_A_FILE}:{}),...(c.compacted?{compacted:true}:{}),size:c.size,ops:c.ops.filter(op=>(op as {field?:string}).field!=='approvedFingerprint')};}
+function publicChange(c:Change){return {id:c.id,...(c.parent?{parent:c.parent}:{}),seq:c.seq,at:c.at,author:c.author,source:c.source,...(reasonGiven(c.reason)?{reason:reasonGiven(c.reason)}:{}),view:c.view,...(c.undoes!==undefined?{undoes:c.undoes}:{}),...(c.redoes!==undefined?{redoes:c.redoes}:{}),anchors:c.anchors,base_revision:c.baseRevision,revision:c.revision,...(c.choice?{choice:c.choice}:{}),...(c.author.elsewhere&&(c.reason!==undefined||c.choice?.reason!==undefined)?{caution:FROM_A_FILE}:{}),...(c.compacted?{compacted:true}:{}),size:c.size,ops:opsGiven(c.ops)};}
 /**
  * The 409 for a change an agent wrote against a revision the person has since changed: what changed
  * in between, and the revision to send next, so the agent reads before it writes over. Undefined when

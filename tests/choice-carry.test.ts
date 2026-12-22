@@ -109,14 +109,14 @@ test('what is left out of a file is in none of its bytes, whichever of the four 
   (globalThis as {window?: unknown}).window ??= {};
   const was = JSON.stringify(p), yes = [true, false];
   for (const brief of yes) for (const choice of yes) for (const history of yes) for (const old of yes) {
-    const sent: Sent = {brief, choice, history, old}, files = {aph: (await writeBoardFile(p, host(), sent)).bytes, zip: await exportBundle(p, undefined, host(), sent)};
+    const sent: Sent = {brief, choice, history, old}, files = {board: (await writeBoardFile(p, host(), sent)).bytes, zip: await exportBundle(p, undefined, host(), sent)};
     for (const [kind, bytes] of Object.entries(files)) {
       const all = Object.entries(unzipSync(bytes)).map(([name, b]) => name + '\n' + strFromU8(b)).join('\n'), at = kind + ' ' + JSON.stringify(sent), looks = choice && (old || history);
       for (const [word, goes] of Object.entries({'BRIEF-NOW': brief, 'BRIEF-SECOND': brief && history, 'WHY-NOW': choice, 'WHY-EARLIER': choice && history, 'HISTORY-REASON': history, 'LOOK-B': looks, 'LOOK-C': looks, 'GONE-B': looks, 'WAS-C': looks, 'NOW-C': true, '지운 페이지': choice && !looks}))
         assert.equal(all.includes(word), goes, `${word}, ${at}`);
       assert.equal(/"(?:choices|kept|choice)":/.test(all), choice, at);
     }
-    const got = (await readBoardFile(files.aph, host())).project;
+    const got = (await readBoardFile(files.board, host())).project;
     assert.equal(choiceStatus(got) !== 'none', choice);
     if (history) {
       const changes = got.ledger!.changes;

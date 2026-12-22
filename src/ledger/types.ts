@@ -56,6 +56,8 @@ export function reasonGiven(reason: string | undefined): string {
   const note = ` · ${APPROVAL_CLEARED}`;
   return reason.endsWith(note) ? reason.slice(0, -note.length) : reason;
 }
+/** The ops of a change, without one an older app recorded of an approval. */
+export const opsGiven = (ops: readonly PatchOp[]): PatchOp[] => ops.filter(op => (op as {field?: string}).field !== 'approvedFingerprint');
 /** Saved ledger budget per project. Local storage in a browser holds about five million characters for everything. */
 export const LEDGER_BUDGET = 1_200_000;
 /**
