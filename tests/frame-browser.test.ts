@@ -224,6 +224,27 @@ test('the board moves aside only as far as the card needs, and comes back when i
   }finally{await isolated.close();}
 });
 
+test('whatever the person does with the board ends the board\'s own move at once: it goes where they send it and never jumps',async()=>{
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated,x=()=>page.evaluate(()=>Number(document.querySelector<HTMLElement>('#app')!.dataset.camera!.split(',')[0]));
+    const acts:Record<string,()=>Promise<unknown>>={
+      'a wheel':()=>page.mouse.wheel(12,0),
+      'a pinch':async()=>{await page.keyboard.down('Control');await page.mouse.wheel(0,-4);await page.keyboard.up('Control');},
+      'a key':()=>page.keyboard.press('Shift'),
+      'a press':async()=>{await page.mouse.down({button:'middle'});await page.mouse.up({button:'middle'});},
+      'a press that is held':()=>page.mouse.down({button:'middle'}),
+    };
+    for(const [name,act] of [['nothing',async()=>{}],...Object.entries(acts)] as [string,()=>Promise<unknown>][]){
+      await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.board()');await page.evaluate("scene.freePages(['One','Two'])");await panelOpen(page);
+      await page.mouse.move(700,800);await page.mouse.wheel(-250,250);await page.waitForTimeout(100);await page.locator('.space-frame[data-page-id="free-1"] .frame-name .ui-frame-no').click();await page.mouse.move(700,800);await page.waitForTimeout(80);
+      await act();const mine=await x();await page.waitForTimeout(900);
+      if(name==='nothing')assert.ok(await x()<mine,'left alone, the board moves aside');else assert.equal(await x(),mine,name);
+      await page.mouse.up({button:'middle'});
+    }
+  }finally{await isolated.close();}
+});
+
 test('the open panel reaches the foot of the board, pinned or not',async()=>{
   const {page}=rig;await panelOpen();await page.waitForTimeout(250);
   const foot=()=>page.locator('.ui-frame-panel').evaluate(el=>innerHeight-el.getBoundingClientRect().bottom);
