@@ -208,8 +208,9 @@ check('a revision read on one board is refused on a copy with the same design (4
   assert.equal(refused.status, 409, JSON.stringify(refused).slice(0, 300));
   assert.equal((await agent('changes', {limit: 1})).seq, seq, 'nothing changed');
   assert.notEqual((await agent('contract', {format: 'detailed'})).project.brief, 'Meant for the other board');
-  // The copy keeps the history it was made from, so A's revision is in it: the 409 lists what changed since (the rename).
-  assert.ok(refused.changes.some(c => c.source === 'home:rename'), JSON.stringify(refused.changes).slice(0, 300));
+  // The copy starts a history of its own, so A's revision is not in it: the 409 says so and lists no change.
+  assert.match(refused.error, /is not one of this board's/);
+  assert.deepEqual(refused.changes, []);
   const unknown = await agent('changes', {since: 'r2:0:0:0'});
   assert.deepEqual([unknown.unknown_since, unknown.changes.length], [true, 0], 'a revision no history here holds is said to be unknown, with no changes');
 });

@@ -75,7 +75,7 @@ test('a board nothing has changed on is asked nothing about a history',async()=>
 });
 
 test('a duplicate starts with no history, undoes its own changes, and leaves the first board its own',async()=>{
-  const {page}=rig;await changed();const id=(await board()).id;
+  const {page}=rig;await changed();const id=(await board()).id,read=await page.evaluate("aphroditeAgent.run('contract',{},'claude-code','loopback')") as {revision:string};
   await page.evaluate('scene.home()');
   const entries=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).entries.map((e:any)=>e.project),LIBRARY_KEY);
   await page.locator(`[data-project-id="${id}"] .folio-more > summary`).click();
@@ -85,6 +85,9 @@ test('a duplicate starts with no history, undoes its own changes, and leaves the
   assert.equal(copy.ledger,undefined);assert.equal(copy.approvedFingerprint,undefined);assert.equal(first.ledger.changes.length,1);
   assert.equal(copy.pages[0].blocks[0].title,'Changed by an agent','the design is the one that was duplicated');
   await page.locator(`[data-project-id="${copy.id}"] [data-action="hub-open"]`).first().click();await page.locator('.ui-rail').waitFor();
+  await page.evaluate("scene.resetDoor(['claude-code'],false)");
+  const stale=await page.evaluate(revision=>(window as any).aphroditeAgent.run('apply',{reason:'Meant for the first board',base_revision:revision,patch:[{op:'set',on:'project',field:'brief',value:'Meant for the first board'}]},'claude-code','loopback'),read.revision) as {status?:number;error?:string;changes?:unknown[]};
+  assert.equal(stale.status,409,JSON.stringify(stale));assert.match(stale.error!,/is not one of this board's/);assert.deepEqual(stale.changes,[],'a revision read on the first board is none of the duplicate\'s');
   const was=(await board()).pages.length,pages=(n:number)=>page.waitForFunction(n=>JSON.parse((window as any).scene.boardJson()).pages.length===n,n,{timeout:10_000});
   await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('Duplicate');await page.keyboard.press('Enter');await pages(was+1);
   assert.equal((await board()).ledger.changes.length,1,'its history begins with its own first change');
