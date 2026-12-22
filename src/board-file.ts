@@ -18,6 +18,7 @@ import {fitSaved} from './ledger/ledger';
 import {MAX_EXPORT_FILE} from './page-export';
 import {savedText, utf8Length} from './workspace/library';
 import {localRefsIn} from './design/local-images';
+import {vouch} from './choice/choice';
 import {halfPairIn} from './text';
 import {boardScheme} from './board-scheme.mjs';
 import named from '../src-tauri/board-file.json';
@@ -351,6 +352,8 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
   let project: Project;
   try {
     project = parseProject(JSON.stringify(raw));
+    // The choice it carries is the other copy's, whoever it names: nobody here made it (src/choice/choice.ts).
+    vouch(project, new Date().toISOString(), 'file');
     const ledger = history ? readLedger(history) : undefined;
     if (ledger) { project.ledger = ledger; fitSaved(project); }
     // Read again from the text it would be written as (0.3-R fix 3 #12): a history with no room left goes, not the board.
@@ -384,7 +387,8 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
  * any file is read; the image library's pictures, small, are read first to be measured. Each html page is an entry
  * named by its place in the board (pages/0001.html), never by its id. A file the board names but does not have is
  * left out and said so.
- * Approval does not travel: the person who opens it has not approved anything.
+ * Approval does not travel: the person who opens it has not approved anything. The choices do, with the pages kept beside
+ * them, inside board.json, so an older Aphrodite still opens the file and reads no choice.
  */
 export async function writeBoardFile(project: Project, host: Pick<FrameHost, 'stat' | 'read'> & {local?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>}): Promise<{bytes: Uint8Array; left: string[]}> {
   const board = JSON.parse(JSON.stringify({...project, ledger: undefined, approvedFingerprint: undefined, leftOut: undefined})) as Project & Record<string, unknown>;

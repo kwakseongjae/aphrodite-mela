@@ -4,6 +4,7 @@ import {localRefsIn} from '../design/local-images';
 import {halfPairIn,clip} from '../text';
 import {designOf,emptyLedger,fitSaved,record} from '../ledger/ledger';
 import {APPROVAL_CLEARED,LEDGER_RESERVE,SYSTEM,readLedger} from '../ledger/types';
+import {fitKept,hold,keptSize,vouch} from '../choice/choice';
 import {DEFAULT_WORKSPACE_ID} from './workspaces';
 export const LIBRARY_KEY='aphrodite-project-library-v1';
 export const LEGACY_KEY='aphrodite-mela-project-v1';
@@ -47,6 +48,8 @@ export function readLibrary(storage:LocalStore):Library{
       if(e.workspaceId!==undefined&&(typeof e.workspaceId!=='string'||!WORKSPACE_ID.test(e.workspaceId)))throw new Error('프로젝트 메타데이터가 올바르지 않습니다.');
       if(e.clearedApproval!==undefined&&(typeof e.clearedApproval!=='string'||!Number.isFinite(Date.parse(e.clearedApproval))))throw new Error('프로젝트 메타데이터가 올바르지 않습니다.');
       let project=parseProject(JSON.stringify(e.project));const cleared=noteCleared(project,e.project?.approvedFingerprint);
+      // A chosen page that is not what was chosen says so before anything reads the board (src/choice/choice.ts).
+      const chosen=project.choices;vouch(project,new Date().toISOString());if(project.choices!==chosen)changed=true;
       // What the read added (the approval in today's form, a clearing recorded) is held to what a project holds before the library is written back (0.3-R fix 2 #19).
       if(JSON.stringify(project).length>MAX_PROJECT)project=parseProject(savedText(project));
       if(seen.has(project.id))throw new Error('중복 프로젝트 ID가 있습니다.');seen.add(project.id);
@@ -85,13 +88,16 @@ export function upsertProject(library:Library,project:Project,now=new Date().toI
 }
 /**
  * The text a project is written as, held to what a project holds on that text (0.3-R fix 2 #19): after a read has put its approval
- * in today's form or recorded a clearing, and after a reader has listed the files a board came without. Only the history gives way,
+ * in today's form or recorded a clearing, and after a reader has listed the files a board came without. The pages kept with its choices and then the history give way,
  * never the approval or that list. A design that leaves no room even for the newest change (0.3-R) is written without a history:
  * the history in memory keeps its number and the undo its steps, and a board opened again starts its history from nothing, as one
  * never edited does. Longer than a project holds only when the design alone is; the caller refuses it.
  */
+const SAID_LEFT=20_000; // room for the choices to say what was left out
 export function savedText(project:Project):string{
   let raw=JSON.stringify(project);
+  // The pages kept with the choices give way first, the oldest choice's before a newer one's, each saying so in its choice.
+  if(raw.length>MAX_PROJECT&&project.choices&&project.kept){const kept=project.kept,size=keptSize(kept),fit=fitKept(project.choices,print=>kept[print],Math.max(0,size-(raw.length-MAX_PROJECT)-SAID_LEFT));hold(project,fit.choices,fit.kept);raw=JSON.stringify(project);}
   if(raw.length>MAX_PROJECT&&project.ledger){fitSaved(project);raw=JSON.stringify(project);
     if(raw.length>MAX_PROJECT)raw=JSON.stringify({...project,ledger:undefined});}
   return raw;
@@ -170,6 +176,8 @@ export function importedProject(raw:string,library:Library):Project{
   if(history&&Array.isArray(history.changes))for(const c of history.changes as {author?:Record<string,unknown>}[])if(c&&typeof c==='object'&&c.author&&typeof c.author==='object')c.author.elsewhere=true;
   const loaded=parseProject(history?JSON.stringify(design):raw);
   const ledger=history?readLedger(history):undefined;
+  // Nobody here chose what a file says was chosen: it comes in as the other copy's, held to the board it is on.
+  vouch(loaded,new Date().toISOString(),'file');
   if(ledger){loaded.ledger=ledger;fitSaved(loaded);}
   const project=library.entries.some(e=>e.project.id===loaded.id)?cloneProject(loaded):loaded;
   delete project.approvedFingerprint;
@@ -194,8 +202,8 @@ export function boardToOpen(library:Library,id:string):{project:Project;workspac
 export function cloneProject(project:Project):Project{
   const copy=parseProject(JSON.stringify(project));copy.id=uid();copy.name=clip(`${copy.name} copy`,100);delete copy.approvedFingerprint;return copy;
 }
-/** The copy a person makes of a board: the design as it is, and a history of its own from here on. (A board imported beside itself keeps the history it came with.) */
-export function duplicateProject(project:Project):Project{return designOf(cloneProject(project));}
+/** The copy a person makes of a board, or a new board started from one: the design as it is, a history of its own from here on, and no choice made on it yet. (A board imported beside itself keeps the history it came with.) */
+export function duplicateProject(project:Project):Project{const copy=designOf(cloneProject(project));hold(copy,undefined,undefined);return copy;}
 export type LibraryFilter='recent'|'pinned'|'archived';
 /** Most recently opened first; entries never opened fall back to their last save. */
 function lastOpened(e:ProjectEntry){return e.openedAt&&e.openedAt>e.updatedAt?e.openedAt:e.updatedAt;}

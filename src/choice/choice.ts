@@ -38,7 +38,7 @@ export const MAX_CHOICE_REASON = 200;
 export const MAX_EARLIER = 20;
 /**
  * What the kept pages of one board take at most, in characters as saved. Measured on 147 pages an AI made for review
- * (2026-12-22): half are under 9,000 characters, 95 in 100 under 285,000, the longest 3.3 million.
+ * (2026-12-22): half are under 9,000 characters, and the thirty longest a board takes come to 3.8 million together, all kept.
  */
 export const KEPT_BUDGET = 4_000_000;
 const MAX_CHANGERS = 10;

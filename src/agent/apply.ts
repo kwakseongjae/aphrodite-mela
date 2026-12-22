@@ -17,6 +17,7 @@ import {ensureSpace, framePresets} from '../editor/space';
 import {placeFrame} from '../editor/starter';
 import {applyPatch, PatchError, type PatchOp} from '../ledger/patch';
 import {designOf, LEDGER_RESERVE} from '../ledger/ledger';
+import {keptSize} from '../choice/choice';
 import {unknownValue} from './errors';
 import {type Op} from './ops';
 import {htmlProblem, isFreePage, mediaFrame, noSections, MAX_PAGE_HTML, type PageMedia, type FrameHost} from '../free-page';
@@ -211,7 +212,9 @@ export function runBatch(project: Project, batch: {ops: Op[]; patch?: PatchOp[];
 }
 
 function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?: string}, selected: string, media: Record<number, PageMedia>, places: Record<number, {x: number; y: number}>): BatchResult {
-  let next = JSON.parse(JSON.stringify(designOf(project))) as Project, json: string | undefined;
+  // The person's choices and the pages kept with them are no part of what a batch works on or is measured by; the caller's board keeps them.
+  const {choices, kept, ...design} = designOf(project);
+  let next = JSON.parse(JSON.stringify(design)) as Project, json: string | undefined;
   // Ops run before the patch. An automatically placed frame already counts only the pages the patch will keep.
   const removed = new Set<string>();
   for (const op of batch.patch ?? []) {
@@ -262,7 +265,9 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
   // saves and opens, whoever records it and with whatever reason.
   const designChars = (batch.patch?.length || !json ? JSON.stringify(next) : json).length;
   if (designChars > MAX_PROJECT - LEDGER_RESERVE) return {ok: false, code: 'design_limit', index: -1, part: batch.ops.length ? 'ops' : 'patch', error: `with this change the design would be ${designChars.toLocaleString('en')} characters; a project holds ${(MAX_PROJECT - LEDGER_RESERVE).toLocaleString('en')} of design beside its history. Make the page smaller, or split the work across pages or another project.`};
-  return {ok: true, project: next, selected: focus.selected, created: focus.created, designChars};
+  const keeps = keptSize(kept);
+  if (keeps && designChars > MAX_PROJECT - LEDGER_RESERVE - keeps && designChars > JSON.stringify(design).length) return {ok: false, code: 'design_limit', index: -1, part: batch.ops.length ? 'ops' : 'patch', error: `with this change the design would be ${designChars.toLocaleString('en')} characters; this board holds ${(MAX_PROJECT - LEDGER_RESERVE - keeps).toLocaleString('en')} of design beside its history and the pages kept with the person's choices. Make the page smaller, or split the work across pages or another project.`};
+  return {ok: true, project: {...next, ...(choices ? {choices} : {}), ...(kept ? {kept} : {})}, selected: focus.selected, created: focus.created, designChars};
 }
 
 /**
