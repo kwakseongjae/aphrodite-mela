@@ -123,7 +123,7 @@ function runPageOp(project: Project, op: Extract<Op, {op: 'duplicate_page' | 'de
   // Neither press of the person's reaches these (0.3-N1c fix 1): a new board's hidden first page, and a proposal, which the person settles.
   // Removing the hidden page is refused where every agent write passes (attempt, 0.3-N1c fix 2); copying it, only this op can.
   if (op.op === 'duplicate_page' && focus.hidden.has(source.id)) return hiddenRefusal(op.page_id);
-  if (source.proposal) return {error: `page ${op.page_id} is a proposal; the person decides proposals, with Use this, Keep as page or Discard on its frame.`, status: 409};
+  if (source.proposal) return {error: `page ${op.page_id} is a proposal; the person decides proposals, with Use this, Keep as page or Discard on its page label.`, status: 409};
   ensureSpace(project);
   if (op.op === 'duplicate_page') {
     if (project.pages.length >= 30) return 'this project already has 30 pages, which is the limit.';
