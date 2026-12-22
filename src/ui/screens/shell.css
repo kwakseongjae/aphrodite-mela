@@ -44,7 +44,7 @@
 .ui-modal .export-fine { margin: var(--ui-space-2) 0 0; }
 .ui-modal .export-actions { flex-wrap: wrap; }
 /* The one choice about what is saved here: whether the board's change history goes too. */
-.ui-modal .export-history { display: grid; justify-items: start; gap: var(--ui-space-1); margin: var(--ui-space-3) 0 0; }
+.ui-modal .export-history { display: grid; justify-items: start; gap: var(--ui-space-1); margin: var(--ui-space-3) 0 0; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); }
 .ui-modal .export-history > .ui-help { margin: 0; }
 /* A board with no section page: the open page as one HTML file, and the board as one file. */
 .ui-modal .export-choices { display: grid; gap: var(--ui-space-3); }
