@@ -14,10 +14,11 @@ const html = read('../site/preview/index.html');
 const js = read('../site/preview/preview.js');
 const css = read('../site/preview/preview.css');
 
-/* The landing describes the released 0.2.4. Its words last changed on 2026-12-22, when sentences that were not true of 0.2.4 were corrected.
+/* The landing describes the released 0.2.5. Its words last changed on 2026-12-22, when sentences that were not true of 0.2.4 were corrected;
+   the script changed once more that day, when its download button moved to 0.2.5.
    When the body or the script is changed on purpose, put the new sums here: the body is site/index.html from </head> on. */
 const LANDING_BODY = '1ff841ebb6260de60c9d125f02e959f0dde42843b201566549b1b6de4628a00a';
-const LANDING_SCRIPT = 'c80cbe57ee6c49c5e0af4e2b8b6d8cc035bbf2ca73c2f4690c65a9920173071f';
+const LANDING_SCRIPT = '422e305cc80f4131808700e9fabcc906a3ec27cbcdb44bbdbfb37efff7f492fd';
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 test('the public landing never links or names the preview page, and its words and script are what they were', () => {
