@@ -76,7 +76,7 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 
 ## What it will not do
 
-- **Approve a direction.** That is the person's decision and no tool here can make it.
+- **Choose a page, or say what a board is kept as.** Those are the person's decisions and no tool here can make them. The contract says what they chose, why, over what, and whether a change since then needs their look.
 - **Let itself in.** The open board is readable without asking; searching across boards (`aphrodite_find`), taking a window screenshot (`aphrodite_get_screenshot`), and editing need the person to open the door. An agent may *ask* — `aphrodite_request_connection` puts a dialog in the middle of their app with the agent's name on it (the name the client gave in `initialize` as `clientInfo.name`, else `mcp-client`), and they allow or decline with one click — but nothing here can open it unasked. One request stands at a time and a decline holds for a few minutes, so a prompt cannot become a nag.
 - **Decide anything.** Permission is the app's judgement (`src/agent/authority.ts`), so the same request made with `curl` meets the same answer. Nothing here can be relaxed by a client.
 
@@ -93,13 +93,13 @@ agent reaches for; a prompt is what you ask for by name.
 
 | | What it does | Takes |
 |---|---|---|
-| `shape` | Turns a brief into a page, and stops before approving it | a brief |
+| `shape` | Turns a brief into a page, and stops before choosing it | a brief |
 | `handoff` | Reads the build contract and implements it, saying so when it is still a draft | where to build |
 | `restyle` | Repaints the project with another design system and reports what actually changed | a system |
 | `critique` | Says what is wrong with the open page, against the contract rather than taste | — |
 
-Each one names the tools to use and, more usefully, where to stop: none of them can approve a
-direction, because that is a click only a person makes.
+Each one names the tools to use and, more usefully, where to stop: none of them can choose a
+page, because that is a click only a person makes.
 
 ## Command table
 
@@ -141,7 +141,6 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `outside.project-archive` | `aphrodite_archive_board` · `POST /agent/archive` | outside | ui, loopback, mcp, inApp | `{project_id}` | Archive a board — Move a board to the archive by its `project_id`. |
 | `outside.project-restore` | `aphrodite_restore_board` · `POST /agent/restore` | outside | ui, loopback, mcp, inApp | `{project_id}` | Restore an archived board — Restore an archived board back to the active board list by its `project_id`. |
 | `read.screenshot` | `aphrodite_get_screenshot` · `GET /agent/screenshot` | read (allowed) | loopback, mcp, inApp | `{scale?: 1\|2}` | Screenshot the main app window — A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission. |
-| `human.approve` | screen (person-only) | human | ui | `{}` | Approve the direction |
 | `human.choice` | screen (person-only) | human | ui | `{}` | Choose a page, give the reason, or take the choice back |
 | `human.kind` | screen (person-only) | human | ui | `{}` | Keep a board as a draft, a one-off or a record, or reopen a record |
 | `human.door` | screen (person-only) | human | ui | `{}` | Decide who may edit |

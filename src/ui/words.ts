@@ -327,7 +327,6 @@ export const words={
   'msg.fillWhat':pair('Choose what to fill.','채울 항목을 선택하세요.'),
   'msg.providers':pair('Official links: MUI buttons, inputs and cards; Astryx, SEED and shadcn buttons. HIG is a guide to refer to, not a library. Astryx and SEED keep their own theme.','공식 연결: MUI 버튼·입력·카드 / Astryx·SEED·shadcn 버튼. HIG는 가이드 참조이며 라이브러리가 아닙니다. Astryx·SEED는 기본 테마를 보존합니다.'),
   'msg.nesting':pair('Nest it in a frame or drag its layer handle to change the order. Free placement is set with X and Y. On a narrow screen it stacks in reading order.','프레임으로 중첩하거나 레이어 핸들을 끌어 순서를 변경하세요. 자유 배치는 X/Y로 조정합니다. 좁은 화면에서는 읽기 순서로 쌓입니다.'),
-  'msg.approveYours':pair('Approving a direction is yours to do, with your own press.','방향 승인은 사람이 직접 눌러야 해요.'),
   'layers.order':pair('Stacked in the order they appear on the page.','페이지에 보이는 순서대로 쌓이는 블록입니다.'),
   'layers.reorderTip':pair('Drag grip to reorder, or {up} / {down}','핸들을 드래그해 순서 변경 · {up} / {down}'),
   'import.name':pair('Page {n}','페이지 {n}'),

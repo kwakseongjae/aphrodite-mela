@@ -159,7 +159,6 @@ test('one undo takes back the reveal edit and keeps the shown starter clear thro
   p = stepForScreen(p, 'redo', h, YOU)!.project;
   assert.equal(p.pages[0].blocks.length, 1);
   assert.deepEqual(p.space!.frames[starter], beside);
-  assert.equal(p.approvedFingerprint, undefined);
 });
 
 test('a starter that shows where nothing else is stays where it was', () => {

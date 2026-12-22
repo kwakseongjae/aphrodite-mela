@@ -41,14 +41,14 @@ test('an argument is used when given, and its absence is handled rather than int
 
 /**
  * The two boundaries the whole product rests on. A prompt is the one place a person hands the agent
- * a whole workflow at once, which is exactly where "and then it approved it for me" would happen.
+ * a whole workflow at once, which is exactly where "and then it chose for me" would happen.
  */
-test('no prompt asks for approval, and the one that could says who approves',()=>{
+test('no prompt asks the agent to choose or approve, and the ones that could say whose choice it is',()=>{
   for(const p of all){
-    assert.doesNotMatch(body(p),/\bapprove the\b|\bapprove it\b(?!.*my click)/i,`${p.name} must not ask for approval`);
+    assert.doesNotMatch(body(p),/\bapprove\b|\bchoose the page\b|\bchoose one\b/i,`${p.name} must not ask it to choose`);
   }
   assert.match(body(promptByName.shape as Prompt),/my click/,'shape says whose decision it is');
-  assert.match(body(promptByName.handoff as Prompt),/approved: false|DRAFT|draft/,'handoff has to be honest about a draft');
+  assert.match(body(promptByName.handoff as Prompt),/choice\.status.*draft/s,'handoff has to be honest about a draft');
 });
 
 test('the manifest carries no plumbing a client should not see',()=>{
@@ -61,9 +61,9 @@ test('the manifest carries no plumbing a client should not see',()=>{
 /* The guard above only means something if it fails on a wrong name. */
 test('the tool-name guard bites',()=>{
   const known=new Set((tools as {name:string}[]).map(t=>t.name));
-  assert.ok(!known.has('aphrodite_approve_direction'),'there is no such tool, and there must not be');
+  assert.ok(!known.has('aphrodite_choose_page'),'there is no such tool, and there must not be');
   assert.throws(()=>{
-    const pretend='Use `aphrodite_approve_direction` to finish.';
+    const pretend='Use `aphrodite_choose_page` to finish.';
     for(const named of pretend.match(/aphrodite_[a-z_]+/g)??[]) assert.ok(known.has(named),named);
   });
 });

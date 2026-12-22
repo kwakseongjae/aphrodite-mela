@@ -8,7 +8,7 @@
  * Every size is added up from the zip's own directory before a byte is unpacked, and no entry unpacks past
  * the size it declared or a cap of its own. The project is read by parseProject, each page by htmlProblem,
  * each file by its first bytes and the hash of its bytes, which must be its name, and the history by
- * readLedger. A received board is always a new board: a new id, and no approval, which no file can give.
+ * readLedger. A received board is always a new board: a new id, and a choice it carries is the other copy's.
  */
 import {Inflate, strFromU8, strToU8, zipSync, type Zippable} from 'fflate';
 import {LEFT_OUT_ALL, MAX_LEFT_OUT, MAX_PROJECT, parseProject, uid, type Project} from './model';
@@ -302,8 +302,8 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
   const sentAs = boardKinds.find(k => k === raw[KIND_KEY]) ?? 'draft';
   delete raw[FORMAT_KEY]; delete raw[KIND_KEY];
   // What a file says about approval, its own id and its history is not read from board.json: a received
-  // board is new, unapproved, and its history comes from ledger/ alone.
-  delete raw.approvedFingerprint; delete raw.ledger; delete raw.leftOut;
+  // board is new, was approved nowhere on this Mac, and its history comes from ledger/ alone.
+  delete raw.approvedFingerprint; delete raw.approvedBefore; delete raw.ledger; delete raw.leftOut;
   // The board is measured with the id it was written with, so one a save held still fits (0.3-P3-fix4); it is given
   // its own new id once read. An id a board could not have is measured as a new one.
   if (typeof raw.id !== 'string' || !/^[a-zA-Z0-9_-]{1,200}$/.test(raw.id)) raw.id = uid();
@@ -366,7 +366,6 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
     project = parseProject(savedText(project));
     project.id = uid();
   } catch (error) { refuse(`board.json: ${error instanceof Error ? error.message : String(error)}`); }
-  delete project!.approvedFingerprint;
   // What it came without, as this reader found it (0.3-R ④): shown wherever this Mac has it, never sent on with the board.
   if (left.length) project!.leftOut = [...new Set(left.map(l => l.file))];
   // A list that would be cut is no list: such a board is refused, never sent on with files it named and did not carry (0.3-R fix 2 #13).
@@ -393,11 +392,10 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
  * any file is read; the image library's pictures, small, are read first to be measured. Each html page is an entry
  * named by its place in the board (pages/0001.html), never by its id. A file the board names but does not have is
  * left out and said so.
- * Approval does not travel: the person who opens it has not approved anything. The choices do, with the pages kept beside
- * them, inside board.json, so an older Aphrodite still opens the file and reads no choice.
+ * That a board was approved on this Mac does not travel. The choices do, with the pages kept beside them, inside board.json, so an older Aphrodite still opens the file and reads no choice.
  */
 export async function writeBoardFile(project: Project, host: Pick<FrameHost, 'stat' | 'read'> & {local?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>}, sent: {kind?: BoardKind} = {}): Promise<{bytes: Uint8Array; left: string[]}> {
-  const board = JSON.parse(JSON.stringify({...project, ledger: undefined, approvedFingerprint: undefined, leftOut: undefined})) as Project & Record<string, unknown>;
+  const board = JSON.parse(JSON.stringify({...project, ledger: undefined, approvedBefore: undefined, leftOut: undefined})) as Project & Record<string, unknown>;
   board[FORMAT_KEY] = BOARD_FILE_FORMAT;
   if (sent.kind && sent.kind !== 'draft') board[KIND_KEY] = sent.kind;
   const texts: Record<string, string> = {};

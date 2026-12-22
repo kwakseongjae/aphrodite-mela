@@ -365,17 +365,6 @@
       "inApp": true
     }
   },
-  "human.approve": {
-    "grade": "human",
-    "author": "person-only",
-    "personOnly": true,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
   "human.choice": {
     "grade": "human",
     "author": "person-only",

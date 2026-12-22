@@ -177,9 +177,9 @@ export async function editorBundle(){
       idle:()=>{lease=null;},
       /* A batch with a file waits here until the test lets it go. */
       holdFiles:()=>{let go;const wait=new Promise(r=>{go=r;});frameHost.importFile=async()=>{window.scene.waiting=true;await wait;return {sha:'c'.repeat(64),mime:'image/png',bytes:1};};frameHost.mediaUrl=async()=>'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';window.scene.letGo=()=>go();},
-      approved:()=>isApproved(project),
-      /* No screen draws an approval: a control the person can press, naming the board as it is now, to hold the rules behind it. */
-      approveControl:()=>{document.querySelector('#test-approve')?.remove();const b=document.createElement('button');b.id='test-approve';b.dataset.action='approve';b.dataset.shown=shownState();b.textContent='Approve';b.style.cssText='position:fixed;left:0;bottom:0;z-index:9999';document.body.append(b);},
+      chosen:()=>choiceStatus(project)==='chosen',
+      /* No screen draws the choice yet: a control the person can press, over the pages as they are now, to hold the rules behind it. */
+      chooseControl:()=>{document.querySelector('#test-choose')?.remove();const b=document.createElement('button');b.id='test-choose';b.dataset.action='choice-make';b.dataset.page=project.activePageId;b.dataset.shown=JSON.stringify(shownPrints(project,project.pages.map(p=>p.id)));b.textContent='Choose';b.style.cssText='position:fixed;left:0;bottom:0;z-index:9999';document.body.append(b);},
       /* 0.3-N4: the card comes with a selection; the component search is in the panel's 자료 view. */
       placeUnderCard:(id,open=false)=>{
         const r=boardSection(id).querySelector('.board-item').getBoundingClientRect(),card=app.querySelector('.ui-frame-card').getBoundingClientRect();

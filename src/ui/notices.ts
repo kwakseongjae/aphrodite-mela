@@ -59,7 +59,7 @@ const details = (summary: string, text: string) =>
  */
 export type TroubleFacts = {native?: boolean; reimport?: boolean; windowBoards?: number};
 export function backupFormat(ko:boolean){
-  return ko?'보드 가져오기가 읽는 형식의 파일이에요(승인은 다시 해야 해요).':'It is in the format Import board reads (approvals have to be given again).';
+  return ko?'보드 가져오기가 읽는 형식의 파일이에요. 고른 페이지는 이 Mac에서 고른 것으로 치지 않아요.':'It is in the format Import board reads. A chosen page in it does not count as chosen on this Mac.';
 }
 
 export function troubleDialog(t: Trouble, where: 'home' | 'editor' | 'page', ko: boolean, o: TroubleFacts = {}): {title: string; subtitle: string; body: string} {

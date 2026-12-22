@@ -10,15 +10,21 @@ export type GuideStatus = {
   holder: string | null;
   projectName: string;
   pageCount: number;
-  approved: boolean;
+  /** Whether the person has chosen a page (src/choice/choice.ts), and what they keep the board as (src/workspace/kinds.ts). */
+  choice: ChoiceStatus;
+  kind?: BoardKind;
   canWrite: boolean;
   askedRecently: boolean;
   /** Omitted means the editor is open. Home is said explicitly. */
   screen?: 'home' | 'editor';
 };
 
+import type {ChoiceStatus} from '../choice/choice';
+import type {BoardKind} from '../workspace/kinds';
 import {playbook, toolList} from './playbook.mjs';
 export {playbook, toolList};
+
+const CHOICE_SAYS: Record<ChoiceStatus, string> = {none: ' · no page chosen yet', chosen: ' · the person has chosen a page', needs_look: ' · the chosen page changed and needs the person\'s look', chosen_elsewhere: ' · a page was chosen in another copy, not here'};
 
 /** The guide plus what is true at this moment. */
 export function guideFor(status: GuideStatus): string {
@@ -32,7 +38,7 @@ export function guideFor(status: GuideStatus): string {
     '## Right now',
     ...(home
       ? [`- The window is on Home, the list of projects. No page is open.${status.canWrite && status.projectName ? ` Last project: ${status.projectName}.` : ''}`]
-      : [`- Project: ${status.projectName} · ${status.pageCount} page${status.pageCount === 1 ? '' : 's'}${status.approved ? ' · approved' : ' · draft'}`]),
+      : [`- Project: ${status.projectName} · ${status.pageCount} page${status.pageCount === 1 ? '' : 's'}${CHOICE_SAYS[status.choice]}${status.kind === 'record' ? ' · a record: nobody changes it until the person reopens it' : status.kind === 'oneoff' ? ' · a one-off' : ''}`]),
     `- Mode: ${status.mode}${holder ? ` · the write lease is held by ${holder}` : ''}`,
   ];
   if (status.canWrite) {

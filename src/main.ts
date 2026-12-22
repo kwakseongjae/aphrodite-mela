@@ -7,7 +7,7 @@ import {message as nativeQuestion} from '@tauri-apps/plugin-dialog';
 window.addEventListener('error',e=>{if((e.error as Error|undefined)?.name==='Held'){e.preventDefault();return;}showFatal(`${e.message}\n${e.filename??''}:${e.lineno??''}:${e.colno??''}`);});
 window.addEventListener('unhandledrejection',e=>((e as PromiseRejectionEvent).reason as Error|undefined)?.name==='Held'?e.preventDefault():showFatal(`Unhandled promise rejection: ${String((e as PromiseRejectionEvent).reason).slice(0,600)}`));
  import { icons } from './icons';
-import { assemble, canonicalSystem, catalog, currentPage, agentRevision, approvalPrint, fingerprint, importDesignMarkdown, initialProject, isApproved, makeBlock, parseProject, systems, uid, type Block, type BlockKind, type Project,safeImage,MAX_PAGES} from './model';
+import { assemble, canonicalSystem, catalog, currentPage, agentRevision, fingerprint, importDesignMarkdown, initialProject, makeBlock, parseProject, systems, uid, type Block, type BlockKind, type Project,safeImage,MAX_PAGES} from './model';
 import { blockHtml, esc, pageHtml, themeVars, renderTree } from './render';
 import {catalogView} from './design/catalog-view';
 import {filteredKinds,normalizeCatalogFilter,emptyCatalogFilter} from './design/catalog-filter';
@@ -96,7 +96,8 @@ import {nothingToPreview,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {archiveDue,kindOf,ONEOFF_DAYS,recordHolds,recordRefusal,setArchived,setKind,type BoardKind,type KindRefusal} from './workspace/kinds';
-import {MAX_CHOICE_REASON,type Order,type Person} from './choice/choice';
+import {choiceStatus,MAX_CHOICE_REASON,type Order,type Person} from './choice/choice';
+import {toldOfChoice} from './choice/told';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
@@ -187,7 +188,7 @@ document.addEventListener('pointerdown',e=>{if(enteredPage&&!(e.target as HTMLEl
 /**
  * What a page's frame may ask of the host, and only while the person is in it: Esc, a look at another
  * page, a link out shown to the person. Read by which frame sent it, not by what it says it is; no
- * message changes the design, the door or an approval.
+ * message changes the design, the door or a choice.
  */
 addEventListener('message',e=>{
   const frame=Array.from(document.querySelectorAll<HTMLIFrameElement>('iframe[data-frame-page]')).find(f=>f.contentWindow===e.source);
@@ -430,7 +431,7 @@ function setAllowed(next:string[]){
 }
 /** Who the door is open to, in the person's language: the switch reads as any agent, a name as itself. */
 function allowedText(){return allowedAgents.map(callerText).join(', ');}
-/** An agent's step refused for moving the approval, kept with that command's own Dispatch: a command running beside it never answers with it. */
+/** An agent's step refused for being the person's own choosing, kept with that command's own Dispatch: a command running beside it never answers with it. */
 const stepRefusals=new WeakMap<Dispatch,string>();
 let lease:Holder|null=null;let connectWrites=0;
 /** The agent whose change the connected mark last counted: its logo, on every copy of the mark however it is drawn. */
@@ -852,7 +853,7 @@ function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string,
   const before=project;let done;
   try{done=stepForScreen(project,direction,edits,d.author,d.reason);}
   catch(error){
-    // An agent's step would have given or taken back the approval: nothing moves, and runAgentCommand tells the agent why.
+    // An agent asked to step the person's own choosing: nothing moves, and runAgentCommand tells the agent why.
     if(error instanceof HumanOnlyStep){stepRefusals.set(d,error.message);return;}
     // The design it would show could not be saved: nothing moved, and the step stays where it was.
     if(error instanceof StepDoesNotFit){if(d.author.kind==='agent')d.outcome={error:'That step would make the board too big to save, so nothing changed.',status:409};toast(ui('That step would make the board too big to save, so nothing changed.','그 단계는 보드를 저장할 수 없을 만큼 크게 만들어, 아무것도 바꾸지 않았습니다.'));return;}
@@ -900,7 +901,7 @@ function syncStateAttributes(){
     project:screen==='editor'?project.name:'',page:page?.name??'',pageCount:screen==='editor'?String(project.pages.length):'',panel,card,panelVisible:String(panelVisible),panelView:panelVisible?panelView:'',panelLeft:panelVisible?'open':'collapsed',panelRight:card==='hidden'?'collapsed':'open',onboarding:onboarding.welcomed?(onboarding.toured?'done':'tour-pending'):'welcome-pending',frame:page?.id??'',camera:screen==='editor'?`${Math.round(camera.x)},${Math.round(camera.y)},${camera.zoom.toFixed(2)}`:'',
     blockCount:String(page?.blocks.length??0),selectedId:block?.id??'',selectedKind:block?.kind??'',selectedProvider:block?.provider??(block?'own':''),
     system:screen==='editor'?project.system.name:'',accent:screen==='editor'?project.system.accent:'',
-    approval:screen==='editor'?(isApproved(project)?'approved':'draft'):'',
+    choice:screen==='editor'?choiceStatus(project):'',boardKind:screen==='editor'?kindOf(entryOf(project.id)):'',
     viewport:screen==='editor'?(device==='mobile'?'mobile':'desktop'):'',
     modal:topModal?.querySelector('.ui-modal-title')?.textContent?.trim()??topModal?.getAttribute('aria-label')??'',
     undo:screen==='editor'?String(edits.undo.length):'',redo:screen==='editor'?String(edits.redo.length):'',cardTab:screen==='editor'&&page?.media?'props':cardTab,viewOnly:screen==='editor'?String(viewOnlyNow()):'',
@@ -1659,8 +1660,6 @@ function boardToSend():Project{return exportHistory?project:designOf(project);}
 /** The page as one file, for an html page or a media item: whether its scripts go too (said in one line when they do), and what becomes of its videos. */
 function pageExportHtml(page:Page){return `<div class="export-page ui-card" data-export-page><strong class="export-page-title">${ui('This page as one HTML file','이 페이지를 HTML 파일 하나로')}</strong>${page.kind==='html'?`<label class="ui-check"><input class="ui-check-input" type="checkbox" data-export-scripts ${exportChoice.scripts?'checked':''}><span class="ui-check-box">${icon('check','ui-icon')}</span><span class="ui-check-label">${ui('Include the page’s scripts','페이지의 스크립트 포함')}</span></label>${exportChoice.scripts?`<p class="export-page-note" role="note">${ui(`Its scripts will run in the browser of whoever opens the file, where this app cannot keep them in. To hand it over running, send the board as a .${BOARD_FILE.extension} file.`,`받는 사람의 브라우저에서 스크립트가 그대로 돌고, 거기에는 이 앱의 벽이 없어요. 움직이는 그대로 건네려면 보드를 .${BOARD_FILE.extension} 파일로 보내 주세요.`)}</p>`:''}`:''}${page.kind==='html'&&!exportChoice.scripts?`<p class="export-page-quiet ui-help" data-export-cleaned>${ui('Without its scripts it also goes without its forms\' addresses, frames inside it, formulas written in MathML, and links to its other pages.','스크립트 없이 보내면 폼이 보내는 주소, 안에 띄운 틀, MathML로 쓴 수식, 다른 페이지로 가는 링크도 빠져요.')}</p>`:''}<div class="export-page-videos" data-export-videos hidden><label class="ui-option export-video-option"><input class="ui-option-input" type="radio" name="export-videos" value="beside" ${exportChoice.videos==='beside'?'checked':''}><span class="ui-option-radio"></span><span class="ui-option-name">${ui('Videos beside it, as files in a .zip','영상은 옆에 파일로 (.zip)')}</span></label><label class="ui-option export-video-option"><input class="ui-option-input" type="radio" name="export-videos" value="out" ${exportChoice.videos==='out'?'checked':''}><span class="ui-option-radio"></span><span class="ui-option-name">${ui('Leave the videos out','영상은 빼기')}</span></label></div><button class="ui-btn ui-btn-secondary" data-action="download-page-html" data-id="${esc(page.id)}">${icon('download','ui-icon ui-icon-sm')}<span>${ui('Download this page','이 페이지 내려받기')}</span></button></div>`;}
 /** The export dialog as a way in opens it: the scripts left out again, whichever way that is (0.3-P3-fix1). */
-/** What an approve button was drawn over: the design, the page and whether it was approved. Approving writes only when it is still that (0.2.5 H2). */
-function shownState(){return `${project.id}|${fingerprint(project)}|${project.activePageId}|${isApproved(project)}`;}
 /** The files an export of `board` carries, counted and measured as it would send them, and how many it holds back (0.3-R ④). */
 async function carriedSummary(board:Project):Promise<string>{
   const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));const {count,bytes,locals,held,all,pictures}=await outgoingCount(board,go);
@@ -1819,7 +1818,7 @@ function sameBoard():()=>boolean{const id=project.id,session=editSession;return 
  * press router establishes that origin. A named agent action always passes false.
  */
 async function action(el: HTMLElement, given: Dispatch | undefined, trusted = false) {
-  if(humanOnlyBlocked(el.dataset.action,{trusted})){toast(el.dataset.action?.startsWith('choice')?word('choice.no.person_only',uiLanguage):el.dataset.action?.startsWith('kind')?word('kind.yours',uiLanguage):word('msg.approveYours',uiLanguage));return;}
+  if(humanOnlyBlocked(el.dataset.action,{trusted})){toast(word(el.dataset.action?.startsWith('kind')?'kind.yours':'choice.no.person_only',uiLanguage));return;}
   // Who may edit is decided the same way: allowing, declining, the switch and disconnecting run only from the person's own input.
   if(isDoorAction(el.dataset.action)&&!trusted){toast(ui('Who may edit is yours to decide: press it yourself.','편집 허용은 사람이 정합니다. 직접 눌러 주세요.'));return;}
   const act = el.dataset.action;
@@ -2183,18 +2182,6 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     }); break;
     case 'design-md': showModal('DESIGN.md', ui('The tokens and component contract of this work. Checking against the full OmD spec is not connected yet.','현재 작업의 토큰과 컴포넌트 계약입니다. OmD 전체 규격 검증은 아직 연결되지 않았습니다.'), `<pre class="export-code">${esc(designMarkdown(project))}</pre>${button('save-design', 'download', 'Save DESIGN.md', 'primary-button')}`, true); break;
     case 'save-design': if (await saveFile('DESIGN.md', designMarkdown(project), 'text/markdown')) toast(ui('DESIGN.md saved','DESIGN.md를 저장했습니다')); break;
-    // Reached only from the person's own click: humanOnlyBlocked() at the top of action() refuses the rest.
-    case 'approve':
-    case 'approve-export': {
-      const andExport = el.dataset.action === 'approve-export';
-      if (!andExport && isApproved(project)) { openExport(); break; }
-      // The board the person was shown (0.2.5 H2): read where it is written, after what they typed is saved. One that changed since is shown again, not approved.
-      let seen=true;
-      commit(() => { if(el.dataset.shown!==shownState()){seen=false;return;} project.approvedFingerprint = approvalPrint(project); }, d, 'human.approve');
-      if (!seen) { if(andExport)exportModal();toast(ui('The board changed since it was shown. Look at it again, then approve.','보여 드린 뒤 보드가 바뀌었습니다. 다시 확인한 뒤 승인해 주세요.'));break; }
-      if (andExport) openExport(); else toast(ui('Direction approved. It is ready to take to the next step.','방향이 승인됐습니다. 다음 단계로 가져갈 준비가 됐습니다.'));
-      break;
-    }
     /* The person's own press only: humanOnlyBlocked() at the top refuses the rest, and commit's own rule asks again (decideChoice, decideKind).
        data-page is the page, data-compared the ids put side by side, data-shown the prints of what the screen showed (choice.ts shownPrints). */
     case 'choice-make': {let shown:Record<string,string>={};try{shown=JSON.parse(el.dataset.shown??'{}') as Record<string,string>;}catch{/* nothing shown, so nothing is chosen */}decideChoice({act:'choose',page:el.dataset.page??'',...(el.dataset.compared?{compared:el.dataset.compared.split(' ')}:{}),shown,...(el.dataset.reason?{reason:el.dataset.reason}:{})},d);break;}
@@ -2449,7 +2436,7 @@ document.addEventListener('submit', async e => {
   else if (form.id === 'page-rename-form') { if(!currentCardTarget(form.dataset))return;const page=shownPage(project);commit(() => { page.name = name; }, d!, 'edit.page-rename'); closeModal(); }
   else if (form.id === 'page-form') { commit(() => { const page = { id: uid(), name, blocks: [] }; project.pages.push(page); project.activePageId = page.id; selected = ''; }, d!, 'edit.page-add'); closeModal(); }
   else if (form.id === 'new-project-form' || form.id==='hub-rename-form') {try{if(form.id==='new-project-form'){await leave(async()=>{const next=newBoard(name);saveLibrary(()=>upsertProject(library,next,undefined,workspaces.activeId));await bounded(flushDisk());openProject(next);});}else{await guardSwitch();const entry=library.entries.find(e=>e.project.id===data.get('projectId'));
-      // The rename is a change to that board, recorded in its own ledger under whoever sent it, by the rule every change keeps (0.3-R): a name put back brings no approval back.
+      // The rename is a change to that board, recorded in its own ledger under whoever sent it, by the rule every change keeps (0.3-R).
       if(entry&&d&&!heldBack(d,'edit.project-rename',entry.project.id)){
         const renamed=parseProject(JSON.stringify(entry.project));
         changeAside(renamed,p=>{p.name=clip(name,100);},{author:d.author,source:sourceFor('edit.project-rename','home:rename'),reason:d.reason});
@@ -2549,12 +2536,12 @@ async function inlineAssets(html:string):Promise<string>{
   for(const [path,data] of seen)out=out.split(path).join(data);
   return out;
 }
-function agentState(who=''){return {ok:true,...(screen==='editor'?revisionInfo():{}),state:{...app.dataset,...connectionState(who?callerMode(who):connectionMode())},receipts:[]};}
+function agentState(who=''){return {ok:true,...(screen==='editor'?{...revisionInfo(),choice:toldOfChoice(project)}:{}),state:{...app.dataset,...connectionState(who?callerMode(who):connectionMode())},receipts:[]};}
 async function actViaButton(actionName:string,data:Record<string,string>,d:Dispatch){const btn=document.createElement('button');for(const [k,v] of Object.entries(data))btn.dataset[k]=v;btn.dataset.action=actionName;/* last, so the action the gate judged is the one that runs */await action(btn,d,false);}
 /** Where a change stands for an agent: the revision to send back as base_revision (the board, its design and its frames: agentRevision), and the ledger's last number. */
 function revisionInfo(){return {revision:agentRevision(project),seq:project.ledger?.seq??0};}
 /** A change as an agent reads it from aphrodite_get_changes. */
-function publicChange(c:Change){return {id:c.id,...(c.parent?{parent:c.parent}:{}),seq:c.seq,at:c.at,author:c.author,source:c.source,...(c.reason?{reason:c.reason}:{}),view:c.view,...(c.undoes!==undefined?{undoes:c.undoes}:{}),...(c.redoes!==undefined?{redoes:c.redoes}:{}),anchors:c.anchors,base_revision:c.baseRevision,revision:c.revision,...(c.compacted?{compacted:true}:{}),size:c.size,ops:c.ops};}
+function publicChange(c:Change){return {id:c.id,...(c.parent?{parent:c.parent}:{}),seq:c.seq,at:c.at,author:c.author,source:c.source,...(c.reason?{reason:c.reason}:{}),view:c.view,...(c.undoes!==undefined?{undoes:c.undoes}:{}),...(c.redoes!==undefined?{redoes:c.redoes}:{}),anchors:c.anchors,base_revision:c.baseRevision,revision:c.revision,...(c.choice?{choice:c.choice}:{}),...(c.compacted?{compacted:true}:{}),size:c.size,ops:c.ops};}
 /**
  * The 409 for a change an agent wrote against a revision the person has since changed: what changed
  * in between, and the revision to send next, so the agent reads before it writes over. Undefined when
@@ -2735,7 +2722,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   if(c.kind==='state')return agentState(who);
   if(c.kind==='contract'){
     if(screen!=='editor')return closedCanvas(project,callerMode(who)!=='design');
-    const contract=designContract(project,selected,{format:c.format,pageId:c.pageId,pageViewId:pageView?.project===project.id?pageView.page:undefined});
+    const contract=designContract(project,selected,{format:c.format,pageId:c.pageId,pageViewId:pageView?.project===project.id?pageView.page:undefined,kind:kindOf(entryOf(project.id))});
     if('error' in contract)return contract;
     return {ok:true,screen:'editor',visible:true,...revisionInfo(),...contract};
   }
@@ -2758,8 +2745,9 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     if(screen!=='editor')return {ok:true,screen:'home',visible:false,hint:HOME_CANVAS_HINT};
     const found=changesSince(project.ledger,c.since,{includeView:c.includeView,limit:c.limit,current:agentRevision(project)});
     const listed=changesForReply(found.changes.map(publicChange));
-    if(!found.known)return {ok:true,...revisionInfo(),from:found.from,more:false,changes:[],unknown_since:true,note:`revision ${String(c.since)} is not in this board's history: it may be another board's, from before a frame was resized or moved, or older than what is kept. Read the contract again and go on from the revision above.`};
-    return {ok:true,...revisionInfo(),from:found.from,more:found.more,changes:listed.changes,...(listed.note?{note:listed.note}:{})};
+    const choice=toldOfChoice(project);
+    if(!found.known)return {ok:true,...revisionInfo(),choice,from:found.from,more:false,changes:[],unknown_since:true,note:`revision ${String(c.since)} is not in this board's history: it may be another board's, from before a frame was resized or moved, or older than what is kept. Read the contract again and go on from the revision above.`};
+    return {ok:true,...revisionInfo(),choice,from:found.from,more:found.more,changes:listed.changes,...(listed.note?{note:listed.note}:{})};
   }
   if(c.kind==='render'){
     if(screen!=='editor')return closedRender();
@@ -2784,7 +2772,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   if(c.kind==='screenshot')return takeWindowScreenshot(c.scale,{nativeDesktop,hidden:document.hidden,invoke:(cmd,args)=>invoke<{png:string;width:number;height:number;scale:number}>(cmd,args)});
   if(c.kind==='guide'){
     const mode=callerMode(who),canWrite=mode!=='design',onEditor=screen==='editor';
-    return {ok:true,guide:guideFor({mode,holder:(onEditor||canWrite)&&lease&&lease.label!==HUMAN?lease.label:null,projectName:onEditor||canWrite?project.name:'',pageCount:onEditor?project.pages.length:0,approved:onEditor?isApproved(project):false,canWrite,askedRecently:!!askState&&(askState.answered==='pending'||Date.now()-askState.at<ASK_COOLDOWN_MS&&askState.answered!=='allowed'),screen:onEditor?'editor':'home'})};
+    return {ok:true,guide:guideFor({mode,holder:(onEditor||canWrite)&&lease&&lease.label!==HUMAN?lease.label:null,projectName:onEditor||canWrite?project.name:'',pageCount:onEditor?project.pages.length:0,choice:onEditor?choiceStatus(project):'none',...(onEditor?{kind:kindOf(entryOf(project.id))}:{}),canWrite,askedRecently:!!askState&&(askState.answered==='pending'||Date.now()-askState.at<ASK_COOLDOWN_MS&&askState.answered!=='allowed'),screen:onEditor?'editor':'home'})};
   }
   if(c.kind==='find')return findInLibrary(liveLibrary(),{query:c.query,scope:c.scope,projectId:c.projectId,includeArchived:c.includeArchived,limit:c.limit,offset:c.offset,openProjectId:screen==='editor'?project.id:undefined});
   if(c.kind==='connect'){
@@ -2922,13 +2910,12 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
             const bytes=await exportBundle(board,go.local,go.host,c.withoutHistory?{withoutHistory:true}:undefined);
             const saved=await saveFile(name,bytes,'application/zip');
             if(!saved)return {error:'the person cancelled the save'};
-            return {saved:name,approved:isApproved(board)};
+            return {saved:name,choice:toldOfChoice(board)};
           }catch(error){return {error:String(error)};}
         }
         /* The words, not a zip an agent cannot open: the same four documents the bundle carries. */
         return {
-          approved:isApproved(project),
-          note:isApproved(project)?'Approved for this exact composition.':'DRAFT — the person has not approved this composition. Say so if you build from it.',
+          choice:toldOfChoice(project),
           prompt:buildPrompt(project),
           design:designMarkdown(project),
           tokens:tokensJson(project.system),
@@ -2996,7 +2983,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     }
   }catch(error){return d.outcome??{error:error instanceof Error?error.message:String(error)};}
   await new Promise(r=>setTimeout(r,60));
-  // An undo or redo that would have moved the approval (see history()).
+  // An undo or redo of the person's own choosing (see history()).
   const refusedStep=stepRefusals.get(d);if(refusedStep)return {error:refusedStep,status:403};
   return agentState();
 }
@@ -3283,7 +3270,7 @@ async function boot(){
          way. When it says we had something here, hold off writing and say so. */
       if(stored.data===null)saves.emptyRead(storeVanished(stored,readBreadcrumb(store)),!!library.entries.length);
       else saves.installed();
-      // A read that dropped a stale approval, or gave an old one its new form, is written once now: the store holds what the screen shows.
+      // A read that found an old approval, or a chosen page that is not what was chosen, is written once now: the store holds what the screen shows.
       if(stored.data!==null&&readTidied(library)&&!saves.missing)queueLibrary(library);
       /* Opening a store tells us as much as saving to one does, and someone who reads their projects
          for a week without editing anything would otherwise leave no trace at all — the folder could

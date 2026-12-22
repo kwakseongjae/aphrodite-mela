@@ -5,7 +5,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {exportBodyHtml, type ExportView} from '../src/editor/export-view.ts';
-import {initialProject,isApproved} from '../src/model';
+import {initialProject} from '../src/model';
 import {shownPage} from '../src/editor/starter';
 import {parseBatch} from '../src/agent/ops';
 import {runBatch} from '../src/agent/apply';

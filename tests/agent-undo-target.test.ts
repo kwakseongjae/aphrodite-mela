@@ -137,29 +137,29 @@ test('an agent undo naming its own change is refused 409 after the person switch
   assert.equal((await runAgent('contract')).pages[0].blocks.find((b: any) => b.block_id === hero.block_id).title, 'Agent M2 title', 'redo actually restored hero title');
 });
 
-test('naming an approval step seq on agent undo or redo is still refused 403 (HumanOnlyStep)', async () => {
-  await rig.page.evaluate('scene.approveControl()');
-  await rig.page.locator('#test-approve').click();
+test('naming the seq of a choice of the person on agent undo or redo is still refused 403 (HumanOnlyStep)', async () => {
+  await rig.page.evaluate('scene.chooseControl()');
+  await rig.page.locator('#test-choose').click();
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
-  const approvedState = await runAgent('state');
-  assert.equal(approvedState.state.approval, 'approved');
-  const approveSeq = approvedState.seq as number;
+  const chosenState = await runAgent('state');
+  assert.equal(chosenState.state.choice, 'chosen');
+  const chooseSeq = chosenState.seq as number;
 
-  // Agent tries to undo the approval by naming its exact seq -> 403.
-  const undoRefused = await runAgent('act', {action: 'undo', data: {seq: String(approveSeq)}, reason: 'Try undo approval.', base_revision: approvedState.revision});
+  // Agent tries to undo the choice by naming its exact seq -> 403.
+  const undoRefused = await runAgent('act', {action: 'undo', data: {seq: String(chooseSeq)}, reason: 'Try undo the choice.', base_revision: chosenState.revision});
   assert.equal(undoRefused.status, 403, JSON.stringify(undoRefused));
   assert.match(String(undoRefused.error ?? ''), /person's decision/i);
-  assert.equal((await runAgent('state')).state.approval, 'approved');
+  assert.equal((await runAgent('state')).state.choice, 'chosen');
 
-  // Person undoes approval with ⌘Z -> now approveSeq is on top of redo stack.
+  // Person undoes the choice with ⌘Z -> now chooseSeq is on top of redo stack.
   await rig.page.keyboard.press('Meta+z');
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
-  const draftState = await runAgent('state');
-  assert.equal(draftState.state.approval, 'draft');
+  const openState = await runAgent('state');
+  assert.equal(openState.state.choice, 'none');
 
-  // Agent tries to redo the approval by naming approveSeq -> 403.
-  const redoRefused = await runAgent('act', {action: 'redo', data: {seq: String(approveSeq)}, reason: 'Try redo approval.', base_revision: draftState.revision});
+  // Agent tries to redo the choice by naming chooseSeq -> 403.
+  const redoRefused = await runAgent('act', {action: 'redo', data: {seq: String(chooseSeq)}, reason: 'Try redo the choice.', base_revision: openState.revision});
   assert.equal(redoRefused.status, 403, JSON.stringify(redoRefused));
   assert.match(String(redoRefused.error ?? ''), /person's decision/i);
-  assert.equal((await runAgent('state')).state.approval, 'draft');
+  assert.equal((await runAgent('state')).state.choice, 'none');
 });

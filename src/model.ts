@@ -32,10 +32,11 @@ export type Page = { id: string; name: string; blocks: Block[]; referenceEvidenc
 /**
  * `ledger` is the record of every change (src/ledger). It is not design: fingerprints and diffs leave it out. Nor is
  * `leftOut` (0.3-R ④): the files, by hash or `local:` id, a received board named and did not carry, which no export sends.
+ * Nor is `approvedBefore` (src/choice/approved-before.ts): that a person approved this board before a page could be chosen.
  * Nor are `choices` and `kept` (src/choice/choice.ts): the page the person chose, and what the pages compared held then.
  * Nor is `starter` (0.3-L4-3 fix 1): the id of the empty page a new board is made with, not drawn until something reaches it (src/editor/starter.ts).
  */
-export type Project = { version: 1; id: string; name: string; brief: string; system: DesignSystem; pages: Page[]; activePageId: string; reference?: string; approvedFingerprint?: string; contentLanguage?:'en'|'ko'; shelf?:ShelfChoice[]; space?:Space; ledger?:Ledger; leftOut?:string[]; starter?:string; choices?:Choices; kept?:Kept };
+export type Project = { version: 1; id: string; name: string; brief: string; system: DesignSystem; pages: Page[]; activePageId: string; reference?: string; approvedBefore?: true; contentLanguage?:'en'|'ko'; shelf?:ShelfChoice[]; space?:Space; ledger?:Ledger; leftOut?:string[]; starter?:string; choices?:Choices; kept?:Kept };
 export const uid = () => crypto.randomUUID();
 /** How many pages (and media items) a project holds, and how long a page's name may be. */
 export const MAX_PAGES = 30;
@@ -98,27 +99,17 @@ function hashOf(value: string): string {
   return `${value.length}:${(a >>> 0).toString(16)}:${(b >>> 0).toString(16)}`;
 }
 const designFields = (p: Project) => ({ name: p.name, brief: p.brief, system: p.system, pages: p.pages, reference: p.reference, contentLanguage:p.contentLanguage });
-/** The design's revision as it has always been read: the JSON as the keys happen to fall. Approvals made before 0.3-R hold this. */
+/** The design's print as it has always been read: the JSON as the keys happen to fall. */
 export function fingerprint(p: Project): string { return hashOf(JSON.stringify(designFields(p))); }
-/**
- * What an approval holds (0.3-R): the design, read so that key order does not count. A store that sorts keys, or an undo
- * that puts a field back after the others, gives back the design the person approved, and the approval holds for it.
- */
-export function approvalPrint(p: Project): string { return `c1:${hashOf(canonicalJson(designFields(p)))}`; }
+/** The design's print, read so that key order does not count. Approvals were kept as this (src/choice/approved-before.ts). */
+export function designHash(p: Project): string { return `c1:${hashOf(canonicalJson(designFields(p)))}`; }
 /**
  * The revision an agent reads and sends back as base_revision (0.3-R): the board, its design, and every frame's place
  * and size in page order, which is all a batch can change (a patch can replace the whole space). A copy of a board, or
- * a frame resized or moved since it was read, is another revision. Key order does not count. Not what an approval
- * holds: that is `approvalPrint`, of the design alone, and stays as it is.
+ * a frame resized or moved since it was read, is another revision. Key order does not count. The page the person
+ * chose is no part of it: choosing makes no agent's base_revision stale.
  */
 export function agentRevision(p: Project): string { return `r2:${hashOf(canonicalJson({ board: p.id, design: designFields(p), frames: p.pages.map(page => p.space?.frames[page.id] ?? null) }))}`; }
-/** An approval written before 0.3-R (`fingerprint`) still holds; a read gives it back as an `approvalPrint`. */
-export function isApproved(p: Project) { const held = p.approvedFingerprint; return held !== undefined && (held === approvalPrint(p) || held === fingerprint(p)); }
-/**
- * The invariant (0.3-R): a fingerprint that is kept matches the board it is on. One the content no longer matches is dropped
- * where the board changes, is read or is saved, so content that comes back, by whoever, comes back a draft. True when it dropped one.
- */
-export function dropStaleApproval(p: Project): boolean { if (p.approvedFingerprint === undefined || isApproved(p)) return false; delete p.approvedFingerprint; return true; }
 export function assemble(brief: string): BlockKind[] {
   if (/shop|store|furniture|commerce|가구|쇼핑|스토어|상품/.test(brief.toLowerCase())) return ['navigation', 'hero', 'products', 'features', 'footer'];
   if (/portfolio|studio|포트폴리오|스튜디오/.test(brief.toLowerCase())) return ['navigation', 'hero', 'products', 'testimonial', 'footer'];
@@ -139,8 +130,6 @@ export function parseProject(raw: string, lang: 'ko' | 'en' = 'ko'): Project {
   const err = (ko: string, en: string) => new Error(lang === 'en' ? en : ko);
   if (raw.length > MAX_PROJECT) throw err('프로젝트는 20MB 이하여야 합니다.', 'Project must be 20MB or smaller.');
   const p = JSON.parse(raw) as Project;
-  // Judged on the content as it came, before anything below tidies it: what was approved stays approved, in the form key order cannot break.
-  const approved = typeof p?.approvedFingerprint === 'string' && isApproved(p);
   const str = (v: unknown, max = 20000) => typeof v === 'string' && v.length <= max;
   const validId = (v: unknown) => typeof v === 'string' && /^[a-zA-Z0-9_-]{1,200}$/.test(v);
   if (!p || p.version !== 1 || !str(p.id, 200) || !str(p.name, 200) || !str(p.brief) || !p.system || !Array.isArray(p.pages) || !p.pages.length || p.pages.length > MAX_PAGES) throw err('지원하지 않는 프로젝트 형식입니다.', 'Unsupported project structure.');
@@ -171,7 +160,7 @@ export function parseProject(raw: string, lang: 'ko' | 'en' = 'ko'): Project {
   for (const page of p.pages) {
     if (!page || !validId(page.id) || ids.has(page.id) || !str(page.name, MAX_PAGE_NAME) || !Array.isArray(page.blocks) || page.blocks.length > 100) throw err('페이지 형식이 올바르지 않습니다.', 'Invalid page structure.');
     ids.add(page.id);
-    // A page keeps what a page has and nothing else (0.3-R fix 1 #3): a change's record sees every field it keeps, so an undo gives back exactly what was approved.
+    // A page keeps what a page has and nothing else (0.3-R fix 1 #3): a change's record sees every field it keeps, so an undo gives back exactly what was there.
     for (const key of Object.keys(page)) if (!PAGE_KEYS.has(key)) delete (page as Record<string, unknown>)[key];
     const shape = pageShapeProblem(page);
     if (shape) throw err(`페이지 형식이 올바르지 않습니다: ${shape}.`, `Invalid page structure: ${shape}.`);
@@ -201,14 +190,10 @@ export function parseProject(raw: string, lang: 'ko' | 'en' = 'ko'): Project {
   // The mark of a new board's empty page (src/editor/starter.ts) is kept while it names an empty section page, and dropped, to the side of showing, otherwise.
   const starter = typeof p.starter === 'string' ? p.pages.find(page => page.id === p.starter && page.kind === undefined && !page.blocks.length) : undefined;
   if (!p.pages.some(page => page.id === p.activePageId) || (p.reference !== undefined && (!str(p.reference, 4_000_000) || !safeImage(p.reference)))) throw err('프로젝트 참조가 올바르지 않습니다.', 'Invalid activePageId or project reference.');
-  const read: Project = { version: 1, id: p.id, name: p.name, brief: p.brief, system: { ...s }, pages: p.pages, activePageId: p.activePageId, reference: p.reference, approvedFingerprint: undefined as string | undefined, ...(p.contentLanguage?{contentLanguage:p.contentLanguage}:{}), ...(p.shelf?{shelf:p.shelf}:{}) ,...(p.space?{space:p.space}:{}),...(ledger?{ledger}:{}),...(p.leftOut?.length?{leftOut:[...new Set(p.leftOut)]}:{}),...(starter?{starter:starter.id}:{}),...chosen};
-  // A fingerprint written before 0.3-R was checked by the reader after it tidied the design (a type role's keys, say):
-  // it is checked against the design as read too, so what an older reader showed as approved stays approved (fix 1 #8).
-  const held = typeof p.approvedFingerprint === 'string' ? p.approvedFingerprint : undefined;
-  if (approved || (held !== undefined && (held === fingerprint(read) || held === approvalPrint(read)))) read.approvedFingerprint = approvalPrint(read);
+  const read: Project = { version: 1, id: p.id, name: p.name, brief: p.brief, system: { ...s }, pages: p.pages, activePageId: p.activePageId, reference: p.reference, ...(p.contentLanguage?{contentLanguage:p.contentLanguage}:{}), ...(p.shelf?{shelf:p.shelf}:{}) ,...(p.space?{space:p.space}:{}),...(ledger?{ledger}:{}),...(p.leftOut?.length?{leftOut:[...new Set(p.leftOut)]}:{}),...(starter?{starter:starter.id}:{}),...chosen,...(p.approvedBefore===true?{approvedBefore:true as const}:{})};
   return read;
 }
-/** A design system in the shape a read keeps (parseProject): a board's approval is over what is saved, not over names a read would drop. */
+/** A design system in the shape a read keeps (parseProject): a board holds what is saved, not names a read would drop. */
 export function canonicalSystem(system: DesignSystem): DesignSystem {
   return parseProject(JSON.stringify({ version: 1, id: 'system', name: 'system', brief: '', system, pages: [{ id: 'page', name: 'page', blocks: [] }], activePageId: 'page' })).system;
 }

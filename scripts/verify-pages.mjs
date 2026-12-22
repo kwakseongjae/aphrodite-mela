@@ -1057,23 +1057,13 @@ check('a page sent as one file runs nothing and reaches nothing where it is open
   assert.equal(Buffer.from(await evaluate('window.__downloads.at(-1).b64', BIG_REPLY_MS), 'base64').toString('utf8'), '\ufeff' + hostile, 'the file is the one chosen when Save was pressed');
   // 0.3-N7b: the assembly console and run record were removed; file bytes and toast above verify what was saved.
   await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
-  // Every way into the dialog starts with the scripts left out: Export, and Ready to export on an approved board.
-  // Export opens it; the first press of approve approves (the person's, no dialog); the second is Ready to export, which opens it.
-  for (const [opening, opens] of [['export', true], ['approve', false], ['approve', true]]) {
-    await personPresses('export'); await sleep(500);
-    if (!(await evaluate(`document.querySelector('[data-export-scripts]')?.checked`))) await evaluate(`document.querySelector('[data-export-scripts]').click(), true`);
-    await sleep(300);
-    await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
-    // A real press carries what the button was drawn over (0.3-R): the review card's.
-    if(opening==='approve'){await chooseQuick('[data-action="card-tab"][data-tab="props"]');await pressVisible('.review-card [data-action="approve"]');}
-    else await pressVisible('.ui-cluster-right [data-action="export"]');
-    await sleep(600);
-    assert.equal(await evaluate(`!!document.querySelector('[data-export-page]')`), opens, `${opening} ${opens ? 'opens the dialog' : 'opens no dialog'}`);
-    if (!opens) continue;
-    assert.equal(await evaluate(`document.querySelector('[data-export-scripts]').checked`), false, `opened by ${opening}, the dialog leaves the scripts out`);
-    await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
-  }
-  assert.equal(await evaluate('document.querySelector("#app").dataset.approval'), 'approved', 'the board was approved by the person, so Ready to export was the way in');
+  // The dialog starts with the scripts left out however it was left the last time.
+  await personPresses('export'); await sleep(500);
+  if (!(await evaluate(`document.querySelector('[data-export-scripts]')?.checked`))) await evaluate(`document.querySelector('[data-export-scripts]').click(), true`);
+  await sleep(300);
+  await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
+  await pressVisible('.ui-cluster-right [data-action="export"]'); await sleep(600);
+  assert.equal(await evaluate(`document.querySelector('[data-export-scripts]').checked`), false, 'opened again, the dialog leaves the scripts out');
   await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`);
 });
 
@@ -1323,11 +1313,13 @@ check('a page sent with its video beside it is a zip of the page and the video, 
   } finally { opened.close(); }
 });
 
-check('a board saved as a board file opens again as a new board, its pages running, its history someone else\'s, and no approval with it', async () => {
+check('a board saved as a board file opens again as a new board, its pages running, its history and its choice someone else\'s', async () => {
   await chooseView('layers');await pressVisible('.pages-list [data-action="page"][data-id="'+viewId+'"]');
   await pressVisible('.ui-cluster-right [data-action="export"]');await sleep(600);
-  if (await evaluate(`!!document.querySelector('[data-action="approve-export"]')`)) { await pressVisible('#modal-root [data-action="approve-export"]'); await sleep(400); }
-  assert.equal(await evaluate('document.querySelector("#app").dataset.approval'), 'approved', 'the board sent is approved here');
+  // What a screen showed of an html page is the hash of its html (src/choice/choice.ts printOf).
+  const shownHtml = (await agent('html', {page_id: viewId})).html;
+  await personPresses('choice-make', {page: viewId, shown: JSON.stringify({[viewId]: createHash('sha256').update(shownHtml).digest('hex')})}); await sleep(400);
+  assert.equal(await evaluate('document.querySelector("#app").dataset.choice'), 'chosen', 'a page of the board sent is chosen here');
   // The history is left out until the person includes it (0.3-SF); this board goes with it, to see whose it becomes.
   assert.equal(await evaluate(`document.querySelector('[data-export-history]')?.checked`), false, 'the history is left out until the person includes it');
   await pressVisible('#modal-root .ui-check:has([data-export-history])'); await sleep(300);
@@ -1350,7 +1342,8 @@ check('a board saved as a board file opens again as a new board, its pages runni
   const got = await agent('contract', {});
   assert.notEqual(got.project.project_id, sent.project.project_id, 'a new board');
   assert.deepEqual(got.pages.map(p => [p.page_id, p.name, p.kind ?? null]), sent.pages.map(p => [p.page_id, p.name, p.kind ?? null]), 'the same pages');
-  assert.equal(await evaluate('document.querySelector("#app").dataset.approval'), 'draft', 'nothing in it is approved here');
+  assert.equal(await evaluate('document.querySelector("#app").dataset.choice'), 'chosen_elsewhere', 'the choice came with it, and nobody chose it here');
+  assert.equal(got.project.board_kind, 'draft', 'a received board starts as a draft');
   const {changes} = await agent('changes', {limit: 3, include_view: true});
   assert.ok(changes.length && changes.every(c => c.author.elsewhere === true), `every change in it was made elsewhere: ${JSON.stringify(changes.map(c => c.author))}`);
   await personPresses('zoom-fit'); await sleep(500);

@@ -183,7 +183,7 @@ test('one gate order function covers (verb x door state x kind of control) clean
   const verbs = ['act', 'command', 'ui-act', 'ui-command'] as const;
 
   // 1. Static person-only names (including human.tool-*): 403 + code 'person_only' in EVERY door state on ALL 4 verbs.
-  for (const name of ['approve', 'ask-allow', 'skill-install', 'tool-connect', 'view-only', 'hub-delete']) {
+  for (const name of ['approve', 'choice-make', 'kind-set', 'ask-allow', 'skill-install', 'tool-connect', 'view-only', 'hub-delete']) {
     for (const verb of verbs) {
       for (const s of doorStates) {
         const res = judgeScreenVerb(verb, name, 'astra', s.auth);
@@ -304,7 +304,7 @@ test('every action name in commands.mjs and in action() of src/main.ts (plus an 
     const r = await runAgent('act', {action: name, data: {}});
     assert.equal(r.status, 423, `disconnected act ${name} must return 423, got ${JSON.stringify(r)}`);
   }
-  for (const name of ['approve', 'ask-allow', 'view-only', 'hub-delete', 'skill-install']) {
+  for (const name of ['approve', 'choice-make', 'kind-set', 'ask-allow', 'view-only', 'hub-delete', 'skill-install']) {
     for (const [kind, payload] of [
       ['act', {action: name}],
       ['ui', {action: 'act', name}],
@@ -553,25 +553,25 @@ test('zoom-fit, page fit, history leaving/nothing-to-step, and stepRefusals brea
     await page.waitForFunction(() => (window as any).aphroditeLeaving() === 0);
   }
 
-  // 4. stepRefusals: refused approval undo returns 403, leaves the board approved, and records no ledger change or write count.
+  // 4. stepRefusals: refused undo of the choice returns 403, leaves the choice, and records no ledger change or write count.
   await page.evaluate("scene.resetDoor(['claude-code'], false, true)");
   await page.evaluate('scene.pick()');
-  await page.evaluate('scene.approveControl()');
-  await page.locator('#test-approve').press('Enter');
-  assert.equal(await page.evaluate('scene.approved()'), true, 'person approved the board');
+  await page.evaluate('scene.chooseControl()');
+  await page.locator('#test-choose').press('Enter');
+  assert.equal(await page.evaluate('scene.chosen()'), true, 'the person chose');
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
-  const approveState = await runAgent('state');
-  const approveSeq = String(approveState.seq);
-  const approveRev = approveState.revision as string;
+  const chooseState = await runAgent('state');
+  const chooseSeq = String(chooseState.seq);
+  const chooseRev = chooseState.revision as string;
   const writesBefore = await page.locator('[data-connect-writes]').textContent();
-  const refusedUndo = await runAgent('act', {action: 'undo', data: {seq: approveSeq}, reason: 'Try undoing approval.', base_revision: approveRev});
-  assert.equal(refusedUndo.status, 403, `undoing approval must return 403: ${JSON.stringify(refusedUndo)}`);
+  const refusedUndo = await runAgent('act', {action: 'undo', data: {seq: chooseSeq}, reason: 'Try undoing the choice.', base_revision: chooseRev});
+  assert.equal(refusedUndo.status, 403, `undoing the choice must return 403: ${JSON.stringify(refusedUndo)}`);
   assert.match(String(refusedUndo.error ?? ''), /person's decision/);
-  assert.equal(await page.evaluate('scene.approved()'), true, 'refused approval undo leaves the board approved');
+  assert.equal(await page.evaluate('scene.chosen()'), true, 'refused undo of the choice leaves the choice');
   const stateAfterRefusal = await runAgent('state');
-  assert.equal(String(stateAfterRefusal.seq), approveSeq, 'refused approval undo records no ledger change');
-  assert.equal(stateAfterRefusal.revision, approveRev, 'refused approval undo leaves the board revision unchanged');
-  const changesAfterRefusal = await runAgent('changes', {since: Number(approveSeq), include_view: true});
-  assert.deepEqual(changesAfterRefusal.changes, [], 'refused approval undo appends no entry to changes');
-  assert.equal(await page.locator('[data-connect-writes]').textContent(), writesBefore, 'refused approval undo increments no connected-agent write count');
+  assert.equal(String(stateAfterRefusal.seq), chooseSeq, 'refused undo of the choice records no ledger change');
+  assert.equal(stateAfterRefusal.revision, chooseRev, 'refused undo of the choice leaves the board revision unchanged');
+  const changesAfterRefusal = await runAgent('changes', {since: Number(chooseSeq), include_view: true});
+  assert.deepEqual(changesAfterRefusal.changes, [], 'refused undo of the choice appends no entry to changes');
+  assert.equal(await page.locator('[data-connect-writes]').textContent(), writesBefore, 'refused undo of the choice increments no connected-agent write count');
 });

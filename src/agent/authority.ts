@@ -2,7 +2,7 @@
  * Who may write, and who holds the write lease.
  *
  * Every command — over the loopback HTTP bridge or through `window.aphroditeAgent` — passes this
- * judgement before it runs, so a client's own approval UI can never be the thing that gates a write:
+ * judgement before it runs, so a client's own permission prompt can never be the thing that gates a write:
  * the same request made with `curl` meets the same answer. Reading the open board is always allowed; writing needs
  * the person to have opened the door (Connected mode).
  */
@@ -50,16 +50,15 @@ export function isRead(kind: string): boolean {
 
 /**
  * Actions only the person may run: choosing a page, its reason and taking it back; what a board is kept as and
- * reopening a record; and approving, as older clients still name it. The MCP server tells every client that no tool
+ * reopening a record; and approving, which is gone and which older clients still name. The MCP server tells every client that no tool
  * can do them, and this is where the promise is kept, whatever door a command came through. The list names the
  * variants that exist; the prefixes catch the next one before anyone remembers to add it here.
  */
 export const humanOnlyActions = ['choice-make', 'choice-reason', 'choice-withdraw', 'kind-set', 'kind-reopen', 'approve', 'approve-human-only', 'approve-export'] as const;
 const humanOnlyNames = /^(?:human\.)?(?:choice|kind|approve)(?:$|[^a-z])/;
-/** The gate's name for "this command would approve". It is not a command kind, so it can never be allowed. */
-export const HUMAN_ONLY_KIND = 'approve';
-export const HUMAN_ONLY_ERROR =
-  "approving a direction is the person's decision, and no agent command can make it. Tell them the composition is ready and let them press Approve direction themselves.";
+/** The gate's names for "this command would choose" and "this command would say what a board is kept as". They are no command kinds, so they can never be allowed. */
+export const HUMAN_ONLY_KIND = 'choice';
+export const BOARD_KIND = 'kind';
 
 /**
  * Who may edit is also the person's to decide. Allowing an agent, turning the switch, disconnecting
@@ -108,10 +107,10 @@ export function isHumanOnlyAction(action: unknown): boolean {
   const a = action.trim().toLowerCase();
   return (humanOnlyActions as readonly string[]).includes(a) || a.startsWith('approve') || humanOnlyNames.test(a);
 }
+const humanOnlyKind = (action: unknown): string => typeof action === 'string' && /^(?:human\.)?kind/.test(action.trim().toLowerCase()) ? BOARD_KIND : HUMAN_ONLY_KIND;
 /** What an agent that reaches for one of them is told. */
 export function humanOnlyError(action: unknown): string {
-  const a = typeof action === 'string' ? action.trim().toLowerCase().replace(/^human\./, '') : '';
-  return a.startsWith('kind') ? KIND_ERROR : a.startsWith('choice') ? CHOICE_ERROR : HUMAN_ONLY_ERROR;
+  return humanOnlyKind(action) === BOARD_KIND ? KIND_ERROR : CHOICE_ERROR;
 }
 
 /**
@@ -127,13 +126,14 @@ export function humanOnlyBlocked(action: string | undefined, origin: {trusted: b
 /**
  * Some commands carry their own verb: `library` lists, imports or deletes. Listing is a read and must
  * not need the door opened, so the gate is asked about the narrower thing the command actually does.
- * `reaches` names the control resolved by act or a palette query. Both follow the same approval
+ * `reaches` names the control resolved by act or a palette query. Both follow the same person-only
  * and connection rules as a direct request for that action.
  */
 export function gateFor(command: {kind: string; action?: string; format?: string; query?: string}, reaches?: string): string {
   const skill = personalSkillRow(reaches) ?? personalSkillRow(command.kind === 'command' ? command.query : command.action);
   if (skill) return skill;
-  if (isHumanOnlyAction(reaches) || (command.kind === 'act' && isHumanOnlyAction(command.action))) return HUMAN_ONLY_KIND;
+  if (isHumanOnlyAction(reaches)) return humanOnlyKind(reaches);
+  if (command.kind === 'act' && isHumanOnlyAction(command.action)) return humanOnlyKind(command.action);
   if (isDoorAction(reaches) || (command.kind === 'act' && isDoorAction(command.action))) return DOOR_KIND;
   if (command.kind === 'library') return command.action === 'list' ? 'images' : 'library';
   if (command.kind === 'export') return command.format === 'files' ? 'export' : 'export-contract';
@@ -257,12 +257,12 @@ export function judgeScreenVerb(
 }
 export function judge(kind: string, caller: string, a: Authority): Verdict {
   // A connected writer still cannot make the person’s decisions.
-  if (kind === HUMAN_ONLY_KIND) return {allow: false, status: 403, error: HUMAN_ONLY_ERROR};
+  if (kind === HUMAN_ONLY_KIND || kind === BOARD_KIND) return {allow: false, status: 403, error: humanOnlyError(kind)};
   if (kind === DOOR_KIND) return {allow: false, status: 403, error: DOOR_ERROR};
   const personal = personalSkillRow(kind);
   if (personal) return {allow: false, ...personalSkillRefusal(personal)};
   const grade = gradeOfKind(kind);
-  // A row graded human that is not one of the two above is refused the same way.
+  // A row graded human that is not one of those above is refused the same way.
   if (grade === 'human') return {allow: false, status: 403, error: humanOnlyError(kind)};
   if (grade === 'read') {
     if (readNeedsAllowed(kind)) {

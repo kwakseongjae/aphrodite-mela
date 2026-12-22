@@ -97,7 +97,7 @@ test('a double press where the card comes goes to the board: the card takes no p
     await page.clock.runFor(600);
     const presses=await page.evaluate(()=>(window as unknown as {presses:boolean[]}).presses);
     assert.ok(presses.length>=2&&presses.every(p=>!p),'every press went to the board, none to the card: '+JSON.stringify(presses));
-    assert.equal(await page.evaluate('scene.approved()'),false,'the approval was not pressed');
+    assert.equal(await page.evaluate('scene.chosen()'),false,'nothing was chosen');
     assert.equal(await page.locator('#modal-root .modal').count(),0,'nothing on the card opened a dialog');
     assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','the card came with the pick');
     assert.equal(await page.locator('.studio').getAttribute('data-card-arriving'),'false','and takes the pointer once it is in');

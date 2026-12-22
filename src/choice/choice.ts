@@ -12,7 +12,7 @@
  * Nothing here reads the clock, makes an id, touches the screen, supposes one person or reads a change's number: a server
  * holds a team's boards to the same rules with the same code.
  */
-import {parseProject, type DesignSystem, type Page, type Project} from '../model';
+import {parseProject, systems, type DesignSystem, type Page, type Project} from '../model';
 import type {Author} from '../ledger/types';
 import {canonicalJson} from '../canonical';
 import {textHash} from '../ledger/sha256';
@@ -241,7 +241,7 @@ function readKept(kept: KeptPage, text: string): {page: Page; system?: Partial<D
     if (kept.kind === 'html') return htmlProblem(text) ? undefined : {page: {...base, kind: 'html', html: text}};
     const value = JSON.parse(text) as {blocks?: Page['blocks']; system?: DesignSystem; language?: 'ko' | 'en' | null};
     const page: Page = kept.kind === 'media' ? {...base, kind: 'media', media: value as unknown as Page['media']} : {...base, blocks: value.blocks!};
-    const system = {id: 'kept', name: 'kept', description: '', source: '', accent: '#000000', background: '#ffffff', foreground: '#000000', radius: 0, font: 'sans', ...value.system};
+    const system = kept.kind === 'media' ? systems[0] : {id: 'kept', name: 'kept', description: '', source: '', ...value.system};
     // Held to what a board's own page must be, in the shape a read keeps.
     const read = parseProject(JSON.stringify({version: 1, id: 'kept', name: 'kept', brief: '', system, pages: [page], activePageId: page.id, ...(kept.kind === 'sections' && value.language ? {contentLanguage: value.language} : {})}), 'en');
     return kept.kind === 'media' ? {page: read.pages[0]} : {page: read.pages[0], system: painted(read.system) as Partial<DesignSystem>, ...(read.contentLanguage ? {language: read.contentLanguage} : {})};

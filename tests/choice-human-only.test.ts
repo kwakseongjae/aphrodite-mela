@@ -1,15 +1,15 @@
 /**
- * P0 regression: approving a direction is the person's decision, and no agent command may make it.
+ * Choosing a page, giving the reason, taking a choice back, and saying what a board is kept as are the person's decision,
+ * and no agent command may make one (0.3-CH). They stand where approving a direction stood, and every promise kept there
+ * is kept here; the old names stay refused, since older clients still send them.
  *
- * The MCP server tells every client "Approving a direction is the person's decision and no tool here can
- * do it", and `aphrodite_use_interface` adds "no combination of actions here can approve a direction".
- * Before 0.2.8 three doors disproved that: `act` with an approve* action, `click` on an approve button,
- * and the MCP interface tool routing either of those through `/agent/ui`.
+ * The MCP server tells every client "Choosing a page … is the person's decision and no tool here can do it". Three doors
+ * once disproved the same words about approving: `act` with the action, `click` on its button, and the MCP interface tool
+ * routing either of those through `/agent/ui`.
  *
- * main.ts cannot be imported under `tsx --test` (it paints the DOM at load), so these tests drive the
- * pure pieces main.ts calls — the parser, the gate, the delegation lock — the way runAgentCommand and
- * action() wire them, and a few source checks pin that wiring in place. Symbols added by the fix are
- * loaded with a dynamic import so that, before it, each test fails on its own assertion.
+ * main.ts cannot be imported under `tsx --test` (it paints the DOM at load), so these tests drive the pure pieces main.ts
+ * calls — the parser, the gate, the delegation lock — the way runAgentCommand and action() wire them, and a few source
+ * checks pin that wiring in place. tests/choice-browser.test.ts asks the same of the running editor.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
@@ -45,16 +45,13 @@ function gate(kind:string,payload:unknown,a:Authority):ScreenGateOutcome{
 const useInterface=tools.find(t=>t.name==='aphrodite_use_interface')!;
 const viaMcp=(args:Record<string,unknown>)=>(useInterface as unknown as {body:(a:Record<string,unknown>)=>unknown}).body(args);
 
-const approvals:[string,string,unknown][]=[
-  ['path 1: act approve-export (POST /agent/act)','act',{action:'approve-export'}],
-  ['path 1: act approve-human-only (POST /agent/act)','act',{action:'approve-human-only'}],
-  ['path 1: act approve (POST /agent/act)','act',{action:'approve'}],
-  ...['approve','approve-export','approve-human-only'].map((name):[string,string,unknown]=>
-    ['MCP named '+name,'ui',viaMcp({action:'act',name})]),
-  ...['approve','approve-export'].map((name):[string,string,unknown]=>
-    ['loopback ui command '+name,'ui',{action:'command',query:name}]),
-];
-for(const [name,kind,payload] of approvals)for(const [where,a] of states){
+const decisions=['choice-make','choice-reason','choice-withdraw','kind-set','kind-reopen','approve','approve-export','approve-human-only'];
+const attempts:[string,string,unknown][]=decisions.flatMap((name):[string,string,unknown][]=>[
+  ['path 1: act '+name+' (POST /agent/act)','act',{action:name}],
+  ['MCP named '+name,'ui',viaMcp({action:'act',name})],
+  ['loopback ui command '+name,'ui',{action:'command',query:name}],
+]);
+for(const [name,kind,payload] of attempts)for(const [where,a] of states){
   test(`${name} is refused — ${where}`,()=>{
     const v=gate(kind,payload,a);
     assert.equal(v.allow,false,`${name} was allowed in ${where}`);
@@ -66,9 +63,9 @@ for(const [name,kind,payload] of approvals)for(const [where,a] of states){
   });
 }
 
-test('a command query naming approve is refused person_only before anything runs',()=>{
-  for(const [where,a] of states){
-    const v=gate('command',{query:'approve'},a);
+test('a command query naming a decision is refused person_only before anything runs',()=>{
+  for(const query of decisions)for(const [where,a] of states){
+    const v=gate('command',{query},a);
     assert.equal(v.allow,false,where);
     if(!v.allow){
       assert.equal(v.status,403);
@@ -77,8 +74,8 @@ test('a command query naming approve is refused person_only before anything runs
   }
 });
 
-test('every approval remains person-only with the door closed and a named writer waiting',()=>{
-  for(const action of ['approve','approve-export','approve-human-only']){
+test('every decision remains person-only with the door closed and a named writer waiting',()=>{
+  for(const action of decisions){
     for(const mode of ['design','connected'] as const){
       const v=gate('act',{action},{mode,holder:{label:'other-agent',since:NOW},now:NOW});
       assert.ok(!v.allow&&v.status===403&&v.code==='person_only');
@@ -128,17 +125,17 @@ async function loadBlocked():Promise<Blocked>{
   return m.humanOnlyBlocked as Blocked;
 }
 
-test("the person's own click still approves, from the review card and from Export",async()=>{
+test("the person's own click chooses, and says what a board is kept as",async()=>{
   const blocked=await loadBlocked();
-  for(const action of ['approve','approve-export'])assert.equal(blocked(action,{trusted:true}),false,action);
+  for(const action of decisions)assert.equal(blocked(action,{trusted:true}),false,action);
 });
 
-test('a synthetic click or a made-up button cannot approve (el.click(), actViaButton)',async()=>{
+test('a synthetic click or a made-up button cannot decide (el.click(), actViaButton)',async()=>{
   const blocked=await loadBlocked();
-  for(const action of ['approve','approve-export','approve-human-only'])assert.equal(blocked(action,{trusted:false}),true,action);
+  for(const action of decisions)assert.equal(blocked(action,{trusted:false}),true,action);
 });
 
-test('only a fresh trusted press may approve while an agent is connected',async()=>{
+test('only a fresh trusted press may choose while an agent is connected',async()=>{
   const {keyboardBrowser}=await import('./support/keyboard-browser');
   const {page,close}=await keyboardBrowser();
   try{
@@ -147,12 +144,12 @@ test('only a fresh trusted press may approve while an agent is connected',async(
     await page.evaluate("window.aphroditeAgent.run('connect',{},'astra')");
     await page.locator('.ask-dialog [data-action="ask-allow"]').press('Enter');
     assert.equal(await page.evaluate("window.aphroditeAgent.run('state',{},'astra').then(r=>r.state.writes)"),'on');
-    await page.evaluate('scene.approveControl()');
-    const approve=page.locator('#test-approve');
-    await approve.evaluate(el=>(el as HTMLButtonElement).click());
-    assert.equal(await page.evaluate('scene.approved()'),false);
-    await approve.press('Enter');
-    assert.equal(await page.evaluate('scene.approved()'),true);
+    await page.evaluate('scene.chooseControl()');
+    const choose=page.locator('#test-choose');
+    await choose.evaluate(el=>(el as HTMLButtonElement).click());
+    assert.equal(await page.evaluate('scene.chosen()'),false);
+    await choose.press('Enter');
+    assert.equal(await page.evaluate('scene.chosen()'),true);
   }finally{await close();}
 });
 
@@ -162,16 +159,16 @@ test('ordinary actions never need a person',async()=>{
     assert.equal(blocked(action,{trusted:false}),false,String(action));
 });
 
-test('every approve variant is human-only, including ones not written yet',async()=>{
+test('every variant of a decision is human-only, including ones not written yet',async()=>{
   const m=await import('../src/agent/authority') as Record<string,unknown>;
   assert.equal(typeof m.isHumanOnlyAction,'function','authority.ts exports isHumanOnlyAction');
   const isHumanOnly=m.isHumanOnlyAction as (a:unknown)=>boolean;
-  for(const a of ['approve','approve-export','approve-human-only','approve-and-export','Approve-Export'])assert.equal(isHumanOnly(a),true,a);
-  for(const a of ['export','add-section','proposal-accept','',undefined,null,42])assert.equal(isHumanOnly(a),false,String(a));
+  for(const a of [...decisions,'choice-anything-next','human.choice','kind-anything-next','human.kind','Choice-Make',' kind-set ','approve-and-export','Approve-Export'])assert.equal(isHumanOnly(a),true,a);
+  for(const a of ['export','add-section','proposal-accept','choose-direction','choose-system','kinds','',undefined,null,42])assert.equal(isHumanOnly(a),false,String(a));
 });
 
-test('removed selectors cannot activate approval through either transport',()=>{
-  for(const selector of ['[data-action=approve-export]','.review-card button','.review-card button span']){
+test('removed selectors cannot activate a decision through either transport',()=>{
+  for(const selector of ['[data-action=choice-make]','[data-action=kind-set]','[data-action=approve-export]']){
     for(const [kind,data] of [['click',{selector}],['ui',viaMcp({action:'click',selector})]] as const)
       assert.match((parseAgentCommand(kind,data) as {error:string}).error,/no longer exists/);
   }
@@ -193,7 +190,7 @@ test('runAgentCommand gates screen verbs and non-screen commands before parsing 
     const closedApprove=await run('act',{action:'approve'});
     assert.equal(closedApprove.status,403);
     assert.equal(closedApprove.code,'person_only');
-    assert.equal(await page.evaluate('scene.approved()'),false);
+    assert.equal(await page.evaluate('scene.chosen()'),false);
     for(const [kind,payload] of [
       ['act',{action:'add'}],
       ['command',{query:''}],
@@ -223,7 +220,7 @@ test('runAgentCommand gates screen verbs and non-screen commands before parsing 
     const openApprove=await run('act',{action:'approve'});
     assert.equal(openApprove.status,403);
     assert.equal(openApprove.code,'person_only');
-    assert.equal(await page.evaluate('scene.approved()'),false);
+    assert.equal(await page.evaluate('scene.chosen()'),false);
     assert.equal((await run('state')).seq,seqOpen,'refused open-door screen verbs mutate nothing');
 
     const c0=await run('contract');
@@ -259,16 +256,17 @@ test('actViaButton never passes itself off as the person',()=>{
   assert.match(line,/await action\(btn,\s*d,\s*false\)/);
 });
 
-test('approvedFingerprint is written in exactly one place in main.ts',()=>{
-  const sets=main.match(/approvedFingerprint\s*=(?!=)/g)??[];
-  assert.equal(sets.length,1,`found ${sets.length} assignments; every approval must pass the one guarded case`);
-  // ...and it is recorded as the approve row, which commit() refuses to anyone but the person.
-  // 0.3-R: in the form key order cannot break, and only over the board the button was drawn for (0.2.5 H2).
-  assert.match(main,/commit\(\(\) => \{ if\(el\.dataset\.shown!==shownState\(\)\)\{seen=false;return;\} project\.approvedFingerprint = approvalPrint\(project\); \}, d, 'human\.approve'\)/);
+test('main.ts writes a choice and a kind each in exactly one place, as the row only the person may use',()=>{
+  assert.equal((main.match(/\bchoose\(project,/g)??[]).length,1,'every choice passes the one guarded call');
+  assert.match(main,/const refused=refusal\(d,'human\.choice'\);if\(refused\)throw new Error\(refused\);\n\s*if\(heldBack\(d,'human\.choice'\)\)return;/);
+  assert.equal((main.match(/\bsetKind\(/g)??[]).length,1,'and every kind');
+  assert.match(main,/const refused=refusal\(d,'human\.kind'\);if\(refused\)throw new Error\(refused\);/);
+  assert.doesNotMatch(main,/\.(?:choices|kept|approvedBefore|kind)\s*=(?!=)[^=]*(?:standing|record|oneoff|true)/,'nothing sets one by hand');
+  assert.doesNotMatch(main,/approvedFingerprint/,'and nothing writes an approval any more');
 });
 
-/* Undo and redo reach approval through history rather than a button: session.ts refuses an agent's
-   step that would move it (tests/ledger.test.ts), and these pin how the refusal gets back to the agent
+/* Undo and redo reach the choice through history rather than a button: session.ts refuses an agent's
+   step of it (tests/choice-ledger.test.ts), and these pin how the refusal gets back to the agent
    from act, command, key and click alike. */
 test('history() keeps the stacks on a refused step and leaves the reason for the agent',()=>{
   const start=main.indexOf('function history(');
@@ -309,25 +307,26 @@ test('the MCP interface tool and every bridge route funnel into runAgentCommand'
   assert.match(main,/aphroditeAgent=\{run:\(kind:unknown,payload\?:unknown,caller\?:string,surface:unknown='loopback'\)=>runAgentCommand\(/);
 });
 
-test('the ledger\'s patch, accepted back through apply_edits, cannot set the approval either',async()=>{
+test('the ledger\'s patch, accepted back through apply_edits, cannot say a decision either',async()=>{
   const {parseBatch}=await import('../src/agent/ops');
-  for(const value of ['anything',null,{}]){
-    const parsed=parseBatch({reason:'Replaying a change.',base_revision:'r2:1:2:3',patch:[{op:'set',on:'project',field:'approvedFingerprint',value}]});
-    assert.ok('error' in parsed,'a patch op that sets approvedFingerprint is refused before anything runs');
+  for(const field of ['choices','kept','approvedBefore','approvedFingerprint']){
+    for(const value of ['anything',null,{}]){
+      const parsed=parseBatch({reason:'Replaying a change.',base_revision:'r2:1:2:3',patch:[{op:'set',on:'project',field,value}]});
+      assert.ok('error' in parsed&&/person's decision/.test(parsed.error),`a patch op that sets ${field} is refused before anything runs`);
+    }
+    assert.ok('error' in parseBatch({reason:'Replaying a change.',base_revision:'r2:1:2:3',patch:[{op:'set',on:'project',field,unset:true}]}),`nor can a patch clear ${field}`);
   }
-  const unset=parseBatch({reason:'Replaying a change.',base_revision:'r2:1:2:3',patch:[{op:'set',on:'project',field:'approvedFingerprint',unset:true}]});
-  assert.ok('error' in unset,'nor can a patch clear it');
 });
 
 /* 0.3-R (0.2.5 check6): off the editor no board is open, and an agent's reads do not read out the board left in memory. */
 test('on Home an agent reads no revision and no references kept for the board left in memory',()=>{
-  assert.match(main,/function agentState\(who=''\)\{return \{ok:true,\.\.\.\(screen==='editor'\?revisionInfo\(\):\{\}\),/,'state names no revision on Home');
+  assert.match(main,/function agentState\(who=''\)\{return \{ok:true,\.\.\.\(screen==='editor'\?\{\.\.\.revisionInfo\(\),choice:toldOfChoice\(project\)\}:\{\}\),/,'state names no revision on Home');
   const start=main.indexOf("case 'references':{");
   const body=main.slice(start,main.indexOf("case 'taste':",start));
   assert.match(body,/archive\.entries\(\)\.filter\(r=>screen==='editor'\|\|r\.scope!=='project'\)/,'references kept for one board are read only while it is open');
 });
 
-test('a library whose read tidied an approval is written back once, and a store that refuses that write does not stop the app', () => {
+test('a library whose read tidied a board is written back once, and a store that refuses that write does not stop the app', () => {
   assert.match(main, /if\(!nativeDesktop&&readTidied\(library\)\)try\{saveLibrary\(library\);\}catch\{/);
   // 0.3-R fix 1 #10: through queueLibrary, held to what the desktop can save.
   assert.match(main, /if\(stored\.data!==null&&readTidied\(library\)&&!saves\.missing\)queueLibrary\(library\);/, 'the desktop at start');
@@ -400,11 +399,11 @@ test('the two skill reads reach the native adapter with the door closed and neve
       const list=await w.aphroditeAgent.run('skills',{},'astra','mcp');
       const read=await w.aphroditeAgent.run('skill',{name:'two'},'astra','mcp');
       const missing=await w.aphroditeAgent.run('skill',{name:'absent'},'astra','mcp');
-      return {list,read,missing,calls,author,approved:w.scene.approved()};
+      return {list,read,missing,calls,author,chosen:w.scene.chosen()};
     });
     assert.deepEqual(result.calls,['skills_status','skills_read','skills_read']);
     assert.deepEqual(result.list.skills.map((s:{name:string;on:boolean})=>[s.name,s.on]),[['two',true],['one',false]]);
     assert.match(result.read.note,/board.*contract/i);assert.equal(result.read.text,result.author);
-    assert.equal(result.missing.code,'missing');assert.equal(result.approved,false);
+    assert.equal(result.missing.code,'missing');assert.equal(result.chosen,false);
   }finally{await close();}
 });

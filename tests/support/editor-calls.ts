@@ -28,7 +28,7 @@ export function editorCalls(starts:string[],screen:Record<string,unknown>){
 }
 
 export function editorBoard(project:Project){
-  const policy={screen:'editor',project,commandById,heldRow,isViewOnly,store:{getItem:()=>null},word,uiLanguage:'en',toast:noop};
+  const policy={screen:'editor',project,commandById,heldRow,isViewOnly,store:{getItem:()=>null},word,uiLanguage:'en',toast:noop,recordRefuses:()=>undefined};
   editorCalls(['function boardLocked(','function heldBack(','function viewOnlyNow('],policy);
   ensureSpace(project);
   return {edits:newHistory(project),begin,end,placeNewFrames,ensureSpace,revealStarter,refusal,sourceFor,

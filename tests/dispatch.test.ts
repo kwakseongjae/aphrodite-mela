@@ -293,7 +293,7 @@ test('agent routes and named controls dispatch no DOM events and click no contro
       if(['chrome.select / select','chrome.zoom / zoom-fit','edit.page-switch / page'].includes(label))
         assert.equal(result.ok,true,label+' '+(result.error??''));
     }
-    // Both transport adapters and the window API enter runAgentCommand (approval-human-only).
+    // Both transport adapters and the window API enter runAgentCommand (choice-human-only).
     // Exercise each route sample, then the names reachable via act, including chrome and Home.
     // Form-, field- and gesture-only controls have no action name an agent can send.
     for(const row of commands){

@@ -11,15 +11,15 @@ The controls and shortcuts below are for the person using the desktop app or bro
 5. In the inspector, use **Block heading**, **Block content**, **Block action label**, and **Replace image**. Edits apply on change/blur. For collection/feature content, each line is a card and `title|description` splits its fields. Use **Move the selected block up/down**, **Duplicate the selected block**, **Delete the selected block**.
 6. **Get Vibe** (auto fill) opens a reviewable dialog. Enable copy and/or imagery. Existing copy/images are preserved unless **Replace existing content** is checked. Submit **Fill this page**.
 7. Choose **Mobile viewport**, then **Desktop viewport**. Use **Preview** for the standalone page. Preview has no scripts and uses the same HTML/CSS as export.
-8. Review the visible direction and press **Approve direction**. A change to the design returns it to Draft.
+8. Choosing a page is the person's: say which pages are ready and ask them to choose. A change to the chosen page's content asks for their look again.
 9. **Export** → **Download handoff .zip**. Native uses a Save dialog; browser uses a download. Only user-selected files are written. **Copy prompt** is also available.
 10. Use the exported HTML, DESIGN.md, and JSON together when implementing. Distinguish visual composition from actual application behavior.
 
 ## Discover what you can do (added 2026-09-10)
 
-- **Command palette**: press **⌘K** (Ctrl-K) in the editor, or press **Quick actions** on the left rail. It lists every action available on the page (add each component kind, edit, design, review, file) with its shortcut, filterable in English or Korean. Items are ordinary buttons with the same `data-action` hooks as the visible UI. **Approve direction is intentionally not listed** — it must be a direct click after a human decision.
-- **Status line** (screen reader text, `#editor-state`, `role=status`): `Page · N blocks · Selected <kind> · <design system> · Draft/Approved · Desktop/Mobile · Saved/Unsaved`. Read it after every action instead of guessing.
-- **Machine-readable state** on `#app` (updated after every render and modal change): `data-screen`, `data-language`, `data-saved`, `data-storage`, `data-project`, `data-page`, `data-page-count`, `data-block-count`, `data-selected-id`, `data-selected-kind`, `data-selected-provider`, `data-system`, `data-accent`, `data-approval`, `data-viewport`, `data-modal` (title of the open dialog or empty), `data-undo`, `data-redo`, `data-page-view` (the id of the page seen on its own, or empty).
+- **Command palette**: press **⌘K** (Ctrl-K) in the editor, or press **Quick actions** on the left rail. It lists every action available on the page (add each component kind, edit, design, review, file) with its shortcut, filterable in English or Korean. Items are ordinary buttons with the same `data-action` hooks as the visible UI. **Choosing a page and what a board is kept as are intentionally not listed**: each is the person's own press.
+- **Status line** (screen reader text, `#editor-state`, `role=status`): `Page · N blocks · Selected <kind> · <design system> · Desktop/Mobile · Saved/Unsaved`. Read it after every action instead of guessing.
+- **Machine-readable state** on `#app` (updated after every render and modal change): `data-screen`, `data-language`, `data-saved`, `data-storage`, `data-project`, `data-page`, `data-page-count`, `data-block-count`, `data-selected-id`, `data-selected-kind`, `data-selected-provider`, `data-system`, `data-accent`, `data-choice` (`none`, `chosen`, `needs_look`, `chosen_elsewhere`), `data-board-kind` (`draft`, `oneoff`, `record`), `data-viewport`, `data-modal` (title of the open dialog or empty), `data-undo`, `data-redo`, `data-page-view` (the id of the page seen on its own, or empty).
 - **Naming**: the auto-fill feature is labelled **Get Vibe** in the UI (this document previously said "Auto fill"). Design system presets live under **Choose design system** (`data-action="systems"`); per-token colours are the three colour inputs in the inspector's **Look & feel** card and apply to every page.
 - **Catalog** (`data-action="component-explorer"`): the index lists `implementations · options` per kind; each card shows every variation as a chip (`data-action="explorer-variant-pick"`), **Pin to shelf** and **Add to page**.
 - **Keyboard**: **⌘K** opens Quick actions, **⌘/** opens the Keyboard shortcuts sheet (`shortcuts`), Enter selects and edits the focused block, ⌘Z / ⇧⌘Z undo/redo, ⌥↑ / ⌥↓ reorder a focused layer in the Layers list, Esc closes any dialog, Tab/Shift-Tab wrap inside dialogs. Bare `/` and `?` open nothing on the board; `/` on Home focuses search.
@@ -30,7 +30,6 @@ The controls and shortcuts below are for the person using the desktop app or bro
 - `.block-wrap.selected`: current component selection.
 - `[role=tab][aria-selected=true]`: active library tab.
 - `[data-action=mobile][aria-pressed=true]`: mobile preview state.
-- `.draft-badge`: Draft or Approved.
 - `[role=status]`: success or failure text, including storage errors.
 - `[role=dialog][aria-modal=true]`: modal scope; Escape closes it and focus is restored where possible.
 
@@ -48,7 +47,7 @@ Do not infer that this app authenticates to Codex, invokes a generative model, o
 4. **Use this media candidate** is unchecked by default. Only enable after reviewing the highlighted region/crop; it can include UI or text. Project colors are not overwritten by the observed palette.
 5. **Compare 3 directions** renders three sandboxed HTML frames from the shared renderer. **Back to evidence** retains edited copy and crop choice.
 6. **Use direction 1/2/3** adds one editable page and preserves prior pages. Undo/Redo restores/removes this operation. **Hero composition** changes the chosen variant later.
-7. Ask for visual approval before approving. Export **SCENE.json** with HTML/PROJECT/DESIGN/PROMPT. Match `[data-component-id]`, `[data-component-version]`, `[data-variant]` to scene node identities.
+7. Ask the person to choose a page before building from it. Export **SCENE.json** with HTML/PROJECT/DESIGN/PROMPT. Match `[data-component-id]`, `[data-component-version]`, `[data-variant]` to scene node identities.
 
 These are Aphrodite-owned components, not official SEED/TDS or a certified OmD graph. Avoid claiming a pixel match, fully autonomous scene understanding or production-code parity.
 
@@ -63,7 +62,7 @@ The canvas is an open space. Every page of the project is a **frame** placed in 
 
 ### Proposals as frames
 
-Alternatives are not modals any more: **Reference → 3 directions → "Spread all three on the space"** (`data-action="propose-directions"`) places the three candidate pages as proposal frames one row below the source frame (`Page.proposal = {fromPageId, label, kind}`; dashed gold outline; label badge `제안 · <name>`). Each proposal label carries `proposal-accept` (replace the source frame's content), `proposal-keep` (becomes a normal page) and `proposal-discard`. Receipts: `proposal:placed`, `proposal:accepted`, `proposal:kept`, `proposal:discarded`. Approve direction is still a separate human action.
+Alternatives are not modals any more: **Reference → 3 directions → "Spread all three on the space"** (`data-action="propose-directions"`) places the three candidate pages as proposal frames one row below the source frame (`Page.proposal = {fromPageId, label, kind}`; dashed gold outline; label badge `제안 · <name>`). Each proposal label carries `proposal-accept` (replace the source frame's content), `proposal-keep` (becomes a normal page) and `proposal-discard`. Receipts: `proposal:placed`, `proposal:accepted`, `proposal:kept`, `proposal:discarded`. Choosing a page is still a separate human action.
 
 ## First run and the tour (added 2026-09-10, chunk 9)
 
@@ -135,8 +134,8 @@ The editor is one board that fills the window; everything else floats over it. T
 - **Top right cluster** (`.ui-cluster-right`): connection and notice marks, the zoom with its menu (`data-pop="zoom"`: `zoom-in`, `zoom-out`, `zoom-fit` ⇧1, `zoom-frame` ⇧2, `zoom-100` ⌘0), help (`data-pop="help"`), **Preview** (`preview`) and **Export** (`export`). In a window narrower than 1100px the two keep only their icons.
 - **Tool rail** (`.ui-rail`, left edge): New page (`data-pop="rail-new"`: 1440, 834 and 390 wide via `new-frame-preset`, or a named frame via `new-frame`, F), Add a file (`data-pop="rail-file"`: a picture or a video `pick-media`, an HTML file `pick-html`), blocks (`data-pop="rail-block"`, only with a section page: `component-explorer` A, `reference` R, `autofill` G), Quick actions (`commands`, ⌘K) and a separate "…" (`data-pop="rail-more"`). Select (V) and Hand (H) stay on their keys and in Quick actions.
 - **Left panel** (`.ui-frame-panel`): three views, always the same three in the same order: 대화 (`panel-view` `chat`: the connection and what the agent changed), 레이어 (`layers`: the pages and the blocks of this page), 자료 (`assets`: Add a file, the board's pictures and videos, components and the archive). ⌘\ folds and unfolds it; its pin (`panel-pin`) keeps it beside the board.
-- **Card** (`.ui-frame-card`, right): comes with a selection. 속성 (`card-tab` `props`) holds what Design mode showed, led by what was picked, with the board's design and the approval below; 코드 (`card-tab` `code`) holds what Dev mode showed (identity, token CSS, markup, handoff). Its pin (`card-pin`) keeps it open with nothing picked. When it would cover what was picked, the board moves aside at the same zoom.
+- **Card** (`.ui-frame-card`, right): comes with a selection. 속성 (`card-tab` `props`) holds what Design mode showed, led by what was picked, with the board's design below; 코드 (`card-tab` `code`) holds what Dev mode showed (identity, token CSS, markup, handoff). Its pin (`card-pin`) keeps it open with nothing picked. When it would cover what was picked, the board moves aside at the same zoom.
 - **Request bar** (`.ui-frame-bottom`, ⌘L): in this build it never sends. With a terminal agent connected it turns the request into a line to paste (`request-copy`) and shows the agent's last change; with none, it offers the connection. Notices and the new-version card sit above it.
 - **Board only** (⇧⌘\, `board-only`): everything but the board steps away; one line says how to come back, with 보기 전용 when it is on.
-- **보기 전용** (`view-only`, person-only): holds back the person's own edits on this board; an agent's edits follow its connection setting. It is never an approval.
+- **보기 전용** (`view-only`, person-only): holds back the person's own edits on this board; an agent's edits follow its connection setting. A board kept as a record is another thing: it holds the person and agents alike until the person reopens it.
 - No control carries a native `title`; names show in one tooltip (`data-tip`, keys in `data-keys`, a reason in `data-why`).

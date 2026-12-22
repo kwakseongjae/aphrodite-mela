@@ -78,8 +78,8 @@ export function archiveDue(library: Library, now: string, open?: string): {libra
 }
 
 const date = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v));
-/** The kind fields of a saved entry: one that does not hold together goes, and never makes the library unreadable. */
+/** The kind fields of a saved entry: one that does not hold together goes, and never makes the library unreadable. (`clearedApproval` is what an older version noted of an approval.) */
 export function readKind(raw: ProjectEntry): ProjectEntry {
-  const {kindAt, kindBy, countFrom, archivedAt, archivedBy, ...entry} = raw;
+  const {kindAt, kindBy, countFrom, archivedAt, archivedBy, clearedApproval: _cleared, ...entry} = raw as ProjectEntry & {clearedApproval?: unknown};
   return {...entry, ...(date(kindAt) ? {kindAt} : {}), ...(kindBy && typeof kindBy.id === 'string' && kindBy.id.length <= 200 && typeof kindBy.name === 'string' && kindBy.name.length <= 100 ? {kindBy: {id: kindBy.id, name: kindBy.name}} : {}), ...(date(countFrom) ? {countFrom} : {}), ...(date(archivedAt) ? {archivedAt} : {}), ...(archivedBy === 'days' ? {archivedBy} : {})};
 }

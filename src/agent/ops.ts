@@ -18,6 +18,7 @@ import type {PatchOp, TextHunk} from '../ledger/patch';
 import {MAX_REASON} from '../ledger/types';
 import {MAX_PAGE_HTML} from '../free-page';
 import {MAX_PAGE_NAME, PAGE_KEYS, BLOCK_KEYS} from '../model';
+import {CHOICE_ERROR} from '../choice/choice';
 /** The first key of `value` that `known` does not name, or undefined. */
 const unknownKeys = (value: Record<string, unknown>, known: ReadonlySet<string>) => Object.keys(value).find(k => !known.has(k));
 
@@ -270,12 +271,14 @@ export function parseOps(payload: unknown): {ops: Op[]; pageId?: string} | {erro
    records (src/ledger/patch.ts). An agent can send those same ops back in `patch`, which is how
    a person's edit made on one copy is replayed onto another. They are checked for shape here and the
    result is held to what a saved project must be (see runBatch), so a patch cannot say anything the
-   project model would refuse. Approving is not among the things it can say. */
+   project model would refuse. Choosing a page is not among the things it can say. */
 
 export const MAX_PATCH = 400;
 const PATCH_OPS = ['set', 'insert_page', 'remove_page', 'move_page', 'insert_block', 'remove_block', 'move_block', 'text'] as const;
 const MAX_HUNKS = 10_000;
 const SET_ON = ['project', 'system', 'page', 'block'] as const;
+/** What the person decided, which no field of a patch says (src/choice/choice.ts). */
+const DECISIONS: ReadonlySet<string> = new Set(['choices', 'kept', 'approvedBefore', 'approvedFingerprint']);
 const FIELD = /^[a-zA-Z][a-zA-Z0-9]{0,40}$/;
 const MAX_VALUE = 4_200_000;
 
@@ -307,7 +310,7 @@ function parsePatchOne(raw: unknown, index: number): {op: PatchOp} | {error: str
       if (!on || !(SET_ON as readonly string[]).includes(on)) return {error: unknownValue(`${where}.on`, String(o.on ?? ''), SET_ON)};
       const field = str(o.field, 41);
       if (!field || !FIELD.test(field)) return {error: `${where}.field must name a field, for example "title".`};
-      if (on === 'project' && field === 'approvedFingerprint') return {error: `${where} sets the approval. Approving a direction is the person's decision, and no tool here can make it.`};
+      if (on === 'project' && DECISIONS.has(field)) return {error: `${where} sets "${field}". ${CHOICE_ERROR[0].toUpperCase()}${CHOICE_ERROR.slice(1)}`};
       if (o.unset !== undefined && o.unset !== true) return {error: `${where}.unset is either true or left out.`};
       if (o.unset === true && o.value !== undefined) return {error: `${where} has both value and unset; pick one.`};
       if (o.unset !== true && o.value === undefined) return {error: `${where} needs a value, or "unset": true to clear the field.`};
@@ -426,15 +429,14 @@ export function parseBatch(payload: unknown): {batch: Batch} | {error: string} {
     const list = p.patch as unknown[];
     if (list.length > MAX_PATCH) return {error: `${list.length} patch ops is more than the ${MAX_PATCH} allowed in one call. Split it.`};
     for (const [index, raw] of list.entries()) {
-      // The clearing a recorded edit carried (0.3-R fix 1 #9) is the edit's to make again: left out here, it comes with the edit
-      // whenever the edit changes what was approved. Alone it would take an approval away, and is refused below as before.
+      // A change recorded before 0.3-CH may carry the clearing of an approval beside its edit: left out here, as there is none to clear.
       const o = raw as Record<string, unknown> | null;
       if (o && o.op === 'set' && o.on === 'project' && o.field === 'approvedFingerprint' && o.unset === true && o.value === undefined && list.some(other => other !== raw)) continue;
       const parsed = parsePatchOne(raw, index);
       if ('error' in parsed) return parsed;
       patch.push(parsed.op);
     }
-    if (!patch.length && !ops.length) return {error: 'patch only clears the approval. Approving a direction, and taking it back, is the person\'s decision, and no tool here can make it.'};
+    if (!patch.length && !ops.length) return {error: 'patch only clears an approval, which boards no longer have, so there is nothing to apply.'};
   }
   return {batch: {ops, patch, ...(pageId ? {pageId} : {}), reason, baseRevision}};
 }

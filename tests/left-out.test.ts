@@ -13,7 +13,7 @@ import {createHash} from 'node:crypto';
 import {zipSync, strToU8} from 'fflate';
 import * as boardFile from '../src/board-file.ts';
 import {readBoardFile, writeBoardFile} from '../src/board-file.ts';
-import {initialProject, parseProject, fingerprint, approvalPrint, agentRevision, type Project} from '../src/model.ts';
+import {initialProject, parseProject, fingerprint, designHash, agentRevision, type Project} from '../src/model.ts';
 import {diffProject} from '../src/ledger/patch.ts';
 import {importedProject} from '../src/workspace/library.ts';
 import {exportPage} from '../src/page-export.ts';
@@ -75,11 +75,11 @@ test('a project file opened from disk counts every file it names as not carried'
   assert.deepEqual([...(read.leftOut ?? [])].sort(), [MINE, 'local:0123456789abcdef'].sort());
 });
 
-test('the list is no part of the design: not in the fingerprint, the approval, the revision or the ledger, and a read keeps it', () => {
+test('the list is no part of the design: not in its prints, the revision or the ledger, and a read keeps it', () => {
   const p = initialProject();
   const q = {...JSON.parse(JSON.stringify(p)), leftOut: [MINE]} as Project;
   assert.equal(fingerprint(q), fingerprint(p));
-  assert.equal(approvalPrint(q), approvalPrint(p));
+  assert.equal(designHash(q), designHash(p));
   assert.equal(agentRevision(q), agentRevision(p));
   assert.deepEqual(diffProject(p, q), []);
   assert.deepEqual((parseProject(JSON.stringify(q)) as Project & {leftOut?: string[]}).leftOut, [MINE]);

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initialProject, parseProject, isApproved, fingerprint } from '../src/model';
+import { initialProject, parseProject } from '../src/model';
 import { normalizeLines, suggestCopy, composeDirections, type ReferenceAnalysis } from '../src/reference';
 import { sceneManifest, componentIdentity } from '../src/components';
 
@@ -25,11 +25,10 @@ test('three candidates have distinct real variants, same tokens, unique identiti
   const filled = composeDirections(p, analysis, suggestCopy(analysis.lines, p), true);
   assert.equal(filled[0].blocks[1].image, analysis.crop);
 });
-test('chosen direction round-trips with evidence, invalidates approval and exports the registry', () => {
-  const p = initialProject(); p.approvedFingerprint = fingerprint(p);
+test('chosen direction round-trips with evidence and exports the registry', () => {
+  const p = initialProject();
   p.pages.push(composeDirections(p, analysis, suggestCopy(analysis.lines, p), true)[2]);
   const parsed = parseProject(JSON.stringify(p));
-  assert.equal(isApproved(parsed), false);
   assert.equal(parsed.pages[1].referenceEvidence?.direction, 'stacked');
   const scene = sceneManifest(parsed);
   assert.equal(scene.pages[1].nodes[1].componentId, 'aphrodite.hero');

@@ -4,12 +4,13 @@
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialProject, fingerprint, isApproved, makeBlock, type Project} from '../src/model.ts';
+import {initialProject, fingerprint, makeBlock, type Project} from '../src/model.ts';
 import {parseBatch, type Batch} from '../src/agent/ops.ts';
 import {runBatch} from '../src/agent/apply.ts';
 import {htmlWindow} from '../src/free-page.ts';
 import {applyPatch, isViewOnly, diffProject} from '../src/ledger/patch.ts';
-import {begin, end, step, newHistory} from '../src/ledger/session.ts';
+import {begin, choose, end, step, newHistory} from '../src/ledger/session.ts';
+import {shownPrints} from '../src/choice/choice.ts';
 import {emptyLedger, designOf} from '../src/ledger/ledger.ts';
 import {sanitizeSpace} from '../src/editor/space.ts';
 
@@ -107,10 +108,11 @@ test('what an html page may hold is checked where it is written: no paths on thi
   assert.ok(!sections.ok && /has no sections/.test(sections.error), sections.ok ? 'a patch cannot put sections on an html page' : sections.error);
 });
 
-test('no html path writes the approval: a changed page is simply not the one the person approved', () => {
+test('no html path writes a choice: a page an agent changes is no longer the one the person chose as it was', () => {
   const {project, id} = withFreePage();
-  project.approvedFingerprint = fingerprint(project);
-  assert.ok(isApproved(project), 'the person approved this composition');
+  project.ledger = emptyLedger();
+  const history = newHistory(project), done = choose(project, {act: 'choose', page: id, shown: shownPrints(project, project.pages.map(p => p.id))}, {author: {kind: 'person', name: 'you'}, person: {id: '', name: ''}, at: '2026-12-22T00:00:00.000Z', id: 'c1'}, history, 'choice:make');
+  assert.ok(done.ok, JSON.stringify(done));
   const payloads: Record<string, unknown>[] = [
     {ops: [{op: 'html_set', page_id: id, html: '<p>Other</p>'}]},
     {ops: [{op: 'html_replace', page_id: id, find: 'Three things', replace: 'Two things'}]},
@@ -119,22 +121,18 @@ test('no html path writes the approval: a changed page is simply not the one the
   for (const payload of payloads) {
     const result = runBatch(project, batch(payload), '');
     assert.ok(result.ok, result.ok ? '' : result.error);
-    if (!result.ok) continue;
-    assert.equal(isApproved(result.project), false, 'the changed page is not the approved one');
+    if (result.ok) assert.deepEqual(result.project.choices, project.choices, 'a batch leaves the choice to the ledger');
   }
-  assert.ok('error' in parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [{op: 'text', on: 'project', page_id: id, field: 'approvedFingerprint', hunks: [{at: 0, remove: '', insert: 'x'}]}]}), 'a text diff cannot reach the approval');
-  project.ledger = emptyLedger();
-  const history = newHistory(project), before = begin(project, history);
-  const changed = runBatch(project, batch(payloads[0]), '');
+  for (const field of ['choices', 'kept', 'approvedFingerprint']) assert.ok('error' in parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [{op: 'text', on: 'project', page_id: id, field, hunks: [{at: 0, remove: '', insert: 'x'}]}]}), `a text diff cannot reach ${field}`);
+  const before = begin(project, history), changed = runBatch(project, batch(payloads[0]), '');
   assert.ok(changed.ok);
   if (!changed.ok) return;
   const current = {...changed.project, ledger: project.ledger};
   end(current, before, {author: AGENT, source: 'agent:apply', reason: REASON}, history);
-  // 0.3-R: the fingerprint the changed page no longer matches goes with the change, in the agent's own change.
-  assert.equal(current.approvedFingerprint, undefined, 'the stale fingerprint went with the change');
+  assert.deepEqual(current.choices!.standing!.look!.by, [AGENT], 'it says who changed the page');
   const undone = step(current, 'undo', history, AGENT)!;
   assert.equal(undone.project.pages.find(p => p.id === id)!.html, project.pages.find(p => p.id === id)!.html, 'an agent\'s undo of its own html change takes it back');
-  assert.equal(isApproved(undone.project), false, 'and brings back no approval: that is the person\'s to give again');
+  assert.ok(undone.project.choices!.standing!.look, 'and leaves the look to the person');
 });
 
 test('a media item arrives with media_add (0.3-P2), not through a patch', () => {

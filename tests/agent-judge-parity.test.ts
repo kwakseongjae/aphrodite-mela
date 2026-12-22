@@ -1,9 +1,11 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  judge,leaseHeld,mayWrite,normalizeCaller,HUMAN,HUMAN_IDLE_MS,LEASE_IDLE_MS,HUMAN_ONLY_KIND,HUMAN_ONLY_ERROR,DOOR_KIND,DOOR_ERROR,ANYONE,
+  judge,leaseHeld,mayWrite,normalizeCaller,HUMAN,HUMAN_IDLE_MS,LEASE_IDLE_MS,HUMAN_ONLY_KIND,BOARD_KIND,humanOnlyError,DOOR_KIND,DOOR_ERROR,ANYONE,
   type Authority,type Mode,type Verdict,
 } from '../src/agent/authority';
+import {CHOICE_ERROR} from '../src/choice/choice';
+import {KIND_ERROR} from '../src/workspace/kinds';
 
 /**
  * 0.3-2 step 1 moves the permission rule from three hard-coded kind lists onto the command table's
@@ -19,7 +21,7 @@ const isAskBefore=(kind:string)=>askKindsBefore.includes(kind);
 const isWriteBefore=(kind:string)=>writeKindsBefore.includes(kind);
 
 function judgeBefore(kind:string,caller:string,a:Authority):Verdict{
-  if(kind===HUMAN_ONLY_KIND)return {allow:false,status:403,error:HUMAN_ONLY_ERROR};
+  if(kind===HUMAN_ONLY_KIND||kind===BOARD_KIND)return {allow:false,status:403,error:humanOnlyError(kind)};
   if(kind===DOOR_KIND)return {allow:false,status:403,error:DOOR_ERROR};
   if(isReadBefore(kind)||isAskBefore(kind))return {allow:true,hold:a.holder};
   if(!isWriteBefore(kind))return {allow:false,status:403,error:`unknown command kind "${kind}".`};
@@ -76,10 +78,11 @@ test('the grade-driven rule gives every verdict the kind lists gave, word for wo
   assert.equal(compared,kinds.length*modes.length*holders.length*alloweds.length*callers.length);
 });
 
-test('approving and answering for the door stay refused with their own words, in every mode',()=>{
+test('choosing, a board\'s kind and answering for the door stay refused with their own words, in every mode',()=>{
   for(const mode of modes)for(const holder of holders){
     const a:Authority={mode,holder,now:NOW,allowed:[ANYONE]};
-    assert.deepEqual(judge(HUMAN_ONLY_KIND,'claude-code',a),{allow:false,status:403,error:HUMAN_ONLY_ERROR});
+    assert.deepEqual(judge(HUMAN_ONLY_KIND,'claude-code',a),{allow:false,status:403,error:CHOICE_ERROR});
+    assert.deepEqual(judge(BOARD_KIND,'claude-code',a),{allow:false,status:403,error:KIND_ERROR});
     assert.deepEqual(judge(DOOR_KIND,'claude-code',a),{allow:false,status:403,error:DOOR_ERROR});
   }
 });

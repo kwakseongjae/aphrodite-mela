@@ -9,7 +9,7 @@ import {personOnlyRow, commandById} from '../src/agent/commands.mjs';
 const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
 const caseOf = (name: string) => { const at = main.indexOf(`case '${name}':`); assert.ok(at >= 0, name); return main.slice(at, main.indexOf('\n', at)); };
 
-/* 1 (high): reloading from disk puts the saved copy back, an approved one included, over a draft whose save failed. It is
+/* 1 (high): reloading from disk puts the saved copy back, its choice included, over a board whose save failed. It is
    the person's alone, by the table and in the handler, before the library is replaced. */
 test('reloading from disk is the person\'s alone: an agent\'s command is refused, and the handler asks who pressed before it reads the disk', () => {
   assert.equal(personOnlyRow('disk-reload'), 'outside.disk-reload');
@@ -17,28 +17,26 @@ test('reloading from disk is the person\'s alone: an agent\'s command is refused
   assert.match(caseOf('disk-reload'), /case 'disk-reload': if\(refusal\(d,'outside\.disk-reload'\)\)break;await reloadFromDisk\(/);
 });
 
-/* 4: what an approve button was drawn over names the board. */
-test('an approve button holds the board it was drawn for', () => {
-  assert.match(main, /function shownState\(\)\{return `\$\{project\.id\}\|\$\{fingerprint\(project\)\}\|/);
-  assert.match(main, /if\(el\.dataset\.shown!==shownState\(\)\)\{seen=false;return;\}/);
-});
-
 /* 8: libraries frozen as v0.2.4 and main (374480b) wrote them, each with what its own reader said of every board (made by
-   that code, from a checkout of it). What was approved there is approved on the first read here; a draft stays a draft. */
-import {readLibrary, LIBRARY_KEY} from '../src/workspace/library.ts';
-import {isApproved} from '../src/model.ts';
-for (const name of ['library-v0.2.4.json', 'library-main-374480b.json']) test(`a library ${name.slice(8, -5)} wrote keeps every approval its own reader saw, and no other`, () => {
+   that code, from a checkout of it). What was approved there keeps that fact on the first read here, and becomes no choice. */
+import {readLibrary, readTidied, LIBRARY_KEY} from '../src/workspace/library.ts';
+for (const name of ['library-v0.2.4.json', 'library-main-374480b.json']) test(`a library ${name.slice(8, -5)} wrote keeps the fact of every approval its own reader saw, of no other, and none is a choice`, () => {
   const frozen = JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8')) as {library: string; approved: Record<string, boolean>};
   assert.ok(Object.values(frozen.approved).filter(Boolean).length >= 4, 'it holds approved boards');
   assert.ok(frozen.library.includes('"lineHeight":1.5,"weight":400,"size":16'), 'and a type role stored in another key order');
   const read = readLibrary({getItem: k => k === LIBRARY_KEY ? frozen.library : null, setItem: () => {}});
-  for (const e of read.entries) assert.equal(isApproved(e.project), frozen.approved[e.project.id], e.project.id);
+  for (const e of read.entries) assert.deepEqual([!!e.project.approvedBefore, 'approvedFingerprint' in e.project, e.project.choices], [frozen.approved[e.project.id], false, undefined], e.project.id);
+  assert.ok(readTidied(read), 'written back once');
+  const again = readLibrary({getItem: k => k === LIBRARY_KEY ? JSON.stringify(read) : null, setItem: () => {}});
+  assert.ok(!readTidied(again));
+  again.entries[0].project.name = 'Changed';
+  for (const e of again.entries) assert.equal(!!e.project.approvedBefore, frozen.approved[e.project.id], 'and it stays a fact when the board changes');
 });
 
 /* 3: a page or a block an agent puts in carries only what a page or a block has; and whatever a read keeps, a change can
-   record, so the person's undo brings back exactly the board they approved. */
+   record, so the person's undo brings back exactly the board as it was. */
 import {parseBatch} from '../src/agent/ops.ts';
-import {initialProject, approvalPrint, parseProject, fingerprint, type Project} from '../src/model.ts';
+import {initialProject, parseProject, fingerprint, type Project} from '../src/model.ts';
 import {begin, end, newHistory, step} from '../src/ledger/session.ts';
 const REASON = 'Replacing a page.';
 test('a page or block an agent inserts with a property no page or block has is refused, naming it', () => {
@@ -54,27 +52,26 @@ test('a page or block an agent inserts with a property no page or block has is r
     assert.match((got as {error: string}).error, new RegExp(name));
   }
 });
-test('a page read keeps only what a page has, so the record of a change sees everything an approval sees', () => {
+test('a page read keeps only what a page has, so the record of a change sees all of it', () => {
   const p = initialProject() as Project & {pages: (Project['pages'][number] & {sneaky?: number})[]};
   p.pages[0].sneaky = 1;
   const read = parseProject(JSON.stringify(p)) as typeof p;
   assert.equal(read.pages[0].sneaky, undefined);
-  // An approved board, a same-id page replaced with an extra property behind the agent door, and the person's undo.
-  const q = initialProject(); q.approvedFingerprint = approvalPrint(q);
+  // A same-id page replaced with an extra property behind the agent door, and the person's undo.
+  const q = initialProject();
   const h = newHistory(q), before = begin(q, h);
-  const replaced = parseProject(JSON.stringify({...q, pages: [{...q.pages[0], sneaky: 1}]}));
-  Object.assign(q, {pages: replaced.pages}); delete q.approvedFingerprint;
+  const replaced = parseProject(JSON.stringify({...q, pages: [{...q.pages[0], name: 'Replaced', sneaky: 1}]}));
+  Object.assign(q, {pages: replaced.pages});
   end(q, before, {author: {kind: 'agent', name: 'bot'}, source: 'agent:apply', reason: 'x'}, h);
   const undone = step(q, 'undo', h, {kind: 'person', name: 'you'})!.project;
-  assert.equal(fingerprint(undone), fingerprint(before), 'the undo gives back the design approved');
-  assert.equal(isApproved(undone), true, 'and the approval with it');
+  assert.equal(fingerprint(undone), fingerprint(before), 'the undo gives back the design');
 });
 
-test('over random histories, undoing every change gives back the design the approval was made on, approval and all', () => {
+test('over random histories, undoing every change gives back the design they started from', () => {
   let seed = 7;
   const rand = (n: number) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
   for (let run = 0; run < 40; run++) {
-    const p = initialProject(); p.approvedFingerprint = approvalPrint(p);
+    const p = initialProject();
     const start = fingerprint(p), h = newHistory(p);
     const steps = 1 + rand(8);
     for (let i = 0; i < steps; i++) {
@@ -94,7 +91,6 @@ test('over random histories, undoing every change gives back the design the appr
     let cur: Project = p;
     for (let i = 0; i < steps; i++) { const s = step(cur, 'undo', h, {kind: 'person', name: 'you'}); if (s) cur = s.project; }
     assert.equal(fingerprint(cur), start, `run ${run}`);
-    assert.equal(isApproved(cur), true, `run ${run}: approved again`);
   }
 });
 
@@ -134,28 +130,14 @@ test('the live revision is known with nothing after it, and a frame moved since 
   assert.match(main, /changesSince\(project\.ledger,baseRevision,\{limit:20,moved:true,current:now\}\)/, 'as a 409 asks');
 });
 
-/* 9: a clearing at the library's edge is in the board's ledger too; replaying a recorded edit whose clearing came with it works. */
-import {readLibrary as readLib, upsertProject as upsert, LIBRARY_KEY as KEY} from '../src/workspace/library.ts';
-test('a stale fingerprint dropped where a library is read or a board saved is recorded in that board\'s ledger, by the system', () => {
-  const p = initialProject(); p.approvedFingerprint = approvalPrint(p); p.brief = 'Changed behind the ledger';
-  const read = readLib({getItem: k => k === KEY ? JSON.stringify({version: 1, entries: [{project: p, createdAt: 'x', updatedAt: '2026-11-23T00:00:00.000Z', pinned: false, archived: false}].map(e => ({...e, createdAt: e.updatedAt}))}) : null, setItem: () => {}});
-  const last = read.entries[0].project.ledger?.changes.at(-1);
-  assert.ok(last, 'the read recorded it');
-  assert.equal(last!.author.name, 'system');
-  assert.match(last!.reason ?? '', /Approval cleared/);
-  assert.ok(last!.ops.some(op => op.op === 'set' && op.field === 'approvedFingerprint'));
-  const q = initialProject(); q.approvedFingerprint = approvalPrint(q); q.name = 'Changed too';
-  const saved = upsert({version: 1, entries: []}, q).entries[0].project;
-  assert.match(saved.ledger?.changes.at(-1)?.reason ?? '', /Approval cleared/, 'and so is a save');
-  assert.match(q.ledger?.changes.at(-1)?.reason ?? '', /Approval cleared/, 'in the board in memory as on disk');
-});
+/* 9: a change an older version recorded may carry the clearing of an approval: replaying it works. */
 test('a recorded edit replayed with the clearing it carried lands; the clearing alone, or an approval written, is still refused', () => {
   const page = initialProject().pages[0].id;
   const unset = {op: 'set', on: 'project', field: 'approvedFingerprint', unset: true};
   const withEdit = parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [unset, {op: 'set', on: 'page', page_id: page, field: 'name', value: 'Renamed'}]});
   assert.ok('batch' in withEdit, JSON.stringify(withEdit));
-  if ('batch' in withEdit) assert.ok(!withEdit.batch.patch.some(op => op.op === 'set' && op.field === 'approvedFingerprint'), 'the clearing is left to the edit, which makes it');
-  assert.ok('error' in parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [unset]}), 'alone it would take an approval away');
+  if ('batch' in withEdit) assert.ok(!withEdit.batch.patch.some(op => op.op === 'set' && op.field === 'approvedFingerprint'), 'the clearing is left out: there is none to clear');
+  assert.ok('error' in parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [unset]}), 'alone it says nothing');
   assert.ok('error' in parseBatch({reason: REASON, base_revision: 'r2:1:2:3', patch: [{op: 'set', on: 'project', field: 'approvedFingerprint', value: 'x'}, {op: 'set', on: 'page', page_id: page, field: 'name', value: 'R'}]}), 'a value is an approval written');
 });
 
@@ -173,7 +155,7 @@ test('every library put in the disk\'s line goes through libraryText', () => {
 });
 
 /* 11: text cut to a length is cut on whole characters wherever it goes out: a concise contract's brief, a media item's name,
-   the reason a clearing records, a run's intent. */
+   a run's intent. */
 import {designContract} from '../src/agent/contract.ts';
 import {clip} from '../src/text.ts';
 import {halfPair} from '../src/free-page.ts';
@@ -183,10 +165,9 @@ test('text cut to a length never ends on half a pair', () => {
   const brief = (designContract(p, '') as {project: {brief: string}}).project.brief;
   assert.equal(halfPair(brief), -1, 'the concise contract\'s brief');
   assert.equal(halfPair(clip('i'.repeat(1199) + EMOJI, 1200)) + halfPair(clip('m'.repeat(99) + EMOJI, 100)), -2, 'clip keeps whole surrogate pairs');
-  const q = initialProject(); q.approvedFingerprint = approvalPrint(q);
-  const h = newHistory(q), b = begin(q, h); q.brief = 'x';
-  const c = end(q, b, {author: {kind: 'agent', name: 'bot'}, source: 'agent:apply', reason: 'r'.repeat(500 - 'Approval cleared: only the person brings an approval back.'.length - 3 - 1) + EMOJI + 'r'.repeat(80)}, h)!;
-  assert.equal(halfPair(c.reason!), -1, 'the reason a clearing records');
+  const q = initialProject(), h = newHistory(q), b = begin(q, h); q.brief = 'x';
+  const c = end(q, b, {author: {kind: 'agent', name: 'bot'}, source: 'agent:apply', reason: 'r'.repeat(499) + EMOJI + 'r'.repeat(80)}, h)!;
+  assert.equal(halfPair(c.reason!), -1, 'the reason a change records');
   assert.ok(!c.reason!.includes('\uFFFD'), 'cut, not mended');
   assert.match(readFileSync(new URL('../src/agent/apply.ts', import.meta.url), 'utf8'), /name: clip\(name, MAX_PAGE_NAME\)/, 'a media item\'s name');
 });

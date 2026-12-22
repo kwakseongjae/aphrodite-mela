@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialProject,parseProject,fingerprint,makeBlock} from '../src/model';
 import {pinShelf,preserveShelf,validShelf,shelfPage,SHELF_PAGE_SIZE} from '../src/design/shelf';
-test('shelf roundtrips per project without changing approved composition',()=>{
+test('shelf roundtrips per project without changing the composition',()=>{
  const a=initialProject(),b=initialProject(),before=fingerprint(a);const c={kind:'button' as const,provider:'mui',variant:'outline'};
  assert.equal(pinShelf(a,c),'added');assert.equal(pinShelf(a,c),'duplicate');assert.equal(a.shelf?.length,1);assert.equal(b.shelf,undefined);
  assert.equal(fingerprint(a),before);assert.deepEqual(parseProject(JSON.stringify(a)).shelf,[c]);assert.equal(parseProject(JSON.stringify(b)).shelf,undefined);

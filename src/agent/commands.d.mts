@@ -41,7 +41,7 @@ export type Row = {
   revision: 'checked' | 'none';
   /**
    * The ledger sources the row writes; `commit()` refuses any other. Non-null exactly for edits that
-   * are not screen verbs, and for approving. An `agent:` source is what an agent's own call writes.
+   * are not screen verbs, and for choosing a page. An `agent:` source is what an agent's own call writes.
    */
   ledger: {sources: string[]} | null;
   author: 'transport' | 'person-only';

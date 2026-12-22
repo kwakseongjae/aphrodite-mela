@@ -123,15 +123,15 @@ test('allow dialog focuses the container, ignores stray Enter/Space, tabs Not no
   }
   assert.equal(await page.locator('.connect-switch').count(),0);
 });
-test('Enter on Draw again never redoes an approval on the palette exposed by redraw',async()=>{
+test('Enter on Draw again never redoes a choice on the palette exposed by redraw',async()=>{
   const {page}=rig;
-  // The approval and its Undo are ordinary trusted presses, leaving a real Redo on the palette.
-  await scene('pick');await page.locator('[data-action="approve"]').focus();await page.keyboard.press('Enter');
-  assert.equal(await scene('approved'),true);await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);
+  // The choice and its Undo are ordinary trusted presses, leaving a real Redo on the palette.
+  await scene('chooseControl');await page.locator('#test-choose').focus();await page.keyboard.press('Enter');
+  assert.equal(await scene('chosen'),true);await page.keyboard.press('Control+z');assert.equal(await scene('chosen'),false);
   await scene('palette');const redo=page.locator('[data-palette][data-action="redo"]');await redo.focus();
   await redo.evaluate(el=>el.classList.add('is-active'));await scene('sheet');
   await page.keyboard.down('Enter');await page.keyboard.up('Enter');
-  assert.equal(await page.locator('.fatal-scrim').count(),0);assert.equal(await scene('approved'),false);
+  assert.equal(await page.locator('.fatal-scrim').count(),0);assert.equal(await scene('chosen'),false);
   assert.equal(await page.locator('#command-list').count(),1);
 });
 test('palette navigation leaves a focused toast alone',async()=>{
@@ -408,13 +408,13 @@ test('a rail menu opened by keyboard takes focus to its first row, and Escape cl
   assert.ok(await group.evaluate(el=>el===document.activeElement));
 });
 
-test('Space pans over a focused editor button and never approves the board',async()=>{
-  const {page}=rig;await scene('pick');await page.locator('[data-action="approve"]').focus();
+test('Space pans over a focused editor button and never presses it',async()=>{
+  const {page}=rig;await scene('chooseControl');await page.locator('#test-choose').focus();
   await page.keyboard.down('Space');
   assert.equal(await page.locator('#canvas-scroll.pan-ready').count(),1);
   await page.keyboard.up('Space');
   assert.equal(await page.locator('#canvas-scroll.pan-ready').count(),0);
-  assert.equal(await scene('approved'),false);
+  assert.equal(await scene('chosen'),false);
 });
 
 test('Space dismisses the focused toast without panning',async()=>{
@@ -1164,26 +1164,26 @@ test('an unnamed batch is refused, and a named batch lands on its page though an
   assert.equal(after.active_page_id,other.page_id);
 });
 
-test('a named redo cannot restore approval and the person can still redo their approval',async()=>{
-  const {page}=rig;await scene('mark');await scene('pick');
-  await page.locator('[data-action="approve"]').focus();await page.keyboard.press('Enter');
-  assert.equal(await scene('approved'),true);
-  const approveSeq=String((await agentCall('state')).seq);
-  await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);
+test('a named redo cannot restore the choice and the person can still redo their own',async()=>{
+  const {page}=rig;await scene('mark');await scene('chooseControl');
+  await page.locator('#test-choose').focus();await page.keyboard.press('Enter');
+  assert.equal(await scene('chosen'),true);
+  const chooseSeq=String((await agentCall('state')).seq);
+  await page.keyboard.press('Control+z');assert.equal(await scene('chosen'),false);
   const rev=(await agentCall('state')).revision;
   for(const [kind,payload] of [
-    ['act',{action:'redo',data:{seq:approveSeq}}],['ui',{action:'act',name:'redo',data:{seq:approveSeq}}],
+    ['act',{action:'redo',data:{seq:chooseSeq}}],['ui',{action:'act',name:'redo',data:{seq:chooseSeq}}],
   ] as const){
     assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step',base_revision:rev})).status,403);
-    assert.equal(await scene('approved'),false);
+    assert.equal(await scene('chosen'),false);
   }
   for(const [kind,payload] of [
     ['command',{query:'Redo'}],['ui',{action:'command',query:'Redo'}],
   ] as const){
     assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step',base_revision:rev})).status,403);
-    assert.equal(await scene('approved'),false);
+    assert.equal(await scene('chosen'),false);
   }
-  await page.keyboard.press('Control+Shift+z');assert.equal(await scene('approved'),true);
+  await page.keyboard.press('Control+Shift+z');assert.equal(await scene('chosen'),true);
 });
 
 /* 0.3-N4: looking a kept link up makes the app fetch an address; an agent with the door open is told it is the person's press. */

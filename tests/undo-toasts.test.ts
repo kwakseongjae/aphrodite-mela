@@ -5,7 +5,7 @@
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialProject,isApproved,systems,canonicalSystem,currentPage,catalog,makeBlock,type Project} from '../src/model';
+import {initialProject,systems,canonicalSystem,currentPage,catalog,makeBlock,type Project} from '../src/model';
 import {pushToast,expireToasts,toastHtml,settleUndo,type Toast} from '../src/design/toasts';
 import {stepForScreen,HumanOnlyStep,StepDoesNotFit} from '../src/ledger/session';
 import {ensureSpace,tidyFrames} from '../src/editor/space';
@@ -99,10 +99,10 @@ test('placing a component offers Undo for that one',async()=>{
 });
 
 
-test('applying a theme draft offers Undo for the draft, and approves nothing',async()=>{
+test('applying a theme draft offers Undo for the draft, and chooses nothing',async()=>{
   const p=board(),s=editor(p,[],{applyThemeProposal});
   await oneStep(s,q=>q.system,()=>{s.themeDraft=themeProposal(s.project,'#2255cc','serif');return s.action(press('proposal-apply'),person(),true);});
-  assert.equal(isApproved(s.project),false,'nothing was approved along the way');
+  assert.equal(s.project.choices,undefined,'nothing was chosen along the way');
 });
 
 test('removing a component offers Undo for the removal',async()=>{

@@ -39,6 +39,10 @@ test('the person chooses, gives the reason and takes it back, and ⌘Z takes bac
   assert.equal(ledger.changes.at(-1).source, 'choice:make');
   assert.match(await toasts(), /‘가’ 페이지를 골랐어요/);
   assert.equal((await agent('state')).revision, revision, 'what an agent read is still current');
+  const [state, contract, changes, build] = [await agent('state'), await agent('contract'), await agent('changes', {since: revision}), await agent('export')];
+  for (const [name, reply] of Object.entries({state, contract, changes, build})) assert.deepEqual([reply.choice?.status, reply.choice?.page_id, reply.choice?.reason], ['chosen', 'free-0', '첫 화면이 또렷해요'], `${name} says the choice`);
+  assert.equal((await agent('changes', {since: state.seq - 1})).changes.at(-1).choice.act, 'choose');
+  assert.equal(state.state.choice, 'chosen');
   await press({action: 'choice-reason', choice: choices.standing.id, reason: '더 나은 이유'});
   assert.equal((await board()).choices.standing.reason, '더 나은 이유');
   await press({action: 'choice-withdraw', choice: choices.standing.id});
@@ -63,7 +67,6 @@ test('no press made by code and no agent on any transport chooses, gives a reaso
   const was = JSON.stringify([(await board()).choices, await scene('entry()').then((e: any) => e.kind)]), choice = (await board()).choices.standing.id, seq = (await agent('state')).seq;
   const acts: Record<string, string>[] = [{action: 'choice-make', page: 'free-1', shown: await scene<string>('shown()')}, {action: 'choice-reason', choice, reason: 'x'}, {action: 'choice-withdraw', choice}, {action: 'kind-set', id: await id(), kind: 'record'}, {action: 'kind-reopen', id: await id()}];
   for (const data of acts) { await rig.page.evaluate(d => { (window as any).scene.control(d); (document.querySelector('#test-control') as HTMLButtonElement).click(); }, data); }
-  const {action: _a, ...named} = acts[0];
   for (const door of ['mark()', 'resetDoor([])']) {
     await scene(door);
     for (const surface of ['loopback', 'mcp', 'inApp']) for (const {action, ...data} of acts) for (const [kind, payload] of [[action, data], ['human.' + action, data], ['act', {action, data}], ['ui', {action: 'act', name: action, data}], ['command', {query: action}], ['ui', {action: 'command', query: action}]] as const) {
@@ -75,7 +78,6 @@ test('no press made by code and no agent on any transport chooses, gives a reaso
   for (const next of ['choice-anything-new', 'kind-anything-new', 'choice', 'kind']) assert.equal((await agent('act', {action: next})).code, 'person_only', next);
   assert.equal(JSON.stringify([(await board()).choices, await scene('entry()').then((e: any) => e.kind)]), was);
   assert.equal((await agent('state')).seq, seq);
-  void named;
 });
 
 test('an agent\'s change to the chosen page asks for another look, and neither its undo nor the person\'s settles it', async () => {

@@ -19,9 +19,8 @@ import type {Act} from '../choice/choice';
 import {clip, wholeText} from '../text';
 export {readLedger, compact, slim, forSaving, capAnchors, MAX_ANCHORS, LEDGER_BUDGET, LEDGER_RESERVE, MAX_REASON, UNKNOWN, type Author, type Change, type Ledger} from './types';
 
-/** `cleared`: the change cleared the approval as the system does (src/ledger/session.ts), and wrote none of its own. */
 /** `choice`: the person's act on the choice, which no op says; its step is theirs alone. */
-export type UndoEntry = {seq: number; ops: PatchOp[]; inverse: PatchOp[]; cleared?: true; choice?: Act};
+export type UndoEntry = {seq: number; ops: PatchOp[]; inverse: PatchOp[]; choice?: Act};
 
 export const UNDO_LIMIT = 200;
 

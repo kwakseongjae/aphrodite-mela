@@ -42,7 +42,7 @@ test('an export names, reads and saves the board open when Save was pressed, nev
     if (name !== 'download-page-html') assert.match(body, /resolveLocalBytes\(id,board\.id\)/, `${name}: the library of the board held, by its id`);
   }
   // An agent's export of the files goes the same way.
-  const agentExport = main.slice(main.indexOf("if(c.format==='files'){"), main.indexOf('approved:isApproved(', main.indexOf("if(c.format==='files'){")) + 40);
+  const agentExport = main.slice(main.indexOf("if(c.format==='files'){"), main.indexOf('choice:toldOfChoice(', main.indexOf("if(c.format==='files'){")) + 40);
   assert.doesNotMatch(agentExport.slice(agentExport.indexOf('await ')), /\bproject\b/, 'an agent\'s export of the files too');
   assert.doesNotMatch(agentExport, /\b(?:exportRun|recordRun|receipt)\(/, 'an agent\'s export carries no run receipts');
   assert.match(agentExport, /resolveLocalBytes\(id,board\.id\)/);

@@ -7,9 +7,10 @@
  * The colours written here are the ones the pages are actually painted with, resolved rather than
  * only what the system happens to name, because a developer reading this needs the real value.
  */
-import {isApproved, type DesignSystem, type Project} from '../model';
+import {type DesignSystem, type Project} from '../model';
 import {semanticTokens, resolveTokens, typeRoles, type TypeRole} from './tokens';
 import {fontStack} from './fonts';
+import {choiceLine} from '../choice/told';
 
 /** Token names an imported system defined that nothing here paints. Written back so they survive. */
 function carriedLines(s: DesignSystem): string {
@@ -68,8 +69,8 @@ User-authored copy is preserved without translation. HTML selects ko when page c
 <!-- design-md:section governance -->
 ## 7. Governance
 Authority kind: project-owned prototype brief; this is not an adopted OmD Bound System or a certified Portable Core document.
-Priority: explicit user instruction, repository facts, this project contract, then external inspiration. Unknown values remain absent at the smallest unresolved boundary. Extensions must be reviewed and recorded before adopting them. Changes invalidate the workbench's visual approval.
-Review status: ${isApproved(p) ? 'Visually approved in Aphrodite for this exact project content.' : 'Draft; visual approval still required.'}
+Priority: explicit user instruction, repository facts, this project contract, then external inspiration. Unknown values remain absent at the smallest unresolved boundary. Extensions must be reviewed and recorded before adopting them.
+Chosen page: ${choiceLine(p)}
 Reference provenance: ${s.source}
 The original imported DESIGN.md, if present, is preserved in SOURCE-DESIGN.md. This projection does not silently claim to implement every rule from that source.
 `;

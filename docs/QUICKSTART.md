@@ -26,7 +26,7 @@ Where things live: projects and the per-project vault are under `~/Library/Appli
 | Edit | Click the hero, change the title in the inspector | The canvas updates as you type |
 | Connect | Allow the named agent’s request | The connection mark counts their changes. Keep editing alongside them. |
 | Handoff | Select a block, open the card's **Code** tab; copy markup or page HTML | Read-only code view |
-| Approve & export | Click **Approve direction**, then **Export** → **Download handoff .zip** | `PROMPT.md`, `DESIGN.md`, `tokens.json`, HTML with your images, project file |
+| Export | **Export** → **Download handoff .zip** | `PROMPT.md`, `DESIGN.md`, `tokens.json`, HTML with your images, project file |
 
 ## 4 · Connect your agent
 

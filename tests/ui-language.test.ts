@@ -1,25 +1,24 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {UI_LANGUAGE_KEY,readUiLanguage,detectUiLanguage,saveUiLanguage,setContentLanguage,languageSettingsHtml} from '../src/i18n';
-import {initialProject,fingerprint,isApproved,parseProject,makeBlock} from '../src/model';
+import {initialProject,parseProject,makeBlock} from '../src/model';
 import {workspaceHome,projectCards} from '../src/workspace/home';
 import {upsertProject,type Library} from '../src/workspace/library';
 import {vibeLanguageFormHtml,localizedVibePreviewHtml} from '../src/design/vibe-language-form';
 import {planVibe} from '../src/design/vibe';
 test('device UI preference is separate from project and safely handles invalid storage',()=>{
  const data=new Map<string,string>();const storage={getItem:(key:string)=>data.get(key)??null,setItem:(key:string,value:string)=>{data.set(key,value);}};
- const p=initialProject();p.approvedFingerprint=fingerprint(p);const before=JSON.stringify(p);
+ const p=initialProject();const before=JSON.stringify(p);
  assert.equal(readUiLanguage(storage),'en');saveUiLanguage(storage,'ko');assert.equal(readUiLanguage(storage),'ko');
- assert.equal(JSON.stringify(p),before);assert.equal(isApproved(p),true);
+ assert.equal(JSON.stringify(p),before);
  data.set(UI_LANGUAGE_KEY,'fr');assert.equal(readUiLanguage(storage),'en');
  assert.equal(readUiLanguage({getItem(){throw new Error('unavailable');}}),'en');
  assert.throws(()=>saveUiLanguage({setItem(){throw new Error('full');}},'en'),/full/);
  assert.match(languageSettingsHtml('ko'),/앱 조작 언어/);assert.doesNotMatch(languageSettingsHtml('ko'),/name="contentLanguage"/);
 });
-test('content preference can change with no fill operation; content preserved and approval invalidated',()=>{
- const p=initialProject();p.approvedFingerprint=fingerprint(p);const snapshot=JSON.stringify(p),pages=JSON.stringify(p.pages);
- setContentLanguage(p,'ko');assert.equal(p.contentLanguage,'ko');assert.equal(JSON.stringify(p.pages),pages);assert.equal(isApproved(p),false);
- assert.equal(isApproved(parseProject(snapshot)),true);
+test('content preference can change with no fill operation; content preserved',()=>{
+ const p=initialProject();const snapshot=JSON.stringify(p),pages=JSON.stringify(p.pages);
+ setContentLanguage(p,'ko');assert.equal(p.contentLanguage,'ko');assert.equal(JSON.stringify(p.pages),pages);assert.equal(parseProject(snapshot).contentLanguage,undefined);
  assert.match(languageSettingsHtml('en','ko'),/name="contentLanguage"/);
 });
 test('home and project cards translate controls but preserve user names and previews',()=>{
