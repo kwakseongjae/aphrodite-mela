@@ -58,7 +58,7 @@
 .ui-side.library .library-content { min-height: calc(var(--ui-control-lg) * 4); }
 .ui-side.library .library-drop { flex: 1 1 auto; min-width: 0; }
 
-/* Marks (src/ui/notices.ts): how things stand now, beside Preview and Export, and in home's side list. */
+/* Marks (src/ui/notices.ts): how things stand now, at the top right of a board and in home's side list. */
 .ui-notice-marks { display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; margin-right: auto; }
 .ui-notice-marks:empty, .ui-home-marks:empty { display: none; }
 .ui-pagebar > .ui-notice-marks { margin-right: 0; }
