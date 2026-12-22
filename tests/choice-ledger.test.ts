@@ -169,7 +169,7 @@ test('the person forgets one earlier choice or all of them, with the pages only 
   for (const choice of ['nothing', r.p.choices!.standing!.id]) { const no = r.act({act: 'forget', choice}); assert.equal(!no.ok && no.code, 'none', 'the one that stands is withdrawn, not forgotten'); }
   const one = r.act({act: 'forget', choice: ids[1]});
   assert.ok(one.ok);
-  assert.deepEqual([one.change.choice, one.change.ops, r.p.choices!.earlier.map(c => c.reason)], [{act: 'forget', id: ids[1], page: {id: 'a', name: 'Page a'}}, [], ['two']]);
+  assert.deepEqual([one.change.choice, one.change.ops, r.p.choices!.earlier.map(c => c.reason)], [{act: 'forget', id: ids[1], page: {id: 'a', name: ''}}, [], ['two']]);
   assert.doesNotMatch(texts(), /SECRET/);
   assert.match(texts(), /<p>b<\/p>/, 'a page another choice keeps stays');
   assert.throws(() => step(r.p, 'undo', r.h, BOT), HumanOnlyStep);
@@ -182,6 +182,27 @@ test('the person forgets one earlier choice or all of them, with the pages only 
   r.step('redo'); assert.deepEqual(r.p.choices!.earlier, []);
   assert.deepEqual(parseProject(JSON.stringify(r.p)).ledger!.changes.at(-1)!.choice!.count, 2, 'and saved');
   const none = r.act({act: 'forget'}); assert.equal(!none.ok && none.code, 'none');
+});
+
+test('what is forgotten goes from the history too: that a choice was made and when is left, and undoing it in the session puts every entry back', () => {
+  const r = rig(html('a'), html('b'), html('c')), set = (id: string, text: string, author = ME) => r.edit(p => { page(p, id).html = `<p>${text}</p>`; }, author);
+  set('a', 'SECRET one'); set('b', 'SECRET two', BOT); set('c', 'plain c');
+  r.edit(p => { page(p, 'a').name = 'SECRET name'; });
+  r.choose('a', 'SECRET why', ME, ['a', 'b']); r.act({act: 'reason', choice: r.p.choices!.standing!.id, reason: 'SECRET better why'});
+  set('a', 'open one'); r.choose('c', 'kept why', ME, ['a', 'c']); r.edit(p => { p.pages = p.pages.filter(x => x.id !== 'b'); });
+  const ledger = () => JSON.stringify(r.p.ledger!.changes), was = r.p.ledger!.changes.map(c => JSON.stringify(c)), id = r.p.choices!.earlier[0].id, chose = r.p.ledger!.changes.find(c => c.choice?.id === id)!;
+  assert.match(ledger(), /SECRET one.*SECRET two.*SECRET name.*SECRET why.*SECRET better why/s);
+  assert.ok(r.act({act: 'forget'}).ok);
+  const saved = JSON.stringify(parseProject(JSON.stringify(r.p)));
+  for (const gone of ['SECRET one', 'SECRET two', 'SECRET why', 'SECRET better why']) assert.ok(!saved.includes(gone), gone);
+  const left = r.p.ledger!.changes.find(c => c.id === chose.id)!;
+  assert.deepEqual([left.choice, left.at, left.author, left.seq], [{act: 'choose', id, page: {id: 'a', name: ''}, forgotten: true}, chose.at, ME, chose.seq]);
+  assert.match(saved, /plain c/, 'a page nobody forgot keeps its entries'); assert.match(saved, /kept why/);
+  assert.equal(r.p.ledger!.changes.length, was.length + 1);
+  r.step('undo');
+  assert.deepEqual(r.p.ledger!.changes.slice(0, was.length).map(c => JSON.stringify(c)), was, 'from memory, word for word');
+  r.step('redo'); assert.doesNotMatch(ledger(), /SECRET (one|two|why|better)/);
+  r.step('undo'); assert.match(ledger(), /SECRET one/);
 });
 
 test('an agent\'s deletion of the chosen page leaves no choice standing, and undoing it brings the page and not the choice', () => {

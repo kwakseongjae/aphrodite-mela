@@ -13,9 +13,9 @@
 import {parseProject, type Project} from '../model';
 import {mendHalfPairs} from '../text';
 import {applyPatch, diffProject} from './patch';
-import {designOf, emptyLedger, record, UNDO_LIMIT, UNKNOWN, type Author, type Change, type UndoEntry} from './ledger';
+import {designOf, emptyLedger, forgetIn, record, remember, UNDO_LIMIT, UNKNOWN, type Author, type Change, type UndoEntry} from './ledger';
 import type {ChoiceNote} from './types';
-import {CHOICE_ERROR, decide, deletionOf, fitKept, hold, keptSize, noteFacts, noteTouched, pictureGone, settle, stepAct, takeBackDeletion, type Act, type Actor, type Choice, type Choices, type Facts, type Kept, type Order, type Refused} from '../choice/choice';
+import {CHOICE_ERROR, decide, deletionOf, fitKept, hold, keptSize, noteFacts, noteTouched, pictureGone, printOf, settle, stepAct, takeBackDeletion, type Act, type Actor, type Choice, type Choices, type Facts, type Kept, type Order, type Refused} from '../choice/choice';
 import {firstShown,placeRevealed,settleStarter} from '../editor/starter';
 
 /** Mends half pairs (src/text.ts) in the board itself, the design and not its ledger, which records what was mended. */
@@ -53,7 +53,14 @@ export type Fits = (board: Project) => boolean;
 const anyRoom: Fits = () => true;
 const nowIso = () => new Date().toISOString();
 const noteOf = (act: ChoiceNote['act'], c: Choice, reason = c.reason): ChoiceNote => ({act, id: c.id, page: {id: c.page.id, name: c.page.name}, ...(act === 'choose' && c.over.length ? {over: c.over.map(p => ({id: p.id, name: p.name}))} : {}), ...((act === 'choose' || act === 'reason') && reason !== undefined ? {reason} : {})});
-const noteOfAct = (act: Act): ChoiceNote => ({...noteOf(act.act, act.choice), ...(act.act === 'forget' && act.taken.length > 1 ? {count: act.taken.length} : {})});
+/** What was forgotten is not named by the note that says so. */
+const noteOfAct = (act: Act): ChoiceNote => act.act !== 'forget' ? noteOf(act.act, act.choice) : {act: 'forget', id: act.choice.id, page: {id: act.choice.page.id, name: ''}, ...(act.taken.length > 1 ? {count: act.taken.length} : {})};
+/** Takes what an act forgot out of the board's history too: its choices, and the words of pages nothing else keeps and the board does not show. */
+function forgetWords(board: Project, act: Extract<Act, {act: 'forget'}>): Change[] {
+  const {standing, earlier = []} = board.choices ?? {}, stay = new Set([...(standing ? [standing] : []), ...earlier].flatMap(c => [c.page, ...c.over].map(p => p.print)));
+  for (const page of board.pages) stay.add(printOf(board, page));
+  return forgetIn(board.ledger, new Set(act.taken.map(t => t.choice.id)), new Set(act.taken.flatMap(t => [t.choice.page, ...t.choice.over]).filter(p => !stay.has(p.print)).map(p => p.id)));
+}
 /**
  * The choices after a change, on the board itself: the ones the board had in `before`, whatever the change wrote, moved only
  * by what it did to the chosen page (src/choice/choice.ts settle). Returns what the change's record says of it.
@@ -147,9 +154,10 @@ export function choose(project: Project, order: Order, actor: Actor, history: Hi
   for (const [print, text] of Object.entries(done.texts)) history.kept.set(print, text);
   const next = keepWithin(project, done.choices, project.kept, history, fits);
   hold(project, next.choices, next.kept);
+  const forgot = done.act.act === 'forget' ? forgetWords(project, done.act) : undefined;
   const {change, undo} = record(ledgerOf(project), before, designOf(project), {author: actor.author, source, at: actor.at, choice: noteOfAct(done.act)}, [])!;
   history.generation++;
-  history.undo.push({...undo, choice: done.act});
+  history.undo.push({...undo, choice: done.act, ...(forgot ? {forgot} : {})});
   if (history.undo.length > UNDO_LIMIT) history.undo.shift();
   history.redo = [];
   history.last = seen(project, history);
@@ -249,10 +257,12 @@ export function step(project: Project, direction: 'undo' | 'redo', history: Hist
     choice = entry.choice.act === 'reason' ? noteOf('reason', entry.choice.choice, direction === 'undo' ? entry.choice.before : entry.choice.after) : noteOfAct(entry.choice);
   }
   const ledger = ledgerOf(project);
+  let forgot = entry.forgot;
+  if (entry.choice?.act === 'forget') { if (direction === 'undo') remember(ledger, forgot ?? []); else forgot = forgetWords({...next, ledger}, entry.choice); }
   const done = record(ledger, current, next, {author, source: direction, at, ...(choice ? {choice} : {}), reason, ...(direction === 'undo' ? {undoes: entry.seq} : {redoes: entry.seq})});
   history.generation++;
   from.pop();
-  (direction === 'undo' ? history.redo : history.undo).push({...entry, deleted});
+  (direction === 'undo' ? history.redo : history.undo).push({...entry, deleted, ...(forgot ? {forgot} : {})});
   next.ledger = ledger;
   history.last = seen(next, history);
   // A step that changes nothing (its effect was already gone) still moves the stacks, and records nothing.

@@ -44,8 +44,8 @@ export type Change = {
   /** Size of this entry as saved, in characters of JSON. */
   size: number;
 };
-/** `forget`: an earlier choice, `count` of them when more than one, gone from the board. `needs_look`: the chosen page's content changed. `page_deleted`: the chosen page is gone, and the choice with it. */
-export type ChoiceNote = {act: 'choose' | 'reason' | 'withdraw' | 'forget' | 'needs_look' | 'page_deleted'; id: string; count?: number; page: {id: string; name: string}; over?: {id: string; name: string}[]; reason?: string};
+/** `forgotten`: the person forgot this choice, so its reason and the names of its pages are gone from here too (ledger.ts forgetIn). `forget`: an earlier choice, `count` of them when more than one, gone from the board. `needs_look`: the chosen page's content changed. `page_deleted`: the chosen page is gone, and the choice with it. */
+export type ChoiceNote = {act: 'choose' | 'reason' | 'withdraw' | 'forget' | 'needs_look' | 'page_deleted'; id: string; count?: number; forgotten?: true; page: {id: string; name: string}; over?: {id: string; name: string}[]; reason?: string};
 export type Ledger = {seq: number; changes: Change[]};
 export const MAX_REASON = 500;
 /** Saved ledger budget per project. Local storage in a browser holds about five million characters for everything. */
@@ -153,7 +153,7 @@ function choiceNote(raw: unknown): ChoiceNote | undefined {
   if (!n || typeof n !== 'object' || !['choose', 'reason', 'withdraw', 'forget', 'needs_look', 'page_deleted'].includes(n.act) || !isStr(n.id, 200) || !page(n.page)) return undefined;
   if ((n.over !== undefined && (!Array.isArray(n.over) || n.over.length > 100 || !n.over.every(page))) || (n.reason !== undefined && !isStr(n.reason, MAX_REASON))) return undefined;
   const named = (p: {id: string; name: string}) => ({id: p.id, name: p.name});
-  return {act: n.act, id: n.id, ...(whole(n.count) && n.count ? {count: n.count} : {}), page: named(n.page), ...(n.over ? {over: n.over.map(named)} : {}), ...(n.reason !== undefined ? {reason: n.reason} : {})};
+  return {act: n.act, id: n.id, ...(whole(n.count) && n.count ? {count: n.count} : {}), ...(n.forgotten === true ? {forgotten: true as const} : {}), page: named(n.page), ...(n.over ? {over: n.over.map(named)} : {}), ...(n.reason !== undefined ? {reason: n.reason} : {})};
 }
 /**
  * Reads a saved ledger. A ledger that does not hold together is dropped rather than refused: losing
