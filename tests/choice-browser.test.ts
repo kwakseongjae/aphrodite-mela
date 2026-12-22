@@ -246,6 +246,24 @@ for (const kind of ['draft', 'record']) test(`going to another page of a ${kind}
   assert.equal(await open(), 'free-2', 'opened again in this window, it is where it was');
 });
 
+test('undo and redo open the page they change, for the person and not for an agent, and that is no step of its own; an agent\'s patch that only opens a page records nothing', async () => {
+  const open = () => rig.page.locator('#app').getAttribute('data-frame'), state = () => agent('state');
+  const made = await agent('apply', {reason: 'Words.', base_revision: (await state()).revision, ops: [{op: 'html_set', page_id: 'free-0', html: '<p>new</p>'}]});
+  await press({action: 'page', id: 'free-2'}); await rig.page.evaluate(() => document.querySelector('#test-control')?.remove());
+  await rig.page.keyboard.press('Meta+z');
+  assert.deepEqual([(await board()).pages[0].html, await open(), (await state()).seq], ['<p>가</p>', 'free-0', made.seq + 1]);
+  await press({action: 'page', id: 'free-2'}); await rig.page.evaluate(() => document.querySelector('#test-control')?.remove());
+  await rig.page.keyboard.press('Meta+Shift+z');
+  assert.deepEqual([(await board()).pages[0].html, await open()], ['<p>new</p>', 'free-0']);
+  assert.ok((await agent('act', {action: 'page', data: {id: 'free-1'}})).ok);
+  const s = await state();
+  assert.ok((await agent('act', {action: 'undo', data: {seq: String(made.seq)}, reason: 'Back.', base_revision: s.revision})).ok);
+  assert.deepEqual([(await board()).pages[0].html, await open()], ['<p>가</p>', 'free-1'], 'an agent\'s step does not take the person\'s screen');
+  const was = await state(), entry = JSON.stringify(await scene('entry()'));
+  assert.ok((await agent('apply', {reason: 'Look.', base_revision: was.revision, patch: [{op: 'set', on: 'project', field: 'activePageId', value: 'free-2'}]})).ok);
+  assert.deepEqual([await open(), (await state()).seq, JSON.stringify(await scene('entry()'))], ['free-2', was.seq, entry]);
+});
+
 test('a batch still copying its files when the board becomes a record places nothing', async () => {
   const c = await agent('contract');
   await scene('holdFiles()');

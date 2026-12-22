@@ -145,7 +145,11 @@ test('a library past what the store takes lets go of kept pages first: of earlie
   }
   assert.deepEqual(left(withoutEarlierPages(l, 'open')), ['x-3', 'y-1'], 'what a new choice may count on');
   const before = l.entries.find(e => e.project.id === 'open')!.project, after = {...before, brief: 'z'.repeat(500)}, room = LEDGER_RESERVE * 3;
-  assert.match(libraryRefusal(l, before, after, {limit: full + room, unit: 'bytes'})!, /Pages kept with the person's choices take [\d,]+ of it: ask them to forget/);
+  assert.match(libraryRefusal(l, before, after, {limit: full + room, unit: 'bytes'})!, /Pages kept with earlier choices take [\d,]+ of it, most on the board ".*": ask them to forget earlier choices there/);
+  const only = {version: 1 as const, entries: l.entries.map(e => { const project = {...e.project}; project.choices = {standing: project.choices!.standing, earlier: []}; const kept = Object.entries(project.kept!).filter(([print]) => [project.choices!.standing!.page, ...project.choices!.standing!.over].some(k => k.print === print)); project.kept = Object.fromEntries(kept); return {...e, project}; })};
+  assert.match(libraryRefusal(only, only.entries.find(e => e.project.id === 'open')!.project, {...only.entries.find(e => e.project.id === 'open')!.project, brief: 'z'.repeat(500)}, {limit: size(only) + room, unit: 'bytes'})!, /Pages kept with the person's choices take [\d,]+ of it, most on the board ".*": ask them to take a choice there back and then forget it/, 'with no earlier choice to forget, it does not ask for that');
+  const records = {version: 1 as const, entries: l.entries.map(e => ({...e, kind: 'record' as const}))};
+  assert.match(libraryRefusal({version: 1, entries: records.entries}, undefined, {...initialProject(), id: 'new', brief: 'z'.repeat(500)}, {limit: size(records) + room, unit: 'bytes'})!, /Make the page smaller/, 'nor for what a record holds');
   assert.match(libraryRefusal(l, before, after, {limit: room, unit: 'bytes'})!, /Make the page smaller/, 'and only then');
 });
 

@@ -131,7 +131,10 @@ export function end(project: Project, before: Project, meta: {author: Author; so
   const revealed = settleStarter(before, project);
   const choice = settleChoice(project, before, meta.author, at, keptOf(before.choices, history));
   noteTouched(history.facts, before.choices?.standing?.id, before, project, meta.author, at);
-  const done = record(ledgerOf(project), before, designOf(project), {...meta, at, ...(choice ? {choice} : {})});
+  const ops = diffProject(before, designOf(project));
+  // Which page is open is where someone is looking, whoever says so and by whatever command: no change, so it is not recorded.
+  if (ops.length && !choice && !revealed && ops.every(op => op.op === 'set' && op.on === 'project' && op.field === 'activePageId')) { lookAt(project, project.activePageId, history); return null; }
+  const done = record(ledgerOf(project), before, designOf(project), {...meta, at, ...(choice ? {choice} : {})}, ops);
   if (revealed) history.shownStarter = {id: before.starter!, through: project.ledger!.seq};
   // A page shown with nothing to record (the person going to it) is shown in the state the next change is read against too.
   if (!done) { if (revealed) history.last = seen(project, history); return null; }

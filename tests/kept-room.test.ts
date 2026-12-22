@@ -122,6 +122,30 @@ test('the person\'s edit lets go of earlier pages first and says so in a passing
   } finally { await d.close(); }
 });
 
+test('a new choice counts on the room earlier choices elsewhere will give, and keeps its pages', async () => {
+  const d = await full(1_700_000, 700_000);
+  try {
+    assert.equal(await d.scene('grow(300000)'), 'true');
+    await d.press({action: 'choice-make', board: d.open, page: 's', shown: await d.scene<string>('shown()')});
+    const {project} = await d.scene<any>('entry()');
+    assert.deepEqual(project.choices.standing.over.map((p: any) => p.left), [undefined, undefined]);
+    assert.deepEqual(await d.kept(), BOTH, 'and nothing had to go yet');
+  } finally { await d.close(); }
+});
+
+test('a save that does not fit names what the person can do: forget earlier choices, or take the standing one back first', async () => {
+  const d = await full(300_000, 700_000);
+  try {
+    await d.page.evaluate(id => (window as any).aphroditeOpenLink('aphrodite://open?board=' + id), d.other);
+    await d.page.waitForFunction(() => document.querySelector<HTMLElement>('#app')!.dataset.project === '다른 보드');
+    await d.scene('threePages()');
+    assert.equal(await d.scene('grow(400000)'), 'false');
+    assert.match(await notes(d), /‘다른 보드’에서 전에 고른 것을 지우면 자리가 생겨요/);
+    assert.equal(await d.scene('grow(550000)'), 'false');
+    assert.match(await notes(d), /‘다른 보드’에서 고른 것을 거둔 뒤에 지우면 자리가 생겨요/);
+  } finally { await d.close(); }
+});
+
 test('the cleanup nobody asked for lets nothing go: with no room for it, it waits', async () => {
   const d = await full(30);
   try {

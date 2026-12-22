@@ -135,7 +135,7 @@ export function libraryRefusal(library:Library,before:Project|undefined,after:Pr
 }
 function tooBig(next:Library,size:number,{limit,unit}:LibraryLimit):string{
   const kept=keptTooMuch(next,{limit,unit},size);
-  return `with this change the saved projects could come to ${size.toLocaleString('en')} ${unit==='bytes'?'bytes':'characters'}, past the ${limit.toLocaleString('en')} ${unit==='bytes'?'the app\'s library file':'this browser\'s storage is estimated to'} hold. ${kept?`Pages kept with the person's choices take ${kept.toLocaleString('en')} of it: ask them to forget earlier choices, which makes room.`:'Make the page smaller or split it, or ask the person to export or remove a project.'}`;
+  return `with this change the saved projects could come to ${size.toLocaleString('en')} ${unit==='bytes'?'bytes':'characters'}, past the ${limit.toLocaleString('en')} ${unit==='bytes'?'the app\'s library file':'this browser\'s storage is estimated to'} hold. ${kept?`Pages kept with ${kept.way==='forget'?'earlier choices':"the person's choices"} take ${kept.kept.toLocaleString('en')} of it, most on the board ${JSON.stringify(kept.board)}: ask them to ${kept.way==='forget'?'forget earlier choices there':'take a choice there back and then forget it'}, which makes room.`:'Make the page smaller or split it, or ask the person to export or remove a project.'}`;
 }
 const measureOf=(unit:LibraryLimit['unit'])=>unit==='bytes'?utf8Length:(s:string)=>s.length;
 /** Boards whose kept pages may give way: not the one the person is in, and no record, which holds still. */
@@ -217,10 +217,23 @@ export function saveRefusal(was:Library,next:Library,text:string,where:LibraryLi
   const size=measureOf(unit)(text);
   return size>limit?tooBig(next,size,where):undefined;
 }
-/** How much of the library the pages kept with choices take, when without them it would fit: why it does not. 0 when they are not why. */
-export function keptTooMuch(library:Library,{limit,unit}:LibraryLimit,size=measureOf(unit)(JSON.stringify(library))):number{
-  const measure=measureOf(unit),kept=library.entries.reduce((n,e)=>n+(e.project.kept?measure(JSON.stringify(e.project.kept)):0),0);
-  return size>limit&&size-kept<=limit?kept:0;
+/**
+ * Why a library does not fit, when the pages kept with choices are why: how much they take, and what the person can really do
+ * about it. Forgetting earlier choices, when that is enough; or else taking a choice back and forgetting it, on the board
+ * that would free the most. A record holds still until it is reopened, so its pages are no one's to free here.
+ */
+export type KeptWhy={kept:number;way:'forget'|'withdraw';board:string};
+export function keptTooMuch(library:Library,{limit,unit}:LibraryLimit,size=measureOf(unit)(JSON.stringify(library))):KeptWhy|undefined{
+  if(size<=limit)return undefined;
+  const measure=measureOf(unit),held=library.entries.flatMap(e=>{
+    const {kept,choices}=e.project;if(!kept||!choices||kindOf(e)==='record')return [];
+    const standing=choices.standing?[choices.standing.page,...choices.standing.over].map(p=>p.print):[],all=measure(JSON.stringify(kept));
+    const earlier=all-measure(JSON.stringify(Object.fromEntries(Object.entries(kept).filter(([print])=>standing.includes(print)))));
+    return [{board:e.project.name,all,earlier}];
+  }),sum=(of:'all'|'earlier')=>held.reduce((n,b)=>n+b[of],0),most=(of:'all'|'earlier')=>held.reduce((a,b)=>b[of]>a[of]?b:a).board;
+  if(size-sum('all')>limit)return undefined;
+  const forget=size-sum('earlier')<=limit;
+  return {kept:sum(forget?'earlier':'all'),way:forget?'forget':'withdraw',board:most(forget?'earlier':'all')};
 }
 /** JSON.stringify writes half a pair on its own as an escape, and a backslash typed as text as two: one with an odd run of backslashes before it is such an escape. */
 const LONE_ESCAPE=/(^|[^\\])(\\\\)*\\ud[89a-f][0-9a-f]{2}/i;

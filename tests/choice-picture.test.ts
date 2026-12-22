@@ -34,6 +34,19 @@ test('an agent deletes no picture a choice shows: chosen, passed over or only ke
   } finally { await d.close(); }
 });
 
+test('a choice on another board that shows the picture needs another look too, and says who took it', async () => {
+  const d = await desk(rig);
+  try {
+    await withPictures(d); await choose(d, 'shared', 'shared free-0');
+    const id = await d.id();
+    await d.scene("board('다른 보드')"); await d.scene('edit()');
+    await d.press({action: 'local-refresh'}); await d.press({action: 'local-delete-confirm', id: PICTURE.everywhere});
+    const there = await d.page.evaluate(b => JSON.parse((window as any).disk().data).entries.find((e: any) => e.project.id === b).project, id) as any;
+    assert.deepEqual([there.choices.standing.look?.by, there.ledger.changes.at(-1).choice.act], [[{kind: 'person', name: 'you'}], 'needs_look']);
+    assert.equal(await d.scene('choice()'), 'none', 'the board open has no choice, and gets none');
+  } finally { await d.close(); }
+});
+
 test('the person can, is told before, and the choice needs another look whoever undoes what', async () => {
   const d = await desk(rig);
   try {

@@ -97,7 +97,7 @@ import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHe
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {archiveDue,followKinds,kindOf,ONEOFF_DAYS,recordHolds,recordRefusal,setArchived,setKind,type BoardKind,type KindRefusal} from './workspace/kinds';
 import {choiceShows,choiceStatus,oldPagesKept,shownPrints,withoutHistory,withoutOldPages,MAX_CHOICE_REASON,type Kept,type Order,type Person} from './choice/choice';
-import {toldOfChoice} from './choice/told';
+import {FROM_A_FILE,toldOfChoice} from './choice/told';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
@@ -671,7 +671,7 @@ const HAND:Dispatch={author:PERSON,surface:'ui'};
 /** What the store takes, in the unit it counts. */
 function storeLimit():LibraryLimit{return saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'};}
 /** What a save that did not fit says when the pages kept with choices are why, with what makes room (src/workspace/library.ts makeRoom lets go of all it may first). */
-function keptWhy():string{const n=keptTooMuch(liveLibrary(),storeLimit());return n?' '+word('choice.full',uiLanguage,{mb:(n/1_000_000).toLocaleString(uiLanguage,{maximumFractionDigits:1})}):'';}
+function keptWhy():string{const why=keptTooMuch(liveLibrary(),storeLimit());return why?' '+word(why.way==='forget'?'choice.full':'choice.fullStanding',uiLanguage,{mb:(why.kept/1_000_000).toLocaleString(uiLanguage,{maximumFractionDigits:1}),board:why.board}):'';}
 /** Whether the open board can be saved as `next`: asked before pages are kept beside a choice, an undo's and a redo's too. */
 const hasRoom=(next:Project)=>!libraryRefusal(library,project,next,storeLimit())||!libraryRefusal(withoutEarlierPages(library,project.id),project,next,storeLimit());
 /** The person's act on the choice (src/choice/choice.ts), one change and one undo step. A record holds it; 보기 전용 does not, as it is no edit. */
@@ -874,6 +874,7 @@ function commit(change: () => void, d: Dispatch, row: string, {source, updateUI 
   // A new board's hidden page shown with nothing to record (src/editor/starter.ts) is saved shown.
   if(recorded||before.starter!==project.starter)try{persist(true,d);}catch(error){back?.();d.outcome={error:(error as Error).message,status:400};render(d);throw error;}
   if(recorded)countConnectedChange(recorded,d);
+  else if(pageBefore!==project.activePageId)openPages.set(project.id,{page:project.activePageId,seq:project.ledger?.seq??0});
   if (updateUI) {if(pageBefore===project.activePageId)rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');else render(d);}
   return recorded;
 }
@@ -927,7 +928,11 @@ function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string,
   if(!done){if(d.author.kind==='agent')d.outcome={error:`Nothing to ${direction}.`,status:409};return;}
   project=done.project;if(d.author.kind==='person')takeBackPages();
   try{persist(true,d);}catch(error){back?.();d.outcome={error:(error as Error).message,status:400};render(d);return;}
-  countConnectedChange(done.change,d);if(before.activePageId===project.activePageId)rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');else render(d);
+  countConnectedChange(done.change,d);
+  // The person sees what their step changed: on another page, it opens (looking, as goToPage does, and no part of the step).
+  const changed=done.change?.anchors.pages.filter(id=>visiblePages(project).some(p=>p.id===id))??[];
+  if(d.author.kind==='person'&&changed.length&&!changed.includes(project.activePageId)){goToPage(changed[0],d);fitFrame(changed[0],d);return;}
+  if(before.activePageId===project.activePageId)rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');else render(d);
 }
 /** Explains the channel and holds the one switch that lets an agent write. */
 function agentConnectModal(){
@@ -2626,7 +2631,7 @@ async function actViaButton(actionName:string,data:Record<string,string>,d:Dispa
 /** Where a change stands for an agent: the revision to send back as base_revision (the board, its design and its frames: agentRevision), and the ledger's last number. */
 function revisionInfo(){return {revision:agentRevision(project),seq:project.ledger?.seq??0};}
 /** A change as an agent reads it from aphrodite_get_changes. */
-function publicChange(c:Change){return {id:c.id,...(c.parent?{parent:c.parent}:{}),seq:c.seq,at:c.at,author:c.author,source:c.source,...(c.reason?{reason:c.reason}:{}),view:c.view,...(c.undoes!==undefined?{undoes:c.undoes}:{}),...(c.redoes!==undefined?{redoes:c.redoes}:{}),anchors:c.anchors,base_revision:c.baseRevision,revision:c.revision,...(c.choice?{choice:c.choice}:{}),...(c.compacted?{compacted:true}:{}),size:c.size,ops:c.ops};}
+function publicChange(c:Change){return {id:c.id,...(c.parent?{parent:c.parent}:{}),seq:c.seq,at:c.at,author:c.author,source:c.source,...(c.reason?{reason:c.reason}:{}),view:c.view,...(c.undoes!==undefined?{undoes:c.undoes}:{}),...(c.redoes!==undefined?{redoes:c.redoes}:{}),anchors:c.anchors,base_revision:c.baseRevision,revision:c.revision,...(c.choice?{choice:c.choice}:{}),...(c.author.elsewhere&&(c.reason!==undefined||c.choice?.reason!==undefined)?{caution:FROM_A_FILE}:{}),...(c.compacted?{compacted:true}:{}),size:c.size,ops:c.ops};}
 /**
  * The 409 for a change an agent wrote against a revision the person has since changed: what changed
  * in between, and the revision to send next, so the agent reads before it writes over. Undefined when

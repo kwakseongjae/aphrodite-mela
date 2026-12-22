@@ -6,7 +6,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {agentRevision, initialProject, makeBlock, parseProject, type Page, type Project} from '../src/model.ts';
-import {begin, changeAside, choose, end, HumanOnlyStep, newHistory, pictureDeleted, step, stepForScreen, type History} from '../src/ledger/session.ts';
+import {begin, changeAside, choose, end, HumanOnlyStep, lookAt, newHistory, pictureDeleted, step, stepForScreen, type History} from '../src/ledger/session.ts';
 import {applyPatch, diffProject, PatchError} from '../src/ledger/patch.ts';
 import {textHash} from '../src/ledger/sha256.ts';
 import {choiceStatus, contentOf, KEPT_BUDGET, keptSize, MAX_EARLIER, openKept, printOf, shownPrints, vouch, type Actor, type Choice} from '../src/choice/choice.ts';
@@ -182,6 +182,23 @@ test('the person forgets one earlier choice or all of them, with the pages only 
   r.step('redo'); assert.deepEqual(r.p.choices!.earlier, []);
   assert.deepEqual(parseProject(JSON.stringify(r.p)).ledger!.changes.at(-1)!.choice!.count, 2, 'and saved');
   const none = r.act({act: 'forget'}); assert.equal(!none.ok && none.code, 'none');
+});
+
+test('going to another page is no change, however it is said: the next change is recorded alone, a redo stays, and a patch that only opens a page records nothing', () => {
+  const r = rig(html('a'), html('b')); r.edit(p => { p.name = 'one'; }); r.edit(p => { p.name = 'two'; }); r.step('undo');
+  const seq = r.p.ledger!.seq;
+  lookAt(r.p, 'b', r.h);
+  begin(r.p, r.h);
+  assert.deepEqual([r.p.ledger!.seq, r.h.redo.length], [seq, 1], 'nothing is found behind the history');
+  r.step('redo'); assert.deepEqual([r.p.name, r.p.activePageId, r.p.ledger!.seq], ['two', 'b', seq + 1]);
+  lookAt(r.p, 'a', r.h);
+  assert.equal(r.edit(p => { p.name = 'three'; })!.seq, seq + 2, 'the next change is one');
+  assert.ok(!r.p.ledger!.changes.some(c => c.author.kind === 'unknown'));
+  const undo = r.h.undo.length;
+  assert.equal(r.edit(p => { p.activePageId = 'b'; }, BOT), null);
+  begin(r.p, r.h);
+  assert.deepEqual([r.p.activePageId, r.p.ledger!.seq, r.h.undo.length], ['b', seq + 2, undo]);
+  assert.deepEqual(r.edit(p => { p.activePageId = 'a'; p.name = 'four'; }, BOT)!.ops.length, 2, 'with a change beside it, it goes along');
 });
 
 test('what is forgotten goes from the history too: that a choice was made and when is left, and undoing it in the session puts every entry back', () => {

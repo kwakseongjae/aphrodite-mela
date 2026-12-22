@@ -178,6 +178,7 @@ export async function editorBundle(){
       open:()=>JSON.parse(JSON.stringify(project)),
       /* An agent's own small change: a section page to type on and two html pages. */
       seed:()=>{commit(()=>{project.pages=[{id:'s',name:'S',blocks:[{...makeBlock('cta'),id:'b1'}]},{id:'h1',name:'H',kind:'html',html:'<p>h</p>',blocks:[]},{id:'h2',name:'H2',kind:'html',html:'<p>h</p>',blocks:[]}];project.activePageId='s';delete project.starter;delete project.space;},agentDispatch('claude-code','loopback',{reason:'Seed.'}),'edit.apply',{source:'agent:apply'});return app.dataset.saved;},
+      threePages:()=>{while(project.pages.length<3)project.pages.push({id:'more'+project.pages.length,name:'M',kind:'html',html:'<p>m</p>',blocks:[]});},
       /* A board whose thirty days as a one-off are over. */
       later:(id)=>{library={...library,entries:library.entries.map(e=>e.project.id===id?{...e,kind:'oneoff',countFrom:'2020-01-01T00:00:00.000Z'}:e)};},
       /* The person's edit that makes the open board this much longer; whether it was saved. */
