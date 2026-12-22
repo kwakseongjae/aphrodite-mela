@@ -189,7 +189,7 @@ export const words={
   'qa.redo':pair('Redo','다시 하기',['다시 실행']),
   'qa.brief':pair('Start from a brief','브리프로 시작',['Start from a brief (new draft page)','브리프로 시작 (새 초안 페이지)']),
   'sub.brief':pair('Makes a new draft page','새 초안 페이지를 만들어요'),
-  'qa.moa':pair('Moa app recipe','Moa 앱 레시피',['Insert the Moa app recipe (app shell sample)','Moa 앱 레시피 삽입 (앱 셸 샘플)','moa']),
+  'qa.moa':pair('Moa app recipe','Moa 앱 레시피',['Insert the Moa app recipe (app shell sample)','Moa 앱 레시피 삽입 (앱 셸 샘플)','moa','모아']),
   'sub.moa':pair('Adds an app-shell sample page','앱 셸 샘플 페이지를 더해요'),
   'qa.pointer-lab':pair('Pointer lab page','포인터 랩 페이지',['Add a Pointer lab page (free-position sample)','포인터 랩 페이지 추가 (자유 배치 샘플)']),
   'sub.pointer-lab':pair('Adds a free-position sample page','자유 배치 샘플 페이지를 더해요'),
