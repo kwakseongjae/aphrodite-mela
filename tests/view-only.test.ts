@@ -73,6 +73,8 @@ test('an agent allowed to edit still edits while it is on, and approving is unto
 
 const lockKey=(id:string)=>'aphrodite-view-only-v2:'+id;
 const storedLock=(id:string)=>rig.page.evaluate(key=>localStorage.getItem(key),lockKey(id));
+/** Another window's save reaches rig's window once the browser has passed it on, not by the time the saving window has answered. */
+const savedLock=(id:string,value:string)=>rig.page.waitForFunction(({key,value})=>localStorage.getItem(key)===value,{key:lockKey(id),value},{timeout:15_000});
 const shownLock=(page:Page)=>page.locator('#app').getAttribute('data-view-only');
 const menuLock=async(page:Page)=>{
   await page.locator('.panel-project').click();
@@ -319,7 +321,7 @@ for(const failure of ['throwing read','invalid v2','invalid legacy JSON','invali
       );
       assert.deepEqual(releasedMessages,[words['lock.off'].ko]);
       assert.equal(await shownLock(page),'false');
-      assert.equal(await storedLock(id),'false');
+      await savedLock(id,'false');
       await tryDuplicate(page,false);
       if(failure==='throwing read'){
         for(const on of [true,false]){
