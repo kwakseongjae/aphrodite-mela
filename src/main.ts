@@ -52,7 +52,7 @@ import {vibeLanguageFormHtml as vibeFormHtml,localizedVibePreviewHtml as vibePre
 import {readUiLanguage,detectUiLanguage,saveUiLanguage,isLanguage,setContentLanguage,languageSettingsHtml,controlText,type Language} from './i18n';
 import {verifyReference,referenceIssue,referenceSources} from './design/bridge';
 import './design/studio.css';
-import {readLibrary,upsertProject,cloneProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,type LibraryLimit} from './workspace/library';
+import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,type LibraryLimit} from './workspace/library';
 import {clip,halfPairIn,wholeText} from './text';
 import {readWorkspaces,writeWorkspaces,createWorkspace,renameWorkspace,setWorkspaceAvatar,setActiveWorkspace,deleteWorkspace,avatarStyle,avatarContent,DEFAULT_WORKSPACE_ID,WORKSPACE_COLORS,type Workspace,type WorkspaceAvatar,type WorkspaceBook} from './workspace/workspaces';
 import {workspaceFormHtml} from './workspace/workspace-ui';
@@ -730,6 +730,16 @@ async function placeReadBoard(read:ReadBoard):Promise<string[]>{
     if(coming)void brought.rest.then(failed=>{forgetLocal();if(screen==='editor'&&project.id===read.project.id)render();const more=failed-now.failed;if(more)notice(ui(`${more} picture(s) from the board's image library could not be put in this board's library and show as missing`,`보드의 이미지 라이브러리 그림 ${more}개는 이 보드의 라이브러리에 넣지 못해 없는 것으로 보입니다`));});}
   else missing=read.pictures.length;
   return [read.left.length?ui(`${read.left.length} file(s) in it were left out: ${read.left[0].why}`,`파일 ${read.left.length}개는 뺐습니다: ${read.left[0].why}`):'',missing?ui(`${missing} picture(s) from its image library could not be put in this board's library and show as missing`,`이미지 라이브러리 그림 ${missing}개는 이 보드의 라이브러리에 넣지 못해 없는 것으로 보입니다`):'',coming?ui(`${coming} picture(s) from its image library are still coming in`,`이미지 라이브러리 그림 ${coming}개는 아직 들어오는 중입니다`):''].filter(Boolean);
+}
+/** A board's own pictures are kept in a folder with its id (src-tauri/src/image_library.rs), and a duplicate has an id of its own: they are put in its folder too, before it is drawn. What could not be is said. */
+async function copyOwnPictures(from:string,to:string):Promise<string>{
+  if(!nativeDesktop)return '';
+  const missing=(n:number)=>ui(`${n} picture(s) of its own could not be copied and show as missing on the duplicate`,`이 보드의 그림 ${n}개를 복사하지 못해서 복제본에는 없는 그림으로 보여요`);
+  let own:LocalImage[];
+  try{own=(await invoke<LocalLibrary>('image_library_list',{project:from})).images.filter(i=>i.scope===from);}catch{return ui('Its own pictures could not be read, so any it has show as missing on the duplicate','이 보드의 그림을 읽지 못해서 복제본에는 없는 그림으로 보일 수 있어요');}
+  const brought=bringIn(own,async i=>{const got=await invoke<{base64:string}>('image_library_read',{id:i.id,project:from});await invoke('image_library_import',{name:i.name.replace(new RegExp(`(-${i.id})?\\.[a-z]+$`,'i'),''),base64:got.base64,project:to});},SAVE_LIMIT),now=await brought.now;
+  if(now.waiting)void brought.rest.then(failed=>{forgetLocal();if(screen==='editor'&&project.id===to)render();if(failed>now.failed)notice(missing(failed-now.failed));});
+  return [now.failed?missing(now.failed):'',now.waiting?ui(`${now.waiting} picture(s) are still being copied`,`그림 ${now.waiting}개는 아직 복사하고 있어요`):''].filter(Boolean).join(' · ');
 }
 /** The board on screen, and what did not come with it said. */
 function showReadBoard(read:ReadBoard,notes:string[]){
@@ -1885,7 +1895,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       break;
     }
     case 'hub-archive': {const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;const card=el.closest<HTMLElement>('[data-project-id]');if(card&&!reducedMotion()){card.classList.add('folio-card-leave');await new Promise(r=>setTimeout(r,210));}saveLibrary({...library,entries:library.entries.map(e=>e.project.id===id?{...e,archived:!e.archived}:e)});hubRefresh(d);toast(`‘${entry.project.name}’ · ${entry.archived?homeCopy[uiLanguage].restoredToast:homeCopy[uiLanguage].archivedToast}`);break;}
-    case 'hub-duplicate': {const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry){const copy=cloneProject(entry.project);saveLibrary(()=>upsertProject(library,copy,undefined,entry.workspaceId??workspaces.activeId));hubRefresh(d);const fresh=document.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(copy.id)}"]`);fresh?.classList.add('folio-card-enter');fresh?.scrollIntoView({block:'nearest'});toast(`${homeCopy[uiLanguage].duplicated} ‘${copy.name}’`);}break;}
+    case 'hub-duplicate': {const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry){const copy=duplicateProject(entry.project),note=await copyOwnPictures(entry.project.id,copy.id);saveLibrary(()=>upsertProject(library,copy,undefined,entry.workspaceId??workspaces.activeId));hubRefresh(d);const fresh=document.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(copy.id)}"]`);fresh?.classList.add('folio-card-enter');fresh?.scrollIntoView({block:'nearest'});toast([`${homeCopy[uiLanguage].duplicated} ‘${copy.name}’`,note].filter(Boolean).join(' · '));}break;}
     case 'hub-rename': {if(heldBack(d,'edit.project-rename',el.dataset.id))break;const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry)showModal(ui('Rename','이름 바꾸기'),ui('The board\'s contents stay as they are.','보드 내용은 그대로 보존됩니다.'),renameDialogHtml(uiLanguage,entry.project));break;}
     case 'storage-info': showModal(ui('Storage','저장 위치'),ui('Everything stays on this Mac. No account, no cloud.','모든 것이 이 Mac에만 저장됩니다. 계정도, 클라우드도 없습니다.'),storageDialogHtml(uiLanguage,storagePath));break;
     case 'hub-backup': await backupLibrary();break;

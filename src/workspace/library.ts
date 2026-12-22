@@ -194,6 +194,8 @@ export function boardToOpen(library:Library,id:string):{project:Project;workspac
 export function cloneProject(project:Project):Project{
   const copy=parseProject(JSON.stringify(project));copy.id=uid();copy.name=clip(`${copy.name} copy`,100);delete copy.approvedFingerprint;return copy;
 }
+/** The copy a person makes of a board: the design as it is, and a history of its own from here on. (A board imported beside itself keeps the history it came with.) */
+export function duplicateProject(project:Project):Project{return designOf(cloneProject(project));}
 export type LibraryFilter='recent'|'pinned'|'archived';
 /** Most recently opened first; entries never opened fall back to their last save. */
 function lastOpened(e:ProjectEntry){return e.openedAt&&e.openedAt>e.updatedAt?e.openedAt:e.updatedAt;}
