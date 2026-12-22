@@ -156,7 +156,7 @@ test('a project file is held to the cap with the list of files it names, the lis
 test('a board file is held to the cap with the list of files it came without, before a file of it is placed', async () => {
   const p = nearCap(3000, 100_000, 25);
   const none = {stat: async (_: string) => undefined, read: async (_: string) => undefined};
-  const written = await writeBoardFile(p, none);
+  const written = await writeBoardFile(p, none, {history: true});
   const got = await readBoardFile(written.bytes, {maxBytes: 500 * 1024 * 1024, put: async () => { throw new Error('nothing is placed'); }});
   assert.equal(got.project.leftOut?.length, 3000);
   assert.ok(JSON.stringify(got.project).length <= MAX_PROJECT, `${JSON.stringify(got.project).length} characters`);

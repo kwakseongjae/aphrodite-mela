@@ -13,7 +13,6 @@ import {personAt,agentDispatch} from '../src/agent/dispatch';
 import {exportPage,pageSource} from '../src/page-export';
 import {buildPrompt,fileName} from '../src/export';
 import {esc} from '../src/html';
-import {designOf} from '../src/ledger/ledger';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
 import {reachable} from './support/surfaces.ts';
 
@@ -60,10 +59,10 @@ test('a stale index.html tab returns to board export after an agent removes the 
   const label=(en:string)=>en;
   const screen={...editorActions(project),uiLanguage:'en',ui:label,control:label,icon:noop,esc,shownPage,isApproved,
     shownState:()=>'',BOARD_FILE:{extension:'aph'},exportBodyHtml,buildPrompt,pageSource,fileName,frameHost:{},
-    exportChoice:{scripts:true,videos:'out'},exportHistory:true,designOf,outgoing:()=>({host:{}}),exportPage:(...args:Parameters<typeof exportPage>)=>{exports++;return exportPage(...args);},
+    exportChoice:{scripts:true,videos:'out'},exportHistory:true,outgoing:()=>({host:{}}),exportPage:(...args:Parameters<typeof exportPage>)=>{exports++;return exportPage(...args);},
     showModal:(_title:string,_subtitle:string,html:string)=>{body=html;},modalRoot:{querySelector:(s:string)=>
       s.includes('export-tab')&&body.includes('class="export-tabs')?tab:s==='.export-code'&&body.includes('class="export-code')?code:null}};
-  editorCalls(['function commit(','async function action(','function openExport(','function exportModal(','function paintCarried(','function boardToSend(','function pageExportHtml('],screen);
+  editorCalls(['function commit(','async function action(','function openExport(','function exportModal(','function pageExportHtml('],screen);
   const {commit,action}=screen as typeof screen & {commit:Function;action:Function};
   const active=project.activePageId;
   commit(()=>project.pages.push({id:'article',name:'Article',kind:'html',html:'<p>Article</p>',blocks:[]}),person,'edit.page-add');
