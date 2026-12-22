@@ -368,6 +368,42 @@ test('a board of proposals only keeps a page: one may go, not the last', () => {
   assert.match(both.error, /only page on the board, and a board keeps one/);
 });
 
+/* 0.3-N1c fix 3: no batch makes a page a proposal of itself; one a received board already holds does not stop other edits. */
+test('a batch cannot make a page a proposal of itself, by a set or a new page, and names the page', () => {
+  const {p, a} = board();
+  const own = {fromPageId: a.id, label: 'Option', kind: 'agent'}, before = JSON.stringify(p);
+  const set = ran(p, {patch: [{op: 'set', on: 'page', page_id: 'page-b', field: 'name', value: 'Renamed'}, {op: 'set', on: 'page', page_id: a.id, field: 'proposal', value: own}]});
+  const made = ran(p, {patch: [{op: 'insert_page', index: 0, page: {id: 'page-n', name: 'New', blocks: [], proposal: {...own, fromPageId: 'page-n'}}}]});
+  for (const [r, id, index] of [[set, a.id, 1], [made, 'page-n', 0]] as const) {
+    assert.ok(!r.ok, id);
+    assert.equal(r.part, 'patch');
+    assert.equal(r.index, index, 'the patch op that made it');
+    assert.equal(r.status, 409);
+    assert.match(r.error, new RegExp(`page ${id} cannot be a proposal of itself`));
+  }
+  assert.equal(JSON.stringify(p), before, 'nothing changed');
+  a.proposal = own as Page['proposal'];
+  const other = landed(p, {patch: [{op: 'set', on: 'page', page_id: 'page-b', field: 'name', value: 'Renamed'}]});
+  assert.equal(pageOf(other.project, 'page-b').name, 'Renamed', 'a board that came with one still takes other edits');
+});
+
+test('a patch that makes the last page that is not a proposal one, and removes another, is refused by that page\'s name', () => {
+  const {p, s} = withProposals();
+  const r = ran(p, {patch: [{op: 'set', on: 'page', page_id: s.id, field: 'proposal', value: {fromPageId: 'q-1', label: 'Option C', kind: 'agent'}}, {op: 'remove_page', page_id: 'q-2'}]});
+  assert.ok(!r.ok);
+  assert.equal(r.error, `page ${s.id} is the only page on the board that is not a proposal, and a board keeps one.`);
+  assert.equal(r.index, 0, 'the patch op that made it a proposal');
+});
+
+test('delete_page on the hidden first page says it is hidden, also when it is all the board has', () => {
+  const p = newBoard('Starter');
+  ensureSpace(p);
+  const r = ran(p, {ops: [{op: 'delete_page', page_id: p.pages[0].id}]});
+  assert.ok(!r.ok);
+  assert.equal(r.status, 409);
+  assert.match(r.error, /not shown yet/);
+});
+
 /* 0.3-N1c fix 2 (2): the hidden first page is not removed by an agent on any path; the batch is refused whole. */
 test('a patch cannot remove the hidden first page either, alone or beside ops', () => {
   const p = newBoard('Starter');

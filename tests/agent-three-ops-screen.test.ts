@@ -6,6 +6,9 @@
  */
 import {after, before, beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
+import {mkdtemp, rmdir, unlink, writeFile} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
@@ -424,6 +427,60 @@ test('proposals only: one may be discarded, the last says why and stays, and the
   const undone = await lastChange(at + 2);
   assert.deepEqual([undone.author.kind, undone.source], ['person', 'undo']);
   assert.equal((await board()).pages.length, 2);
+});
+
+/* 0.3-N1c fix 3: a page that is a proposal of itself reaches a board only in a file received; an agent's batch is refused. */
+const OWN = {fromPageId: 'n1c-s', label: 'Own', kind: 'agent'};
+let received = 0;
+async function receive(rest: Any[]) {
+  const {ledger: _ledger, starter: _starter, space: _space, approvedFingerprint: _approved, ...base} = await board();
+  const id = `n1c-received-${++received}`;
+  const file = {...base, id, name: 'Received', activePageId: 'n1c-s', pages: [{...proposalPage('n1c-s', 'n1c-s', 'Own'), proposal: OWN}, ...rest]};
+  const [chooser] = await Promise.all([rig.page.waitForEvent('filechooser'), press('import-project')]);
+  // By its path: Playwright fires an untrusted change for a buffer, which the app's file picker does not take.
+  const dir = await mkdtemp(join(tmpdir(), 'n1c-received-')), path = join(dir, 'received.json');
+  await writeFile(path, JSON.stringify(file));
+  await chooser.setFiles(path);
+  await rig.page.waitForFunction((id) => JSON.parse((window as any).scene.boardJson()).id === id, id);
+  await unlink(path);
+  await rmdir(dir);
+  await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
+  assert.deepEqual((await board()).pages.find((p: Any) => p.id === 'n1c-s').proposal, OWN, 'the board came with a proposal of itself');
+}
+test('Use this and Keep as page on a received proposal of itself keep every page, open one that is there, and undo exactly', async () => {
+  const q = proposalPage('n1c-q', 'n1c-s', 'Option'), t = {...proposalPage('n1c-t', 'n1c-s', 'T'), proposal: undefined};
+  for (const {rest, action, id, said, left} of [
+    {rest: [], action: 'proposal-accept', id: 'n1c-s', said: USE_GONE, left: ['n1c-s']},
+    {rest: [t], action: 'proposal-accept', id: 'n1c-s', said: USE_GONE, left: ['n1c-s', 'n1c-t']},
+    {rest: [t], action: 'proposal-keep', id: 'n1c-s', said: KEEP_GONE, left: ['n1c-s', 'n1c-t']},
+    {rest: [q], action: 'proposal-keep', id: 'n1c-q', said: 'The proposal was kept as a page of its own.', left: ['n1c-s', 'n1c-q']},
+    {rest: [q], action: 'proposal-accept', id: 'n1c-q', said: 'The proposal replaced its source frame.', left: ['n1c-s']},
+  ]) {
+    await receive(rest);
+    const start = await board(), at = await seq(), name = `${action} on ${id} of ${start.pages.length}`;
+    assert.equal(await rig.page.locator(`.space-frame [data-action="${action}"][data-id="${id}"]`).count(), 1, `${name}: the frame offers it`);
+    await press(action, {id});
+    assert.equal(await lastToast(), said, name);
+    const now = await board();
+    assert.deepEqual(now.pages.map((p: Any) => p.id), left, name);
+    assert.ok(left.includes(now.activePageId), `${name}: the open page is on the board`);
+    assert.equal((await run('contract')).pages.length, left.length, `${name}: an agent still reads the board`);
+    assert.equal(await seq(), at + 1, `${name}: one change`);
+    assert.equal((await lastChange(at)).author.kind, 'person');
+    await personUndo();
+    assert.deepEqual(design(start, await board(), true), design(start, start, true), `${name}: the undo is exact`);
+  }
+});
+
+test('an agent cannot make a page a proposal of itself, on any surface', async () => {
+  const s = (await run('contract')).active_page_id as string, at = await seq();
+  for (const surface of ['loopback', 'mcp', 'inApp']) {
+    const refused = await apply({patch: [{op: 'set', on: 'page', page_id: s, field: 'proposal', value: {fromPageId: s, label: 'Option', kind: 'agent'}}]}, surface);
+    assert.equal(refused.status, 409, `${surface}: ${JSON.stringify(refused).slice(0, 300)}`);
+    assert.match(String(refused.error), new RegExp(`page ${s} cannot be a proposal of itself`), surface);
+  }
+  assert.equal(await seq(), at);
+  assert.equal((await board()).pages.find((p: Any) => p.id === s).proposal, undefined);
 });
 
 /* 0.3-N1c fix 2 (2): the hidden first page through patch, on every agent surface. */
