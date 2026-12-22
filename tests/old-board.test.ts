@@ -40,6 +40,16 @@ async function open(language='ko'){
   await page.locator('[data-project-id="board-from-0-2-5"] [data-action="hub-open"]').first().click();await page.locator('.ui-rail').waitFor();
 }
 beforeEach(async()=>{const {page}=rig;await page.setViewportSize({width:1440,height:900});await page.route('**/assets/*',route=>route.fulfill({body:Buffer.from('iVBORw0KGgo=','base64'),contentType:'image/png'}));});
+test('what an agent changed on an approved old board is said with the reason it gave, and nothing of an approval no screen shows',async()=>{
+  await open();const {page}=rig;await page.evaluate("scene.resetDoor(['claude-code'],false)");
+  const done=await page.evaluate(async()=>{const run=(window as any).aphroditeAgent.run,c=await run('contract',{},'claude-code','loopback');return run('edit',{blockId:'p1-block-2',field:'title',text:'밤에 읽는 사람',reason:'제목을 가게 말로 바꿔요.',base_revision:c.revision},'claude-code','loopback');}) as {ok?:boolean};
+  assert.equal(done.ok,true,JSON.stringify(done));
+  assert.match((await board()).ledger!.changes.at(-1)!.reason!,/^제목을 가게 말로 바꿔요\. · Approval cleared/,'the history keeps the note');
+  await page.evaluate("scene.view('chat')");
+  assert.equal(await page.locator('.ui-frame-chat-list strong').first().innerText(),'제목을 가게 말로 바꿔요.');
+  assert.doesNotMatch(await page.locator('.ui-frame-chat').innerText(),/pproval|승인/);
+});
+
 const picture='.ui-assets-reference',remove='[data-action="remove-reference"]';
 
 test('the reference picture of an old board is shown in 자료 with one control, 빼기, and taking it out is one change the person can undo',async()=>{
