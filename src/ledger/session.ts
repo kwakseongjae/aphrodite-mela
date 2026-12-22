@@ -48,6 +48,9 @@ function ledgerOf(project: Project) {
   return project.ledger;
 }
 
+/** Whether a board can be saved as it is given: what the library has room for (main.ts), asked before a page is kept. */
+export type Fits = (board: Project) => boolean;
+const anyRoom: Fits = () => true;
 const nowIso = () => new Date().toISOString();
 const noteOf = (act: ChoiceNote['act'], c: Choice, reason = c.reason): ChoiceNote => ({act, id: c.id, page: {id: c.page.id, name: c.page.name}, ...(act === 'choose' && c.over.length ? {over: c.over.map(p => ({id: p.id, name: p.name}))} : {}), ...((act === 'choose' || act === 'reason') && reason !== undefined ? {reason} : {})});
 /**
@@ -65,6 +68,15 @@ function keptOf(choices: Choices | undefined, history: History): Kept | undefine
   const kept: Kept = {};
   for (const c of choices ? [...(choices.standing ? [choices.standing] : []), ...choices.earlier] : []) for (const p of [c.page, ...c.over]) { const text = p.left ? undefined : history.kept.get(p.print); if (text !== undefined) kept[p.print] = text; }
   return Object.keys(kept).length ? kept : undefined;
+}
+
+/**
+ * The choices with as many of their pages kept as `fits` says the board can be saved with, and when it cannot, no more than
+ * `had`, what the board keeps now: nothing the person does to a choice grows the board by a kept page without asking for the room.
+ */
+function keepWithin(board: Project, choices: Choices, had: Kept | undefined, history: History, fits: Fits): {choices: Choices; kept?: Kept} {
+  const texts = (print: string) => history.kept.get(print), all = fitKept(choices, texts), size = keptSize(had);
+  return keptSize(all.kept) <= size || fits({...board, choices: all.choices, kept: all.kept}) ? all : fitKept(choices, texts, size);
 }
 
 /**
@@ -118,13 +130,11 @@ export function end(project: Project, before: Project, meta: {author: Author; so
  * else): one change with no op, one undo step. `fits` asks whether the board can be saved with the pages kept beside it; when
  * it cannot, the choice is made all the same and says which pages were not kept.
  */
-export function choose(project: Project, order: Order, actor: Actor, history: History, source: string, fits: (board: Project) => boolean = () => true): {ok: true; change: Change} | Refused {
+export function choose(project: Project, order: Order, actor: Actor, history: History, source: string, fits: Fits = anyRoom): {ok: true; change: Change} | Refused {
   const before = begin(project, history), done = decide(project, order, actor);
   if (!done.ok) return done;
   for (const [print, text] of Object.entries(done.texts)) history.kept.set(print, text);
-  let next = fitKept(done.choices, print => history.kept.get(print));
-  // No more than was kept already, so the board grows by the choice alone.
-  if (order.act === 'choose' && !fits({...project, choices: next.choices, kept: next.kept})) next = fitKept(done.choices, print => history.kept.get(print), keptSize(project.kept));
+  const next = keepWithin(project, done.choices, project.kept, history, fits);
   hold(project, next.choices, next.kept);
   const {change, undo} = record(ledgerOf(project), before, designOf(project), {author: actor.author, source, at: actor.at, choice: noteOf(done.act.act, done.act.choice)}, [])!;
   history.generation++;
@@ -158,11 +168,11 @@ export class HumanOnlyStep extends Error {
  * A step the way the screen takes it (main.ts history): the step, then the project held to what a saved
  * one must be. Returns the project to show, parsed, with its ledger.
  */
-export function stepForScreen(project: Project, direction: 'undo' | 'redo', history: History, author: Author, reason?: string): {project: Project; change: Change | null} | null {
+export function stepForScreen(project: Project, direction: 'undo' | 'redo', history: History, author: Author, reason?: string, fits: Fits = anyRoom): {project: Project; change: Change | null} | null {
   // The design is held to what a saved project must be before anything moves; the history is the
   // save's to fit (src/workspace/library.ts upsertProject), so a header this step adds never decides.
   let shown: Project | undefined;
-  const done = step(project, direction, history, author, design => { shown = parseProject(JSON.stringify(design)); }, reason);
+  const done = step(project, direction, history, author, design => { shown = parseProject(JSON.stringify(design)); }, reason, fits);
   return done && {project: {...shown!, ...(done.project.choices ? {choices: done.project.choices} : {}), ...(done.project.kept ? {kept: done.project.kept} : {}), ...(done.project.ledger ? {ledger: done.project.ledger} : {})}, change: done.change};
 }
 
@@ -177,7 +187,7 @@ export class StepDoesNotFit extends Error {}
  * `StepDoesNotFit` when `check` refuses the design it would show; every way the stacks, the history
  * and the ledger are left as they were, but for the redo an untracked change already cleared.
  */
-export function step(project: Project, direction: 'undo' | 'redo', history: History, author: Author, check?: (design: Project) => void, reason?: string): {project: Project; change: Change | null} | null {
+export function step(project: Project, direction: 'undo' | 'redo', history: History, author: Author, check?: (design: Project) => void, reason?: string, fits: Fits = anyRoom): {project: Project; change: Change | null} | null {
   // What changed behind the ledger is recorded first, even with nothing to step, so the step is only the step.
   reconcile(project, history);
   const from = direction === 'undo' ? history.undo : history.redo;
@@ -198,7 +208,7 @@ export function step(project: Project, direction: 'undo' | 'redo', history: Hist
   // Content that comes back never takes a mark away and never brings a choice back; only the person's own act steps the choices themselves.
   let choice = settleChoice(next, {...current, choices: had}, author, at, keptOf(had, history));
   if (entry.choice) {
-    const stepped = fitKept(stepAct(next.choices, entry.choice, direction, next, history.facts, author, at), print => history.kept.get(print));
+    const stepped = keepWithin({...next, ...(project.ledger ? {ledger: project.ledger} : {})}, stepAct(next.choices, entry.choice, direction, next, history.facts, author, at), project.kept, history, fits);
     hold(next, stepped.choices, stepped.kept);
     choice = noteOf(entry.choice.act, entry.choice.choice, entry.choice.act === 'reason' ? (direction === 'undo' ? entry.choice.before : entry.choice.after) : undefined);
   }

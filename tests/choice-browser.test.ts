@@ -55,6 +55,25 @@ test('the person chooses, gives the reason and takes it back, and ⌘Z takes bac
   assert.equal(await scene('choice()'), 'chosen');
 });
 
+test('in a store almost full, the reason, taking back, undo and redo of a choice made without its pages still save', async () => {
+  await scene('home()');
+  await rig.page.evaluate(() => {
+    const key = 'aphrodite-project-library-v1', lib = JSON.parse(localStorage.getItem(key)!), open = lib.entries[0], other = JSON.parse(JSON.stringify(open));
+    open.project.pages[0].html = '<p>' + 'a'.repeat(1_000_000) + '</p>'; delete open.project.ledger;
+    other.project.id = 'full'; delete other.project.ledger; other.project.pages.forEach((p: any, i: number) => { p.html = '<p>' + 'b'.repeat(i < 2 ? 1_700_000 : 10) + '</p>'; });
+    lib.entries.push(other); localStorage.setItem(key, JSON.stringify(lib));
+  });
+  await rig.page.goto('http://localhost/'); await scene('board()');
+  const saved = async (what: string) => { assert.equal(await rig.page.locator('#app').getAttribute('data-saved'), 'true', what); assert.equal((await scene<any>('entry()')).project.kept, undefined, what); };
+  await pick('free-0', {compared: 'free-0 free-1'});
+  const choice = (await board()).choices.standing;
+  assert.equal(choice.page.left, 'room'); await saved('chosen');
+  await press({action: 'choice-reason', choice: choice.id, reason: '더 나은 이유'}); await saved('a reason');
+  assert.equal((await scene<any>('entry()')).project.choices.standing.reason, '더 나은 이유');
+  await press({action: 'choice-withdraw', choice: choice.id}); await saved('taken back');
+  for (const key of ['Meta+z', 'Meta+z', 'Meta+Shift+z', 'Meta+Shift+z']) { await rig.page.keyboard.press(key); await saved(key); }
+});
+
 test('a page that changed after the screen showed it is not chosen, and the person is told to look again', async () => {
   const shown = await scene<string>('shown()'), c = await agent('contract');
   assert.ok((await agent('apply', {reason: 'New words.', base_revision: c.revision, ops: [{op: 'html_set', page_id: 'free-0', html: '<p>new</p>'}]})).ok);

@@ -634,14 +634,17 @@ function heldBack(d:Dispatch,row:string,board=project.id){
 }
 /** Who presses on this Mac. The app does not ask a name yet; a team's server fills both. */
 const HERE:Person={id:'',name:''};
+/** What the store takes, in the unit it counts. */
+function storeLimit():LibraryLimit{return saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'};}
+/** Whether the open board can be saved as `next`: asked before pages are kept beside a choice, an undo's and a redo's too. */
+const hasRoom=(next:Project)=>!libraryRefusal(library,project,next,storeLimit());
 /** The person's act on the choice (src/choice/choice.ts), one change and one undo step. A record holds it; 보기 전용 does not, as it is no edit. */
 function decideChoice(order:Order,d:Dispatch){
   if(screen!=='editor'||leaving)return;
   const refused=refusal(d,'human.choice');if(refused)throw new Error(refused);
   if(heldBack(d,'human.choice'))return;
   saveTyping();
-  const limit:LibraryLimit=saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'};
-  const made=choose(project,order,{author:d.author,person:HERE,at:new Date().toISOString(),id:uid()},edits,sourceFor('human.choice',order.act==='choose'?'choice:make':order.act==='reason'?'choice:reason':'choice:withdraw'),next=>!libraryRefusal(library,project,next,limit));
+  const made=choose(project,order,{author:d.author,person:HERE,at:new Date().toISOString(),id:uid()},edits,sourceFor('human.choice',order.act==='choose'?'choice:make':order.act==='reason'?'choice:reason':'choice:withdraw'),hasRoom);
   if(!made.ok){toast(word(`choice.no.${made.code}`,uiLanguage,made.code==='reason'?{n:String(MAX_CHOICE_REASON)}:{}));return;}
   const done=made.change;persist();render(d);
   undoable(order.act==='choose'?word('choice.made',uiLanguage,{page:done.choice!.page.name}):word(order.act==='reason'?'choice.reasonSaved':'choice.withdrawn',uiLanguage),done);
@@ -852,7 +855,7 @@ function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string,
     if(top.seq!==expectSeq){d.outcome={error:`Change ${expectSeq} is not on top of the ${direction} stack (change ${top.seq} is); read aphrodite_get_changes before ${direction==='undo'?'undoing':'redoing'}.`,status:409,...revisionInfo()};return;}
   }
   const before=project;let done;
-  try{done=stepForScreen(project,direction,edits,d.author,d.reason);}
+  try{done=stepForScreen(project,direction,edits,d.author,d.reason,hasRoom);}
   catch(error){
     // An agent asked to step the person's own choosing: nothing moves, and runAgentCommand tells the agent why.
     if(error instanceof HumanOnlyStep){stepRefusals.set(d,error.message);return;}

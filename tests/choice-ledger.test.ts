@@ -143,6 +143,19 @@ test('a choice the board has no room for keeps the choice and says which pages w
   assert.deepEqual([choiceStatus(r.p), r.p.kept, r.p.choices!.standing!.page.left, r.p.choices!.standing!.over[0].left], ['chosen', undefined, 'room', 'room']);
 });
 
+test('pages left out for want of room stay out, whatever the person does to the choice next, until there is room for them', () => {
+  const r = rig(html('a'), html('b')), full = () => false;
+  const act = (order: Record<string, unknown>, fits: () => boolean) => { const done = choose(r.p, {board: r.p.id, ...order} as never, actor(), r.h, 'choice:make', fits); assert.ok(done.ok, JSON.stringify(done)); };
+  const step = (direction: 'undo' | 'redo', fits: () => boolean) => { r.p = stepForScreen(r.p, direction, r.h, ME, undefined, fits)!.project; };
+  act({act: 'choose', page: 'a', shown: shownPrints(r.p, ['a', 'b'])}, full);
+  const id = r.p.choices!.standing!.id, none = (what: string) => assert.equal(r.p.kept, undefined, what);
+  act({act: 'reason', choice: id, reason: 'Clearer'}, full); none('a reason');
+  act({act: 'withdraw', choice: id}, full); none('taking it back');
+  for (const direction of ['undo', 'undo', 'undo', 'redo', 'redo', 'redo'] as const) { step(direction, full); none(direction); }
+  step('undo', () => true);
+  assert.deepEqual([r.p.choices!.standing!.page.left, Object.keys(r.p.kept!).length], [undefined, 2], 'and come back once there is');
+});
+
 const NO_FILES = {maxBytes: 1000, stat: async () => undefined, read: async () => undefined, put: async () => { throw new Error('there are none'); }} as never;
 /** A small generator with a seed, so a failure names a run that fails again. */
 const random = (seed: number) => () => { seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
