@@ -210,6 +210,20 @@ test('with the panel and the card pinned, a picked page is moved out from under 
   }finally{await isolated.close();}
 });
 
+test('the board moves aside only as far as the card needs, and comes back when it needs less',async()=>{
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated;await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.board()');await page.evaluate("scene.freePages(['One','Two'])");await panelOpen(page);
+    const at=()=>page.evaluate(()=>{const [f,c,r]=['.space-frame[data-page-id="free-1"]','.ui-frame-card','.ui-rail'].map(s=>document.querySelector(s)!.getBoundingClientRect());return {gap:Math.round(c.left-f.right),room:Math.round(f.left-r.right),x:Number(document.querySelector<HTMLElement>('#app')!.dataset.camera!.split(',')[0])};});
+    await page.locator('[data-action="panel-pin"]').click();await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();await page.waitForTimeout(800);await page.locator('[data-action="card-pin"]').click();await page.waitForTimeout(700);
+    const wide=await at();assert.equal(wide.gap,16,'just clear of the card: '+JSON.stringify(wide));
+    await page.setViewportSize({width:1120,height:900});await page.waitForTimeout(700);const narrow=await at();assert.ok(narrow.x<wide.x);assert.ok(narrow.gap<=16&&narrow.room>=0,JSON.stringify(narrow));
+    await page.setViewportSize({width:1440,height:900});await page.waitForTimeout(700);assert.deepEqual(await at(),wide,'the wider window gives it back');
+    await page.mouse.move(700,800);await page.mouse.wheel(120,0);await page.waitForTimeout(300);const own=await at();await page.setViewportSize({width:1500,height:900});await page.waitForTimeout(700);
+    assert.equal((await at()).x,own.x,'where the person moved the board, it stays');
+  }finally{await isolated.close();}
+});
+
 test('the open panel reaches the foot of the board, pinned or not',async()=>{
   const {page}=rig;await panelOpen();await page.waitForTimeout(250);
   const foot=()=>page.locator('.ui-frame-panel').evaluate(el=>innerHeight-el.getBoundingClientRect().bottom);

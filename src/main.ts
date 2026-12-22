@@ -1294,13 +1294,18 @@ function showCard(selectionChanged=false,d?:Dispatch){
   },450);
 }
 function hideCardSoon(now=false){clearTimeout(cardTimer);if(!cardOpen)return;if(now||pins.card){cardOpen=false;cardLeaving=false;paintFrameState();return;}cardLeaving=true;paintFrameState();cardTimer=window.setTimeout(()=>{cardOpen=false;cardLeaving=false;paintFrameState();},1000);}
-/** The picked page is moved out from under the card by as much as the card covers it, the zoom kept. */
+/** How far the board stands moved aside for what is picked, and where that left it: the person's own move of the board makes it theirs, and nothing is given back. */
+let aside:{pick:string;by:number;x:number;zoom:number}|undefined;
+/** The picked page is moved out from under the card by as much as the card covers it, the zoom kept; when the card needs less than before (a wider window, a pin let go), the board comes back by the difference. */
 function nudgeForCard(d?:Dispatch){
   const card=app.querySelector<HTMLElement>('.ui-frame-card'),frame=app.querySelector<HTMLElement>('.space-frame.active');if(!card||!frame||cardState()!=='shown')return;
   // What was picked, or else its frame: when the card covers any of it, the board moves aside just that far, at the same zoom (0.3-N3d 다11), and never past the panel.
-  const picked=(selected&&frame.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(selected)}"]`))||frame;
-  const c=card.getBoundingClientRect(),f=picked.getBoundingClientRect(),over=f.right-c.left+16,room=viewInsets().left+(app.querySelector('.workbench')?.getBoundingClientRect().left??0);
-  if(over>0&&f.top<c.bottom&&f.bottom>c.top){const by=Math.min(over,Math.max(0,f.left-room));if(by>0){camera={...camera,x:camera.x-by};if(d)applyCamera(d);else applyCamera();}}
+  const block=selected?frame.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(selected)}"]`):null,picked=block??frame,pick=project.id+'/'+(block?selected:frame.dataset.pageId);
+  const held=aside&&aside.pick===pick&&aside.zoom===camera.zoom&&Math.abs(aside.x-camera.x)<.5?aside.by:0;
+  const c=card.getBoundingClientRect(),f=picked.getBoundingClientRect(),left=f.left+held,over=f.right+held-c.left+16,room=viewInsets().left+(app.querySelector('.workbench')?.getBoundingClientRect().left??0);
+  const by=over>0&&f.top<c.bottom&&f.bottom>c.top?Math.min(over,Math.max(0,left-room)):0;
+  if(by!==held){camera={...camera,x:camera.x+held-by};if(d)applyCamera(d);else applyCamera();}
+  aside={pick,by,x:camera.x,zoom:camera.zoom};
 }
 /** A pin, a pinned panel folding or the window narrowing moves the board's own edge: what is picked is moved clear of the card once the edge has come to rest. */
 function nudgeAfterMove(d?:Dispatch){if(!cardOpen||cardLeaving)return;const board=project.id;clearTimeout(nudgeTimer);nudgeTimer=window.setTimeout(()=>{nudgeTimer=0;if(project.id===board)nudgeForCard(d);},300);}
