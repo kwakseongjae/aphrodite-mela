@@ -134,7 +134,7 @@ function runPageOp(project: Project, op: Extract<Op, {op: 'duplicate_page' | 'de
     return undefined;
   }
   const left = pagesLeftRefusal(project.pages, project.pages.filter(p => p !== source));
-  if (left) return keepsOne(op.page_id, left);
+  if (left) return focus.hidden.has(source.id) ? hiddenRefusal(op.page_id) : keepsOne(op.page_id, left);
   const onScreen = shownPage(project).id === source.id;
   project.pages = project.pages.filter(p => p !== source);
   delete project.space!.frames[source.id];
@@ -316,11 +316,11 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
     }
     const goneHidden = lostHidden(focus.hidden, next);
     if (goneHidden) return {ok: false, index: lastOn(batch.patch, new Set([goneHidden])).index, part: 'patch', ...hiddenRefusal(goneHidden)};
-    // What the patch removed is held to what every removal is (src/model.ts pagesLeftRefusal), named by the patch op that removed it.
+    // What the patch removed is held to what every removal is (src/model.ts pagesLeftRefusal), named by the patch op that removed it or made it a proposal.
     const removed = [...was.keys()].filter(id => !next.pages.some(p => p.id === id));
     const left = removed.length ? pagesLeftRefusal([...was.values()], next.pages) : undefined;
     if (left) {
-      const at = lastOn(batch.patch, new Set(removed.filter(id => left === 'no-page' || !was.get(id)!.proposal)));
+      const at = lastOn(batch.patch, new Set(left === 'no-page' ? removed : [...was.values()].filter(p => !p.proposal).map(p => p.id)));
       return {ok: false, index: at.index, part: 'patch', ...keepsOne(at.id, left)};
     }
     // A patch can say anything the model can hold, so the result is held to what a saved project must be.
