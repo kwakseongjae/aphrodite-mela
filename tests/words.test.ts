@@ -114,6 +114,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'choice.made':{page:'Home'},
     'choice.no.reason':{n:'200'},
     'export.keptPages':{n:'2'},
+    'choice.forgotten':{n:'2'},
     'kind.oneoff':{n:'30'},
     'kind.moved':{n:'2'},
     'agent.alreadyArchived':{board:'Light Atelier'},

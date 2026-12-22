@@ -644,10 +644,10 @@ function decideChoice(order:Order,d:Dispatch){
   const refused=refusal(d,'human.choice');if(refused)throw new Error(refused);
   if(heldBack(d,'human.choice'))return;
   saveTyping();
-  const made=choose(project,order,{author:d.author,person:HERE,at:new Date().toISOString(),id:uid()},edits,sourceFor('human.choice',order.act==='choose'?'choice:make':order.act==='reason'?'choice:reason':'choice:withdraw'),hasRoom);
+  const made=choose(project,order,{author:d.author,person:HERE,at:new Date().toISOString(),id:uid()},edits,sourceFor('human.choice',order.act==='choose'?'choice:make':`choice:${order.act}`),hasRoom);
   if(!made.ok){toast(word(`choice.no.${made.code}`,uiLanguage,made.code==='reason'?{n:String(MAX_CHOICE_REASON)}:{}));return;}
   const done=made.change;persist();render(d);
-  undoable(order.act==='choose'?word('choice.made',uiLanguage,{page:done.choice!.page.name}):word(order.act==='reason'?'choice.reasonSaved':'choice.withdrawn',uiLanguage),done);
+  undoable(order.act==='choose'?word('choice.made',uiLanguage,{page:done.choice!.page.name}):order.act==='forget'?word('choice.forgotten',uiLanguage,{n:String(done.choice!.count??1)}):word(order.act==='reason'?'choice.reasonSaved':'choice.withdrawn',uiLanguage),done);
 }
 /** What the person keeps a board as. The board on screen is saved first, so a record holds what they saw. */
 function decideKind(id:string,kind:BoardKind,d:Dispatch,receipt:'kind.reopened'|undefined=undefined){
@@ -851,7 +851,9 @@ watchTyping(window);
 function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string,expectSeq?:number) {
   // A board being left takes no step (0.3-P3-fix4).
   if(leaving){if(d?.author.kind==='agent')d.outcome={error:'The board is being saved or left right now; try again in a moment.',status:409};return;}if(screen!=='editor'||!d||refusal(d,direction==='undo'?'edit.undo':'edit.redo'))return;
-  if(heldBack(d,direction==='undo'?'edit.undo':'edit.redo'))return;
+  // The person's own choosing is taken back wherever it can be made, on a 보기 전용 board too.
+  const chosen=(direction==='undo'?edits.undo:edits.redo).at(-1)?.choice;
+  if(heldBack(d,chosen&&d.author.kind==='person'?'human.choice':direction==='undo'?'edit.undo':'edit.redo'))return;
   saveTyping();
   if(expect!==undefined&&expect!==undoToken()){paintToasts();return;}
   if(d.baseRevision&&d.namedEdit){const stale=staleSince(d.baseRevision,'edit');if(stale){d.outcome=stale;return;}}
@@ -2197,6 +2199,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
        data-board is the board shown, data-page the page, data-compared the ids put side by side, data-shown the prints of what the screen showed (choice.ts shownPrints). */
     case 'choice-make': {let shown:Record<string,string>={};try{shown=JSON.parse(el.dataset.shown??'{}') as Record<string,string>;}catch{/* nothing shown, so nothing is chosen */}decideChoice({board:el.dataset.board??'',act:'choose',page:el.dataset.page??'',...(el.dataset.compared?{compared:el.dataset.compared.split(' ')}:{}),shown,...(el.dataset.reason?{reason:el.dataset.reason}:{})},d);break;}
     case 'choice-reason': decideChoice({board:el.dataset.board??'',act:'reason',choice:el.dataset.choice??'',reason:el.dataset.reason??''},d);break;
+    case 'choice-forget': if(el.dataset.choice)decideChoice({board:el.dataset.board??'',act:'forget',choice:el.dataset.choice},d);break;
+    case 'choice-forget-all': decideChoice({board:el.dataset.board??'',act:'forget'},d);break;
     case 'choice-withdraw': decideChoice({board:el.dataset.board??'',act:'withdraw',choice:el.dataset.choice??''},d);break;
     case 'kind-set': decideKind(el.dataset.id??'',el.dataset.kind as BoardKind,d);break;
     case 'kind-reopen': if(kindOf(entryOf(el.dataset.id??''))==='record')decideKind(el.dataset.id??'','draft',d,'kind.reopened');break;

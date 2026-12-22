@@ -1175,15 +1175,15 @@ const commandsForScheme = scheme => {
   {
     /* The page the person chose, its reason and taking it back (src/choice/choice.ts): a change in the ledger with no op, theirs alone. */
     id: 'human.choice',
-    label: {en: 'Choose a page, give the reason, or take the choice back', ko: '페이지 고르기, 이유 적기, 고른 것 거두기'},
+    label: {en: 'Choose a page, give the reason, take the choice back, or forget an earlier one', ko: '페이지 고르기, 이유 적기, 고른 것 거두기, 전에 고른 것 지우기'},
     grade: 'human',
     kind: 'choice',
     input: NOTHING,
     ...plain,
-    ledger: sources('choice:make', 'choice:reason', 'choice:withdraw'),
+    ledger: sources('choice:make', 'choice:reason', 'choice:withdraw', 'choice:forget'),
     author: 'person-only',
     surfaces: UI,
-    controls: [action('choice-make'), action('choice-reason'), action('choice-withdraw')],
+    controls: [action('choice-make'), action('choice-reason'), action('choice-withdraw'), action('choice-forget'), action('choice-forget-all')],
   },
   {
     /* What a board is kept as (src/workspace/kinds.ts). It is on the library entry, outside the ledger. */

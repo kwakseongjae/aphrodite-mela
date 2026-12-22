@@ -49,12 +49,12 @@ export function isRead(kind: string): boolean {
 }
 
 /**
- * Actions only the person may run: choosing a page, its reason and taking it back; what a board is kept as and
+ * Actions only the person may run: choosing a page, its reason, taking it back and forgetting an earlier one; what a board is kept as and
  * reopening a record; and approving, which is gone and which older clients still name. The MCP server tells every client that no tool
  * can do them, and this is where the promise is kept, whatever door a command came through. The list names the
  * variants that exist; the prefixes catch the next one before anyone remembers to add it here.
  */
-export const humanOnlyActions = ['choice-make', 'choice-reason', 'choice-withdraw', 'kind-set', 'kind-reopen', 'approve', 'approve-human-only', 'approve-export'] as const;
+export const humanOnlyActions = ['choice-make', 'choice-reason', 'choice-withdraw', 'choice-forget', 'choice-forget-all', 'kind-set', 'kind-reopen', 'approve', 'approve-human-only', 'approve-export'] as const;
 const humanOnlyNames = /^(?:human\.)?(?:choice|kind|approve)(?:$|[^a-z])/;
 /** The gate's names for "this command would choose" and "this command would say what a board is kept as". They are no command kinds, so they can never be allowed. */
 export const HUMAN_ONLY_KIND = 'choice';

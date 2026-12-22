@@ -15,12 +15,12 @@
 import {agentRevision, MAX_PROJECT, type Project} from '../model';
 import {anchorsOf, diffProject, isViewOnly, type PatchOp} from './patch';
 import {capAnchors, compact, forSaving, MAX_REASON, sizeOf, slim, type Author, type Change, type ChoiceNote, type Ledger} from './types';
-import type {Act} from '../choice/choice';
+import type {Act, Deletion} from '../choice/choice';
 import {clip, wholeText} from '../text';
 export {readLedger, compact, slim, forSaving, capAnchors, MAX_ANCHORS, LEDGER_BUDGET, LEDGER_RESERVE, MAX_REASON, UNKNOWN, type Author, type Change, type Ledger} from './types';
 
-/** `choice`: the person's act on the choice, which no op says; its step is theirs alone. */
-export type UndoEntry = {seq: number; ops: PatchOp[]; inverse: PatchOp[]; choice?: Act};
+/** `choice`: the person's act on the choice, which no op says; its step is theirs alone. `deleted`: the page they chose, deleted by them. */
+export type UndoEntry = {seq: number; ops: PatchOp[]; inverse: PatchOp[]; choice?: Act; deleted?: Deletion};
 
 export const UNDO_LIMIT = 200;
 

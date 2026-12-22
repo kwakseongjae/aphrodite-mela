@@ -93,13 +93,18 @@ export type Order = {board: string} & (
   | {act: 'choose'; page: string; compared?: readonly string[]; shown: Readonly<Record<string, string>>; reason?: string}
   /** Both name the choice the screen showed, so one made since is never the one changed. */
   | {act: 'reason'; choice: string; reason?: string}
-  | {act: 'withdraw'; choice: string});
+  | {act: 'withdraw'; choice: string}
+  /** One earlier choice, or every one with `choice` left out, gone from the board with the pages only it keeps: words the person will not send on. */
+  | {act: 'forget'; choice?: string});
 export type Actor = {author: Author; person: Person; at: string; id: string};
-/** What an act did, for the undo that takes it back. */
+/** An earlier choice taken off the list, and how far from its end it was: more may have come at the front when it is put back. */
+type Taken = {choice: Choice; fromEnd: number};
+/** What an act did, for the undo that takes it back. `dropped` is the oldest earlier choice, which had to make room. */
 export type Act =
-  | {act: 'choose'; choice: Choice; over?: Choice}
+  | {act: 'choose'; choice: Choice; over?: Choice; dropped?: Taken}
   | {act: 'reason'; choice: Choice; before?: string; after?: string}
-  | {act: 'withdraw'; choice: Choice; at: string; by: Author};
+  | {act: 'withdraw'; choice: Choice; at: string; by: Author; dropped?: Taken}
+  | {act: 'forget'; choice: Choice; taken: Taken[]};
 export type Decided = {ok: true; choices: Choices; texts: Kept; act: Act};
 
 /** One line of at most MAX_CHOICE_REASON characters, undefined when there is none, or why not. */
@@ -111,6 +116,12 @@ function oneLine(raw: string | undefined): {reason?: string} | Refused {
 const without = <T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit<T, K> => { const copy = {...value}; for (const key of keys) delete copy[key]; return copy; };
 const ended = (choice: Choice, how: Ended['how'], by: Author, at: string): Choice => ({...choice, ended: {at, how, by}});
 const capped = (choices: Choices): Choices => ({...choices, earlier: choices.earlier.slice(0, MAX_EARLIER)});
+const droppedOf = (earlier: Choice[]): {dropped?: Taken} => earlier.length > MAX_EARLIER ? {dropped: {choice: earlier[earlier.length - 1], fromEnd: 0}} : {};
+function putBack(earlier: Choice[], taken: readonly Taken[]): Choice[] {
+  const out = earlier.filter(c => !taken.some(t => t.choice.id === c.id));
+  for (const t of [...taken].sort((a, b) => a.fromEnd - b.fromEnd)) out.splice(Math.max(0, out.length - t.fromEnd), 0, t.choice);
+  return out;
+}
 const everyChoice = (choices: Choices | undefined): Choice[] => choices ? [...(choices.standing ? [choices.standing] : []), ...choices.earlier] : [];
 
 export function decide(board: Project, order: Order, actor: Actor): Decided | Refused {
@@ -130,11 +141,20 @@ export function decide(board: Project, order: Order, actor: Actor): Decided | Re
     const kept = keep(page), over = on.filter(p => p.id !== page.id && asked.includes(p.id)).map(keep);
     for (const p of [kept, ...over]) if (order.shown[p.id] !== p.print) return refused('changed', 'the pages changed since they were shown. Look at them again, then choose.');
     const choice: Choice = {id: actor.id, at: actor.at, by, page: kept, over, ...line};
-    return {ok: true, texts, choices: capped({standing: choice, earlier: [...(now.standing ? [ended(now.standing, 'replaced', actor.author, actor.at)] : []), ...now.earlier]}), act: {act: 'choose', choice, ...(now.standing ? {over: now.standing} : {})}};
+    const earlier = [...(now.standing ? [ended(now.standing, 'replaced', actor.author, actor.at)] : []), ...now.earlier];
+    return {ok: true, texts, choices: capped({standing: choice, earlier}), act: {act: 'choose', choice, ...(now.standing ? {over: now.standing} : {}), ...droppedOf(earlier)}};
+  }
+  if (order.act === 'forget') {
+    const taken = now.earlier.flatMap((c, i): Taken[] => order.choice === undefined || c.id === order.choice ? [{choice: c, fromEnd: now.earlier.length - 1 - i}] : []);
+    if (!taken.length) return refused('none', 'that is not one of the earlier choices this board has now.');
+    return {ok: true, texts: {}, choices: {...now, earlier: now.earlier.filter(c => !taken.some(t => t.choice.id === c.id))}, act: {act: 'forget', choice: taken[0].choice, taken}};
   }
   const standing = now.standing;
   if (!standing || standing.id !== order.choice) return refused('none', 'that is not the choice this board has now.');
-  if (order.act === 'withdraw') return {ok: true, texts: {}, choices: capped({earlier: [ended(standing, 'withdrawn', actor.author, actor.at), ...now.earlier]}), act: {act: 'withdraw', choice: standing, at: actor.at, by: actor.author}};
+  if (order.act === 'withdraw') {
+    const earlier = [ended(standing, 'withdrawn', actor.author, actor.at), ...now.earlier];
+    return {ok: true, texts: {}, choices: capped({earlier}), act: {act: 'withdraw', choice: standing, at: actor.at, by: actor.author, ...droppedOf(earlier)}};
+  }
   // The reason stands under the name of who chose, so only they write it, and nobody here writes one a file brought.
   if (standing.elsewhere || standing.by.id !== by.id || standing.by.name !== by.name) return refused('not_yours', 'only the person who chose writes the reason. Choose the page again to give your own.');
   const line = oneLine(order.reason);
@@ -146,7 +166,7 @@ export function decide(board: Project, order: Order, actor: Actor): Decided | Re
 /* ---------- what everything else does to a choice ---------- */
 
 const sameAuthor = (a: Author, b: Author) => a.kind === b.kind && a.name === b.name && !!a.elsewhere === !!b.elsewhere;
-function looked(choice: Choice, by: Author, at: string): Choice {
+function looked<T extends {look?: Look}>(choice: T, by: Author, at: string): T & {look: Look} {
   const list = (choice.look?.by ?? []).filter(a => !sameAuthor(a, by));
   return {...choice, look: {at, by: [...list, by].slice(-MAX_CHANGERS)}};
 }
@@ -179,10 +199,34 @@ export function pictureGone(board: Pick<Project, 'pages' | 'kept' | 'choices'>, 
   return {...(had.standing ? {standing: mark(had.standing)} : {}), earlier: had.earlier.map(mark)};
 }
 
-/** What is true of a choice for good, by its id: who changed its page, and that its page was deleted. An undo never takes these back. */
-export type Facts = Map<string, {look?: Look; gone?: Ended}>;
+/** What is true of each choice seen, by its id: the page it chose, who changed that page, and that it was deleted. An undo takes none of it back but the deletion, when it is the person's own (takeBackDeletion). */
+export type Facts = Map<string, {page: string; look?: Look; gone?: Ended}>;
 export function noteFacts(facts: Facts, choices: Choices | undefined): void {
-  for (const c of everyChoice(choices)) if (c.look || c.ended?.how === 'deleted') facts.set(c.id, {...facts.get(c.id), ...(c.look ? {look: c.look} : {}), ...(c.ended?.how === 'deleted' ? {gone: c.ended} : {})});
+  for (const c of everyChoice(choices)) facts.set(c.id, {...facts.get(c.id), page: c.page.id, ...(c.look ? {look: c.look} : {}), ...(c.ended?.how === 'deleted' ? {gone: c.ended} : {})});
+}
+/** A change to the page of a choice that does not stand (settle watches the one that does): the undo that would bring that choice back finds it needs another look. */
+export function noteTouched(facts: Facts, standing: string | undefined, before: Board, after: Board, author: Author, at: string): void {
+  const same = new Map<string, boolean>();
+  for (const [id, fact] of facts) {
+    const was = id === standing ? undefined : before.pages.find(p => p.id === fact.page), now = after.pages.find(p => p.id === fact.page);
+    if (!was) continue;
+    if (!same.has(fact.page)) same.set(fact.page, !!now && sameContent(before, was, after, now));
+    if (!same.get(fact.page)) facts.set(id, {...fact, look: looked(fact, author, at).look});
+  }
+}
+/** The person's own deletion of the chosen page, for the undo that takes it back: the page as it was deleted, and what the list let go of. */
+export type Deletion = {id: string; print: string; dropped?: Taken};
+export function deletionOf(before: Board & Pick<Project, 'choices'>): Deletion | undefined {
+  const c = before.choices?.standing, page = c && before.pages.find(p => p.id === c.page.id);
+  return c && page && {id: c.id, print: printOf(before, page), ...(before.choices!.earlier.length >= MAX_EARLIER ? {dropped: {choice: before.choices!.earlier[MAX_EARLIER - 1], fromEnd: 0}} : {})};
+}
+/** The choices once the person took their own deletion back: the choice stands as it did, when the page is what it was. The same object when it does not. */
+export function takeBackDeletion(choices: Choices | undefined, own: Deletion, board: Board, facts: Facts): Choices | undefined {
+  const held = choices?.earlier.find(c => c.id === own.id), page = held && board.pages.find(p => p.id === held.page.id);
+  if (!choices || choices.standing || !held || held.ended?.how !== 'deleted' || !page || printOf(board, page) !== own.print) return choices;
+  facts.set(held.id, without(facts.get(held.id) ?? {page: page.id}, 'gone') as {page: string});
+  const earlier = choices.earlier.filter(c => c !== held);
+  return {standing: without(held, 'ended'), earlier: own.dropped ? putBack(earlier, [own.dropped]) : earlier};
 }
 /** The choices with `choice` standing again, as far as what happened to its page since allows. */
 function standAgain(choice: Choice, earlier: Choice[], board: Board, facts: Facts, author: Author, at: string): Choices {
@@ -194,7 +238,13 @@ function standAgain(choice: Choice, earlier: Choice[], board: Board, facts: Fact
 }
 /** The person's own act taken back or done again (src/ledger/session.ts step asks who it is). */
 export function stepAct(choices: Choices | undefined, act: Act, direction: 'undo' | 'redo', board: Board, facts: Facts, author: Author, at: string): Choices {
-  const now: Choices = choices ?? {earlier: []}, id = act.choice.id, others = now.earlier.filter(c => c.id !== id);
+  const now: Choices = choices ?? {earlier: []};
+  if (act.act === 'forget') return {...now, earlier: direction === 'undo' ? putBack(now.earlier, act.taken) : now.earlier.filter(c => !act.taken.some(t => t.choice.id === c.id))};
+  const next = stepOne(now, act, direction, board, facts, author, at);
+  return capped(direction === 'undo' && act.act !== 'reason' && act.dropped ? {...next, earlier: putBack(next.earlier, [act.dropped])} : next);
+}
+function stepOne(now: Choices, act: Exclude<Act, {act: 'forget'}>, direction: 'undo' | 'redo', board: Board, facts: Facts, author: Author, at: string): Choices {
+  const id = act.choice.id, others = now.earlier.filter(c => c.id !== id);
   const held = everyChoice(now).find(c => c.id === id);
   if (act.act === 'reason') {
     const reason = direction === 'undo' ? act.before : act.after;

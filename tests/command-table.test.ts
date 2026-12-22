@@ -83,7 +83,7 @@ test('what only the person may do is reachable only from the screen, by the pers
     assert.equal('command' in parseAgentCommand(row.id,{}),false);
   }
   assert.equal(commandById['human.approve'],undefined,'nothing approves any more');
-  for(const [id,names] of Object.entries({'human.choice':['choice-make','choice-reason','choice-withdraw'],'human.kind':['kind-set','kind-reopen']}))for(const name of names)assert.ok(commandById[id].controls.some(c=>c.kind==='action'&&c.name===name),name);
+  for(const [id,names] of Object.entries({'human.choice':['choice-make','choice-reason','choice-withdraw','choice-forget','choice-forget-all'],'human.kind':['kind-set','kind-reopen']}))for(const name of names)assert.ok(commandById[id].controls.some(c=>c.kind==='action'&&c.name===name),name);
   for(const name of ['ask-allow','ask-decline','agent-connect','agent-connect-toggle','agent-disconnect','agent-forget'])assert.ok(commandById['human.door'].controls.some(c=>c.kind==='action'&&c.name===name),name);
 });
 

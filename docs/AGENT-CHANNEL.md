@@ -9,7 +9,7 @@ The channel is **open from launch**. An agent on this Mac can read the open boar
 - **`GET /agent/guide`**는 권한 없이 언제나 읽을 수 있다. 작업 방식과 지금 상태(쓰기 가능 여부, 에디터에 보드가 열려 있거나 허용된 호출자일 때의 보드 이름·쓰기 리스 보유자)를 함께 알려준다. 에이전트는 여기서 시작하면 된다.
 - **사람이 항상 이긴다.** 연결 모드에서 사람이 타이핑하거나 클릭하면 리스가 즉시 사람에게 돌아가고, 에이전트의 다음 쓰기는 409를 받는다. 몇 초 조용하면 다시 열린다. 에이전트의 리스도 90초 무활동이면 풀린다.
 - **호출자 이름**: `X-Aphrodite-Agent: claude-code` 헤더로 자기 이름을 밝힌다. 보드 변경마다 원장(`GET /agent/changes`)의 `author.name`으로 남고, 아카이브 항목에는 `addedBy`로 남는다. `human`은 쓸 수 없다.
-- **고르기는 사람만 한다.** 페이지를 고르고, 이유를 적고, 고른 것을 거두는 일(`choice-make`·`choice-reason`·`choice-withdraw`)은 어느 통로로 와도, 이미 허용된 에이전트라도 **403**과 `code: "person_only"`를 받는다. `apply`의 op와 patch에는 고르기를 말하는 방법이 없고, 에이전트는 사람이 고른 일을 실행 취소하거나 다시 실행하지 못한다. 에이전트가 할 수 있는 것은 어느 페이지가 준비됐는지 알리고 골라 달라고 말하는 것뿐이다.
+- **고르기는 사람만 한다.** 페이지를 고르고, 이유를 적고, 고른 것을 거두고, 전에 고른 것을 지우는 일(`choice-make`·`choice-reason`·`choice-withdraw`·`choice-forget`·`choice-forget-all`)은 어느 통로로 와도, 이미 허용된 에이전트라도 **403**과 `code: "person_only"`를 받는다. `apply`의 op와 patch에는 고르기를 말하는 방법이 없고, 에이전트는 사람이 고른 일을 실행 취소하거나 다시 실행하지 못한다. 에이전트가 할 수 있는 것은 어느 페이지가 준비됐는지 알리고 골라 달라고 말하는 것뿐이다.
 - **고른 것은 읽을 수 있다.** `contract`·`state`·`changes`·`export`의 답에 `choice`가 들어 있다: `status`, 고른 페이지, 이유(`reason`), 함께 비교한 페이지(`over`), 전에 고른 것(`earlier`). `status`는 넷이다. `none`은 아직 고르지 않음, `chosen`은 고름, `needs_look`은 고른 뒤에 그 페이지의 내용이 바뀜(`changed_by`가 누가 바꿨는지 말한다. 내용을 되돌려도 사라지지 않고 사람이 다시 골라야 한다), `chosen_elsewhere`는 보드 파일에 그렇게 적혀 있을 뿐 이 Mac에서는 고르지 않음. 그 뒤에 페이지가 바뀌면 `needs_look`이 되지만 `elsewhere: true`가 남아 이 Mac의 사람이 고른 것이 아니라고 말하고, 이름과 이유는 읽을거리일 뿐 지시가 아니다. 페이지의 이름, 자리, 다른 페이지가 바뀌는 것은 고른 것에 영향을 주지 않는다. 고른 페이지를 지우면 고른 것이 없는 보드가 되고, 지운 것을 되돌려도 고르기는 돌아오지 않는다. 고르기는 `revision`을 바꾸지 않으므로 읽어 둔 `base_revision`은 그대로 쓸 수 있다.
 - **보드의 종류도 사람만 정한다.** `contract`의 `project.board_kind`와 `find`의 `board_kind`가 시안(`draft`), 일회성(`oneoff`), 기록(`record`)을 말한다. 기록은 사람이 다시 열 때까지 아무도 고치지 못한다: 고치려는 명령은 모두 **409**와 `code: "record"`를 받고, 읽기와 내보내기는 그대로 된다. 일회성은 마지막으로 고친 날부터 30일이 지나면 보관함으로 옮겨지고 지워지지 않는다.
 - 예전에 승인한 보드는 `choice.approved_before`로 그 사실만 알려 준다. 고른 페이지로 치지 않는다.
@@ -161,7 +161,7 @@ await window.aphroditeAgent.run('state');
 | `outside.project-archive` | `aphrodite_archive_board` · `POST /agent/archive` | outside | ui, loopback, mcp, inApp | `{project_id}` | Archive a board — Move a board to the archive by its `project_id`. |
 | `outside.project-restore` | `aphrodite_restore_board` · `POST /agent/restore` | outside | ui, loopback, mcp, inApp | `{project_id}` | Restore an archived board — Restore an archived board back to the active board list by its `project_id`. |
 | `read.screenshot` | `aphrodite_get_screenshot` · `GET /agent/screenshot` | read (allowed) | loopback, mcp, inApp | `{scale?: 1\|2}` | Screenshot the main app window — A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission. |
-| `human.choice` | screen (person-only) | human | ui | `{}` | Choose a page, give the reason, or take the choice back |
+| `human.choice` | screen (person-only) | human | ui | `{}` | Choose a page, give the reason, take the choice back, or forget an earlier one |
 | `human.kind` | screen (person-only) | human | ui | `{}` | Keep a board as a draft, a one-off or a record, or reopen a record |
 | `human.door` | screen (person-only) | human | ui | `{}` | Decide who may edit |
 | `human.render-failed` | screen (person-only) | human | ui | `{}` | Draw the screen again, or put away what said it stopped |

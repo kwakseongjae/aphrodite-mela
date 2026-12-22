@@ -45,7 +45,7 @@ function gate(kind:string,payload:unknown,a:Authority):ScreenGateOutcome{
 const useInterface=tools.find(t=>t.name==='aphrodite_use_interface')!;
 const viaMcp=(args:Record<string,unknown>)=>(useInterface as unknown as {body:(a:Record<string,unknown>)=>unknown}).body(args);
 
-const decisions=['choice-make','choice-reason','choice-withdraw','kind-set','kind-reopen','approve','approve-export','approve-human-only'];
+const decisions=['choice-make','choice-reason','choice-withdraw','choice-forget','choice-forget-all','kind-set','kind-reopen','approve','approve-export','approve-human-only'];
 const attempts:[string,string,unknown][]=decisions.flatMap((name):[string,string,unknown][]=>[
   ['path 1: act '+name+' (POST /agent/act)','act',{action:name}],
   ['MCP named '+name,'ui',viaMcp({action:'act',name})],
@@ -272,7 +272,7 @@ test('history() keeps the stacks on a refused step and leaves the reason for the
   const start=main.indexOf('function history(');
   assert.ok(start>0);
   const body=main.slice(start,main.indexOf('\n}',start));
-  assert.match(body,/stepForScreen\(project,direction,edits,d\.author,d\.reason\)/,'the step is asked as whoever asked for it, the way the screen takes it');
+  assert.match(body,/stepForScreen\(project,direction,edits,d\.author,d\.reason,hasRoom\)/,'the step is asked as whoever asked for it, the way the screen takes it');
   assert.ok(body.indexOf('refusal(d')<body.indexOf('stepForScreen('),'and nobody named takes no step');
   assert.match(body,/if\(error instanceof HumanOnlyStep\)\{stepRefusals\.set\(d,error\.message\);return;\}/,'refused before the stack is popped, kept with the command that asked');
   assert.ok(body.indexOf('HumanOnlyStep')<body.indexOf('.pop()'));

@@ -141,7 +141,7 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `outside.project-archive` | `aphrodite_archive_board` · `POST /agent/archive` | outside | ui, loopback, mcp, inApp | `{project_id}` | Archive a board — Move a board to the archive by its `project_id`. |
 | `outside.project-restore` | `aphrodite_restore_board` · `POST /agent/restore` | outside | ui, loopback, mcp, inApp | `{project_id}` | Restore an archived board — Restore an archived board back to the active board list by its `project_id`. |
 | `read.screenshot` | `aphrodite_get_screenshot` · `GET /agent/screenshot` | read (allowed) | loopback, mcp, inApp | `{scale?: 1\|2}` | Screenshot the main app window — A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission. |
-| `human.choice` | screen (person-only) | human | ui | `{}` | Choose a page, give the reason, or take the choice back |
+| `human.choice` | screen (person-only) | human | ui | `{}` | Choose a page, give the reason, take the choice back, or forget an earlier one |
 | `human.kind` | screen (person-only) | human | ui | `{}` | Keep a board as a draft, a one-off or a record, or reopen a record |
 | `human.door` | screen (person-only) | human | ui | `{}` | Decide who may edit |
 | `human.render-failed` | screen (person-only) | human | ui | `{}` | Draw the screen again, or put away what said it stopped |

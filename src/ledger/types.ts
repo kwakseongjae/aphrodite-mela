@@ -44,8 +44,8 @@ export type Change = {
   /** Size of this entry as saved, in characters of JSON. */
   size: number;
 };
-/** `needs_look`: the chosen page's content changed. `page_deleted`: the chosen page is gone, and the choice with it. */
-export type ChoiceNote = {act: 'choose' | 'reason' | 'withdraw' | 'needs_look' | 'page_deleted'; id: string; page: {id: string; name: string}; over?: {id: string; name: string}[]; reason?: string};
+/** `forget`: an earlier choice, `count` of them when more than one, gone from the board. `needs_look`: the chosen page's content changed. `page_deleted`: the chosen page is gone, and the choice with it. */
+export type ChoiceNote = {act: 'choose' | 'reason' | 'withdraw' | 'forget' | 'needs_look' | 'page_deleted'; id: string; count?: number; page: {id: string; name: string}; over?: {id: string; name: string}[]; reason?: string};
 export type Ledger = {seq: number; changes: Change[]};
 export const MAX_REASON = 500;
 /** Saved ledger budget per project. Local storage in a browser holds about five million characters for everything. */
@@ -150,10 +150,10 @@ const isStr = (v: unknown, max: number) => typeof v === 'string' && v.length <= 
 
 function choiceNote(raw: unknown): ChoiceNote | undefined {
   const n = raw as ChoiceNote | undefined, page = (p: unknown): p is {id: string; name: string} => { const q = p as {id?: unknown; name?: unknown} | undefined; return !!q && isStr(q.id, 200) && ID_SHAPE.test(q.id as string) && isStr(q.name, 100); };
-  if (!n || typeof n !== 'object' || !['choose', 'reason', 'withdraw', 'needs_look', 'page_deleted'].includes(n.act) || !isStr(n.id, 200) || !page(n.page)) return undefined;
+  if (!n || typeof n !== 'object' || !['choose', 'reason', 'withdraw', 'forget', 'needs_look', 'page_deleted'].includes(n.act) || !isStr(n.id, 200) || !page(n.page)) return undefined;
   if ((n.over !== undefined && (!Array.isArray(n.over) || n.over.length > 100 || !n.over.every(page))) || (n.reason !== undefined && !isStr(n.reason, MAX_REASON))) return undefined;
   const named = (p: {id: string; name: string}) => ({id: p.id, name: p.name});
-  return {act: n.act, id: n.id, page: named(n.page), ...(n.over ? {over: n.over.map(named)} : {}), ...(n.reason !== undefined ? {reason: n.reason} : {})};
+  return {act: n.act, id: n.id, ...(whole(n.count) && n.count ? {count: n.count} : {}), page: named(n.page), ...(n.over ? {over: n.over.map(named)} : {}), ...(n.reason !== undefined ? {reason: n.reason} : {})};
 }
 /**
  * Reads a saved ledger. A ledger that does not hold together is dropped rather than refused: losing

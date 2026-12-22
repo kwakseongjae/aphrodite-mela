@@ -15,7 +15,7 @@ import {mendHalfPairs} from '../text';
 import {applyPatch, diffProject} from './patch';
 import {designOf, emptyLedger, record, UNDO_LIMIT, UNKNOWN, type Author, type Change, type UndoEntry} from './ledger';
 import type {ChoiceNote} from './types';
-import {CHOICE_ERROR, decide, fitKept, hold, keptSize, noteFacts, pictureGone, settle, stepAct, type Actor, type Choice, type Choices, type Facts, type Kept, type Order, type Refused} from '../choice/choice';
+import {CHOICE_ERROR, decide, deletionOf, fitKept, hold, keptSize, noteFacts, noteTouched, pictureGone, settle, stepAct, takeBackDeletion, type Act, type Actor, type Choice, type Choices, type Facts, type Kept, type Order, type Refused} from '../choice/choice';
 import {firstShown,placeRevealed,settleStarter} from '../editor/starter';
 
 /** Mends half pairs (src/text.ts) in the board itself, the design and not its ledger, which records what was mended. */
@@ -53,6 +53,7 @@ export type Fits = (board: Project) => boolean;
 const anyRoom: Fits = () => true;
 const nowIso = () => new Date().toISOString();
 const noteOf = (act: ChoiceNote['act'], c: Choice, reason = c.reason): ChoiceNote => ({act, id: c.id, page: {id: c.page.id, name: c.page.name}, ...(act === 'choose' && c.over.length ? {over: c.over.map(p => ({id: p.id, name: p.name}))} : {}), ...((act === 'choose' || act === 'reason') && reason !== undefined ? {reason} : {})});
+const noteOfAct = (act: Act): ChoiceNote => ({...noteOf(act.act, act.choice), ...(act.act === 'forget' && act.taken.length > 1 ? {count: act.taken.length} : {})});
 /**
  * The choices after a change, on the board itself: the ones the board had in `before`, whatever the change wrote, moved only
  * by what it did to the chosen page (src/choice/choice.ts settle). Returns what the change's record says of it.
@@ -89,6 +90,7 @@ function reconcile(project: Project, history: History): Project {
     mendDesign(project);
     const at = nowIso();
     const choice = settleChoice(project, history.last, UNKNOWN, at, keptOf(history.last.choices, history));
+    noteTouched(history.facts, history.last.choices?.standing?.id, history.last, project, UNKNOWN, at);
     const drift = diffProject(history.last, designOf(project));
     if (drift.length) {
       record(ledgerOf(project), history.last, designOf(project), {author: UNKNOWN, source: 'untracked', at, ...(choice ? {choice} : {})}, drift);
@@ -111,6 +113,8 @@ export function begin(project: Project, history: History): Project {
   return reconcile(project, history);
 }
 
+/** What the person's own deletion of the page they chose leaves for its undo, which brings the choice back with the page (step). */
+const ownDeletion = (note: ChoiceNote | undefined, before: Project, author: Author) => note?.act === 'page_deleted' && author.kind === 'person' ? {deleted: deletionOf(before)} : {deleted: undefined};
 /** Call after an edit. Records it and makes it the next thing undo takes back; null when nothing changed. */
 export function end(project: Project, before: Project, meta: {author: Author; source: string; reason?: string; at?: string}, history: History): Change | null {
   const at = meta.at ?? nowIso();
@@ -119,12 +123,13 @@ export function end(project: Project, before: Project, meta: {author: Author; so
   // A change that reaches a new board's hidden page shows it, beside the frames, as part of this change (src/editor/starter.ts).
   const revealed = settleStarter(before, project);
   const choice = settleChoice(project, before, meta.author, at, keptOf(before.choices, history));
+  noteTouched(history.facts, before.choices?.standing?.id, before, project, meta.author, at);
   const done = record(ledgerOf(project), before, designOf(project), {...meta, at, ...(choice ? {choice} : {})});
   if (revealed) history.shownStarter = {id: before.starter!, through: project.ledger!.seq};
   // A page shown with nothing to record (the person going to it) is shown in the state the next change is read against too.
   if (!done) { if (revealed) history.last = seen(project, history); return null; }
   history.generation++;
-  history.undo.push(done.undo);
+  history.undo.push({...done.undo, ...ownDeletion(choice, before, meta.author)});
   if (history.undo.length > UNDO_LIMIT) history.undo.shift();
   history.redo = [];
   history.last = seen(project, history);
@@ -142,7 +147,7 @@ export function choose(project: Project, order: Order, actor: Actor, history: Hi
   for (const [print, text] of Object.entries(done.texts)) history.kept.set(print, text);
   const next = keepWithin(project, done.choices, project.kept, history, fits);
   hold(project, next.choices, next.kept);
-  const {change, undo} = record(ledgerOf(project), before, designOf(project), {author: actor.author, source, at: actor.at, choice: noteOf(done.act.act, done.act.choice)}, [])!;
+  const {change, undo} = record(ledgerOf(project), before, designOf(project), {author: actor.author, source, at: actor.at, choice: noteOfAct(done.act)}, [])!;
   history.generation++;
   history.undo.push({...undo, choice: done.act});
   if (history.undo.length > UNDO_LIMIT) history.undo.shift();
@@ -226,18 +231,28 @@ export function step(project: Project, direction: 'undo' | 'redo', history: Hist
     try { check(next); }
     catch (error) { throw new StepDoesNotFit(error instanceof Error ? error.message : String(error)); }
   }
-  // Content that comes back never takes a mark away and never brings a choice back; only the person's own act steps the choices themselves.
-  let choice = settleChoice(next, {...current, choices: had}, author, at, keptOf(had, history));
+  // Content that comes back never takes a mark away. A choice comes back only by the person's own hand: their act stepped, or their own deletion of the page taken back.
+  const was = {...current, choices: had} as Project;
+  let choice = settleChoice(next, was, author, at, keptOf(had, history));
+  const deleted = direction === 'redo' ? ownDeletion(choice, was, author).deleted : entry.deleted;
+  if (direction === 'undo' && entry.deleted && author.kind === 'person') {
+    const back = takeBackDeletion(next.choices, entry.deleted, next, history.facts);
+    if (back !== next.choices) {
+      const kept = keepWithin({...next, ...(project.ledger ? {ledger: project.ledger} : {})}, back!, project.kept, history, fits);
+      hold(next, kept.choices, kept.kept);
+      choice = noteOf('page_deleted', back!.standing!);
+    }
+  }
   if (entry.choice) {
     const stepped = keepWithin({...next, ...(project.ledger ? {ledger: project.ledger} : {})}, stepAct(next.choices, entry.choice, direction, next, history.facts, author, at), project.kept, history, fits);
     hold(next, stepped.choices, stepped.kept);
-    choice = noteOf(entry.choice.act, entry.choice.choice, entry.choice.act === 'reason' ? (direction === 'undo' ? entry.choice.before : entry.choice.after) : undefined);
+    choice = entry.choice.act === 'reason' ? noteOf('reason', entry.choice.choice, direction === 'undo' ? entry.choice.before : entry.choice.after) : noteOfAct(entry.choice);
   }
   const ledger = ledgerOf(project);
   const done = record(ledger, current, next, {author, source: direction, at, ...(choice ? {choice} : {}), reason, ...(direction === 'undo' ? {undoes: entry.seq} : {redoes: entry.seq})});
   history.generation++;
   from.pop();
-  (direction === 'undo' ? history.redo : history.undo).push(entry);
+  (direction === 'undo' ? history.redo : history.undo).push({...entry, deleted});
   next.ledger = ledger;
   history.last = seen(next, history);
   // A step that changes nothing (its effect was already gone) still moves the stacks, and records nothing.

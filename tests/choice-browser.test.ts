@@ -82,6 +82,31 @@ test('the export says how many deleted pages go out with the choice, and says no
   assert.match((await said())!, /지운 페이지 1개도/);
 });
 
+test('the person forgets an earlier choice, or all of them, and ⌘Z brings each back', async () => {
+  await pick('free-0', {reason: '하나'}); await pick('free-1', {reason: '둘'}); await pick('free-2', {reason: '셋'});
+  const earlier = async () => ((await board()).choices.earlier as {id: string; reason: string}[]).map(c => c.reason), ids = (await board()).choices.earlier.map((c: {id: string}) => c.id);
+  await press({action: 'choice-forget'}); assert.deepEqual(await earlier(), ['둘', '하나'], 'a control that names none forgets none');
+  await press({action: 'choice-forget', choice: ids[1]}); assert.deepEqual(await earlier(), ['둘']);
+  assert.match(await toasts(), /전에 고른 것 1개를/);
+  assert.equal((await board()).ledger.changes.at(-1).source, 'choice:forget');
+  await rig.page.keyboard.press('Meta+z'); assert.deepEqual(await earlier(), ['둘', '하나']);
+  await press({action: 'choice-forget-all'}); assert.deepEqual(await earlier(), []);
+  assert.equal((await board()).choices.standing.reason, '셋');
+  await rig.page.keyboard.press('Meta+z'); assert.deepEqual(await earlier(), ['둘', '하나']);
+});
+
+test('on a board kept 보기 전용 the person takes back and puts back their own choosing, and no edit', async () => {
+  await agent('apply', {reason: 'A name.', base_revision: (await agent('state')).revision, ops: [{op: 'page', page_id: 'free-0', name: '라'}]});
+  await press({action: 'view-only'}); assert.equal(await rig.page.locator('#app').getAttribute('data-view-only'), 'true');
+  await pick('free-0'); assert.equal(await scene('choice()'), 'chosen');
+  await rig.page.keyboard.press('Meta+z'); assert.equal(await scene('choice()'), 'none');
+  await rig.page.keyboard.press('Meta+Shift+z'); assert.equal(await scene('choice()'), 'chosen');
+  await rig.page.locator('#toast .toast-undo').count();
+  await rig.page.keyboard.press('Meta+z'); await rig.page.keyboard.press('Meta+z');
+  assert.equal((await board()).pages[0].name, '라', 'the edit under it stays');
+  assert.match(await toasts(), /보기 전용/);
+});
+
 test('a page that changed after the screen showed it is not chosen, and the person is told to look again', async () => {
   const shown = await scene<string>('shown()'), c = await agent('contract');
   assert.ok((await agent('apply', {reason: 'New words.', base_revision: c.revision, ops: [{op: 'html_set', page_id: 'free-0', html: '<p>new</p>'}]})).ok);
@@ -95,7 +120,7 @@ test('a page that changed after the screen showed it is not chosen, and the pers
 test('no press made by code and no agent on any transport chooses, gives a reason, takes one back or sets a kind', async () => {
   await pick('free-0');
   const was = JSON.stringify([(await board()).choices, await scene('entry()').then((e: any) => e.kind)]), choice = (await board()).choices.standing.id, seq = (await agent('state')).seq;
-  const acts: Record<string, string>[] = [{action: 'choice-make', page: 'free-1', shown: await scene<string>('shown()')}, {action: 'choice-reason', choice, reason: 'x'}, {action: 'choice-withdraw', choice}, {action: 'kind-set', id: await id(), kind: 'record'}, {action: 'kind-reopen', id: await id()}];
+  const acts: Record<string, string>[] = [{action: 'choice-make', page: 'free-1', shown: await scene<string>('shown()')}, {action: 'choice-reason', choice, reason: 'x'}, {action: 'choice-withdraw', choice}, {action: 'choice-forget', choice}, {action: 'choice-forget-all'}, {action: 'kind-set', id: await id(), kind: 'record'}, {action: 'kind-reopen', id: await id()}];
   for (const data of acts) { await rig.page.evaluate(d => { (window as any).scene.control(d); (document.querySelector('#test-control') as HTMLButtonElement).click(); }, data); }
   for (const door of ['mark()', 'resetDoor([])']) {
     await scene(door);
