@@ -80,7 +80,7 @@ check('the selection shows on the section, in the inspector, and to an agent', a
   const contract = await agent('contract', {});
   assert.equal(contract.selection?.block_id, id, 'the contract names the selection');
   assert.notEqual(title, null, 'the inspector shows the selected section\'s fields');
-  assert.doesNotMatch(await evaluate(`document.querySelector('#editor-state').textContent`), /선택 없음|No selection/, 'the status line says what is selected');
+  assert.doesNotMatch(await evaluate(`document.querySelector('#editor-state').textContent`), /고른 것 없음|No selection/, 'the status line says what is selected');
   assert.equal(await evaluate(`!document.querySelector('.editor-selection').hidden`), true, 'the selection outline is up');
   assert.equal(await evaluate(`!!document.querySelector('.editor-selection [data-handle="se"]')`), true, 'with its handles');
 });

@@ -13,11 +13,14 @@ beforeEach(async()=>{if(rig.page.url()!=='about:blank')await rig.page.evaluate((
 test('the list keeps the scrollbar\'s room whether it scrolls or not, so the lit row keeps one width',async()=>{
   const {page}=rig;
   await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
-  const lit=()=>page.locator('#command-list .ui-quick-row.is-active').evaluate(el=>Math.round(el.getBoundingClientRect().width));
+  // Found and measured in one trip: a query replaces the whole list, and a row found in the old one measures 0.
+  const seen=()=>page.evaluate(()=>{const list=document.querySelector('#command-list')!;return {scrolls:list.scrollHeight>list.clientHeight,lit:Math.round(list.querySelector('.ui-quick-row.is-active')!.getBoundingClientRect().width)};});
   assert.equal(await page.locator('#command-list').evaluate(el=>getComputedStyle(el).scrollbarGutter),'stable');
-  const empty=await lit();
-  await page.keyboard.type('전체 보기');await page.waitForTimeout(200);
-  assert.equal(await lit(),empty);
+  const whole=await seen();
+  assert.equal(whole.scrolls,true);assert.ok(whole.lit>0);
+  await page.locator('#command-search').fill('전체 보기');
+  await page.waitForFunction(()=>{const list=document.querySelector('#command-list')!;return list.scrollHeight<=list.clientHeight;});
+  assert.deepEqual(await seen(),{scrolls:false,lit:whole.lit});
 });
 
 test('between the field and esc there is nothing drawn: no border, no element, and the caret is the field\'s own',async()=>{

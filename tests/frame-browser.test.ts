@@ -68,32 +68,41 @@ test('the new-version card sits above the request bar on a board',async()=>{
 });
 
 test('a double press where the card comes goes to the board: the card takes no pointer as it arrives, and nothing on it is pressed',async()=>{
-  const {page}=rig;
-  await page.setViewportSize({width:1100,height:800});
-  await page.evaluate('scene.board()');
-  await page.evaluate('scene.mark()');
-  const added=await page.evaluate(async()=>{const rev=(await (window as any).aphroditeAgent.run('state')).revision;return (window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'Article',html:'<p>Hello</p>'}],reason:'Add a page to open',base_revision:rev},'astra');});
-  assert.ok(added.ok,JSON.stringify(added));
-  const shield=page.locator('[data-board-shield]').last();
-  const id=await shield.getAttribute('data-id');assert.ok(id);
-  assert.notEqual(await page.locator('#app').getAttribute('data-frame'),id);
-  const target=await page.evaluate(id=>(window as any).scene.placeUnderCard(id),id);
-  assert.equal(await page.evaluate(p=>(document.elementFromPoint(p.x,p.y) as HTMLElement).dataset.boardShield,target),id);
-  await page.evaluate(()=>{(window as unknown as {presses:boolean[]}).presses=[];document.addEventListener('pointerdown',e=>(window as unknown as {presses:boolean[]}).presses.push(!!(e.target as HTMLElement).closest?.('.ui-frame-card')),true);});
-  // A person's double press: the second press comes a moment after the first has brought the card in.
-  await page.mouse.click(target.x,target.y);
-  assert.equal(await page.locator('#app').getAttribute('data-frame'),id,'the first press switched pages and rendered');
-  assert.equal(await page.locator('.studio').getAttribute('data-card-arriving'),'true');
-  const before=await page.evaluate('scene.boardJson()');
-  await page.waitForTimeout(120);await page.mouse.click(target!.x,target!.y,{clickCount:2});
-  await page.waitForTimeout(600);
-  const presses=await page.evaluate(()=>(window as unknown as {presses:boolean[]}).presses);
-  assert.ok(presses.length>=2&&presses.every(p=>!p),'every press went to the board, none to the card: '+JSON.stringify(presses));
-  assert.equal(await page.evaluate('scene.approved()'),false,'the approval was not pressed');
-  assert.equal(await page.locator('#modal-root .modal').count(),0,'nothing on the card opened a dialog');
-  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','the card came with the pick');
-  assert.equal(await page.locator('.studio').getAttribute('data-card-arriving'),'false','and takes the pointer once it is in');
-  assert.equal(await page.evaluate('scene.boardJson()'),before,'the second press changes no board content, layout, history or approval');
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated;
+    await page.clock.pauseAt(new Date('2026-01-01T00:00:00Z'));
+    await page.setViewportSize({width:1100,height:800});
+    await page.goto('http://localhost/');
+    await page.evaluate('scene.board()');
+    await page.evaluate('scene.mark()');
+    const added=await page.evaluate(async()=>{const rev=(await (window as any).aphroditeAgent.run('state')).revision;return (window as any).aphroditeAgent.run('apply',{ops:[{op:'html_page',name:'Article',html:'<p>Hello</p>'}],reason:'Add a page to open',base_revision:rev},'astra');});
+    assert.ok(added.ok,JSON.stringify(added));
+    const shield=page.locator('[data-board-shield]').last();
+    const id=await shield.getAttribute('data-id');assert.ok(id);
+    assert.notEqual(await page.locator('#app').getAttribute('data-frame'),id);
+    const target=await page.evaluate(id=>(window as any).scene.placeUnderCard(id),id);
+    assert.equal(await page.evaluate(p=>(document.elementFromPoint(p.x,p.y) as HTMLElement).dataset.boardShield,target),id);
+    await page.evaluate(()=>{(window as unknown as {presses:boolean[]}).presses=[];document.addEventListener('pointerdown',e=>(window as unknown as {presses:boolean[]}).presses.push(!!(e.target as HTMLElement).closest?.('.ui-frame-card')),true);});
+    // A person's double press: the second press comes a moment after the first has brought the card in. The page's clock counts
+    // that moment, so a slow machine cannot turn it into a press after the double press was over.
+    await page.mouse.click(target.x,target.y);
+    assert.equal(await page.locator('#app').getAttribute('data-frame'),id,'the first press switched pages and rendered');
+    assert.equal(await page.locator('.studio').getAttribute('data-card-arriving'),'true');
+    const before=await page.evaluate('scene.boardJson()');
+    await page.clock.runFor(120);
+    // The slide-in keeps the browser's own time: the second press waits until the card is over the spot, or there would be nothing to miss.
+    await page.waitForFunction(p=>{const card=document.querySelector('.ui-frame-card')!,r=card.getBoundingClientRect();return !card.getAnimations().length&&getComputedStyle(card).visibility==='visible'&&p.x>r.left&&p.x<r.right&&p.y>r.top&&p.y<r.bottom;},target);
+    await page.mouse.click(target!.x,target!.y,{clickCount:2});
+    await page.clock.runFor(600);
+    const presses=await page.evaluate(()=>(window as unknown as {presses:boolean[]}).presses);
+    assert.ok(presses.length>=2&&presses.every(p=>!p),'every press went to the board, none to the card: '+JSON.stringify(presses));
+    assert.equal(await page.evaluate('scene.approved()'),false,'the approval was not pressed');
+    assert.equal(await page.locator('#modal-root .modal').count(),0,'nothing on the card opened a dialog');
+    assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','the card came with the pick');
+    assert.equal(await page.locator('.studio').getAttribute('data-card-arriving'),'false','and takes the pointer once it is in');
+    assert.equal(await page.evaluate('scene.boardJson()'),before,'the second press changes no board content, layout, history or approval');
+  }finally{await isolated.close();}
 });
 
 test('folded, the panel peeks while the pointer is on its icon and goes when it leaves',async()=>{

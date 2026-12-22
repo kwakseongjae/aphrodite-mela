@@ -163,7 +163,7 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
           x=clamp(Math.round((moveLeft-pr.left)/scale),0,1500);y=clamp(Math.round((moveTop-pr.top)/scale),0,1500);
         }
         const done=commitKeepingViewport({type:'move',id:block!.id,parentId,beforeId:t?.kind==='frame'?undefined:t?.id,x,y},ev);
-        if(done)o.announce(o.ko?'컴포넌트를 옮겼어요.':'The component was moved.',done);else o.announce('이동할 수 없습니다 · 기존 위치 유지');
+        if(done)o.announce(o.ko?'블록을 옮겼어요.':'The block was moved.',done);else o.announce('이동할 수 없습니다 · 기존 위치 유지');
       }
     }
     overlay.addEventListener('pointermove',ev=>{if(ev.pointerId===e.pointerId){last={x:ev.clientX,y:ev.clientY};alt=ev.altKey;}},{signal:gs});
