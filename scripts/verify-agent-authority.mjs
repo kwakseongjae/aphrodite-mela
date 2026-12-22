@@ -283,7 +283,7 @@ check('the person turns it on, and the panel says so', async () => {
   await key('Escape', 'Escape', 27);
   assert.equal(await writes('claude-code'), 'on');
   await chooseView('chat');
-  assert.equal(await evaluate(`!!document.querySelector('.ui-frame-chat-agent [data-action="agent-connect"]')`), true, 'the conversation panel shows the connection');
+  assert.equal(await evaluate(`!!document.querySelector('.ui-frame-chat-agent .status-dot')`), true, 'the conversation panel shows the connection');
 });
 
 check('now the agent may write, and the write is not refused by the rule', async () => {

@@ -89,7 +89,7 @@ check('disconnecting ends Astra’s editing permission', async () => {
   const denied = await run('act', {action:'add',data:{kind:'cta'},reason:'Test disconnect',base_revision:'stale'});
   assert.equal(denied.status, 423, denied.error);
   assert.match(denied.error, /writing is off/);
-  assert.equal(await evaluate(`!!document.querySelector('.ui-frame-chat-agent [data-action="agent-connect"]')`), false, 'and the panel no longer names it');
+  assert.equal(await evaluate(`document.querySelector('.ui-frame-chat-agent .status-dot') === null`), true, 'and the panel no longer says it is connected');
 });
 
 await runChecks(checks, close);
