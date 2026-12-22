@@ -74,6 +74,13 @@ test('the picture can be taken out of a board that has no page of sections left'
   await page.locator(remove).click();assert.equal('reference' in await board(),false);
 });
 
+test('the export dialog says what can be saved: the page in view only where it is offered as a file',async()=>{
+  await open();const {page}=rig,says=()=>page.locator('#modal-root .ui-modal-text').innerText();
+  await openExport();assert.equal(await page.locator('[data-export-page]').count(),0);assert.equal(await says(),'이 보드를 파일로 저장해요.');
+  await page.keyboard.press('Escape');await page.evaluate("scene.freePages(['One'])");
+  await openExport();assert.equal(await page.locator('[data-export-page]').count(),1);assert.equal(await says(),'이 보드나 보고 있는 페이지를 파일로 저장해요.');
+});
+
 const choice='[data-export-brief]',words=/left for a cheaper shop/;
 async function saved(action:string){const [file]=await Promise.all([rig.page.waitForEvent('download',{timeout:20_000}),rig.page.locator(`#modal-root [data-action="${action}"]`).click()]);const files=unzipSync(new Uint8Array(await readFile(await file.path())));return Object.entries(files).filter(([n])=>/json$|md$|html$/.test(n)).map(([n,b])=>[n,strFromU8(b)] as const);}
 const openExport=async()=>{await rig.page.locator('.ui-cluster [data-action="export"]').click();await rig.page.locator('#modal-root [data-action="download-board-file"]').waitFor();};

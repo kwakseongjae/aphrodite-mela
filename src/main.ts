@@ -1499,7 +1499,7 @@ function withheldNote(n:number,all=false){return !n?'':all?ui(`${n} file(s) were
 function openExport(){exportChoice={scripts:false,videos:'beside'};exportHistory=false;exportBrief=true;exportModal();}
 function exportModal() {
   const page = shownPage(project), own = !!page.kind;
-  showModal(ui('Export','내보내기'), ui('Save this board, or the page in view, as a file.','이 보드나 보고 있는 페이지를 파일로 저장해요.'), exportBodyHtml({sections: hasSectionPage(project), ko: uiLanguage === 'ko', pageCard: own ? pageExportHtml(page) : '', boardExtension: BOARD_FILE.extension, ...(project.ledger?.changes.length ? {history: exportHistory} : {}), ...(project.brief.trim() ? {brief: {text: project.brief, on: exportBrief}} : {})}));
+  showModal(ui('Export','내보내기'), own ? ui('Save this board, or the page in view, as a file.','이 보드나 보고 있는 페이지를 파일로 저장해요.') : ui('Save this board as a file.','이 보드를 파일로 저장해요.'), exportBodyHtml({sections: hasSectionPage(project), ko: uiLanguage === 'ko', pageCard: own ? pageExportHtml(page) : '', boardExtension: BOARD_FILE.extension, ...(project.ledger?.changes.length ? {history: exportHistory} : {}), ...(project.brief.trim() ? {brief: {text: project.brief, on: exportBrief}} : {})}));
   // The videos choice shows only for a page that has a video, asked of the files' kinds without reading them.
   // The answer goes only into the dialog that asked: one drawn since, for this page or another, asks again for itself.
   // What goes out with the board (0.3-R ④): its pictures and videos, how many and how big, and how many it came without stay here.
