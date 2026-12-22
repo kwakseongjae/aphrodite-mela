@@ -19,6 +19,7 @@ import {textHash} from '../ledger/sha256';
 import {isStarterPage, visiblePages} from '../editor/starter';
 import {framePresets, frameWidth, type FrameLayout} from '../editor/space';
 import {htmlProblem} from '../free-page';
+import {localRefsIn} from '../design/local-images';
 import {clip, wholeText} from '../text';
 
 /** Who chose. Both may be empty: this app does not ask the person's name yet, and a team's server fills them. */
@@ -161,6 +162,21 @@ export function settle(choices: Choices | undefined, before: Board, after: Board
   if (!now) return capped({earlier: [ended(standing, 'deleted', author, at), ...choices.earlier]});
   if (was && sameContent(before, was, after, now)) return choices;
   return {...choices, standing: looked(standing, author, at)};
+}
+
+/** Whether this choice shows the image library's picture `id`: on the page chosen or one it was chosen over, as they are now, or as they are kept. */
+function shows(board: Pick<Project, 'pages' | 'kept'>, choice: Choice, id: string): boolean {
+  const all = [choice.page, ...choice.over], ids = new Set(all.map(p => p.id));
+  return localRefsIn({pages: board.pages.filter(p => ids.has(p.id)), kept: Object.fromEntries(all.flatMap(p => board.kept?.[p.print] !== undefined ? [[p.print, board.kept[p.print]]] : []))}).includes(id);
+}
+/** Whether deleting that picture would empty what the person chose among: no agent may (main.ts). */
+export const choiceShows = (board: Pick<Project, 'pages' | 'kept' | 'choices'>, id: string): boolean => (!!board.choices?.standing && shows(board, board.choices.standing, id)) || localRefsIn({pages: [], kept: board.kept}).includes(id);
+/** The choices once that picture was deleted, by `author`: each that shows it needs another look. The same object when none does. */
+export function pictureGone(board: Pick<Project, 'pages' | 'kept' | 'choices'>, id: string, author: Author, at: string): Choices | undefined {
+  const had = board.choices;
+  if (!had || !everyChoice(had).some(c => shows(board, c, id))) return had;
+  const mark = (c: Choice) => shows(board, c, id) ? looked(c, author, at) : c;
+  return {...(had.standing ? {standing: mark(had.standing)} : {}), earlier: had.earlier.map(mark)};
 }
 
 /** What is true of a choice for good, by its id: who changed its page, and that its page was deleted. An undo never takes these back. */

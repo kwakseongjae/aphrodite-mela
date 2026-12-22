@@ -15,7 +15,7 @@ import { providers, supportsProvider } from './providers';
 import {implementations,explorerBlock,catalogMime,parseCatalogChoice,catalogGroup,type CatalogChoice} from './design/component-explorer';
 import './design/component-explorer.css';
 import {pinShelf,shelfPage} from './design/shelf';
-import {begin,choose,end,lookAt,newHistory,stepForScreen,changeAside,HumanOnlyStep,StepDoesNotFit} from './ledger/session';
+import {begin,choose,end,lookAt,newHistory,stepForScreen,changeAside,pictureDeleted,HumanOnlyStep,StepDoesNotFit} from './ledger/session';
 import {screenRefuses} from './editor/screens';
 import {supportsComponentTheme,componentAccent,primaryEffect,type ComponentTheme} from './design/component-theme';
 import {hydrateNativeLibraries} from './design/native-library';
@@ -96,7 +96,7 @@ import {nothingToPreview,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {archiveDue,kindOf,ONEOFF_DAYS,recordHolds,recordRefusal,setArchived,setKind,type BoardKind,type KindRefusal} from './workspace/kinds';
-import {choiceStatus,deletedPagesKept,withoutHistory,MAX_CHOICE_REASON,type Order,type Person} from './choice/choice';
+import {choiceShows,choiceStatus,deletedPagesKept,withoutHistory,MAX_CHOICE_REASON,type Order,type Person} from './choice/choice';
 import {toldOfChoice} from './choice/told';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
@@ -2115,8 +2115,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
        app is not where it can write itself), the disk image is still one button away. */
     case 'local-scope': {const scope=el.dataset.scope;if(scope!=='all'&&scope!=='project'&&scope!=='global'){fail('local-scope requires data.scope ("all", "project", or "global").',400);break;}localScope=scope as LocalScope;refreshLibraryPanel();break;}
     case 'local-delete': {const id=el.dataset.id!;const image=readableImages(localLibrary).find(i=>i.id===id);if(!image)break;
-      showModal(ui('Delete this picture?','이 사진을 삭제할까요?'),esc(image.name),`<p class="panel-description">${ui('The file is removed from the folder. Any block still using it shows a gap until you pick another.','폴더에서 파일이 삭제됩니다. 이 사진을 쓰던 블록은 다른 사진을 고를 때까지 빈 자리로 남습니다.')}</p><div class="ui-modal-foot ui-modal-foot-plain"><button class="ui-btn ui-btn-secondary ui-btn-md" data-action="close-modal">${ui('Keep it','그대로 두기')}</button><button class="ui-btn ui-btn-danger ui-btn-md" data-action="local-delete-confirm" data-id="${esc(id)}">${icon('trash-2','ui-icon ui-icon-sm')}${ui('Delete','삭제')}</button></div>`,'confirm');break;}
-    case 'local-delete-confirm': {if(heldBack(d,'outside.image-delete')||heldBack(d,'edit.image'))break;const id=el.dataset.id!;if(recordShows(id)){toast(word('record.picture',uiLanguage));break;}try{await invoke('image_library_delete',{id,project:project.id});}catch(error){toast(String(error));break;}forgetLocal(id);await loadLocalLibrary(true);closeModal();refreshLibraryPanel();render(d);toast(ui('Deleted','삭제했습니다'));break;}
+      showModal(ui('Delete this picture?','이 사진을 삭제할까요?'),esc(image.name),`<p class="panel-description">${ui('The file is removed from the folder. Any block still using it shows a gap until you pick another.','폴더에서 파일을 지워요. 이 사진을 쓰던 블록은 다른 사진을 고를 때까지 비어 있어요.')}${chosenPicture(id)?` ${word('choice.picture',uiLanguage)}`:''}</p><div class="ui-modal-foot ui-modal-foot-plain"><button class="ui-btn ui-btn-secondary ui-btn-md" data-action="close-modal">${ui('Keep it','그대로 두기')}</button><button class="ui-btn ui-btn-danger ui-btn-md" data-action="local-delete-confirm" data-id="${esc(id)}">${icon('trash-2','ui-icon ui-icon-sm')}${ui('Delete','삭제')}</button></div>`,'confirm');break;}
+    case 'local-delete-confirm': {if(heldBack(d,'outside.image-delete')||heldBack(d,'edit.image'))break;const id=el.dataset.id!;if(recordShows(id)){toast(word('record.picture',uiLanguage));break;}const own=readableImages(localLibrary).some(i=>i.id===id&&i.scope!=='global'),marks=chosenPicture(id);try{await invoke('image_library_delete',{id,project:project.id});}catch(error){toast(String(error));break;}forgetLocal(id);await loadLocalLibrary(true);if(marks&&!readableImages(localLibrary).some(i=>i.id===id))markPictureGone(id,own,d);closeModal();refreshLibraryPanel();render(d);toast(ui('Deleted','삭제했습니다'));break;}
     case 'local-refresh': forgetLocal();await loadLocalLibrary(true);refreshLibraryPanel();toast(ui('Library refreshed','라이브러리를 새로고침했습니다'));break;
     case 'open-link': {const link=linkOut(el.dataset.href??'');if(!trusted||'refused' in link)break;closeModal();if(nativeDesktop)void invoke('open_link',{url:link.href}).catch(()=>toast(ui('Could not open that link.','링크를 열지 못했습니다.')));else window.open(link.href,'_blank','noopener,noreferrer');break;}
     case 'local-reveal': if(!nativeDesktop){fail('The image library is desktop only.');break;}try{const dir=await invoke<string>('image_library_reveal',{project:localScope==='project'?project.id:undefined});toast(dir);}catch(error){fail(String(error));toast(String(error));}break;
@@ -2662,6 +2662,15 @@ function recordAnswers(c:AgentCommand):KindRefusal|undefined{
 }
 /** Whether a record shows this picture of the image library: deleting it would change the record. */
 function recordShows(id:string|undefined){return !!id&&library.entries.some(e=>kindOf(e)==='record'&&localRefsIn(e.project).includes(id));}
+/** Whether a page the person chose, one they chose it over or one kept with a choice shows this picture, on any board here. */
+function chosenPicture(id:string){return liveLibrary().entries.some(e=>choiceShows(e.project,id));}
+/** The person deleted a picture: every choice that shows it, on any board that no longer finds it, needs another look (src/ledger/session.ts pictureDeleted). */
+function markPictureGone(id:string,own:boolean,d:Dispatch){
+  const meta={author:d.author,source:'library:image-delete'};let next=library;
+  if(screen==='editor')pictureDeleted(project,id,meta,edits);
+  if(!own)for(const e of library.entries){if(e.project.id===project.id&&screen==='editor')continue;const copy=parseProject(JSON.stringify(e.project));if(pictureDeleted(copy,id,meta))next=upsertProject(next,copy);}
+  saveLibrary(next);
+}
 /**
  * Every agent transport arrives here, naming the surface it came by: the loopback bridge (which MCP
  * rides), the in-app agent, or `window.aphroditeAgent` in the page. The agent, its reason and the
@@ -2869,6 +2878,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         let held:string|undefined;
         const scope=c.scope==='project'?project.id:undefined;
         // Off the editor no board is open: only a picture every board shares can go, never one from the folder of the board left in memory.
+        if(c.action==='delete'&&c.id&&chosenPicture(c.id))return {error:'a page the person chose, one they chose it over or one kept with a choice shows this picture, so only they can delete it. Tell them why and let them do it.',status:409,code:'chosen'};
         if(c.action==='delete'){try{await invoke('image_library_delete',{id:c.id,...(screen==='editor'?{project:project.id}:{})});}catch(error){return {error:String(error)};}forgetLocal(c.id);}
         if(c.action==='import'){try{const added=await invoke<{id:string}>('image_library_import',{name:c.name,base64:(c.base64??'').replace(/\s+/g,''),project:scope});if(added?.id){const kept=heldFromAgent(project,`local:${added.id}`);if(kept)held=kept;}}catch(error){return {error:String(error)};}}
         // Listing is a read: it neither writes the shared localLibrary cache nor bumps its generation, on Home or on a board.

@@ -15,7 +15,7 @@ import {mendHalfPairs} from '../text';
 import {applyPatch, diffProject} from './patch';
 import {designOf, emptyLedger, record, UNDO_LIMIT, UNKNOWN, type Author, type Change, type UndoEntry} from './ledger';
 import type {ChoiceNote} from './types';
-import {CHOICE_ERROR, decide, fitKept, hold, keptSize, noteFacts, settle, stepAct, type Actor, type Choice, type Choices, type Facts, type Kept, type Order, type Refused} from '../choice/choice';
+import {CHOICE_ERROR, decide, fitKept, hold, keptSize, noteFacts, pictureGone, settle, stepAct, type Actor, type Choice, type Choices, type Facts, type Kept, type Order, type Refused} from '../choice/choice';
 import {firstShown,placeRevealed,settleStarter} from '../editor/starter';
 
 /** Mends half pairs (src/text.ts) in the board itself, the design and not its ledger, which records what was mended. */
@@ -161,6 +161,19 @@ export function changeAside(project: Project, change: (project: Project) => void
   mendDesign(project);
   const choice = settleChoice(project, before, meta.author, at, kept);
   return record(ledgerOf(project), before, designOf(project), {...meta, at, ...(choice ? {choice} : {})})?.change ?? null;
+}
+
+/**
+ * A picture of the image library is gone, by `meta.author`: nothing on the board says another thing, and a choice that shows
+ * it needs another look (src/choice/choice.ts pictureGone). Not a step to undo, as the picture does not come back. True when a choice was marked.
+ */
+export function pictureDeleted(project: Project, id: string, meta: {author: Author; source: string}, history?: History): boolean {
+  const before = history ? begin(project, history) : clone(project), at = nowIso(), had = project.choices, choices = pictureGone(project, id, meta.author, at);
+  if (choices === had) return false;
+  hold(project, choices, project.kept);
+  if (choices?.standing && choices.standing !== had?.standing) record(ledgerOf(project), before, designOf(project), {...meta, at, choice: noteOf('needs_look', choices.standing)}, []);
+  if (history) { history.generation++; history.last = seen(project, history); }
+  return true;
 }
 
 /**

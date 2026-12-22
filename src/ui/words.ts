@@ -382,6 +382,7 @@ export const words={
   'choice.made':pair('Chose {page}.','‘{page}’ 페이지를 골랐어요.'),
   'choice.reasonSaved':pair('The reason was saved.','고른 이유를 적었어요.'),
   'choice.withdrawn':pair('The choice was taken back. It stays among the earlier ones.','고른 것을 거뒀어요. 전에 고른 것에 남아 있어요.'),
+  'choice.picture':pair('A page you chose, or one you compared it with, shows this picture. Once it is deleted, look at the pages and choose again.','고르거나 비교한 페이지에 쓰인 그림이에요. 지우면 페이지를 다시 보고 골라야 해요.'),
   'choice.no.person_only':pair('Choosing is yours to do: press it yourself.','고르기는 직접 눌러야 할 수 있어요.'),
   'choice.no.no_page':pair('That page is no longer on the board, so nothing was chosen.','그 페이지가 보드에 없어서 고르지 않았어요.'),
   'choice.no.changed':pair('The pages changed since you saw them. Look again, then choose.','보신 뒤에 페이지가 바뀌었어요. 다시 보고 골라 주세요.'),

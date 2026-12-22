@@ -11,32 +11,12 @@ import {join} from 'node:path';
 import {commands} from '../src/agent/commands.mjs';
 import {recordHolds} from '../src/workspace/kinds.ts';
 import {keyboardBrowser} from './support/keyboard-browser';
-import {fakeDesktop, PICTURE, WRITES} from './support/fake-desktop';
+import {desk, PICTURE, type Desk} from './support/fake-desktop';
 
 let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async () => { rig = await keyboardBrowser(); });
 after(async () => { await rig?.close(); });
 
-async function desk() {
-  const {page, close} = await rig.openPage();
-  page.setDefaultTimeout(10_000);
-  await fakeDesktop(page);
-  await page.goto('http://localhost/');
-  await page.evaluate(() => { localStorage.setItem('aphrodite-ui-language', 'ko'); });
-  const scene = <T = unknown>(code: string) => page.evaluate(`scene.${code}`) as Promise<T>;
-  const agent = (kind: string, payload: unknown = {}, surface = 'loopback') => page.evaluate(([k, p, s]) => ((window as any).scene.idle(), window as any).aphroditeAgent.run(k, p, 'claude-code', s), [kind, payload, surface] as const) as Promise<Record<string, any>>;
-  const press = async (data: Record<string, string>) => { await page.evaluate(d => (window as any).scene.control(d), data); await page.mouse.click(20, 20); await page.evaluate(() => { document.querySelector('#test-control')?.remove(); return new Promise(r => setTimeout(r, 40)); }); };
-  const entry = () => scene<any>('entry()'), id = async () => (await entry()).project.id as string;
-  const calls = () => page.evaluate(w => ((window as any).nativeCalls as string[]).filter(c => w.includes(c)), WRITES);
-  const clear = () => page.evaluate(() => { (window as any).nativeCalls = []; (window as any).scene.idle(); });
-  /** What is on the Mac of this board, and of what it owns. */
-  const held = () => page.evaluate(() => { const disk = (window as any).disk(), lib = JSON.parse(disk.data ?? '{"entries":[]}'); return JSON.stringify([lib.entries.map((e: any) => [e.project, e.updatedAt]), disk.images, disk.references, disk.documents]); });
-  await scene("board('기록할 보드')"); await scene("freePages(['가','나','다'])"); await scene('edit()'); await scene('mark()');
-  await agent('keep', {url: 'https://example.com/a', title: 'A'});
-  await agent('apply', {reason: 'A page.', base_revision: (await agent('state')).revision, ops: [{op: 'html_page', name: '라', html: '<p>라</p>'}]});
-  return {page, close, scene, agent, press, entry, id, calls, clear, held};
-}
-type Desk = Awaited<ReturnType<typeof desk>>;
 const files = async (d: Desk, go: () => Promise<unknown>, file: string) => {
   const chooser = d.page.waitForEvent('filechooser', {timeout: 1_500}).catch(() => undefined); await go();
   const picker = await chooser; if (picker) { await picker.setFiles(file); await d.page.waitForTimeout(150); }
@@ -67,7 +47,7 @@ const agents: Record<string, (d: Desk) => Promise<Record<string, any>>> = {
 test('every row a record holds is refused where it is carried out, the person and an agent alike, and the same act lands on a draft', async () => {
   const rows = commands.filter(r => recordHolds(r));
   assert.deepEqual(rows.filter(r => r.grade !== 'edit').map(r => r.id).sort(), Object.keys(ways).sort(), 'each has a way to be carried out here');
-  const d = await desk();
+  const d = await desk(rig);
   try {
     await d.scene("keepAs('record')");
     const was = await d.held();
