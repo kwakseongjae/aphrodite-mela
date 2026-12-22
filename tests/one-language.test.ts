@@ -6,8 +6,8 @@ import {boardWords} from '../src/workspace/board-words';
 
 /* 0.3-SF: a screen is in one language. A Korean sentence in the editor's own code has its English beside it, or is one that is thrown in Korean and said in English where a person sees it (src/workspace/board-words.ts). */
 const KOREAN=/[ㄱ-ㅎㅏ-ㅣ가-힣]/;
-/** What still has Korean only, by the function or the control it is in: the reference dialog, which is going, and the parts whose lines are being rewritten elsewhere. */
-const left=new Set(['decorateInspector','systemModal','briefModal','referenceModal','analysisModal','demo-reference','analyze-reference']);
+/** What still has Korean only, by the function or the control it is in: the design-system, brief and reference dialogs, which are being taken out. */
+const left=new Set(['systemModal','briefModal','referenceModal','analysisModal','demo-reference','analyze-reference']);
 function alone(file:string):{where:string;text:string}[]{
   const source=ts.createSourceFile(file,readFileSync(new URL('../'+file,import.meta.url),'utf8'),ts.ScriptTarget.Latest,true),found:{where:string;text:string}[]=[];
   const paired=(n:ts.Node)=>{for(let child=n,at=n.parent;at;child=at,at=at.parent){
@@ -30,8 +30,7 @@ test('no Korean sentence of the editor, the library or a board\'s reader is left
     if(left.has(where)){seen.add(where);continue;}
     if(KOREAN.test(boardWords(text,'en')))bare.push(`${file} ${where}: ${text.slice(0,90)}`);
   }
-  // Their lines are being rewritten elsewhere too: a block's checks as a board is read, and a block that cannot be moved.
-  assert.deepEqual(bare.filter(b=>!/(컴포넌트|블록) (형식|변형)이 올바르지|이동할 수 없습니다 · 기존 위치 유지/.test(b)),[]);
+  assert.deepEqual(bare,[]);
   assert.deepEqual([...left].filter(name=>!seen.has(name)),[],'and nothing is excused that has none left');
 });
 
