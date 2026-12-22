@@ -6,7 +6,8 @@
  * before it. These stack, the same message twice becomes one line with a count, and the oldest gives
  * way when there are too many to read.
  */
-export type Toast = {id: number; message: string; count: number; at: number; undo?: string};
+export type Toast = {id: number; message: string; count: number; at: number; undo?: string; board?: string};
+/** `board`: a line that stays until it is put away, with a way to that board: what a person must not miss, and may want to go and see. */
 
 /** Long enough to read a sentence, short enough not to sit over the work. */
 export const TOAST_LIFE = 4_200;
@@ -25,16 +26,17 @@ export const TOAST_MAX = 3;
  * "Deleted" three times is one line saying so, not three lines saying it. The line's Undo is the newest one's, or none
  * when the newest recorded nothing: an older change is never offered under a newer line.
  */
-export function pushToast(list: readonly Toast[], message: string, now: number, nextId: number, o: {undo?: string} = {}): Toast[] {
+export function pushToast(list: readonly Toast[], message: string, now: number, nextId: number, o: {undo?: string; board?: string} = {}): Toast[] {
   const text = message.trim();
   if (!text) return [...list];
   const existing = list.findIndex(t => t.message === text);
   if (existing >= 0) {
     const {undo: _old, ...kept} = list[existing];
-    const bumped = {...kept, count: list[existing].count + 1, at: now, ...(o.undo ? {undo: o.undo} : {})};
+    const bumped = {...kept, count: list[existing].count + 1, at: now, ...(o.undo ? {undo: o.undo} : {}), ...(o.board ? {board: o.board} : {})};
     return [...list.slice(0, existing), ...list.slice(existing + 1), bumped];
   }
-  return [...list, {id: nextId, message: text, count: 1, at: now, ...(o.undo ? {undo: o.undo} : {})}].slice(-TOAST_MAX);
+  const all = [...list, {id: nextId, message: text, count: 1, at: now, ...(o.undo ? {undo: o.undo} : {}), ...(o.board ? {board: o.board} : {})}], passing = all.filter(t => !t.board).slice(-TOAST_MAX);
+  return all.filter(t => t.board || passing.includes(t));
 }
 
 /** Takes Undo off every line whose change is not `last`: once history moves past a change, its button does not come back. */
@@ -44,7 +46,7 @@ export function settleUndo(list: readonly Toast[], last: string): Toast[] {
 
 /** Drops what has had its time. A bumped message gets its time back. */
 export function expireToasts(list: readonly Toast[], now: number): Toast[] {
-  return list.filter(t => now - t.at < toastLife(t.message, !!t.undo));
+  return list.filter(t => t.board || now - t.at < toastLife(t.message, !!t.undo));
 }
 
 export function dismissToast(list: readonly Toast[], id: number): Toast[] {
@@ -53,8 +55,9 @@ export function dismissToast(list: readonly Toast[], id: number): Toast[] {
 
 /** When the stack next needs sweeping, or 0 when there is nothing waiting. */
 export function nextExpiry(list: readonly Toast[], now: number): number {
-  if (!list.length) return 0;
-  return Math.max(0, Math.min(...list.map(t => t.at + toastLife(t.message, !!t.undo) - now)));
+  const passing = list.filter(t => !t.board);
+  if (!passing.length) return 0;
+  return Math.max(0, Math.min(...passing.map(t => t.at + toastLife(t.message, !!t.undo) - now)));
 }
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -69,7 +72,7 @@ export function toastHtml(list: readonly Toast[], o: {undo?: string; ko?: boolea
   return list
     .map(t => {
       const undo = !!t.undo && t.undo === o.undo;
-      return `<div class="toast ui-toast${undo ? ' ui-toast-undo' : ''}" data-toast="${t.id}"><button type="button" class="ui-toast-text toast-dismiss" data-tip="${o.ko ? '닫기' : 'Dismiss'}">${esc(t.message)}</button>${t.count > 1 ? `<span class="ui-toast-count">×${t.count}</span>` : ''}${undo ? `<button type="button" class="ui-btn ui-btn-quiet toast-undo" data-action="undo" data-undo-for="${esc(t.undo!)}">${o.ko ? '되돌리기' : 'Undo'}</button>` : ''}</div>`;
+      return `<div class="toast ui-toast${undo || t.board ? ' ui-toast-undo' : ''}" data-toast="${t.id}"><button type="button" class="ui-toast-text toast-dismiss" data-tip="${o.ko ? '닫기' : 'Dismiss'}">${esc(t.message)}</button>${t.count > 1 ? `<span class="ui-toast-count">×${t.count}</span>` : ''}${t.board ? `<button type="button" class="ui-btn ui-btn-quiet toast-undo" data-action="board-open" data-id="${esc(t.board)}">${o.ko ? '보드 열기' : 'Open the board'}</button>` : ''}${undo ? `<button type="button" class="ui-btn ui-btn-quiet toast-undo" data-action="undo" data-undo-for="${esc(t.undo!)}">${o.ko ? '되돌리기' : 'Undo'}</button>` : ''}</div>`;
     })
     .join('');
 }

@@ -52,7 +52,7 @@ import {vibeLanguageFormHtml as vibeFormHtml,localizedVibePreviewHtml as vibePre
 import {readUiLanguage,detectUiLanguage,saveUiLanguage,isLanguage,setContentLanguage,languageSettingsHtml,controlText,type Language} from './i18n';
 import {verifyReference,referenceIssue,referenceSources} from './design/bridge';
 import './design/studio.css';
-import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,makeRoom,withoutEarlierPages,keptTooMuch,type LibraryLimit} from './workspace/library';
+import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,makeRoom,withoutEarlierPages,keptTooMuch,saveRefusal,letGo,bringBack,NoRoom,type LetGo,type LibraryLimit} from './workspace/library';
 import {clip,halfPairIn,wholeText} from './text';
 import {readWorkspaces,writeWorkspaces,createWorkspace,renameWorkspace,setWorkspaceAvatar,setActiveWorkspace,deleteWorkspace,avatarStyle,avatarContent,DEFAULT_WORKSPACE_ID,WORKSPACE_COLORS,type Workspace,type WorkspaceAvatar,type WorkspaceBook} from './workspace/workspaces';
 import {workspaceFormHtml} from './workspace/workspace-ui';
@@ -96,7 +96,7 @@ import {nothingToPreview,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {archiveDue,followKinds,kindOf,ONEOFF_DAYS,recordHolds,recordRefusal,setArchived,setKind,type BoardKind,type KindRefusal} from './workspace/kinds';
-import {choiceShows,choiceStatus,deletedPagesKept,shownPrints,withoutHistory,MAX_CHOICE_REASON,type Order,type Person} from './choice/choice';
+import {choiceShows,choiceStatus,deletedPagesKept,shownPrints,withoutHistory,MAX_CHOICE_REASON,type Kept,type Order,type Person} from './choice/choice';
 import {toldOfChoice} from './choice/told';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
@@ -109,7 +109,7 @@ const store=pageStorage(()=>window.localStorage);
 import {placeProposals,resolveProposal} from './agent/proposals';
 import {installMenuSelects} from './design/menu-select';
 import {parseAgentCommand,bridgeExamples,reasonOf,REMOVED_COMMAND,type AgentCommand} from './agent/bridge';
-import {agentDispatch,dispatchOf,send,isAgentSurface,refusal,sourceFor,typedInto,watchTyping,NOBODY,type AgentSurface,type Dispatch} from './agent/dispatch';
+import {agentDispatch,dispatchOf,send,isAgentSurface,refusal,sourceFor,typedInto,watchTyping,NOBODY,PERSON,type AgentSurface,type Dispatch} from './agent/dispatch';
 import {listen as tauriListen} from '@tauri-apps/api/event';
 import {readOnboarding,writeOnboarding,welcomeHtml,sampleProject,tourSteps,tourCardHtml} from './workspace/onboarding';
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
@@ -553,42 +553,70 @@ function paintToasts(){
 /** Toasts sit above dialogs, so none is shown while a request to edit is waiting: it would cover Not now or Allow. */
 function toast(message:string){if(askOpen())return;notice(message);}
 /** A line shown even over the request to edit: what the person must not miss, a window that could not save before closing. */
-function notice(message:string){toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message),Date.now(),++toastId);paintToasts();}
+function notice(message:string,o:{board?:string}={}){toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message),Date.now(),++toastId,o);paintToasts();}
 /** The change on top of the undo stack, as a toast names it: a toast for that change offers Undo, one for any earlier change does not. */
 function undoToken(){const top=screen==='editor'?edits.undo.at(-1):undefined;return top?`${editSession}:${edits.generation}:${project.id}:${top.seq}`:'';}
 /** A finished change the shortcut can take back: the toast carries Undo for the change it reports, the one recorded for it, while that is still the last (data-action="undo").
  *  An agent's change, pressed through the screen or not, is reported without one: the person did not make it. */
 function undoable(message:string,change:Change|null){if(askOpen())return;const own=change?.author.kind==='person'?`${editSession}:${edits.generation}:${project.id}:${change.seq}`:'';toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message),Date.now(),++toastId,{undo:own&&own===undoToken()?own:undefined});paintToasts();}
-function saveLibrary(next:Library|(()=>Library),edit=true){
-  let prepared:Library;
+/**
+ * Every save of the library, and the one place that knows whose it is. Only a save by the person's own hand (`by`) may let
+ * kept pages go to make room, and it says so (sayLetGo). An agent's is refused past what the store holds, and one nobody
+ * asked for, or that did not say whose it is, does not happen rather than cost a kept page: NoRoom, thrown before anything
+ * is written, for whoever made the change to put back.
+ */
+function saveLibrary(next:Library|(()=>Library),edit=true,by?:Dispatch){
+  const build=()=>{
+    const boards=typeof next==='function'?next():next;
+    if(screen!=='editor')return boards;
+    const entry=boards.entries.find(e=>e.project.id===project.id);
+    return upsertProject(boards,project,undefined,entry?.workspaceId??workspaces.activeId);
+  };
+  let prepared:Library|undefined,text:string|undefined,gave:LetGo[]=[];
+  if(by?.author.kind!=='person'){prepared=build();text=libraryText(prepared);const no=saveRefusal(library,prepared,text,storeLimit());if(no)throw new NoRoom(no);}
   saves.save(()=>{
     if(failImportWrite==='now'){failImportWrite=false;throw new Error('the library could not be written (a check refused it)');}
-    const boards=typeof next==='function'?next():next;
-    if(screen==='editor'){
-      const entry=boards.entries.find(e=>e.project.id===project.id);
-      prepared=upsertProject(boards,project,undefined,entry?.workspaceId??workspaces.activeId);
-    }else prepared=boards;
-    let text=libraryText(prepared);
-    const lighter=makeRoom(prepared,storeLimit(),screen==='editor'?project.id:undefined,text);
-    if(lighter!==prepared){prepared=lighter;text=libraryText(prepared);}
+    prepared??=build();
+    text??=libraryText(prepared);
+    if(by?.author.kind==='person'){const lighter=makeRoom(prepared,storeLimit(),screen==='editor'?project.id:undefined,text);if(lighter!==prepared){gave=letGo(prepared,lighter);prepared=lighter;text=libraryText(prepared);}}
     rememberSaved(prepared,text.length);
     return {text,boards:prepared.entries.length};
   },edit);
   library=prepared!;
+  if(gave.length)sayLetGo(gave);
+}
+/** The kept pages each board let go of since this window opened: an undo of what took their room puts them back (history), and so does choosing on that board again. */
+const letGone=new Map<string,Kept>();
+/** Says once what a save let go of: a choice that stands lost its pages in a line that stays, with a way to that board; earlier ones in a passing line. */
+function sayLetGo(gave:LetGo[]){
+  for(const g of gave)letGone.set(g.id,{...letGone.get(g.id),...g.texts});
+  for(const g of gave)if(g.standing)notice(word('choice.letGoStanding',uiLanguage,{board:g.name,n:String(g.pages)}),{board:g.id});
+  const rest=gave.filter(g=>!g.standing);
+  if(rest.length)notice(word('choice.letGo',uiLanguage,{boards:rest.map(g=>ui(`‘${g.name}’ (${g.pages})`,`‘${g.name}’ ${g.pages}장`)).join(', ')}));
+}
+/** After the person's undo or redo: what was let go of goes back where there is room for it now. */
+function takeBackPages(){
+  if(!letGone.size)return;
+  const at=screen==='editor'?upsertProject(library,project,undefined,entryOf(project.id)?.workspaceId??workspaces.activeId):library,next=bringBack(at,letGone,storeLimit(),screen==='editor'?project.id:undefined);
+  if(next===at)return;
+  const back=letGo(next,at);library=next;
+  for(const g of back){const rest=Object.fromEntries(Object.entries(letGone.get(g.id)!).filter(([print])=>!(print in g.texts)));if(Object.keys(rest).length)letGone.set(g.id,rest);else letGone.delete(g.id);}
+  toasts=toasts.filter(t=>!back.some(g=>g.id===t.board));
+  notice(word('choice.takenBack',uiLanguage,{boards:back.map(g=>ui(`‘${g.name}’ (${g.pages})`,`‘${g.name}’ ${g.pages}장`)).join(', ')}));
 }
 /* Off the editor no board is open (0.3-R): the copy left in memory is not the library's, and is never written back over it. */
 /** The window's boards as they are now: the open board as it is on screen, though the disk or the check before it refused it. */
 function liveLibrary():Library{if(screen!=='editor')return library;const at=library.entries.findIndex(e=>e.project.id===project.id),now=new Date().toISOString();
   return {...library,entries:at>=0?library.entries.map((e,i)=>i===at?{...e,project}:e):[{project,createdAt:now,updatedAt:now,pinned:false,archived:false,workspaceId:workspaces.activeId},...library.entries]};}
-function persist(edit=true) { if(screen!=='editor')return;
+function persist(edit=true,by?:Dispatch) { if(screen!=='editor')return;
   if(toasts.some(t=>t.undo)){toasts=settleUndo(toasts,undoToken());paintToasts();}
-  try{saveLibrary(library,edit);}
-  catch{if(!saves.unread&&saves.native&&troubleOpened())return;
+  try{saveLibrary(library,edit,by);}
+  catch(error){if(error instanceof NoRoom&&by?.author.kind==='agent')throw error;if(!saves.unread&&saves.native&&troubleOpened())return;
     toast(ui('Could not save on this device. Keep the board with Save a backup file; the screen stays as it is.','로컬 저장 실패. "백업 파일로 저장"으로 보드를 파일로 남겨 주세요. 현재 화면은 유지됩니다.')+keptWhy());}
 }
-function queueLibrary(next:Library,edit=true):boolean{
-  try{saveLibrary(next,edit);return true;}
-  catch(error){notice(ui(`The boards could not be written to disk: ${error instanceof Error?error.message:String(error)} Save a backup file, then fix or remove that board.`,`보드를 디스크에 쓰지 못했습니다: ${error instanceof Error?error.message:String(error)} 백업 파일로 저장한 뒤 그 보드를 고치거나 지워 주세요.`));return false;}
+function queueLibrary(next:Library,edit=true,by?:Dispatch):boolean{
+  try{saveLibrary(next,edit,by);return true;}
+  catch(error){if(!(error instanceof NoRoom))notice(ui(`The boards could not be written to disk: ${error instanceof Error?error.message:String(error)} Save a backup file, then fix or remove that board.`,`보드를 디스크에 쓰지 못했습니다: ${error instanceof Error?error.message:String(error)} 백업 파일로 저장한 뒤 그 보드를 고치거나 지워 주세요.`));return false;}
 }
 async function flushDisk(){await saves.flush();}
 async function showVault(refresh=true,d?:Dispatch){
@@ -638,6 +666,8 @@ function heldBack(d:Dispatch,row:string,board=project.id){
 }
 /** Who presses on this Mac. The app does not ask a name yet; a team's server fills both. */
 const HERE:Person={id:'',name:''};
+/** The person's own hand, for a save their act leads to where no event is at hand: a board file they opened, a close, a leaving. */
+const HAND:Dispatch={author:PERSON,surface:'ui'};
 /** What the store takes, in the unit it counts. */
 function storeLimit():LibraryLimit{return saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'};}
 /** What a save that did not fit says when the pages kept with choices are why, with what makes room (src/workspace/library.ts makeRoom lets go of all it may first). */
@@ -652,7 +682,7 @@ function decideChoice(order:Order,d:Dispatch){
   saveTyping();
   const made=choose(project,order,{author:d.author,person:HERE,at:new Date().toISOString(),id:uid()},edits,sourceFor('human.choice',order.act==='choose'?'choice:make':`choice:${order.act}`),hasRoom);
   if(!made.ok){toast(word(`choice.no.${made.code}`,uiLanguage,made.code==='reason'?{n:String(MAX_CHOICE_REASON)}:{}));return;}
-  const done=made.change;persist();render(d);
+  const done=made.change;persist(true,d);render(d);
   undoable(order.act==='choose'?word('choice.made',uiLanguage,{page:done.choice!.page.name}):order.act==='forget'?word('choice.forgotten',uiLanguage,{n:String(done.choice!.count??1)}):word(order.act==='reason'?'choice.reasonSaved':'choice.withdrawn',uiLanguage),done);
 }
 /** What the person keeps a board as. The board on screen is saved first, so a record holds what they saw. */
@@ -662,7 +692,7 @@ function decideKind(id:string,kind:BoardKind,d:Dispatch,receipt:'kind.reopened'|
   saveTyping();
   const now=new Date().toISOString(),open=screen==='editor'&&project.id===id,done=setKind(open?upsertProject(library,project,now,entryOf(id)?.workspaceId??workspaces.activeId):library,id,kind,{author:d.author,person:HERE},now);
   if('code' in done){toast(word('kind.failed',uiLanguage));return;}
-  saveLibrary(done.library);if(screen==='home')hubRefresh(d);else render(d);
+  saveLibrary(done.library,true,d);if(screen==='home')hubRefresh(d);else render(d);
   toast(word(receipt??`kind.${kind}`,uiLanguage,kind==='oneoff'?{n:String(ONEOFF_DAYS)}:{}));
 }
 /** One-offs whose days are over go to the archive while the app is open: at the start, on the way Home, and once an hour. The board on screen waits. Nothing moves while the store is missing or unread. */
@@ -687,7 +717,7 @@ function leave<T>(go:()=>T|Promise<T>,agent=false):Promise<T>{
     // Each wait for the save is bounded, as a close's is (0.3-R fix 3 #8): a leaving whose write does not end gives up and goes nowhere, and the editor takes input again.
     const slow=()=>new Unmissable(agent?`The save did not finish in ${Math.round(SAVE_LIMIT/1000)} seconds, so the board stays open.`:ui(`The save did not finish in ${Math.round(SAVE_LIMIT/1000)} seconds, so the board stays open.`,`저장이 ${Math.round(SAVE_LIMIT/1000)}초 안에 끝나지 않아 보드를 그대로 둡니다.`));
     saveTyping();if(!await within(flushDisk(),SAVE_LIMIT))throw slow();if(heldWrites&&!await within(heldWrites,SAVE_LIMIT))throw slow();
-    if(screen==='editor'&&saves.hasUnsavedChanges){persist(false);if(!await within(flushDisk(),SAVE_LIMIT))throw slow();if(saves.hasUnsavedChanges)throw new Unmissable(agent?'There is work that could not be saved. Save the project to a file first.':ui('There is work that could not be saved. Save the project to a file first.','저장하지 못한 작업이 있습니다. 먼저 Save project로 내보내주세요.'));}
+    if(screen==='editor'&&saves.hasUnsavedChanges){persist(false,agent?undefined:HAND);if(!await within(flushDisk(),SAVE_LIMIT))throw slow();if(saves.hasUnsavedChanges)throw new Unmissable(agent?'There is work that could not be saved. Save the project to a file first.':ui('There is work that could not be saved. Save the project to a file first.','저장하지 못한 작업이 있습니다. 먼저 Save project로 내보내주세요.'));}
     return await go();
   });
 }
@@ -715,7 +745,7 @@ function nativeClose(timeoutMs:number){
   const release=()=>{void ready.then(ok=>ok?invoke('disk_end_close',{ticket}):undefined).catch(()=>{});};
   return {ready,release};
 }
-function closeWindow(destroy:()=>Promise<void>,answered:()=>boolean=()=>false){return turn(async()=>{if(answered())return;const slow=()=>new StillSaving(`the save did not finish in ${Math.round(SAVE_LIMIT/1000)} seconds`);const deadline=Date.now()+SAVE_LIMIT;saveTyping();if(!await within(flushDisk(),SAVE_LIMIT))throw slow();if(heldWrites&&!await within(heldWrites,SAVE_LIMIT))throw slow();if(screen==='editor'&&saves.hasUnsavedChanges){persist(false);if(!await within(flushDisk(),SAVE_LIMIT))throw slow();}if(saves.hasUnsavedChanges)throw new Error('the last write did not land');const remaining=Math.max(0,deadline-Date.now()),gate=nativeClose(remaining);try{if(!await bounded(gate.ready,remaining,slow))throw slow();if(answered())return;if(saves.hasUnsavedChanges)throw new Error('the last write did not land');await bounded(destroy(),SAVE_LIMIT,()=>new WindowRefused(ui(`The window did not close in ${Math.round(SAVE_LIMIT/1000)} seconds.`,`창이 ${Math.round(SAVE_LIMIT/1000)}초 안에 닫히지 않았습니다.`)));return true;}finally{gate.release();}});}
+function closeWindow(destroy:()=>Promise<void>,answered:()=>boolean=()=>false){return turn(async()=>{if(answered())return;const slow=()=>new StillSaving(`the save did not finish in ${Math.round(SAVE_LIMIT/1000)} seconds`);const deadline=Date.now()+SAVE_LIMIT;saveTyping();if(!await within(flushDisk(),SAVE_LIMIT))throw slow();if(heldWrites&&!await within(heldWrites,SAVE_LIMIT))throw slow();if(screen==='editor'&&saves.hasUnsavedChanges){persist(false,HAND);if(!await within(flushDisk(),SAVE_LIMIT))throw slow();}if(saves.hasUnsavedChanges)throw new Error('the last write did not land');const remaining=Math.max(0,deadline-Date.now()),gate=nativeClose(remaining);try{if(!await bounded(gate.ready,remaining,slow))throw slow();if(answered())return;if(saves.hasUnsavedChanges)throw new Error('the last write did not land');await bounded(destroy(),SAVE_LIMIT,()=>new WindowRefused(ui(`The window did not close in ${Math.round(SAVE_LIMIT/1000)} seconds.`,`창이 ${Math.round(SAVE_LIMIT/1000)}초 안에 닫히지 않았습니다.`)));return true;}finally{gate.release();}});}
 /**
  * What the person is asked when a close could not save (0.3-R ⑤): in the desktop's own dialog, keep the board as a file and
  * close, close without saving, or stay; in the browser build, the same answers by two confirm()s. A tool driving the
@@ -774,9 +804,9 @@ async function openBoardFileNow(bytes:Uint8Array){
 async function placeReadBoard(read:ReadBoard):Promise<string[]>{
   const refused=libraryRefusal(library,{...read.project,pages:[]},read.project,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'});
   if(refused)throw new Error(refused);
-  try{if(failImportWrite==='armed'){await new Promise(r=>setTimeout(r,1_500));failImportWrite='now';}saveLibrary(()=>upsertProject(library,read.project,undefined,workspaces.activeId));await bounded(flushDisk());}
+  try{if(failImportWrite==='armed'){await new Promise(r=>setTimeout(r,1_500));failImportWrite='now';}saveLibrary(()=>upsertProject(library,read.project,undefined,workspaces.activeId),true,HAND);await bounded(flushDisk());}
   // Only this board comes out again: whatever else changed in the library meanwhile stays.
-  catch(error){try{saveLibrary({...library,entries:library.entries.filter(e=>e.project.id!==read.project.id)});await bounded(flushDisk());}catch{/* the not-saved warning says so */}throw error instanceof Unmissable?error:new Unmissable(error instanceof Error?error.message:String(error));}
+  catch(error){try{saveLibrary({...library,entries:library.entries.filter(e=>e.project.id!==read.project.id)},true,HAND);await bounded(flushDisk());}catch{/* the not-saved warning says so */}throw error instanceof Unmissable?error:new Unmissable(error instanceof Error?error.message:String(error));}
   // Placing and the library write go on while another dialog is up (Fable, 0.3-P3-fix3 #7): nothing is closed, and the board shows only once that dialog is gone.
   // The image library's pictures it carried go into this board's own library before it is drawn, so they are there on
   // its first screen. One that cannot (and every one in the browser build, which has no image library) is said.
@@ -813,7 +843,12 @@ function showReadBoard(read:ReadBoard,notes:string[]){
 }
 /** Counts boards opened: a handler that waited writes only within the opening it began in (0.3-R fix 2 #5), not the same board opened again. */
 let editSession=0;
-function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));const at=openPages.get(project.id);if(at&&at.seq===(project.ledger?.seq??0)&&project.pages.some(p=>p.id===at.page))project.activePageId=at.page;selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';screen='editor';closeModal();render(d);}
+function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));const at=openPages.get(project.id);if(at&&at.seq===(project.ledger?.seq??0)&&project.pages.some(p=>p.id===at.page))project.activePageId=at.page;selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);for(const [print,words] of Object.entries(letGone.get(project.id)??{}))edits.kept.set(print,words);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';screen='editor';closeModal();render(d);}
+/** The open board as an agent's change found it, `design` being its design then, to put back when the change may not be saved: nothing of it stays, in the history or the undo either. */
+function asFound(design:Project){
+  const {kept}=project,ledger=project.ledger&&{...project.ledger,changes:project.ledger.changes.map(c=>({...c}))},was={...edits,undo:[...edits.undo],redo:[...edits.redo],kept:new Map(edits.kept),facts:new Map(edits.facts)},picked=selected;
+  return ()=>{project={...JSON.parse(JSON.stringify(design)) as Project,...(kept?{kept}:{}),...(ledger?{ledger}:{})};edits=was;selected=picked;};
+}
 /**
  * Every edit passes through here. What changed is read off the project before and after (see
  * src/ledger/patch.ts), recorded in the ledger under `d` — who made it, through what, and why — and
@@ -833,12 +868,12 @@ function commit(change: () => void, d: Dispatch, row: string, {source, updateUI 
   if(d.author.kind!=='agent'&&from.startsWith('agent:'))throw new Error(`${from} is an agent's source`);
   if(updateUI)saveTyping();
   if(d.baseRevision&&d.namedEdit){const stale=staleSince(d.baseRevision,'edit');if(stale){d.outcome=stale;throw new Error(String(stale.error));}}
-  const before = begin(project,edits),pageBefore=project.activePageId;
+  const before = begin(project,edits),pageBefore=project.activePageId,back=d.author.kind==='agent'?asFound(before):undefined;
   change();placeNewFrames(project);ensureSpace(project);
   const recorded=end(project,before,{author:d.author,source:from,reason:d.reason},edits);
-  if (recorded) { countConnectedChange(recorded,d);persist(); }
   // A new board's hidden page shown with nothing to record (src/editor/starter.ts) is saved shown.
-  else if(before.starter!==project.starter)persist();
+  if(recorded||before.starter!==project.starter)try{persist(true,d);}catch(error){back?.();d.outcome={error:(error as Error).message,status:400};render(d);throw error;}
+  if(recorded)countConnectedChange(recorded,d);
   if (updateUI) {if(pageBefore===project.activePageId)rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');else render(d);}
   return recorded;
 }
@@ -876,7 +911,7 @@ function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string,
     if(!top){d.outcome={error:`Change ${expectSeq} is not on top of the ${direction} stack because there is nothing to ${direction}.`,status:409,...revisionInfo()};return;}
     if(top.seq!==expectSeq){d.outcome={error:`Change ${expectSeq} is not on top of the ${direction} stack (change ${top.seq} is); read aphrodite_get_changes before ${direction==='undo'?'undoing':'redoing'}.`,status:409,...revisionInfo()};return;}
   }
-  const before=project;let done;
+  const before=project,back=d.author.kind==='agent'?asFound(begin(project,edits)):undefined;let done;
   try{done=stepForScreen(project,direction,edits,d.author,d.reason,hasRoom);}
   catch(error){
     // An agent asked to step the person's own choosing: nothing moves, and runAgentCommand tells the agent why.
@@ -890,7 +925,9 @@ function history(direction: 'undo' | 'redo',d:Dispatch|undefined,expect?:string,
     toast(ui('That step no longer fits the page, so it was skipped.','그 단계는 지금 페이지와 맞지 않아 건너뛰었습니다.'));return;
   }
   if(!done){if(d.author.kind==='agent')d.outcome={error:`Nothing to ${direction}.`,status:409};return;}
-  project=done.project;countConnectedChange(done.change,d);persist();if(before.activePageId===project.activePageId)rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');else render(d);
+  project=done.project;if(d.author.kind==='person')takeBackPages();
+  try{persist(true,d);}catch(error){back?.();d.outcome={error:(error as Error).message,status:400};render(d);return;}
+  countConnectedChange(done.change,d);if(before.activePageId===project.activePageId)rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');else render(d);
 }
 /** Explains the channel and holds the one switch that lets an agent write. */
 function agentConnectModal(){
@@ -1935,24 +1972,26 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       // Put back is only what is still where it was moved, so a move made meanwhile stays; and what arrived in the workspace while it waited moves too (0.3-R fix 3 #10).
       const moved=new Set<string>(),here=()=>library.entries.some(e=>(e.workspaceId??DEFAULT_WORKSPACE_ID)===id);
       const back=(lib:Library):Library=>({...lib,entries:lib.entries.map(e=>moved.has(e.project.id)&&(e.workspaceId??DEFAULT_WORKSPACE_ID)===movedTo?{...e,workspaceId:id}:e)});
-      const putBack=async()=>{try{saveLibrary(back(library));await flushDisk();return true;}catch{return false;}};
-      const moveOut=async()=>{for(const e of library.entries)if((e.workspaceId??DEFAULT_WORKSPACE_ID)===id)moved.add(e.project.id);saveLibrary(moveEntries(library,id,movedTo));await flushDisk();};
+      const putBack=async()=>{try{saveLibrary(back(library),true,d);await flushDisk();return true;}catch{return false;}};
+      const moveOut=async()=>{for(const e of library.entries)if((e.workspaceId??DEFAULT_WORKSPACE_ID)===id)moved.add(e.project.id);saveLibrary(moveEntries(library,id,movedTo),true,d);await flushDisk();};
       try{await moveOut();if(here())await moveOut();}catch(error){library=back(library);throw error;}
       if(here())throw new Error(ui('Projects kept arriving in this workspace while it was being deleted, so it stays. Try again.','지우는 동안 이 작업 공간에 프로젝트가 계속 들어와 그대로 둡니다. 다시 해 주세요.'));
       const {book}=deleteWorkspace(workspaces,id);
       try{saveWorkspaces(book);}catch(error){const back=await putBack();const where=workspaces.workspaces.find(w=>w.id===movedTo)?.name??'';throw new Error(back?String(error instanceof Error?error.message:error):ui(`${String(error instanceof Error?error.message:error)} Its projects could not be put back; they are in ${where}.`,`${String(error instanceof Error?error.message:error)} 프로젝트를 되돌리지 못했습니다. ${where}에 있습니다.`));}}catch(error){toast(error instanceof Error?error.message:String(error));break;}hubCardCache.clear();closeModal();render(d);toast(`‘${name}’ · ${ui('deleted','삭제했습니다')}`);break;}
     case 'hub-filter': {const f=el.dataset.filter;if(!['recent','pinned','archived'].includes(f??'')){fail('hub-filter requires data.filter ("recent", "pinned", or "archived").',400);break;}hubFilter=f as LibraryFilter;hubRefresh(d);break;}
     case 'hub-view': {const v=el.dataset.view;if(v!=='grid'&&v!=='list'){fail('hub-view requires data.view ("grid" or "list").',400);break;}hubCardCache.clear();hubView=v;try{store.setItem('aphrodite-hub-view',hubView);}catch{}hubRefresh(d);break;}
+    // The way a line gives to a board it names (toasts.ts): from wherever the person is, as a link does.
+    case 'board-open': {const id=el.dataset.id;if(id&&!refusal(d,'outside.project-open')&&d.author.kind==='person')void followOpenLink({board:id}).catch(error=>channel(error)(String(error instanceof Error?error.message:error)));break;}
     case 'hub-open': {const id=el.dataset.id;if(!id){fail('hub-open requires data.id naming a board.',400);break;}await leave(()=>{
       // Asked again in its turn (0.3-R fix 2 #5): an open that waited behind another runs only if Home is still where it was asked.
       if(screen!=='home'){d.outcome={error:'another board was opened while this open waited its turn, so it was not opened. Read the contract to see the board that is open.',status:409,open:{project_id:project.id,name:project.name}};return;}
       const entry=library.entries.find(e=>e.project.id===id);if(!entry){fail(`No board "${id}" in the library.`,404);return;}
       // It opens in the workspace it is in, so the next save does not move it to the one that was open (0.3-R fix 1 #5).
       const ws=entry.workspaceId??DEFAULT_WORKSPACE_ID;if(ws!==workspaces.activeId){saveWorkspaces(setActiveWorkspace(workspaces,ws),d.author.kind==='agent');hubCardCache.clear();}
-      saveLibrary(markOpened(library,entry.project.id));openProject(entry.project,d);},d.author.kind==='agent');break;}
+      saveLibrary(markOpened(library,entry.project.id),true,d);openProject(entry.project,d);},d.author.kind==='agent');break;}
     case 'hub-delete': {if(refusal(d,'outside.project-delete')||heldBack(d,'outside.project-delete',el.dataset.id))break;const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(!entry)break;showModal(ui('Delete this board?','이 보드를 삭제할까요?'),esc(entry.project.name),deleteDialogHtml(uiLanguage,entry.project),'confirm');break;}
-    case 'hub-delete-confirm': {if(refusal(d,'outside.project-delete')||heldBack(d,'outside.project-delete',el.dataset.id))break;const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;saveLibrary({...library,entries:library.entries.filter(e=>e.project.id!==id)});await skillBook.forgetBoard(id);closeModal();hubRefresh(d);toast(`‘${entry.project.name}’ · ${ui('deleted','삭제했습니다')}`);break;}
-    case 'hub-pin': {const id=el.dataset.id!;saveLibrary({...library,entries:library.entries.map(e=>e.project.id===id?{...e,pinned:!e.pinned}:e)});hubRefresh(d);document.querySelector(`[data-action="hub-pin"][data-id="${CSS.escape(id)}"]`)?.classList.add('folio-star-pop');break;}
+    case 'hub-delete-confirm': {if(refusal(d,'outside.project-delete')||heldBack(d,'outside.project-delete',el.dataset.id))break;const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;saveLibrary({...library,entries:library.entries.filter(e=>e.project.id!==id)},true,d);await skillBook.forgetBoard(id);closeModal();hubRefresh(d);toast(`‘${entry.project.name}’ · ${ui('deleted','삭제했습니다')}`);break;}
+    case 'hub-pin': {const id=el.dataset.id!;saveLibrary({...library,entries:library.entries.map(e=>e.project.id===id?{...e,pinned:!e.pinned}:e)},true,d);hubRefresh(d);document.querySelector(`[data-action="hub-pin"][data-id="${CSS.escape(id)}"]`)?.classList.add('folio-star-pop');break;}
     /* One project to another workspace. The bulk move that already existed only runs when a whole
        workspace is deleted, so until now a project's workspace was fixed from the moment it was made. */
     case 'hub-move': {
@@ -1960,13 +1999,13 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       const target=workspaces.workspaces.find(w=>w.id===to);
       if(!target){toast(ui('That workspace is gone.','그 작업 공간이 없습니다.'));break;}
       const name=library.entries.find(e=>e.project.id===id)?.project.name??'';
-      saveLibrary(moveEntry(library,id,to));
+      saveLibrary(moveEntry(library,id,to),true,d);
       hubCardCache.clear();document.querySelectorAll<HTMLDetailsElement>('details.folio-more[open]').forEach(d=>{d.open=false;});render(d);
       toast(uiLanguage==='ko'?`'${name}' · ${target.name}${homeCopy.ko.movedTo}`:`${name} ${homeCopy.en.movedTo} ${target.name}`);
       break;
     }
-    case 'hub-archive': {const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;const card=el.closest<HTMLElement>('[data-project-id]');if(card&&!reducedMotion()){card.classList.add('folio-card-leave');await new Promise(r=>setTimeout(r,210));}saveLibrary(setArchived(library,id,!entry.archived,new Date().toISOString()));hubRefresh(d);toast(`‘${entry.project.name}’ · ${entry.archived?homeCopy[uiLanguage].restoredToast:homeCopy[uiLanguage].archivedToast}`);break;}
-    case 'hub-duplicate': {const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry){const copy=duplicateProject(entry.project),note=await copyOwnPictures(entry.project.id,copy.id);saveLibrary(()=>upsertProject(library,copy,undefined,entry.workspaceId??workspaces.activeId));hubRefresh(d);const fresh=document.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(copy.id)}"]`);fresh?.classList.add('folio-card-enter');fresh?.scrollIntoView({block:'nearest'});toast([`${homeCopy[uiLanguage].duplicated} ‘${copy.name}’`,note].filter(Boolean).join(' · '));}break;}
+    case 'hub-archive': {const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;const card=el.closest<HTMLElement>('[data-project-id]');if(card&&!reducedMotion()){card.classList.add('folio-card-leave');await new Promise(r=>setTimeout(r,210));}saveLibrary(setArchived(library,id,!entry.archived,new Date().toISOString()),true,d);hubRefresh(d);toast(`‘${entry.project.name}’ · ${entry.archived?homeCopy[uiLanguage].restoredToast:homeCopy[uiLanguage].archivedToast}`);break;}
+    case 'hub-duplicate': {const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry){const copy=duplicateProject(entry.project),note=await copyOwnPictures(entry.project.id,copy.id);saveLibrary(()=>upsertProject(library,copy,undefined,entry.workspaceId??workspaces.activeId),true,d);hubRefresh(d);const fresh=document.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(copy.id)}"]`);fresh?.classList.add('folio-card-enter');fresh?.scrollIntoView({block:'nearest'});toast([`${homeCopy[uiLanguage].duplicated} ‘${copy.name}’`,note].filter(Boolean).join(' · '));}break;}
     case 'hub-rename': {if(heldBack(d,'edit.project-rename',el.dataset.id))break;const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry)showModal(ui('Rename','이름 바꾸기'),ui('The board\'s contents stay as they are.','보드 내용은 그대로 보존됩니다.'),renameDialogHtml(uiLanguage,entry.project));break;}
     case 'storage-info': showModal(ui('Storage','저장 위치'),ui('Everything stays on this Mac. No account, no cloud.','모든 것이 이 Mac에만 저장됩니다. 계정도, 클라우드도 없습니다.'),storageDialogHtml(uiLanguage,storagePath));break;
     case 'hub-backup': await backupLibrary();break;
@@ -1983,7 +2022,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'page': {const id=el.dataset.id,nav=el.dataset.nav;if(!id){fail('page requires data.id naming a page.',400);break;}if(nav!==undefined&&nav!=='fit'){fail('page data.nav may only be "fit".',400);break;}if(!project.pages.some(p=>p.id===id)){fail(`No page "${id}" on this board.`,404);break;}if(project.starter===id){fail(`Page "${id}" is empty, so the board does not show it yet. Put something on it with aphrodite_apply_edits, by its page_id, and it shows.`,409);break;}if(d.author.kind==='agent'){if(pageView?.project===project.id){fail('Cannot switch or fit a page while viewing a page on its own.',409);break;}if(id===project.activePageId&&nav!=='fit'){fail(`Page "${id}" is already the active page.`,409);break;}}const named=el.matches('.space-frame .frame-name');showCard(id!==project.activePageId,d);goToPage(id,d);if(nav==='fit'&&!fitFrame(id,d))fail('Cannot fit that page on the canvas right now.',409);if(named&&project.pages.some(p=>p.id===id)){if(selected)selectBlock('',d);pageNamed=id;paintCard();}break;}
     case 'select': {const id=el.dataset.id;if(d.author.kind==='agent'){if(pageView?.project===project.id){fail('Cannot select a block while viewing a page on its own.',409);break;}if(!id||!pageOnScreen().blocks.some(x=>x.id===id)){fail(id?`No block "${id}" on the open page.`:'select requires data.id naming a block on the open page.',404);break;}if(currentPage(project).id!==pageOnScreen().id){fail(`The board's first page has not been opened yet; call act page with "${pageOnScreen().id}" to open the page on screen before selecting a block on it.`,409);break;}}else{if(id===undefined){fail('select requires data.id naming a block.',400);break;}if(id&&!pageOnScreen().blocks.some(x=>x.id===id)){fail(`No block "${id}" on the open page.`,404);break;}}selectBlock(id,d); const target=document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`),scroll=app.querySelector<HTMLElement>('#canvas-scroll');if(target&&scroll){const top=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;scroll.scrollTop=Math.max(0,top-40);if(d.surface==='ui')scroll.dispatchEvent(new Event('scroll'));} break;}
     case 'dock-hand': dockTool='hand';render(d);break;
-    case 'welcome-sample': {markWelcomed();const sample=sampleProject(uiLanguage);await leave(async()=>{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId));await bounded(flushDisk());openProject(sample,d);});break;}
+    case 'welcome-sample': {markWelcomed();const sample=sampleProject(uiLanguage);await leave(async()=>{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId),true,d);await bounded(flushDisk());openProject(sample,d);});break;}
     case 'welcome-blank': {markWelcomed();closeModal();const btn=document.createElement('button');btn.dataset.action='new-project';app.append(btn);await action(btn,d);btn.remove();break;}
     case 'welcome-dismiss': markWelcomed();closeModal();render(d);break;
     case 'welcome-show': welcomeModal();break;
@@ -2086,7 +2125,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'explorer-reset': explorerFilter={...emptyCatalogFilter};explorerGroup='All';explorerModal(false);break;
     case 'explorer-group': if(!el.dataset.group){fail('explorer-group requires data.group.',400);break;}explorerGroup=el.dataset.group;explorerModal();break;
     case 'explorer-kind-pick': if(!catalog.some(c=>c.kind===el.dataset.kind)){fail(`Unknown component kind "${el.dataset.kind??''}".`,400);break;}explorerKind=el.dataset.kind as BlockKind;explorerModal();modalRoot.querySelector<HTMLElement>(`[data-action="explorer-kind-pick"][data-kind="${explorerKind}"]`)?.focus();break;
-    case 'explorer-pin': {if(heldBack(d,'outside.shelf'))break;const c=parseCatalogChoice(JSON.stringify({kind:el.dataset.kind,provider:el.dataset.provider,variant:el.dataset.variant}));if(!c){fail('explorer-pin requires valid data.kind, data.provider, and data.variant.',400);break;}const result=pinShelf(project,c);if(result==='added'){persist();await flushDisk();tab='components';shelfPageIndex=Math.floor(((project.shelf?.length??1)-1)/4);rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');}refreshExplorerPins();toast(result==='full'?ui('Shelf full (12). Remove an item first.','선반이 가득 찼습니다(12개). 먼저 항목을 제거하세요.'):result==='duplicate'?ui('Already on this board shelf','이미 이 보드 선반에 있습니다'):ui('Pinned. Keep comparing or assemble from shelf.','담았습니다. 계속 비교하거나 선반에서 조립하세요.'));break;}
+    case 'explorer-pin': {if(heldBack(d,'outside.shelf'))break;const c=parseCatalogChoice(JSON.stringify({kind:el.dataset.kind,provider:el.dataset.provider,variant:el.dataset.variant}));if(!c){fail('explorer-pin requires valid data.kind, data.provider, and data.variant.',400);break;}const result=pinShelf(project,c);if(result==='added'){persist(true,d);await flushDisk();tab='components';shelfPageIndex=Math.floor(((project.shelf?.length??1)-1)/4);rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');}refreshExplorerPins();toast(result==='full'?ui('Shelf full (12). Remove an item first.','선반이 가득 찼습니다(12개). 먼저 항목을 제거하세요.'):result==='duplicate'?ui('Already on this board shelf','이미 이 보드 선반에 있습니다'):ui('Pinned. Keep comparing or assemble from shelf.','담았습니다. 계속 비교하거나 선반에서 조립하세요.'));break;}
     case 'shelf-add': {const c=project.shelf?.[Number(el.dataset.index)];if(c)addBlock(c.kind,d,undefined,c);break;}
     case 'shelf-page': {const idx=Number(el.dataset.index);if(!Number.isInteger(idx)||idx<0){fail('shelf-page requires a whole-number data.index.',400);break;}shelfPageIndex=idx;rerenderPreservingScroll(app,()=>render(d),d.surface==='ui');app.querySelector<HTMLElement>(`.shelf-pagination [aria-current="page"]`)?.focus();break;}
     case 'shelf-inspect': {const c=project.shelf?.[Number(el.dataset.index)];if(c)inspectChoice(c,'shelf');break;}
@@ -2097,7 +2136,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       if(review.projectId!==project.id||review.pageId!==project.activePageId)throw new Error(ui('Insertion context changed. Inspect again.','삽입 위치가 바뀌었습니다. 다시 확인해주세요.'));
       closeModal();inspection=null;addBlock(review.choice.kind,d,undefined,review.choice);break;
     }
-    case 'shelf-remove': {if(heldBack(d,'outside.shelf'))break;const idx=Number(el.dataset.index);if(!Number.isInteger(idx)||idx<0){fail('shelf-remove requires a whole-number data.index.',400);break;}if(!project.shelf||idx>=project.shelf.length){fail(`No shelf item at index ${idx}.`,404);break;}project.shelf=project.shelf.filter((_,i)=>i!==idx);persist();await flushDisk();render(d);break;}
+    case 'shelf-remove': {if(heldBack(d,'outside.shelf'))break;const idx=Number(el.dataset.index);if(!Number.isInteger(idx)||idx<0){fail('shelf-remove requires a whole-number data.index.',400);break;}if(!project.shelf||idx>=project.shelf.length){fail(`No shelf item at index ${idx}.`,404);break;}project.shelf=project.shelf.filter((_,i)=>i!==idx);persist(true,d);await flushDisk();render(d);break;}
     case 'theme-review': themeReview(true);break;
     case 'proposal-blue': case 'proposal-green': themeDraft=themeProposal(project,act==='proposal-blue'?'#2255cc':'#176448',themeDraft?.candidate.system.font??project.system.font);themeReview();break;
     case 'proposal-apply': if(!themeDraft||themeDraft.projectId!==project.id){fail('No theme draft is open to apply.',409);break;}{const draft=themeDraft;const done=commit(()=>applyThemeProposal(project,draft),d,'edit.system',{source:'theme:draft-applied'});closeModal();themeDraft=null;undoable(ui('The theme draft was applied. Approving the direction is still a step of its own.','테마 초안을 적용했어요. 방향 승인은 따로 해야 해요.'),done);}break;
@@ -2113,7 +2152,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'apply-local': {if(heldBack(d,'edit.image'))break;const id=el.dataset.id!;const src=localRef(id);
       // The person putting a library picture on the board lets it go out with the board, one it came without included (0.3-R fix 2 #18): saved
       // even when the board already showed it, so doing what the export's notice says is enough.
-      const freed=()=>{if(d.author.kind==='person'&&carriedNow(project,[src])){persist();return true;}return false;};
+      const freed=()=>{if(d.author.kind==='person'&&carriedNow(project,[src])){persist(true,d);return true;}return false;};
       if(b&&['hero','products'].includes(b.kind)){const done=commit(()=>{b.image=src;},d,'edit.image');freed();undoable(ui('The image was put on the block.','이미지를 블록에 넣었어요.'),done);}else if(!project.reference){const done=commit(()=>{project.reference=src;},d,'edit.reference');freed();undoable(ui('It was set as the reference.','레퍼런스로 정했어요.'),done);}else if(localRefsIn(project).includes(id)&&freed())toast(ui('It goes out with the board now','이제 보드와 함께 나갑니다'));else toast(ui('Select a Hero or Collection block first.','먼저 Hero 또는 Collection 블록을 골라주세요.'));break;}
     case 'font-picker': fontQuery='';await loadFonts();fontPickerModal();break;
     case 'font-choose': {const family=sanitizeFamily(el.dataset.family??'');const done=commit(()=>{if(family)project.system.headingFamily=family;else delete project.system.headingFamily;},d,'edit.tokens');closeModal();undoable(family?ui(`Headings are now set in ${family}.`,`제목에 ${family} 서체를 적용했어요.`):ui('Headings are back on the design system font.','제목 서체를 디자인 시스템 기본 서체로 바꿨어요.'),done);break;}
@@ -2259,14 +2298,14 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       if(modalRoot.querySelector('.ui-notice-choices'))closeModal();
       // The missing folder is forgotten only once what the window holds has landed: a write not queued, or one that fails, keeps it.
       saveTyping();
-      if(!saves.native||!queueLibrary(library,false))break;
+      if(!saves.native||!queueLibrary(library,false,d))break;
       if(!await saves.acceptReplacement())break;
       render(d);
       toast(ui('Started fresh. The old folder was left alone.','새로 시작했습니다. 예전 폴더는 그대로 두었습니다.'));
       break;
     }
     case 'save-project': if (await saveFile(fileName(project, 'aphrodite.json'), JSON.stringify(project, null, 2), 'application/json')) toast(ui('Board saved as a file','보드를 파일로 저장했습니다')); break;
-    case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(d,`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId));await bounded(flushDisk());openProject(loaded);});toast(ui('Opened as a new board. Your other boards are kept.','새 보드로 열었어요. 다른 보드는 그대로예요.')); }); break;
+    case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(d,`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId),true,d);await bounded(flushDisk());openProject(loaded);});toast(ui('Opened as a new board. Your other boards are kept.','새 보드로 열었어요. 다른 보드는 그대로예요.')); }); break;
     case 'new-project': await guardSwitch();showModal(ui('New board','새 보드'), ui('Your other boards stay in the library. You can open them again any time.','기존 보드는 보관함에 그대로 남습니다. 언제든 다시 열 수 있습니다.'), `<form id="new-project-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" autocomplete="off" required maxlength="100" placeholder="${ui('Your next idea','다음 아이디어')}" value="Untitled board"></label><button class="primary-button full-width" type="submit">${ui('Create board','보드 만들기')}</button></form>`); break;
     case 'add-page': showModal(ui('New page','새 페이지'), ui('It takes the board\'s design system as it is.','보드의 디자인 시스템을 그대로 이어받습니다.'), `<form id="page-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" autocomplete="off" required maxlength="60" placeholder="${ui('About, Collection, Contact...','소개, 컬렉션, 연락처…')}"></label><button class="primary-button full-width" type="submit">${ui('Create page','페이지 만들기')}</button></form>`); break;
     case 'page-menu': {const page=bound?pageForAction:shownPage(project);showModal(word('pageView.page',uiLanguage), ui('Rename the page, or duplicate it to start the next page.','페이지 이름을 바꾸거나 복제해 다음 페이지의 시작점으로 쓰세요.'), `<form id="page-rename-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" autocomplete="off" required maxlength="60" value="${esc(page.name)}"></label><button class="primary-button" type="submit">${ui('Rename page','페이지 이름 변경')}</button></form><div class="project-menu-actions">${button('duplicate-page', 'copy', 'Duplicate page', 'secondary-button')}${button('delete-page', 'trash-2', 'Delete page', 'secondary-button', project.pages.length === 1 ? `aria-disabled="true" data-why="${esc(word('why.onlyPage',uiLanguage))}"` : '')}</div>`);bindCardTarget(modalRoot,page);break;}
@@ -2479,12 +2518,12 @@ document.addEventListener('submit', async e => {
   } else if (form.id === 'rename-form') { commit(() => { project.name = name; }, d!, 'edit.project-rename'); closeModal(); }
   else if (form.id === 'page-rename-form') { if(!currentCardTarget(form.dataset))return;const page=shownPage(project);commit(() => { page.name = name; }, d!, 'edit.page-rename'); closeModal(); }
   else if (form.id === 'page-form') { commit(() => { const page = { id: uid(), name, blocks: [] }; project.pages.push(page); project.activePageId = page.id; selected = ''; }, d!, 'edit.page-add'); closeModal(); }
-  else if (form.id === 'new-project-form' || form.id==='hub-rename-form') {try{if(form.id==='new-project-form'){await leave(async()=>{const next=newBoard(name);saveLibrary(()=>upsertProject(library,next,undefined,workspaces.activeId));await bounded(flushDisk());openProject(next);});}else{await guardSwitch();const entry=library.entries.find(e=>e.project.id===data.get('projectId'));
+  else if (form.id === 'new-project-form' || form.id==='hub-rename-form') {try{if(form.id==='new-project-form'){await leave(async()=>{const next=newBoard(name);saveLibrary(()=>upsertProject(library,next,undefined,workspaces.activeId),true,d);await bounded(flushDisk());openProject(next);});}else{await guardSwitch();const entry=library.entries.find(e=>e.project.id===data.get('projectId'));
       // The rename is a change to that board, recorded in its own ledger under whoever sent it, by the rule every change keeps (0.3-R).
       if(entry&&d&&!heldBack(d,'edit.project-rename',entry.project.id)){
         const renamed=parseProject(JSON.stringify(entry.project));
         changeAside(renamed,p=>{p.name=clip(name,100);},{author:d.author,source:sourceFor('edit.project-rename','home:rename'),reason:d.reason});
-        saveLibrary(()=>upsertProject(library,renamed));
+        saveLibrary(()=>upsertProject(library,renamed),true,d);
         if(renamed.id===project.id)project=parseProject(JSON.stringify(renamed));
         closeModal();render();
       }}}catch(error){channel(error)(error instanceof Error?error.message:'프로젝트 저장 실패');} }
@@ -2651,7 +2690,7 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
       const shut=stillAllowed();if(shut)return {...shut,applied:0};
     }
     let failure:Extract<BatchResult,{ok:false}>|undefined,created:string[]=[],stale:Record<string,unknown>|undefined,before:Project|undefined;
-    commit(()=>{
+    try{commit(()=>{
       // What the receipt compares against is read here too, once the person's typing is saved: their words are their own change, not the agent's.
       before=JSON.parse(JSON.stringify(designOf(project))) as Project;
       // The revision is read here, after the commit has saved what the person was typing: a batch written
@@ -2662,13 +2701,10 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
       if(withFiles&&held.pageId&&!project.pages.some(p=>p.id===held.pageId)){stale={error:'the page this batch arrived on was removed while the files were copied, so nothing was placed. Read the contract again and resend.',status:409,applied:0};return;}
       const result=runBatch(project,held,selected,media);
       if(!result.ok){failure=result;return;}
-      // Saving is the last thing a change does, so it is measured first, in the unit the store counts: past what it holds, nothing lands.
-      const refused=libraryRefusal(library,project,result.project,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},result.designChars);
-      if(refused){failure={ok:false,index:-1,part:batch.ops.length?'ops':'patch',error:refused};return;}
       created=result.created;
       project={...result.project,...(project.ledger?{ledger:project.ledger}:{})};
       selected=result.selected;
-    },d,'edit.apply',{source:'agent:apply'});
+    },d,'edit.apply',{source:'agent:apply'});}catch(error){if(!(error instanceof NoRoom))throw error;failure={ok:false,index:-1,part:batch.ops.length?'ops':'patch',error:error.message};}
     if(stale)return stale;
     if(failure){
       const where=failure.index<0?failure.part:`${failure.part}[${failure.index}]`;
@@ -2702,7 +2738,7 @@ function markPictureGone(id:string,own:boolean,d:Dispatch){
   const meta={author:d.author,source:'library:image-delete'};let next=library;
   if(screen==='editor')pictureDeleted(project,id,meta,edits);
   if(!own)for(const e of library.entries){if(e.project.id===project.id&&screen==='editor')continue;const copy=parseProject(JSON.stringify(e.project));if(pictureDeleted(copy,id,meta))next=upsertProject(next,copy);}
-  saveLibrary(next);
+  saveLibrary(next,true,d);
 }
 /**
  * Every agent transport arrives here, naming the surface it came by: the loopback bridge (which MCP
@@ -2991,8 +3027,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         if(c.workspaceId&&!workspaces.workspaces.some(w=>w.id===c.workspaceId))return {error:`no workspace ${c.workspaceId}.`,status:404};
         if(library.entries.length>=200)return {error:'The library already holds 200 boards, which is the limit.',status:409};
         const next=newBoard(clip(c.name,100));
-        const over=libraryRefusal(library,undefined,next,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},undefined,wsId);if(over)return {error:over,status:400};
-        saveLibrary(()=>upsertProject(library,next,undefined,wsId));
+        saveLibrary(()=>upsertProject(library,next,undefined,wsId),true,d);
         if(screen==='home')hubRefresh(d);
         toast(word('agent.noticeCreated',uiLanguage,{agent:callerText(who),board:next.name}));
         return {ok:true,project_id:next.id,name:next.name,workspace_id:wsId,revision:agentRevision(next),author:d.author};
@@ -3013,8 +3048,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         const fromName=wholeText(entry.project.name);
         const renamed=parseProject(JSON.stringify(entry.project));
         const recorded=changeAside(renamed,p=>{p.name=clip(c.name,100);},{author:d.author,source:sourceFor('edit.project-rename','agent:rename'),reason:d.reason});
-        const over=libraryRefusal(library,entry.project,renamed,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'},undefined,entry.workspaceId);if(over)return {error:over,status:400};
-        saveLibrary(()=>upsertProject(library,renamed));
+        saveLibrary(()=>upsertProject(library,renamed),true,d);
         if(renamed.id===project.id)project=parseProject(JSON.stringify(renamed));
         if(screen==='home')hubRefresh(d);
         if(recorded)toast(word('agent.noticeRenamed',uiLanguage,{agent:callerText(who),from:fromName,board:renamed.name}));
@@ -3030,13 +3064,13 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         if(entry.archived===want){
           return {error:word(want?'agent.alreadyArchived':'agent.notArchived','en',{board:boardName}),status:409};
         }
-        saveLibrary(setArchived(library,c.projectId,want,new Date().toISOString()));
+        saveLibrary(setArchived(library,c.projectId,want,new Date().toISOString()),true,d);
         if(screen==='home')hubRefresh(d);
         toast(word(want?'agent.noticeArchived':'agent.noticeRestored',uiLanguage,{agent:callerText(who),board:boardName}));
         return {ok:true,project_id:entry.project.id,name:boardName,archived:want,revision:agentRevision(entry.project),author:d.author};
       }
     }
-  }catch(error){return d.outcome??{error:error instanceof Error?error.message:String(error)};}
+  }catch(error){return d.outcome??{error:error instanceof Error?error.message:String(error),...(error instanceof NoRoom?{status:400}:{})};}
   await new Promise(r=>setTimeout(r,60));
   // An undo or redo of the person's own choosing (see history()).
   const refusedStep=stepRefusals.get(d);if(refusedStep)return {error:refusedStep,status:403};

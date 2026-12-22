@@ -114,7 +114,7 @@ test('doing what the notice says sends the picture: putting it back takes it off
   const apply = main.slice(main.indexOf("case 'apply-local':"), main.indexOf("case '", main.indexOf("case 'apply-local':") + 20));
   assert.equal((apply.match(/freed\(\)/g) ?? []).length, 3, 'whether it went on a section, became the reference, or is on the board already');
   assert.match(apply, /\}else if\(localRefsIn\(project\)\.includes\(id\)&&freed\(\)\)toast\(/, 'a picture the board already shows, the reference say, is freed by pressing it, and said so only when it was');
-  assert.match(apply, /const freed=\(\)=>\{if\(d\.author\.kind==='person'&&carriedNow\(project,\[src\]\)\)\{persist\(\);return true;\}return false;\};/);
+  assert.match(apply, /const freed=\(\)=>\{if\(d\.author\.kind==='person'&&carriedNow\(project,\[src\]\)\)\{persist\(true,d\);return true;\}return false;\};/);
   assert.match(main, /function carriedSummary\(board:Project\):Promise<string>\{\n\s*const go=outgoing\(board,frameHost,id=>resolveLocalBytes\(id,board\.id\)\);const \{count,bytes,locals,held,all,pictures\}=await outgoingCount\(board,go\);/);
 });
 test('a board whose list could not be read does not tell the person to put a file back, since that cannot send it', () => {

@@ -134,10 +134,10 @@ export async function editorBundle(){
         throw Error(cmd);
       }};attachDiskQueue(0);},
       reloadDisk:()=>reloadFromDiskNow(),
-      edit:()=>{project.name='Queued';persist();},
-      refuse:()=>{project.reference='x'.repeat(20_000_000);persist();},
+      edit:()=>{project.name='Queued';persist(true,personHere({isTrusted:true}));},
+      refuse:()=>{project.reference='x'.repeat(20_000_000);persist(true,personHere({isTrusted:true}));},
       home:()=>{screen='home';render();},
-      saveHome:()=>saveLibrary(library),
+      saveHome:()=>saveLibrary(library,true,personHere({isTrusted:true})),
       redraw:()=>render(),
       waitForCardNudge,
       /* The board after the card has moved it, fitted between the panel and the card: every page can be pressed. */
@@ -175,6 +175,11 @@ export async function editorBundle(){
       sweep:()=>sweepOneOffs(),
       /* One edit under a row of the table, through commit as every edit goes. */
       attempt:(row,agent)=>{const d=agent?agentDispatch('claude-code','mcp',{reason:'Try.'}):personHere({isTrusted:true});try{commit(()=>{project.brief+='!';},d,row);return d.outcome?.code??'done';}catch(error){return d.outcome?.code??String(error.message);}},
+      open:()=>JSON.parse(JSON.stringify(project)),
+      /* An agent's own small change: a section page to type on and two html pages. */
+      seed:()=>{commit(()=>{project.pages=[{id:'s',name:'S',blocks:[{...makeBlock('cta'),id:'b1'}]},{id:'h1',name:'H',kind:'html',html:'<p>h</p>',blocks:[]},{id:'h2',name:'H2',kind:'html',html:'<p>h</p>',blocks:[]}];project.activePageId='s';delete project.starter;delete project.space;},agentDispatch('claude-code','loopback',{reason:'Seed.'}),'edit.apply',{source:'agent:apply'});return app.dataset.saved;},
+      /* A board whose thirty days as a one-off are over. */
+      later:(id)=>{library={...library,entries:library.entries.map(e=>e.project.id===id?{...e,kind:'oneoff',countFrom:'2020-01-01T00:00:00.000Z'}:e)};},
       /* The person's edit that makes the open board this much longer; whether it was saved. */
       grow:(n)=>{commit(()=>{project.pages[2].html='<p>'+'d'.repeat(n)+'</p>';},personHere({isTrusted:true}),'edit.brief');return app.dataset.saved;},
       keepAs:(kind)=>decideKind(project.id,kind,personHere({isTrusted:true})),

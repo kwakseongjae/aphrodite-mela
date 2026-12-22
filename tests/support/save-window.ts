@@ -3,7 +3,7 @@ import {crumbFor,readBreadcrumb,storeVanished,writeBreadcrumb} from '../../src/w
 import assert from 'node:assert/strict';
 import {currentPage,initialProject} from '../../src/model';
 import {word} from '../../src/ui/words';
-import {BROWSER_LIBRARY_ESTIMATE,keptTooMuch,LIBRARY_LIMIT_BYTES,libraryText,makeRoom,upsertProject,readLibrary,rememberSaved,LIBRARY_KEY} from '../../src/workspace/library';
+import {BROWSER_LIBRARY_ESTIMATE,keptTooMuch,LIBRARY_LIMIT_BYTES,letGo,libraryText,makeRoom,NoRoom,saveRefusal,upsertProject,readLibrary,rememberSaved,LIBRARY_KEY} from '../../src/workspace/library';
 import {WindowSaves} from '../../src/workspace/save-state';
 import {troubleKind,backupFormat,reloadConfirm} from '../../src/ui/notices';
 import {personAt} from '../../src/agent/dispatch';
@@ -23,7 +23,7 @@ export function windowWithDisk(state:'ordinary'|'missing'|'browser-full'='ordina
   const writes:{text:string;done:ReturnType<typeof deferred<number>>}[]=[];
   const reads:ReturnType<typeof deferred<{revision:number;data:string|null;path:string}>>[]=[];
   const said:string[]=[],questions:string[]=[],files:string[]=[];
-  const s:Record<string,any>={...editorActions(board),library,libraryText,upsertProject,makeRoom,keptTooMuch,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,word,diskRevision:0,storeText:null,readLibrary,rememberSaved,LIBRARY_KEY,
+  const s:Record<string,any>={...editorActions(board),library,libraryText,upsertProject,makeRoom,saveRefusal,letGo,NoRoom,letGone:new Map(),HAND:personAt({isTrusted:true}),keptTooMuch,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,word,diskRevision:0,storeText:null,readLibrary,rememberSaved,LIBRARY_KEY,
     nativeDesktop:true,workspaces:{activeId:'default'},storagePath:missing.path,
     toasts:[],failImportWrite:false,troubleSeen:'',heldWrites:undefined,
     invoke:(op:string,args:{data:string})=>{if(op==='workspace_read'){const read=deferred<{revision:number;data:string|null;path:string}>();reads.push(read);return read.promise;}
@@ -35,11 +35,11 @@ export function windowWithDisk(state:'ordinary'|'missing'|'browser-full'='ordina
     SAVE_LIMIT:1000,within:async(p:Promise<unknown>)=>{await p.catch(noop);return true;},nativeClose:()=>({ready:Promise.resolve(true),release:noop}),readImage:(v:unknown)=>v,
     selected:currentPage(board).blocks.find(b=>b.kind==='hero')!.id,undoable:noop,pickFile:(_d:unknown,_accept:string,fn:Function)=>{s.finishImage=fn;},openProject:noop,newHistory:noop,
     confirm:(m:string)=>{questions.push(m);return true;},saveFile:async(_name:string,text:string)=>{files.push(text);return true;},fileName:()=>'board.json'};
-  editorCalls(['function persist(','function saveLibrary(','function queueLibrary(','async function flushDisk(','function saveChanged(','function refreshBackupFormat(','function attachDiskQueue(','function backupLibrary(','function everyBoardLabel(','function liveLibrary(','function storeLimit(','function keptWhy(',
+  editorCalls(['function persist(','function saveLibrary(','function queueLibrary(','async function flushDisk(','function saveChanged(','function refreshBackupFormat(','function attachDiskQueue(','function backupLibrary(','function everyBoardLabel(','function liveLibrary(','function storeLimit(','function keptWhy(','function sayLetGo(','function asFound(',
     'function troubleNow(','function askReload(','async function reloadFromDisk(','async function reloadFromDiskNow(','function closeWindow(','async function action(','function commit('],s);
   editorCalls(['const saves=new WindowSaves'],s);
   s.saves=runInNewContext('saves',s);
   if(state!=='browser-full')s.attachDiskQueue(0);
   if(state==='missing'){writeBreadcrumb(store,missing);s.saves.emptyRead(missing,false);}
-  return {s,writes,reads,said,questions,files,edit:(name:string)=>{board.name=name;s.persist();},press:(action:string,data:Record<string,string>={})=>s.action({dataset:{action,...data}},personAt({isTrusted:true}),true)};
+  return {s,writes,reads,said,questions,files,edit:(name:string)=>{board.name=name;s.persist(true,s.HAND);},press:(action:string,data:Record<string,string>={})=>s.action({dataset:{action,...data}},personAt({isTrusted:true}),true)};
 }

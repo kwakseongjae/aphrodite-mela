@@ -4,7 +4,7 @@ import {localRefsIn} from '../design/local-images';
 import {halfPairIn,clip} from '../text';
 import {designOf,fitSaved} from '../ledger/ledger';
 import {LEDGER_RESERVE,readLedger} from '../ledger/types';
-import {fitKept,giveWay,hold,keptSize,vouch} from '../choice/choice';
+import {fitKept,giveWay,hold,keptSize,vouch,type Choices,type Kept} from '../choice/choice';
 import {wasApproved} from '../choice/approved-before';
 import {changedAt,kindOf,readKind,type KindFields} from './kinds';
 import {DEFAULT_WORKSPACE_ID} from './workspaces';
@@ -131,6 +131,9 @@ export function libraryRefusal(library:Library,before:Project|undefined,after:Pr
   const next=upsertProject(library,design,undefined,workspaceId),size=measure(JSON.stringify(next))+most*LEDGER_RESERVE;
   if(size<=limit)return undefined;
   if(before&&measure(JSON.stringify(design))<=measure(JSON.stringify({...before,ledger:undefined})))return undefined;
+  return tooBig(next,size,{limit,unit});
+}
+function tooBig(next:Library,size:number,{limit,unit}:LibraryLimit):string{
   const kept=keptTooMuch(next,{limit,unit},size);
   return `with this change the saved projects could come to ${size.toLocaleString('en')} ${unit==='bytes'?'bytes':'characters'}, past the ${limit.toLocaleString('en')} ${unit==='bytes'?'the app\'s library file':'this browser\'s storage is estimated to'} hold. ${kept?`Pages kept with the person's choices take ${kept.toLocaleString('en')} of it: ask them to forget earlier choices, which makes room.`:'Make the page smaller or split it, or ask the person to export or remove a project.'}`;
 }
@@ -167,6 +170,52 @@ export function makeRoom(library:Library,{limit,unit}:LibraryLimit,open?:string,
     gave.set(e,{project,ids:at.ids});
   }
   return !gave.size?library:{version:1,entries:library.entries.map(e=>gave.has(e)?{...e,project:gave.get(e)!.project}:e)};
+}
+/** What one board let go of to make room: how many kept pages, and whether the choice that stands was one of those that kept them. */
+export type LetGo={id:string;name:string;pages:number;standing:boolean;texts:Kept};
+export function letGo(was:Library,now:Library):LetGo[]{
+  return now.entries.flatMap((e,i)=>{
+    const old=was.entries[i];if(old===e||!old.project.kept)return [];
+    const texts=Object.fromEntries(Object.entries(old.project.kept).filter(([print])=>e.project.kept?.[print]===undefined)),pages=Object.keys(texts).length,c=old.project.choices?.standing;
+    return pages?[{id:e.project.id,name:e.project.name,pages,standing:!!c&&[c.page,...c.over].some(p=>!p.left&&p.print in texts),texts}]:[];
+  });
+}
+/** The library with pages it let go of back in it, as many boards' as there is room for, the choice that stands before the earlier ones: `memory` is what each board let go of while the window was open. Never on the board someone is in (its own session keeps them) or a record. */
+export function bringBack(library:Library,memory:ReadonlyMap<string,Kept>,{limit,unit}:LibraryLimit,open?:string):Library{
+  const measure=measureOf(unit);
+  let room=limit-measure(JSON.stringify(library)),next=library;
+  for(const e of library.entries){
+    const texts=memory.get(e.project.id),choices=e.project.choices;
+    if(!texts||!choices||e.project.id===open||kindOf(e)==='record')continue;
+    const find=(print:string)=>e.project.kept?.[print]??texts[print],size=measure(JSON.stringify(e.project));
+    for(const ids of [undefined,choices.earlier.map(c=>c.id)]){
+      let fit:{choices:Choices;kept?:Kept}=fitKept(choices,find);
+      if(ids&&fit.kept)fit=giveWay(fit.choices,fit.kept,new Set(ids));
+      const project={...e.project};hold(project,fit.choices,fit.kept);
+      const takes=measure(JSON.stringify(project))-size;
+      if(takes<=0||takes>room)continue;
+      room-=takes;next={version:1,entries:next.entries.map(x=>x===e?{...e,project}:x)};
+      break;
+    }
+  }
+  return next;
+}
+/** A save nobody's own hand made that would not fit: the library stays as it was, and the kept pages with it. */
+export class NoRoom extends Error {}
+/**
+ * Why `next`, about to be saved over `was` by anyone but the person, may not be: an agent's edit past what the store holds, by
+ * whatever command (libraryRefusal), or a save that would only fit by letting kept pages go (makeRoom), which is the person's to cause.
+ */
+export function saveRefusal(was:Library,next:Library,text:string,where:LibraryLimit):string|undefined{
+  const {limit,unit}=where,most=unit==='bytes'?3:1;
+  if(most*(text.length+LEDGER_RESERVE)<=limit)return undefined;
+  for(const e of next.entries){
+    const old=was.entries.find(x=>x.project.id===e.project.id);
+    if(old?.project===e.project)continue;
+    const no=libraryRefusal(was,old?.project,e.project,where,undefined,e.workspaceId);if(no)return no;
+  }
+  const size=measureOf(unit)(text);
+  return size>limit?tooBig(next,size,where):undefined;
 }
 /** How much of the library the pages kept with choices take, when without them it would fit: why it does not. 0 when they are not why. */
 export function keptTooMuch(library:Library,{limit,unit}:LibraryLimit,size=measureOf(unit)(JSON.stringify(library))):number{

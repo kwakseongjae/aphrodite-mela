@@ -1662,7 +1662,7 @@ const commandsForScheme = scheme => {
     input: {type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false},
     ...plain,
     surfaces: UI,
-    controls: [action('new-project'), form('new-project-form'), screenShortcut('hub-duplicate', hubDuplicateRefusal), action('welcome-sample'), action('welcome-blank'), agentAction('hub-open')],
+    controls: [action('new-project'), form('new-project-form'), screenShortcut('hub-duplicate', hubDuplicateRefusal), action('welcome-sample'), action('welcome-blank'), agentAction('hub-open'), action('board-open')],
   },
   {
     id: 'outside.project-manage',

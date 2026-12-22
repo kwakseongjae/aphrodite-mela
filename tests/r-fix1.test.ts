@@ -150,7 +150,7 @@ test('a patch of two clearings and nothing else is refused, not taken as an empt
 test('every library put in the disk\'s line goes through libraryText', () => {
   assert.doesNotMatch(main,/\.enqueue\(/,'the editor cannot bypass the save state');
   assert.equal([...main.matchAll(/saves\.save\(/g)].length,1,'one snapshot builder for every writer');
-  assert.match(main, /let text=libraryText\(prepared\);[^]*?prepared=lighter;text=libraryText\(prepared\);[^]*?return \{text,/);
+  assert.match(main, /text\?\?=libraryText\(prepared\);[^]*?prepared=lighter;text=libraryText\(prepared\);[^]*?return \{text,/);
   assert.doesNotMatch(main, /enqueue\(JSON\.stringify/);
 });
 
