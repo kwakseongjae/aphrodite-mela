@@ -7,7 +7,7 @@ import {LEDGER_RESERVE,readLedger} from '../ledger/types';
 import {fitKept,hold,keptSize,vouch} from '../choice/choice';
 import {wasApproved} from '../choice/approved-before';
 import {canonicalJson} from '../canonical';
-import {countedFrom,kindOf,readKind,type KindFields} from './kinds';
+import {changedAt,kindOf,readKind,type KindFields} from './kinds';
 import {DEFAULT_WORKSPACE_ID} from './workspaces';
 export const LIBRARY_KEY='aphrodite-project-library-v1';
 export const LEGACY_KEY='aphrodite-mela-project-v1';
@@ -75,9 +75,9 @@ export function upsertProject(library:Library,project:Project,now=new Date().toI
   // The last guard of a record: a change that reached a save is not saved over it.
   if(existing&&kindOf(existing)==='record')return library;
   const raw=savedText(project),read=existing&&parseProject(raw);
-  if(existing&&(workspaceId===undefined||workspaceId===existing.workspaceId)&&sameBoard(existing.project,read!))return library;
+  if(existing&&sameBoard(existing.project,read!))return workspaceId===undefined||workspaceId===entryWorkspace(existing)?library:{version:1,entries:library.entries.map(e=>e===existing?{...existing,workspaceId}:e)};
   const made=existing?{...existing,project:read!,updatedAt:now,...(workspaceId!==undefined?{workspaceId}:{})}:entryFor(project,now,workspaceId,raw);
-  const next={...made,...countedFrom(made,now)};
+  const next=changedAt(made,now);
   return {version:1,entries:existing?library.entries.map(e=>e===existing?next:e):[next,...library.entries]};
 }
 /**

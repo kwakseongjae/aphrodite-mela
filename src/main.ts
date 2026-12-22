@@ -663,7 +663,7 @@ function decideKind(id:string,kind:BoardKind,d:Dispatch,receipt:'kind.reopened'|
 function sweepOneOffs(){
   if(saves.unread||saves.missing||leaving)return;
   const due=archiveDue(library,new Date().toISOString(),screen==='editor'?project.id:undefined);
-  if(!due.moved.length||!queueLibrary(due.library))return;
+  if(due.library===library||!queueLibrary(due.library)||!due.moved.length)return;
   if(screen==='home')hubRefresh();
   toast(word('kind.moved',uiLanguage,{n:String(due.moved.length)}));
 }

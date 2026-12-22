@@ -7,7 +7,7 @@
  * screen or whose Mac this is, so a server keeps the same rules with the same code. View only (view-only.ts) is another
  * thing: it holds the person's own hands on one Mac and no agent. A record holds both, and answers first.
  */
-import type {Author, Change} from '../ledger/types';
+import type {Author} from '../ledger/types';
 import type {Person} from '../choice/choice';
 import type {Library, ProjectEntry} from './library';
 
@@ -51,31 +51,30 @@ export function setArchived(library: Library, id: string, archived: boolean, now
   return put(library, entry, archived ? {...rest, archived, archivedAt: now} : {...rest, archived, ...(kindOf(entry) === 'oneoff' ? {countFrom: now} : {})});
 }
 
-/** When the board itself last changed here: a change that moved its revision, or an act on its choice. Opening it, or going to another page, is none; nor is a change another copy made. */
-export function lastChange(changes: readonly Change[] | undefined): string | undefined {
-  for (let i = (changes?.length ?? 0) - 1; i >= 0; i--) { const c = changes![i]; if (!c.author.elsewhere && (c.choice || c.revision !== c.baseRevision)) return c.at; }
-  return undefined;
-}
-const later = (a: string | undefined, b: string | undefined): string | undefined => !a || (b && Date.parse(b) > Date.parse(a)) ? b : a;
-/** What a save leaves a one-off's days counted from: its newest change, never a day still to come. */
-export function countedFrom(entry: ProjectEntry, now: string): KindFields {
-  if (kindOf(entry) !== 'oneoff') return {};
-  const changed = lastChange(entry.project.ledger?.changes), from = later(entry.countFrom, changed && Date.parse(changed) > Date.parse(now) ? now : changed);
-  return from ? {countFrom: from} : {};
-}
+/** What a one-off's days are counted from, at `now`. A day still to come was written by a clock set ahead, and is read as now. */
+const countedFrom = (entry: ProjectEntry, now: string): string => { const from = entry.countFrom ?? entry.updatedAt; return Date.parse(from) > Date.parse(now) ? now : from; };
+/** The entry once its board changed (src/workspace/library.ts upsertProject): a one-off has its days again, counted from the save, so a change counts though its record was left out or its clock was set back. */
+export const changedAt = (entry: ProjectEntry, now: string): ProjectEntry => kindOf(entry) === 'oneoff' ? {...entry, countFrom: now} : entry;
 /** When a one-off moves to the archive, in milliseconds; undefined for any other board and one already there. */
-export function movesAt(entry: ProjectEntry): number | undefined {
-  if (kindOf(entry) !== 'oneoff' || entry.archived) return undefined;
-  // A save has already brought it up to the newest change, held to the day it was saved: the history is not asked again.
-  return Date.parse(entry.countFrom ?? entry.updatedAt) + ONEOFF_DAYS * DAY;
+export function movesAt(entry: ProjectEntry, now: string): number | undefined {
+  return kindOf(entry) !== 'oneoff' || entry.archived ? undefined : Date.parse(countedFrom(entry, now)) + ONEOFF_DAYS * DAY;
 }
 /** Whole days left, as a card says it: at least 1 until the move is due. */
-export const daysLeft = (entry: ProjectEntry, now: string): number | undefined => { const at = movesAt(entry); return at === undefined ? undefined : Math.max(0, Math.ceil((at - Date.parse(now)) / DAY)); };
-/** Moves every one-off whose days are over to the archive. `open` is a board someone has in front of them: it waits until they leave it. The same library when none is due. */
+export const daysLeft = (entry: ProjectEntry, now: string): number | undefined => { const at = movesAt(entry, now); return at === undefined ? undefined : Math.max(0, Math.ceil((at - Date.parse(now)) / DAY)); };
+/**
+ * Moves every one-off whose days are over to the archive. `open` is a board someone has in front of them: it waits until they
+ * leave it. A day a clock set ahead left is brought back to now, to be saved. The same library when nothing is to change.
+ */
 export function archiveDue(library: Library, now: string, open?: string): {library: Library; moved: string[]} {
   const moved: string[] = [], at = Date.parse(now);
-  const entries = library.entries.map(e => { const due = movesAt(e); if (due === undefined || due > at || e.project.id === open) return e; moved.push(e.project.id); return {...e, archived: true, archivedAt: now, archivedBy: 'days' as const}; });
-  return moved.length ? {library: {version: 1, entries}, moved} : {library, moved};
+  const entries = library.entries.map(e => {
+    const due = movesAt(e, now);
+    if (due === undefined) return e;
+    if (due > at || e.project.id === open) { const from = countedFrom(e, now); return from === (e.countFrom ?? e.updatedAt) ? e : {...e, countFrom: from}; }
+    moved.push(e.project.id);
+    return {...e, archived: true, archivedAt: now, archivedBy: 'days' as const};
+  });
+  return entries.some((e, i) => e !== library.entries[i]) ? {library: {version: 1, entries}, moved} : {library, moved};
 }
 
 const date = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v));
