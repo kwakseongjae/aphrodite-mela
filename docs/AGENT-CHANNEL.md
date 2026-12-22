@@ -159,6 +159,8 @@ await window.aphroditeAgent.run('state');
 | `outside.project-restore` | `aphrodite_restore_board` · `POST /agent/restore` | outside | ui, loopback, mcp, inApp | `{project_id}` | Restore an archived board — Restore an archived board back to the active board list by its `project_id`. |
 | `read.screenshot` | `aphrodite_get_screenshot` · `GET /agent/screenshot` | read (allowed) | loopback, mcp, inApp | `{scale?: 1\|2}` | Screenshot the main app window — A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission. |
 | `human.approve` | screen (person-only) | human | ui | `{}` | Approve the direction |
+| `human.choice` | screen (person-only) | human | ui | `{}` | Choose a page, give the reason, or take the choice back |
+| `human.kind` | screen (person-only) | human | ui | `{}` | Keep a board as a draft, a one-off or a record, or reopen a record |
 | `human.door` | screen (person-only) | human | ui | `{}` | Decide who may edit |
 | `human.render-failed` | screen (person-only) | human | ui | `{}` | Draw the screen again, or put away what said it stopped |
 | `human.start-fresh` | screen (person-only) | human | ui | `{}` | Start a fresh workspace when the old folder is gone |
@@ -211,7 +213,8 @@ await window.aphroditeAgent.run('state');
 | `outside.workspace` | screen | outside | ui | `{id?, name?}` | Make or change a workspace |
 | `outside.workspace-delete` | screen (person-only) | outside | ui | `{id}` | Delete a workspace |
 | `outside.shelf` | screen | outside | ui | `{kind?, provider?, variant?, index?}` | Pin a component to the shelf, or take it off |
-| `outside.vault` | screen | outside | ui | `{name?, text?}` | Open the project’s files, or write a document into them |
+| `outside.vault` | screen | outside | ui | `{}` | Open the project’s files |
+| `outside.vault-write` | screen | outside | ui | `{name?, text?}` | Write a document into the project’s files |
 | `outside.open-elsewhere` | screen | outside | ui | `{id?}` | Open an address or a folder in another app |
 | `outside.fonts` | screen | outside | ui | `{id}` | Install a free font |
 | `outside.update` | screen | outside | ui | `{}` | Install, open or skip an update |

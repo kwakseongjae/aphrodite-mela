@@ -1,0 +1,112 @@
+/** What a board is kept as (src/workspace/kinds.ts): who sets it, what a record refuses, and when a one-off moves to the archive. */
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {commands} from '../src/agent/commands.mjs';
+import {initialProject, type Project} from '../src/model.ts';
+import {begin, choose, end, newHistory} from '../src/ledger/session.ts';
+import type {Author} from '../src/ledger/types.ts';
+import {shownPrints} from '../src/choice/choice.ts';
+import {importedProject, LIBRARY_KEY, markOpened, readLibrary, upsertProject, type Library, type ProjectEntry} from '../src/workspace/library.ts';
+import {archiveDue, boardKinds, daysLeft, kindOf, movesAt, ONEOFF_DAYS, recordHolds, setArchived, setKind, type BoardKind} from '../src/workspace/kinds.ts';
+import {readBoardFile, writeBoardFile} from '../src/board-file.ts';
+
+const day = (n: number, ms = 0) => new Date(Date.UTC(2026, 11, 1) + n * 86_400_000 + ms).toISOString();
+const ME = {author: {kind: 'person' as const, name: 'you'}, person: {id: 'u1', name: '지수'}};
+const lib = (p: Project = initialProject(), at = day(0)): Library => upsertProject({version: 1, entries: []}, p, at);
+const set = (library: Library, kind: BoardKind, at: string, who = ME) => { const r = setKind(library, library.entries[0].project.id, kind, who, at); assert.ok('library' in r, JSON.stringify(r)); return r.library; };
+const edit = (p: Project, at: string, change: (p: Project) => void) => { const h = newHistory(p), before = begin(p, h); change(p); return end(p, before, {author: ME.author, source: 'editor:change', at}, h); };
+const store = (l: unknown) => ({getItem: (k: string) => k === LIBRARY_KEY ? JSON.stringify(l) : null, setItem() {}});
+
+test('every board there is is a draft, and so is one of a kind this version does not know', () => {
+  const l = lib();
+  assert.equal(kindOf(l.entries[0]), 'draft');
+  assert.equal(kindOf({kind: 'legal-hold'} as never), 'draft');
+  const read = readLibrary(store({version: 1, entries: [{...l.entries[0], kind: 'legal-hold', kindAt: 'x', kindBy: 3, countFrom: {}, archivedBy: 'someone'}]}));
+  assert.equal(read.entries.length, 1, 'and the library still opens');
+  assert.equal(movesAt(read.entries[0]), undefined);
+});
+
+test('only a person sets a kind or reopens a record', () => {
+  const record = set(lib(), 'record', day(1));
+  assert.deepEqual([record.entries[0].kind, record.entries[0].kindAt, record.entries[0].kindBy], ['record', day(1), {id: 'u1', name: '지수'}]);
+  for (const author of [{kind: 'agent', name: 'claude-code'}, {kind: 'unknown', name: 'system'}, {kind: 'person', name: 'you', elsewhere: true}] as Author[])
+    for (const kind of boardKinds) { const r = setKind(record, record.entries[0].project.id, kind, {...ME, author}, day(2)); assert.ok('code' in r && r.code === 'person_only' && r.status === 403); }
+  assert.equal(kindOf(set(record, 'draft', day(2)).entries[0]), 'draft');
+  assert.deepEqual(Object.keys(set(record, 'draft', day(2)).entries[0]).filter(k => k.startsWith('kind')), []);
+  const none = setKind(record, 'z', 'draft', ME, day(2)), odd = setKind(record, record.entries[0].project.id, 'x' as never, ME, day(2));
+  assert.deepEqual(['code' in none && none.code, 'code' in odd && odd.code], ['no_board', 'unknown_kind']);
+});
+
+test('a record refuses every edit there is but going to another page, and what else changes the board', () => {
+  for (const row of commands) if (row.grade === 'edit') assert.equal(recordHolds(row), row.id !== 'edit.page-switch', row.id);
+  const also = commands.filter(r => r.grade !== 'edit' && recordHolds(r)).map(r => r.id).sort();
+  assert.deepEqual(also.filter(id => id !== 'human.choice'), ['outside.image-delete', 'outside.image-import', 'outside.keep', 'outside.project-delete', 'outside.shelf', 'outside.unkeep', 'outside.vault-write']);
+  for (const row of commands) if (row.grade === 'read') assert.ok(!recordHolds(row), row.id);
+});
+
+test('a record keeps the board it holds whatever a save brings, and still notes which page is open', () => {
+  const p = initialProject(); p.pages.push({id: 'second', name: 'Second', blocks: []});
+  const record = set(lib(p), 'record', day(1)), id = record.entries[0].project.id;
+  const changed = JSON.parse(JSON.stringify(record.entries[0].project)) as Project; changed.brief = 'Slipped past every guard';
+  assert.equal(upsertProject(record, changed, day(2)).entries[0], record.entries[0]);
+  const opened = JSON.parse(JSON.stringify(record.entries[0].project)) as Project; opened.activePageId = 'second';
+  assert.equal(upsertProject(record, opened, day(2)).entries[0].project.activePageId, 'second');
+  const h = newHistory(opened), done = choose(opened, {act: 'choose', page: 'second', shown: shownPrints(opened, ['second'])}, {...ME, at: day(2), id: 'c1'}, h, 'choice:make');
+  assert.ok(done.ok);
+  assert.equal(upsertProject(record, opened, day(2)).entries[0].project.choices, undefined, 'a choice is a change to a record too');
+  assert.equal(id, opened.id);
+});
+
+test('a one-off moves to the archive 30 days after its last change, not after it was opened, and is never deleted', () => {
+  const p = initialProject(); let l = set(lib(p, day(0)), 'oneoff', day(0));
+  edit(p, day(10), x => { x.brief = 'Changed'; }); l = upsertProject(l, p, day(10));
+  edit(p, day(20), x => { x.pages.push({id: 'n', name: 'N', blocks: []}); }); edit(p, day(25), x => { x.activePageId = 'n'; });
+  l = markOpened(upsertProject(l, p, day(25)), p.id, day(28));
+  assert.equal(movesAt(l.entries[0]), Date.parse(day(20 + ONEOFF_DAYS)), 'going to a page and opening it count for nothing');
+  assert.equal(daysLeft(l.entries[0], day(20)), 30);
+  assert.equal(daysLeft(l.entries[0], day(49, 1)), 1);
+  assert.equal(archiveDue(l, day(50, -1)).library, l, 'a moment before, nothing');
+  assert.equal(archiveDue(l, day(50), p.id).library, l, 'the board in front of someone waits');
+  const due = archiveDue(l, day(50));
+  assert.deepEqual(due.moved, [p.id]);
+  assert.equal(due.library.entries.length, 1);
+  assert.deepEqual([due.library.entries[0].archived, due.library.entries[0].archivedAt, due.library.entries[0].archivedBy, due.library.entries[0].project], [true, day(50), 'days', l.entries[0].project]);
+  assert.equal(archiveDue(due.library, day(500)).moved.length, 0);
+});
+
+test('taking a one-off out of the archive, and making a board one, give 30 days from then', () => {
+  const p = initialProject(), old = upsertProject({version: 1, entries: []}, p, day(0));
+  let l = set(old, 'oneoff', day(100));
+  assert.equal(movesAt(l.entries[0]), Date.parse(day(130)), 'an old board made a one-off is not gone the same day');
+  l = archiveDue(l, day(130)).library;
+  const out = setArchived(l, p.id, false, day(200));
+  assert.deepEqual([out.entries[0].archived, out.entries[0].archivedAt, out.entries[0].archivedBy, movesAt(out.entries[0])], [false, undefined, undefined, Date.parse(day(230))]);
+  assert.equal(setArchived(out, p.id, true, day(201)).entries[0].archivedBy, undefined, 'put there by hand, it says so');
+  for (const kind of ['draft', 'record'] as const) assert.equal(archiveDue(set(old, kind, day(0)), day(9999)).moved.length, 0, kind);
+});
+
+test('a clock once set ahead does not keep a one-off for ever, and a change another copy made counts for nothing', () => {
+  const p = initialProject(); let l = set(lib(p), 'oneoff', day(0));
+  edit(p, day(9000), x => { x.brief = 'From the future'; });
+  l = upsertProject(l, p, day(5));
+  assert.equal(l.entries[0].countFrom, day(5));
+  const q = initialProject(); edit(q, day(20), x => { x.brief = 'Theirs'; }); q.ledger!.changes.forEach(c => { c.author.elsewhere = true; });
+  assert.equal(movesAt(set(lib(q, day(0)), 'oneoff', day(1)).entries[0]), Date.parse(day(31)));
+});
+
+test('the kind goes out in a board file as information, and a received board starts as a draft', async () => {
+  const p = initialProject(), host = {maxBytes: 1000, stat: async () => undefined, read: async () => undefined, put: async () => { throw new Error('none'); }} as never;
+  const got = await readBoardFile((await writeBoardFile(p, host, {kind: 'record'})).bytes, host);
+  assert.equal(got.sentAs, 'record');
+  assert.equal(kindOf(upsertProject({version: 1, entries: []}, got.project, day(0)).entries[0]), 'draft');
+  assert.ok(!JSON.stringify(got.project).includes('record'));
+  assert.equal((await readBoardFile((await writeBoardFile(p, host)).bytes, host)).sentAs, 'draft');
+  const forged = {...JSON.parse(JSON.stringify(p)), kind: 'record', kindAt: day(0)};
+  assert.equal(kindOf(upsertProject({version: 1, entries: []}, importedProject(JSON.stringify(forged), {version: 1, entries: []}), day(0)).entries[0]), 'draft');
+});
+
+test('the archive date and the kind survive a save, a rename beside the editor and a read', () => {
+  const p = initialProject(), l = setArchived(set(lib(p), 'record', day(1)), p.id, true, day(2)), again = readLibrary(store(upsertProject(l, p, day(3))));
+  const {kind, kindAt, archived, archivedAt} = again.entries[0] as ProjectEntry;
+  assert.deepEqual([kind, kindAt, archived, archivedAt], ['record', day(1), true, day(2)]);
+});

@@ -366,7 +366,7 @@ test('the words are counted as they are unpacked, and the reading stops at the p
   const entries: Zippable = {'board.json': strToU8(JSON.stringify({...p, aphroditeBoardFile: 1, ledger: undefined, pages: Array.from({length: 11}, (_, i) => ({id: 'p' + i, name: 'P', blocks: [], kind: 'html'}))}))};
   const a = new Uint8Array(1_950_000).fill(0x61);
   for (let i = 0; i < 11; i++) entries[`pages/${String(i + 1).padStart(4, '0')}.html`] = [a, {level: 1}];
-  await refused(zipSync(entries), /more than 20,000,024 characters by pages\/0011\.html/);
+  await refused(zipSync(entries), /more than 20,000,051 characters by pages\/0011\.html/);
 });
 
 test('a file holding an entry the board does not name, a newer format, or a file bigger than this host takes is refused whole', async () => {

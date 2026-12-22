@@ -166,6 +166,17 @@ export async function editorBundle(){
         frameHost.put=(...args)=>{writes++;return put(...args);};window.scene.fileWrites=()=>writes;},
       storeLock:(id,on)=>setViewOnly(store,id,on),
       boardJson:()=>JSON.stringify(project,null,2),
+      entry:()=>library.entries.find(e=>e.project.id===project.id),
+      choice:()=>choiceStatus(project),
+      shown:()=>JSON.stringify(shownPrints(project,project.pages.map(p=>p.id))),
+      /* A control a screen would draw, in front of everything: the person's press on it is a real one. */
+      control:(data)=>{document.querySelector('#test-control')?.remove();const b=document.createElement('button');b.id='test-control';b.textContent='Press';Object.assign(b.dataset,data);b.style.cssText='position:fixed;left:0;top:0;z-index:99999;width:80px;height:40px';app.append(b);},
+      age:(days)=>{library={...library,entries:library.entries.map(e=>{const back=d=>new Date(Date.parse(d)-days*86400000).toISOString();const p=JSON.parse(JSON.stringify(e.project));p.ledger?.changes.forEach(c=>{c.at=back(c.at);});return {...e,project:p,countFrom:e.countFrom&&back(e.countFrom)};})};},
+      sweep:()=>sweepOneOffs(),
+      /* The person has let go of the screen, without the wait. */
+      idle:()=>{lease=null;},
+      /* A batch with a file waits here until the test lets it go. */
+      holdFiles:()=>{let go;const wait=new Promise(r=>{go=r;});frameHost.importFile=async()=>{window.scene.waiting=true;await wait;return {sha:'c'.repeat(64),mime:'image/png',bytes:1};};frameHost.mediaUrl=async()=>'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';window.scene.letGo=()=>go();},
       approved:()=>isApproved(project),
       /* 0.3-N4: the card comes with a selection; the component search is in the panel's 자료 view. */
       placeUnderCard:(id,open=false)=>{
@@ -184,7 +195,7 @@ export async function editorBundle(){
       drift:(name)=>{project.name=name;},
     }});
   `;
-  return build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';import {personOnlyRow} from './agent/commands.mjs';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',
+  return build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';import {personOnlyRow} from './agent/commands.mjs';import {choiceStatus,shownPrints} from './choice/choice';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',
     define:{__APP_VERSION__:'"test"',__BOARD_SCHEME__:'"aphrodite"','process.env.NODE_ENV':'"production"'},
     external:['/assets/*','/fonts/*','/brand/*'],plugins:[{name:'raw-text',setup(build){
       build.onLoad({filter:/.*/},async args=>args.suffix==='?raw'?{contents:await readFile(args.path,'utf8'),loader:'text'}:undefined);

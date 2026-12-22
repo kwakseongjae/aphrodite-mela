@@ -15,7 +15,7 @@ import { providers, supportsProvider } from './providers';
 import {implementations,explorerBlock,catalogMime,parseCatalogChoice,catalogGroup,type CatalogChoice} from './design/component-explorer';
 import './design/component-explorer.css';
 import {pinShelf,shelfPage} from './design/shelf';
-import {begin,end,newHistory,stepForScreen,changeAside,HumanOnlyStep,StepDoesNotFit} from './ledger/session';
+import {begin,choose,end,newHistory,stepForScreen,changeAside,HumanOnlyStep,StepDoesNotFit} from './ledger/session';
 import {screenRefuses} from './editor/screens';
 import {supportsComponentTheme,componentAccent,primaryEffect,type ComponentTheme} from './design/component-theme';
 import {hydrateNativeLibraries} from './design/native-library';
@@ -59,7 +59,7 @@ import {workspaceFormHtml} from './workspace/workspace-ui';
 import {semanticTokens,resolveTokens,type SemanticToken} from './design/tokens';
 import {importDesignGraph,importSummary,graphSystem} from './design/omd';
 import {createUpdates} from './editor/updates';
-import {isWrite,judge,judgeScreenVerb,screenVerbCall,gateFor,personalSkillRefusal,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,type Verdict,connectionState,humanOnlyBlocked,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
+import {isWrite,judge,judgeScreenVerb,screenVerbCall,gateFor,personalSkillRefusal,normalizeCaller,HUMAN,type Authority,type Holder,type Mode,type Verdict,connectionState,humanOnlyBlocked,humanOnlyError,isHumanOnlyAction,isDoorAction,mayWrite,readAllowed,allowAgent,forgetAgent,ANYONE} from './agent/authority';
 import {unknownValue, MISSING_BASE_REVISION} from './agent/errors';
 import {findInLibrary} from './agent/find';
 import {sendBridgeReply,takeWindowScreenshot} from './agent/screenshot';
@@ -95,6 +95,8 @@ const hubCardCache=new Map<string,Element>();
 import {nothingToPreview,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
+import {archiveDue,kindOf,ONEOFF_DAYS,recordHolds,recordRefusal,setArchived,setKind,type BoardKind,type KindRefusal} from './workspace/kinds';
+import {MAX_CHOICE_REASON,type Order,type Person} from './choice/choice';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {shortcutsBodyHtml,shortcutKeys,shortcutLabel,shortcutWord} from './editor/shortcuts';
 import {readTheme,saveTheme,shownTheme,applyTheme,isThemeChoice,nativeLook,themeKey,type ThemeChoice} from './theme';
@@ -617,11 +619,48 @@ class Unmissable extends Error {}
 class Held extends Error {name='Held';}
 function boardLocked(board:string){return isViewOnly(store,board,screen==='editor'&&project.id===board?()=>notice(word('lock.unread',uiLanguage)):undefined);}
 function viewOnlyNow(){return screen==='editor'&&boardLocked(project.id);}
-/** Whether 보기 전용 holds this edit back from the person; when it does, they are told once, with the way out. */
+const entryOf=(board:string)=>library.entries.find(e=>e.project.id===board);
+/** What a record answers to this row, whoever asks (src/workspace/kinds.ts), or undefined when the board is none. */
+function recordRefuses(row:string,board=project.id):KindRefusal|undefined{return kindOf(entryOf(board))==='record'&&recordHolds(commandById[row])?recordRefusal():undefined;}
+/** Whether a record or 보기 전용 holds this back. A record holds the person and agents alike; 보기 전용 only the person. The person is told once, with the way out; an agent gets the record's answer. */
 function heldBack(d:Dispatch,row:string,board=project.id){
+  const record=recordRefuses(row,board);
+  if(record){if(d.author.kind==='agent')d.outcome={...record};else toast(word('record.held',uiLanguage));return true;}
   if(d.author.kind!=='person'||!heldRow(commandById[row])||!boardLocked(board))return false;
   toast(word(screen==='home'?'lock.heldHome':'lock.held',uiLanguage));
   return true;
+}
+/** Who presses on this Mac. The app does not ask a name yet; a team's server fills both. */
+const HERE:Person={id:'',name:''};
+/** The person's act on the choice (src/choice/choice.ts), one change and one undo step. A record holds it; 보기 전용 does not, as it is no edit. */
+function decideChoice(order:Order,d:Dispatch){
+  if(screen!=='editor'||leaving)return;
+  const refused=refusal(d,'human.choice');if(refused)throw new Error(refused);
+  if(heldBack(d,'human.choice'))return;
+  saveTyping();
+  const limit:LibraryLimit=saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'};
+  const done=choose(project,order,{author:d.author,person:HERE,at:new Date().toISOString(),id:uid()},edits,sourceFor('human.choice',order.act==='choose'?'choice:make':order.act==='reason'?'choice:reason':'choice:withdraw'),next=>!libraryRefusal(library,project,next,limit));
+  if(!done.ok){toast(word(`choice.no.${done.code}`,uiLanguage,done.code==='reason'?{n:String(MAX_CHOICE_REASON)}:{}));return;}
+  persist();render(d);
+  undoable(order.act==='choose'?word('choice.made',uiLanguage,{page:done.change.choice!.page.name}):word(order.act==='reason'?'choice.reasonSaved':'choice.withdrawn',uiLanguage),done.change);
+}
+/** What the person keeps a board as. The board on screen is saved first, so a record holds what they saw. */
+function decideKind(id:string,kind:BoardKind,d:Dispatch,receipt:'kind.reopened'|undefined=undefined){
+  const refused=refusal(d,'human.kind');if(refused)throw new Error(refused);
+  if(leaving)return;
+  saveTyping();
+  const now=new Date().toISOString(),open=screen==='editor'&&project.id===id,done=setKind(open?upsertProject(library,project,now,entryOf(id)?.workspaceId??workspaces.activeId):library,id,kind,{author:d.author,person:HERE},now);
+  if('code' in done){toast(word('kind.failed',uiLanguage));return;}
+  saveLibrary(done.library);if(screen==='home')hubRefresh(d);else render(d);
+  toast(word(receipt??`kind.${kind}`,uiLanguage,kind==='oneoff'?{n:String(ONEOFF_DAYS)}:{}));
+}
+/** One-offs whose days are over go to the archive while the app is open: at the start, on the way Home, and once an hour. The board on screen waits. Nothing moves while the store is missing or unread. */
+function sweepOneOffs(){
+  if(saves.unread||saves.missing||leaving)return;
+  const due=archiveDue(library,new Date().toISOString(),screen==='editor'?project.id:undefined);
+  if(!due.moved.length||!queueLibrary(due.library))return;
+  if(screen==='home')hubRefresh();
+  toast(word('kind.moved',uiLanguage,{n:String(due.moved.length)}));
 }
 /** How a refusal is said: one the person must not miss as a notice, any other as a toast (0.3-R fix 5 #4, fix 6 #3). */
 const channel=(error:unknown)=>error instanceof Unmissable?notice:toast;
@@ -729,7 +768,7 @@ async function placeReadBoard(read:ReadBoard):Promise<string[]>{
   if(nativeDesktop){const brought=bringIn(read.pictures,pic=>invoke('image_library_import',{name:'board',base64:base64(pic.read()),project:read.project.id}),SAVE_LIMIT);const now=await bounded(brought.now,SAVE_LIMIT+1_000);missing=now.failed;coming=now.waiting;if(read.pictures.length)forgetLocal();
     if(coming)void brought.rest.then(failed=>{forgetLocal();if(screen==='editor'&&project.id===read.project.id)render();const more=failed-now.failed;if(more)notice(ui(`${more} picture(s) from the board's image library could not be put in this board's library and show as missing`,`보드의 이미지 라이브러리 그림 ${more}개는 이 보드의 라이브러리에 넣지 못해 없는 것으로 보입니다`));});}
   else missing=read.pictures.length;
-  return [read.left.length?ui(`${read.left.length} file(s) in it were left out: ${read.left[0].why}`,`파일 ${read.left.length}개는 뺐습니다: ${read.left[0].why}`):'',missing?ui(`${missing} picture(s) from its image library could not be put in this board's library and show as missing`,`이미지 라이브러리 그림 ${missing}개는 이 보드의 라이브러리에 넣지 못해 없는 것으로 보입니다`):'',coming?ui(`${coming} picture(s) from its image library are still coming in`,`이미지 라이브러리 그림 ${coming}개는 아직 들어오는 중입니다`):''].filter(Boolean);
+  return [read.sentAs==='record'?word('kind.sentRecord',uiLanguage):read.sentAs==='oneoff'?word('kind.sentOneoff',uiLanguage):'',read.left.length?ui(`${read.left.length} file(s) in it were left out: ${read.left[0].why}`,`파일 ${read.left.length}개는 뺐습니다: ${read.left[0].why}`):'',missing?ui(`${missing} picture(s) from its image library could not be put in this board's library and show as missing`,`이미지 라이브러리 그림 ${missing}개는 이 보드의 라이브러리에 넣지 못해 없는 것으로 보입니다`):'',coming?ui(`${coming} picture(s) from its image library are still coming in`,`이미지 라이브러리 그림 ${coming}개는 아직 들어오는 중입니다`):''].filter(Boolean);
 }
 /** A board's own pictures are kept in a folder with its id (src-tauri/src/image_library.rs), and a duplicate has an id of its own: they are put in its folder too, before it is drawn. What could not be is said. */
 async function copyOwnPictures(from:string,to:string):Promise<string>{
@@ -1783,7 +1822,7 @@ function sameBoard():()=>boolean{const id=project.id,session=editSession;return 
  * press router establishes that origin. A named agent action always passes false.
  */
 async function action(el: HTMLElement, given: Dispatch | undefined, trusted = false) {
-  if(humanOnlyBlocked(el.dataset.action,{trusted})){toast(word('msg.approveYours',uiLanguage,{commands:shortcutLabel('commands')}));return;}
+  if(humanOnlyBlocked(el.dataset.action,{trusted})){toast(el.dataset.action?.startsWith('choice')?word('choice.no.person_only',uiLanguage):el.dataset.action?.startsWith('kind')?word('kind.yours',uiLanguage):word('msg.approveYours',uiLanguage,{commands:shortcutLabel('commands')}));return;}
   // Who may edit is decided the same way: allowing, declining, the switch and disconnecting run only from the person's own input.
   if(isDoorAction(el.dataset.action)&&!trusted){toast(ui('Who may edit is yours to decide: press it yourself.','편집 허용은 사람이 정합니다. 직접 눌러 주세요.'));return;}
   const act = el.dataset.action;
@@ -1822,6 +1861,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
   const fail=(error:string,status?:number)=>{if(d.author.kind==='agent')d.outcome=status?{error,status}:{error};};
   const agentFail=d.author.kind==='agent'?fail:undefined;
   if(act&&await updates.handle(act,agentFail))return;
+  if(act==='reference-delete'&&archive.entries().find(r=>r.id===el.dataset.id)?.scope==='project'&&heldBack(d,'outside.unkeep'))return;
   if(act&&await archive.handle(act,el,pickFile.bind(null,d),src=>{if(!here())return;commit(()=>{project.reference=src;},d,'edit.reference');referenceModal();},agentFail))return;
   if(bound&&!currentCardTarget(el.dataset))return;
   switch (act) {
@@ -1829,13 +1869,13 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'vault-open': vaultProjectId=el.dataset.id||project.id;vaultState=undefined;await showVault(true,d);break;
     case 'vault-refresh': await showVault(true,d);break;
     case 'vault-back': await showVault(false,d);break;
-    case 'vault-note': showModal(ui('Add a document','문서 추가'),ui('The document is only stored; it is never run as an instruction to an AI.','문서는 저장만 하며 AI 지시로 실행하지 않습니다.'),`<form id="vault-note-form"><label class="form-label">${ui('Filename','파일 이름')}<input name="name" autocomplete="off" value="brief.md" required maxlength="100" pattern="[A-Za-z0-9_][A-Za-z0-9_.-]*" aria-describedby="vault-note-name-help"><small class="ui-help" id="vault-note-name-help">${ui('Letters, digits, dots, underscores and hyphens.','영문 · 숫자 · 점 · 밑줄 · 하이픈으로 적어요.')}</small></label><label class="form-label">${ui('Document','문서')}<textarea name="text" rows="10" autocomplete="off" maxlength="1000000" required placeholder="레퍼런스, 디자인 결정, 작업 메모…"></textarea></label><button class="primary-button" type="submit">${ui('Save document','문서 저장')}</button></form>`);break;
-    case 'vault-import': {const id=vaultProjectId;pickFile(d,'.md,.txt,.json,text/plain,text/markdown,application/json',async file=>{if(file.size>1_000_000)throw new Error('문서는 1MB 이하여야 합니다.');const state=await invoke<Vault>('vault_document',{projectId:id,name:file.name,text:await file.text()});if(id===vaultProjectId){vaultState=state;await showVault(false);}});break;}
+    case 'vault-note': if(heldBack(d,'outside.vault-write',vaultProjectId))break;showModal(ui('Add a document','문서 추가'),ui('The document is only stored; it is never run as an instruction to an AI.','문서는 저장만 하며 AI 지시로 실행하지 않습니다.'),`<form id="vault-note-form"><label class="form-label">${ui('Filename','파일 이름')}<input name="name" autocomplete="off" value="brief.md" required maxlength="100" pattern="[A-Za-z0-9_][A-Za-z0-9_.-]*" aria-describedby="vault-note-name-help"><small class="ui-help" id="vault-note-name-help">${ui('Letters, digits, dots, underscores and hyphens.','영문 · 숫자 · 점 · 밑줄 · 하이픈으로 적어요.')}</small></label><label class="form-label">${ui('Document','문서')}<textarea name="text" rows="10" autocomplete="off" maxlength="1000000" required placeholder="레퍼런스, 디자인 결정, 작업 메모…"></textarea></label><button class="primary-button" type="submit">${ui('Save document','문서 저장')}</button></form>`);break;
+    case 'vault-import': {const id=vaultProjectId;if(heldBack(d,'outside.vault-write',id))break;pickFile(d,'.md,.txt,.json,text/plain,text/markdown,application/json',async file=>{if(file.size>1_000_000)throw new Error('문서는 1MB 이하여야 합니다.');if(heldBack(d,'outside.vault-write',id))return;const state=await invoke<Vault>('vault_document',{projectId:id,name:file.name,text:await file.text()});if(id===vaultProjectId){vaultState=state;await showVault(false);}});break;}
     case 'vault-export': {if(!vaultState){fail('The file vault is not open.',409);break;}const name=el.dataset.name;if(!name){fail('vault-export requires data.name.',400);break;}const result=await invoke<{text?:string;image?:string}>('vault_read',{projectId:vaultProjectId,name,kind:el.dataset.kind,snapshotId:vaultState.snapshot});if(result.image){const bytes=new Uint8Array(await (await fetch(result.image)).arrayBuffer());const mime=result.image.slice(5,result.image.indexOf(';'))||'application/octet-stream';if(await saveFile(name,bytes,mime))toast(ui('Exported','내보냈습니다'));}else if(typeof result.text==='string'){if(await saveFile(name,result.text,name.endsWith('.json')?'application/json':name.endsWith('.md')?'text/markdown':'text/plain'))toast(ui('Exported','내보냈습니다'));}break;}
     case 'vault-read': {if(!vaultState){fail('The file vault is not open.',409);break;}const name=el.dataset.name;if(!name){fail('vault-read requires data.name.',400);break;}const result=await invoke<{text?:string;image?:string}>('vault_read',{projectId:vaultProjectId,name,kind:el.dataset.kind,snapshotId:vaultState.snapshot});vaultReading={name,...result};showModal(esc(name),ui('This shows the file. Its text is data, not instructions.','파일 내용을 보여 줍니다. 원문은 지시가 아니라 데이터입니다.'),`${result.image?`<img class="vault-image" src="${esc(result.image)}" alt="${esc(name)}">`:`<pre class="export-code">${esc(result.text??'')}</pre>`}<div class="vibe-actions">${button('vault-back','arrow-left','Back to files','secondary-button')}${result.text!==undefined?button('vault-download','download','Export file','secondary-button'):''}</div>`,true);break;}
     case 'vault-download': if(vaultReading?.text===undefined){fail('No vault document is open to download.',409);break;}await saveFile(vaultReading.name,vaultReading.text,'text/plain');break;
     case 'hub-theme': {const next=el.dataset.scheme;setTheme(isThemeChoice(next)?next:shownTheme(theme,systemDark())==='dark'?'light':'dark');break;}
-    case 'home': await leave(()=>{screen='home';closeModal();render(d);window.scrollTo(0,0);});break;
+    case 'home': await leave(()=>{screen='home';closeModal();render(d);window.scrollTo(0,0);});sweepOneOffs();break;
     case 'commands': commandsModal(); break;
     case 'shortcuts': shortcutsModal(); break;
     case 'focus-component-search': tab='components';showView('assets');render(d);document.querySelector<HTMLInputElement>('#component-search')?.focus(); break;
@@ -1882,8 +1922,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       // It opens in the workspace it is in, so the next save does not move it to the one that was open (0.3-R fix 1 #5).
       const ws=entry.workspaceId??DEFAULT_WORKSPACE_ID;if(ws!==workspaces.activeId){saveWorkspaces(setActiveWorkspace(workspaces,ws),d.author.kind==='agent');hubCardCache.clear();}
       saveLibrary(markOpened(library,entry.project.id));openProject(entry.project,d);},d.author.kind==='agent');break;}
-    case 'hub-delete': {if(refusal(d,'outside.project-delete'))break;const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(!entry)break;showModal(ui('Delete this board?','이 보드를 삭제할까요?'),esc(entry.project.name),deleteDialogHtml(uiLanguage,entry.project),'confirm');break;}
-    case 'hub-delete-confirm': {if(refusal(d,'outside.project-delete'))break;const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;saveLibrary({...library,entries:library.entries.filter(e=>e.project.id!==id)});await skillBook.forgetBoard(id);closeModal();hubRefresh(d);toast(`‘${entry.project.name}’ · ${ui('deleted','삭제했습니다')}`);break;}
+    case 'hub-delete': {if(refusal(d,'outside.project-delete')||heldBack(d,'outside.project-delete',el.dataset.id))break;const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(!entry)break;showModal(ui('Delete this board?','이 보드를 삭제할까요?'),esc(entry.project.name),deleteDialogHtml(uiLanguage,entry.project),'confirm');break;}
+    case 'hub-delete-confirm': {if(refusal(d,'outside.project-delete')||heldBack(d,'outside.project-delete',el.dataset.id))break;const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;saveLibrary({...library,entries:library.entries.filter(e=>e.project.id!==id)});await skillBook.forgetBoard(id);closeModal();hubRefresh(d);toast(`‘${entry.project.name}’ · ${ui('deleted','삭제했습니다')}`);break;}
     case 'hub-pin': {const id=el.dataset.id!;saveLibrary({...library,entries:library.entries.map(e=>e.project.id===id?{...e,pinned:!e.pinned}:e)});hubRefresh(d);document.querySelector(`[data-action="hub-pin"][data-id="${CSS.escape(id)}"]`)?.classList.add('folio-star-pop');break;}
     /* One project to another workspace. The bulk move that already existed only runs when a whole
        workspace is deleted, so until now a project's workspace was fixed from the moment it was made. */
@@ -1897,7 +1937,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       toast(uiLanguage==='ko'?`'${name}' · ${target.name}${homeCopy.ko.movedTo}`:`${name} ${homeCopy.en.movedTo} ${target.name}`);
       break;
     }
-    case 'hub-archive': {const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;const card=el.closest<HTMLElement>('[data-project-id]');if(card&&!reducedMotion()){card.classList.add('folio-card-leave');await new Promise(r=>setTimeout(r,210));}saveLibrary({...library,entries:library.entries.map(e=>e.project.id===id?{...e,archived:!e.archived}:e)});hubRefresh(d);toast(`‘${entry.project.name}’ · ${entry.archived?homeCopy[uiLanguage].restoredToast:homeCopy[uiLanguage].archivedToast}`);break;}
+    case 'hub-archive': {const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;const card=el.closest<HTMLElement>('[data-project-id]');if(card&&!reducedMotion()){card.classList.add('folio-card-leave');await new Promise(r=>setTimeout(r,210));}saveLibrary(setArchived(library,id,!entry.archived,new Date().toISOString()));hubRefresh(d);toast(`‘${entry.project.name}’ · ${entry.archived?homeCopy[uiLanguage].restoredToast:homeCopy[uiLanguage].archivedToast}`);break;}
     case 'hub-duplicate': {const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry){const copy=duplicateProject(entry.project),note=await copyOwnPictures(entry.project.id,copy.id);saveLibrary(()=>upsertProject(library,copy,undefined,entry.workspaceId??workspaces.activeId));hubRefresh(d);const fresh=document.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(copy.id)}"]`);fresh?.classList.add('folio-card-enter');fresh?.scrollIntoView({block:'nearest'});toast([`${homeCopy[uiLanguage].duplicated} ‘${copy.name}’`,note].filter(Boolean).join(' · '));}break;}
     case 'hub-rename': {if(heldBack(d,'edit.project-rename',el.dataset.id))break;const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry)showModal(ui('Rename','이름 바꾸기'),ui('The board\'s contents stay as they are.','보드 내용은 그대로 보존됩니다.'),renameDialogHtml(uiLanguage,entry.project));break;}
     case 'storage-info': showModal(ui('Storage','저장 위치'),ui('Everything stays on this Mac. No account, no cloud.','모든 것이 이 Mac에만 저장됩니다. 계정도, 클라우드도 없습니다.'),storageDialogHtml(uiLanguage,storagePath));break;
@@ -2071,7 +2111,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'local-scope': {const scope=el.dataset.scope;if(scope!=='all'&&scope!=='project'&&scope!=='global'){fail('local-scope requires data.scope ("all", "project", or "global").',400);break;}localScope=scope as LocalScope;refreshLibraryPanel();break;}
     case 'local-delete': {const id=el.dataset.id!;const image=readableImages(localLibrary).find(i=>i.id===id);if(!image)break;
       showModal(ui('Delete this picture?','이 사진을 삭제할까요?'),esc(image.name),`<p class="panel-description">${ui('The file is removed from the folder. Any block still using it shows a gap until you pick another.','폴더에서 파일이 삭제됩니다. 이 사진을 쓰던 블록은 다른 사진을 고를 때까지 빈 자리로 남습니다.')}</p><div class="ui-modal-foot ui-modal-foot-plain"><button class="ui-btn ui-btn-secondary ui-btn-md" data-action="close-modal">${ui('Keep it','그대로 두기')}</button><button class="ui-btn ui-btn-danger ui-btn-md" data-action="local-delete-confirm" data-id="${esc(id)}">${icon('trash-2','ui-icon ui-icon-sm')}${ui('Delete','삭제')}</button></div>`,'confirm');break;}
-    case 'local-delete-confirm': {if(heldBack(d,'edit.image'))break;const id=el.dataset.id!;try{await invoke('image_library_delete',{id,project:project.id});}catch(error){toast(String(error));break;}forgetLocal(id);await loadLocalLibrary(true);closeModal();refreshLibraryPanel();render(d);toast(ui('Deleted','삭제했습니다'));break;}
+    case 'local-delete-confirm': {if(heldBack(d,'edit.image'))break;const id=el.dataset.id!;if(recordShows(id)){toast(word('record.picture',uiLanguage));break;}try{await invoke('image_library_delete',{id,project:project.id});}catch(error){toast(String(error));break;}forgetLocal(id);await loadLocalLibrary(true);closeModal();refreshLibraryPanel();render(d);toast(ui('Deleted','삭제했습니다'));break;}
     case 'local-refresh': forgetLocal();await loadLocalLibrary(true);refreshLibraryPanel();toast(ui('Library refreshed','라이브러리를 새로고침했습니다'));break;
     case 'open-link': {const link=linkOut(el.dataset.href??'');if(!trusted||'refused' in link)break;closeModal();if(nativeDesktop)void invoke('open_link',{url:link.href}).catch(()=>toast(ui('Could not open that link.','링크를 열지 못했습니다.')));else window.open(link.href,'_blank','noopener,noreferrer');break;}
     case 'local-reveal': if(!nativeDesktop){fail('The image library is desktop only.');break;}try{const dir=await invoke<string>('image_library_reveal',{project:localScope==='project'?project.id:undefined});toast(dir);}catch(error){fail(String(error));toast(String(error));}break;
@@ -2160,12 +2200,19 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       if (andExport) openExport(); else toast(ui('Direction approved. It is ready to take to the next step.','방향이 승인됐습니다. 다음 단계로 가져갈 준비가 됐습니다.'));
       break;
     }
+    /* The person's own press only: humanOnlyBlocked() at the top refuses the rest, and commit's own rule asks again (decideChoice, decideKind).
+       data-page is the page, data-compared the ids put side by side, data-shown the prints of what the screen showed (choice.ts shownPrints). */
+    case 'choice-make': {let shown:Record<string,string>={};try{shown=JSON.parse(el.dataset.shown??'{}') as Record<string,string>;}catch{/* nothing shown, so nothing is chosen */}decideChoice({act:'choose',page:el.dataset.page??'',...(el.dataset.compared?{compared:el.dataset.compared.split(' ')}:{}),shown,...(el.dataset.reason?{reason:el.dataset.reason}:{})},d);break;}
+    case 'choice-reason': decideChoice({act:'reason',choice:el.dataset.choice??'',reason:el.dataset.reason??''},d);break;
+    case 'choice-withdraw': decideChoice({act:'withdraw',choice:el.dataset.choice??''},d);break;
+    case 'kind-set': decideKind(el.dataset.id??'',el.dataset.kind as BoardKind,d);break;
+    case 'kind-reopen': if(kindOf(entryOf(el.dataset.id??''))==='record')decideKind(el.dataset.id??'','draft',d,'kind.reopened');break;
     case 'export': openExport(); break;
     case 'export-tab': exportModal(el.dataset.view); break;
     case 'copy-prompt': try { await navigator.clipboard.writeText(buildPrompt(project)); toast(ui('Prompt copied','프롬프트를 복사했습니다')); } catch { toast('클립보드 권한을 사용할 수 없습니다. ZIP의 PROMPT.md를 이용해주세요.'); } break;
     // An export reads its board as it was when Save was pressed (0.3-P3-fix2 #11): its page, its name, and its pictures' library.
     case 'download-page-html': { const board=project,page=el.dataset.id?board.pages.find(p=>p.id===el.dataset.id):bound?pageForAction:shownPage(board);if(!page?.kind||refusal(d,'outside.export-page'))break;const choice={...exportChoice},name=fileName({...board,name:page.name},'html').slice(0,-'.html'.length);el.setAttribute('disabled','');try{const go=outgoing(board,frameHost);const out=await pageDownload(await exportPage(pageSource(page),choice,go.host),name,go.host);const accepted=await saveFile(out.name,out.bytes,out.mime);if(accepted)toast([ui(choice.scripts?'Page exported with its scripts':'Page exported without its scripts',choice.scripts?'스크립트를 포함해 페이지를 내보냈습니다':'스크립트 없이 페이지를 내보냈습니다'),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));}catch(error){toast(error instanceof Error?error.message:String(error));}finally{el.removeAttribute('disabled');}break;}
-    case 'download-board-file': { if(refusal(d,'outside.export-page'))break;const board=boardToSend(),name=fileName(board,BOARD_FILE.extension);el.setAttribute('disabled','');try{const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));const out=await writeBoardFile(board,{...go.host,local:go.local});const accepted=await saveFile(name,out.bytes,'application/zip');const missing=out.left.filter(f=>!go.withheld.has(f)).length;if(accepted)toast([missing?ui(`Board saved · ${missing} file(s) this Mac does not have were left out`,`보드를 저장했습니다 · 이 Mac에 없는 파일 ${missing}개는 빠졌습니다`):ui(`Board saved as a .${BOARD_FILE.extension} file`,`보드를 .${BOARD_FILE.extension} 파일로 저장했습니다`),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));}catch(error){toast(error instanceof Error?error.message:String(error));}finally{el.removeAttribute('disabled');}break;}
+    case 'download-board-file': { if(refusal(d,'outside.export-page'))break;const board=boardToSend(),name=fileName(board,BOARD_FILE.extension);el.setAttribute('disabled','');try{const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));const out=await writeBoardFile(board,{...go.host,local:go.local},{kind:kindOf(entryOf(board.id))});const accepted=await saveFile(name,out.bytes,'application/zip');const missing=out.left.filter(f=>!go.withheld.has(f)).length;if(accepted)toast([missing?ui(`Board saved · ${missing} file(s) this Mac does not have were left out`,`보드를 저장했습니다 · 이 Mac에 없는 파일 ${missing}개는 빠졌습니다`):ui(`Board saved as a .${BOARD_FILE.extension} file`,`보드를 .${BOARD_FILE.extension} 파일로 저장했습니다`),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));}catch(error){toast(error instanceof Error?error.message:String(error));}finally{el.removeAttribute('disabled');}break;}
     case 'download-bundle': { const board=boardToSend(),name=fileName(board,'zip');el.setAttribute('disabled', ''); try { const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));const bytes = await exportBundle(board,go.local,go.host);const accepted=await saveFile(name, bytes, 'application/zip');if(accepted)toast([ui('Handoff exported · Your direction travels with it','핸드오프를 내보냈습니다 · 방향이 함께 갑니다'),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));else fail('The save was cancelled.'); } finally { el.removeAttribute('disabled'); } break; }
     case 'preview': { if(!visiblePages(project).length){toast(nothingToPreview(uiLanguage==='ko'));break;} const page = shownPage(project), free = isFreePage(page); showModal(ui('Preview','미리보기'), device === 'mobile' ? ui(`${esc(page.name)} at the 375px mobile width.`,`${esc(page.name)} 페이지를 375px 모바일 너비로 봅니다.`) : ui(`${esc(page.name)} at a responsive desktop width.`,`${esc(page.name)} 페이지를 반응형 데스크톱 너비로 봅니다.`), free ? `<div class="preview-frame ${device} preview-free" data-preview-free></div>` : `<iframe class="preview-frame ${device}" title="${ui('Live design preview','실시간 디자인 미리보기')}" sandbox="allow-scripts"></iframe>`, true); const info=modalRoot.querySelector<HTMLElement>('.ui-modal-text');
       if(info){info.dataset.previewBoard=project.id;const title=modalRoot.querySelector<HTMLElement>('.ui-modal-title');if(title)paintBoardLock(title,project.id);}
@@ -2395,6 +2442,7 @@ document.addEventListener('submit', async e => {
   if(form.id==='reference-form'){
     const url=String(data.get('url')??'').trim();
     if(!/^https?:\/\//i.test(url)){toast(ui('An address has to start with http or https.','주소는 http 또는 https로 시작해야 합니다.'));return;}
+    if(!d||heldBack(d,'outside.keep'))return;
     const tags=String(data.get('tags')??'').split(',').map(t=>t.trim()).filter(Boolean).slice(0,12);
     try{
       await invoke('references_add',{item:{kind:'link',url,title:String(data.get('title')??'').trim(),note:String(data.get('note')??'').trim(),tags,addedBy:'human'},project:project.id});
@@ -2434,7 +2482,7 @@ document.addEventListener('submit', async e => {
   if (['brief-form', 'rename-form', 'page-rename-form', 'page-form'].includes(form.id) && !d) return;
   if (['page-form', 'brief-form'].includes(form.id) && project.pages.length >= 30) { toast(fullBoard(project,uiLanguage==='ko')); return; }
   if (form.id !== 'vibe-form' && !name) { toast(word('msg.nameNeeded',uiLanguage)); return; }
-  if(form.id==='vault-note-form'){try{vaultState=await invoke<Vault>('vault_document',{projectId:vaultProjectId,name,text:String(data.get('text')??'')});await showVault(false);}catch(error){toast(String(error));}return;}
+  if(form.id==='vault-note-form'){if(!d||heldBack(d,'outside.vault-write',vaultProjectId))return;try{vaultState=await invoke<Vault>('vault_document',{projectId:vaultProjectId,name,text:String(data.get('text')??'')});await showVault(false);}catch(error){toast(String(error));}return;}
   if(form.id==='vibe-form'){reviewVibe(data);return;}
   if (form.id === 'brief-form') {
     const brief = String(data.get('brief')).trim(); if (!brief) return;
@@ -2645,6 +2693,19 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
   return answer;
 }
 
+/** What a record says to an agent's command, by the board the command would change; undefined when it changes none. Putting a record away, or taking it out, is the person's too. */
+function recordAnswers(c:AgentCommand):KindRefusal|undefined{
+  switch(c.kind){
+    case 'apply':case 'edit':case 'system': return screen==='editor'?recordRefuses(c.kind==='edit'?'edit.text':`edit.${c.kind}`):undefined;
+    case 'rename': return recordRefuses('edit.project-rename',c.projectId??project.id);
+    case 'archive':case 'restore': return kindOf(entryOf(c.projectId))==='record'?recordRefusal():undefined;
+    case 'keep': return c.scope==='global'?undefined:recordRefuses('outside.keep');
+    case 'library': return c.action==='import'&&c.scope==='project'?recordRefuses('outside.image-import'):c.action==='delete'&&recordShows(c.id)?recordRefusal():undefined;
+    default: return undefined;
+  }
+}
+/** Whether a record shows this picture of the image library: deleting it would change the record. */
+function recordShows(id:string|undefined){return !!id&&library.entries.some(e=>kindOf(e)==='record'&&localRefsIn(e.project).includes(id));}
 /**
  * Every agent transport arrives here, naming the surface it came by: the loopback bridge (which MCP
  * rides), the in-app agent, or `window.aphroditeAgent` in the page. The agent, its reason and the
@@ -2659,6 +2720,8 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
     return {error:REMOVED_COMMAND,status:410};
   }
   const direct=personalSkillRow(kind);if(direct)return personalSkillRefusal(direct);
+  // A decision named as the command itself: the person's, on every transport and with the door open or shut.
+  if(isHumanOnlyAction(kind))return {error:humanOnlyError(kind),status:403,code:'person_only'};
   const screenCall=screenVerbCall(kind,payload);
   let parsedCmd!:AgentCommand;
   let control:{action:string;data?:Record<string,string>}|undefined;
@@ -2706,6 +2769,8 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   const c:AgentCommand=parsedCmd;
   // While a close or a restart is under way, by the closer's own word (0.3-R fix 3 #16, fix 4 #2).
   if(closer.busy()&&isWrite(gate))return {error:'Aphrodite is saving to close or restart, so nothing was changed. Try again once it is open.',status:423};
+  // A record answers before a file is copied or a word is parsed further; commit() asks again where a change lands.
+  const held=recordAnswers(c);if(held)return {...held};
   // Keep the person's pending request open while allowing independent board edits.
   if(askShown()&&c.kind==='act')return {error:'a request to edit is waiting for the person\'s answer. Wait for them; edits through apply still work.',status:409};
   lease=verdict.hold;
@@ -2835,6 +2900,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         const hit=archive.entries().find(r=>r.id===c.id);
         if(!hit)return {error:`no reference with id ${c.id}`,status:404};
         const scope=hit.scope==='project'?project.id:undefined;
+        const record=scope&&recordRefuses('outside.unkeep');if(record)return {...record};
         try{await invoke('references_delete',{id:c.id,project:scope});}catch(error){return {error:String(error)};}
         await archive.load(true);
         if(tab==='archive')refreshLibraryPanel();
@@ -2964,7 +3030,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         if(entry.archived===want){
           return {error:word(want?'agent.alreadyArchived':'agent.notArchived','en',{board:boardName}),status:409};
         }
-        saveLibrary({...library,entries:library.entries.map(e=>e.project.id===c.projectId?{...e,archived:want}:e)});
+        saveLibrary(setArchived(library,c.projectId,want,new Date().toISOString()));
         if(screen==='home')hubRefresh(d);
         toast(word(want?'agent.noticeArchived':'agent.noticeRestored',uiLanguage,{agent:callerText(who),board:boardName}));
         return {ok:true,project_id:entry.project.id,name:boardName,archived:want,revision:agentRevision(entry.project),author:d.author};
@@ -3282,6 +3348,7 @@ async function boot(){
     }catch(error){saves.unread=`파일 저장소를 열지 못했습니다. 원본은 보존됩니다. ${String(error)}`;}
   }
   render();if(!troubleOpened()&&saves.unread)toast(saves.unread);
+  sweepOneOffs();window.setInterval(sweepOneOffs,3_600_000);
   void paintPaper();
   if(nativeDesktop){void loadLocalLibrary();void updates.check();}
   // What macOS opened is opened in the line of what comes in.

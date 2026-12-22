@@ -1185,6 +1185,31 @@ const commandsForScheme = scheme => {
     controls: [action('approve'), action('approve-export')],
   },
   {
+    /* The page the person chose, its reason and taking it back (src/choice/choice.ts): a change in the ledger with no op, theirs alone. */
+    id: 'human.choice',
+    label: {en: 'Choose a page, give the reason, or take the choice back', ko: '페이지 고르기, 이유 적기, 고른 것 거두기'},
+    grade: 'human',
+    kind: 'choice',
+    input: NOTHING,
+    ...plain,
+    ledger: sources('choice:make', 'choice:reason', 'choice:withdraw'),
+    author: 'person-only',
+    surfaces: UI,
+    controls: [action('choice-make'), action('choice-reason'), action('choice-withdraw')],
+  },
+  {
+    /* What a board is kept as (src/workspace/kinds.ts). It is on the library entry, outside the ledger. */
+    id: 'human.kind',
+    label: {en: 'Keep a board as a draft, a one-off or a record, or reopen a record', ko: '보드를 시안, 일회성, 기록으로 두기, 기록 다시 열기'},
+    grade: 'human',
+    kind: 'kind',
+    input: NOTHING,
+    ...plain,
+    author: 'person-only',
+    surfaces: UI,
+    controls: [action('kind-set'), action('kind-reopen')],
+  },
+  {
     id: 'human.door',
     label: {en: 'Decide who may edit', ko: '편집 허용 정하기'},
     grade: 'human',
@@ -1717,12 +1742,21 @@ const commandsForScheme = scheme => {
   {
     /* Opening the files writes them too: the project's snapshot and DESIGN.md are synced to disk first. */
     id: 'outside.vault',
-    label: {en: 'Open the project’s files, or write a document into them', ko: '프로젝트 파일 열기·문서 쓰기'},
+    label: {en: 'Open the project’s files', ko: '프로젝트 파일 열기'},
+    grade: 'outside',
+    input: NOTHING,
+    ...plain,
+    surfaces: UI,
+    controls: [action('vault-open'), action('vault-refresh'), action('vault-back')],
+  },
+  {
+    id: 'outside.vault-write',
+    label: {en: 'Write a document into the project’s files', ko: '프로젝트 파일에 문서 쓰기'},
     grade: 'outside',
     input: {type: 'object', properties: {name: {type: 'string'}, text: {type: 'string'}}, additionalProperties: false},
     ...plain,
     surfaces: UI,
-    controls: [action('vault-open'), action('vault-refresh'), action('vault-back'), action('vault-note'), form('vault-note-form'), filePicker('vault-import')],
+    controls: [action('vault-note'), form('vault-note-form'), filePicker('vault-import')],
   },
   {
     id: 'outside.open-elsewhere',

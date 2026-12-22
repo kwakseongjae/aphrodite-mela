@@ -31,10 +31,10 @@ test('every row is well formed',()=>{
   }
 });
 
-test('only an edit (and approving) writes to the ledger, and every edit that is not a screen verb names its source',()=>{
+test('only an edit (and choosing or approving) writes to the ledger, and every edit that is not a screen verb names its source',()=>{
   for(const row of commands){
-    // Approving writes the approval into the project: a change in the ledger, the person's alone.
-    if(row.grade==='edit'&&!row.resolves||row.id==='human.approve'){
+    // Choosing a page and approving are changes in the ledger, the person's alone.
+    if(row.grade==='edit'&&!row.resolves||row.id==='human.choice'||row.id==='human.approve'){
       assert.ok(row.ledger&&row.ledger.sources.length>0,`${row.id} is an edit and names the ledger source it writes`);
       for(const s of row.ledger.sources)assert.match(s,/^[a-z]+(:[a-z-]+)?$/,`${row.id} source ${s}`);
     }else{
@@ -83,6 +83,7 @@ test('what only the person may do is reachable only from the screen, by the pers
     assert.equal('command' in parseAgentCommand(row.id,{}),false);
   }
   for(const name of ['approve','approve-export'])assert.ok(commandById['human.approve'].controls.some(c=>c.kind==='action'&&c.name===name),name);
+  for(const [id,names] of Object.entries({'human.choice':['choice-make','choice-reason','choice-withdraw'],'human.kind':['kind-set','kind-reopen']}))for(const name of names)assert.ok(commandById[id].controls.some(c=>c.kind==='action'&&c.name===name),name);
   for(const name of ['ask-allow','ask-decline','agent-connect','agent-connect-toggle','agent-disconnect','agent-forget'])assert.ok(commandById['human.door'].controls.some(c=>c.kind==='action'&&c.name===name),name);
 });
 
@@ -128,7 +129,7 @@ test('choosing a file is personal even on a row with agent commands',()=>{
   const pickers={
     'block-image':'edit.image','collection-image':'edit.image','upload-reference':'edit.reference',
     'vibe-image':'edit.vibe','import-md':'edit.system','local-import':'outside.image-import',
-    'vault-import':'outside.vault','ws-pick-image':'outside.workspace','reference-add-image':'outside.keep',
+    'vault-import':'outside.vault-write','ws-pick-image':'outside.workspace','reference-add-image':'outside.keep',
     // 0.3-N4: looking a kept link up makes the app fetch an address, so it waits for the person's own press too.
     'reference-lookup':'outside.keep',
   };
@@ -187,7 +188,7 @@ test('each grade meets the permission rule the way the grade says, with nobody a
     else if(row.grade==='human')assert.deepEqual([v.allow,!v.allow&&v.status],[false,403],`${row.id} is refused outright`);
     else assert.fail(`${row.id}: a ${row.grade} row has no gate kind`);
   }
-  assert.deepEqual(kindsOfGrade('human').sort(),[DOOR_KIND,HUMAN_ONLY_KIND].sort());
+  assert.deepEqual(kindsOfGrade('human').sort(),['choice',DOOR_KIND,HUMAN_ONLY_KIND,'kind'].sort());
 });
 
 test('the permission rule reads its kinds from the table’s grades, not from lists of its own',()=>{

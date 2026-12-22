@@ -19,6 +19,7 @@ import {MAX_EXPORT_FILE} from './page-export';
 import {savedText, utf8Length} from './workspace/library';
 import {localRefsIn} from './design/local-images';
 import {vouch} from './choice/choice';
+import {boardKinds, type BoardKind} from './workspace/kinds';
 import {halfPairIn} from './text';
 import {boardScheme} from './board-scheme.mjs';
 import named from '../src-tauri/board-file.json';
@@ -45,13 +46,15 @@ const PAGE = /^pages\/(\d{4})\.html$/;
 const pageEntry = (index: number) => `pages/${String(index + 1).padStart(4, '0')}.html`;
 /** board.json says which board file format it is; a reader refuses a newer one by name (0.3-P3-fix2 #6). */
 const FORMAT_KEY = 'aphroditeBoardFile';
+/** What the board was kept as where it was sent from (src/workspace/kinds.ts): information, never what it is here. */
+const KIND_KEY = 'aphroditeSentAs';
 export const BOARD_FILE_FORMAT = 1;
 /**
  * What a board file's texts may come to, in characters, read as they are unpacked and counted the same by the writer
  * (0.3-P3-fix3 #6): what a project holds, and the file's own envelope (its format) on top. The texts are the project's
  * words less what JSON adds around them, so a project a save holds always fits.
  */
-const MAX_TEXTS = MAX_PROJECT + JSON.stringify({[FORMAT_KEY]: BOARD_FILE_FORMAT}).length;
+const MAX_TEXTS = MAX_PROJECT + JSON.stringify({[FORMAT_KEY]: BOARD_FILE_FORMAT, [KIND_KEY]: 'record'}).length;
 const MEDIA = /^media\/([0-9a-f]{64})\.(png|jpg|gif|webp|mp4|webm|woff2?|ttf|otf|wav|ogg|mp3)$/;
 /** A picture from the image library a section page shows (`local:<id>`), carried by its id: what src-tauri/src/image_library.rs keeps, at most 12 MB. */
 const LOCAL = /^local\/([0-9a-f]{16})\.(png|jpg|webp)$/;
@@ -253,6 +256,8 @@ export function carriedNow(project: Project, files: string[]): boolean {
 
 /** What a board file was read into: the project, never yet saved anywhere, the files it carried and those left out and why. */
 export type ReadBoard = {
+  /** What it was kept as where it was sent from, to say; here it starts as a draft, as every board does. */
+  sentAs: BoardKind;
   project: Project; files: number; left: {file: string; why: string}[];
   /** The image library's pictures it carried, for the caller to put in this board's library once the board is in. */
   pictures: {id: string; mime: string; name: string; read: () => Uint8Array}[];
@@ -294,7 +299,8 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
   const format = raw[FORMAT_KEY];
   if (typeof format === 'number' && format > BOARD_FILE_FORMAT) refuse(`it was made by a newer Aphrodite (board file format ${format}); this one reads format ${BOARD_FILE_FORMAT}`);
   if (format !== BOARD_FILE_FORMAT) refuse('board.json does not say it is a board file this Aphrodite reads');
-  delete raw[FORMAT_KEY];
+  const sentAs = boardKinds.find(k => k === raw[KIND_KEY]) ?? 'draft';
+  delete raw[FORMAT_KEY]; delete raw[KIND_KEY];
   // What a file says about approval, its own id and its history is not read from board.json: a received
   // board is new, unapproved, and its history comes from ledger/ alone.
   delete raw.approvedFingerprint; delete raw.ledger; delete raw.leftOut;
@@ -371,7 +377,7 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
   // The board given back is read from that text, so what is saved and what opens agree (0.3-R fix 3 #12).
   project = parseProject(saved);
   return {
-    project: project!, files: verified.length, left, pictures,
+    sentAs, project: project!, files: verified.length, left, pictures,
     place: async () => {
       for (const [sha, name, mime] of verified) {
         const stored = await host.put(new Blob([zip.read(name) as Uint8Array<ArrayBuffer>], {type: mime}));
@@ -390,9 +396,10 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
  * Approval does not travel: the person who opens it has not approved anything. The choices do, with the pages kept beside
  * them, inside board.json, so an older Aphrodite still opens the file and reads no choice.
  */
-export async function writeBoardFile(project: Project, host: Pick<FrameHost, 'stat' | 'read'> & {local?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>}): Promise<{bytes: Uint8Array; left: string[]}> {
+export async function writeBoardFile(project: Project, host: Pick<FrameHost, 'stat' | 'read'> & {local?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>}, sent: {kind?: BoardKind} = {}): Promise<{bytes: Uint8Array; left: string[]}> {
   const board = JSON.parse(JSON.stringify({...project, ledger: undefined, approvedFingerprint: undefined, leftOut: undefined})) as Project & Record<string, unknown>;
   board[FORMAT_KEY] = BOARD_FILE_FORMAT;
+  if (sent.kind && sent.kind !== 'draft') board[KIND_KEY] = sent.kind;
   const texts: Record<string, string> = {};
   const half = halfPairWhere(project);
   if (half) refuse(`${half} holds half of a surrogate pair on its own, which no file can carry and no Mac can save. Write the whole character, or leave it out.`);

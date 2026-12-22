@@ -376,6 +376,28 @@
       "inApp": false
     }
   },
+  "human.choice": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.kind": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
   "human.door": {
     "grade": "human",
     "author": "person-only",
@@ -961,6 +983,17 @@
     }
   },
   "outside.vault": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.vault-write": {
     "grade": "outside",
     "author": "transport",
     "personOnly": false,

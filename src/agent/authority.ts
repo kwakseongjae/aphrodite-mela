@@ -8,6 +8,8 @@
  */
 import {agentCommandRefusal, agentControlRefusal, agentMayPress, defaultAgentControlRefusal, gradeOfKind, isPersonOnlyRow, kindsOfGrade, personOnlyRow, personRefusal, personalSkillRow, readNeedsAllowed} from './commands.mjs';
 import {word} from '../ui/words';
+import {CHOICE_ERROR} from '../choice/choice';
+import {KIND_ERROR} from '../workspace/kinds';
 
 export {isPersonOnlyRow};
 
@@ -47,12 +49,13 @@ export function isRead(kind: string): boolean {
 }
 
 /**
- * Actions only the person may run. Approving a direction is their decision — the MCP server tells every
- * client that no tool can do it — and this is where the promise is kept, whatever door a command came
- * through. The list names the variants that exist; the prefix catches the next one (an "approve-and-…"
- * shortcut) before anyone remembers to add it here.
+ * Actions only the person may run: choosing a page, its reason and taking it back; what a board is kept as and
+ * reopening a record; and approving, as older clients still name it. The MCP server tells every client that no tool
+ * can do them, and this is where the promise is kept, whatever door a command came through. The list names the
+ * variants that exist; the prefixes catch the next one before anyone remembers to add it here.
  */
-export const humanOnlyActions = ['approve', 'approve-human-only', 'approve-export'] as const;
+export const humanOnlyActions = ['choice-make', 'choice-reason', 'choice-withdraw', 'kind-set', 'kind-reopen', 'approve', 'approve-human-only', 'approve-export'] as const;
+const humanOnlyNames = /^(?:human\.)?(?:choice|kind|approve)(?:$|[^a-z])/;
 /** The gate's name for "this command would approve". It is not a command kind, so it can never be allowed. */
 export const HUMAN_ONLY_KIND = 'approve';
 export const HUMAN_ONLY_ERROR =
@@ -103,7 +106,12 @@ export function forgetAgent(list: readonly string[], name: string): string[] {
 export function isHumanOnlyAction(action: unknown): boolean {
   if (typeof action !== 'string') return false;
   const a = action.trim().toLowerCase();
-  return (humanOnlyActions as readonly string[]).includes(a) || a.startsWith('approve');
+  return (humanOnlyActions as readonly string[]).includes(a) || a.startsWith('approve') || humanOnlyNames.test(a);
+}
+/** What an agent that reaches for one of them is told. */
+export function humanOnlyError(action: unknown): string {
+  const a = typeof action === 'string' ? action.trim().toLowerCase().replace(/^human\./, '') : '';
+  return a.startsWith('kind') ? KIND_ERROR : a.startsWith('choice') ? CHOICE_ERROR : HUMAN_ONLY_ERROR;
 }
 
 /**
@@ -197,7 +205,7 @@ export function screenVerbCall(kind: unknown, payload: unknown): {verb: ScreenVe
 function personOnlyControlDecision(name: string): {allow: false; status: 403; code: 'person_only'; error: string} | undefined {
   const skill = personalSkillRow(name);
   if (skill) return {allow: false, ...personalSkillRefusal(skill)};
-  if (isHumanOnlyAction(name)) return {allow: false, status: 403, code: 'person_only', error: HUMAN_ONLY_ERROR};
+  if (isHumanOnlyAction(name)) return {allow: false, status: 403, code: 'person_only', error: humanOnlyError(name)};
   if (isDoorAction(name)) return {allow: false, status: 403, code: 'person_only', error: DOOR_ERROR};
   const theirs = personOnlyRow(name);
   if (theirs) return {allow: false, ...personOnlyReply(name, theirs)};
@@ -255,7 +263,7 @@ export function judge(kind: string, caller: string, a: Authority): Verdict {
   if (personal) return {allow: false, ...personalSkillRefusal(personal)};
   const grade = gradeOfKind(kind);
   // A row graded human that is not one of the two above is refused the same way.
-  if (grade === 'human') return {allow: false, status: 403, error: HUMAN_ONLY_ERROR};
+  if (grade === 'human') return {allow: false, status: 403, error: humanOnlyError(kind)};
   if (grade === 'read') {
     if (readNeedsAllowed(kind)) {
       const who = normalizeCaller(caller);

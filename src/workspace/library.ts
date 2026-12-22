@@ -1,16 +1,18 @@
-import {dropStaleApproval,parseProject,uid,MAX_PROJECT,MAX_LEFT_OUT,type Project} from '../model';
+import {agentRevision,dropStaleApproval,parseProject,uid,MAX_PROJECT,MAX_LEFT_OUT,type Project} from '../model';
 import {filesNamed} from '../free-page';
 import {localRefsIn} from '../design/local-images';
 import {halfPairIn,clip} from '../text';
 import {designOf,emptyLedger,fitSaved,record} from '../ledger/ledger';
 import {APPROVAL_CLEARED,LEDGER_RESERVE,SYSTEM,readLedger} from '../ledger/types';
 import {fitKept,hold,keptSize,vouch} from '../choice/choice';
+import {canonicalJson} from '../canonical';
+import {countedFrom,kindOf,readKind,type KindFields} from './kinds';
 import {DEFAULT_WORKSPACE_ID} from './workspaces';
 export const LIBRARY_KEY='aphrodite-project-library-v1';
 export const LEGACY_KEY='aphrodite-mela-project-v1';
 const WORKSPACE_ID=/^[a-zA-Z0-9_-]{1,60}$/;
 /** `clearedApproval`: when the system dropped a stale approval whose clearing found no room in the board's own history (0.3-R fix 3 #4). */
-export type ProjectEntry={project:Project;updatedAt:string;createdAt:string;pinned:boolean;archived:boolean;openedAt?:string;workspaceId?:string;clearedApproval?:string};
+export type ProjectEntry={project:Project;updatedAt:string;createdAt:string;pinned:boolean;archived:boolean;openedAt?:string;workspaceId?:string;clearedApproval?:string}&KindFields;
 export type Library={version:1;entries:ProjectEntry[]};
 export type LocalStore=Pick<Storage,'getItem'|'setItem'>;
 function requireWorkspaceId(id:string){if(!WORKSPACE_ID.test(id))throw new Error('프로젝트 메타데이터가 올바르지 않습니다.');return id;}
@@ -54,7 +56,7 @@ export function readLibrary(storage:LocalStore):Library{
       if(JSON.stringify(project).length>MAX_PROJECT)project=parseProject(savedText(project));
       if(seen.has(project.id))throw new Error('중복 프로젝트 ID가 있습니다.');seen.add(project.id);
       if(project.approvedFingerprint!==e.project?.approvedFingerprint)changed=true;
-      return {...e,project,...keptClearing(project,cleared,new Date().toISOString())};
+      return {...readKind(e),project,...keptClearing(project,cleared,new Date().toISOString())};
     });const read:Library={version:1,entries};if(changed)tidied.add(read);return read;
   }
   const legacy=storage.getItem(LEGACY_KEY);
@@ -70,6 +72,8 @@ export function entryFor(project:Project,now=new Date().toISOString(),workspaceI
   if(workspaceId!==undefined)entry.workspaceId=requireWorkspaceId(workspaceId);
   return entry;
 }
+/** The same design, frames and choices: what a record holds still. */
+const sameBoard=(a:Project,b:Project)=>agentRevision(a)===agentRevision(b)&&canonicalJson(a.choices??null)===canonicalJson(b.choices??null);
 /**
  * The library with `project` saved into it. The project is serialized once; only when that is over what
  * a project holds does its history give way, in place (fitSaved), and it is serialized again — so what
@@ -79,11 +83,13 @@ export function upsertProject(library:Library,project:Project,now=new Date().toI
   const existing=library.entries.find(e=>e.project.id===project.id);
   if(!existing&&library.entries.length>=200)throw new Error('최대 200개 프로젝트를 지원합니다.');
   if(workspaceId!==undefined)requireWorkspaceId(workspaceId);
+  // The last guard of a record (src/workspace/kinds.ts): a change that reached a save is not saved over it. Which page is open is.
+  if(existing&&kindOf(existing)==='record'&&!sameBoard(existing.project,project))return library;
   // A board some path left on a stale fingerprint gives it up here, in memory and on disk alike, and the clearing is in its ledger.
   const held=project.approvedFingerprint,cleared=dropStaleApproval(project)&&noteCleared(project,held);
   const raw=savedText(project);
   const made=existing?{...existing,project:parseProject(raw),updatedAt:now,...(workspaceId!==undefined?{workspaceId}:{})}:entryFor(project,now,workspaceId,raw);
-  const next={...made,...keptClearing(made.project,cleared,now)};
+  const next={...made,...countedFrom(made,now),...keptClearing(made.project,cleared,now)};
   return {version:1,entries:existing?library.entries.map(e=>e===existing?next:e):[next,...library.entries]};
 }
 /**
