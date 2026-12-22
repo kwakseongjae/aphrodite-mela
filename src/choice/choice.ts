@@ -1,8 +1,8 @@
 /**
  * The page the person chose on a board, why, and over what (0.3-CH).
  *
- * A board has at most one standing choice and keeps the earlier ones. Only a person makes, changes, gives a reason to or
- * withdraws one: every act here asks who is acting and refuses anyone else, whatever let the call that far. The state is
+ * A board has at most one standing choice and keeps the earlier ones. Only a person makes, changes, gives a reason to,
+ * withdraws or forgets one: every act here asks who is acting and refuses anyone else, whatever let the call that far. The state is
  * not in the patch vocabulary (src/ledger/patch.ts), so no op, patch or batch can say one, and a change recorded for
  * anyone keeps the choices the board had (src/ledger/session.ts).
  *

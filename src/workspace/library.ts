@@ -1,4 +1,4 @@
-import {agentRevision,parseProject,uid,MAX_PROJECT,MAX_LEFT_OUT,type Project} from '../model';
+import {parseProject,uid,MAX_PROJECT,MAX_LEFT_OUT,type Project} from '../model';
 import {filesNamed} from '../free-page';
 import {localRefsIn} from '../design/local-images';
 import {halfPairIn,clip} from '../text';
@@ -6,7 +6,6 @@ import {designOf,fitSaved} from '../ledger/ledger';
 import {LEDGER_RESERVE,readLedger} from '../ledger/types';
 import {fitKept,giveWay,hold,keptSize,vouch} from '../choice/choice';
 import {wasApproved} from '../choice/approved-before';
-import {canonicalJson} from '../canonical';
 import {changedAt,kindOf,readKind,type KindFields} from './kinds';
 import {DEFAULT_WORKSPACE_ID} from './workspaces';
 export const LIBRARY_KEY='aphrodite-project-library-v1';
