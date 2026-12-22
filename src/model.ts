@@ -137,6 +137,8 @@ export function isApproved(p: Project) { const held = p.approvedFingerprint; ret
  * where the board changes, is read or is saved, so content that comes back, by whoever, comes back a draft. True when it dropped one.
  */
 export function dropStaleApproval(p: Project): boolean { if (p.approvedFingerprint === undefined || isApproved(p)) return false; delete p.approvedFingerprint; return true; }
+/** The board without the description written on it, for a file sent on. What was approved had the description in it, so no approval goes with this. */
+export function withoutBrief(p: Project): Project { if (!p.brief) return p; const sent = { ...p, brief: '' }; dropStaleApproval(sent); return sent; }
 export function safeImage(value: string) {
   return /^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(value) || /^\/assets\/(interior|chair|living)\.jpg$/.test(value) || value==='/assets/lighting-hero.png' || isSampleSrc(value) || isLocalRef(value) ? value : '';
 }

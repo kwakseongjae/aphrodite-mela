@@ -100,7 +100,7 @@ test('every way a board goes out holds back what it came without, and every way 
   const {readFileSync} = await import('node:fs');
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   assert.equal((main.match(/exportBundle\(board,/g) ?? []).length, (main.match(/exportBundle\(board,go\.local,go\.host(?:,[^)]+)?\)/g) ?? []).length, 'every handoff of a board');
-  assert.match(main, /writeBoardFile\(board,\{\.\.\.go\.host,local:go\.local\},\{history\}\)/, 'the board file');
+  assert.match(main, /writeBoardFile\(board,\{\.\.\.go\.host,local:go\.local\},\{history,brief\}\)/, 'the board file');
   assert.match(main, /exportPage\(pageSource\(page\),choice,go\.host\),name,go\.host\)/, 'the page, and the videos beside it');
   assert.equal((main.match(/carriedNow\(project,Object\.values\(media\)/g) ?? []).length, 1, 'a drop or paste; an agent\'s media_add never (0.3-R fix 3 #7)');
   assert.equal((main.match(/carriedNow\(project,\[`local:/g) ?? []).length, 0, 'adding a picture to the library frees nothing, the person\'s or an agent\'s (0.3-R fix 4 #1, fix 5 #3)');

@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import {localRefsIn,extensionFor,LOCAL_PREFIX} from './design/local-images';
 import {sampleImages} from './design/sample-images';
-import { type Project, type Page, isApproved, type DesignSystem } from './model';
+import { type Project, type Page, isApproved, withoutBrief, type DesignSystem } from './model';
 import {shownPage,isStarterPage} from './editor/starter';
 import {esc} from './html';
 import {exportPage,pageSource,STATIC_PAGE_CSP} from './page-export';
@@ -84,10 +84,10 @@ function uploadsMarkdown(p: Project, uploads: { name: string; dataUrl: string }[
 /**
  * `media` gives an html page's and a media item's files; without it, what they name is left as named. A handoff is made to be
  * handed to someone, so the board's history (who changed what and why, and the words of deleted pages) stays out of it whoever
- * asks for the handoff, unless `history` is asked for.
+ * asks for the handoff, unless `history` is asked for. The description written on it goes along unless `brief` is false.
  */
-export async function exportBundle(board: Project, resolveLocal?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>, media?: Pick<FrameHost, 'stat' | 'read'>, options?: {history?: boolean}): Promise<Uint8Array> {
-  const p = options?.history ? board : designOf(board);
+export async function exportBundle(board: Project, resolveLocal?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>, media?: Pick<FrameHost, 'stat' | 'read'>, options?: {history?: boolean; brief?: boolean}): Promise<Uint8Array> {
+  const whole = options?.history ? board : designOf(board), p = options?.brief === false ? withoutBrief(whole) : whole;
   // The exported HTML has to stand alone on someone else's machine, so the vendor runtime must be
   // here before a single page is rendered — a lazy chunk that has not arrived would ship a
   // placeholder into the handoff.
