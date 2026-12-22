@@ -9,6 +9,7 @@
 .ui-cluster.ui-cluster-left { left: var(--ui-space-2); max-width: calc(50% - var(--ui-space-5)); }
 .ui-cluster.ui-cluster-right { right: var(--ui-space-2); }
 .ui-cluster .ui-btn + .ui-btn { margin-left: calc(var(--ui-space-1) / 2); }
+.ui-cluster-ask { margin-left: var(--ui-space-1); }
 .ui-cluster .ui-cluster-short { display: none; }
 /* Saved is how things are, so it says nothing to the eye: the line shows while a save is on its way or did not land. */
 .ui-cluster > .ui-side-sub[data-save-badge="saved"] { position: absolute; width: var(--ui-hairline); height: var(--ui-hairline); overflow: hidden; opacity: 0; pointer-events: none; }
@@ -143,3 +144,16 @@
 .ui-props-picture > .ui-row-name { flex: 1 1 auto; }
 .ui-props-picture > .ui-btn:first-of-type { margin-left: auto; }
 .ui-assets-reference { display: block; width: 100%; height: auto; margin: 0 0 var(--ui-space-4); border-radius: var(--ui-radius-2); }
+
+/* Asking an AI about the page (src/editor/ask.ts): the page, the four programs, one button. */
+.ui-menu.ui-pop:has(> .ui-ask) { width: calc(var(--ui-control-lg) * 9 + var(--ui-space-3)); }
+.ui-ask-page { display: flex; align-items: center; gap: var(--ui-space-3); min-height: var(--ui-control-sm); margin: 0; padding: 0 var(--ui-space-2); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); }
+.ui-ask-page > span { flex-shrink: 0; color: var(--ui-text-2); }
+.ui-ask-page > strong { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ui-w-medium); }
+.ui-ask-foot { display: grid; gap: var(--ui-space-2); padding: var(--ui-space-1) var(--ui-space-1) var(--ui-space-1); }
+.ui-ask-foot > .ui-help { margin: 0; padding: 0 var(--ui-space-1); text-wrap: pretty; }
+.ui-ask .caller-mark { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--ui-icon-16); height: var(--ui-icon-16); }
+.ui-ask .caller-logo { display: block; width: var(--ui-icon-16); height: var(--ui-icon-16); }
+/* OpenAI's file carries its own padding, so it is drawn larger, never cropped. */
+.ui-ask .caller-logo.caller-logo-blossom { width: calc(var(--ui-icon-16) * 1.75); height: calc(var(--ui-icon-16) * 1.75); max-width: none; filter: var(--ui-logo-ink); }
+.ui-ask .caller-letter { font-weight: var(--ui-w-medium); color: var(--ui-text-2); }

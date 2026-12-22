@@ -87,6 +87,7 @@ import {readOnboarding,writeOnboarding,welcomeHtml} from './workspace/onboarding
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
 import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,dotGap,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
 import {pageCode,pageCodeHtml} from './editor/page-code';
+import {askMenuHtml,askNames,askText,askTools,isAskTool,type AskTool} from './editor/ask';
 import {blockCardHtml,blockName,pageCardHtml} from './editor/card';
 import {commandTable,commandPaletteHtml,stateLine,quickKey} from './editor/command-palette';
 import {word} from './ui/words';
@@ -1570,6 +1571,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     }
     case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next))break;if(next==='code'&&shownPage(project).media){toast(word('card.codeOffMedia',uiLanguage));break;}if(bare){bare=false;render(d);}if(next!==cardTab){cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();}showCard(false,d);break;}
     case 'dock-select': dockTool='select';selected='';render(d);break;
+    case 'ask-pick': {if(!isAskTool(el.dataset.tool))break;askTool=el.dataset.tool;const box=document.querySelector<HTMLElement>('.ui-pop [data-ask]');if(!box)break;const held=box.contains(document.activeElement);box.outerHTML=askMenu();const now=document.querySelector<HTMLElement>('.ui-pop [data-ask]')!;hydrateIconsIn(now);now.querySelectorAll<HTMLElement>('.ui-menu-item,[role=menuitem]').forEach(row=>{row.tabIndex=-1;});if(held)now.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();break;}
+    case 'ask-copy': {const page=shownPage(project);if(isStarterPage(project,page))break;try{await navigator.clipboard.writeText(askText({language:uiLanguage,tool:askTool,board:project.name,page:page.name,id:page.id,html:page.media?undefined:pageCode(project,page)}));toast(word('ask.copied',uiLanguage,{tool:askNames[askTool]}));}catch{toast(word('code.copyFailed',uiLanguage));}break;}
     case 'copy-page-html': {const page=shownPage(project);if(isStarterPage(project,page)||page.media)break;try{await navigator.clipboard.writeText(pageCode(project,page));toast(word('code.copied',uiLanguage));}catch{toast(word('code.copyFailed',uiLanguage));}break;}
     case 'home-sidebar': toggleHomeSidebar(d);break;
     case 'ws-switch': {const id=el.dataset.id;if(!id){fail('ws-switch requires data.id naming a workspace.',400);break;}if(!workspaces.workspaces.some(w=>w.id===id)){fail(`No workspace "${id}".`,404);break;}if(id===workspaces.activeId)break;saveWorkspaces(setActiveWorkspace(workspaces,id),d.author.kind==='agent');hubCardCache.clear();hubQuery='';render(d);break;}
@@ -2406,6 +2409,10 @@ registerPop('help',()=>helpMenuItems(uiLanguage,undefined,theme));
 const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panelIsOpen(),viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:project.pages.length===1,theme,pageId:shownPage(project).id},themeRows(theme,uiLanguage));
 for(const id of ['rail-new','rail-file','rail-more','theme','board','zoom','card-more'])registerPop(id,()=>menuNow()[id]);
 registerPop('frame-width',widthMenuHtml);
+/** The program the person asks, for this launch, and those that may edit here now. */
+let askTool:AskTool='claude-code';
+function askMenu(){const page=shownPage(project),anyone=agentConnected()&&allowedAgents.includes(ANYONE);return askMenuHtml({language:uiLanguage,page:page.name,number:pageNo(page.id),tool:askTool,mark:tool=>tool==='gemini'?'<span class="caller-mark caller-mark-sm caller-letter" aria-hidden="true">G</span>':callerMarkHtml(tool,true),connected:askTools.filter(tool=>(tool==='claude-code'||tool==='codex')&&(anyone||agentConnected()&&allowedAgents.some(a=>describeCaller(a).name===askNames[tool])))});}
+registerPop('ask',askMenu);
 /** The panel's one highlight sits under its view; set from the tab drawn, so a change of view slides it there. */
 function placeViewHighlight(){const views=app.querySelector<HTMLElement>('.ui-views'),on=views?.querySelector<HTMLElement>('[aria-selected="true"]');if(!views||!on)return;views.style.setProperty('--ui-views-x',`${on.offsetLeft}px`);views.style.setProperty('--ui-views-w',`${on.offsetWidth}px`);}
 /** Peek: while the panel is folded, resting on the panel icon shows the panel over the board until the pointer leaves both. */

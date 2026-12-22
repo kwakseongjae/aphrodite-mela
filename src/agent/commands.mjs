@@ -1510,7 +1510,7 @@ const commandsForScheme = scheme => {
     input: NOTHING,
     ...plain,
     surfaces: UI,
-    controls: [action('copy-storage-path'), screenShortcut('copy-page-html', copyHtmlRefusal)],
+    controls: [action('copy-storage-path'), screenShortcut('copy-page-html', copyHtmlRefusal), action('ask-copy')],
   },
   {
     /* What a screen that could not be drawn said, copied for a report: the person's, read before it is taken anywhere (0.3-G2b fix 1). */
@@ -1675,7 +1675,7 @@ const commandsForScheme = scheme => {
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
     screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('storage-info'),
-    action('project'), action('notice-open'),
+    action('project'), action('notice-open'), action('ask-pick'),
   ]),
   chrome('chrome.shortcuts', 'Show keyboard shortcuts', '키보드 단축키 보기', [
     action('shortcuts'),

@@ -5,7 +5,7 @@ import {states,reachable} from './support/surfaces';
 /** What each surface drawn outside main.ts offers, state by state: a control cannot go missing or come back unnoticed. */
 const offers:Record<string,string[]>={
   clusterLeft:["home","panels-all","pop:board"],
-  clusterRight:["export","page-view","pop:help","pop:zoom"],
+  clusterRight:["export","page-view","pop:ask","pop:help","pop:zoom"],
   rail:["commands","pop:rail-file","pop:rail-more","pop:rail-new"],
   panelHead:["panel-pin","panel-view[view=assets]","panel-view[view=chat]","panel-view[view=layers]"],
   cardTools:["card-pin","pop:card-more"],
