@@ -148,7 +148,7 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   assert.deepEqual(keysOf('chrome.home'), [], 'chrome.home returns to NOTHING');
   assert.deepEqual(keysOf('chrome.select'), ['id'], 'chrome.select keeps only id for select (drops tab)');
   assert.deepEqual(keysOf('chrome.panels'), [], 'chrome.panels returns to NOTHING');
-  assert.deepEqual(keysOf('chrome.request'), [], 'chrome.request returns to NOTHING');
+  assert.equal(commandById['chrome.request'], undefined, 'the request bar and its row are gone');
   assert.deepEqual(keysOf('chrome.dialogs'), [], 'chrome.dialogs returns to NOTHING');
   assert.deepEqual(keysOf('chrome.page-view'), [], 'chrome.page-view returns to NOTHING');
   assert.deepEqual(keysOf('chrome.library'), [], 'chrome.library returns to NOTHING');
