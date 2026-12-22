@@ -29,6 +29,8 @@ import type { Page } from './model';
 import {cloneBlocks,pagesLeftRefusal} from './model';
 import { installPatternRuntime } from './pattern-runtime';
 import './patterns.css';
+import {brandHtml} from './design/studio';
+import './design/studio.css';
 import {changeReceipt} from './agent/run';
 import {readUiLanguage,detectUiLanguage,saveUiLanguage,isLanguage,setContentLanguage,languageSettingsHtml,controlText,type Language} from './i18n';
 import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_BOARDS,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,type LibraryLimit} from './workspace/library';
@@ -1650,6 +1652,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'hub-archive': {const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;const card=el.closest<HTMLElement>('[data-project-id]');if(card&&!reducedMotion()){card.classList.add('folio-card-leave');await new Promise(r=>setTimeout(r,210));}saveLibrary({...library,entries:library.entries.map(e=>e.project.id===id?{...e,archived:!e.archived}:e)});hubRefresh(d);toast(`‘${entry.project.name}’ · ${entry.archived?homeCopy[uiLanguage].restoredToast:homeCopy[uiLanguage].archivedToast}`);break;}
     case 'hub-duplicate': await duplicateBoard(el.dataset.id!,d);break;
     case 'hub-rename': {if(heldBack(d,'edit.project-rename',el.dataset.id))break;const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry)showModal(ui('Rename','이름 바꾸기'),ui('The board\'s contents stay as they are.','보드 내용은 그대로 보존됩니다.'),renameDialogHtml(uiLanguage,entry.project));break;}
+    case 'brand-kit': showModal(ui('Brand kit','브랜드 키트'),ui('Aphrodite\'s logo, colours, type, voice and cutouts, in one place.','Aphrodite의 로고, 색, 서체, 말투, 컷아웃을 모았습니다.'),brandHtml(uiLanguage),true); break;
     case 'storage-info': showModal(ui('Storage','저장 위치'),ui('Everything stays on this Mac. No account, no cloud.','모든 것이 이 Mac에만 저장됩니다. 계정도, 클라우드도 없습니다.'),storageDialogHtml(uiLanguage,storagePath));break;
     case 'hub-backup': await backupLibrary();break;
     case 'hub-recovery': await saveFile('aphrodite-recovery.json',nativeDesktop?JSON.stringify(await invoke('workspace_recovery'),null,2):store.getItem(LIBRARY_KEY)??store.getItem(LEGACY_KEY)??'{}','application/json');break;

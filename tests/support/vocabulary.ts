@@ -48,6 +48,8 @@ export const kept:Record<string,string>={
   'The file is removed from the folder. Any block still using it shows a gap until you pick another.':LIST,
   'Keep the board as a file and pick it up again any time.':'"pick it up again" is resuming work, not selecting',
   // other modules
+  'Newspaper collage pieces. Use them large on paper, one per screen, never as icons.':SCREEN,
+  '신문 콜라주 조각들. 종이 위에 크게, 한 화면에 하나만, 아이콘으로는 쓰지 않습니다.':SCREEN,
   '프레임 안으로':FRAME_BLOCK,
   'Layout frame':FRAME_BLOCK+' (its library name)',
   '프레임 중첩이 올바르지 않습니다 (순환/누락/깊이 초과).':FRAME_BLOCK,

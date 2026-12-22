@@ -1690,7 +1690,7 @@ const commandsForScheme = scheme => {
     screenShortcut('card-tab', cardTabRefusal, {tab: 'props'}), screenShortcut('card-tab', cardTabRefusal, {tab: 'code'}),
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
-    screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('storage-info'),
+    screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'),
     action('project'), action('notice-open'),
   ]),
   chrome('chrome.shortcuts', 'Show keyboard shortcuts', '키보드 단축키 보기', [

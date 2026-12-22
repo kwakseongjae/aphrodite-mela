@@ -11,6 +11,7 @@ export const helpItems:readonly (HelpItem|'separator')[]=[
   {id:'commands',action:'commands',...words['help.quick'],keys:shortcutLabel('commands')},
   {id:'shortcuts',action:'shortcuts',...words['help.shortcuts'],keys:shortcutLabel('shortcuts')},
   'separator',
+  {id:'brand-kit',action:'brand-kit',...words['help.aphroditeBrandKit']},
   {id:'release-notes',href:'https://github.com/kwakseongjae/aphrodite-mela/releases',...words['help.releaseNotes']},
   {id:'report-issue',href:'https://github.com/kwakseongjae/aphrodite-mela/issues',...words['help.reportAnIssue']},
   'separator',
@@ -20,7 +21,7 @@ export const helpItems:readonly (HelpItem|'separator')[]=[
 /**
  * What the home screen's menu leaves out, and why. Quick actions and the shortcuts sheet are for
  * the board (home's single key is noted at the foot of the sheet), and the interface language has
- * its own control in home's top row. What is left are the two rows that work the same on either screen.
+ * its own control in home's top row. What is left are the three rows that work the same on either screen.
  */
 export const homeOnly=['commands','shortcuts','language-settings'];
 export const homeHelpItems:readonly (HelpItem|'separator')[]=

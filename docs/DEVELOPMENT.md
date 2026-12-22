@@ -33,7 +33,7 @@ npm install
 src/main.ts            render loop, action dispatcher (data-action → case), Space wiring, modes, agent gate
 src/editor/            dock.ts · command-palette.ts · space.ts (camera/frames math) · pointer-editor.ts · page-code.ts
 src/agent/             authority.ts · proposals.ts · bridge.ts (channel parser) · run.ts (receipts)
-src/design/            tokens.ts · fonts.ts · menu-select.ts · icon.ts
+src/design/            studio.ts (brand kit) · tokens.ts · fonts.ts · menu-select.ts · icon.ts
 src/workspace/         home.ts · library.ts · vault.ts · onboarding.ts
 src/vendor/            coverage.ts (single source of truth for adapters) · runtime.tsx · mui/ astryx/ seed/ shadcn/
 src/model.ts           Project/Page/Block types, parseProject validation, initialProject

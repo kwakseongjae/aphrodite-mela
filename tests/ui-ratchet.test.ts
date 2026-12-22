@@ -26,6 +26,7 @@ import {namedColours,declarations,canvasSheets,sheetKind} from './support/css';
  * screen to src/ui never lowers them, and what a design may look like is not this system's to pin.
  */
 const pins:Record<string,{sizes:number,set:string}>={
+  'design/studio.css':{sizes:10,set:'b36eb14f'},
   'editor/pointer-editor.css':{sizes:2,set:'83ba3aab'},
   'style.css':{sizes:9,set:'aa078900'},
   'workspace/vault.css':{sizes:0,set:'0e7d07ee'},
