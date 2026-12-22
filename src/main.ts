@@ -800,7 +800,8 @@ function showReadBoard(read:ReadBoard,notes:string[]){
 }
 /** Counts boards opened: a handler that waited writes only within the opening it began in (0.3-R fix 2 #5), not the same board opened again. */
 let editSession=0;
-function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';screen='editor';closeModal();render(d);}
+/** A board comes on screen as nobody has pressed anything on it yet, the same one opened again too: no block or page is picked, and the card is put away unless it is pinned. */
+function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';pageNamed='';clearTimeout(cardTimer);cardOpen=false;cardLeaving=false;screen='editor';closeModal();render(d);}
 /**
  * Every edit passes through here. What changed is read off the project before and after (see
  * src/ledger/patch.ts), recorded in the ledger under `d` — who made it, through what, and why — and
