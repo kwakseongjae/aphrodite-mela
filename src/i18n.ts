@@ -32,7 +32,7 @@ const controls:Record<string,string>={
  'Saved to disk':'디스크에 저장됨','Not saved to disk':'디스크에 저장되지 않음',
  'Saved locally':'로컬에 저장됨','Unsaved':'저장되지 않음','Saving to disk…':'디스크에 저장 중…',
  'Unsaved · export a backup':'저장되지 않음 · 백업을 내보내세요',
- 'Components':'컴포넌트','Layers':'레이어','Assets':'에셋','Draft':'초안','Approved':'승인됨','Filled':'채움',
+ 'Blocks':'블록','Layers':'레이어','Assets':'에셋','Draft':'초안','Approved':'승인됨','Filled':'채움',
  'Get Vibe':'Get Vibe','Choose design system':'디자인 시스템 선택','Approve direction':'방향 승인','Ready to export':'내보내기 준비됨',
  'Import your DESIGN.md':'DESIGN.md 가져오기','Close dialog':'닫기',
  'Replace reference':'레퍼런스 교체','Upload reference':'레퍼런스 올리기','Analyze reference':'레퍼런스 분석',
@@ -42,7 +42,7 @@ const controls:Record<string,string>={
  'Duplicate page':'페이지 복제','Delete page':'페이지 삭제',
  'Export current workspace':'현재 작업 공간 내보내기','Export disk recovery files':'디스크 복구 파일 내보내기',
  'Back to files':'파일 목록으로','Export file':'파일 내보내기','Download issue proposal':'이슈 제안 내려받기',
- 'Move component up':'컴포넌트 위로','Move component down':'컴포넌트 아래로','Duplicate component':'컴포넌트 복제','Delete component':'컴포넌트 삭제',
+ 'Move the selected block up':'고른 블록 위로','Move the selected block down':'고른 블록 아래로','Duplicate the selected block':'고른 블록 복제','Delete the selected block':'고른 블록 삭제',
  'Language / 언어':'Language / 언어',
 };
 export function controlText(label:string,language:Language){return language==='ko'?(controls[label]??label):label;}
