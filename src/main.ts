@@ -1940,7 +1940,7 @@ function highlightQuick(row:HTMLElement){
 // The pointer carries the highlight: one row is lit at a time, and a row that cannot run is not.
 document.addEventListener('pointermove',e=>{const row=(e.target as HTMLElement).closest?.<HTMLElement>('#command-list [data-palette]');if(row&&!row.classList.contains('is-active')&&row.getAttribute('aria-disabled')!=='true')highlightQuick(row);});
 
-function welcomeModal(){showModal(word('welcome.title',uiLanguage),word('welcome.what',uiLanguage),welcomeHtml(uiLanguage));}
+function welcomeModal(){showModal(word('welcome.title',uiLanguage),word('welcome.what',uiLanguage),welcomeHtml(uiLanguage),false,`<div class="ui-welcome-art"><img src="/brand/cutouts/aphrodite.png" alt="" width="208" height="208" draggable="false"></div>`);}
 function markWelcomed(){onboarding={...onboarding,welcomed:true};writeOnboarding(store,onboarding);syncStateAttributes();}
 window.addEventListener('resize',()=>syncKeysFade());
 document.addEventListener('toggle',e=>{

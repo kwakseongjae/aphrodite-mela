@@ -19,6 +19,11 @@ test('the app carries only the cut-out pictures a screen shows; the rest are kep
  assert.ok(!existsSync('public/brand/sculpture-v2'));
  for(const {file} of JSON.parse(readFileSync('brand/cutouts/manifest.json','utf8')).assets)assert.ok(existsSync('public/brand/cutouts/'+file)!==existsSync('brand/cutouts/'+file),`${file} is kept in one place`);
 });
+test('the Venus is in the app once, in the first-run window',()=>{
+ const main=readFileSync('src/main.ts','utf8'),home=readFileSync('src/workspace/home.ts','utf8');
+ assert.equal(main.split('cutouts/').length-1,1);assert.match(main,/function welcomeModal\(\)\{[^\n]*\/brand\/cutouts\/aphrodite\.png/);assert.doesNotMatch(home,/cutouts/);
+ assert.deepEqual(readdirSync('public/brand/cutouts'),['aphrodite.png']);
+});
 test('custom logo is font-independent vector artwork',()=>{
  assert.match(brandLockup,/fill-rule="evenodd"/);assert.match(brandLockup,/fill="#B48A32"/);
  for(const svg of [brandLockup,brandWordmark])assert.doesNotMatch(svg,/<text|font-family|stroke|✳/);

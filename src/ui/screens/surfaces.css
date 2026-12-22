@@ -39,6 +39,9 @@
 .ui-update .update-menu { position: absolute; right: 0; bottom: calc(100% + var(--ui-space-1)); z-index: 1; }
 
 /* The first-run sheet (src/workspace/onboarding.ts). */
+.ui-welcome-art { height: calc(var(--ui-control-lg) * 6); margin: calc(var(--ui-space-4) * -1) calc((var(--ui-space-3) * 2 + var(--ui-control-md)) * -1) var(--ui-space-4) calc(var(--ui-space-4) * -1); overflow: hidden; background: var(--ui-bg-canvas); }
+.ui-welcome-art > img { display: block; margin: var(--ui-space-3) auto 0; }
+.ui-modal-head:has(.ui-welcome-art) > .ui-icon-btn { position: relative; }
 .ui-welcome { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-4); font-family: var(--ui-font-sans); }
 
 /* The files dialog's body (src/workspace/vault.ts). */
