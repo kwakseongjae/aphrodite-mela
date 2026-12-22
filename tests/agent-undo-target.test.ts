@@ -138,10 +138,8 @@ test('an agent undo naming its own change is refused 409 after the person switch
 });
 
 test('naming an approval step seq on agent undo or redo is still refused 403 (HumanOnlyStep)', async () => {
-  // Person opens approval and approves.
-  await rig.page.keyboard.press('Meta+k');
-  await rig.page.locator('[data-action="approval-show"]').first().click();
-  await rig.page.locator('.review-card [data-action="approve"]').first().click();
+  await rig.page.evaluate('scene.approveControl()');
+  await rig.page.locator('#test-approve').click();
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
   const approvedState = await runAgent('state');
   assert.equal(approvedState.state.approval, 'approved');

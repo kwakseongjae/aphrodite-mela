@@ -147,8 +147,8 @@ test('only a fresh trusted press may approve while an agent is connected',async(
     await page.evaluate("window.aphroditeAgent.run('connect',{},'astra')");
     await page.locator('.ask-dialog [data-action="ask-allow"]').press('Enter');
     assert.equal(await page.evaluate("window.aphroditeAgent.run('state',{},'astra').then(r=>r.state.writes)"),'on');
-    await page.evaluate('scene.pick()');
-    const approve=page.locator('[data-action="approve"]');
+    await page.evaluate('scene.approveControl()');
+    const approve=page.locator('#test-approve');
     await approve.evaluate(el=>(el as HTMLButtonElement).click());
     assert.equal(await page.evaluate('scene.approved()'),false);
     await approve.press('Enter');

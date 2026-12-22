@@ -66,8 +66,8 @@ test('an agent allowed to edit still edits while it is on, and approving is unto
   const got=await page.evaluate('scene.titleEdit("Set by the agent")') as {ok?:boolean;error?:string};
   assert.ok(got.ok,JSON.stringify(got));
   assert.match(await board(),/Set by the agent/);
-  await quick('승인 카드 보기');
-  await page.locator('.review-card [data-action="approve"]').press('Enter');
+  await page.evaluate('scene.approveControl()');
+  await page.locator('#test-approve').press('Enter');
   assert.equal(await page.evaluate('scene.approved()'),true);
 });
 

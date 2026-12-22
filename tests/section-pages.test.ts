@@ -104,7 +104,7 @@ test('without a section page the rail has no add, reference or Get Vibe, and A, 
 });
 
 test('without a section page the palette offers no section tool, but still the new frame and the Archive', () => {
-  const ctx = {hasSelection: false, canUndo: false, canRedo: false, approved: false, viewport: 'desktop' as const};
+  const ctx = {hasSelection: false, canUndo: false, canRedo: false, viewport: 'desktop' as const};
   const none = commandTable({...ctx, sections: false}).map(c => c.action);
   for (const action of ['focus-component-search', 'autofill', 'systems', 'theme-review', 'component-explorer', 'reference', 'add']) assert.ok(!none.includes(action), action);
   assert.ok(none.includes('new-frame'));
@@ -136,7 +136,7 @@ test('the check is the person\'s: an agent\'s section action still goes to the o
 test('choosing Moa from the palette on an empty board adds its own page in one change',async()=>{
   const project=fresh(),screen={...editorActions(project),moaPage,zoom:100,toast:noop,undoable:noop,ui:(en:string)=>en};
   editorCalls(['function commit(','async function action('],screen);
-  const rows=commandTable({hasSelection:false,canUndo:false,canRedo:false,approved:false,viewport:'desktop',sections:hasSectionPage(project)});
+  const rows=commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',sections:hasSectionPage(project)});
   const hit=filterCommands(rows,'Moa','en')[0];
   assert.equal(hit?.action,'moa-recipe');
   await (screen as typeof screen & {action:Function}).action({dataset:{action:hit.action}},personAt({isTrusted:true}),true);

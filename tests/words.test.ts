@@ -37,7 +37,6 @@ test('word() throws on an unfilled placeholder in tests and fills every supplied
   assert.equal(word('quick.none','en',{q:'spin'}),'Quick actions found nothing for “spin”.');
   assert.equal(word('qa.go','en',{name:'Home'}),'Go to page · Home');
   assert.throws(()=>word('qa.go','en'),/missing fill for \{name\}/);
-  assert.throws(()=>word('msg.approveYours','ko'),/missing fill for \{commands\}/);
   assert.throws(()=>word('pageView.backKey','en'),/missing fill for \{key\}/);
   for(const [key,w] of Object.entries(words))assert.deepEqual([...w.en.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort(),[...w.ko.matchAll(/\{(\w+)\}/g)].map(m=>m[1]).sort(),key+': both sides take the same blanks');
 });
@@ -84,7 +83,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     check(connectionMenuHtml({writes:1,allowed:'Claude Code',channel:'127.0.0.1:4410'},lang==='ko'),`connectionMenuHtml(${lang})`);
     covered.add('connection.undoHelp');
 
-    const cmds=commandTable({hasSelection:true,canUndo:true,canRedo:true,approved:false,viewport:'desktop',sections:true,pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'About',active:false}]});
+    const cmds=commandTable({hasSelection:true,canUndo:true,canRedo:true,viewport:'desktop',sections:true,pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'About',active:false}]});
     for(const c of cmds)check(lang==='ko'?c.ko:c.en,`commandTable(${lang}).${c.id}`);
     check(commandPaletteHtml(cmds,'zzyy-none',lang),`commandPaletteHtml(${lang})`);
     for(const k of ['qa.go','qa.theme','qa.add','quick.none'] as const)covered.add(k);
@@ -184,7 +183,7 @@ function written(file:string,src:string){
 }
 test('the surface modules write no sentence of their own: no Korean letter outside the catalogue',()=>{
   const sections:Record<string,string[]>={
-    'src/main.ts':['render','panelBodyHtml','requestBarHtml','itemFactsHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml','reviewCardHtml'],
+    'src/main.ts':['render','panelBodyHtml','requestBarHtml','itemFactsHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml'],
     'src/workspace/onboarding.ts':['welcomeHtml','tourSteps','tourCardHtml'],
     'src/ui/notices.ts':['connectMarkHtml','connectionMenuHtml','troubleMarkHtml'],
   };

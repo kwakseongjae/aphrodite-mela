@@ -148,7 +148,7 @@ test('home, the help menu and the palette offer the same three looks, with the o
   assert.match(home,/<details class="folio-theme"><summary class="ui-icon-btn" aria-label="테마" data-tip="테마 · 어둡게">/);
   assert.deepEqual(rows(helpMenuHtml('en',undefined,undefined,'system')),['system:true','light:false','dark:false'],'the help menu');
   assert.deepEqual(rows(helpMenuHtml('en')),[],'a menu given no theme has none');
-  const looks=commandTable({hasSelection:false,canUndo:false,canRedo:false,approved:false,viewport:'desktop',theme:'light'}).filter(c=>c.action==='hub-theme');
+  const looks=commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',theme:'light'}).filter(c=>c.action==='hub-theme');
   assert.deepEqual(looks.map(c=>c.data?.scheme+':'+(c.check?'current':'')),['system:','light:current','dark:'],'Quick actions');
   assert.ok(!/data-theme=/.test(home+helpMenuHtml('ko',undefined,undefined,'dark')),'no control carries data-theme, which would paint itself in that theme');
 });

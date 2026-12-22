@@ -791,7 +791,7 @@ function showReadBoard(read:ReadBoard,notes:string[]){
     hubCardCache.clear();
   }
   openProject(open.project);
-  toast(notes.length?ui('Board opened as a new board · ','새 보드로 열었습니다 · ')+notes.join(' · '):ui('Board opened as a new board · nothing in it was approved here','새 보드로 열었습니다 · 여기서 승인된 것은 없습니다'));
+  toast(notes.length?ui('Board opened as a new board · ','새 보드로 열었습니다 · ')+notes.join(' · '):ui('Opened as a new board.','새 보드로 열었어요.'));
 }
 /** Counts boards opened: a handler that waited writes only within the opening it began in (0.3-R fix 2 #5), not the same board opened again. */
 let editSession=0;
@@ -909,9 +909,9 @@ function syncStateAttributes(){
   syncTour();
   for(const [k,v] of Object.entries(state))app.setAttribute(`data-${k.replace(/[A-Z]/g,c=>'-'+c.toLowerCase())}`,v);
   const status=document.querySelector('#editor-state');
-  if(status&&page)status.innerHTML='<span class="status-dot"></span>'+stateLine({page:page.name,blocks:page.blocks.length,selectedKind:block?.kind,selectedName:catalog.find(c=>c.kind===block?.kind)?.name,selectedPage:!block&&pagePicked?project.pages.find(p=>p.id===pagePicked)?.name:undefined,system:project.system.name,approved:isApproved(project),viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage});
+  if(status&&page)status.innerHTML='<span class="status-dot"></span>'+stateLine({page:page.name,blocks:page.blocks.length,selectedKind:block?.kind,selectedName:catalog.find(c=>c.kind===block?.kind)?.name,selectedPage:!block&&pagePicked?project.pages.find(p=>p.id===pagePicked)?.name:undefined,system:project.system.name,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage});
 }
-function paletteContext(){const page=shownPage(project);return {media:!!page.media,section:!page.kind,tool:(dockTool==='hand'?'hand':'select') as 'select'|'hand',hasSelection:!!page.blocks.find(b=>b.id===selected),canUndo:edits.undo.length>0,canRedo:edits.redo.length>0,approved:isApproved(project),viewport:(device==='mobile'?'mobile':'desktop') as 'mobile'|'desktop',pages:visiblePages(project).map(p=>({id:p.id,name:p.name,active:p.id===project.activePageId})),sections:hasSectionPage(project),theme,viewOnly:viewOnlyNow()};}
+function paletteContext(){const page=shownPage(project);return {media:!!page.media,section:!page.kind,tool:(dockTool==='hand'?'hand':'select') as 'select'|'hand',hasSelection:!!page.blocks.find(b=>b.id===selected),canUndo:edits.undo.length>0,canRedo:edits.redo.length>0,viewport:(device==='mobile'?'mobile':'desktop') as 'mobile'|'desktop',pages:visiblePages(project).map(p=>({id:p.id,name:p.name,active:p.id===project.activePageId})),sections:hasSectionPage(project),theme,viewOnly:viewOnlyNow()};}
 /** The rows a person last ran from 빠른 실행, newest first: this Mac's, kept for the next empty window. */
 const QUICK_RECENT='aphrodite-quick-recent-v1';
 function quickRecent():string[]{try{const v=JSON.parse(store.getItem(QUICK_RECENT)||'[]');return Array.isArray(v)?v.filter((k):k is string=>typeof k==='string').slice(0,3):[];}catch{return [];}}
@@ -1179,7 +1179,7 @@ function render(d?:Dispatch) {
   if(!libraryRuntimeReady()&&needsLibraryRuntime(project))void loadLibraryRuntime().then(()=>render(d));
   document.documentElement.lang=uiLanguage;
   if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();hydrateIcons();syncStateAttributes();return;}
-  const page = currentPage(project), approved = isApproved(project);
+  const page = currentPage(project);
   syncPagePick();
   // A board is one project's: what the person had gone into, and the frames kept by page id, stay with it (a copy has the same ids).
   // A page wall that did not answer is asked again when a board is opened (src/free-page.ts WALL_ASKS); one that read back no answers at once.
@@ -1199,7 +1199,7 @@ function render(d?:Dispatch) {
   <div class="studio" data-keep="studio" data-panel="${bare?'bare':panels.left==='open'?'open':'folded'}" data-panel-pin="${pins.panel}" data-card="${cardState()}" data-card-arriving="${cardArriving}" data-card-pin="${pins.card}">
     <main class="workbench" data-keep="workbench">
 
-      <div class="canvas-scroll space ui-floor" id="canvas-scroll" data-keep="space" data-tool="${dockTool}"><div class="space-world" id="space-world" data-keep="world">${project.pages.map(p=>{const f=project.space!.frames[p.id];const active=p.id===page.id;const w=frameWidth(f);const free=isFreePage(p),media=p.kind==='media'?p.media:undefined,item=free||!!media;return `<section class="space-frame ui-board-page ${active?'active':''} ${pagePicked===p.id?'is-picked':''} ${p.proposal?'proposal':''} ${enteredPage===p.id?'entered':''}" data-page-id="${esc(p.id)}"${isStarterPage(project,p)?' hidden':''} data-keep="frame:${esc(p.id)}" style="left:${f.x}px;top:${f.y}px;width:${w}px"><header class="frame-head ui-frame-head"><button type="button" class="frame-name" data-action="page" data-id="${esc(p.id)}" data-frame-handle="${esc(p.id)}" data-tip="${word('frame.handleHint',uiLanguage)}">${media?icon(media.mime.startsWith('video/')?'play':'image'):free?icon('file-code-2'):presetIcon[f.preset]}<span class="ui-frame-name">${esc(p.name)}</span>${p.proposal?`<em class="frame-proposal ui-pill ui-pill-agent">${word('frame.proposal',uiLanguage)} · ${esc(p.proposal.label)}</em>`:''}${isApproved(project)&&active?`<em class="frame-approved ui-pill ui-pill-ok">${word('frame.approved',uiLanguage)}</em>`:''}</button><span class="frame-meta">${frameSizeHtml(p,f,w,active&&!media,item)}</span>${p.proposal?`<span class="frame-proposal-actions"><button type="button" class="ui-btn ui-btn-primary" data-action="proposal-accept" data-id="${esc(p.id)}">${word('frame.useThis',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="proposal-keep" data-id="${esc(p.id)}">${word('frame.keepAsPage',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-quiet" data-action="proposal-discard" data-id="${esc(p.id)}">${word('frame.discard',uiLanguage)}</button></span>`:''}</header>${free?freePageItem(p,f):media?mediaItem(p,media,f):''}${active?`<div class="design-page" id="design-canvas" style="${esc(themeVars(project))}"${item?' hidden':''}><button class="canvas-add" data-action="add-section">${icon('plus')}<span>${page.blocks.length ? word('frame.addASection',uiLanguage) : word('frame.firstComponent',uiLanguage)}</span></button></div>`:item?'':`<div class="design-page design-page-inert" style="${esc(themeVars(project))}">${renderTree(p.blocks,project)}</div>`}</section>`;}).join('')}</div></div>
+      <div class="canvas-scroll space ui-floor" id="canvas-scroll" data-keep="space" data-tool="${dockTool}"><div class="space-world" id="space-world" data-keep="world">${project.pages.map(p=>{const f=project.space!.frames[p.id];const active=p.id===page.id;const w=frameWidth(f);const free=isFreePage(p),media=p.kind==='media'?p.media:undefined,item=free||!!media;return `<section class="space-frame ui-board-page ${active?'active':''} ${pagePicked===p.id?'is-picked':''} ${p.proposal?'proposal':''} ${enteredPage===p.id?'entered':''}" data-page-id="${esc(p.id)}"${isStarterPage(project,p)?' hidden':''} data-keep="frame:${esc(p.id)}" style="left:${f.x}px;top:${f.y}px;width:${w}px"><header class="frame-head ui-frame-head"><button type="button" class="frame-name" data-action="page" data-id="${esc(p.id)}" data-frame-handle="${esc(p.id)}" data-tip="${word('frame.handleHint',uiLanguage)}">${media?icon(media.mime.startsWith('video/')?'play':'image'):free?icon('file-code-2'):presetIcon[f.preset]}<span class="ui-frame-name">${esc(p.name)}</span>${p.proposal?`<em class="frame-proposal ui-pill ui-pill-agent">${word('frame.proposal',uiLanguage)} · ${esc(p.proposal.label)}</em>`:''}</button><span class="frame-meta">${frameSizeHtml(p,f,w,active&&!media,item)}</span>${p.proposal?`<span class="frame-proposal-actions"><button type="button" class="ui-btn ui-btn-primary" data-action="proposal-accept" data-id="${esc(p.id)}">${word('frame.useThis',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="proposal-keep" data-id="${esc(p.id)}">${word('frame.keepAsPage',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-quiet" data-action="proposal-discard" data-id="${esc(p.id)}">${word('frame.discard',uiLanguage)}</button></span>`:''}</header>${free?freePageItem(p,f):media?mediaItem(p,media,f):''}${active?`<div class="design-page" id="design-canvas" style="${esc(themeVars(project))}"${item?' hidden':''}><button class="canvas-add" data-action="add-section">${icon('plus')}<span>${page.blocks.length ? word('frame.addASection',uiLanguage) : word('frame.firstComponent',uiLanguage)}</span></button></div>`:item?'':`<div class="design-page design-page-inert" style="${esc(themeVars(project))}">${renderTree(p.blocks,project)}</div>`}</section>`;}).join('')}</div></div>
 
       ${shown.length?'':`<div class="board-empty ui-empty" role="note">${icon('upload','ui-icon ui-icon-lg')}<p class="ui-empty-title">${word('frame.emptyTitle',uiLanguage)}</p><p class="ui-empty-text">${word('frame.emptyHint',uiLanguage)}</p><div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('bot','ui-icon ui-icon-sm')}${word('frame.connectHelp',uiLanguage)}</button></div></div>`}
     </main>
@@ -1213,7 +1213,7 @@ function render(d?:Dispatch) {
     <aside class="inspector ui-frame-card" aria-label="${esc(word('card.label',uiLanguage))}">${inspectorPanelHtml()}</aside>
     <div class="ui-frame-bottom" data-keep="request:${esc(project.id)}">${requestBarHtml()}</div>
     ${bare?bareHintHtml(uiLanguage,viewOnlyNow()):''}
-  </div><span id="editor-state" class="sr-state" role="status" aria-live="polite">${stateLine({page:page.name,blocks:page.blocks.length,selectedKind:page.blocks.find(b=>b.id===selected)?.kind,selectedName:page.blocks.find(b=>b.id===selected)?catalog.find(c=>c.kind===page.blocks.find(b=>b.id===selected)!.kind)?.name:undefined,selectedPage:!page.blocks.some(b=>b.id===selected)&&pagePicked?project.pages.find(p=>p.id===pagePicked)?.name:undefined,system:project.system.name,approved,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage})}</span>`);
+  </div><span id="editor-state" class="sr-state" role="status" aria-live="polite">${stateLine({page:page.name,blocks:page.blocks.length,selectedKind:page.blocks.find(b=>b.id===selected)?.kind,selectedName:page.blocks.find(b=>b.id===selected)?catalog.find(c=>c.kind===page.blocks.find(b=>b.id===selected)!.kind)?.name:undefined,selectedPage:!page.blocks.some(b=>b.id===selected)&&pagePicked?project.pages.find(p=>p.id===pagePicked)?.name:undefined,system:project.system.name,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage})}</span>`);
   const canvas=app.querySelector('#design-canvas')!;
   if(device==='desktop'&&page.blocks.some(b=>b.variant==='app-shell'))canvas.classList.add('moa-desktop');
   const add=canvas.querySelector('.canvas-add')!.outerHTML;
@@ -1234,7 +1234,7 @@ function layoutCommit(command:EditorCommand,e:Event){const d=who(e);if(!d||heldB
 /** What a move in the layer list or on the canvas says: with Undo for the change it made, or the reason nothing changed. */
 function commandDone(message:string,moved?:Change|null){if(moved)undoable(message,moved);else toast(message);}
 /** The card: its tabs, then what the tab shows. A picture or a video has no code, so its card shows 속성 and says why 코드 is off. */
-function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='media',tab=media?'props':cardTab,item=media||isFreePage(page);return `<div class="card-head">${cardTabsHtml(cardTab,uiLanguage,media)}${cardToolsHtml(uiLanguage,pins.card,!isStarterPage(project,page))}</div><div class="card-body" id="card-body" role="tabpanel" aria-labelledby="card-tab-${tab}">${tab!=='code'&&pageNamed===page.id?pagePickedHtml(page):''}${tab==='code'?devPanelHtml(project,page.blocks.find(b=>b.id===selected),uiLanguage):item?itemFactsHtml(page)+reviewCardHtml():inspectorHtml(page)}</div>`;}
+function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='media',tab=media?'props':cardTab,item=media||isFreePage(page);return `<div class="card-head">${cardTabsHtml(cardTab,uiLanguage,media)}${cardToolsHtml(uiLanguage,pins.card,!isStarterPage(project,page))}</div><div class="card-body" id="card-body" role="tabpanel" aria-labelledby="card-tab-${tab}">${tab!=='code'&&pageNamed===page.id?pagePickedHtml(page):''}${tab==='code'?devPanelHtml(project,page.blocks.find(b=>b.id===selected),uiLanguage):item?itemFactsHtml(page):inspectorHtml(page)}</div>`;}
 /**
  * Selecting is not editing, so it does not draw the page again. A full render() replaced the whole
  * canvas on every click — the page flashed and every picture reloaded. Only what shows the selection
@@ -1526,16 +1526,13 @@ function componentCards() {
   const list = catalog.filter(c => `${c.name} ${c.description} ${c.category} ${patternVariants(c.kind).join(' ')}`.toLowerCase().includes(query.toLowerCase()));
   return list.map(c => `<div class="component-card" draggable="true" data-component="${c.kind}"><div class="component-thumbnail thumb-${c.kind}" aria-hidden="true"><div class="mini-nav"><b></b><span></span><span></span></div><div class="mini-body"><div class="mini-lines"><b></b><span></span><span></span><em></em></div><div class="mini-image">${icon(c.icon)}</div></div></div><div class="component-info"><div><strong>${c.name}</strong><span>${c.category}${isPattern(c.kind)?` · ${patternVariants(c.kind).length} ${ui('variants','변형')}`:''}</span></div><button data-action="add" data-kind="${c.kind}" aria-label="Add ${c.name}" data-tip="${ui(`Add ${c.name}`,`${c.name} 추가`)}">${icon('plus')}</button></div></div>`).join('') || `<p class="empty-state">${ui('No matching blocks.','일치하는 블록이 없습니다.')}</p>`;
 }
-/** The approval, at the foot of 속성 whatever page is shown: approving is the board's, and only a person's fresh press. */
-function reviewCardHtml(){const approved=isApproved(project);return `<div class="review-card"><img class="paper-review-art" src="/brand/cutouts/${approved?'paper-dove':'review'}.png" alt="" width="96" height="96"><span class="review-symbol">${icon(approved ? 'circle-check' : 'scan-eye')}</span><strong>${approved ? word('card.approved',uiLanguage) : word('card.consider',uiLanguage)}</strong><p>${word(approved ? 'msg.reviewDone' : 'msg.reviewAsk',uiLanguage)}</p>${button('approve', approved ? 'arrow-up-right' : 'check', approved ? 'Ready to export' : 'Approve direction', approved ? 'primary-button' : 'approve-button', `data-shown="${esc(shownState())}"`)}</div>`;}
 function inspectorHtml(page:Page) {
   const b = page.id===project.activePageId ? page.blocks.find(b => b.id === selected) : undefined;
   const design=`<div class="inspector-title"><span>${ui('Design','디자인')}</span><span class="inspector-kicker">${ui('BOARD TOKENS','보드 토큰')}</span></div>
   <section class="inspector-section"><div class="section-heading"><h2>${ui('Look & feel','분위기와 스타일')}</h2>${iconButton('systems', 'sliders-horizontal', 'Choose design system')}</div><button class="selected-system" data-action="systems"><span class="palette-orb" style="background:${project.system.accent}">${icon('flower-2')}</span><div><strong>${esc(project.system.name)}</strong><small>${esc(boardWords(project.system.description))}</small></div>${icon('chevron-down')}</button><label class="field-label">${ui('Color palette','색상 팔레트')} <span>${ui('Shared across pages','모든 페이지에 공유')}</span></label><div class="color-swatches">${([['accent',ui('Primary','메인')],['background',ui('Background','배경')],['foreground',ui('Foreground','전경')],['surface',ui('Surface','표면')],['line',ui('Line','선')]] as const).map(([key,label])=>{const colour=key==='accent'||key==='background'||key==='foreground'?project.system[key]:resolveTokens(project.system)[key as SemanticToken];return `<span style="background:${colour}" data-tip="${label}: ${colour}"></span>`;}).join('')}</div><div class="color-inputs">${(['accent', 'background', 'foreground'] as const).map((key, i) => `<label><input type="color" aria-label="${['Primary', 'Background', 'Foreground'][i]} color" data-token="${key}" value="${project.system[key]}"><span>${[ui('Primary','메인'), ui('Canvas','캔버스'), ui('Text','텍스트')][i]}</span><code>${project.system[key].toUpperCase()}</code></label>`).join('')}</div><div class="paired-fields"><label>${ui('Typeface','서체')}<select id="font-select" aria-label="Heading typeface"><option value="serif" ${project.system.font === 'serif' ? 'selected' : ''}>${ui('Editorial serif','에디토리얼 세리프')}</option><option value="sans" ${project.system.font === 'sans' ? 'selected' : ''}>${ui('Modern sans','모던 산스')}</option></select></label><label class="font-family-field">${ui('Heading font','제목 서체')}<button type="button" class="font-pick" data-action="font-picker" style="font-family:${esc(fontStack({family:project.system.headingFamily,category:project.system.font}))}"><span>${esc(project.system.headingFamily??(project.system.font==='serif'?ui('Editorial serif','에디토리얼 세리프'):ui('Modern sans','모던 산스')))}</span>${icon('chevron-down')}</button></label><label>${ui('Radius','모서리')}<select id="radius-select" aria-label="Corner radius">${[0, 2, 4, 8, 12, 16, 24, 32, 48].map(v => `<option ${v === project.system.radius ? 'selected' : ''} value="${v}">${v} px</option>`).join('')}</select></label></div><details class="token-group"${tokensOpen?' open':''}><summary>${ui('Semantic colours','의미 색상')}<em>${semanticTokens.filter(t=>project.system[t]).length}/${semanticTokens.length}</em></summary><div class="color-inputs">${semanticTokens.map(name=>{const resolved=resolveTokens(project.system)[name];const set=!!project.system[name];return `<label${set?'':' class="token-inherited"'}><input type="color" aria-label="${name}" data-token="${name}" value="${resolved}"><span>${semanticLabel(name)}</span><code>${set?resolved.toUpperCase():ui('default','기본값')}</code></label>`;}).join('')}</div><p class="token-note">${ui('Left alone, each is what the page is painted with today. A design system that names one takes over.','비워두면 지금 페이지가 칠해지는 값 그대로입니다. 디자인 시스템이 지정하면 그쪽이 이깁니다.')}</p></details><button class="text-link" data-action="design-md">${icon('file-text')}${ui('View DESIGN.md','DESIGN.md 보기')}${icon('arrow-up-right')}</button></section>`;
   const part=`<section class="inspector-section component-inspector"><div class="section-heading"><h2>${b ? ui('Selected block','고른 블록') : ui('Block properties','블록 속성')}</h2>${icon('box')}</div>${b ? `<div class="selected-component-label">${icon(catalog.find(c => c.kind === b.kind)!.icon)}<strong>${catalog.find(c => c.kind === b.kind)!.name}</strong><span>${control(b.filled ? 'Filled' : 'Draft')}</span></div><label class="edit-field">${b.kind === 'navigation' || b.kind === 'footer' ? ui('Brand name','브랜드명') : ui('Heading','제목')}<textarea data-field="title" rows="2" autocomplete="off" aria-label="Block heading">${esc(b.title)}</textarea></label><label class="edit-field">${ui('Content','본문')}<textarea data-field="text" rows="3" autocomplete="off" aria-label="Block content">${esc(b.text)}</textarea></label><label class="edit-field">${ui('Label / action','라벨 / 동작')}<input data-field="label" autocomplete="off" aria-label="Block action label" value="${esc(b.label)}"></label>${b.kind === 'hero' || b.kind === 'products' ? `<button class="upload-inline" data-action="block-image">${icon('image-plus')}${ui('Replace image','이미지 교체')}</button>` : ''}<div class="block-tools">${iconButton('move-up', 'arrow-up', 'Move the selected block up', page.blocks[0]?.id === b.id ? 'disabled' : '')}${iconButton('move-down', 'arrow-down', 'Move the selected block down', page.blocks.at(-1)?.id === b.id ? 'disabled' : '')}${iconButton('duplicate-block', 'copy', 'Duplicate the selected block')}<span></span>${iconButton('delete-block', 'trash-2', 'Delete the selected block')}</div>` : `<p class="panel-description">${esc(word('msg.pickToEdit',uiLanguage))}</p>`}</section>`;
   // 0.3-N4: the card comes with a selection, so what was picked leads.
-  return `${b?part+design:design+part}
-  ${reviewCardHtml()}`;
+  return b?part+design:design+part;
 }
 function focusModal(){
   if(fatalUp())return;
@@ -1678,9 +1675,9 @@ function openExport(){exportChoice={scripts:false,videos:'beside'};exportHistory
 /** What goes out with the board (0.3-R ④): its pictures and videos, how many and how big, and how many it came without stay here. */
 function paintCarried(){const carried=modalRoot.querySelector<HTMLElement>('[data-export-carried]'),history=exportHistory;if(carried)void carriedSummary(boardToSend()).then(text=>{if(carried.isConnected&&exportHistory===history){carried.textContent=text;carried.hidden=!text;}});}
 function exportModal(requested = 'prompt') {
-  const approved = isApproved(project), page = shownPage(project), own = !!page.kind, sections = hasSectionPage(project);
+  const page = shownPage(project), own = !!page.kind, sections = hasSectionPage(project);
   const view = sections ? requested : 'prompt';
-  showModal(ui('Export','내보내기'), sections ? ui('Export the design you reviewed as files for the next step.','확인한 디자인을 다음 작업에 쓸 파일로 내보내요.') : ui('Save this board, or the page in view, as a file.','이 보드나 보고 있는 페이지를 파일로 저장해요.'), exportBodyHtml({sections, ko: uiLanguage === 'ko', approved, shown: shownState(), view, code: !sections ? '' : view === 'prompt' ? buildPrompt(project) : view === 'design' ? designMarkdown(project) : own ? '' : pageHtml(project, page), pageCard: own ? pageExportHtml(page) : '', pages: project.pages.length, boardExtension: BOARD_FILE.extension, ...(project.ledger?.changes.length ? {history: exportHistory} : {}), labels: {copyPrompt: control('Copy prompt'), bundle: control('Download handoff .zip')}}));
+  showModal(ui('Export','내보내기'), sections ? ui('Save this board as a file, or as files for building it in code.','이 보드를 파일로 저장하거나, 코드로 만들 때 쓸 파일로 내보내요.') : ui('Save this board, or the page in view, as a file.','이 보드나 보고 있는 페이지를 파일로 저장해요.'), exportBodyHtml({sections, ko: uiLanguage === 'ko', view, code: !sections ? '' : view === 'prompt' ? buildPrompt(project) : view === 'design' ? designMarkdown(project) : own ? '' : pageHtml(project, page), pageCard: own ? pageExportHtml(page) : '', pages: project.pages.length, boardExtension: BOARD_FILE.extension, ...(project.ledger?.changes.length ? {history: exportHistory} : {}), labels: {copyPrompt: control('Copy prompt'), bundle: control('Download handoff .zip')}}));
   const activeIndex = project.pages.findIndex(p => p.id === page.id);
   const htmlTab = modalRoot.querySelector<HTMLElement>('[data-action="export-tab"][data-view="html"]');
   if (htmlTab) htmlTab.textContent = own ? `${fileName({...project,name:page.name},'html')}` : activeIndex === 0 ? 'index.html' : `page-${activeIndex + 1}.html`;
@@ -1822,7 +1819,7 @@ function sameBoard():()=>boolean{const id=project.id,session=editSession;return 
  * press router establishes that origin. A named agent action always passes false.
  */
 async function action(el: HTMLElement, given: Dispatch | undefined, trusted = false) {
-  if(humanOnlyBlocked(el.dataset.action,{trusted})){toast(el.dataset.action?.startsWith('choice')?word('choice.no.person_only',uiLanguage):el.dataset.action?.startsWith('kind')?word('kind.yours',uiLanguage):word('msg.approveYours',uiLanguage,{commands:shortcutLabel('commands')}));return;}
+  if(humanOnlyBlocked(el.dataset.action,{trusted})){toast(el.dataset.action?.startsWith('choice')?word('choice.no.person_only',uiLanguage):el.dataset.action?.startsWith('kind')?word('kind.yours',uiLanguage):word('msg.approveYours',uiLanguage));return;}
   // Who may edit is decided the same way: allowing, declining, the switch and disconnecting run only from the person's own input.
   if(isDoorAction(el.dataset.action)&&!trusted){toast(ui('Who may edit is yours to decide: press it yourself.','편집 허용은 사람이 정합니다. 직접 눌러 주세요.'));return;}
   const act = el.dataset.action;
@@ -1886,8 +1883,6 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       const receipt=on?(saved?'lock.on':'lock.unsavedOn'):(saved?'lock.off':'lock.unsavedOff');
       toast(word(receipt,uiLanguage));render(d);break;
     }
-    // 빠른 실행's way to the approval: it brings the card in on 속성 and the approval card into view, and approves nothing (only the person's press on Approve direction does).
-    case 'approval-show': {if(bare){bare=false;render(d);}if(cardTab!=='props'){cardTab='props';paintCard();}showCard(false,d);requestAnimationFrame(()=>app.querySelector<HTMLElement>('.ui-frame-card .review-card')?.scrollIntoView({block:'nearest'}));break;}
     case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next))break;if(next==='code'&&shownPage(project).media){toast(word('card.codeOffMedia',uiLanguage));break;}if(bare){bare=false;render(d);}if(next!==cardTab){cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();}showCard(false,d);break;}
     case 'dock-select': dockTool='select';selected='';render(d);break;
     case 'dev-copy': {const payload=devPanelCopyPayload(app,el.dataset.copyTarget??'');if(payload===null)break;try{await navigator.clipboard.writeText(payload);toast(ui('Copied','복사했습니다'));}catch{toast(ui('Could not copy. Select the text and copy it.','복사하지 못했습니다. 텍스트를 선택해 복사하세요.'));}break;}
@@ -2248,7 +2243,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       break;
     }
     case 'save-project': if (await saveFile(fileName(project, 'aphrodite.json'), JSON.stringify(project, null, 2), 'application/json')) toast(ui('Board saved as a file','보드를 파일로 저장했습니다')); break;
-    case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(d,`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId));await bounded(flushDisk());openProject(loaded);});toast(ui('Board imported unapproved · 기존 보드는 보존됩니다.','보드를 승인되지 않은 상태로 가져왔습니다 · 기존 보드는 보존됩니다.')); }); break;
+    case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(d,`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId));await bounded(flushDisk());openProject(loaded);});toast(ui('Opened as a new board. Your other boards are kept.','새 보드로 열었어요. 다른 보드는 그대로예요.')); }); break;
     case 'new-project': await guardSwitch();showModal(ui('New board','새 보드'), ui('Your other boards stay in the library. You can open them again any time.','기존 보드는 보관함에 그대로 남습니다. 언제든 다시 열 수 있습니다.'), `<form id="new-project-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" autocomplete="off" required maxlength="100" placeholder="${ui('Your next idea','다음 아이디어')}" value="Untitled board"></label><button class="primary-button full-width" type="submit">${ui('Create board','보드 만들기')}</button></form>`); break;
     case 'add-page': showModal(ui('New page','새 페이지'), ui('It takes the board\'s design system as it is.','보드의 디자인 시스템을 그대로 이어받습니다.'), `<form id="page-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" autocomplete="off" required maxlength="60" placeholder="${ui('About, Collection, Contact...','소개, 컬렉션, 연락처…')}"></label><button class="primary-button full-width" type="submit">${ui('Create page','페이지 만들기')}</button></form>`); break;
     case 'page-menu': {const page=bound?pageForAction:shownPage(project);showModal(word('pageView.page',uiLanguage), ui('Rename the page, or duplicate it to start the next page.','페이지 이름을 바꾸거나 복제해 다음 페이지의 시작점으로 쓰세요.'), `<form id="page-rename-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" autocomplete="off" required maxlength="60" value="${esc(page.name)}"></label><button class="primary-button" type="submit">${ui('Rename page','페이지 이름 변경')}</button></form><div class="project-menu-actions">${button('duplicate-page', 'copy', 'Duplicate page', 'secondary-button')}${button('delete-page', 'trash-2', 'Delete page', 'secondary-button', project.pages.length === 1 ? `aria-disabled="true" data-why="${esc(word('why.onlyPage',uiLanguage))}"` : '')}</div>`);bindCardTarget(modalRoot,page);break;}
@@ -2260,16 +2255,12 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'agent-disconnect': setAllowed([]);lease=null;askState=null;refreshConnection();toast(ui('Agents can read, but no longer edit.','에이전트는 읽기만 할 수 있습니다.'));break;
   }
 }
-// Some browsers leave a field focused on a button press. Commit it synchronously without scrolling
-// the control away. Only this focus transfer may update a review button that is already being pressed.
-let fieldDestination:HTMLButtonElement|undefined;
+// Some browsers leave a field focused on a button press. Commit it synchronously without scrolling the control away.
 app.addEventListener('pointerdown',e=>{
   const field=document.activeElement;
   if(!e.isTrusted||!e.isPrimary||e.button!==0||!field?.closest('.inspector')||!typedInto(field))return;
   const button=(e.target as Element).closest<HTMLButtonElement>('.ui-frame-card button,.ui-rail button');
-  if(!button)return;
-  fieldDestination=button;
-  try{button.focus({preventScroll:true});}finally{fieldDestination=undefined;}
+  button?.focus({preventScroll:true});
 });
 document.addEventListener('click', e => {
   if(performance.now()<suppressClickUntil){e.stopPropagation();e.preventDefault();suppressClickUntil=0;return;}
@@ -2330,42 +2321,9 @@ function paintEditedBlock(b:Block,layoutOnly=false){
   const move=document.querySelector<HTMLElement>('.editor-move');if(move)move.setAttribute('aria-label',`Move ${b.title}`);
   document.querySelectorAll<HTMLElement>('.editor-handle').forEach(h=>h.setAttribute('aria-label',`Resize ${b.title} ${h.dataset.handle}`));
   const filled=app.querySelector('.selected-component-label>span');if(filled)filled.textContent=control(b.filled?'Filled':'Draft');
-  if(!isApproved(project)){
-    app.querySelector('.frame-approved')?.remove();
-    const badge=app.querySelector('.draft-badge');if(badge){badge.textContent=control('Draft');badge.classList.remove('approved');}
-  }
   app.querySelector('[data-action="undo"]')?.toggleAttribute('disabled',!edits.undo.length);
   app.querySelector('[data-action="redo"]')?.toggleAttribute('disabled',!edits.redo.length);
-  paintFieldReview();
   syncStateAttributes();
-}
-/** Each approval control names one shown board. A different edit retires it, even if the pointer is
- * still down or its click handler is awaiting dispatch. Only the field this very press left belongs to it. */
-function paintFieldReview(){
-  const review = document.querySelector('.review-card');
-  const approve=review?.querySelector('button');
-  if(!review||!approve)return;
-  const template=document.createElement('template');template.innerHTML=reviewCardHtml();
-  const next=template.content.firstElementChild!,button=next.querySelector('button')!;
-  if(approve.dataset.shown===button.dataset.shown)return;
-  if(approve!==fieldDestination){
-    bindCardTarget(next,shownPage(project));review.replaceWith(next);hydrateIconsIn(next);
-    return;
-  }
-  if(approve.className!==button.className){
-    const box=approve.getBoundingClientRect();
-    for(const selector of ['img','.review-symbol','strong','p'])review.querySelector(selector)!.replaceWith(next.querySelector(selector)!);
-    approve.className=button.className;
-    approve.querySelector('span')!.textContent=button.querySelector('span')!.textContent;
-    approve.firstElementChild!.replaceWith(button.firstElementChild!);
-    hydrateIconsIn(review);
-    // The two labels have different button heights. Keep even the pressed edge in place for this gesture.
-    approve.style.setProperty('--review-press-height',box.height+'px');
-    approve.addEventListener('pointerdown',()=>approve.style.removeProperty('--review-press-height'),{once:true});
-    const inspector=approve.closest<HTMLElement>('.inspector')!;
-    inspector.scrollTop+=approve.getBoundingClientRect().top-box.top;
-  }
-  approve.dataset.shown = shownState();
 }
 document.addEventListener('change', e => {
   if(screen==='home')return;

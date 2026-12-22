@@ -556,7 +556,8 @@ test('zoom-fit, page fit, history leaving/nothing-to-step, and stepRefusals brea
   // 4. stepRefusals: refused approval undo returns 403, leaves the board approved, and records no ledger change or write count.
   await page.evaluate("scene.resetDoor(['claude-code'], false, true)");
   await page.evaluate('scene.pick()');
-  await page.locator('.review-card [data-action="approve"]').press('Enter');
+  await page.evaluate('scene.approveControl()');
+  await page.locator('#test-approve').press('Enter');
   assert.equal(await page.evaluate('scene.approved()'), true, 'person approved the board');
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
   const approveState = await runAgent('state');
