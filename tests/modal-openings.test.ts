@@ -77,10 +77,10 @@ test('opening a dialog focuses its first field, primary action or keep answer an
   editorCalls(['function showModal(','function focusModal(','function offerLink(',"addEventListener('message'"],screen);
   const {showModal}=screen as typeof screen & {showModal:Function};
   const project={id:'board',name:'Board'};
-  const exported=exportBodyHtml({sections:true,ko:false,view:'prompt',code:'',pageCard:'',pages:1,boardExtension:'aphrodite',labels:{copyPrompt:'Copy',bundle:'Save ZIP'}});
+  const exported=exportBodyHtml({sections:true,ko:false,pageCard:'',boardExtension:'aphrodite'});
   const cases=[
     [renameDialogHtml('en',project),'name'],['<button>Back</button><textarea hidden></textarea><select disabled></select><textarea name="brief"></textarea>','brief'],
-    ['<button>Back</button><select name="language"></select>','language'],[exported,'download-bundle'],
+    ['<button>Back</button><select name="language"></select>','language'],[exported,'download-board-file'],
     [deleteDialogHtml('en',project),'close-modal'],[workspaceDeleteDialogHtml('ko','w',2),'close-modal'],
     ['<iframe></iframe>','dialog'],['<div class="connect-switch"><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="agent-connect-toggle" aria-pressed="true">On</button></div>','dialog'],[commandPaletteHtml([],'','en'),'command-search'],
     // 0.3-G2b: a dialog that opens without a press starts on what loses nothing, which it names.

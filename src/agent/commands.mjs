@@ -79,7 +79,7 @@ const deletePageRefusal = 'Agents cannot press delete-page; there is no named op
 const pageRenameRefusal = 'Agents cannot press page-menu; call aphrodite_apply_edits with {"op":"page","page_id":…,"name":…} instead.';
 const vibeControlRefusal = 'Get Vibe is the person\'s control; write words and pictures directly with aphrodite_apply_edits update ops.';
 const directionControlRefusal = 'Reference analysis and direction comparison are the person\'s controls.';
-const exportDialogRefusal = 'Agents cannot press export or export-tab; call aphrodite_export_contract or aphrodite_export_files instead.';
+const exportDialogRefusal = 'Agents cannot press export; call aphrodite_export_contract or aphrodite_export_files instead.';
 const previewControlRefusal = 'Agents cannot press preview; call aphrodite_get_render with page_id instead.';
 const zoomFrameRefusal = 'Agents cannot press zoom-frame; call act page with the page\'s id and nav: "fit" (with reason and base_revision) to show one page, or act zoom-fit for the whole board.';
 const devCopyRefusal = 'Agents cannot press dev-copy; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
@@ -918,7 +918,7 @@ const commandsForScheme = scheme => {
     },
     ...plain,
     surfaces: BOTH_PANEL,
-    controls: [screenShortcut('export', exportDialogRefusal), screenShortcut('export-tab', exportDialogRefusal), action('download-bundle')],
+    controls: [screenShortcut('export', exportDialogRefusal), action('download-bundle')],
     route: {method: 'POST', path: '/agent/export'},
     example: {format: 'files'},
     mcp: {
@@ -1591,7 +1591,7 @@ const commandsForScheme = scheme => {
     ...plain,
     surfaces: UI,
     controls: [
-      action('save-project'), action('disk-backup'), action('save-design'), action('save-omd-issue'),
+      action('save-project'), action('disk-backup'), action('save-omd-issue'),
       action('proposal-export'), action('hub-backup'), action('hub-recovery'), action('vault-download'), action('vault-export'),
       /* The person's answer to a close that could not save (0.3-R ⑤): keep the board as a file, then close. */
       listener('close-keep'),
@@ -1615,7 +1615,7 @@ const commandsForScheme = scheme => {
     input: NOTHING,
     ...plain,
     surfaces: UI,
-    controls: [action('copy-prompt'), action('copy-storage-path'), screenShortcut('dev-copy', devCopyRefusal), personControl('request-copy')],
+    controls: [action('copy-storage-path'), screenShortcut('dev-copy', devCopyRefusal), personControl('request-copy')],
   },
   {
     /* What a screen that could not be drawn said, copied for a report: the person's, read before it is taken anywhere (0.3-G2b fix 1). */
@@ -1802,7 +1802,7 @@ const commandsForScheme = scheme => {
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
     screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'),
-    action('design-md'), action('project'), action('omd-issue'), screenShortcut('preview', previewControlRefusal), action('notice-open'),
+    action('project'), action('omd-issue'), screenShortcut('preview', previewControlRefusal), action('notice-open'),
   ]),
   chrome('chrome.shortcuts', 'Show keyboard shortcuts', '키보드 단축키 보기', [
     action('shortcuts'),

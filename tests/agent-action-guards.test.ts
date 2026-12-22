@@ -7,7 +7,6 @@ const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(
 
 const ALSO_CLOSED_SHORTCUTS: Array<{control: string; mustMention: RegExp; paletteQuery?: string}> = [
   {control: 'export', mustMention: /aphrodite_export_contract.*aphrodite_export_files/i, paletteQuery: 'Export'},
-  {control: 'export-tab', mustMention: /aphrodite_export_contract.*aphrodite_export_files/i},
   {control: 'preview', mustMention: /aphrodite_get_render/i, paletteQuery: 'Preview'},
   {control: 'zoom-frame', mustMention: /zoom-fit|page/i, paletteQuery: 'Zoom to the selected page'},
   {control: 'dev-copy', mustMention: /aphrodite_get_contract/i},
