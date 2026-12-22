@@ -1396,7 +1396,7 @@ const commandsForScheme = scheme => {
     ledger: sources('editor:change', 'assembly:new-page'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('add-page'), form('page-form'), action('new-frame'), form('frame-form'),
+    controls: [action('new-frame'), form('frame-form'),
       action('new-frame-preset', {preset: 'desktop'}), action('new-frame-preset', {preset: 'tablet'}), action('new-frame-preset', {preset: 'mobile'})],
   },
   {

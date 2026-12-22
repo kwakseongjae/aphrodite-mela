@@ -95,7 +95,6 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'frame.blockLabel':{title:'Hero',kind:'hero'},
     'connect.lead':{undo:shortcutLabel('undo')},
     'ask.undo':{undo:shortcutLabel('undo')},
-    'frame.madeAdd':{add:shortcutLabel('add-component')},
     'bar.line':{request:'Tighten spacing',board:'Light Atelier',pick:''},
     'bar.linePick':{name:'Hero'},
     'status.selectedPage':{name:'Home'},

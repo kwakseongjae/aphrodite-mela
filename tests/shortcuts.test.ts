@@ -2297,9 +2297,7 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
     assert.ok(conn.includes('⌘Z'), `${lang} connection menu includes ⌘Z`);
   }
 
-  // frame-form toast mentions pressing A only when hasSectionPage(project) holds.
   const mainSrc = readSrc('main.ts');
-  assert.match(mainSrc, /if\(form\.id==='frame-form'\)[^\n]*hasSectionPage\(project\)/, 'frame-form gates the Press A hint on hasSectionPage(project)');
   assert.doesNotMatch(mainSrc, /Help \(\?\) → Agent connection|도움말\(\?\) → 에이전트 연결/, 'askModal does not point at removed Help (?) → Agent connection');
 });
 

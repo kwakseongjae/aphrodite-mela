@@ -53,7 +53,7 @@ test('rule 1: keys 1 and 2 change nothing, and what the Dev mode showed is the c
   await page.keyboard.press('2');assert.equal(await page.locator('.inspector').innerHTML(),before,'2 alone');await page.keyboard.press('1');
   assert.equal(await page.locator('.inspector').innerHTML(),before);
   await page.locator('[data-action="card-tab"][data-tab="code"]').click();
-  assert.ok(await page.locator('.inspector .page-code pre').count(),'the code tab shows the page\'s html');
+  assert.ok(await page.locator('.inspector .ui-page-code pre').count(),'the code tab shows the page\'s html');
   assert.equal(await page.locator('.card-tabs').getAttribute('data-at'),'1','the thumb moved to 코드');
   assert.equal(await page.locator('#app').getAttribute('data-card-tab'),'code');
   await page.reload();await page.evaluate('scene.board()');

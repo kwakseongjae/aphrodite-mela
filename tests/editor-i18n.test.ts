@@ -59,5 +59,5 @@ test('the sentences outside the catalogue name pages and blocks with the same wo
 
 test('a new page left without a name is called Page / 페이지 (0.3-N7c fix 1, review R8)',()=>{
   const branch=main.slice(main.indexOf("if(form.id==='frame-form')"));
-  assert.match(branch.slice(0,branch.indexOf('\n')),/\.trim\(\)\.slice\(0,60\)\|\|ui\('Page','페이지'\);/);
+  assert.match(branch.slice(0,branch.indexOf('\n')),/name\.slice\(0,60\)\|\|ui\('Page','페이지'\)/);
 });

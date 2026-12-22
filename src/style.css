@@ -307,8 +307,9 @@ input[type=color]:not(:where(.design-page *))::-webkit-color-swatch{border:1px s
 .design-page-inert{pointer-events:none}
 /* The person's design is drawn light whatever the app's theme or the Mac's (0.3-L5): the page and every frame are light, so a page's own dark-mode rule, its fields and its scrollbars read light. */
 .design-page,iframe{color-scheme:light}
-.board-item{position:relative;width:100%;overflow:hidden;background:var(--ui-bg-page)}
+.board-item{container-type:inline-size;position:relative;width:100%;overflow:hidden;background:var(--ui-bg-page)}
 .board-frame{display:block;width:100%;height:100%;border:0}
+.board-item>*{--ui-page-share:6cqw}
 .board-shield{position:absolute;inset:0;cursor:default}
 .space-frame.entered .board-shield{display:none}
 .space-frame.entered{outline:2px solid var(--ui-select)}

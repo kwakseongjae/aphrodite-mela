@@ -109,7 +109,7 @@ test('every text field the app draws asks the browser for no suggestions of earl
 
 test('the walk flags a field whose autocomplete is taken away, and only that one',()=>{
   const main=readFileSync(new URL('main.ts',src),'utf8');
-  const at=main.indexOf('id="page-form"'),start=main.indexOf('<input',at),end=main.indexOf('>',start)+1;
+  const at=main.indexOf('id="frame-form"'),start=main.indexOf('<input',at),end=main.indexOf('>',start)+1;
   const tag=main.slice(start,end).replace(/\sautocomplete="[^"]*"/,'');
   const withOff=main.slice(0,start)+tag.replace('<input','<input autocomplete="off"')+main.slice(end);
   const without=main.slice(0,start)+tag+main.slice(end);

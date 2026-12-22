@@ -113,7 +113,7 @@ for(const m of submitBody.matchAll(/form\.id\s*===\s*'([a-z][a-z0-9-]*)'/g))form
 for(const m of submitBody.matchAll(/\[((?:'[a-z0-9-]+',?\s*)+)\]\.includes\(form\.id\)/g))for(const id of m[1].matchAll(/'([a-z0-9-]+)'/g))forms.add(id[1]);
 
 test('every form the submit handler answers to is some row’s control, and every row’s form is answered',()=>{
-  assert.ok(forms.size>=13,`found ${forms.size} forms`);
+  assert.ok(forms.size>=9,`found ${forms.size} forms`);
   for(const id of forms)assert.ok(formControls.has(id),`the form "${id}" is in no row`);
   for(const id of formControls)assert.ok(forms.has(id),`a row names the form "${id}", which the submit handler does not answer`);
 });
@@ -135,6 +135,8 @@ test('every edit committed outside a dispatcher is a gesture some row names',()=
   const covered=[
     actionBody,changeBody,submitBody,
     between(main,'function applyBatch(','(window as unknown as {aphroditeAgent'),
+    // Called by the new-page action and form alone.
+    between(main,'function makePage(','\n}\n'),
   ];
   const lines=main.split('\n');
   let offset=0,outside=0;

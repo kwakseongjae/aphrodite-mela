@@ -112,7 +112,11 @@
 .ui-card-page-row > span { flex: 1 1 auto; color: var(--ui-text-2); }
 .ui-card-page-row > .ui-btn { gap: calc(var(--ui-space-1) + var(--ui-space-1) / 2); }
 /* 코드: the page's own HTML under the button that copies it (src/editor/page-code.ts). */
-.page-code { display: grid; justify-items: start; gap: var(--ui-space-3); margin: 0; padding: var(--ui-space-4); }
-.page-code > pre { justify-self: stretch; max-height: calc(var(--ui-control-lg) * 12); margin: 0; padding: var(--ui-space-3); overflow: auto; border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); color: var(--ui-text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
-.page-code > pre > code { font: inherit; }
-.page-code > .ui-help { margin: 0; }
+.ui-page-code { display: grid; justify-items: start; gap: var(--ui-space-3); margin: 0; padding: var(--ui-space-4); }
+.ui-page-code > pre { justify-self: stretch; max-height: calc(var(--ui-control-lg) * 12); margin: 0; padding: var(--ui-space-3); overflow: auto; border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); color: var(--ui-text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ui-page-code > pre > code { font: inherit; }
+.ui-page-code > .ui-help { margin: 0; }
+/* A page made here and not filled yet, and the width asked for only when it is a custom one (main.ts blankHtml, new-frame). */
+.ui-board-blank { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: var(--ui-space-5); text-align: center; word-break: keep-all; background: var(--ui-bg-page); color: var(--ui-text-2); font-family: var(--ui-font-sans); font-size: min(calc(var(--ui-text-13) * var(--inv, 1)), var(--ui-page-share)); line-height: 1.5; }
+.page-view .ui-board-blank { font-size: var(--ui-text-14); }
+.ui-modal form:not(:has(option[value="custom"]:checked)) .ui-only-custom { display: none; }

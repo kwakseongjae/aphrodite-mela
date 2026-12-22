@@ -18,7 +18,7 @@ export function pageCode(project: Project, page: Page): string {
 /** The 코드 tab: the HTML of the page the card is about, and the button that copies it. */
 export function pageCodeHtml(project: Project, language: Language): string {
   const page = shownPage(project);
-  if (isStarterPage(project, page)) return `<p class="ui-help page-code">${esc(word('frame.emptyTitle', language))}</p>`;
+  if (isStarterPage(project, page)) return `<p class="ui-help ui-page-code">${esc(word('frame.emptyTitle', language))}</p>`;
   const code = pageCode(project, page), cut = code.length > SHOWN_CODE;
-  return `<div class="page-code"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="copy-page-html">${icon('copy', 'ui-icon ui-icon-sm')}<span>${esc(word('code.copy', language))}</span></button><pre class="ui-mono" tabindex="0" aria-label="${esc(word('code.label', language))}"><code>${esc(cut ? code.slice(0, SHOWN_CODE) + '…' : code)}</code></pre>${cut ? `<p class="ui-help">${esc(word('code.cut', language))}</p>` : ''}</div>`;
+  return `<div class="ui-page-code"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="copy-page-html">${icon('copy', 'ui-icon ui-icon-sm')}<span>${esc(word('code.copy', language))}</span></button><pre class="ui-mono" tabindex="0" aria-label="${esc(word('code.label', language))}"><code>${esc(cut ? code.slice(0, SHOWN_CODE) + '…' : code)}</code></pre>${cut ? `<p class="ui-help">${esc(word('code.cut', language))}</p>` : ''}</div>`;
 }

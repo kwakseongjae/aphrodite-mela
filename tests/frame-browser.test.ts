@@ -283,3 +283,22 @@ test('an empty conversation is folded until an agent connects or has worked here
   await page.evaluate('scene.home()');await open();
   assert.equal(await panel(),'open','another view the person keeps open stays open');
 });
+
+test('새 페이지 makes an empty html page of the chosen width that says an agent fills it, and the sentence goes once one has',async()=>{
+  const {page}=rig,shown=async()=>JSON.parse(await page.evaluate<string>('scene.boardJson()'));
+  await page.evaluate('scene.board("Empty")');await page.evaluate('scene.mark()');
+  await page.locator('.ui-rail [data-pop="rail-new"]').click();await page.locator('.ui-pop [data-preset="mobile"]').click();
+  let board=await shown();const made=board.pages.find((p:any)=>p.id===board.activePageId);
+  assert.equal(made.kind,'html');assert.equal(made.html,'','the sentence is the board\'s, not the page\'s');assert.deepEqual(made.blocks,[]);
+  assert.equal(await page.locator('.space-frame.active').evaluate(el=>(el as HTMLElement).style.width),'390px');
+  assert.match(await page.locator('.space-frame.active .ui-board-blank').innerText(),/^[^.]+[.]$/,'one sentence');
+  await page.keyboard.press('p');assert.ok(await page.locator('.page-view .ui-board-blank').isVisible());await page.keyboard.press('Escape');
+  await page.locator('.ui-rail [data-pop="rail-new"]').click();await page.locator('.ui-pop [data-action="new-frame"]').click();
+  assert.equal(await page.locator('#frame-form [name="width"]').isVisible(),false,'a width is asked only for a custom size');
+  await page.locator('#frame-form [name="name"]').fill('Second');await page.keyboard.press('Enter');
+  board=await shown();assert.equal(board.pages.find((p:any)=>p.name==='Second').kind,'html');
+  const got=await page.evaluate(async id=>{const agent=(window as any).aphroditeAgent;return agent.run('apply',{ops:[{op:'html_set',page_id:id,html:'<h1>Hello</h1>'}],reason:'Fill the page',base_revision:(await agent.run('state')).revision},'claude-code');},made.id);
+  assert.ok(got.ok,JSON.stringify(got));
+  await page.locator(`iframe[data-frame-page="${made.id}"]`).waitFor({state:'attached'});
+  assert.equal(await page.locator(`.space-frame[data-page-id="${made.id}"] .ui-board-blank`).count(),0);
+});
