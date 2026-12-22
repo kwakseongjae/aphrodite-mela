@@ -2109,7 +2109,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'local-scope': {const scope=el.dataset.scope;if(scope!=='all'&&scope!=='project'&&scope!=='global'){fail('local-scope requires data.scope ("all", "project", or "global").',400);break;}localScope=scope as LocalScope;refreshLibraryPanel();break;}
     case 'local-delete': {const id=el.dataset.id!;const image=readableImages(localLibrary).find(i=>i.id===id);if(!image)break;
       showModal(ui('Delete this picture?','이 사진을 삭제할까요?'),esc(image.name),`<p class="panel-description">${ui('The file is removed from the folder. Any block still using it shows a gap until you pick another.','폴더에서 파일이 삭제됩니다. 이 사진을 쓰던 블록은 다른 사진을 고를 때까지 빈 자리로 남습니다.')}</p><div class="ui-modal-foot ui-modal-foot-plain"><button class="ui-btn ui-btn-secondary ui-btn-md" data-action="close-modal">${ui('Keep it','그대로 두기')}</button><button class="ui-btn ui-btn-danger ui-btn-md" data-action="local-delete-confirm" data-id="${esc(id)}">${icon('trash-2','ui-icon ui-icon-sm')}${ui('Delete','삭제')}</button></div>`,'confirm');break;}
-    case 'local-delete-confirm': {if(heldBack(d,'edit.image'))break;const id=el.dataset.id!;if(recordShows(id)){toast(word('record.picture',uiLanguage));break;}try{await invoke('image_library_delete',{id,project:project.id});}catch(error){toast(String(error));break;}forgetLocal(id);await loadLocalLibrary(true);closeModal();refreshLibraryPanel();render(d);toast(ui('Deleted','삭제했습니다'));break;}
+    case 'local-delete-confirm': {if(heldBack(d,'outside.image-delete')||heldBack(d,'edit.image'))break;const id=el.dataset.id!;if(recordShows(id)){toast(word('record.picture',uiLanguage));break;}try{await invoke('image_library_delete',{id,project:project.id});}catch(error){toast(String(error));break;}forgetLocal(id);await loadLocalLibrary(true);closeModal();refreshLibraryPanel();render(d);toast(ui('Deleted','삭제했습니다'));break;}
     case 'local-refresh': forgetLocal();await loadLocalLibrary(true);refreshLibraryPanel();toast(ui('Library refreshed','라이브러리를 새로고침했습니다'));break;
     case 'open-link': {const link=linkOut(el.dataset.href??'');if(!trusted||'refused' in link)break;closeModal();if(nativeDesktop)void invoke('open_link',{url:link.href}).catch(()=>toast(ui('Could not open that link.','링크를 열지 못했습니다.')));else window.open(link.href,'_blank','noopener,noreferrer');break;}
     case 'local-reveal': if(!nativeDesktop){fail('The image library is desktop only.');break;}try{const dir=await invoke<string>('image_library_reveal',{project:localScope==='project'?project.id:undefined});toast(dir);}catch(error){fail(String(error));toast(String(error));}break;
@@ -2649,7 +2649,7 @@ function recordAnswers(c:AgentCommand):KindRefusal|undefined{
     case 'rename': return recordRefuses('edit.project-rename',c.projectId??(screen==='editor'?project.id:''));
     case 'archive':case 'restore': return kindOf(entryOf(c.projectId))==='record'?recordRefusal():undefined;
     case 'keep': return c.scope==='global'?undefined:recordRefuses('outside.keep');
-    case 'library': return c.action==='import'&&c.scope==='project'?recordRefuses('outside.image-import'):c.action==='delete'&&recordShows(c.id)?recordRefusal():undefined;
+    case 'library': return c.action==='import'&&c.scope==='project'?recordRefuses('outside.image-import'):c.action==='delete'?(screen==='editor'?recordRefuses('outside.image-delete'):undefined)??(recordShows(c.id)?recordRefusal():undefined):undefined;
     default: return undefined;
   }
 }
@@ -2861,7 +2861,8 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
         // An agent's picture added to the library never takes it off the list of what the board came without (0.3-R fix 4 #1): the answer says so.
         let held:string|undefined;
         const scope=c.scope==='project'?project.id:undefined;
-        if(c.action==='delete'){try{await invoke('image_library_delete',{id:c.id,project:project.id});}catch(error){return {error:String(error)};}forgetLocal(c.id);}
+        // Off the editor no board is open: only a picture every board shares can go, never one from the folder of the board left in memory.
+        if(c.action==='delete'){try{await invoke('image_library_delete',{id:c.id,...(screen==='editor'?{project:project.id}:{})});}catch(error){return {error:String(error)};}forgetLocal(c.id);}
         if(c.action==='import'){try{const added=await invoke<{id:string}>('image_library_import',{name:c.name,base64:(c.base64??'').replace(/\s+/g,''),project:scope});if(added?.id){const kept=heldFromAgent(project,`local:${added.id}`);if(kept)held=kept;}}catch(error){return {error:String(error)};}}
         // Listing is a read: it neither writes the shared localLibrary cache nor bumps its generation, on Home or on a board.
         let lib:LocalLibrary|undefined;
