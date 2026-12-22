@@ -65,7 +65,7 @@
         <div class="window-bar"><i></i><i></i><i></i><span>Aphrodite — Shape before you build.</span></div>
         <img src="assets/shots/space-en.webp" data-src-en="assets/shots/space-en.webp" data-src-ko="assets/shots/space-ko.webp" width="2400" height="1430" alt="Aphrodite editor: three frames — a desktop landing page, a mobile page and an English variant — on one open canvas, with the floating dock, the component library on the left and project tokens on the right." loading="lazy">
       </div>
-      <p class="shot-caption" data-i18n="shot.caption">The studio. Paper theme, local files, nothing in the cloud.</p>
+      <p class="shot-caption" data-i18n="shot.caption">The Space. Every page is a frame on one open canvas — desktop, mobile, or a custom width — with real components and project tokens.</p>
     </section>
 
     <section class="screens" aria-labelledby="screens-h2">
@@ -77,12 +77,12 @@
         <li>
           <div class="window small"><div class="window-bar"><i></i><i></i><i></i></div><img src="assets/shots/home-en.webp" data-src-en="assets/shots/home-en.webp" data-src-ko="assets/shots/home-ko.webp" width="1600" height="954" alt="Aphrodite home: project cards with previews, filters, search and a paper-collage hero." loading="lazy"></div>
           <h3 data-i18n="screens.s1.h">Your projects, on this Mac</h3>
-          <p data-i18n="screens.s1.p">Home keeps every project as a card with a live preview. Favourites, archive, right-click menus, and a brand kit for the studio itself. Nothing leaves the machine.</p>
+          <p data-i18n="screens.s1.p">Home keeps every project as a card with a live preview. Favourites, archive, right-click menus, and a brand kit for the studio itself. The app uploads none of your projects.</p>
         </li>
         <li>
           <div class="window small"><div class="window-bar"><i></i><i></i><i></i></div><img src="assets/shots/agent-en.webp" data-src-en="assets/shots/agent-en.webp" data-src-ko="assets/shots/agent-ko.webp" width="1600" height="990" alt="Aphrodite in Agent mode: a banner names the operating agent, the inspector shows scope, locked actions and a receipt timeline." loading="lazy"></div>
           <h3 data-i18n="screens.s2.h">Hand the screen to an agent</h3>
-          <p data-i18n="screens.s2.p">Agent mode delegates the same UI to a computer-use agent with a scope you choose. Every edit is receipted, approval stays yours, and you can take control back at any time.</p>
+          <p data-i18n="screens.s2.p">Agent mode delegates the same UI to a computer-use agent with a scope you choose. Every edit is receipted, and you can take control back at any time.</p>
         </li>
         <li>
           <div class="window small"><div class="window-bar"><i></i><i></i><i></i></div><img src="assets/shots/dev-en.webp" data-src-en="assets/shots/dev-en.webp" data-src-ko="assets/shots/dev-ko.webp" width="1600" height="954" alt="Aphrodite in Dev mode: read-only inspect panel with component identity, tokens as CSS, rendered markup and copy buttons." loading="lazy"></div>
@@ -121,7 +121,7 @@
         <li>
           <span class="num">03</span>
           <h3 data-i18n="how.s3.h">Make it real</h3>
-          <p data-i18n="how.s3.p">Approve the direction and export a contract: PROMPT.md, DESIGN.md, tokens.json, the rendered HTML and a project file — everything Codex or Claude Code needs to build exactly what you approved. Or connect them straight to the workbench: one claude mcp add or codex mcp add, and the built-in MCP server hands them the live design — reading always, changing only after you turn it on.</p>
+          <p data-i18n="how.s3.p">Approve the direction and export a contract: PROMPT.md, DESIGN.md, tokens.json, the rendered HTML and a project file — everything Codex or Claude Code needs to build exactly what you approved. Or connect them straight to the workbench: one claude mcp add or codex mcp add, and the MCP server in the GitHub repository hands them the live design — reading always, changing only after you turn it on.</p>
         </li>
       </ol>
     </section>
@@ -135,7 +135,7 @@
         <li><h3 data-i18n="feat.f1.h">Local-first</h3><p data-i18n="feat.f1.p">Projects live on your Mac. No account, no cloud, no generation credits. Export files whenever you want a backup.</p></li>
         <li><h3 data-i18n="feat.f2.h">Built for agents, too</h3><p data-i18n="feat.f2.p">Real DOM, named buttons, stable data-actions and keyboard paths. A computer-use agent can drive the same workbench you do.</p></li>
         <li><h3 data-i18n="feat.f3.h">Design systems as tokens</h3><p data-i18n="feat.f3.p">Atelier, Karrot-inspired, Toss-inspired, Mono. Change one, every page follows. Pull explicit colors from your own DESIGN.md.</p></li>
-        <li><h3 data-i18n="feat.f4.h">Reference, read on-device</h3><p data-i18n="feat.f4.p">OCR with Apple Vision, color and region candidates from pixels. Nothing leaves your machine.</p></li>
+        <li><h3 data-i18n="feat.f4.h">Reference, read on-device</h3><p data-i18n="feat.f4.p">OCR with Apple Vision, color and region candidates from pixels. All of this runs on your Mac.</p></li>
         <li><h3 data-i18n="feat.f5.h">Three directions, one decision</h3><p data-i18n="feat.f5.p">Honest layout variants of the same components — not generated guesses. Pick one, keep the rest.</p></li>
         <li><h3 data-i18n="feat.f6.h">Approval that means something</h3><p data-i18n="feat.f6.p">Any change to text, images, system or structure clears the approval. What you export is what you saw.</p></li>
       </ul>
@@ -162,26 +162,31 @@
     <section class="leaves" id="leaves">
       <div class="section-head">
         <span class="eyebrow" data-i18n="leaves.eyebrow">What leaves this Mac</span>
-        <h2 data-i18n="leaves.h2">Three connections. That is the whole list.</h2>
+        <h2 data-i18n="leaves.h2">The app uploads none of your work.</h2>
       </div>
       <ul class="leaves-list">
         <li>
           <span class="leaves-when" data-i18n="leaves.l1.when">The version check</span>
           <code>github.com</code>
-          <span class="leaves-why" data-i18n="leaves.l1.why">On its own, at most every six hours. Can be switched off.</span>
+          <span class="leaves-why" data-i18n="leaves.l1.why">On its own, at most every six hours. Can be switched off. A new version is downloaded only when you ask for it.</span>
         </li>
         <li>
           <span class="leaves-when" data-i18n="leaves.l2.when">Install, in the typeface picker</span>
           <code>github.com</code>
-          <span class="leaves-why" data-i18n="leaves.l2.why">The font file you asked for. Enforced in Rust, not by convention.</span>
+          <span class="leaves-why" data-i18n="leaves.l2.why">The font file you asked for.</span>
         </li>
         <li>
           <span class="leaves-when" data-i18n="leaves.l3.when">Look it up, on a saved reference</span>
           <code data-i18n="leaves.l3.host">the address you typed</code>
-          <span class="leaves-why" data-i18n="leaves.l3.why">Reads that one page for its title and picture.</span>
+          <span class="leaves-why" data-i18n="leaves.l3.why">Reads that page for its title, then fetches the picture it points to, which may be at another address.</span>
+        </li>
+        <li>
+          <span class="leaves-when" data-i18n="leaves.l4.when">An agent you connect</span>
+          <code data-i18n="leaves.l4.host">its model's company</code>
+          <span class="leaves-why" data-i18n="leaves.l4.why">It can read the project you have open and the references you saved, and what it reads goes to the company whose model it uses. The app does not send this itself; the agent does.</span>
         </li>
       </ul>
-      <p class="leaves-close" data-i18n="leaves.close">The first happens by itself; the other two only because you pressed something. None of them carries anything about you or your work — and there is no switch anywhere that would change that.</p>
+      <p class="leaves-close" data-i18n="leaves.close">The version check happens by itself; the font and the look-up wait for a press. An agent needs no press in the app to read: reading works whenever the app is open.</p>
     </section>
 
     <section class="download" id="download">
