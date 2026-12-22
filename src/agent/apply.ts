@@ -32,11 +32,16 @@ export type BatchResult = {ok: true; project: Project; selected: string; created
 type Focus = {selected: string; created: string[]; duplicated: Duplicated[]; hidden: ReadonlySet<string>; place: typeof placeFrame};
 type OpError = string | {error: string; status?: number};
 const notFound = (error: string): OpError => ({error, status: 404});
-/** The last op of a patch that removes one of `ids`, and the page it removes. */
-function lastRemoval(patch: readonly PatchOp[], ids: ReadonlySet<string>): {index: number; id: string} {
-  for (let i = patch.length - 1; i >= 0; i--) { const op = patch[i]; if (op.op === 'remove_page' && ids.has(op.page_id)) return {index: i, id: op.page_id}; }
+/** The last op of a patch that removes one of `ids`, puts it in or sets its `proposal`, and the page it names. */
+function lastOn(patch: readonly PatchOp[], ids: ReadonlySet<string>): {index: number; id: string} {
+  for (let i = patch.length - 1; i >= 0; i--) {
+    const op = patch[i], id = op.op === 'insert_page' ? op.page.id : op.op === 'remove_page' || (op.op === 'set' && op.on === 'page' && op.field === 'proposal') ? op.page_id : undefined;
+    if (id !== undefined && ids.has(id)) return {index: i, id};
+  }
   return {index: -1, id: [...ids][0] ?? ''};
 }
+/** A page marked a proposal of itself: a received board may hold one (src/model.ts proposalSource), a batch may not make one (0.3-N1c fix 3). */
+const ofItself = (page: Page | undefined): boolean => page?.proposal !== undefined && page.proposal.fromPageId === page.id;
 /** What an agent is told about a new board's hidden first page, which no agent write removes or copies (0.3-N1c fix 1, fix 2). */
 const hiddenRefusal = (id: string): {error: string; status: number} => ({error: `page ${id} is not shown yet: it is the empty page a new board starts with. Make a page with {"op": "html_page", …}, or {"op": "page", …} for a section page, instead.`, status: 409});
 /** A page hidden when the batch began that the board no longer holds, or undefined. */
@@ -310,18 +315,19 @@ function attempt(project: Project, batch: {ops: Op[]; patch?: PatchOp[]; pageId?
       throw error;
     }
     const goneHidden = lostHidden(focus.hidden, next);
-    if (goneHidden) return {ok: false, index: lastRemoval(batch.patch, new Set([goneHidden])).index, part: 'patch', ...hiddenRefusal(goneHidden)};
+    if (goneHidden) return {ok: false, index: lastOn(batch.patch, new Set([goneHidden])).index, part: 'patch', ...hiddenRefusal(goneHidden)};
     // What the patch removed is held to what every removal is (src/model.ts pagesLeftRefusal), named by the patch op that removed it.
     const removed = [...was.keys()].filter(id => !next.pages.some(p => p.id === id));
     const left = removed.length ? pagesLeftRefusal([...was.values()], next.pages) : undefined;
     if (left) {
-      const at = lastRemoval(batch.patch, new Set(removed.filter(id => left === 'no-page' || !was.get(id)!.proposal)));
+      const at = lastOn(batch.patch, new Set(removed.filter(id => left === 'no-page' || !was.get(id)!.proposal)));
       return {ok: false, index: at.index, part: 'patch', ...keepsOne(at.id, left)};
     }
     // A patch can say anything the model can hold, so the result is held to what a saved project must be.
     try { next = parseProject(JSON.stringify(next), 'en'); }
     catch (error) { return {ok: false, index: -1, part: 'patch', error: `the patch would leave the project invalid: ${error instanceof Error ? error.message : String(error)}`}; }
     for (const page of next.pages) {
+      if (ofItself(page) && !ofItself(was.get(page.id))) return {ok: false, index: lastOn(batch.patch, new Set([page.id])).index, part: 'patch', error: `page ${page.id} cannot be a proposal of itself. Name the page it was made from in "fromPageId".`, status: 409};
       const problem = typeof page.html === 'string' && page.html !== was.get(page.id)?.html ? htmlProblem(page.html) : undefined;
       if (problem) return {ok: false, index: -1, part: 'patch', error: `page ${page.id}: ${problem}`};
       // A media item points at a file on the board, so it is made where the file is put there (media_add, 0.3-P2).

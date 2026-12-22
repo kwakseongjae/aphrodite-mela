@@ -29,7 +29,7 @@ function play(run: number): void {
   const proposal = (id: string, from: string): Page => ({id, name: id, blocks: [makeBlock('hero')], proposal: {fromPageId: from, label: 'Option', kind: 'agent'}});
   let p: Project = rnd() < .5 ? newBoard('New') : initialProject();
   // A received board may hold a proposal of itself, and proposals of it; no batch makes one.
-  if (rnd() < .6) { p.pages.push(proposal('own', 'own')); if (rnd() < .5) p.pages.push(proposal('of-own', 'own')); }
+  if (rnd() < .7) p.pages.push(proposal('own', 'own'), proposal('of-own', 'own'), proposal('of-own-2', 'own'));
   if (rnd() < .3) { p.pages = p.pages.filter(x => x.proposal || !p.pages.some(own)); p.activePageId = p.pages[0].id; delete p.starter; }
   ensureSpace(p);
   const h = newHistory(p);
