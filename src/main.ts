@@ -2942,7 +2942,8 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
             const bytes=await exportBundle(board,go.local,go.host,{history});
             const saved=await saveFile(name,bytes,'application/zip');
             if(!saved)return {error:'the person cancelled the save'};
-            if(history)toast(ui('Handoff exported with the change history in it: who changed what and why, and what was deleted.','변경 기록까지 담아 핸드오프를 내보냈어요. 누가 무엇을 왜 고쳤는지와 지운 내용도 들어 있어요.'));
+            // Seen even over a request to edit: the save dialog showed the person a file name and nothing of this.
+            if(history)notice(ui('Handoff exported with the change history in it: who changed what and why, and what was deleted.','변경 기록까지 담아 핸드오프를 내보냈어요. 누가 무엇을 왜 고쳤는지와 지운 내용도 들어 있어요.'));
             return {saved:name,approved:isApproved(board),...(history?{history:'The board\'s change history is inside this zip: who changed what, the reason each change was given, and the words of deleted pages. Whoever gets the file can read it, so tell the person.'}:{})};
           }catch(error){return {error:String(error)};}
         }
