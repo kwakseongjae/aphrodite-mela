@@ -1,7 +1,12 @@
-import {test} from 'node:test';
+import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
+import {strFromU8,unzipSync} from 'fflate';
 import {isApproved,parseProject,type Project} from '../src/model';
+import {exportBodyHtml} from '../src/editor/export-view';
+import {LIBRARY_KEY} from '../src/workspace/library';
+import {keyboardBrowser} from './support/keyboard-browser';
 
 /* A board as 0.2.5 saved it, made with that version's own code: a reference picture, a description, a page made from the reference, one still offered as a proposal, and an approval. */
 const raw=readFileSync(new URL('./support/board-0.2.5.json',import.meta.url),'utf8');
@@ -20,4 +25,78 @@ test('what a reference analysis left is still read strictly: one wrong value ref
     const p=old();Object.assign(p.pages[1].referenceEvidence!,wrong);
     assert.throws(()=>parseProject(JSON.stringify(p)),/레퍼런스 분석 기록이 올바르지 않습니다/,JSON.stringify(wrong));
   }
+});
+
+let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
+before(async()=>{rig=await keyboardBrowser();});
+after(async()=>{await rig?.close();});
+const board=async()=>JSON.parse(await rig.page.evaluate('scene.boardJson()') as string) as Project;
+/** Home with that board in the library, as 0.2.5 kept it, and the board opened from its card. */
+async function open(language='ko'){
+  const {page}=rig,at='2026-09-23T09:00:00.000Z';
+  await page.goto('http://localhost/');
+  await page.evaluate(([key,project,language,at])=>{localStorage.clear();localStorage.setItem('aphrodite-ui-language',language);localStorage.setItem('aphrodite-onboarding-v1',JSON.stringify({welcomed:true,toured:true}));localStorage.setItem(key,JSON.stringify({version:1,entries:[{project:JSON.parse(project),updatedAt:at,createdAt:at,pinned:false,archived:false}]}));},[LIBRARY_KEY,raw,language,at]);
+  await page.goto('http://localhost/');
+  await page.locator('[data-project-id="board-from-0-2-5"] [data-action="hub-open"]').first().click();await page.locator('.ui-rail').waitFor();
+}
+beforeEach(async()=>{const {page}=rig;await page.setViewportSize({width:1440,height:900});await page.route('**/assets/*',route=>route.fulfill({body:Buffer.from('iVBORw0KGgo=','base64'),contentType:'image/png'}));});
+const picture='.ui-assets-reference',remove='[data-action="remove-reference"]';
+
+test('the reference picture of an old board is shown in 자료 with one control, 빼기, and taking it out is one change the person can undo',async()=>{
+  await open();const {page}=rig,was=await board();
+  await page.evaluate("scene.view('assets')");
+  assert.equal(await page.locator(picture).getAttribute('src'),was.reference);
+  assert.equal(await page.locator(remove).count(),1);assert.equal(await page.locator(remove).innerText(),'빼기');
+  await page.locator(remove).click();
+  let now=await board();
+  assert.equal('reference' in now,false);assert.equal(await page.locator(picture).count(),0);assert.equal(await page.locator(remove).count(),0);
+  assert.deepEqual(now.ledger!.changes.map(c=>[c.author.kind,c.source,c.view]),[['person','editor:change',false]],'one change, the person\'s');
+  assert.deepEqual([now.pages,now.brief,now.system],[was.pages,was.brief,was.system],'nothing else moved');
+  await page.locator('#toast [data-action="undo"]').click();
+  now=await board();assert.equal(now.reference,was.reference,'and the undo beside the notice brings it back');assert.equal(await page.locator(picture).count(),1);
+});
+
+test('only the person takes the picture out: an agent is refused on every surface, and so is anyone on a view-only board',async()=>{
+  await open();const {page}=rig,was=await board();
+  await page.evaluate("scene.resetDoor(['claude-code'],false)");
+  for(const surface of ['loopback','mcp','inApp']){
+    const reply=await page.evaluate(surface=>(window as any).aphroditeAgent.run('act',{action:'remove-reference',data:{},reason:'Tidy'},'claude-code',surface),surface) as {status?:number};
+    assert.equal(reply.status,403,surface+': '+JSON.stringify(reply));
+  }
+  await page.evaluate("scene.view('assets')");await page.evaluate(id=>(window as any).scene.storeLock(id,true),was.id);
+  await page.locator(remove).click();
+  const now=await board();assert.equal(now.reference,was.reference);assert.equal(now.ledger?.changes.length??0,0);
+});
+
+test('the picture can be taken out of a board that has no page of sections left',async()=>{
+  await open();const {page}=rig;await page.evaluate("scene.freePages(['One'])");await page.evaluate("scene.view('assets')");
+  assert.equal(await page.locator(picture).count(),1);
+  await page.locator(remove).click();assert.equal('reference' in await board(),false);
+});
+
+const choice='[data-export-brief]',words=/people who read at night/;
+async function saved(action:string){const [file]=await Promise.all([rig.page.waitForEvent('download',{timeout:20_000}),rig.page.locator(`#modal-root [data-action="${action}"]`).click()]);const files=unzipSync(new Uint8Array(await readFile(await file.path())));return Object.entries(files).filter(([n])=>/json$|md$|html$/.test(n)).map(([n,b])=>[n,strFromU8(b)] as const);}
+const openExport=async()=>{await rig.page.locator('.ui-cluster [data-action="export"]').click();await rig.page.locator('#modal-root [data-action="download-board-file"]').waitFor();};
+
+test('the export dialog says an old board\'s description goes along, in its own words, and both files go without it once it is left out',async()=>{
+  await open();const {page}=rig;await openExport();
+  assert.equal(await page.locator(choice).count(),1);assert.equal(await page.locator(choice).isChecked(),true);
+  assert.match(await page.locator('.export-brief').innerText(),/예전에 적은 설명도 함께 담기[\s\S]*people who read at night/);
+  for(const action of ['download-board-file','download-bundle'])assert.ok((await saved(action)).some(([,text])=>words.test(text)),action+': said, and so it is');
+  await page.locator('#modal-root .ui-check:has([data-export-brief])').click();
+  for(const action of ['download-board-file','download-bundle']){
+    const files=await saved(action);assert.ok(files.length);
+    for(const [name,text] of files)assert.doesNotMatch(text,words,action+' '+name);
+    const kept=JSON.parse(files.find(([n])=>n===(action==='download-bundle'?'project.aphrodite.json':'board.json'))![1]);
+    assert.equal(kept.brief,'');assert.equal('approvedFingerprint' in kept,false,'what was approved had the description in it');
+  }
+  assert.match((await board()).brief,words,'the board keeps it either way');
+  await page.keyboard.press('Escape');await openExport();assert.equal(await page.locator(choice).isChecked(),true,'each time the dialog opens it is asked again');
+});
+
+test('a board with no description is asked nothing about one, and the words on it are shown as words',()=>{
+  const base={sections:false,ko:true,pageCard:'',boardExtension:'aph'};
+  assert.doesNotMatch(exportBodyHtml(base),/data-export-brief/);
+  const html=exportBodyHtml({...base,brief:{text:'<b>Lamp</b> '+'가'.repeat(500),on:true}});
+  assert.match(html,/&lt;b&gt;Lamp/);assert.ok(html.length<exportBodyHtml(base).length+900,'the first words of a long one');
 });
