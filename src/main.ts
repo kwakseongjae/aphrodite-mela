@@ -111,7 +111,7 @@ import {listen as tauriListen} from '@tauri-apps/api/event';
 import {readOnboarding,writeOnboarding,welcomeHtml} from './workspace/onboarding';
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
 import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,dotGap,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
-import {devPanelHtml,devPanelCopyPayload} from './editor/dev-panel';
+import {pageCode,pageCodeHtml} from './editor/page-code';
 import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly,quickKey} from './editor/command-palette';
 import {word} from './ui/words';
 import {installTips} from './ui/tooltip';
@@ -1194,7 +1194,7 @@ function layoutCommit(command:EditorCommand,e:Event){const d=who(e);if(!d||heldB
 /** What a move in the layer list or on the canvas says: with Undo for the change it made, or the reason nothing changed. */
 function commandDone(message:string,moved?:Change|null){if(moved)undoable(message,moved);else toast(message);}
 /** The card: its tabs, then what the tab shows. A picture or a video has no code, so its card shows 속성 and says why 코드 is off. */
-function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='media',tab=media?'props':cardTab,item=media||isFreePage(page);return `<div class="card-head">${cardTabsHtml(cardTab,uiLanguage,media)}${cardToolsHtml(uiLanguage,pins.card,!isStarterPage(project,page))}</div><div class="card-body" id="card-body" role="tabpanel" aria-labelledby="card-tab-${tab}">${tab!=='code'&&pageNamed===page.id?pagePickedHtml(page):''}${tab==='code'?devPanelHtml(project,page.blocks.find(b=>b.id===selected),uiLanguage):item?itemFactsHtml(page):inspectorHtml(page)}</div>`;}
+function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='media',tab=media?'props':cardTab,item=media||isFreePage(page);return `<div class="card-head">${cardTabsHtml(cardTab,uiLanguage,media)}${cardToolsHtml(uiLanguage,pins.card,!isStarterPage(project,page))}</div><div class="card-body" id="card-body" role="tabpanel" aria-labelledby="card-tab-${tab}">${tab!=='code'&&pageNamed===page.id?pagePickedHtml(page):''}${tab==='code'?pageCodeHtml(project,uiLanguage):item?itemFactsHtml(page):inspectorHtml(page)}</div>`;}
 /**
  * Selecting is not editing, so it does not draw the page again. A full render() replaced the whole
  * canvas on every click — the page flashed and every picture reloaded. Only what shows the selection
@@ -1843,7 +1843,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     }
     case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next))break;if(next==='code'&&shownPage(project).media){toast(word('card.codeOffMedia',uiLanguage));break;}if(bare){bare=false;render(d);}if(next!==cardTab){cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();}showCard(false,d);break;}
     case 'dock-select': dockTool='select';selected='';render(d);break;
-    case 'dev-copy': {const payload=devPanelCopyPayload(app,el.dataset.copyTarget??'');if(payload===null)break;try{await navigator.clipboard.writeText(payload);toast(ui('Copied','복사했습니다'));}catch{toast(ui('Could not copy. Select the text and copy it.','복사하지 못했습니다. 텍스트를 선택해 복사하세요.'));}break;}
+    case 'copy-page-html': {const page=shownPage(project);if(isStarterPage(project,page)||page.media)break;try{await navigator.clipboard.writeText(pageCode(project,page));toast(word('code.copied',uiLanguage));}catch{toast(word('code.copyFailed',uiLanguage));}break;}
     case 'home-sidebar': toggleHomeSidebar(d);break;
     case 'ws-switch': {const id=el.dataset.id;if(!id){fail('ws-switch requires data.id naming a workspace.',400);break;}if(!workspaces.workspaces.some(w=>w.id===id)){fail(`No workspace "${id}".`,404);break;}if(id===workspaces.activeId)break;saveWorkspaces(setActiveWorkspace(workspaces,id),d.author.kind==='agent');hubCardCache.clear();hubQuery='';render(d);break;}
     case 'ws-new': wsAvatarDraft=undefined;workspaceModal(undefined);break;

@@ -81,7 +81,7 @@ const vibeControlRefusal = 'Get Vibe is the person\'s control; write words and p
 const directionControlRefusal = 'Reference analysis and direction comparison are the person\'s controls.';
 const exportDialogRefusal = 'Agents cannot press export; call aphrodite_export_contract or aphrodite_export_files instead.';
 const zoomFrameRefusal = 'Agents cannot press zoom-frame; call act page with the page\'s id and nav: "fit" (with reason and base_revision) to show one page, or act zoom-fit for the whole board.';
-const devCopyRefusal = 'Agents cannot press dev-copy; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
+const copyHtmlRefusal = 'Agents cannot press copy-page-html; read the page with aphrodite_get_page_html instead.';
 const cardTabRefusal = 'Agents cannot press card-tab; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
 const commandsModalRefusal = 'Agents cannot press commands; call aphrodite_use_interface with action "act" for allowed controls or aphrodite_apply_edits to edit.';
 const explorerInspectRefusal = 'Agents cannot press explorer-inspect; call aphrodite_list_components to inspect available components instead.';
@@ -1614,7 +1614,7 @@ const commandsForScheme = scheme => {
     input: NOTHING,
     ...plain,
     surfaces: UI,
-    controls: [action('copy-storage-path'), screenShortcut('dev-copy', devCopyRefusal), personControl('request-copy')],
+    controls: [action('copy-storage-path'), screenShortcut('copy-page-html', copyHtmlRefusal), personControl('request-copy')],
   },
   {
     /* What a screen that could not be drawn said, copied for a report: the person's, read before it is taken anywhere (0.3-G2b fix 1). */

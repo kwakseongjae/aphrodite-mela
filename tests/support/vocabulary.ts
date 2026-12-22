@@ -36,8 +36,6 @@ export const kept:Record<string,string>={
   'You keep the screen. {undo} takes back an agent’s change like your own.':SCREEN,
   '화면은 그대로 쓰시면 돼요. 에이전트가 고친 것도 {undo}로 되돌려요.':SCREEN,
   '무엇이든 {undo}로 되돌립니다. 화면은 그대로 쓰시면 됩니다.':SCREEN,
-  'You see the pages side by side and pick the one that works. Deciding the direction is always yours.':LIST,
-  '환영 화면 다시 보기':SCREEN+' (the welcome screen)',
   'This frame cannot hold anything nested deeper. Choose another place to insert.':FRAME_BLOCK,
   '이 프레임에는 더 깊게 중첩할 수 없습니다. 삽입 대상을 바꾸세요.':FRAME_BLOCK,
   '채울 항목을 선택하세요.':CHOOSE,
@@ -46,7 +44,6 @@ export const kept:Record<string,string>={
   // main.ts
   '복사하지 못했어요. 글을 선택해서 복사해 주세요.':TEXT,
   '복사하지 못했습니다. 경로를 선택해 복사하세요.':TEXT,
-  '복사하지 못했습니다. 텍스트를 선택해 복사하세요.':TEXT,
   'Could not save on this device. Keep the board with Save a backup file; the screen stays as it is.':SCREEN,
   '로컬 저장 실패. "백업 파일로 저장"으로 보드를 파일로 남겨 주세요. 현재 화면은 유지됩니다.':SCREEN,
   '초 안에 끝나지 않아 화면을 돌려드립니다. 곧 끝날 수도 있습니다.':SCREEN,
@@ -63,8 +60,6 @@ export const kept:Record<string,string>={
   "Without its scripts it also goes without its forms' addresses, frames inside it, formulas written in MathML, and links to its other pages.":'frames inside an HTML file (iframes), not pages',
   'Missing component coverage':CONTRACT+' (a design system\'s coverage, in an issue proposal)',
   'The file is removed from the folder. Any block still using it shows a gap until you pick another.':LIST,
-  'The tokens and component contract of this work. Checking against the full OmD spec is not connected yet.':CONTRACT,
-  '현재 작업의 토큰과 컴포넌트 계약입니다. OmD 전체 규격 검증은 아직 연결되지 않았습니다.':CONTRACT,
   'Keep the board as a file and pick it up again any time.':'"pick it up again" is resuming work, not selecting',
   'Material / shadcn / SEED / Astryx를 고르면 지원되는 새 블록에 어댑터가 기본 적용됩니다. 기존 블록은 Implementation에서 선택하세요. Karrot inspired / Toss는 색상 참조 프리셋입니다.':CHOOSE+' (an implementation)',
   'DESIGN.md 또는 디자인 시스템 그래프(.json). 이름이 맞는 색은 화면에 적용하고, 나머지는 보드에 그대로 보관해 왕복해도 잃지 않습니다.':SCREEN,
@@ -78,9 +73,6 @@ export const kept:Record<string,string>={
   '개를 화면에 적용하고,':SCREEN,
   'Newspaper collage pieces. Use them large on paper, one per screen, never as icons.':SCREEN,
   '신문 콜라주 조각들. 종이 위에 크게, 한 화면에 하나만, 아이콘으로는 쓰지 않습니다.':SCREEN,
-  '한 줄에 상품 하나, `제목|가격` 형식입니다. 소개와 행별 이미지는 선택입니다.':OPTIONAL,
-  '제목·본문·액션 슬롯입니다. 아이브로우는 선택이며, 미디어는 이미지 또는 캘린더입니다.':OPTIONAL,
-  'src/editor/dev-panel.ts::컴포넌트':CONTRACT+' (the Code tab\'s column of contract component ids; the Instance column beside it is the block)',
   '프레임 안으로':FRAME_BLOCK,
   'Layout frame':FRAME_BLOCK+' (its library name)',
   '프레임 중첩이 올바르지 않습니다 (순환/누락/깊이 초과).':FRAME_BLOCK,
@@ -106,7 +98,6 @@ export const kept:Record<string,string>={
   "This saves the open board, as it is on screen, as one .json file. Pictures and videos placed on the board by themselves, and pictures from the image library, are separate files and are not in it.":SCREEN,
   "화면에 열린 그대로의 보드를 .json 파일 하나로 받아요. 보드에 따로 놓은 그림·영상과 이미지 라이브러리의 그림은 별도 파일이라 들어 있지 않아요.":SCREEN,
   "{undo} undoes any of it. You keep the screen.":SCREEN,
-  "이름표를 끌어 페이지를 옮기고, 옆에서 너비를 바꿔요. {pan}를 누른 채 끌거나 휠로 움직이고, {mod}와 휠로 확대해요. {fit}(전체 보기)을 누르면 보드 전체가, {frame}(고른 페이지 맞춤)를 누르면 고른 페이지가 화면에 맞춰져요.":SCREEN,
   'Component states':CONTRACT,'Component-specific radii':CONTRACT,
 };
 

@@ -21,14 +21,12 @@ function wrapped(phrase:string){
 }
 
 test('controlText maps representative editor chrome labels to Korean and leaves English unchanged',()=>{
-  assert.equal(controlText('Preview','ko'),'미리보기');
   assert.equal(controlText('Export','ko'),'내보내기');
   assert.equal(controlText('Start from a brief','ko'),'브리프로 시작');
   assert.equal(controlText('Choose design system','ko'),'디자인 시스템 선택');
   assert.equal(controlText('Get Vibe','ko'),'Get Vibe');
   assert.equal(controlText('Draft','ko'),'초안');
   assert.equal(controlText('Filled','ko'),'채움');
-  assert.equal(controlText('Preview','en'),'Preview');
   assert.equal(controlText('Export','en'),'Export');
 });
 
@@ -49,7 +47,6 @@ const retiredPhrases:Record<string,readonly string[]>={
   'src/design/catalog-view.ts':['Every layout of this component','이 컴포넌트의','Find a component','컴포넌트 찾기','Component index','컴포넌트 인덱스','No matching components','일치하는 컴포넌트'],
   'src/i18n.ts':['Move component up','Move component down','Duplicate component','Delete component'],
   'src/editor/pointer-editor.ts':['The component was moved','컴포넌트를 옮겼어요'],
-  'src/editor/dev-panel.ts':["'Blocks', '컴포넌트'"],
   'src/design/vibe-language-form.ts':['no components yet','into components that are already','unsupported components','Components this pack','Add components from the catalog','카탈로그에서 컴포넌트 추가','아직 컴포넌트가','놓인 컴포넌트에','미지원 컴포넌트','샘플이 없는 컴포넌트'],
 };
 test('the sentences outside the catalogue name pages and blocks with the same words (0.3-N7c)',()=>{
