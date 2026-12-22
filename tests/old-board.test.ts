@@ -133,6 +133,27 @@ test('the sections of an old board are put in order by hand, in the layers and o
   assert.deepEqual((await board()).ledger!.changes.filter(c=>!c.view).map(c=>[c.author.kind,c.source]),[['person','layer:move'],['person','editor:change']]);
 });
 
+test('a section\'s picture is not dragged off by the browser: a press that wobbles on it only selects, and a drag moves the section, with no copy of the picture put on the board',async()=>{
+  const {page}=rig;
+  await open();
+  // A real picture: the browser starts no drag of one that does not load.
+  await page.route('**/assets/interior.jpg',async route=>route.fulfill({body:await readFile('public/assets/interior.jpg'),contentType:'image/jpeg'}));
+  await page.evaluate('scene.redraw()');
+  const was=await board(),hero=was.pages[0].blocks[1].id,next=was.pages[0].blocks[2].id;
+  const picture=page.locator(`.space-frame.active [data-block-id="${hero}"] img`).first();
+  await page.waitForFunction(id=>{const i=document.querySelector(`.space-frame.active [data-block-id="${id}"] img`) as HTMLImageElement|null;return !!i?.complete&&i.naturalWidth>100;},hero);
+  const box=(await picture.boundingBox())!,p={x:box.x+box.width/2,y:box.y+box.height/2};
+  await page.mouse.move(p.x,p.y);await page.mouse.down();await page.mouse.move(p.x,p.y+6,{steps:3});await page.mouse.up();await page.waitForTimeout(400);
+  assert.equal((await board()).ledger?.changes.length??0,0,'a wobble changes nothing');
+  assert.equal(await page.locator('#app').getAttribute('data-selected-id'),hero,'it is a press on the section');
+  const at=(await picture.boundingBox())!,to=(await page.locator(`.space-frame.active [data-block-id="${was.pages[0].blocks[3].id}"]`).boundingBox())!;
+  await page.mouse.move(at.x+at.width/2,at.y+at.height/2);await page.mouse.down();await page.mouse.move(to.x+to.width/2,to.y+20,{steps:12});await page.mouse.up();await page.waitForTimeout(400);
+  const now=await board();
+  assert.deepEqual(now.pages.map(q=>q.id),was.pages.map(q=>q.id),'no page was added');
+  assert.deepEqual(now.pages[0].blocks.slice(1,3).map(b=>b.id),[next,hero],'the section moved below the one after it');
+  assert.deepEqual(now.ledger!.changes.filter(c=>!c.view).map(c=>[c.author.kind,c.source]),[['person','pointer:move']]);
+});
+
 const choice='[data-export-brief]',words=/left for a cheaper shop/;
 async function saved(action:string){const [file]=await Promise.all([rig.page.waitForEvent('download',{timeout:20_000}),rig.page.locator(`#modal-root [data-action="${action}"]`).click()]);const files=unzipSync(new Uint8Array(await readFile(await file.path())));return Object.entries(files).filter(([n])=>/json$|md$|html$/.test(n)).map(([n,b])=>[n,strFromU8(b)] as const);}
 const openExport=async()=>{await rig.page.locator('.ui-cluster [data-action="export"]').click();await rig.page.locator('#modal-root [data-action="download-board-file"]').waitFor();};

@@ -130,8 +130,21 @@ async function drag(from, to, steps = 8) {
   await mouse('mouseReleased', to);
   await sleep(400);
 }
-/** Selecting is not an edit, so it is done the quickest way. `kind` is a component kind, or a number for the nth component on the page. */
-async function select(kind) {
+/** The page of sections the checks work on (tests/fixtures/section-board.json). */
+const HOME = 'fixture-1';
+/** Opens a page, wherever the check before left the board: an undo goes to the page it changed. Going to a page is looking, so it is done the quickest way and records nothing. */
+async function openPage(id = HOME) {
+  if (await activePage() === id) return;
+  const before = await seq();
+  await evaluate(`(() => { const b = document.createElement('button'); b.dataset.action = 'page'; b.dataset.id = ${JSON.stringify(id)}; document.querySelector('#app').append(b); b.click(); b.remove(); return true; })()`);
+  await sleep(300);
+  assert.equal(await activePage(), id, `page ${id} is open`);
+  assert.equal(await seq(), before, 'opening a page records nothing');
+}
+const activePage = () => evaluate(`document.querySelector('.space-frame.active')?.dataset.pageId ?? null`);
+/** Selecting is not an edit, so it is done the quickest way. `kind` is a component kind, or a number for the nth component on `page`, opened first. */
+async function select(kind, page = HOME) {
+  await openPage(page);
   const id = typeof kind === 'number'
     ? await evaluate(`[...document.querySelectorAll('.space-frame.active .block-wrap[data-block-id]')].filter(e => !e.parentElement.closest('.block-wrap'))[${kind}]?.dataset.blockId ?? null`)
     : await evaluate(`document.querySelector('.space-frame.active .block-wrap[data-kind=${kind}]')?.dataset.blockId ?? null`);
@@ -166,7 +179,7 @@ const systems = ['mono', 'toss', 'seed', 'karrot', 'shadcn', 'mui'];
 const payloads = {
   // Sent with a revision, a batch names its page (0.3-R fix 1 #6).
   'edit.apply': async () => ({reason: WHY, base_revision: await revision(), page_id: await (async () => { const pages = (await read('contract', {})).pages; return (pages.find(p => p.active && !p.kind) ?? pages.find(p => !p.kind)).page_id; })(), ops: [{op: 'add', component_kind: 'cta'}]}),
-  'edit.text': async surface => ({reason: WHY, base_revision: await revision(), field: 'title', text: `Written by an agent on ${surface}`, blockId: await blockOf('hero')}),
+  'edit.text': async surface => { await openPage(); return {reason: WHY, base_revision: await revision(), field: 'title', text: `Written by an agent on ${surface}`, blockId: await blockOf('hero')}; },
   'edit.system': async () => ({reason: WHY, base_revision: await revision(), id: systems.shift()}),
   'edit.project-rename': async surface => ({reason: WHY, base_revision: await revision(), name: `Renamed by agent on ${surface}`}),
 };
@@ -189,6 +202,7 @@ for (const row of named) {
 }
 
 check('edit and system without a reason change nothing and say why', async () => {
+  await openPage();
   for (const [kind, payload] of [['edit', {field: 'title', text: 'No reason', blockId: await blockOf('hero')}], ['system', {id: 'astryx'}]]) {
     const before = await seq();
     const result = await read(kind, payload);
@@ -198,6 +212,7 @@ check('edit and system without a reason change nothing and say why', async () =>
 });
 
 check('edit and system written against an older revision are refused with what changed since', async () => {
+  await openPage();
   const old = await revision();
   await agentOn('loopback', 'apply', {reason: WHY, base_revision: old, page_id: (await read('contract', {})).pages.find(p => p.active && !p.kind).page_id, ops: [{op: 'add', component_kind: 'cta'}]});
   await sleep(300);
@@ -259,37 +274,24 @@ check('the six ways an html change can fail all leave the page, the ledger and t
   }
 });
 
-check('the person\'s ⌘Z takes back an agent\'s whole replacement of an html page, exactly', async () => {
-  const before = (await read('html', {page_id: briefing.id})).html, open = (await read('contract', {})).active_page_id;
+check('the person\'s ⌘Z takes back an agent\'s whole replacement of an html page, exactly, and opens the page it changed', async () => {
+  await openPage();
+  const before = (await read('html', {page_id: briefing.id})).html;
   await oneChange('html_set', async () => read('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'html_set', page_id: briefing.id, html: '<p>Rewritten whole.</p>'}]}));
   matches('⌘Z after html_set', await oneChange('⌘Z after html_set', () => presses('z', 4)), {row: 'edit.undo', author: PERSON, source: 'undo'});
   assert.equal((await read('html', {page_id: briefing.id})).html, before);
-  assert.equal((await read('contract', {})).active_page_id, briefing.id, 'the person is shown the page their undo changed');
-  await personPresses('page', {id: open});
+  assert.equal(await activePage(), briefing.id, 'the person sees the page their undo changed');
   await sleep(5_200); // the person's press holds the screen for five seconds
 });
 
 /* ---- the screen verbs: what they reach is recorded as the agent's, never the person's ---- */
 
-let startPageId = '';
-const onStartPage = async () => {
-  const contract = await read('contract', {});
-  if (!startPageId) startPageId = contract.active_page_id;
-  assert.equal(contract.active_page_id, startPageId, 'the starting page is still on screen');
-  assert.ok(await blockOf('hero'), 'the starting page hero is on screen');
-};
-const restoreStartPage = async () => {
-  const fit = await read('act', {action: 'page', data: {id: startPageId, nav: 'fit'}, reason: WHY, base_revision: await revision()});
-  assert.equal(fit.ok, true, JSON.stringify(fit));
-  await sleep(300);
-  await onStartPage();
-};
-
 check('act: going to another page is looking, and records nothing', async () => {
-  await onStartPage();
+  await openPage();
   await changes('act page', 0, async () => { const went = await read('act', {action: 'page', data: {id: briefing.id}}); assert.equal(went.ok, true, JSON.stringify(went)); return went; });
   assert.equal((await read('contract', {})).active_page_id, briefing.id, 'and the page is open');
-  await restoreStartPage();
+  await changes('act page, fitted', 0, async () => { const back = await read('act', {action: 'page', data: {id: HOME, nav: 'fit'}}); assert.equal(back.ok, true, JSON.stringify(back)); return back; });
+  assert.equal((await read('contract', {})).active_page_id, HOME, 'and back');
 });
 
 // Retired: "use_interface: an action whose handler waits before it commits is still the agent's" was
@@ -298,6 +300,7 @@ check('act: going to another page is looking, and records nothing', async () => 
 // awaits before committing now, so we do not keep a check name that the check does not earn.
 
 async function selectByName(kind) {
+  await openPage();
   const id = await blockOf(kind);
   assert.ok(id, `a ${kind} is on the page`);
   const select = () => read('act', {action:'select', data:{id}});
@@ -314,13 +317,15 @@ check('edit: a field an agent changes is recorded as the agent', async () => {
 });
 
 check('act: an agent’s Undo naming the change seq is recorded as the agent', async () => {
+  await openPage();
+  await oneChange('a title to undo', async () => read('edit', {blockId: await blockOf('hero'), field: 'title', text: 'To be taken back', reason: WHY, base_revision: await revision()}));
   const cur = await read('state');
   const change = await oneChange('act undo', async () => read('act', {action: 'undo', data: {seq: String(cur.seq)}, reason: WHY, base_revision: cur.revision}));
   matches('act undo', change, {row: 'edit.undo', author: AGENT, source: 'undo', reason: WHY});
 });
 
 check('command: palette commands are refused 403 for agents and record no change', async () => {
-  await onStartPage();
+  await openPage();
   await changes('command page refused', 0, async () => {
     const reply = await read('command', {query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()});
     assert.equal(reply.status, 403, JSON.stringify(reply));
@@ -329,10 +334,11 @@ check('command: palette commands are refused 403 for agents and record no change
 
 for (const surface of AGENT_SURFACES.filter(s => commandById['screen.ui'].surfaces[s])) {
   check(`use_interface on ${surface}: its act is recorded as the agent and its command is refused 403`, async () => {
-    await onStartPage();
+    await openPage();
     const made = await oneChange(`a name to undo on ${surface}`, async () => read('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'page', page_id: briefing.id, name: `Briefing ${surface}`}]}));
     const change = await oneChange(`ui act on ${surface}`, async () => agentOn(surface, 'ui', {action: 'act', name: 'undo', data: {seq: String(made.seq)}, reason: WHY, base_revision: await revision()}));
     matches(`ui act on ${surface}`, change, {row: 'edit.undo', author: AGENT, source: 'undo', reason: WHY});
+    assert.equal(await activePage(), HOME, 'an agent’s undo on another page takes the person nowhere');
     await changes(`ui command on ${surface} refused`, 0, async () => {
       const reply = await agentOn(surface, 'ui', {action: 'command', query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()});
       assert.equal(reply.status, 403, JSON.stringify(reply));
@@ -520,16 +526,14 @@ check('a file reaches a picker the person opened only from the file chooser', as
 
 /** The page seen on its own before Edit in the app, so the row can say it is the one that opened. */
 let viewed = '';
-/** The page that was open before the caption was written on another. */
-let captioned = '';
 /** One control per row; `setup` is not measured, `run` must make exactly one change. */
 const person = {
   'edit.move': {source: 'editor:change', setup: () => select('features'), run: () => pressAt('.inspector [data-action="move-up"]')},
   'edit.duplicate': {source: 'editor:change', setup: () => select('features'), run: () => pressAt('.inspector [data-action="duplicate-block"]')},
   'edit.delete': {source: 'editor:change', setup: () => select('cta'), run: () => pressAt('.inspector [data-action="delete-block"]')},
   // The caption is drawn, and so has a field, only where a hero has no picture: the one on the board's mobile page.
-  'edit.variant': {source: 'editor:change', setup: async () => { captioned = await evaluate(`document.querySelector('.space-frame.active').dataset.pageId`); await personPresses('page', {id: 'fixture-7'}); await sleep(300); await select('hero'); }, run: () => typeInto('.inspector [data-kit-option="placeholder"]', 'A caption by hand'), after: () => personPresses('page', {id: captioned})},
-  'edit.layout': {source: 'pointer:move', setup: async () => { await frameInView(); await select(1); await frameInView(); }, run: async () => drag(await at('.space-frame.active .block-wrap.selected'), await at('.space-frame.active .block-wrap[data-block-id]:not(.selected)'), 12)},
+  'edit.variant': {source: 'editor:change', setup: () => select('hero', 'fixture-7'), run: () => typeInto('.inspector [data-kit-option="placeholder"]', 'A caption by hand')},
+  'edit.layout': {source: 'pointer:move', setup: async () => { await select(1); await frameInView(); }, run: async () => drag(await at('.space-frame.active .block-wrap.selected'), await at('.space-frame.active .block-wrap[data-block-id]:not(.selected)'), 12)},
   'edit.image': {source: 'collection:image', setup: () => select('products'), run: () => pressAt('.inspector [data-action="collection-image-clear"][data-index="0"]')},
   // An older board's reference picture (the board under test holds one), taken out from the panel.
   'edit.reference': {source: 'editor:change', setup: () => chooseView('assets'), run: () => pressAt('.library [data-action="remove-reference"]'), after: () => chooseView('chat')},
@@ -606,9 +610,6 @@ check('the Assets file menu brings in the chosen HTML with its report in one per
 check('the person’s ⌘Z and ⌘⇧Z are theirs', async () => {
   matches('⌘Z', await oneChange('⌘Z', () => presses('z', 4)), {row: 'edit.undo', author: PERSON, source: 'undo'});
   matches('⌘⇧Z', await oneChange('⌘⇧Z', () => presses('z', 4 | 8)), {row: 'edit.redo', author: PERSON, source: 'redo'});
-  // Each showed the page it changed; the checks after this are on the page of sections.
-  await personPresses('page', {id: startPageId});
-  await sleep(300);
 });
 
 check('the person’s hand edit in the inspector is theirs', async () => {
@@ -617,7 +618,6 @@ check('the person’s hand edit in the inspector is theirs', async () => {
 });
 
 check('a component the person drags to another place on the canvas is theirs', async () => {
-  await frameInView();
   const target = await select(0);
   await select(1);
   await frameInView();
@@ -628,6 +628,7 @@ check('a component the person drags to another place on the canvas is theirs', a
 });
 
 check('a layer the person drags to a new place is theirs', async () => {
+  await openPage();
   // The layers are a view of the left panel, which the person opens from its head.
   await chooseView('layers');
   await sleep(300);
