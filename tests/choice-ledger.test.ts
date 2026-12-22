@@ -5,11 +5,11 @@
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {agentRevision, initialProject, parseProject, type Page, type Project} from '../src/model.ts';
+import {agentRevision, initialProject, makeBlock, parseProject, type Page, type Project} from '../src/model.ts';
 import {begin, changeAside, choose, end, HumanOnlyStep, newHistory, step, stepForScreen, type History} from '../src/ledger/session.ts';
 import {applyPatch, diffProject, PatchError} from '../src/ledger/patch.ts';
 import {textHash} from '../src/ledger/sha256.ts';
-import {choiceStatus, printOf, shownPrints, vouch, type Actor, type Choice} from '../src/choice/choice.ts';
+import {choiceStatus, contentOf, printOf, shownPrints, vouch, type Actor, type Choice} from '../src/choice/choice.ts';
 import type {Author} from '../src/ledger/types.ts';
 import {designOf} from '../src/ledger/ledger.ts';
 import {importedProject} from '../src/workspace/library.ts';
@@ -57,6 +57,55 @@ for (const author of [ME, BOT]) test(`a change to the chosen page by ${author.ki
   assert.equal(choiceStatus(r.p), 'needs_look', 'or undone, by the person too');
   assert.ok(r.choose('a').ok);
   assert.equal(choiceStatus(r.p), 'chosen', 'only choosing again settles it');
+});
+
+const media = (id: string, sha = 'a'): Page => ({id, name: 'Picture', blocks: [], kind: 'media', media: {src: 'media:' + sha.repeat(64), mime: 'image/png', width: 10, height: 10}});
+const sections = (id: string): Page => ({id, name: 'Sections', blocks: [{...makeBlock('hero', true), id: id + '-hero'}, {...makeBlock('cta'), id: id + '-cta'}]});
+const page = (p: Project, id: string) => p.pages.find(x => x.id === id)!;
+for (const [what, chosen, change] of [
+  ['a section page: its words', 's', p => { page(p, 's').blocks[0].title = 'New'; }],
+  ['a section page: a section more', 's', p => { page(p, 's').blocks.push({...makeBlock('footer'), id: 'more'}); }],
+  ['a section page: their order', 's', p => { page(p, 's').blocks.reverse(); }],
+  ['a section page: a colour it is painted with', 's', p => { p.system.accent = '#123456'; }],
+  ['a section page: a font it had none of', 's', p => { p.system.headingFamily = 'Papyrus'; }],
+  ['a section page: the language it is drawn in', 's', p => { p.contentLanguage = p.contentLanguage === 'ko' ? 'en' : 'ko'; }],
+  ['a picture: another file', 'm', p => { page(p, 'm').media!.src = 'media:' + 'b'.repeat(64); }],
+  ['a page: another kind of page', 'm', p => { const x = page(p, 'm'); delete x.media; x.kind = 'html'; x.html = '<p>x</p>'; }],
+  ['a page: another kind with the same words', 'h', p => { const x = page(p, 'h'); delete x.html; x.kind = 'media'; x.media = media('x').media; }],
+] as [string, string, (p: Project) => void][]) test(`it needs another look after a change to ${what}`, () => {
+  const r = rig(sections('s'), media('m'), html('h', '')); page(r.p, 'h').html = contentOf(r.p, media('x')); r.h = newHistory(r.p);
+  assert.ok(r.choose(chosen).ok);
+  r.edit(change, BOT);
+  assert.deepEqual([choiceStatus(r.p), r.p.choices!.standing!.look?.by], ['needs_look', [BOT]]);
+});
+
+test('no kind of page needs another look for its name, its place, its width, another page or what the board only says of its look', () => {
+  for (const chosen of ['s', 'm', 'h']) {
+    const r = rig(sections('s'), media('m'), html('h'), html('other')); r.choose(chosen);
+    r.edit(p => { page(p, chosen).name = 'Other name'; p.pages.reverse(); p.space = {frames: {[chosen]: {x: 9, y: 9, preset: 'mobile'}}}; page(p, 'other').html = '<p>x</p>'; Object.assign(p.system, {name: 'Renamed', description: 'x', source: 'x', originalMarkdown: '# x', carried: {brand: '#fff'}}); p.brief = 'x'; }, BOT);
+    if (chosen !== 's') r.edit(p => { p.system.accent = '#123456'; p.contentLanguage = 'ko'; });
+    assert.equal(choiceStatus(r.p), 'chosen', chosen);
+  }
+});
+
+test('everyone who changed the page is named, each once, the last one last', () => {
+  const r = rig(html('a'), html('b')), other: Author = {kind: 'agent', name: 'codex'}, say = (text: string, author: Author) => r.edit(p => { p.pages[0].html = text; }, author);
+  r.choose('a');
+  say('1', BOT); say('2', ME); say('3', other); say('4', BOT);
+  assert.deepEqual(r.p.choices!.standing!.look!.by, [ME, other, BOT]);
+  r.p.pages[0].html = '5'; begin(r.p, r.h);
+  assert.deepEqual(r.p.choices!.standing!.look!.by.at(-1), {kind: 'unknown', name: 'unknown'});
+});
+
+test('the order a file writes a page\'s keys in is no change to it', () => {
+  const turned = (v: unknown): unknown => Array.isArray(v) ? v.map(turned) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).reverse().map(([k, x]) => [k, turned(x)])) : v;
+  for (const chosen of ['s', 'm', 'h']) {
+    const r = rig(sections('s'), media('m'), html('h')); r.choose(chosen);
+    const read = parseProject(JSON.stringify(turned(r.p))); vouch(read, AT);
+    assert.equal(choiceStatus(read), 'chosen', chosen);
+    const h = newHistory(read), before = begin(read, h); read.pages = turned(read.pages) as Page[]; read.name = 'x'; end(read, before, {author: ME, source: 'editor:change'}, h);
+    assert.equal(choiceStatus(read), 'chosen', chosen);
+  }
 });
 
 test('deleting the chosen page leaves no choice standing, and undoing the deletion brings the page and not the choice', () => {
