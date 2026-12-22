@@ -175,13 +175,11 @@ test('a page and its frame come and go together, so ⌘Z and ⌘⇧Z after addin
   assert.match(main, /\n {2}change\(\);placeNewFrames\(project\);ensureSpace\(project\);\n {2}const recorded=end\(project,before,/, 'commit() lays out frames, new ones beside what the board shows, before it records');
 });
 
-test('switching pages is recorded as view, and undo still takes it back as it always has', () => {
+test('switching pages is looking, not a change: nothing is recorded and there is nothing to take back', () => {
   const p = initialProject(), h = newHistory();
   p.pages.push({id: 'second', name: 'Second', blocks: []});
-  const c = edit(p, h, x => { x.activePageId = 'second'; })!;
-  assert.equal(c.view, true);
-  assert.equal(c.revision, c.baseRevision);
-  assert.equal(step(p, 'undo', h, me)!.project.activePageId, p.pages[0].id);
+  assert.equal(edit(p, h, x => { x.activePageId = 'second'; }), null);
+  assert.deepEqual([p.activePageId, p.ledger?.changes.length ?? 0, step(p, 'undo', h, me)], ['second', 0, null]);
 });
 
 test('pictures are kept for undo and left out of what is saved', () => {
@@ -249,10 +247,10 @@ test('a ledger read from a file is held to what is saved: pictures out, sizes co
 
 test('changes since a sequence number or a revision, view left out unless asked', () => {
   const p = initialProject(), h = newHistory();
-  p.pages.push({id: 'second', name: 'Second', blocks: []});
+  p.space = {frames: {[p.pages[0].id]: {x: 0, y: 0, preset: 'desktop'}}};
   edit(p, h, x => { x.name = 'A'; });
   const mark = agentRevision(p);
-  edit(p, h, x => { x.activePageId = 'second'; });
+  edit(p, h, x => { x.space!.frames[p.pages[0].id].x = 80; });
   edit(p, h, x => { x.name = 'B'; });
   edit(p, h, x => { x.name = 'C'; });
   assert.deepEqual(changesSince(p.ledger, 1).changes.map(c => c.seq), [3, 4]);
