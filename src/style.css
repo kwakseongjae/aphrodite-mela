@@ -257,18 +257,21 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 .studio>.workbench{position:absolute;inset:0;z-index:0;padding:0;background:transparent;overflow:hidden;transition:left var(--ui-dur-move) var(--ui-ease),right var(--ui-dur-move) var(--ui-ease)}
 .studio[data-panel="open"][data-panel-pin="true"]>.workbench{left:var(--frame-panel-w)}
 .studio[data-card="shown"][data-card-pin="true"]>.workbench{right:var(--frame-card-w)}
-:root{--frame-panel-w:264px;--frame-card-w:248px;--frame-top:var(--ui-bar-h)}
-.studio>.library{position:absolute;left:0;top:var(--frame-top);bottom:0;height:auto;width:var(--frame-panel-w);z-index:38;display:flex;flex-direction:column;min-height:0;overflow:hidden;border:0;border-right:1px solid var(--ui-line);background:var(--ui-bg-panel);transition:opacity var(--ui-dur-move) var(--ui-ease),transform var(--ui-dur-move) var(--ui-ease)}
+:root{--frame-panel-w:264px;--frame-card-w:248px;--frame-top:56px}
+.studio>.library{position:absolute;left:12px;top:var(--frame-top);bottom:12px;height:auto;width:var(--frame-panel-w);z-index:38;display:flex;flex-direction:column;min-height:0;overflow:hidden;border:1px solid var(--ui-line);border-radius:var(--ui-radius-4);background:var(--ui-bg-panel);box-shadow:var(--ui-shadow-panel);transition:opacity var(--ui-dur-move) var(--ui-ease),transform var(--ui-dur-move) var(--ui-ease)}
 .studio[data-panel="folded"]:not(.is-peek)>.library,.studio[data-panel="bare"]>.library{opacity:0;transform:translateX(-12px);pointer-events:none;visibility:hidden}
 .studio.is-peek>.library{z-index:46}
-.studio>.inspector{position:absolute;right:0;top:var(--frame-top);bottom:0;width:var(--frame-card-w);z-index:38;display:flex;flex-direction:column;overflow:auto;border-left:1px solid var(--ui-line);background:var(--ui-bg-panel);transition:opacity var(--ui-dur-move) var(--ui-ease),transform var(--ui-dur-move) var(--ui-ease);scrollbar-width:thin}
+.studio>.inspector{position:absolute;right:12px;top:var(--frame-top);width:var(--frame-card-w);max-height:calc(100% - var(--frame-top) - 12px);z-index:38;display:flex;flex-direction:column;overflow:auto;border:1px solid var(--ui-line);border-radius:var(--ui-radius-4);background:var(--ui-bg-panel);box-shadow:var(--ui-shadow-panel);transition:opacity var(--ui-dur-move) var(--ui-ease),transform var(--ui-dur-move) var(--ui-ease);scrollbar-width:thin}
 .studio[data-card-arriving="true"]>.inspector{pointer-events:none}
 .studio[data-card="hidden"]>.inspector{opacity:0;transform:translateX(8px);pointer-events:none;visibility:hidden}
 .studio[data-card="leaving"]>.inspector{opacity:.45}
-.card-head{position:sticky;top:0;z-index:2;display:flex;flex-shrink:0;align-items:center;gap:2px;height:var(--ui-bar-h);padding:0 6px 0 8px;background:var(--ui-bg-panel);border-bottom:1px solid var(--ui-line)}
+.studio[data-card-pin="true"][data-card="shown"]>.inspector{top:0;right:0;bottom:0;max-height:none;border-radius:0;border-width:0 0 0 1px;box-shadow:none;padding-top:var(--frame-top)}
+.studio[data-panel="open"][data-panel-pin="true"]>.library{left:0;top:0;bottom:0;border-radius:0;border-width:0 1px 0 0;box-shadow:none;padding-top:var(--frame-top)}
+.card-head{position:sticky;top:0;z-index:2;display:flex;flex-shrink:0;align-items:center;gap:2px;height:36px;padding:0 3px;background:var(--ui-bg-panel);border-bottom:1px solid var(--ui-line)}
 .card-head .card-tabs{flex:1}
-.studio[data-panel="bare"] .ui-topbar,.studio[data-panel="bare"] .ui-cluster,.studio[data-panel="bare"] .ui-rail{opacity:0;pointer-events:none;visibility:hidden}
-.studio[data-panel="open"] .ui-rail{left:calc(var(--frame-panel-w) + 12px)}
+.studio[data-panel="bare"] .ui-cluster,.studio[data-panel="bare"] .ui-rail{opacity:0;pointer-events:none;visibility:hidden}
+.studio[data-panel="open"]:not([data-panel-pin="true"]) .ui-rail{left:calc(var(--frame-panel-w) + 24px)}
+.studio[data-panel="open"][data-panel-pin="true"] .ui-rail{left:calc(var(--frame-panel-w) + 12px)}
 .board-empty{z-index:5}
 @media (max-width:1100px){
   :root{--frame-panel-w:240px;--frame-card-w:232px}
@@ -278,4 +281,4 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
   .studio>.workbench,.studio>.library,.studio>.inspector{transition:none}
 }
 /* The new-version card keeps the corner it has on Home, beside the panel when that is open. */
-body:has(.studio[data-panel="open"]) .ui-update-layer{left:calc(var(--frame-panel-w) + 12px)}
+body:has(.studio[data-panel="open"]) .ui-update-layer{left:calc(var(--frame-panel-w) + 24px)}

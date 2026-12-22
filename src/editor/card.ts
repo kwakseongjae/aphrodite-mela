@@ -17,7 +17,7 @@ const row = (name: string, value: string) => `<div class="ui-props-row"><span>${
 
 /**
  * 속성 of a page, whatever kind it is: its name, 이 페이지만 보기, its size and position, a file's format, and, for
- * a file or a page of blocks, one sentence on how it is changed (an html page is changed by asking an AI, the button in the bar). `height` is the drawn height of a page that has one of its own.
+ * a file or a page of blocks, one sentence on how it is changed (an html page is changed by asking an AI, the button at the top right). `height` is the drawn height of a page that has one of its own.
  */
 export function pageCardHtml(page: Page, frame: FrameLayout | undefined, height: number, l: Language): string {
   const t = (key: WordKey) => esc(word(key, l)), media = page.media, preset = framePresets.find(o => o.id === frame?.preset), size = (n: string) => `<strong>${n}</strong>`;

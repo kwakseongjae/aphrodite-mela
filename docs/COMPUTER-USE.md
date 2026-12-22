@@ -112,7 +112,7 @@ At its foot are two rows: the agent switch (`agent-connect-toggle`) with the mar
 
 ## Workspace frame (0.3-N4)
 
-The editor is one board that fills the window, under a bar along the top; the panel and the card are attached to its sides. The left rail opens tools and the selection card provides Properties and Code. A page carries its number on the board (`.ui-frame-no`) in its label, the list of pages, what agents did and the request, while the board shows more than one.
+The editor is one board that fills the window; everything else floats over it. The left rail opens tools and the selection card provides Properties and Code. A page carries its number on the board (`.ui-frame-no`) in its label, the list of pages, what agents did and the request, while the board shows more than one.
 
 - **Top left cluster** (`.ui-cluster-left`): the panel icon (`panels-all`, ⌘\, pressed while the panel is open), the board list (`home`), the board's name opening its menu (`data-pop="board"`: rename `project`, 보기 전용 `view-only`, save `save-project`, all boards), the save state, and the 보기 전용 mark while it is on.
 - **Top right cluster** (`.ui-cluster-right`): notice marks, the zoom with its menu (`data-pop="zoom"`: `zoom-in`, `zoom-out`, `zoom-fit` ⇧1, `zoom-frame` ⇧2, `zoom-100` ⌘0), help (`data-pop="help"`), **See this page on its own** (`page-view`, P), **Ask an AI** (`data-pop="ask"`: the page that is picked, or a new page when none is, Claude Code, Codex, ChatGPT or Gemini with `ask-pick`, and `ask-copy`, which copies what to paste there) and **Export** (`export`). In a window narrower than 1100px the last two keep only their icons.

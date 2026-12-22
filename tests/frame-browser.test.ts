@@ -153,10 +153,32 @@ test('the card lingers a moment after the pick goes, Esc puts it away, and its p
   }finally{await isolated.close();}
 });
 
-test('the open panel is attached to the window and reaches its foot, pinned or not',async()=>{
+test('the board fills the window and nothing spans it: two pieces at the top, the rail, the panel and the card each stand clear of the window and of one another',async()=>{
+  const {page}=rig;await panelOpen();await page.evaluate('scene.pick()');await page.waitForTimeout(700);
+  const box=(sel:string)=>page.locator(sel).evaluate(el=>{const r=el.getBoundingClientRect();return {left:r.left,top:r.top,right:r.right,bottom:r.bottom};});
+  const board=await box('.studio>.workbench');assert.deepEqual([board.left,board.top,board.right-(await page.evaluate(()=>innerWidth)),board.bottom-(await page.evaluate(()=>innerHeight))],[0,0,0,0],'the board reaches every edge');
+  const pieces=Object.fromEntries(await Promise.all(['.ui-cluster-left','.ui-cluster-right','.ui-rail-pill','.ui-frame-panel','.ui-frame-card'].map(async s=>[s,await box(s)] as const)));
+  for(const [name,r] of Object.entries(pieces)){
+    assert.ok(r.left>=12&&r.top>=12&&board.right-r.right>=12&&board.bottom-r.bottom>=12,name+' stands clear of the window: '+JSON.stringify(r));
+    for(const [other,o] of Object.entries(pieces))if(other!==name)assert.ok(Math.max(o.left-r.right,r.left-o.right,o.top-r.bottom,r.top-o.bottom)>=8,name+' stands clear of '+other);
+  }
+  const wide=await page.evaluate(()=>[...document.querySelectorAll('.studio>:not(.workbench)')].filter(el=>el.getBoundingClientRect().width>innerWidth/2).map(el=>el.className));
+  assert.deepEqual(wide,[],'no bar lies across the top');
+});
+
+test('the pins are in sight without a pointer on them, and a pinned panel and card are docked to the window beside the board',async()=>{
+  const {page}=rig;await panelOpen();await page.evaluate('scene.pick()');await page.mouse.move(700,860);await page.waitForTimeout(700);
+  for(const pin of ['panel-pin','card-pin'])assert.equal(await page.locator('[data-action="'+pin+'"]').evaluate(el=>getComputedStyle(el).opacity),'1',pin);
+  await page.locator('[data-action="panel-pin"]').click();await page.locator('[data-action="card-pin"]').click();await page.waitForTimeout(400);
+  const at=await page.evaluate(()=>{const [p,c,b]=['.ui-frame-panel','.ui-frame-card','.studio>.workbench'].map(s=>document.querySelector(s)!.getBoundingClientRect());return {panel:[p.left,p.top,innerHeight-p.bottom],card:[innerWidth-c.right,c.top,innerHeight-c.bottom],clear:b.left>=p.right-1&&b.right<=c.left+1};});
+  assert.deepEqual(at,{panel:[0,0,0],card:[0,0,0],clear:true});
+  await page.locator('[data-action="panel-pin"]').click();await page.locator('[data-action="card-pin"]').click();
+});
+
+test('the open panel reaches the foot of the board, pinned or not',async()=>{
   const {page}=rig;await panelOpen();await page.waitForTimeout(250);
   const foot=()=>page.locator('.ui-frame-panel').evaluate(el=>innerHeight-el.getBoundingClientRect().bottom);
-  assert.equal(await foot(),0);
+  assert.equal(await foot(),12);
   await page.locator('[data-action="panel-pin"]').click();await page.waitForTimeout(250);
   assert.equal(await foot(),0);
   await page.locator('[data-action="panel-pin"]').click();

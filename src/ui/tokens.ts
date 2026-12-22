@@ -37,7 +37,7 @@ export const scale={
   'text-11':'11px','lh-11':'16px','text-12':'12px','lh-12':'16px','lh-text':'18px','text-13':'13px','lh-13':'18px',
   'w-regular':'400','w-medium':'500',
   'space-1':'4px','space-2':'8px','space-3':'12px','space-4':'16px','space-5':'24px','space-6':'32px','space-7':'48px',
-  'radius-1':'5px','radius-2':'6px','radius-3':'8px','radius-pill':'999px',
+  'radius-1':'5px','radius-2':'6px','radius-3':'8px','radius-4':'10px','radius-pill':'999px',
   hairline:'1px',ring:'2px',
   'control-xs':'24px','control-sm':'28px','control-md':'28px','control-lg':'32px','bar-h':'40px',
   'icon-12':'12px','icon-14':'14px','icon-16':'16px','icon-20':'20px','icon-stroke':'1.5','icon-stroke-xs':'2',

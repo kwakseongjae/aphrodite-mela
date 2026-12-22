@@ -1142,7 +1142,6 @@ function render(d?:Dispatch) {
 
       ${shown.length?'':`<div class="board-empty ui-empty" role="note"><p class="ui-empty-text">${word('frame.emptyHint',uiLanguage)}</p><div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn-secondary" data-pop="ask" aria-haspopup="menu" aria-expanded="false">${word('ask.open',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-pop="rail-file" aria-haspopup="menu" aria-expanded="false">${word('rail.file',uiLanguage)}</button></div></div>`}
     </main>
-    <div class="ui-topbar" aria-hidden="true"></div>
     ${clusterLeftHtml(fs)}
     ${clusterRightHtml(fs)}
     ${railHtml(fs)}
@@ -2472,7 +2471,7 @@ function applyCamera(d?:Dispatch){
 }
 function frameBoxes(){return [...document.querySelectorAll<HTMLElement>('.space-frame:not([hidden])')].map(el=>{const f=project.space?.frames[el.dataset.pageId!];return {x:f?.x??0,y:f?.y??0,width:el.offsetWidth,height:Math.max(200,el.offsetHeight),id:el.dataset.pageId!};});}
 /** What of the board the floating frame leaves open: a fit puts the pages there, not under the panel, the rail, the top or the card when it is showing. */
-function viewInsets(){const s=app.querySelector<HTMLElement>('.studio'),w=(sel:string)=>app.querySelector<HTMLElement>(sel)?.getBoundingClientRect().width??0;const open=s?.dataset.panel==='open',panel=open&&s.dataset.panelPin!=='true'?w('.ui-frame-panel')+12:0,bareOnly=s?.dataset.panel==='bare';return bareOnly?{left:0,top:0,right:0,bottom:0}:{left:panel+w('.ui-rail')+12,top:48,right:(s?.dataset.card==='shown'||s?.dataset.card==='leaving')&&s.dataset.cardPin!=='true'?w('.ui-frame-card')+12:0,bottom:16};}
+function viewInsets(){const s=app.querySelector<HTMLElement>('.studio'),w=(sel:string)=>app.querySelector<HTMLElement>(sel)?.getBoundingClientRect().width??0;const open=s?.dataset.panel==='open',panel=open&&s.dataset.panelPin!=='true'?w('.ui-frame-panel')+12:0,bareOnly=s?.dataset.panel==='bare';return bareOnly?{left:0,top:0,right:0,bottom:0}:{left:panel+w('.ui-rail')+12,top:60,right:(s?.dataset.card==='shown'||s?.dataset.card==='leaving')&&s.dataset.cardPin!=='true'?w('.ui-frame-card')+12:0,bottom:16};}
 function fitInto(box:{x:number;y:number;width:number;height:number},space:HTMLElement,pad:number){const i=viewInsets(),c=fitCamera(box,{width:Math.max(200,space.clientWidth-i.left-i.right),height:Math.max(160,space.clientHeight-i.top-i.bottom)},pad);return {...c,x:c.x+i.left,y:c.y+i.top};}
 function fitAll(d?:Dispatch){const space=spaceEl();if(!space)return false;const box=unionBox(frameBoxes());if(!box)return false;camera=fitInto(box,space,60);applyCamera(d);return true;}
 function fitFrame(pageId:string,d?:Dispatch){const space=spaceEl();if(!space)return false;const box=frameBoxes().find(b=>b.id===pageId);if(!box)return false;camera=fitInto(box,space,48);applyCamera(d);return true;}

@@ -20,7 +20,7 @@ test('with no page the request is for a new one: the board for a connected progr
   const at={language:'en' as const,board:'Festival'};
   assert.match(askText({...at,tool:'claude-code'}),/new page on the board “Festival”/);assert.match(askText({...at,tool:'gemini'}),/one HTML file/);
 });
-test('an empty board, and a board with nothing picked, ask for a new page: the bar and the empty board open the same thing',async()=>{
+test('an empty board, and a board with nothing picked, ask for a new page: the button at the top and the empty board open the same thing',async()=>{
   const {page}=rig;
   await page.locator('.ui-cluster-ask').click();await pop().waitFor();assert.match(await pop().locator('.ui-ask-page').innerText(),/New page/,'nothing picked');await page.keyboard.press('Escape');
   await page.evaluate("scene.board('Empty')");
@@ -72,6 +72,8 @@ test('Home draws a board\'s pages small and still: a frame that runs no script a
 test('a picked page the card would cover even in part is moved clear of it, and never under the panel',async()=>{
   const {page}=rig;const edge=(sel:string)=>page.locator(sel).evaluate(el=>{const r=el.getBoundingClientRect();return {l:r.left,r:r.right,w:r.width};});
   await page.evaluate("scene.freePages(['One','Two'])");
+  // The card is as tall as what it holds, so the pages are brought up beside it.
+  const top=await page.locator('.space-frame[data-page-id="free-1"]').evaluate(el=>el.getBoundingClientRect().top);await page.mouse.move(700,450);await page.mouse.wheel(0,top-110);await page.waitForTimeout(300);
   const was=await edge('.space-frame[data-page-id="free-1"]');
   await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();await page.waitForTimeout(900);
   const card=await edge('.ui-frame-card'),now=await edge('.space-frame[data-page-id="free-1"]');
