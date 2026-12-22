@@ -1,6 +1,6 @@
 # Quick start
 
-Five minutes from a fresh download to a board with your agent's pages on it. The app uploads none of your work; an agent you connect reads the open board and sends what it reads to its model's company.
+Five minutes from a fresh download to an exported build contract. Everything here runs on your Mac; nothing is uploaded.
 
 ## 1 · Install
 
@@ -10,22 +10,23 @@ Five minutes from a fresh download to a board with your agent's pages on it. The
 
 ## 2 · First run
 
-The first-run sheet asks one thing: English or 한국어. It follows your macOS language. **Get started** takes you to Home. You can change the language later from Home.
+- **Language.** The welcome sheet follows your macOS language; switch between English and 한국어 at the top of it. The interface language and the *content* language of samples are separate (content language lives under the language menu → Content language…).
+- **Sample or blank.** *Start with a sample project* opens a small lighting brand with a desktop page and a mobile page side by side. *Create a blank project* asks for a name and gives you one empty page.
+- **The tour.** The first time the editor opens, a few cards point at the tool rail on the left, 빠른 실행 (Quick actions) on that rail, a page's name tag and the agent connection, plus the card at the right when something is already picked (each card is shown only when what it points at is on screen). `Esc` skips it; ⌘K → *Show the editor tour again* replays it.
 
 Where things live: projects and the per-project vault are under `~/Library/Application Support/studio.aphrodite.mela/`. Camera position, panel state and onboarding flags are per device.
 
-## 3 · A first board in five minutes
+## 3 · A first project in five minutes
 
 | Step | Do | See |
 |---|---|---|
-| Make a board | Press **New board** on Home and name it | An empty board that says how to fill it |
-| Connect | Open the conversation panel, press **Connect an agent**, and allow the agent when it asks | The conversation panel names who is connected and lists what it did |
-| Ask | In your terminal, ask the agent to put two or three versions of a page on the board | Each page lands on the board as HTML, side by side |
-| Compare | Press `P` to see one page on its own; `Esc` brings the board back | The page fills the window and runs as it would in a browser |
-| Look closer | Press a page | The card shows its name, size and position; **Code** shows its HTML with one button that copies it |
-| Export | Press **Export** | One page as an HTML file, or the board as a board file another Aphrodite opens |
-
-**New page** (`F`) puts an empty HTML page of the size you choose on the board, for an agent to fill. Boards made of sections in an earlier version still open: change a block's words and pictures, move it, duplicate it or delete it.
+| Reference | Press `R` → **Try a sample reference** → **Analyze reference** → **Compare 3 directions** → **Spread all three on the space** | Three proposal pages appear under your page with dashed gold outlines |
+| Decide | Click **Use this** on one proposal's label | The other two disappear; your page takes that composition |
+| Fill | Press `G`, submit the form, then **Apply draft** | Sample copy and images land in the page; the status line says *Saved* |
+| Edit | Click the hero, change the title in the inspector | The canvas updates as you type |
+| Connect | Allow the named agent’s request | The connection mark counts their changes. Keep editing alongside them. |
+| Handoff | Select a block, open the card's **Code** tab; copy markup or page HTML | Read-only code view |
+| Approve & export | Click **Approve direction**, then **Export** → **Download handoff .zip** | `PROMPT.md`, `DESIGN.md`, `tokens.json`, HTML with your images, project file |
 
 ## 4 · Connect your agent
 
@@ -41,8 +42,8 @@ Reading works whenever the app is open. Changing the design needs **Connected mo
 
 | Keys | Action |
 |---|---|
-| `V` `H` `F` `P` | Select · Hand · New page · See this page on its own |
-| ⌘K | Quick actions: find an action or a page |
+| `V` `H` `A` `F` `R` `G` `P` | Select · Hand · Add a block · New page · Reference · Get Vibe · Preview |
+| ⌘K or `/` | Quick actions: find an action, a block or a page |
 | Space + drag · wheel · ⌘wheel | Pan · pan · zoom |
 | ⇧1 · ⇧2 · ⌘0 | Zoom to fit · zoom to the selected page · 100% |
 | ⌘\ | Fold or unfold the left panel |
@@ -53,4 +54,5 @@ Reading works whenever the app is open. Changing the design needs **Connected mo
 - **The download page offered an older version.** Reload; the landing pins the current release and only upgrades from GitHub's *latest* pointer. All builds are on the [releases page](https://github.com/kwakseongjae/aphrodite-mela/releases).
 - **"Aphrodite can't be opened."** Only unsigned test builds trigger this. Released DMGs are notarized; if you built from source, right-click → Open once.
 - **Intel Mac.** Use the `_x64.dmg`. Apple Silicon Macs should not need Rosetta.
-- **Where is my project file?** Home → card menu (⋯ or right-click) → **Files** shows the vault path; **Export** saves the board as a file you can bring back from Home.
+- **Reset onboarding.** ⌘K → *Show the welcome sheet again* / *Show the editor tour again*.
+- **Where is my project file?** Home → card menu (⋯ or right-click) → **Files** shows the vault path; **Export** bundles a `project.aphrodite.json` you can re-import from Home → **Import project**.
