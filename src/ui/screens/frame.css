@@ -50,7 +50,15 @@
 .ui-frame-chat > .ui-empty-text { padding: var(--ui-space-3) var(--ui-space-4); }
 .ui-frame-chat-agent > strong { font-weight: var(--ui-w-medium); }
 .ui-frame-chat-agent > .ui-icon-btn { margin-left: auto; }
-.ui-frame-chat-agent > .caller-mark { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--ui-icon-16); height: var(--ui-icon-16); }
+.ui-frame-chat-who { display: grid; min-width: 0; padding: var(--ui-space-1) 0; }
+.ui-frame-chat-who > span { display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; }
+.ui-frame-chat-who strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: var(--ui-w-medium); }
+.ui-frame-chat-who > small { font-size: var(--ui-text-11); line-height: var(--ui-lh-11); color: var(--ui-text-2); }
+.ui-frame-chat-open { white-space: normal; word-break: keep-all; }
+/* An agent may change the board and the line that says so is folded away or covered: a dot at the control's corner, the words in its name. */
+.ui-cluster-fold.has-door, .ui-views-item.has-door { position: relative; }
+.ui-cluster-fold.has-door::after, .ui-views-item.has-door::after { content: ""; position: absolute; top: var(--ui-space-1); right: var(--ui-space-1); width: var(--ui-dot); height: var(--ui-dot); border-radius: var(--ui-radius-pill); background: var(--ui-ok-text); box-shadow: 0 0 0 var(--ui-hairline) var(--ui-bg-panel); forced-color-adjust: none; }
+.ui-bare-door { display: inline-flex; align-items: center; gap: var(--ui-space-2); }.ui-frame-chat-agent > .caller-mark { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--ui-icon-16); height: var(--ui-icon-16); }
 .ui-frame-chat-agent .caller-logo { display: block; width: var(--ui-icon-16); height: var(--ui-icon-16); }
 .ui-frame-chat-agent .caller-logo.caller-logo-blossom { width: calc(var(--ui-icon-16) * 1.75); height: calc(var(--ui-icon-16) * 1.75); max-width: none; filter: var(--ui-logo-ink); }
 /* What agents did: one row a change, the newest first. */
@@ -150,6 +158,8 @@
 .ui-ask-page { display: flex; align-items: center; gap: var(--ui-space-3); min-height: var(--ui-control-sm); margin: 0; padding: 0 var(--ui-space-2); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); }
 .ui-ask-page > span { flex-shrink: 0; color: var(--ui-text-2); }
 .ui-ask-page > strong { min-width: 0; margin-left: auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ui-w-medium); }
+.ui-ask > .ui-ask-note { margin: 0; padding: 0 var(--ui-space-2) var(--ui-space-1); }
+.ui-ask > .ui-ask-text { width: calc(100% - var(--ui-space-2) * 2); margin: 0 var(--ui-space-2) var(--ui-space-2); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); }
 .ui-ask-foot { display: grid; gap: var(--ui-space-2); padding: var(--ui-space-1) var(--ui-space-1) var(--ui-space-1); }
 .ui-ask-foot > .ui-help { margin: 0; padding: 0 var(--ui-space-1); text-wrap: pretty; }
 .ui-ask .caller-mark { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--ui-icon-16); height: var(--ui-icon-16); }

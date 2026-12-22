@@ -283,7 +283,9 @@ check('the person turns it on, and the panel says so', async () => {
   await key('Escape', 'Escape', 27);
   assert.equal(await writes('claude-code'), 'on');
   await chooseView('chat');
-  assert.equal(await evaluate(`document.querySelector('.ui-frame-chat-none') === null && document.querySelector('.ui-frame-chat-agent') === null`), true, 'the activity panel no longer says nobody is let in, and names no program before one comes');
+  assert.equal(await evaluate(`!!document.querySelector('.ui-frame-chat-agent .status-dot')`), true, 'the activity panel shows the connection');
+  assert.match(await evaluate(`document.querySelector('.ui-frame-chat-agent').textContent`), /고칠 수 있어요|may change/, 'in words, before any program has come');
+  assert.equal(await evaluate(`!!document.querySelector('.ui-frame-chat-agent [data-action="agent-connect"]')`), true, 'beside the control that ends it');
 });
 
 check('now the agent may write, and the write is not refused by the rule', async () => {

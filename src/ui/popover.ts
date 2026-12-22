@@ -99,7 +99,7 @@ export function installPops(hydrateIcons:(el:HTMLElement)=>void){
   document.addEventListener('pointerdown',e=>{const t=e.target as Element;if(open.length&&!t.closest?.('.ui-pop')&&!t.closest?.('[data-pop]'))closePops(0);},true);
   document.addEventListener('keydown',e=>{
     if(!e.isTrusted||e.isComposing||e.repeat)return;
-    const box=(document.activeElement as Element|null)?.closest?.<HTMLElement>('.ui-pop');if(!box)return;
+    const box=(document.activeElement as Element|null)?.closest?.<HTMLElement>('.ui-pop');if(!box||document.activeElement!.matches('textarea'))return;
     const here=open.find(p=>p.box===box);if(!here)return;
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();move(box,e.key==='ArrowDown'?1:-1);}
     else if(e.key==='Home'||e.key==='End'){e.preventDefault();move(box,e.key==='Home'?'first':'last');}

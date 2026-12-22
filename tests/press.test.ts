@@ -667,12 +667,12 @@ test('forgetting the agent who wrote leaves the mark to the other allowed agent,
   assert.deepEqual(await connectedMark(),{allowed:'Codex',count:'1',logo:'/brand/agents/openai-blossom-black.svg'});
 });
 
-test('setting the current title leaves the connected mark at zero with no writer',async()=>{
+test('setting the current title leaves the connected mark at zero: it has come, and changed nothing',async()=>{
   await scene('mark');
   const reply=await rig.page.evaluate<{ok:boolean;seq:number}>('scene.titleEdit()');
   assert.equal(reply.ok,true);
   assert.equal(reply.seq,0);
-  assert.deepEqual(await connectedMark(),{allowed:'any agent',count:'0',logo:null});
+  assert.deepEqual(await connectedMark(),{allowed:'Claude Code',count:'0',logo:'/brand/agents/claude-spark-clay.svg'});
 });
 
 test('batches, system changes and undo count once per recorded change',async()=>{
@@ -692,7 +692,7 @@ test('batches, system changes and undo count once per recorded change',async()=>
   },'claude-code')`);
   assert.equal(refused.status,400);
   assert.match(refused.error,/base_revision/);
-  assert.deepEqual(await connectedMark(),{allowed:'any agent',count:'0',logo:null});
+  assert.deepEqual(await connectedMark(),{allowed:'Claude Code',count:'0',logo:'/brand/agents/claude-spark-clay.svg'});
   const batch={page_id:pageId,ops:[{op:'add',component_kind:'cta'}],reason:'Add a call to action'};
   await run('apply',batch,1);
   await run('system',{id:'mono',reason:'Use the mono system'},2);

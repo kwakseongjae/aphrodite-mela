@@ -74,7 +74,7 @@ import {localRef,localRefsIn,dataUrl,cachedLocal,cacheLocal,forgetLocal,hydrateL
 import {syncKeyedChildren} from './workspace/grid-sync';
 const hubCardCache=new Map<string,Element>();
 import {nothingToSee,dockShortcut} from './editor/dock';
-import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
+import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,foldName,viewName,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {helpMenuItems,themeRows} from './editor/help-menu';
 import {settingsHtml} from './workspace/settings';
@@ -94,7 +94,7 @@ import {readOnboarding,writeOnboarding,welcomeHtml} from './workspace/onboarding
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
 import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,dotGap,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
 import {pageCode,pageCodeHtml} from './editor/page-code';
-import {askMenuHtml,askNames,askText,askTools,isAskTool,type AskTool} from './editor/ask';
+import {askMenuHtml,askNames,askText,askTools,askedName,isAskTool,losesFiles,type AskTool} from './editor/ask';
 import {blockCardHtml,blockName,pageCardHtml} from './editor/card';
 import {commandTable,commandPaletteHtml,stateLine,quickKey} from './editor/command-palette';
 import {word} from './ui/words';
@@ -349,8 +349,9 @@ document.addEventListener('paste',e=>{
   void putMedia(files,screenToWorld(camera,{x:space.clientWidth/3,y:space.clientHeight/3}),d,'media:paste');
 });
 /**
- * Home's cards show the boards' own pages, small and still: each is drawn when its card comes near the window, in a frame that
- * runs no script and takes no input, at its size on the board and scaled into its place.
+ * Home's cards show the boards' own pages, small and still, at their size on the board and scaled into their place. Which of
+ * them hold a live one is src/workspace/home-pages.ts's to say. An html page is put in a frame that runs no script and takes
+ * no input, from memory: nothing is written to disk for Home. A page of sections is the app's own markup (mountPagePreview).
  */
 const stillPages=new Map<string,boolean>();
 const homeFits=new ResizeObserver(seen=>{for(const s of seen){const sheet=s.target.firstElementChild as HTMLElement|null;if(sheet?.dataset.w)sheet.style.transform=`translate(-50%,-50%) scale(${Math.min(s.contentRect.width/+sheet.dataset.w,s.contentRect.height/+sheet.dataset.h!)||0})`;}});
@@ -458,7 +459,7 @@ let connectWriter='';
 /** A command can finish recording after disconnect. Only dispatches admitted during this count can add to it. */
 let connectedCommands=new WeakSet<Dispatch>();
 function resetConnectMark(){
-  connectWrites=0;connectWriter='';
+  connectWrites=0;connectWriter='';came=new Set();
   connectedCommands=new WeakSet();
 }
 let askState:AskState=null;let pointerHeld=false;
@@ -898,6 +899,7 @@ function agentConnectModal(){
 }
 /** Machine-readable state for external agents (DOM readers): mirrors what the screen shows. */
 function syncStateAttributes(){
+  syncAsk();
   const pageViewId=pageView?.project===project.id?pageView.page:undefined;
   const page=screen==='editor'?screenPage(project,pageViewId):undefined;
   const block=screen==='editor'?screenSelectedBlock(project,selected,pageViewId):undefined;
@@ -1014,8 +1016,7 @@ function refreshConnection(){
     const drawn=app.querySelector<HTMLElement>('.studio')?.dataset.panel;
     // Letting the last agent go leaves an open conversation open; the first one let in unfolds it.
     if(drawn==='open')chatAsked=true;else if(drawn==='folded'&&panelIsOpen())render();
-    const chat=app.querySelector<HTMLElement>('#panel-body[data-view="chat"]');
-    if(chat)chat.innerHTML=panelBodyHtml(visiblePages(project),currentPage(project),hasSectionPage(project));
+    paintDoor();
   }
   const left=allowedText(),copy=homeCopy[uiLanguage];
   document.querySelectorAll<HTMLElement>('.folio-toggle').forEach(b=>{b.setAttribute('aria-checked',String(connectMode));b.dataset.tip=connectMode?(left?`${copy.agentOn} · ${left}`:copy.agentOn):copy.agentOff;});
@@ -1195,7 +1196,7 @@ function render(d?:Dispatch) {
   ensureSpace(project);const activeFrame=project.space!.frames[page.id];device=activeFrame.preset==='mobile'?'mobile':'desktop';
   // 0.3-L4b: the untouched starter page is not drawn or listed, and the section tools wait for a section page (src/editor/starter.ts).
   const sections=hasSectionPage(project),shown=visiblePages(project);
-  const fs:FrameState={language:uiLanguage,panelOpen:panelIsOpen(),boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,empty:!shown.length,emptyWhy:nothingToSee(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card};
+  const fs:FrameState={language:uiLanguage,panelOpen:panelIsOpen(),boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,empty:!shown.length,emptyWhy:nothingToSee(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card,door:agentConnected()};
   paintApp(`
   <div class="studio" data-keep="studio" data-panel="${bare?'bare':panelIsOpen()?'open':'folded'}" data-panel-pin="${pins.panel}" data-card="${cardState()}" data-card-arriving="${cardArriving}" data-card-pin="${pins.card}">
     <main class="workbench" data-keep="workbench">
@@ -1212,7 +1213,7 @@ function render(d?:Dispatch) {
       <div class="ui-frame-panel-body" id="panel-body" role="tabpanel" aria-labelledby="view-${panelView}" data-view="${panelView}">${panelBodyHtml(shown,page,sections)}</div>
     </aside>
     <aside class="inspector ui-frame-card" aria-label="${esc(word('card.label',uiLanguage))}">${inspectorPanelHtml()}</aside>
-    ${bare?bareHintHtml(uiLanguage,viewOnlyNow()):''}
+    ${bare?bareHintHtml(uiLanguage,viewOnlyNow(),agentConnected()):''}
   </div><span id="editor-state" class="sr-state" role="status" aria-live="polite">${stateLine({page:page.name,blocks:page.blocks.length,selectedKind:page.blocks.find(b=>b.id===selected)?.kind,selectedName:(b=>b&&blockName(b.kind,uiLanguage))(page.blocks.find(b=>b.id===selected)),selectedPage:!page.blocks.some(b=>b.id===selected)&&pagePicked?project.pages.find(p=>p.id===pagePicked)?.name:undefined,system:project.system.name,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage})}</span>`);
   const canvas=app.querySelector('#design-canvas')!;
   if(device==='desktop'&&page.blocks.some(b=>b.variant==='app-shell'))canvas.classList.add('moa-desktop');
@@ -1305,19 +1306,37 @@ function nudgeForCard(d?:Dispatch){
 function nudgeAfterMove(d?:Dispatch){if(!cardOpen||cardLeaving)return;const board=project.id;clearTimeout(nudgeTimer);nudgeTimer=window.setTimeout(()=>{nudgeTimer=0;if(project.id===board)nudgeForCard(d);},300);}
 /** An agent may edit here now, and what agents have done on this board so far. */
 function agentConnected(){return connectionMode()==='connected'&&allowedAgents.length>0;}
-/** The programs let in by name; while the door is open to any, the one that has worked here since. None is said to be connected before it comes. */
-function connectedPrograms(){if(!agentConnected())return [];const named=allowedAgents.filter(a=>a!==ANYONE);return named.length?named:connectWriter?[connectWriter]:[];}
+/** The programs that have come: those let in by name, or, while the door is open to any, each that has called since the app opened, the last to change the board first. None is said to be connected before it comes. */
+let came=new Set<string>();
+function connectedPrograms(){if(!agentConnected())return [];const named=allowedAgents.filter(a=>a!==ANYONE);return [...new Set([...named,...(allowedAgents.includes(ANYONE)?[...(connectWriter?[connectWriter]:[]),...came]:[])])];}
+function noteCame(who:string){if(who==='unknown-agent'||came.has(who)||!mayWrite(who,allowedAgents)||!connectMode)return;came.add(who);if(allowedAgents.includes(ANYONE)){paintDoor();if(screen==='home')paintMarks();}}
+/** Whenever an agent may change the board, the board says so where nothing has to be opened: at the head of 작업 내역, by a sign on what folds or covers it, and beside the board-only hint. */
+function doorHeadHtml(){
+  if(!agentConnected())return '';
+  const l=uiLanguage,names=connectedPrograms(),shown=names.slice(0,2),anyone=allowedAgents.includes(ANYONE);
+  const who=names.length?`<span class="ui-frame-chat-who"><span>${shown.map(p=>`${callerMarkHtml(p,true)}<strong>${esc(describeCaller(p).name)}</strong>`).join('')}${names.length>2?`<span>+${names.length-2}</span>`:''}<span class="status-dot" aria-hidden="true"></span></span>${anyone?`<small>${esc(word('door.others',l))}</small>`:''}</span>`:`<span class="status-dot" aria-hidden="true"></span><strong class="ui-frame-chat-open">${esc(word('door.open',l))}</strong>`;
+  return `<div class="ui-frame-chat-agent">${who}<button type="button" class="ui-icon-btn" data-action="agent-connect" aria-label="${esc(word('chat.manage',l))}" data-tip="${esc(word('chat.manage',l))}">${icon('unplug','ui-icon ui-icon-sm')}</button></div>`;
+}
+function paintDoor(){
+  if(screen!=='editor')return;
+  const l=uiLanguage,door=agentConnected(),open=panelIsOpen(),fold=app.querySelector<HTMLElement>('.ui-cluster-fold'),tab=app.querySelector<HTMLElement>('#view-chat');
+  if(fold){fold.classList.toggle('has-door',door&&!open);const name=foldName(l,open,door);fold.setAttribute('aria-label',name);fold.dataset.tip=name;}
+  if(tab){const at=panelView==='chat',name=viewName(l,'chat',at,door);tab.classList.toggle('has-door',door&&!at);tab.setAttribute('aria-label',name);if(!at)tab.dataset.tip=name;}
+  const hint=app.querySelector('.ui-bare-hint');if(hint)hint.outerHTML=bareHintHtml(l,viewOnlyNow(),door);
+  const chat=app.querySelector<HTMLElement>('#panel-body[data-view="chat"]');if(chat)chat.innerHTML=panelBodyHtml(visiblePages(project),currentPage(project),hasSectionPage(project));
+  hydrateIcons();repaintAsk();
+}
 function agentWork(){return (project.ledger?.changes??[]).filter(c=>c.author.kind==='agent'&&!c.view);}
 /** What the left panel shows: the views are always the same three, in the same order (plan §23.2, rule 2); none opens empty. */
 function panelBodyHtml(shown:Page[],page:Page,sections:boolean){
   const l=uiLanguage;
   if(panelView==='chat'){
-    const connected=agentConnected(),done=agentWork().slice(-30).reverse(),programs=connectedPrograms();
+    const connected=agentConnected(),done=agentWork().slice(-30).reverse();
     if(!connected&&!done.length)return `<div class="ui-empty ui-frame-chat-none"><p class="ui-empty-title">${esc(word('chat.none',l))}</p><p class="ui-empty-text">${esc(word('chat.noneText',l))}</p><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect"><span>${esc(word('chat.connect',l))}</span></button></div>`;
     const time=(at:string)=>{const d=new Date(at),lang=l==='ko'?'ko-KR':'en-US';return Number.isNaN(d.getTime())?'':d.toDateString()===new Date().toDateString()?d.toLocaleTimeString(lang,{hour:'numeric',minute:'2-digit'}):d.toLocaleDateString(lang,{month:'long',day:'numeric'});};
     // One row a change: what was done, then the page by its number and name, who and when. A row whose page is still here goes to it.
     const rowOf=(c:Change)=>{const p=shown.find(x=>x.id===c.anchors.pages[0]),body=`<strong>${esc(reasonGiven(c.reason)||c.source)}</strong><span class="ui-frame-chat-meta">${p?`<span class="ui-frame-chat-page">${pageNoHtml(p.id)}${esc(p.name)}</span>`:''}<span>${esc(describeCaller(c.author.name).name)}</span><time>${esc(time(c.at))}</time></span>`;return p?`<button type="button" class="ui-row" data-action="page" data-nav="fit" data-id="${esc(p.id)}">${body}</button>`:`<div class="ui-row">${body}</div>`;};
-    return `<div class="ui-frame-chat">${programs.length?`<div class="ui-frame-chat-agent">${programs.map(p=>`${callerMarkHtml(p,true)}<strong>${esc(describeCaller(p).name)}</strong>`).join('')}<span class="status-dot" aria-hidden="true"></span><button type="button" class="ui-icon-btn" data-action="agent-connect" aria-label="${esc(word('chat.manage',l))}" data-tip="${esc(word('chat.manage',l))}">${icon('unplug','ui-icon ui-icon-sm')}</button></div>`:''}${done.length?`<ol class="ui-frame-chat-list" aria-label="${esc(word('chat.done',l))}">${done.map(c=>`<li>${rowOf(c)}</li>`).join('')}</ol>`:`<p class="ui-empty-text">${esc(word('chat.nothing',l))}</p>`}</div>`;
+    return `<div class="ui-frame-chat">${doorHeadHtml()}${done.length?`<ol class="ui-frame-chat-list" aria-label="${esc(word('chat.done',l))}">${done.map(c=>`<li>${rowOf(c)}</li>`).join('')}</ol>`:`<p class="ui-empty-text">${esc(word('chat.nothing',l))}</p>`}</div>`;
   }
   if(panelView==='layers'){
     const blocks=page.blocks.length&&!isFreePage(page)&&!page.media?`<div class="section-label ui-list-head"><span class="ui-list-title">${esc(word('layers.blocks',l))}</span></div><div class="layers-blocks">${libraryHtml('layers')}</div>`:'';
@@ -1654,8 +1673,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     }
     case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next))break;if(next==='code'&&shownPage(project).media){toast(word('card.codeOffMedia',uiLanguage));break;}if(bare){bare=false;render(d);}if(next!==cardTab){cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();}showCard(false,d);break;}
     case 'dock-select': dockTool='select';selected='';render(d);break;
-    case 'ask-pick': {if(!isAskTool(el.dataset.tool))break;askTool=el.dataset.tool;const box=document.querySelector<HTMLElement>('.ui-pop [data-ask]');if(!box)break;const held=box.contains(document.activeElement);box.outerHTML=askMenu();const now=document.querySelector<HTMLElement>('.ui-pop [data-ask]')!;hydrateIconsIn(now);now.querySelectorAll<HTMLElement>('.ui-menu-item,[role=menuitem]').forEach(row=>{row.tabIndex=-1;});if(held)now.querySelector<HTMLElement>('[aria-checked="true"]')?.focus();break;}
-    case 'ask-copy': {const page=askPage();try{await navigator.clipboard.writeText(askText({language:uiLanguage,tool:askTool,board:project.name,page:page?.name,id:page?.id,html:page&&!page.media?pageCode(project,page):undefined}));toast(word('ask.copied',uiLanguage,{tool:askNames[askTool]}));}catch{toast(word('code.copyFailed',uiLanguage));}break;}
+    case 'ask-pick': {if(!isAskTool(el.dataset.tool))break;askTool=el.dataset.tool;askFailed='';repaintAsk();break;}
+    case 'ask-copy': {if(syncAsk())break;const page=askFor?.page?project.pages.find(p=>p.id===askFor!.page):undefined,text=askText({language:uiLanguage,tool:askTool,board:project.name,page:page?.name,id:page?.id,kind:page&&askKind(page),html:page&&!page.media?pageCode(project,page):undefined});try{await navigator.clipboard.writeText(text);closePops(0,true);toast(page?word('ask.copiedPage',uiLanguage,{page:askedName(page.name),tool:askNames[askTool]}):word('ask.copied',uiLanguage,{tool:askNames[askTool]}));}catch{askFailed=text;repaintAsk();const box=document.querySelector<HTMLTextAreaElement>('.ui-pop #ask-text');box?.focus({preventScroll:true});box?.select();}break;}
     case 'copy-page-html': {const page=shownPage(project);if(isStarterPage(project,page)||page.media)break;try{await navigator.clipboard.writeText(pageCode(project,page));toast(word('code.copied',uiLanguage));}catch{toast(word('code.copyFailed',uiLanguage));}break;}
     case 'home-sidebar': toggleHomeSidebar(d);break;
     case 'ws-switch': {const id=el.dataset.id;if(!id){fail('ws-switch requires data.id naming a workspace.',400);break;}if(!workspaces.workspaces.some(w=>w.id===id)){fail(`No workspace "${id}".`,404);break;}if(id===workspaces.activeId)break;saveWorkspaces(setActiveWorkspace(workspaces,id),d.author.kind==='agent');hubCardCache.clear();hubQuery='';render(d);break;}
@@ -2157,7 +2176,7 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
  */
 async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefined,surface:AgentSurface):Promise<Record<string,unknown>>{
   if(!isAgentSurface(surface))return {error:'an agent arrives on loopback, mcp or inApp'};
-  const who=normalizeCaller(caller);
+  const who=normalizeCaller(caller);noteCame(who);
   const raw=(payload&&typeof payload==='object'?payload:{}) as Record<string,unknown>;
   if(typeof kind==='string'&&(['click','type','key','end'].includes(kind)||(kind==='ui'&&typeof raw.action==='string'&&['click','type','key','end'].includes(raw.action)))){
     return {error:REMOVED_COMMAND,status:410};
@@ -2498,12 +2517,37 @@ registerPop('help',()=>helpMenuItems(uiLanguage,undefined,theme));
 const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panelIsOpen(),viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:!!deleteWhy(shownPage(project).id),onlyPlainPage:pagesLeftRefusal(project.pages,project.pages.filter(p=>p.id!==shownPage(project).id))==='no-plain-page',pageId:shownPage(project).id});
 for(const id of ['rail-new','rail-file','rail-more','board','zoom','card-more'])registerPop(id,()=>menuNow()[id]);
 registerPop('frame-width',widthMenuHtml);
-/** The program the person asks, for this launch, and those that may edit here now. */
+/** The program the person asks, for this launch. */
 let askTool:AskTool='claude-code';
-/** The page the request is about: the one picked, or the one that holds the picked block; none asks for a new page. */
-function askPage():Page|undefined{const page=shownPage(project);return !isStarterPage(project,page)&&(pagePicked===page.id||page.blocks.some(b=>b.id===selected))?page:undefined;}
-function askMenu(){const page=askPage(),anyone=agentConnected()&&allowedAgents.includes(ANYONE);return askMenuHtml({language:uiLanguage,page:page?.name,number:page&&pageNo(page.id),tool:askTool,mark:tool=>tool==='gemini'?`<span class="caller-mark caller-mark-sm" aria-hidden="true">${icon('message-square','ui-icon')}</span>`:callerMarkHtml(tool,true),connected:askTools.filter(tool=>(tool==='claude-code'||tool==='codex')&&(anyone||agentConnected()&&allowedAgents.some(a=>describeCaller(a).name===askNames[tool])))});}
-registerPop('ask',askMenu);
+/** What the open request is about, held from the press that opened it: the page as it was then, or a new page. */
+let askFor:{board:string;page?:string;as:string}|undefined,askNote='',askFailed='';
+/** The page to ask about: the one picked, the one that holds the picked block, or the one a pinned card shows; none asks for a new page. */
+function askPage():Page|undefined{const page=shownPage(project);return !isStarterPage(project,page)&&(cardState()==='shown'||pagePicked===page.id||page.blocks.some(b=>b.id===selected))?page:undefined;}
+function askKind(page:Page){return page.media?page.media.mime.startsWith('video/')?'video' as const:'picture' as const:'page' as const;}
+/** A page as the request takes it: another name, source or file makes it a changed one. */
+function askAs(page?:Page){return page?JSON.stringify([page.name,page.html??page.media?.src??page.blocks]):project.name;}
+function holdAsk(page?:Page){askFor={board:project.id,page:page?.id,as:askAs(page)};}
+function askMenu(){
+  const page=askFor?.page?project.pages.find(p=>p.id===askFor!.page):undefined,came=connectedPrograms().map(p=>describeCaller(p).name);
+  return askMenuHtml({language:uiLanguage,page:page?.name,number:page&&pageNo(page.id),kind:page&&askKind(page),lost:!!page&&!page.media&&losesFiles(pageCode(project,page)),tool:askTool,mark:tool=>tool==='gemini'?`<span class="caller-mark caller-mark-sm" aria-hidden="true">${icon('message-square','ui-icon')}</span>`:callerMarkHtml(tool,true),connected:askTools.filter(tool=>came.includes(askNames[tool])),note:askFailed?word('ask.notCopied',uiLanguage):askNote,text:askFailed||undefined});
+}
+registerPop('ask',()=>{holdAsk(askPage());askNote='';askFailed='';return askMenu();});
+function repaintAsk(){
+  const box=document.querySelector<HTMLElement>('.ui-pop [data-ask]');if(!box)return;
+  const held=box.contains(document.activeElement)?(document.activeElement as HTMLElement).dataset.action:undefined;
+  box.outerHTML=askMenu();const now=document.querySelector<HTMLElement>('.ui-pop [data-ask]')!;hydrateIconsIn(now);
+  now.querySelectorAll<HTMLElement>('.ui-menu-item,[role=menuitem]').forEach(row=>{row.tabIndex=-1;});
+  if(held)now.querySelector<HTMLElement>(held==='ask-copy'?'[data-action="ask-copy"]':'[aria-checked="true"]')?.focus({preventScroll:true});
+}
+/** An agent may change or take away the page while the request is open: it is drawn again and says so, and nothing is copied by that press. */
+function syncAsk():boolean{
+  if(!askFor||!openPops().includes('ask'))return false;
+  if(!askFor.page&&askFor.board===project.id&&screen==='editor')return false;
+  if(screen!=='editor'||askFor.board!==project.id){closePops(0,true);return true;}
+  const page=askFor.page?project.pages.find(p=>p.id===askFor!.page):undefined,gone=!!askFor.page&&!page;
+  if(!gone&&askFor.as===askAs(page))return false;
+  askNote=word(gone?'ask.gone':'ask.changed',uiLanguage);askFailed='';holdAsk(page);repaintAsk();return true;
+}
 /** The panel's one highlight sits under its view; set from the tab drawn, so a change of view slides it there. */
 function placeViewHighlight(){const views=app.querySelector<HTMLElement>('.ui-views'),on=views?.querySelector<HTMLElement>('[aria-selected="true"]');if(!views||!on)return;views.style.setProperty('--ui-views-x',`${on.offsetLeft}px`);views.style.setProperty('--ui-views-w',`${on.offsetWidth}px`);}
 /** Peek: while the panel is folded, resting on the panel icon shows the panel over the board until the pointer leaves both. */
