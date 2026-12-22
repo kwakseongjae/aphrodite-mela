@@ -110,7 +110,7 @@ import {agentDispatch,dispatchOf,send,isAgentSurface,refusal,sourceFor,typedInto
 import {listen as tauriListen} from '@tauri-apps/api/event';
 import {readOnboarding,writeOnboarding,welcomeHtml,sampleProject,tourSteps,tourCardHtml} from './workspace/onboarding';
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
-import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
+import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,dotGap,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
 import {devPanelHtml,devPanelCopyPayload} from './editor/dev-panel';
 import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly,quickKey} from './editor/command-palette';
 import {word} from './ui/words';
@@ -3015,7 +3015,8 @@ function scheduleCameraWrite(){clearTimeout(cameraWriteTimer);cameraWriteTimer=w
 function applyCamera(d?:Dispatch){
   const space=spaceEl(),world=document.getElementById('space-world');if(!space||!world)return;
   world.style.transform=`translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`;
-  space.style.backgroundPosition=`${camera.x}px ${camera.y}px`;space.style.backgroundSize=`${16*camera.zoom}px ${16*camera.zoom}px`;space.style.setProperty('--inv',String(1/camera.zoom));
+  // Each dot is drawn at the middle of its tile: half a tile back, the board's zero keeps its dot at every step of the grid.
+  const gap=dotGap(camera.zoom);space.style.backgroundPosition=`${camera.x-gap/2}px ${camera.y-gap/2}px`;space.style.backgroundSize=`${gap}px ${gap}px`;space.style.setProperty('--inv',String(1/camera.zoom));
   const label=document.querySelector('.ui-cluster-zoom');if(label)label.textContent=cameraLabel(camera);
   zoom=Math.round(camera.zoom*100);app.dataset.camera=`${Math.round(camera.x)},${Math.round(camera.y)},${camera.zoom.toFixed(2)}`;
   // An automatic camera fit also closes open lists. An agent only repositions the overlay.
