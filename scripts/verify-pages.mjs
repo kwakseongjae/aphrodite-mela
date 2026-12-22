@@ -297,11 +297,11 @@ check('one press on a free page selects it, and presses nothing inside it', asyn
   await click(await inPage(enterId, 140, 60));
   assert.equal(await active(), enterId, 'the press selected the free page');
   assert.equal(await pressed(), 0, 'and pressed nothing inside it');
-  // 0.3-N4: the card comes with the pick; once a double press can no longer be under way, the board moves the page out from under it, at the same zoom.
+  // 0.3-N4: the card comes with the pick; once a double press can no longer be under way, the board moves the page out from under it, at the same zoom; a page the card does not reach stays where it is.
   await waitFor(() => evaluate(`document.querySelector('.studio')?.dataset.cardArriving === 'false'`), 'the card in'); await sleep(150);
-  assert.equal(await evaluate(`(() => { const p = document.querySelector('[data-page-id="${enterId}"] .board-item').getBoundingClientRect(), c = document.querySelector('.ui-frame-card').getBoundingClientRect(); return p.left + p.width / 2 < c.left; })()`), true, 'the picked page is not under the card');
+  assert.equal(await evaluate(`(() => { const p = document.querySelector('[data-page-id="${enterId}"] .board-item').getBoundingClientRect(), c = document.querySelector('.ui-frame-card').getBoundingClientRect(); return p.right <= c.left || p.left >= c.right || p.bottom <= c.top || p.top >= c.bottom; })()`), true, 'the picked page is not under the card, beside it or below it');
   assert.equal(await entered(enterId), false);
-  assert.equal(await seq(), before + 1, 'selecting a page is the one view change it always was');
+  assert.equal(await seq(), before, 'selecting a page is looking, and records nothing');
 });
 
 check('two presses go in, and a press inside reaches the page', async () => {
