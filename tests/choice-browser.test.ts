@@ -124,17 +124,17 @@ test('the export says the choice and its reason go, and unticked neither does; a
   const {page} = rig, line = (what: string) => page.locator(`#modal-root .ui-check:has([data-export-${what}])`), open = async () => { await scene('waitForCardNudge()'); await page.evaluate(() => { document.querySelector('#test-control')?.remove(); (document.querySelector('[data-action="close-modal"]') as HTMLElement | null)?.click(); }); await page.locator('.ui-cluster [data-action="export"]').click(); await page.locator('#modal-root [data-action="download-board-file"]').waitFor(); };
   const saved = async () => { const [file] = await Promise.all([page.waitForEvent('download', {timeout: 20_000}), page.locator('#modal-root [data-action="download-board-file"]').click()]); return Object.values(unzipSync(new Uint8Array(await readFile(await file.path())))).map(b => strFromU8(b)).join(); };
   await open(); assert.equal(await line('choice').count(), 0, 'nothing chosen, nothing asked'); await page.keyboard.press('Escape');
-  await pick('free-0', {reason: '대표님이 싫어해서'});
+  await pick('free-0', {reason: '우리끼리만 아는 까닭이라서'});
   assert.ok((await agent('apply', {reason: 'x', base_revision: (await agent('state')).revision, ops: [{op: 'delete_page', page_id: 'free-1'}]})).ok);
   await open();
-  assert.deepEqual((await line('choice').innerText()).split('\n').filter(Boolean), ['고른 결과와 이유도 함께 담아요.', '“대표님이 싫어해서”']);
+  assert.deepEqual((await line('choice').innerText()).split('\n').filter(Boolean), ['고른 결과와 이유도 함께 담아요.', '“우리끼리만 아는 까닭이라서”']);
   assert.equal(await page.locator('[data-export-choice]').isChecked(), true); assert.equal(await line('old').count(), 1);
-  let sent = await saved(); assert.match(sent, /대표님이 싫어해서/); assert.match(sent, /지운 페이지/);
+  let sent = await saved(); assert.match(sent, /우리끼리만 아는 까닭이라서/); assert.match(sent, /지운 페이지/);
   await line('choice').click();
   assert.equal(await page.locator('[data-export-choice]').evaluate(el => el === document.activeElement), true);
   assert.equal(await line('old').count(), 0);
-  sent = await saved(); assert.doesNotMatch(sent, /대표님|choices|지운 페이지/);
-  await line('history').click(); sent = await saved(); assert.doesNotMatch(sent, /대표님|"choice":/); assert.match(sent, /choice:make/);
+  sent = await saved(); assert.doesNotMatch(sent, /우리끼리|choices|지운 페이지/);
+  await line('history').click(); sent = await saved(); assert.doesNotMatch(sent, /우리끼리|"choice":/); assert.match(sent, /choice:make/);
   await open(); assert.equal(await page.locator('[data-export-choice]').isChecked(), true, 'each time it opens it is asked again');
 });
 
