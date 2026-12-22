@@ -107,7 +107,7 @@ test('the tools say the same as the playbook: apply_edits leads with html, list_
 
 test('the playbook tells an agent its name is remembered once allowed',()=>{
   assert.match(playbook,/remembered, across restarts, until they disconnect it/);
-  assert.match(playbook,/a mark counts your changes/,'being connected is a mark that counts the changes (0.3-G2b)');
+  assert.match(playbook,/the conversation panel lists your changes/,'what a connected agent did is listed in the conversation panel');
   assert.doesNotMatch(playbook,/banner/,'no strip runs across the top while connected any more');
 });
 

@@ -23,7 +23,7 @@
 .ui-modal .ask-raw { margin: var(--ui-space-2) 0 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-modal .ask-name { font-family: var(--ui-font-mono); color: var(--ui-text-1); word-break: break-all; }
 
-/* The export: where the direction stands, the handoff files to read, this page alone, and the three ways out. */
+/* The export: what can leave the app, one card each, and what goes along with it. */
 .ui-modal .export-carried { margin: 0 0 var(--ui-space-3); }
 .ui-modal .export-code { max-height: calc(var(--ui-control-lg) * 5); margin: var(--ui-space-3) 0 0; padding: var(--ui-space-3) var(--ui-space-4); overflow: auto; border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); color: var(--ui-text-2); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); white-space: pre-wrap; word-break: break-word; }
 .ui-modal .export-page { display: grid; justify-items: start; gap: var(--ui-space-3); margin: var(--ui-space-4) 0 0; padding: var(--ui-space-4); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); }

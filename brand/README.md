@@ -25,7 +25,7 @@ The design and the rules are in docs/APHRODITE-BRAND.md.
 
 | Built file | From |
 |---|---|
-| src/design/logo.ts | wordmark.svg, lockup.svg |
+| src/design/logo.ts | wordmark.svg |
 | public/brand/apple-a-lockup.svg, site/assets/brand/apple-a-lockup.svg | lockup.svg, word in the ink #1f1e19 (files loaded through an image tag cannot read the page colour) |
 | public/icon.svg, site/assets/brand/favicon.svg | favicon.svg |
 | the inline logo in site/index.html | lockup.svg |
