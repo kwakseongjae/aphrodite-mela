@@ -4,13 +4,11 @@ mod board;
 mod channel;
 mod connect;
 mod disk;
-mod fonts;
 mod image_library;
 mod import;
 mod look;
 mod opened;
 mod page_wall;
-mod reference;
 mod references;
 mod skills;
 mod snapshot;
@@ -70,7 +68,6 @@ fn main() {
             connect::connect_apply,
             connect::connect_remove,
             connect::connect_snippet,
-            reference::recognize_reference,
             disk::disk_begin_close,
             disk::disk_end_close,
             workspace::workspace_read,
@@ -96,10 +93,6 @@ fn main() {
             skills::skills_install,
             skills::skills_remove,
             skills::skills_read,
-            fonts::fonts_installed,
-            fonts::fonts_has_family,
-            fonts::fonts_install,
-            fonts::fonts_uninstall,
             update::update_check,
             update::update_download,
             update::update_open,

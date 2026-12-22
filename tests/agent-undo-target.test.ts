@@ -28,7 +28,7 @@ beforeEach(async () => {
   await rig.page.goto('http://localhost/');
   await rig.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
   await rig.page.goto('http://localhost/');
-  await rig.page.locator('[data-action="welcome-sample"]').click();
+  await rig.page.evaluate('scene.sample()');
   await rig.page.locator('.space-frame.active').waitFor();
   await rig.page.evaluate('scene.board()');
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
@@ -103,7 +103,7 @@ test('an agent undo names its own change: a page the person went to since is no 
   assert.equal(afterSwitch.active_page_id, p2, 'person switched to p2');
   assert.equal(afterSwitch.revision, agentRev, 'page switch did not move agent revision');
   assert.equal(afterSwitch.seq, agentSeq, 'page switch recorded nothing');
-  await rig.page.evaluate("scene.attempt('edit.brief',false)");
+  await rig.page.evaluate("scene.attempt('edit.text',false)");
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
   const changed = await runAgent('contract');
 

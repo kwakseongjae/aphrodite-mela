@@ -7,7 +7,7 @@
  * exercise the code that tells the two apart.
  */
 import {spawn} from 'node:child_process';
-import {rmSync, existsSync, statSync, readdirSync, mkdirSync, writeFileSync} from 'node:fs';
+import {rmSync, existsSync, readFileSync, statSync, readdirSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
 
@@ -28,7 +28,7 @@ function blankProfile(profile) {
   if (!profile.startsWith('/tmp/')) throw new Error(`refusing to wipe a profile outside /tmp: ${profile}`);
   rmSync(profile, {recursive: true, force: true});
   // Chrome's own autofill off. A value the person typed and submitted is offered again under the next field of the same name
-  // (#rename-form and #page-form both use name="name"); on CI's x86_64 runner that dropdown left the window counted as occluded
+  // (#rename-form and #frame-form both use name="name"); on CI's x86_64 runner that dropdown left the window counted as occluded
   // and the tab hidden for the rest of the run, so each mouseMoved waited 5 s to past the 20 s bound for a frame (0.3-N1b fix 9g).
   mkdirSync(join(profile, 'Default'), {recursive: true});
   writeFileSync(join(profile, 'Default', 'Preferences'), JSON.stringify({autofill: {profile_enabled: false, credit_card_enabled: false}}));
@@ -284,13 +284,40 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
         if(type==='mousePressed'&&afterDown)await afterDown();
       }
     };
+    /** A row of 빠른 실행 by its action. The window opens on a few rows, so the person types to find the others. */
     const chooseQuick = async selector => {
       await pressVisible('.ui-rail [data-action="commands"]');
+      await waitFor(() => evaluate("document.activeElement?.id === 'command-search'"), 'the field of quick actions', 20);
+      await send('Input.insertText', {text: /data-action="([\w-]+)"/.exec(selector)[1]});
       await pressVisible('#command-list ' + selector);
     };
     const chooseView = async view => {
       if (await evaluate("document.querySelector('.studio')?.dataset.panel === 'folded'")) await pressVisible('.ui-cluster-left [data-action="panels-all"]');
       await pressVisible('[data-action="panel-view"][data-view="'+view+'"]');
+    };
+    /** Puts a board an older app made from sections (tests/fixtures/section-board.json) on Home: nothing on screen makes one now. */
+    const seedSectionBoard = async ({welcomed = false} = {}) => {
+      const project = JSON.parse(readFileSync(new URL('../../tests/fixtures/section-board.json', import.meta.url), 'utf8'));
+      await evaluate(`(() => { const key = 'aphrodite-project-library-v1', now = new Date().toISOString(), project = ${JSON.stringify(project)};
+        const library = JSON.parse(localStorage.getItem(key) ?? '{"version":1,"entries":[]}');
+        library.entries = [{project, createdAt: now, updatedAt: now, pinned: false, archived: false}, ...library.entries.filter(e => e.project.id !== project.id)];
+        localStorage.setItem(key, JSON.stringify(library)); if (${welcomed}) localStorage.setItem('aphrodite-onboarding-v1', JSON.stringify({welcomed: true})); return true; })()`);
+      await reload();
+    };
+    const openSectionBoard = async () => {
+      await seedSectionBoard({welcomed: true});
+      await pressVisible('[data-action="hub-open"][data-id="section-board"]');
+      await waitFor(() => evaluate("document.querySelector('#app').dataset.screen === 'editor'"), 'the section board', 30);
+    };
+    /** Makes a board from Home, with the first-run sheet put away. */
+    const openNewBoard = async name => {
+      await personClicks('welcome-dismiss');
+      await sleep(300);
+      await personClicks('new-project');
+      await sleep(400);
+      if (!await personSubmits('#new-project-form', {name})) throw new Error('the new board form is not on screen');
+      await waitFor(() => evaluate("document.querySelector('#app').dataset.screen === 'editor'"), 'the new board', 30);
+      await sleep(500);
     };
     const reload = async ({acceptUnload = false, timeoutMs = 60_000} = {}) => {
       const deadline = Date.now() + timeoutMs;
@@ -330,7 +357,7 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
         off?.();
       }
     };
-    return {pressVisible,chooseQuick,chooseView,evaluate, send, on, reload, agent, personClicks, personPresses, personSubmits, personTypes, presses, close};
+    return {pressVisible,chooseQuick,chooseView,seedSectionBoard,openSectionBoard,openNewBoard,evaluate, send, on, reload, agent, personClicks, personPresses, personSubmits, personTypes, presses, close};
   } catch (error) {
     close();
     throw error;

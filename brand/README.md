@@ -18,13 +18,14 @@ The design and the rules are in docs/APHRODITE-BRAND.md.
 | `app-icon/` | `app-icon-square-1024.png` (no corners, for macOS 26 and later, where the system adds them), `app-icon-1024-nocut.png` (cuts nothing from the picture), `app-icon-shape.svg` (the body outline) |
 | `icons/` | The 15 PNG sizes Tauri lists, cut from app-icon-1024.png |
 | `dmg/background-base@2x.png` | The installer background (1320 x 800) with its logo box cleared; the lockup is drawn over it |
+| `sculpture-v2/` | The sculpture renders, which no screen shows. Kept here and not built into the app |
 | `brand.json` | The numbers: colours, symbol box, 16 px move, wordmark units, lockup rule |
 
 ## Built from them (do not edit; `npm run brand` overwrites)
 
 | Built file | From |
 |---|---|
-| src/design/logo.ts | wordmark.svg, lockup.svg |
+| src/design/logo.ts | wordmark.svg |
 | public/brand/apple-a-lockup.svg, site/assets/brand/apple-a-lockup.svg | lockup.svg, word in the ink #1f1e19 (files loaded through an image tag cannot read the page colour) |
 | public/icon.svg, site/assets/brand/favicon.svg | favicon.svg |
 | the inline logo in site/index.html | lockup.svg |

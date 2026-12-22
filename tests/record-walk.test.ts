@@ -29,7 +29,6 @@ const KEPT = 'd'.repeat(15);
 /** The ways to carry out what is not an edit to the design, each by its row. */
 const ways: Record<string, Record<string, (d: Desk) => Promise<unknown>>> = {
   'human.choice': {press: async d => d.press({action: 'choice-make', board: await d.id(), page: 'free-0', shown: await d.scene<string>('shown()')})},
-  'outside.shelf': {press: async d => d.press({action: 'explorer-pin', kind: 'hero', provider: 'own', variant: 'split'})},
   'outside.image-import': {agent: d => d.agent('library', {action: 'import', scope: 'project', name: 'a', base64: 'iVBORw0KGgo='}), press: d => files(d, () => d.press({action: 'local-import', scope: 'project'}), PNG)},
   'outside.image-delete': {agent: d => d.agent('library', {action: 'delete', id: PICTURE.project}), press: d => d.press({action: 'local-delete-confirm', id: PICTURE.everywhere})},
   'outside.keep': {agent: d => d.agent('keep', {url: 'https://example.com/b', title: 'B'}), press: d => d.press({action: 'reference-lookup', id: KEPT + '0'})},

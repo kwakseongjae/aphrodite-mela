@@ -104,13 +104,7 @@ test('opening a board from a card is Home\'s, and opens it in the workspace it i
 test('every handler that waits before it writes asks whether its board is still open, the board\'s id and not only its design', () => {
   // fix 2 #5 narrows it to the opening the handler began in.
   assert.match(main, /function sameBoard\(\):\(\)=>boolean\{const id=project\.id,session=editSession;return \(\)=>\{if\(screen==='editor'&&project\.id===id&&editSession===session\)return true;/);
-  for (const name of ['block-image', 'upload-reference']) assert.match(caseOf(name), /await readImage\(file\); if \(!here\(\)\) return; (const done=)?commit\(/, name);
-  const omd = main.slice(main.indexOf("case 'apply-omd':"), main.indexOf("case 'omd-issue':"));
-  assert.ok(omd.indexOf('if(!here())break;') > omd.indexOf('await verifyReference('), 'apply-omd, after its fetch');
-  const md = main.slice(main.indexOf("case 'import-md':"), main.indexOf("case 'import-md':") + 400);
-  assert.match(md, /const text = await file\.text\(\);\n\s*if \(!here\(\)\) return;/);
-  assert.match(main, /archive\.handle\(act,el,pickFile\.bind\(null,d\),src=>\{if\(!here\(\)\)return;/);
-  assert.match(main, /vibePending\.board!==project\.id/);
+  assert.match(caseOf('block-image'), /await readImage\(file\); if \(!here\(\)\) return; const done=commit\(/);
 });
 
 /* 7: the revision just read is known even to a board with no history; a 409 lists the view changes that moved the revision. */

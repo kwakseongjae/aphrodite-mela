@@ -1,4 +1,5 @@
-import {makeBlock,uid,type Page,type Block} from './model';
+/** A page an older app could add as a sample: what boards still being opened may hold. */
+import {makeBlock,uid,type Page,type Block} from '../../src/model';
 export function moaPage():Page{
  const blocks:Block[]=[];
  const frame=(title:string,variant:string,parentId?:string)=>{const b={...makeBlock('frame',true),title,variant,parentId,layout:{padding:0,gap:0}};blocks.push(b);return b;};

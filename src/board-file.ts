@@ -18,7 +18,8 @@ import {fitSaved} from './ledger/ledger';
 import {MAX_EXPORT_FILE} from './page-export';
 import {savedText, utf8Length} from './workspace/library';
 import {localRefsIn} from './design/local-images';
-import {vouch, withoutHistory} from './choice/choice';
+import {vouch} from './choice/choice';
+import {asSent, type Sent} from './sent';
 import {boardKinds, type BoardKind} from './workspace/kinds';
 import {halfPairIn} from './text';
 import {boardScheme} from './board-scheme.mjs';
@@ -392,11 +393,12 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
  * any file is read; the image library's pictures, small, are read first to be measured. Each html page is an entry
  * named by its place in the board (pages/0001.html), never by its id. A file the board names but does not have is
  * left out and said so.
- * That a board was approved on this Mac does not travel. Its choices do, with the pages kept beside them, inside board.json, so an older Aphrodite still opens the file and reads no choice:
- * all of them with the history, and the standing one alone without it (withoutHistory).
+ * That a board was approved on this Mac does not travel. The history does only when `history` asks for it, since the file is made to
+ * be handed to someone else, and what else goes is `asSent`'s to say. The choices go with the pages kept beside them, inside
+ * board.json, so an older Aphrodite still opens the file and reads no choice: all of them with the history, the standing one alone without it.
  */
-export async function writeBoardFile(given: Project, host: Pick<FrameHost, 'stat' | 'read'> & {local?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>}, sent: {kind?: BoardKind} = {}): Promise<{bytes: Uint8Array; left: string[]}> {
-  const project = given.ledger ? given : withoutHistory(given);
+export async function writeBoardFile(whole: Project, host: Pick<FrameHost, 'stat' | 'read'> & {local?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>}, sent: Sent & {kind?: BoardKind} = {}): Promise<{bytes: Uint8Array; left: string[]}> {
+  const project = asSent(whole, sent);
   const board = JSON.parse(JSON.stringify({...project, ledger: undefined, approvedBefore: undefined, leftOut: undefined})) as Project & Record<string, unknown>;
   board[FORMAT_KEY] = BOARD_FILE_FORMAT;
   if (sent.kind && sent.kind !== 'draft') board[KIND_KEY] = sent.kind;

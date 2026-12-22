@@ -22,7 +22,7 @@ export const playbook = [
   '',
   '## Reading and permission',
   'Reading the open board is open. `aphrodite_find`, `aphrodite_get_screenshot` and edits need the person’s permission.',
-  '- **Connected mode** — they keep working, you edit alongside them, a mark counts your changes and ⌘Z takes any back. Once they allow your name it is remembered, across restarts, until they disconnect it.',
+  '- **Connected mode** — they keep working, you edit alongside them, the conversation panel lists your changes and ⌘Z takes any back. Once they allow your name it is remembered, across restarts, until they disconnect it.',
   '',
   'If refused with `writing is off`, call `aphrodite_request_connection`: a request with your name goes on their screen to allow or decline in one click. You cannot open it yourself; ask once and wait.',
   '',

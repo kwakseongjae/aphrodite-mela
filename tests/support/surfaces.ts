@@ -3,7 +3,7 @@ import {helpMenuHtml} from '../../src/editor/help-menu';
 import {commandPaletteHtml,commandTable} from '../../src/editor/command-palette';
 import {toastHtml} from '../../src/design/toasts';
 import {updateNoticeHtml,type UpdateInfo} from '../../src/update-notice';
-import {welcomeHtml,tourCardHtml,tourSteps} from '../../src/workspace/onboarding';
+import {welcomeHtml} from '../../src/workspace/onboarding';
 import {vaultHtml} from '../../src/workspace/vault';
 import {troubleDialog} from '../../src/ui/notices';
 import {languageSettingsHtml} from '../../src/i18n';
@@ -37,7 +37,7 @@ const project=initialProject();
 const info:UpdateInfo={current:'0.2.9',latest:'0.3.0',newer:true,name:'Aphrodite_0.3.0.dmg',url:'https://example.test/a.dmg',size:9_000_000,notes:'https://example.test/notes',summary:['One','Two']};
 const ctx={hasSelection:true,canUndo:true,canRedo:true,viewport:'desktop' as const,pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'Mobile',active:false}]};
 
-const frame:FrameState={language:'en',panelOpen:true,boardName:'Board',saveBadge:'',viewOnly:false,marks:'',zoom:100,sections:true,empty:false,emptyWhy:'',view:'chat',panelPin:false,cardPin:false};
+const frame:FrameState={language:'en',panelOpen:true,boardName:'Board',saveBadge:'',viewOnly:false,marks:'',zoom:100,empty:false,emptyWhy:'',view:'chat',panelPin:false,cardPin:false};
 const menus=()=>frameMenus({language:'en',panelOpen:true,viewOnly:false,media:false,theme:'system'},'');
 
 export const states:Record<string,()=>string>={
@@ -48,7 +48,6 @@ export const states:Record<string,()=>string>={
   cardTools:()=>cardToolsHtml('en',false,true),
   railNew:()=>menus()['rail-new'],
   railFile:()=>menus()['rail-file'],
-  railBlock:()=>menus()['rail-block'],
   railMore:()=>menus()['rail-more'],
   boardMenu:()=>menus().board,
   zoomMenu:()=>menus().zoom,
@@ -57,7 +56,7 @@ export const states:Record<string,()=>string>={
   helpKo:()=>helpMenuHtml('ko'),
   palette:()=>commandPaletteHtml(commandTable(ctx),'','en'),
   paletteQuery:()=>commandPaletteHtml(commandTable(ctx),'frame','en'),
-  paletteTyped:()=>['Moa','Pointer lab','Archive'].map(q=>commandPaletteHtml(commandTable(ctx),q,'en')).join(''),
+  paletteTyped:()=>['Archive','Hand'].map(q=>commandPaletteHtml(commandTable(ctx),q,'en')).join(''),
   paletteNone:()=>commandPaletteHtml(commandTable(ctx),'zzzzqqq','ko'),
   toasts:()=>toastHtml([{id:1,message:'Saved',count:1,at:0},{id:2,message:'Deleted',count:3,at:0},{id:3,message:'Page removed.',count:1,at:0,undo:'p:1'}],{undo:'p:1'}),
   updateOffer:()=>updateNoticeHtml(info,'offer','en'),
@@ -68,8 +67,6 @@ export const states:Record<string,()=>string>={
   updateFailed:()=>updateNoticeHtml(info,'failed','en','No network'),
   welcomeEn:()=>welcomeHtml('en'),
   welcomeKo:()=>welcomeHtml('ko'),
-  tourFirst:()=>tourCardHtml(tourSteps('en')[0],0,tourSteps('en').length,'en'),
-  tourLast:()=>{const s=tourSteps('ko');return tourCardHtml(s[s.length-1],s.length-1,s.length,'ko');},
   vault:()=>vaultHtml({path:'/Users/someone/Aphrodite/project-vault-v1/p1',snapshot:'DESIGN.md',files:[{name:'DESIGN.md',kind:'snapshot',bytes:2048},{name:'notes.md',kind:'document',bytes:900,source:'import'},{name:'hero.png',kind:'image',bytes:40000}],externalReferences:[1]},'ko'),
   vanished:()=>troubleDialog({kind:'vanished',path:'/Users/someone/Aphrodite',boards:2},'home',false).body,
   languageEditor:()=>languageSettingsHtml('en','ko'),

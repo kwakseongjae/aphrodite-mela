@@ -11,7 +11,6 @@ import {applyPatch, diffProject, PatchError} from '../src/ledger/patch.ts';
 import {textHash} from '../src/ledger/sha256.ts';
 import {choiceStatus, contentOf, KEPT_BUDGET, keptSize, MAX_EARLIER, openKept, printOf, shownPrints, vouch, type Actor, type Choice} from '../src/choice/choice.ts';
 import type {Author} from '../src/ledger/types.ts';
-import {designOf} from '../src/ledger/ledger.ts';
 import {importedProject} from '../src/workspace/library.ts';
 import {readBoardFile, writeBoardFile} from '../src/board-file.ts';
 
@@ -364,7 +363,7 @@ test('over random edits of every kind of page, undos, agents\' calls and boards 
       else if (what === 'receive') {
         // The board goes to another copy and work goes on there: as a project file, or as a board file with or without its history.
         const raw = JSON.stringify(r.p), sent = any(['project', 'board', 'bare'] as const);
-        r.p = sent === 'project' ? importedProject(raw, {version: 1, entries: []}) : (await readBoardFile((await writeBoardFile(sent === 'bare' ? designOf(r.p) : r.p, NO_FILES)).bytes, NO_FILES)).project;
+        r.p = sent === 'project' ? importedProject(raw, {version: 1, entries: []}) : (await readBoardFile((await writeBoardFile(r.p, NO_FILES, sent === 'bare' ? {old: true} : {history: true})).bytes, NO_FILES)).project;
         r.h = newHistory(r.p);
         assert.notEqual(choiceStatus(r.p), 'chosen', `seed ${seed}, step ${i}: a received board says it was chosen here`);
         if (sent === 'bare') assert.equal(r.p.choices?.earlier.length ?? 0, 0);

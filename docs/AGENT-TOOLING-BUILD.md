@@ -208,7 +208,7 @@ stdio로 서버를 띄워 `tools/list` → 도구 9개의 이름·주석·스키
 
 ### T6. 컴퓨터 유즈 회귀 — **Astra가 깨지지 않는다는 게이트**
 
-`scripts/verify-computer-use.mjs`: `docs/AGENT-CHANNEL.md`와 `docs/DEMO-ASTRA-5MIN.md`에 적힌 curl 줄을 **문서에서 뽑아** 실행하고 전부 2xx인지 확인한다. 문서가 곧 테스트 픽스처가 되므로 규칙 5가 자동으로 지켜진다.
+`scripts/verify-computer-use.mjs`: 연결을 허용받은 에이전트가 호출 다섯을 보내고, 그 사이 사람도 편집하고, 연결을 끊으면 더 고치지 못하는 것까지 한 보드에서 확인한다. `docs/AGENT-CHANNEL.md`에 적힌 curl 줄은 `tests/agent-docs.test.ts`가 읽어서 맞는지 본다.
 
 > 1단계 이후로는 브리지가 부팅 때 켜지므로 **이 검증을 사람 클릭 없이 돌릴 수 있다.** 지금까지 "데스크톱 왕복은 미검증"으로 남겨 온 항목들이 여기서 자동화된다.
 

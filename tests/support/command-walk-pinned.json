@@ -247,7 +247,7 @@
     "author": "transport",
     "personOnly": false,
     "surfaces": {
-      "ui": true,
+      "ui": false,
       "mcp": true,
       "loopback": true,
       "inApp": true
@@ -519,17 +519,6 @@
       "inApp": false
     }
   },
-  "edit.add": {
-    "grade": "edit",
-    "author": "transport",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
   "edit.move": {
     "grade": "edit",
     "author": "transport",
@@ -585,17 +574,6 @@
       "inApp": false
     }
   },
-  "edit.component-theme": {
-    "grade": "edit",
-    "author": "transport",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
   "edit.image": {
     "grade": "edit",
     "author": "transport",
@@ -609,19 +587,8 @@
   },
   "edit.reference": {
     "grade": "edit",
-    "author": "transport",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
-  "edit.tokens": {
-    "grade": "edit",
-    "author": "transport",
-    "personOnly": false,
+    "author": "person-only",
+    "personOnly": true,
     "surfaces": {
       "ui": true,
       "mcp": false,
@@ -655,17 +622,6 @@
     }
   },
   "edit.page-add": {
-    "grade": "edit",
-    "author": "transport",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
-  "edit.page-sample": {
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
@@ -754,39 +710,6 @@
     }
   },
   "edit.content-language": {
-    "grade": "edit",
-    "author": "transport",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
-  "edit.brief": {
-    "grade": "edit",
-    "author": "transport",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
-  "edit.vibe": {
-    "grade": "edit",
-    "author": "transport",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
-  "edit.direction": {
     "grade": "edit",
     "author": "transport",
     "personOnly": false,
@@ -960,17 +883,6 @@
       "inApp": false
     }
   },
-  "outside.shelf": {
-    "grade": "outside",
-    "author": "transport",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
   "outside.vault": {
     "grade": "outside",
     "author": "transport",
@@ -994,17 +906,6 @@
     }
   },
   "outside.open-elsewhere": {
-    "grade": "outside",
-    "author": "transport",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
-  "outside.fonts": {
     "grade": "outside",
     "author": "transport",
     "personOnly": false,
@@ -1098,17 +999,6 @@
       "inApp": false
     }
   },
-  "chrome.request": {
-    "grade": "chrome",
-    "author": "person-only",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
   "chrome.view-only": {
     "grade": "chrome",
     "author": "person-only",
@@ -1164,17 +1054,6 @@
       "inApp": false
     }
   },
-  "chrome.catalog": {
-    "grade": "chrome",
-    "author": "person-only",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
   "chrome.library": {
     "grade": "chrome",
     "author": "person-only",
@@ -1187,17 +1066,6 @@
     }
   },
   "chrome.vault": {
-    "grade": "chrome",
-    "author": "person-only",
-    "personOnly": false,
-    "surfaces": {
-      "ui": true,
-      "mcp": false,
-      "loopback": false,
-      "inApp": false
-    }
-  },
-  "chrome.theme-draft": {
     "grade": "chrome",
     "author": "person-only",
     "personOnly": false,

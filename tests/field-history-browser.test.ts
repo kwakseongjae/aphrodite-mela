@@ -9,7 +9,7 @@ import {editorBundle,serveEditor,readBrowserPid,killBrowserProcess} from './supp
 
 /**
  * 0.3-N7d: Chrome keeps what a person submits in a field under the field's name, and offers it back in a dropdown
- * under the next field of that name. #rename-form and #page-form both name their field "name", so a person who ran
+ * under the next field of that name. #rename-form and #frame-form both name their field "name", so a person who ran
  * the browser build in their own Chrome was offered the board's name under "Page name". keyboardBrowser's incognito
  * contexts keep no form history and the gates' Chrome starts with it off (#40), so this one opens the editor in a
  * profile of its own, under this test's temporary folder, with Chrome's form history on: the full build (Playwright's
@@ -75,11 +75,11 @@ test('a board name submitted in Chrome with its form history on is never kept, a
       assert.equal(JSON.parse(await page.evaluate('scene.boardJson()')).name,'Atelier of the week','the rename went through the form');
 
       await page.evaluate("scene.view('layers')");
-      await page.locator('[data-action="add-page"]').click();
-      assert.equal(await traced(()=>page.locator('#page-form input[name="name"]').click(),3_000),0,'the page form\'s name field asked the browser for earlier values to offer');
+      await page.locator('.ui-frame-panel [data-action="new-frame"]').click();
+      assert.equal(await traced(()=>page.locator('#frame-form input[name="name"]').click(),3_000),0,'the page form\'s name field asked the browser for earlier values to offer');
 
       await page.keyboard.press('Escape');
-      await page.locator('#page-form').waitFor({state:'detached'});
+      await page.locator('#frame-form').waitFor({state:'detached'});
       await page.locator('#history-late input').click();
       await page.keyboard.type('Written last');
       await page.keyboard.press('Enter');

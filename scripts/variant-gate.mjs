@@ -32,7 +32,7 @@ const SHOTS=FRAME
   ?[{container:FRAME,height:12000,loose:true}]
   :[{container:1440,height:7000},{container:390,height:12000,viewport:true}];
 
-await writeFile('/tmp/gate-entry.ts',`export {pageHtml} from '${resolve('src/render.ts')}';\nexport {moaPage} from '${resolve('src/moa.ts')}';
+await writeFile('/tmp/gate-entry.ts',`export {pageHtml} from '${resolve('src/render.ts')}';\nexport {moaPage} from '${resolve('tests/support/moa-page.ts')}';
 export {initialProject,makeBlock} from '${resolve('src/model.ts')}';\nexport {patternVariants} from '${resolve('src/patterns.ts')}';\n`);
 const bundled=await build({entryPoints:['/tmp/gate-entry.ts'],bundle:true,write:false,format:'esm',platform:'node',logLevel:'silent',plugins:[{
   name:'raw-assets',setup(b){

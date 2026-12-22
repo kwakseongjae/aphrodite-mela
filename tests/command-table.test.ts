@@ -114,27 +114,26 @@ test('the interface around the design is offered to no agent surface',()=>{
     assert.deepEqual(row.surfaces,{ui:true,mcp:false,loopback:false,inApp:false},row.id);
     assert.equal(row.author,'person-only');
   }
-  // 0.3-P3-fix1: besides choosing, a board's kind, the door and the chrome, three rows are the person's alone: files out and in (with links), and Edit in the app.
+  // 0.3-P3-fix1: besides choosing, a board's kind, the door and the chrome, four rows are the person's alone: files out and in (with links), Edit in the app, and taking an old board's reference picture out.
   // 0.3-R fix 1 and fix 2: and reloading the saved copy from disk or restarting the app, either of which can put an older board back over this one.
-  assert.deepEqual(commands.filter(r=>r.author==='person-only'&&!['human','chrome'].includes(r.grade)).map(r=>r.id).sort(),['edit.import-html','edit.page-view-edit','outside.copy-diagnostics','outside.disk-reload','outside.export-page','outside.import','outside.project-delete','outside.relaunch','outside.render-failed-backup','outside.workspace-delete']);
+  assert.deepEqual(commands.filter(r=>r.author==='person-only'&&!['human','chrome'].includes(r.grade)).map(r=>r.id).sort(),['edit.import-html','edit.page-view-edit','edit.reference','outside.copy-diagnostics','outside.disk-reload','outside.export-page','outside.import','outside.project-delete','outside.relaunch','outside.render-failed-backup','outside.workspace-delete']);
 });
 
 test('a screen action only the person does is found by its name, and the chrome an agent may still act is not',()=>{
-  for(const [action,row] of [['agent-connect','human.door'],['page-view-edit','edit.page-view-edit'],['download-page-html','outside.export-page'],['download-board-file','outside.export-page'],['import-project','outside.import'],[' Import-Project ','outside.import'],['fatal-copy','outside.copy-diagnostics'],['fatal-redraw','human.render-failed'],['fatal-close','human.render-failed']])assert.equal(personOnlyRow(action),row,action);
+  for(const [action,row] of [['agent-connect','human.door'],['page-view-edit','edit.page-view-edit'],['remove-reference','edit.reference'],['download-page-html','outside.export-page'],['download-board-file','outside.export-page'],['import-project','outside.import'],[' Import-Project ','outside.import'],['fatal-copy','outside.copy-diagnostics'],['fatal-redraw','human.render-failed'],['fatal-close','human.render-failed']])assert.equal(personOnlyRow(action),row,action);
   for(const action of ['zoom-fit','page-view','export','download-bundle','page',undefined,42])assert.equal(personOnlyRow(action),undefined,String(action));
-  for(const row of ['edit.import-html','edit.page-view-edit','outside.export-page','outside.import'])assert.deepEqual(commandById[row].surfaces,{ui:true,mcp:false,loopback:false,inApp:false},row);
+  for(const row of ['edit.import-html','edit.page-view-edit','edit.reference','outside.export-page','outside.import'])assert.deepEqual(commandById[row].surfaces,{ui:true,mcp:false,loopback:false,inApp:false},row);
 });
 
 test('choosing a file is personal even on a row with agent commands',()=>{
   const pickers={
-    'block-image':'edit.image','collection-image':'edit.image','upload-reference':'edit.reference',
-    'vibe-image':'edit.vibe','import-md':'edit.system','local-import':'outside.image-import',
+    'block-image':'edit.image','collection-image':'edit.image','local-import':'outside.image-import',
     'vault-import':'outside.vault-write','ws-pick-image':'outside.workspace','reference-add-image':'outside.keep',
     // 0.3-N4: looking a kept link up makes the app fetch an address, so it waits for the person's own press too.
     'reference-lookup':'outside.keep',
   };
   for(const [name,row] of Object.entries(pickers))assert.equal(personOnlyRow(name),row,name);
-  for(const name of ['collection-image-demo','demo-reference','vibe-back','choose-system','vault-note','ws-clear-image','reference-add-link'])
+  for(const name of ['collection-image-clear','vault-note','ws-clear-image','reference-add-link'])
     assert.equal(personOnlyRow(name),undefined,name);
   for(const tool of ['aphrodite_add_image','aphrodite_set_design_system','aphrodite_keep_reference'])assert.ok(toolByName[tool],tool);
 });

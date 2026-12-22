@@ -19,7 +19,7 @@ test('a batch of every operation parses into a typed list',()=>{
 });
 
 test('every op kind names a control a person could use',()=>{
-  for(const kind of opKinds){const c=opControl[kind];assert.ok(c.kind==='not-yet'?c.until:c.name,`${kind} has no control`);}
+  for(const kind of opKinds){const c=opControl[kind];assert.ok('name' in c?c.name:c.why,`${kind} has no control`);}
   assert.equal(Object.keys(opControl).length,opKinds.length,'no mapping for an op that does not exist');
 });
 
@@ -78,7 +78,15 @@ test('move and frame take the values the UI offers',()=>{
 });
 
 test('an unknown operation is named with the ones that exist',()=>{
-  assert.match(bad({ops:[{op:'duplicate',block_id:'a'}]}),/unknown ops\[0\]\.op "duplicate".*add, update, move, delete, frame/s);
+  // 0.3-N1c fix 1 (ruling 5): a name that is no op is answered with every op there is, the three named ones too, and a near miss
+  // of one of them points at it.
+  const clone=bad({ops:[{op:'clone',block_id:'a'}]});
+  assert.match(clone,/unknown ops\[0\]\.op "clone"/);
+  for(const kind of opKinds)assert.match(clone,new RegExp(`[ ,]${kind}[,.]`),`${kind} is named`);
+  assert.doesNotMatch(clone,/…|in all\)/,'nothing is left out');
+  assert.match(bad({ops:[{op:'deletepage',page_id:'a'}]}),/Closest match: "delete_page"/);
+  // 0.3-N1c fix 2: a patch op's name sent as an op points at the op that does the same.
+  for(const [patch,op] of [['remove_page','delete_page'],['remove_block','delete'],['move_block','move'],['insert_block','add']])assert.match(bad({ops:[{op:patch,page_id:'a'}]}),new RegExp(`Closest match: "${op}"`),patch);
   assert.match(bad({ops:[{op:'approve'}]}),/unknown ops\[0\]\.op "approve"/,'approval is not an operation');
   assert.match(bad({ops:['add a hero']}),/must be an object/);
 });
@@ -139,7 +147,7 @@ test('every op a batch can carry has a control a person could use',async()=>{
   for(const kind of opKinds){
     assert.ok(opControl[kind],`${kind} has no control`);
     const c=opControl[kind];
-    assert.ok(c.kind==='not-yet'?c.why.length:c.name.length,`${kind}'s control has no name`);
+    assert.ok('name' in c?c.name.length:c.why.length,`${kind}'s control has no name`);
   }
 });
 

@@ -1,11 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {initialProject,makeBlock,parseProject,fingerprint} from '../src/model';
-import {componentAccent,componentProject,validComponentTheme,supportsComponentTheme,primaryEffect} from '../src/design/component-theme';
+import {componentAccent,componentProject,validComponentTheme,supportsComponentTheme} from '../src/design/component-theme';
 import {sceneManifest} from '../src/components';
-test('variant-aware primary effects expose neutral variants honestly',()=>{
- const b=makeBlock('button');assert.equal(primaryEffect(b),'fill');b.variant='outline';assert.equal(primaryEffect(b),'border');b.provider='shadcn';assert.equal(primaryEffect(b),'neutral');b.provider='mui';assert.equal(primaryEffect(b),'text-border');
-});
 test('per-button theme survives roundtrip and is independent of project colors',()=>{
  const p=initialProject(),b=makeBlock('button');b.provider='shadcn';p.pages[0].blocks=[b];const was=fingerprint(p);
  b.theme={mode:'custom',accent:'#2255cc'};const q=parseProject(JSON.stringify(p));assert.deepEqual(q.pages[0].blocks[0].theme,b.theme);assert.notEqual(fingerprint(p),was);

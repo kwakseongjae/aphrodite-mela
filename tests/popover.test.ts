@@ -21,7 +21,6 @@ test('a press opens the menu by its trigger, inside the window, and a second pre
   assert.ok(m!.y>=t!.y+t!.height,'it opens below a trigger at the top of the window');
   assert.ok(m!.x>=0&&m!.x+m!.width<=1440&&m!.y>=0,'and stays in the window');
   assert.ok(await menu().locator('[data-action="shortcuts"]').count(),'the rows are the help rows');
-  assert.equal(await menu().locator('[data-action="tour-start"]').count(),0,'tour moved to the rail menu');
   await trigger().click();
   assert.equal(await menu().count(),0);
   assert.equal(await trigger().getAttribute('aria-expanded'),'false');
@@ -123,7 +122,7 @@ test('Tab and Shift Tab cycle menu rows, and dismissal restores the live trigger
 
 test('the connected mark opens the same keyboard menu as the rail',async()=>{
   const {page}=rig;
-  await page.evaluate('scene.mark()');
+  await page.evaluate('scene.mark()');await page.evaluate('scene.home()');
   const trigger=page.locator('.connect-mark [data-pop="connection"]');
   assert.equal(await trigger.count(),1);await trigger.press('Enter');
   const box=page.locator('.ui-pop[data-pop-menu="connection"]');

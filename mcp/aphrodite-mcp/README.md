@@ -45,7 +45,7 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 |---|---|---|---|
 | `aphrodite_guide` | read | `{}` | How to work with Aphrodite — Read this first. |
 | `aphrodite_request_connection` | asks | `{}` | Ask to edit alongside the person — Ask the person to let you change the design. |
-| `aphrodite_get_contract` | read | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected). |
+| `aphrodite_get_contract` | read | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames (a new board's empty first page, which the board does not show, marked `hidden`; a proposal naming the page it was made from in `from_page_id`, null with `from_page_gone` when that page is gone), the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected). |
 | `aphrodite_get_page_html` | read | `{page_id, start?, end?}` | Read a page's html — The html of one html page, exactly as it is stored: what to read before you change it, and where to copy the passage you send as `find` to html_replace. |
 | `aphrodite_get_page_text` | read | `{page_id}` | Read the words of a page — What an html page says, without how it is built: headings as #, list items as -, table rows as \| a \| b \|, a paragraph per block. |
 | `aphrodite_get_changes` | read | `{since?, include_view?, limit?}` | Read what changed — Every change to the project since a point, in order: who made it (a person, which agent, or unknown for an edit caught after the fact), where it came from, the reason when one was given, which pages and components it touched, and the ops themselves. |
@@ -65,7 +65,7 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 | `aphrodite_delete_image` | write, destructive | `{image_id, scope?: "project"\|"global"}` | Delete a picture from the library — Remove a picture from the local library by its id. |
 | `aphrodite_list_skills` | read | `{}` | List board skills — List the skills this person has turned on for the open board, followed by the other installed prompts. |
 | `aphrodite_read_skill` | read | `{name, file?, start?, end?}` | Read a skill — Read an installed author’s Markdown for this board. |
-| `aphrodite_export_files` | write | `{without_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
+| `aphrodite_export_files` | write | `{include_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
 | `aphrodite_create_board` | write | `{name, workspace_id?}` | Create a new board — Create a new empty board in the library and return its project_id and initial revision without switching the board the person currently has open. |
 | `aphrodite_rename_board` | write | `{project_id?, name, reason, base_revision}` | Rename a board — Rename the currently open board, or any board in the library by `project_id`, recording the change in that board's ledger with your reason. |
 | `aphrodite_archive_board` | write | `{project_id}` | Archive a board — Move a board to the archive by its `project_id`. |
@@ -109,7 +109,7 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | Row | Name / Route | Grade | Surfaces | Input | Description |
 |---|---|---|---|---|---|
 | `read.state` | `GET /agent/state` | read | loopback | `{}` | Read the app state |
-| `read.contract` | `aphrodite_get_contract` · `GET /agent/contract` | read | loopback, mcp, inApp | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected). |
+| `read.contract` | `aphrodite_get_contract` · `GET /agent/contract` | read | loopback, mcp, inApp | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames (a new board's empty first page, which the board does not show, marked `hidden`; a proposal naming the page it was made from in `from_page_id`, null with `from_page_gone` when that page is gone), the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected). |
 | `read.html` | `aphrodite_get_page_html` · `GET /agent/html` | read | loopback, mcp, inApp | `{page_id, start?, end?}` | Read a page's html — The html of one html page, exactly as it is stored: what to read before you change it, and where to copy the passage you send as `find` to html_replace. |
 | `read.text` | `aphrodite_get_page_text` · `GET /agent/text` | read | loopback, mcp, inApp | `{page_id}` | Read the words of a page — What an html page says, without how it is built: headings as #, list items as -, table rows as \| a \| b \|, a paragraph per block. |
 | `read.changes` | `aphrodite_get_changes` · `GET /agent/changes` | read | loopback, mcp, inApp | `{since?, include_view?, limit?}` | Read what changed — Every change to the project since a point, in order: who made it (a person, which agent, or unknown for an edit caught after the fact), where it came from, the reason when one was given, which pages and components it touched, and the ops themselves. |
@@ -130,9 +130,9 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `read.taste` | `aphrodite_get_taste` · `GET /agent/taste` | read | loopback, mcp, inApp | `{}` | Read what the app has observed about their taste — Paused until board memory replaces it (always returns `consent: "off"`). |
 | `outside.keep` | `aphrodite_keep_reference` · `POST /agent/keep` | outside | ui, loopback, mcp | `{url?, title?, note?, tags?, scope?: "project"\|"global"}` | Keep something in the reference archive — Files one thing in the archive: an address, a note about why it works, or both, with tags. |
 | `outside.unkeep` | `aphrodite_forget_reference` · `POST /agent/unkeep` | outside | ui, loopback, mcp | `{id}` | Take something back out of the reference archive — Removes one entry by its id, which you get from aphrodite_list_references. |
-| `edit.system` | `aphrodite_set_design_system` · `POST /agent/system` | edit | ui, loopback, mcp, inApp | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. |
+| `edit.system` | `aphrodite_set_design_system` · `POST /agent/system` | edit | loopback, mcp, inApp | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. |
 | `read.export-contract` | `aphrodite_export_contract` · `POST /agent/export` | read | loopback, mcp, inApp | `{}` | Read the build contract — The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. |
-| `outside.export-files` | `aphrodite_export_files` · `POST /agent/export` | outside | ui, loopback, mcp, inApp | `{without_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
+| `outside.export-files` | `aphrodite_export_files` · `POST /agent/export` | outside | ui, loopback, mcp, inApp | `{include_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
 | `read.skills` | `aphrodite_list_skills` · `GET /agent/skills` | read | loopback, mcp, inApp | `{}` | List board skills — List the skills this person has turned on for the open board, followed by the other installed prompts. |
 | `read.skill` | `aphrodite_read_skill` · `GET /agent/skill` | read | loopback, mcp, inApp | `{name, file?, start?, end?}` | Read a skill — Read an installed author’s Markdown for this board. |
 | `read.find` | `aphrodite_find` · `GET /agent/find` | read (allowed) | loopback, mcp, inApp | `{query?, scope?: "all"\|"boards"\|"pages"\|"text", project_id?, include_archived?, limit?, offset?}` | Find boards, pages and text on pages — Search across boards (name, brief, system), visible pages (name), and text on HTML or section pages, returning bounded matches and each board's project_id and current revision. |
@@ -155,20 +155,16 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `human.tool-connect` | screen (person-only) | human | ui | `{}` | Connect a tool |
 | `human.tool-repoint` | screen (person-only) | human | ui | `{}` | Update a tool connection |
 | `human.tool-remove` | screen (person-only) | human | ui | `{}` | Remove a tool connection |
-| `edit.add` | screen | edit | ui | `{kind, provider?, variant?}` | Add a component |
 | `edit.move` | screen | edit | ui | `{direction?: "up"\|"down"}` | Move a component |
 | `edit.duplicate` | screen | edit | ui | `{}` | Duplicate a component |
 | `edit.delete` | screen | edit | ui | `{}` | Delete a component |
-| `edit.variant` | screen | edit | ui | `{variant?, option?, value?}` | Change a component’s variant and options |
-| `edit.layout` | screen | edit | ui | `{layout?, parent?}` | Change a component’s size, place or frame |
-| `edit.component-theme` | screen | edit | ui | `{provider?, mode?, accent?}` | Change a component’s provider and colour |
+| `edit.variant` | screen | edit | ui | `{option?, value?}` | Change the caption or the schedule on a hero’s picture |
+| `edit.layout` | screen | edit | ui | `{layout?, parent?}` | Move a block to another place or frame |
 | `edit.image` | screen | edit | ui | `{image?, index?}` | Put a picture on a component |
-| `edit.reference` | screen | edit | ui | `{image?}` | Set or remove the reference picture |
-| `edit.tokens` | screen | edit | ui | `{token?, value?}` | Change a colour, the typeface or the radius |
+| `edit.reference` | screen (person-only) | edit | ui | `{}` | Take the reference picture off the board |
 | `chrome.page-switch` | screen (agent press: `page`) | chrome | ui | `{id, nav?: "fit"}` | Go to a page |
 | `edit.page-view-edit` | screen (person-only) | edit | ui | `{}` | Edit the page seen on its own |
 | `edit.page-add` | screen | edit | ui | `{name?, preset?, width?}` | Add a page or a frame |
-| `edit.page-sample` | screen | edit | ui | `{}` | Add a sample page |
 | `edit.page-duplicate` | screen | edit | ui | `{}` | Duplicate the page |
 | `edit.page-delete` | screen | edit | ui | `{}` | Delete the page |
 | `edit.page-rename` | screen | edit | ui | `{name}` | Rename the page |
@@ -177,9 +173,6 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `edit.import-html` | screen (person-only) | edit | ui | `{}` | Import HTML |
 | `edit.media` | screen | edit | ui | `{}` | Put a picture or a video on the board |
 | `edit.content-language` | screen | edit | ui | `{contentLanguage?: "en"\|"ko"}` | Change the content language |
-| `edit.brief` | screen | edit | ui | `{name, brief}` | Start a draft page from a brief |
-| `edit.vibe` | screen | edit | ui | `{pack?, copy?, images?, replace?, language?}` | Fill the page with sample copy and pictures |
-| `edit.direction` | screen | edit | ui | `{index?}` | Compare directions from a reference and place one |
 | `edit.proposal` | screen | edit | ui | `{id}` | Accept, keep or discard a proposal |
 | `edit.undo` | screen (agent press: `undo`) | edit | ui | `{seq}` | Undo |
 | `edit.redo` | screen (agent press: `redo`) | edit | ui | `{seq}` | Redo |
@@ -189,33 +182,28 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `outside.copy-diagnostics` | screen (person-only) | outside | ui | `{}` | Copy what stopped the screen, for a report |
 | `outside.render-failed-backup` | screen (person-only) | outside | ui | `{}` | Save the boards as files from the sheet over a screen that stopped |
 | `outside.import` | screen (person-only) | outside | ui | `{}` | Open a project or board file, or a link to a board |
-| `outside.project-open` | screen (agent press: `hub-open`) | outside | ui | `{id}` | Open a board, open the sample, or make or duplicate a board from the screen |
+| `outside.project-open` | screen (agent press: `hub-open`) | outside | ui | `{id}` | Open a board, or make or duplicate a board from the screen |
 | `outside.project-manage` | screen | outside | ui | `{id}` | Open rename, pin or move a board |
 | `outside.project-delete` | screen (person-only) | outside | ui | `{id}` | Delete a board permanently |
 | `outside.workspace` | screen | outside | ui | `{id?, name?}` | Make or change a workspace |
 | `outside.workspace-delete` | screen (person-only) | outside | ui | `{id}` | Delete a workspace |
-| `outside.shelf` | screen | outside | ui | `{kind?, provider?, variant?, index?}` | Pin a component to the shelf, or take it off |
 | `outside.vault` | screen | outside | ui | `{}` | Open the project’s files |
 | `outside.vault-write` | screen | outside | ui | `{name?, text?}` | Write a document into the project’s files |
 | `outside.open-elsewhere` | screen | outside | ui | `{id?}` | Open an address or a folder in another app |
-| `outside.fonts` | screen | outside | ui | `{id}` | Install a free font |
 | `outside.update` | screen | outside | ui | `{}` | Install, open or skip an update |
 | `outside.relaunch` | screen (person-only) | outside | ui | `{}` | Restart into the new version |
 | `outside.disk-reload` | screen (person-only) | outside | ui | `{}` | Reload the saved copy from disk |
 | `chrome.home` | screen | chrome | ui | `{}` | Move around Home |
-| `chrome.select` | screen (agent press: `select`) | chrome | ui | `{id}` | Select, pick a tool, or find a component |
+| `chrome.select` | screen (agent press: `select`) | chrome | ui | `{id}` | Select, or pick a tool |
 | `chrome.zoom` | screen (agent press: `zoom-fit`) | chrome | ui | `{}` | Zoom and fit |
 | `chrome.panels` | screen | chrome | ui | `{}` | Fold the panel, pin it or the card, change its view, or leave only the board |
-| `chrome.request` | screen | chrome | ui | `{}` | The request bar: go to it and write in it |
 | `chrome.view-only` | screen (person-only) | chrome | ui | `{}` | View only on this board, for the person's own hands |
 | `chrome.card-tab` | screen | chrome | ui | `{}` | Properties or Code on the card |
 | `chrome.dialogs` | screen | chrome | ui | `{}` | Open or close a dialog |
 | `chrome.shortcuts` | screen | chrome | ui | `{}` | Show keyboard shortcuts |
 | `chrome.page-view` | screen | chrome | ui | `{}` | See a page on its own, or go back to the board |
-| `chrome.catalog` | screen | chrome | ui | `{}` | Browse and compare components |
 | `chrome.library` | screen | chrome | ui | `{}` | Browse pictures and references |
 | `chrome.vault` | screen | chrome | ui | `{}` | Read a file from the project’s files |
-| `chrome.theme-draft` | screen | chrome | ui | `{}` | Compare colour and font drafts |
 | `chrome.language` | screen | chrome | ui | `{}` | Change the interface language |
-| `chrome.onboarding` | screen | chrome | ui | `{}` | The welcome sheet and the tour |
+| `chrome.onboarding` | screen | chrome | ui | `{}` | Put the first-run sheet away |
 <!-- generated:command-table:end -->

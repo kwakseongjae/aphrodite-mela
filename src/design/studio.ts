@@ -1,6 +1,4 @@
-import {esc} from '../html';
-import {referenceSources} from './bridge';
-export function bridgeHtml(){return `<h3>oh-my-design · Local source bridge</h3><p>기업 토큰의 출처를 보존하는 오프라인 스냅샷입니다. 실시간 MCP 연결이나 전체 DS 이식은 아닙니다.</p><div class="design-grid">${referenceSources.map(s=>`<article class="design-tile"><small>REFERENCE · NOT A FULL IMPLEMENTATION</small><h3>${esc(s.name)}</h3><p>${esc(s.scope)}</p><p>적용: ${esc(s.adopted.join(', '))}</p><p>미지원: ${esc(s.unmapped.join(', '))}</p><small>SHA-256 ${s.sha256.slice(0,12)}…</small><div><button class="secondary-button" data-action="apply-omd" data-source="${s.id}">Apply ${s.id} source</button><button class="plain-button" data-action="omd-issue" data-source="${s.id}">Issue proposal</button></div></article>`).join('')}</div><div class="vibe-actions"><button class="secondary-button" data-action="brand-kit">Aphrodite brand kit</button><button class="secondary-button" data-action="import-md">Import DESIGN.md</button></div>`;}
+/** The Brand Kit: Aphrodite's own logo, colours, type, voice and cut-outs on one page (docs/APHRODITE-BRAND.md). */
 export function brandHtml(language:'en'|'ko'='en'){
   const ko=language==='ko';
   const t=(en:string,k:string)=>ko?k:en;

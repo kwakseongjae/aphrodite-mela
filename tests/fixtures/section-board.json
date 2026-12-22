@@ -1,0 +1,163 @@
+{
+ "version": 1,
+ "id": "section-board",
+ "name": "Light Atelier · Sample",
+ "brief": "A warm, editorial lighting brand. Natural materials, thoughtful objects, and a slower way of living.",
+ "system": {
+  "id": "atelier",
+  "name": "Atelier",
+  "description": "Warm, editorial & quietly confident",
+  "accent": "#344e41",
+  "background": "#faf8f3",
+  "foreground": "#292d27",
+  "radius": 2,
+  "font": "serif",
+  "source": "Aphrodite original project preset. Not an external brand system."
+ },
+ "pages": [
+  {
+   "id": "fixture-1",
+   "name": "Home",
+   "blocks": [
+    {
+     "id": "fixture-2",
+     "kind": "navigation",
+     "title": "form & field",
+     "text": "Collection · Our story · Journal",
+     "label": "Explore collection",
+     "image": "",
+     "filled": true
+    },
+    {
+     "id": "fixture-3",
+     "kind": "hero",
+     "title": "Objects for\na slower life.",
+     "text": "Thoughtful furniture and everyday objects.\nMade with care. Made to stay.",
+     "label": "Discover the collection",
+     "image": "/assets/interior.jpg",
+     "filled": true
+    },
+    {
+     "id": "fixture-4",
+     "kind": "features",
+     "title": "Good things take intention.",
+     "text": "Honest materials|Solid wood, natural fibers. Nothing to hide.\nMade to last|Considered details, for years of everyday living.\nA lighter footprint|Small batches. Thoughtfully sourced.",
+     "label": "OUR APPROACH",
+     "image": "",
+     "filled": true
+    },
+    {
+     "id": "fixture-5",
+     "kind": "products",
+     "title": "Find your everyday favorite.",
+     "text": "The reading chair|From $240\nThe quiet corner|From $180\nA place to gather|From $620",
+     "label": "THE CONSIDERED COLLECTION",
+     "image": "/assets/chair.jpg",
+     "filled": true
+    },
+    {
+     "id": "fixture-6",
+     "kind": "footer",
+     "title": "form & field",
+     "text": "Thoughtfully made. Intentionally yours.",
+     "label": "© 2026 Form & Field",
+     "image": "",
+     "filled": true
+    }
+   ]
+  },
+  {
+   "id": "fixture-7",
+   "name": "Mobile",
+   "blocks": [
+    {
+     "id": "fixture-8",
+     "kind": "navigation",
+     "title": "form & field",
+     "text": "Collection · Our story · Journal",
+     "label": "Explore collection",
+     "image": "",
+     "filled": true
+    },
+    {
+     "id": "fixture-9",
+     "kind": "hero",
+     "title": "Objects for\na slower life.",
+     "text": "Thoughtful furniture and everyday objects.\nMade with care. Made to stay.",
+     "label": "Discover the collection",
+     "image": "/assets/interior.jpg",
+     "filled": true
+    },
+    {
+     "id": "fixture-10",
+     "kind": "cta",
+     "title": "Make room for what matters.",
+     "text": "A considered collection, delivered to your inbox. No noise, just good things.",
+     "label": "Explore the collection",
+     "image": "",
+     "filled": true
+    },
+    {
+     "id": "fixture-11",
+     "kind": "footer",
+     "title": "form & field",
+     "text": "Thoughtfully made. Intentionally yours.",
+     "label": "© 2026 Form & Field",
+     "image": "",
+     "filled": true
+    }
+   ]
+  },
+  {
+   "id": "proposal-page",
+   "name": "Split",
+   "blocks": [
+    {
+     "id": "fixture-12",
+     "kind": "navigation",
+     "title": "form & field",
+     "text": "Collection · Our story · Journal",
+     "label": "Explore collection",
+     "image": "",
+     "filled": true
+    },
+    {
+     "id": "fixture-13",
+     "kind": "hero",
+     "title": "Objects for\na slower life.",
+     "text": "Thoughtful furniture and everyday objects.\nMade with care. Made to stay.",
+     "label": "Discover the collection",
+     "image": "/assets/interior.jpg",
+     "filled": true
+    }
+   ],
+   "proposal": {
+    "fromPageId": "fixture-1",
+    "label": "Split",
+    "kind": "reference-direction"
+   }
+  }
+ ],
+ "activePageId": "fixture-1",
+ "reference": "/assets/chair.jpg",
+ "contentLanguage": "en",
+ "space": {
+  "frames": {
+   "fixture-1": {
+    "x": 0,
+    "y": 0,
+    "preset": "desktop"
+   },
+   "fixture-7": {
+    "x": 1600,
+    "y": 0,
+    "preset": "mobile"
+   },
+   "proposal-page": {
+    "x": 0,
+    "y": 2600,
+    "preset": "desktop"
+   }
+  }
+ }
+}

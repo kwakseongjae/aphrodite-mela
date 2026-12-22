@@ -13,8 +13,10 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
 
-const {pressVisible, chooseQuick, chooseView, agent, reload, personClicks, personPresses, personSubmits, personTypes, evaluate, send, close} = await openApp({port: 4183, cdp: 9334, profile: '/tmp/aphrodite-authority-profile'});
+const {pressVisible, chooseQuick, chooseView, agent, reload, personClicks, personPresses, personSubmits, personTypes, evaluate, send, close, seedSectionBoard} = await openApp({port: 4183, cdp: 9334, profile: '/tmp/aphrodite-authority-profile'});
 const checks = [];
+// The board these checks open: nothing on screen makes sections now, so it is already on Home, and the first-run sheet is still to come.
+await seedSectionBoard();
 const check = (name, fn) => checks.push([name, fn]);
 /** `edit` needs a reason since 0.3-2b; what is checked here is the door, not the reason. */
 const WHY = 'verify-agent-authority: checking who may write.';
@@ -120,11 +122,13 @@ check('the person allows it with one click, and the agent may write', async () =
   assert.equal(allowed.error, undefined, JSON.stringify(allowed));
   assert.equal(allowed.status, undefined, JSON.stringify(allowed));
   assert.equal(await titleOf(target.blockId), 'Asked and allowed', 'the edit landed on the live block');
-  // 0.3-G2b fix 1: the person opens the mark and presses its own Disconnect, as they would.
-  await pressOn('.connect-mark > button');
-  assert.equal(await evaluate(`!!document.querySelector('.ui-pop[data-pop-menu="connection"]')`), true, 'the mark opens under the person\'s press');
-  await pressOn('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]');
-  assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false, 'Disconnect on the mark closed the door');
+  // The person opens the connection from the conversation panel and turns it off there, as they would.
+  await chooseView('chat');
+  await pressVisible('.ui-frame-chat-agent [data-action="agent-connect"]');
+  await pressVisible('#modal-root [data-action="agent-connect-toggle"]');
+  await sleep(300);
+  assert.equal(await writes('claude-code'), 'off', 'the switch in that window closed the door');
+  await key('Escape', 'Escape', 27);
   assert.equal((await agent('edit', {reason: WHY, base_revision: await rev(), blockId: target.blockId, field: 'title', text: 'After the door closed'})).status, 423, 'and the agent can no longer write');
   await sleep(200);
 });
@@ -195,11 +199,10 @@ check('a request left open is not replaced by the next asker, and Allow lets in 
   await sleep(150);
 });
 
-/* Re-review 0.3-1b: a button pressed before the request arrived can finish after it — `font-picker`
-   awaits loadFonts() and then opens its dialog. That continuation must not take the request off the
-   screen. The press here is a script in the page, as an agent's act would be; it lands after the request. */
+/* Re-review 0.3-1b: a button pressed before the request arrived can finish after it and open its
+   dialog then. That continuation must not take the request off the screen. The press here is a script in the page, as an agent's act would be; it lands after the request. */
 check('a dialog that opens late, from anything but the person, goes under the request', async () => {
-  await evaluate(`(setTimeout(() => { const b = document.createElement('button'); b.dataset.action = 'font-picker'; document.querySelector('#app').append(b); b.click(); b.remove(); }, 400), true)`);
+  await evaluate(`(setTimeout(() => { const b = document.createElement('button'); b.dataset.action = 'storage-info'; document.querySelector('#app').append(b); b.click(); b.remove(); }, 400), true)`);
   assert.equal((await agent('connect', {}, 'cline')).status, 'asked');
   await sleep(900);
   assert.match(await dialog(), /cline/, 'the request is still on screen');
@@ -275,10 +278,13 @@ check('the guide tells an agent where it stands without asking permission', asyn
   assert.match(guide, /Choose a page, or change a record/, 'it says what is never theirs to do');
 });
 
-check('the person turns it on, and the banner says so', async () => {
+check('the person turns it on, and the panel says so', async () => {
   await personPresses('agent-connect-toggle');
   await sleep(120);
-  assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), true, 'the connected mark is up');
+  await key('Escape', 'Escape', 27);
+  assert.equal(await writes('claude-code'), 'on');
+  await chooseView('chat');
+  assert.equal(await evaluate(`!!document.querySelector('.ui-frame-chat-agent .status-dot')`), true, 'the conversation panel shows the connection');
 });
 
 check('now the agent may write, and the write is not refused by the rule', async () => {
@@ -325,7 +331,7 @@ check('disconnecting closes the door again', async () => {
   const target = await firstBlock();
   await personPresses('agent-disconnect');
   await sleep(120);
-  assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false);
+  assert.equal(await writes('claude-code'), 'off');
   const refused = await agent('edit', {reason: WHY, base_revision: await rev(), blockId: target.blockId, field: 'title', text: 'x'});
   assert.equal(refused.status, 423);
 });
@@ -356,7 +362,8 @@ check('the person allows an agent by name, and a restart remembers it', async ()
   assert.equal(write.error, undefined, JSON.stringify(write));
   assert.equal(write.status, undefined, JSON.stringify(write));
   assert.equal(await titleOf(target.blockId, 'claude-code'), 'remembered', 'the remembered agent edit landed on the open board');
-  assert.equal(await evaluate(`document.querySelector('.connect-mark > button')?.textContent ?? ''`).then(t => t.includes('Claude Code')), true, 'the mark itself, not only what opens under it, names who is let in, as a person knows it');
+  await chooseView('chat');
+  assert.match(await evaluate(`document.querySelector('.ui-frame-chat-agent')?.textContent ?? ''`), /Claude Code/, 'the conversation panel names who is let in, as a person knows it');
   await personPresses('agent-connect');
   await sleep(250);
   const listed = await evaluate(`document.querySelector('#modal-root .connect-allowed')?.textContent ?? ''`);
@@ -446,24 +453,8 @@ check('an allowed agent cannot send a page or the board as a file, open the file
    one it did not have, and a change to the chosen page, by anyone, asks for their look until they choose again. */
 async function openBoard(){
   if(await evaluate("document.querySelector('#app').dataset.screen === 'editor'"))return;
-  const inEditor=()=>waitFor(()=>evaluate("document.querySelector('#app').dataset.screen === 'editor'"),'the chosen board');
-  const skipTour=async()=>{
-    if(await evaluate("document.querySelector('#app').dataset.onboarding === 'tour-pending'"))
-      await pressVisible('.tour-card [data-action="tour-skip"]');
-  };
-  if(!await evaluate("!!document.querySelector('#modal-root [data-action=welcome-sample]')")){
-    if(await evaluate("!!document.querySelector('[data-action=hub-open]')"))await pressVisible('[data-action="hub-open"]');
-    else {
-      await pressVisible('[data-action="new-project"]');
-      await pressVisible('#new-project-form [name=name]');
-      await send('Input.insertText',{text:'Authority check'});
-      await pressVisible('#new-project-form button[type=submit]');
-    }
-    await inEditor();await skipTour();
-    await chooseQuick('[data-action="welcome-show"]');
-  }
-  await pressVisible('#modal-root [data-action="welcome-sample"]');
-  await inEditor();await skipTour();
+  await pressVisible('[data-action="hub-open"][data-id="section-board"]');
+  await waitFor(()=>evaluate("document.querySelector('#app').dataset.screen === 'editor'"),'the board of sections');
 }
 const choice = () => evaluate(`document.querySelector('#app').dataset.choice`);
 /** Two html pages of the agent's own, one to choose over the other: what a screen showed of one is the hash of its html (src/choice/choice.ts printOf). */

@@ -83,11 +83,17 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   const applyImg = agentControlRefusal('apply-sample') ?? '';
   assert.doesNotMatch(applyImg, /reference picture/i, `applyImageRefusal must not mention board reference picture: ${applyImg}`);
   assert.match(applyImg, /aphrodite_apply_edits/);
-  for (const action of ['duplicate-block', 'duplicate-page', 'delete-page', 'collection-image-clear', 'collection-image-demo']) {
+  for (const action of ['collection-image-clear']) {
     const msg = agentControlRefusal(action) ?? '';
     assert.doesNotMatch(msg, /not available to agents yet|cannot be set by an agent yet/i, `${action} must not claim unavailability while patch exists: ${msg}`);
     assert.doesNotMatch(msg, /\bpatch\b/i, `${action} must not advertise patch: ${msg}`);
     assert.match(msg, /no named op/i, `${action} must say there is no named op yet: ${msg}`);
+  }
+  // 0.3-N1c: these three have a named op now, and their refusals point at it.
+  for (const [action, op] of [['duplicate-block', 'duplicate'], ['duplicate-page', 'duplicate_page'], ['delete-page', 'delete_page']]) {
+    const msg = agentControlRefusal(action) ?? '';
+    assert.doesNotMatch(msg, /\bpatch\b|no named op/i, `${action} must not advertise patch or say there is no op: ${msg}`);
+    assert.match(msg, new RegExp(`aphrodite_apply_edits with \\{"op":"${op}"`), `${action} must point at the ${op} op: ${msg}`);
   }
   const cmdsRefusal = agentControlRefusal('commands') ?? '';
   assert.doesNotMatch(cmdsRefusal, /action "command"/i, `commandsModalRefusal must not point at action "command": ${cmdsRefusal}`);
@@ -135,31 +141,24 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
       assert.ok(line.includes(name), `generated line must name ${name}: ${line}`);
     }
   }
-  const demoDoc = readFileSync(new URL('../docs/DEMO-ASTRA-5MIN.md', import.meta.url), 'utf8');
-  assert.doesNotMatch(demoDoc, /\/agent\/command/, 'DEMO-ASTRA-5MIN.md must use /agent/act instead of /agent/command');
-  assert.match(demoDoc, /\/agent\/act.*zoom-fit/, 'DEMO-ASTRA-5MIN.md calls act zoom-fit');
 
   // Branch-only schema keys added solely for now-refused screen presses are removed.
   const keysOf = (id: string) => Object.keys((commandById[id].input?.properties as Record<string, unknown> | undefined) ?? {});
-  assert.equal(keysOf('edit.reference').includes('id'), false, 'edit.reference drops branch-only id');
-  assert.equal(keysOf('edit.tokens').includes('family'), false, 'edit.tokens drops branch-only family');
   assert.equal(keysOf('edit.frame').includes('id'), false, 'edit.frame drops branch-only id');
-  assert.equal(keysOf('edit.brief').includes('value'), false, 'edit.brief drops branch-only value');
   assert.deepEqual(keysOf('outside.save-file'), [], 'outside.save-file returns to NOTHING');
   assert.equal(keysOf('outside.vault').includes('id'), false, 'outside.vault drops branch-only id');
   assert.deepEqual(keysOf('outside.project-open'), ['id'], 'outside.project-open keeps only id for hub-open');
   assert.deepEqual(keysOf('chrome.home'), [], 'chrome.home returns to NOTHING');
   assert.deepEqual(keysOf('chrome.select'), ['id'], 'chrome.select keeps only id for select (drops tab)');
   assert.deepEqual(keysOf('chrome.panels'), [], 'chrome.panels returns to NOTHING');
-  assert.deepEqual(keysOf('chrome.request'), [], 'chrome.request returns to NOTHING');
+  assert.equal(commandById['chrome.request'], undefined, 'the request bar and its row are gone');
   assert.deepEqual(keysOf('chrome.dialogs'), [], 'chrome.dialogs returns to NOTHING');
   assert.deepEqual(keysOf('chrome.page-view'), [], 'chrome.page-view returns to NOTHING');
-  assert.deepEqual(keysOf('chrome.catalog'), [], 'chrome.catalog returns to NOTHING');
   assert.deepEqual(keysOf('chrome.library'), [], 'chrome.library returns to NOTHING');
   assert.deepEqual(keysOf('chrome.vault'), [], 'chrome.vault returns to NOTHING');
   assert.deepEqual(keysOf('chrome.language'), [], 'chrome.language returns to NOTHING');
-  // outside.export-files keeps without_history for aphrodite_export_files (download-bundle press is refused).
-  assert.deepEqual(keysOf('outside.export-files'), ['without_history']);
+  // outside.export-files keeps include_history for aphrodite_export_files (download-bundle press is refused).
+  assert.deepEqual(keysOf('outside.export-files'), ['include_history']);
   assert.equal(agentMayPress('download-bundle'), false);
 });
 
@@ -213,9 +212,9 @@ test('one gate order function covers (verb x door state x kind of control) clean
 
   // 3. Refused act controls (specific and default, plus unlisted): 423 when closed, 403 when open (even under lease).
   for (const [input, specific] of [
-    ['add', true],
+    ['delete-block', true],
     ['move-up', true],
-    ['choose-system', false],
+    ['tidy-frames', false],
     ['unlisted-probe-action', false],
   ] as const) {
     for (const verb of ['act', 'ui-act'] as const) {
@@ -300,7 +299,7 @@ test('every action name in commands.mjs and in action() of src/main.ts (plus an 
 
   // Verify disconnected door-before-refusal on non-person-only controls, and person-only-before-door on static person-only names.
   await page.evaluate('scene.resetDoor([], false)');
-  for (const name of ['add', 'move-up', 'choose-system', 'close-modal', 'proposal-apply', 'shortcuts', 'unlisted-probe-action']) {
+  for (const name of ['move-up', 'close-modal', 'proposal-accept', 'shortcuts', 'unlisted-probe-action']) {
     const r = await runAgent('act', {action: name, data: {}});
     assert.equal(r.status, 423, `disconnected act ${name} must return 423, got ${JSON.stringify(r)}`);
   }
@@ -565,7 +564,8 @@ test('zoom-fit, page fit, history leaving/nothing-to-step, and stepRefusals brea
   const chooseState = await runAgent('state');
   const chooseSeq = String(chooseState.seq);
   const chooseRev = chooseState.revision as string;
-  const writesBefore = await page.locator('[data-connect-writes]').textContent();
+  const homeWrites = () => page.evaluate<{count?: string}>('scene.homeMark()').then(m => m.count);
+  const writesBefore = await homeWrites();
   const refusedUndo = await runAgent('act', {action: 'undo', data: {seq: chooseSeq}, reason: 'Try undoing the choice.', base_revision: chooseRev});
   assert.equal(refusedUndo.status, 403, `undoing the choice must return 403: ${JSON.stringify(refusedUndo)}`);
   assert.match(String(refusedUndo.error ?? ''), /person's decision/);
@@ -575,5 +575,5 @@ test('zoom-fit, page fit, history leaving/nothing-to-step, and stepRefusals brea
   assert.equal(stateAfterRefusal.revision, chooseRev, 'refused undo of the choice leaves the board revision unchanged');
   const changesAfterRefusal = await runAgent('changes', {since: Number(chooseSeq), include_view: true});
   assert.deepEqual(changesAfterRefusal.changes, [], 'refused undo of the choice appends no entry to changes');
-  assert.equal(await page.locator('[data-connect-writes]').textContent(), writesBefore, 'refused undo of the choice increments no connected-agent write count');
+  assert.equal(await homeWrites(), writesBefore, 'refused undo of the choice increments no connected-agent write count');
 });

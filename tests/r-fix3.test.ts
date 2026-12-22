@@ -172,7 +172,7 @@ test('the export window counts what each export would carry, by its own lookups'
   assert.equal(got.count, 2);
   assert.equal(got.pictures, 1, 'the handoff leaves the video out');
   assert.match(main, /In the board file: \$\{count\+locals\}/);
-  assert.match(main, /in the handoff: \$\{pictures\+locals\}/);
+  assert.match(main, /In the files to build from: \$\{pictures\+locals\}/);
   assert.match(main, /const go=outgoing\(board,frameHost,id=>resolveLocalBytes\(id,board\.id\)\);const \{count,bytes,locals,held,all,pictures\}=await outgoingCount\(board,go\);/);
 });
 

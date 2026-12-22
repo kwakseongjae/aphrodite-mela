@@ -41,7 +41,7 @@ test('a record refuses every edit there is, and what else changes the board, and
   for (const row of commands) if (row.grade === 'edit') assert.ok(recordHolds(row), row.id);
   assert.ok(!recordHolds(commands.find(r => r.id === 'chrome.page-switch')));
   const also = commands.filter(r => r.grade !== 'edit' && recordHolds(r)).map(r => r.id).sort();
-  assert.deepEqual(also.filter(id => id !== 'human.choice'), ['outside.image-delete', 'outside.image-import', 'outside.keep', 'outside.project-delete', 'outside.shelf', 'outside.unkeep', 'outside.vault-write']);
+  assert.deepEqual(also.filter(id => id !== 'human.choice'), ['outside.image-delete', 'outside.image-import', 'outside.keep', 'outside.project-delete', 'outside.unkeep', 'outside.vault-write']);
   for (const row of commands) if (row.grade === 'read') assert.ok(!recordHolds(row), row.id);
 });
 

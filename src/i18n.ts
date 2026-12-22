@@ -20,30 +20,25 @@ export function languageSettingsHtml(ui:Language,content?:Language){
  const ko=ui==='ko';
  const options=(value:Language)=>`<option value="en" ${value==='en'?'selected':''}>English</option><option value="ko" ${value==='ko'?'selected':''}>한국어</option>`;
  const chevron='<i data-lucide="chevron-down" class="ui-icon ui-icon-sm" aria-hidden="true"></i>';
- return `<form id="language-settings-form" class="ui-home-form"><label class="ui-label">${ko?'앱 조작 언어':'App interface language'}<span class="ui-select no-menu-select"><select name="uiLanguage" aria-label="${ko?'앱 조작 언어':'App interface language'}">${options(ui)}</select>${chevron}</span></label><p class="ui-home-form-text">${ko?'이 기기의 설정입니다. 보드 내용과 고른 페이지는 바뀌지 않습니다.':'A preference on this device. Board content and the chosen page stay unchanged.'}</p>${content?`<label class="ui-label">${ko?'이 보드의 샘플 콘텐츠 언어':'Sample-content language for this board'}<span class="ui-select no-menu-select"><select name="contentLanguage" aria-label="${ko?'샘플 콘텐츠 언어':'Sample-content language'}">${options(content)}</select>${chevron}</span></label><p class="ui-home-form-text">${ko?'새로운 Get Vibe 샘플과 기본 장식 문구에 적용됩니다. 기존 문구는 자동 번역하지 않습니다. 변경하면 방향 재검토가 필요하며 실행 취소할 수 있습니다.':'Used for new Get Vibe samples and default decorations. Existing copy is never translated automatically. A change requires direction review and can be undone.'}</p>`:''}<p class="ui-help">${ko?'번역 적용: 홈, 편집기 화면, 주요 조작, Get Vibe. 일부 진단·기술 식별자와 에이전트용 aria-label은 영어로 남습니다.':'Translated: home, editor chrome, primary controls and Get Vibe. Some diagnostics, technical identifiers and agent aria-labels stay in English.'}</p><div class="ui-home-form-foot"><button class="ui-btn ui-btn-primary ui-btn-md" type="submit">${ko?'언어 설정 저장':'Save language preferences'}</button></div></form>`;
+ const field=(name:string,label:string,value:Language,help:string)=>`<label class="ui-label">${label}<span class="ui-select no-menu-select"><select name="${name}" aria-label="${label}">${options(value)}</select>${chevron}</span></label><p class="ui-home-form-text">${help}</p>`;
+ return `<form id="language-settings-form" class="ui-home-form">${field('uiLanguage',ko?'앱 언어':'App language',ui,ko?'이 Mac의 앱에만 적용돼요. 보드 내용은 그대로예요.':'It applies to the app on this Mac. What is on your boards stays as it is.')}${content?field('contentLanguage',ko?'이 보드의 글 언어':'Language of this board’s words',content,ko?'블록에 기본으로 들어가는 작은 글과 내보낸 페이지의 언어 표시에 쓰여요. 이미 적은 글은 바뀌지 않아요.':'Used for the small words a block starts with and the language an exported page names. What you wrote stays as it is.'):''}<div class="ui-home-form-foot"><button class="ui-btn ui-btn-primary ui-btn-md" type="submit">${ko?'저장':'Save'}</button></div></form>`;
 }
 
 // Only use at known application-control creation sites, never on document HTML.
 const controls:Record<string,string>={
- 'Undo':'실행 취소','Redo':'다시 실행','Preview':'미리보기','Export':'내보내기',
- 'Reference':'레퍼런스','Manage board':'보드 관리','Page options':'페이지 옵션',
- 'Desktop viewport':'데스크탑 보기','Mobile viewport':'모바일 보기',
- 'Close':'닫기','Start from a brief':'브리프로 시작','All boards':'전체 보드',
- 'Saved to disk':'디스크에 저장됨','Not saved to disk':'디스크에 저장되지 않음',
+ 'Undo':'실행 취소','Redo':'다시 실행','Export':'내보내기',
+ 'Page options':'페이지 옵션',
+ 'Close':'닫기','All boards':'전체 보드',
+ 'Saved to disk':'디스크에 저장됨',
  'Saved locally':'로컬에 저장됨','Unsaved':'저장되지 않음','Saving to disk…':'디스크에 저장 중…',
  'Unsaved · export a backup':'저장되지 않음 · 백업을 내보내세요',
- 'Blocks':'블록','Layers':'레이어','Assets':'에셋','Draft':'초안','Filled':'채움',
- 'Get Vibe':'Get Vibe','Choose design system':'디자인 시스템 선택',
+ 'Layers':'레이어','Assets':'에셋',
  'Archive':'아카이브',
- 'Import your DESIGN.md':'DESIGN.md 가져오기','Close dialog':'닫기',
- 'Replace reference':'레퍼런스 교체','Upload reference':'레퍼런스 올리기','Analyze reference':'레퍼런스 분석',
- 'Try a sample reference':'샘플 레퍼런스 써보기','Remove reference':'레퍼런스 제거','Compare 3 directions':'3안 비교','Back to evidence':'단서로 돌아가기',
- 'Copy prompt':'프롬프트 복사','Download handoff .zip':'핸드오프 ZIP 내려받기','Save DESIGN.md':'DESIGN.md 저장',
+ 'Close dialog':'닫기',
  'Save a backup file':'백업 파일로 저장','Open board':'보드 열기','New board':'새 보드','Board library':'보드 자료함',
  'Duplicate page':'페이지 복제','Delete page':'페이지 삭제',
- 'Export current workspace':'현재 작업 공간 내보내기','Export disk recovery files':'디스크 복구 파일 내보내기',
- 'Back to files':'파일 목록으로','Export file':'파일 내보내기','Download issue proposal':'이슈 제안 내려받기',
- 'Move the selected block up':'고른 블록 위로','Move the selected block down':'고른 블록 아래로','Duplicate the selected block':'고른 블록 복제','Delete the selected block':'고른 블록 삭제',
+ 'Back to files':'파일 목록으로','Export file':'파일 내보내기',
+ 'Move the selected block up':'고른 블록 위로','Move the selected block down':'고른 블록 아래로',
  'Language / 언어':'Language / 언어',
 };
 export function controlText(label:string,language:Language){return language==='ko'?(controls[label]??label):label;}

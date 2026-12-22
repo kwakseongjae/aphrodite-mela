@@ -6,11 +6,12 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {initialProject, MAX_PROJECT, parseProject, type Page, type Project} from '../src/model.ts';
-import {designOf, LEDGER_RESERVE} from '../src/ledger/ledger.ts';
+import {LEDGER_RESERVE} from '../src/ledger/ledger.ts';
 import {begin, choose, end, newHistory} from '../src/ledger/session.ts';
 import {strFromU8, unzipSync} from 'fflate';
 import {exportBundle} from '../src/export.ts';
 import {choiceStatus, KEPT_BUDGET, keptSize, oldPagesKept, openKept, shownPrints, withoutHistory, withoutOldPages} from '../src/choice/choice.ts';
+import type {Sent} from '../src/sent.ts';
 import {duplicateProject, importedProject, LIBRARY_KEY, libraryRefusal, makeRoom, readLibrary, readTidied, savedText, upsertProject, utf8Length, withoutEarlierPages, type Library} from '../src/workspace/library.ts';
 import {filesNamed, readBoardFile, writeBoardFile} from '../src/board-file.ts';
 import {localRefsIn} from '../src/design/local-images.ts';
@@ -50,7 +51,7 @@ for (const history of [true, false]) test(`a board file ${history ? 'with' : 'wi
   const pages = [html('a'), html('b', `<img src="media:${SHA}">`)], {p, edit} = chosen(pages);
   edit(x => { x.pages = [x.pages[0]]; });
   assert.deepEqual(filesNamed(p), [SHA], 'a picture only a kept page shows still belongs to the board');
-  const out = await writeBoardFile(history ? p : designOf(p), host()), got = (await readBoardFile(out.bytes, host())).project;
+  const out = await writeBoardFile(p, host(), {history, old: true}), got = (await readBoardFile(out.bytes, host())).project;
   assert.deepEqual(out.left, []);
   assert.equal(choiceStatus(got), 'chosen_elsewhere');
   assert.deepEqual([got.choices!.standing!.reason, got.choices!.standing!.by, got.choices!.standing!.elsewhere], ['Clear', {id: 'u1', name: '지수'}, true]);
@@ -70,8 +71,8 @@ test('a file sent without its history carries the standing choice and its pages 
   assert.equal(oldPagesKept(withoutHistory(p)), 2, 'and without it, the chosen one and the one it was made over');
   // A page is cleaned in the app's window; here each html page goes as one saying it could not be, and the board's own file is what is read.
   (globalThis as {window?: unknown}).window ??= {};
-  const words = async (project: Project, options?: {withoutHistory: boolean}) => { const file = unzipSync((await writeBoardFile(project, host())).bytes), zip = unzipSync(await exportBundle(project, undefined, host(), options)); return {board: strFromU8(file['board.json']), zip: strFromU8(zip['project.aphrodite.json']), files: Object.keys(file)}; };
-  const bare = await words(designOf(p)), asked = await words(p, {withoutHistory: true}), all = await words(p);
+  const words = async (project: Project, sent?: Sent) => { const file = unzipSync((await writeBoardFile(project, host(), sent)).bytes), zip = unzipSync(await exportBundle(project, undefined, host(), sent)); return {board: strFromU8(file['board.json']), zip: strFromU8(zip['project.aphrodite.json']), files: Object.keys(file)}; };
+  const bare = await words(p, {old: true}), asked = await words(p), all = await words(p, {history: true});
   for (const [name, text] of Object.entries({board: bare.board, zip: bare.zip, agent: asked.zip})) {
     const sent = JSON.parse(text) as Project;
     assert.doesNotMatch(text, /FIRST-A|SECOND-A|Why A|claude-code|approvedBefore/, name);
@@ -80,7 +81,7 @@ test('a file sent without its history carries the standing choice and its pages 
     else assert.match(text, /ONLY-C/, `${name}: the page it was chosen over goes when the person includes it`);
   }
   for (const [name, text] of Object.entries({board: all.board, zip: all.zip})) assert.match(text, /FIRST-A.*Why A|Why A.*FIRST-A/s, `${name} with its history: all of it`);
-  const got = (await readBoardFile((await writeBoardFile(designOf(p), host())).bytes, host())).project;
+  const got = (await readBoardFile((await writeBoardFile(p, host())).bytes, host())).project;
   assert.deepEqual([choiceStatus(got), got.choices!.standing!.elsewhere, got.choices!.standing!.look], ['needs_look', true, {by: []}], 'that it changed since is still said');
 });
 
@@ -89,7 +90,7 @@ test('left out of a file, how a page looked before it was deleted or edited stay
   assert.equal(oldPagesKept(p), 0); assert.equal(withoutOldPages(p), p, 'nothing old, nothing to leave out');
   edit(x => { x.pages[1].html = '<p>public</p>'; x.pages = x.pages.filter(y => y.id !== 'c' && y.id !== 'e'); });
   assert.equal(oldPagesKept(p), 2, 'an edited page and a deleted one, not one whose words are still on the board');
-  const got = (await readBoardFile((await writeBoardFile(withoutOldPages(withoutHistory(p)), host())).bytes, host())).project, {standing} = got.choices!;
+  const got = (await readBoardFile((await writeBoardFile(p, host())).bytes, host())).project, {standing} = got.choices!;
   assert.doesNotMatch(JSON.stringify(got), /SECRET/);
   assert.deepEqual([standing!.reason, standing!.page.left, standing!.over.map(x => [x.id, x.left])], ['Clear', undefined, [['b', 'withheld'], ['c', 'withheld'], ['d', undefined], ['e', undefined]]]);
   assert.deepEqual(openKept(got, standing!.over[0]), {left: 'withheld'}, 'and it says so wherever it is opened');
@@ -101,16 +102,16 @@ test('a library picture only an earlier choice shows is in the handoff with the 
   const {p, h, edit} = chosen([section('a', 'local:' + id), section('b', '')]);
   edit(x => { x.pages = [x.pages[1], section('c', '')]; x.activePageId = 'b'; });
   assert.ok(choose(p, {board: p.id, act: 'choose', page: 'b', shown: shownPrints(p, ['b', 'c'])}, {author: ME, person: {id: '', name: ''}, at: AT, id: `carry-${++n}`}, h, 'choice:make').ok);
-  const names = async (project: Project, options?: {withoutHistory: boolean}) => Object.keys(unzipSync(await exportBundle(project, async () => ({bytes: PNG, mime: 'image/png'}), host(), options))).filter(x => x.includes('local-'));
-  assert.deepEqual([(await names(p)).length, await names(designOf(p)), await names(p, {withoutHistory: true})], [1, [], []]);
+  const names = async (sent?: Sent) => Object.keys(unzipSync(await exportBundle(p, async () => ({bytes: PNG, mime: 'image/png'}), host(), sent))).filter(x => x.includes('local-'));
+  assert.deepEqual([(await names({history: true})).length, await names({old: true}), await names()], [1, [], []]);
 });
 
 test('a picture only an earlier choice keeps goes with the history and not without it', async () => {
   const {p, h, edit} = chosen([html('a', `<img src="media:${SHA}">`), html('b'), html('c')]);
   edit(x => { x.pages = x.pages.slice(1); x.activePageId = 'b'; });
   assert.ok(choose(p, {board: p.id, act: 'choose', page: 'b', shown: shownPrints(p, ['b', 'c'])}, {author: ME, person: {id: '', name: ''}, at: AT, id: `carry-${++n}`}, h, 'choice:make').ok);
-  const names = async (project: Project) => Object.keys(unzipSync((await writeBoardFile(project, host())).bytes)).filter(x => x.startsWith('media/'));
-  assert.deepEqual([(await names(p)).length, await names(designOf(p))], [1, []]);
+  const names = async (sent?: Sent) => Object.keys(unzipSync((await writeBoardFile(p, host(), sent)).bytes)).filter(x => x.startsWith('media/'));
+  assert.deepEqual([(await names({history: true})).length, await names()], [1, []]);
 });
 
 test('a board file whose kept page is not what its hash says opens, with that page said to be missing', async () => {

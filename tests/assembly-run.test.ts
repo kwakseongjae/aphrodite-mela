@@ -4,8 +4,7 @@ import {readdirSync, readFileSync, statSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import * as runMod from '../src/agent/run';
-import * as context from '../src/agent/context';
-import {initialProject, makeBlock} from '../src/model';
+import {initialProject} from '../src/model';
 
 const srcRoot = fileURLToPath(new URL('../src/', import.meta.url));
 function readSourceTree(dir: string): Record<string, string> {
@@ -41,15 +40,8 @@ test('changeReceipt reports editor deltas without copy or image payloads', () =>
   assert.equal(d.projectId, p.id);
 });
 
-test('nodePath describes nested blocks while assemblyBrief and the dead run record are removed', () => {
-  const p = initialProject(), a = makeBlock('frame'), b = makeBlock('moacard');
-  b.parentId = a.id;
-  p.pages[0].blocks = [a, b];
-  assert.equal(context.nodePath(p.pages[0].blocks, b.id), `Page root / ${a.title} / ${b.title}`);
-  assert.equal('assemblyBrief' in context, false, 'assemblyBrief went with the assembly console');
-  assert.equal('newRun' in runMod, false, 'newRun is removed');
-  assert.equal('appendEvent' in runMod, false, 'appendEvent is removed');
-  assert.equal('readRun' in runMod, false, 'readRun is removed');
+test('the dead run record is removed', () => {
+  for (const gone of ['newRun', 'appendEvent', 'readRun']) assert.equal(gone in runMod, false, gone);
 });
 
 test('a receipt names the html pages a change made or rewrote, without their html', () => {

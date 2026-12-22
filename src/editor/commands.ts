@@ -1,13 +1,8 @@
 import type {Block} from '../model';
-import {canParent,validLayout,type Layout} from '../layout';
-export type EditorCommand={type:'resize';id:string;layout:Layout}|{type:'move';id:string;parentId?:string;beforeId?:string;x?:number;y?:number};
+import {canParent,validLayout} from '../layout';
+export type EditorCommand={type:'move';id:string;parentId?:string;beforeId?:string;x?:number;y?:number};
 export function applyEditorCommand(blocks:Block[],command:EditorCommand):boolean {
   const b=blocks.find(b=>b.id===command.id);if(!b)return false;
-  if(command.type==='resize'){
-    if(!validLayout(command.layout))return false;
-    if(JSON.stringify(b.layout)===JSON.stringify(command.layout))return false;
-    b.layout={...command.layout};return true;
-  }
   if(!canParent(blocks,b.id,command.parentId))return false;
   if(command.beforeId===b.id)return false;
   const before=command.beforeId?blocks.find(x=>x.id===command.beforeId):undefined;

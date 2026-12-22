@@ -8,7 +8,7 @@ import {keyboardBrowser} from './support/keyboard-browser';
  * the block's own wrapper is.
  *
  * One focus rule (0.3-N4, carryover from 0.3-N3e): a focus indicator is drawn inside the control's own border box and
- * never outside it, so no clipping parent can cut it; a field turns its own border; the Quick actions field draws none and the request field turns the border of its request bar. Every focusable element of every surface is focused from the keyboard and measured: what focus adds to its
+ * never outside it, so no clipping parent can cut it; a field turns its own border; the Quick actions field draws none. Every focusable element of every surface is focused from the keyboard and measured: what focus adds to its
  * outline and box-shadow must stay inside, and its box must sit inside every ancestor that clips.
  */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
@@ -26,22 +26,24 @@ const MEASURE=String.raw`(rootSel,every)=>{
     const all=[...document.querySelector(rootSel).querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]')];
     const reach=all.filter(el=>!el.disabled&&(every||el.tabIndex>=0)&&!el.closest('[inert],[hidden]')&&!(el.closest('.design-page')&&!el.matches('.block-wrap,.canvas-add'))&&el.getClientRects().length&&getComputedStyle(el).visibility!=='hidden');
     let count=0;
-    const look=(e)=>{if(!e)return '';const s=getComputedStyle(e);return [s.boxShadow,s.outlineStyle,s.outlineColor,s.outlineWidth,s.borderTopColor,s.borderBottomColor,s.backgroundColor].join('|');};
+    const look=(e)=>{const s=getComputedStyle(e);return [s.boxShadow,s.outlineStyle,s.outlineColor,s.outlineWidth,s.borderTopColor,s.borderBottomColor,s.backgroundColor].join('|');};
     for(const el of reach){
       document.activeElement?.blur?.();
-      const rest=getComputedStyle(el),restShadow=shadows(rest.boxShadow),restOutline=rest.outlineStyle!=='none'&&parseFloat(rest.outlineWidth)>0?rest.outlineColor+rest.outlineWidth+rest.outlineOffset:'';
-      const wrap=el.id==='request-text'?el.closest('.ui-bar'):null,before=[look(el),look(wrap)].join('#');
+      // A checkbox is invisible and draws itself, its focus too, on the box beside it.
+      const drawn=el.matches('.ui-check-input')?el.nextElementSibling:el;
+      const rest=getComputedStyle(drawn),restShadow=shadows(rest.boxShadow),restOutline=rest.outlineStyle!=='none'&&parseFloat(rest.outlineWidth)>0?rest.outlineColor+rest.outlineWidth+rest.outlineOffset:'';
+      const before=look(drawn);
       el.focus();
       if(document.activeElement!==el)continue;
       count++;
-      const cs=getComputedStyle(el);
-      if(el.id!=='command-search'&&[look(el),look(wrap)].join('#')===before)cuts.push({el:name(el),why:'no focus indicator'});
+      const cs=getComputedStyle(drawn);
+      if(el.id!=='command-search'&&look(drawn)===before)cuts.push({el:name(el),why:'no focus indicator'});
       const added=shadows(cs.boxShadow).filter(s=>!restShadow.includes(s));
       if(added.some(outward))cuts.push({el:name(el),why:'outward box-shadow '+cs.boxShadow});
       const width=parseFloat(cs.outlineWidth);
       if(cs.outlineStyle!=='none'&&width>0&&!/rgba\([^)]*,\s*0\)|transparent/.test(cs.outlineColor)&&cs.outlineColor+cs.outlineWidth+cs.outlineOffset!==restOutline&&parseFloat(cs.outlineOffset)>-width)
         cuts.push({el:name(el),why:'outline outside the box ('+cs.outlineWidth+' offset '+cs.outlineOffset+')'});
-      const box=el.getBoundingClientRect();
+      const box=drawn.getBoundingClientRect();
       for(let a=el.closest('.space-world')?null:el.parentElement;a&&a!==document.documentElement;a=a.parentElement){
         const s=getComputedStyle(a);
         if(s.overflowX==='visible'&&s.overflowY==='visible'&&s.overflow!=='clip')continue;
@@ -76,7 +78,7 @@ test('the first-run sheet and home draw every focus inside the control and nothi
 test('the board, its panels and its lists draw every focus inside the control and nothing is cut',async()=>{
   const {page}=rig;
   await page.goto('http://localhost/');
-  await page.locator('[data-action="welcome-sample"]').click();
+  await page.evaluate('scene.sample()');
   await page.locator('.space-frame.active').waitFor();
   await page.evaluate('scene.board()');
   const board=await measure('#app');
@@ -94,25 +96,16 @@ test('Quick actions draws no ring on its field, and every row is focused inside 
   const look=await field.evaluate(el=>{const s=getComputedStyle(el),box=getComputedStyle(el.parentElement!);return {shadow:s.boxShadow,outline:s.outlineStyle==='none'?'none':s.outlineWidth,parentShadow:box.boxShadow,border:box.borderTopWidth};});
   assert.equal(look.shadow,'none');assert.equal(look.outline,'none');assert.equal(look.parentShadow,'none');assert.equal(parseFloat(look.border),0,'the field has no border to turn');
   const rows=await page.evaluate(()=>document.querySelectorAll('#command-list [data-palette]').length);
-  assert.ok(rows>=20,'the list has its rows');
+  assert.ok(rows>=10,'the list has its rows');
   const window=await measure('#command-list',true);
   assert.equal(window.count,rows,'every result actually took focus');
   assert.deepEqual(window.cuts,[],report(window.cuts));
 });
 
-test('the typeface list and the dialogs draw every focus inside the control',async()=>{
-  // (the typeface list first; then every dialog the board opens, below)
+test('the connection dialog draws every focus inside the control',async()=>{
   const {page}=rig;
   await page.goto('http://localhost/');
   await page.evaluate('scene.board()');
-  await page.evaluate(()=>{const b=document.createElement('button');b.dataset.action='font-picker';b.id='open-fonts';b.style.cssText='position:fixed;left:0;top:0;width:20px;height:20px;z-index:2147483647';document.body.append(b);});
-  await page.locator('#open-fonts').click();
-  await page.locator('#modal-root .font-list').waitFor();
-  await page.evaluate(()=>document.querySelector('#open-fonts')?.remove());
-  const fonts=await measure('#modal-root');
-  assert.ok(fonts.count>=3,'the font dialog has its field and rows');
-  assert.deepEqual(fonts.cuts,[],report(fonts.cuts));
-  await page.keyboard.press('Escape');
   await page.evaluate('scene.connections()');
   const connect=await measure('#modal-root');
   assert.deepEqual(connect.cuts,[],report(connect.cuts));
@@ -130,11 +123,11 @@ test('a menu draws the focus of each row inside the row',async()=>{
   assert.deepEqual(menu.cuts,[],report(menu.cuts));
 });
 
-for(const action of ['project','language-settings','export','agent-connect','shortcuts','new-frame','preview']){
+for(const action of ['project','language-settings','export','agent-connect','shortcuts','new-frame']){
   test('the '+action+' dialog draws every focus inside the control',async()=>{
     const {page}=rig;
     await page.goto('http://localhost/');
-    await page.locator('[data-action="welcome-sample"]').click();
+    await page.evaluate('scene.sample()');
     await page.locator('.space-frame.active').waitFor();
     await page.evaluate('scene.board()');
     await page.evaluate((a)=>{const b=document.createElement('button');b.dataset.action=a;b.id='open-it';b.style.cssText='position:fixed;left:0;top:0;width:20px;height:20px;z-index:2147483647';document.body.append(b);},action);
@@ -158,10 +151,3 @@ test('the gallery side body focuses each of its actual controls',async()=>{
   assert.deepEqual(measured.cuts,[],report(measured.cuts));
 });
 
-test('the request field turns its bar border when focused',async()=>{
-  await rig.page.goto('http://localhost/');await rig.page.evaluate('scene.board()');
-  const bar=rig.page.locator('.ui-bar'),shadow=()=>bar.evaluate(el=>getComputedStyle(el).boxShadow);
-  const rest=await shadow();
-  await rig.page.keyboard.press('Meta+l');assert.equal(await rig.page.evaluate(()=>document.activeElement?.id),'request-text');
-  assert.notEqual(await shadow(),rest);assert.match(await shadow(),/inset/);
-});

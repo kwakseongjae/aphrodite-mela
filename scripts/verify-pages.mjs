@@ -55,7 +55,7 @@ const udp = dgram.createSocket('udp4');
 udp.on('message', message => packets.push(message.length));
 await new Promise(resolve => udp.bind(UDP, '127.0.0.1', resolve));
 
-const {pressVisible, chooseQuick, chooseView, evaluate, send, agent, personClicks, personPresses, personSubmits, presses, close} = await openApp({port: PORT, cdp: 9383, profile: '/tmp/aphrodite-pages-profile'});
+const {pressVisible, chooseQuick, chooseView, evaluate, send, agent, personClicks, personPresses, personSubmits, presses, close, openSectionBoard} = await openApp({port: PORT, cdp: 9383, profile: '/tmp/aphrodite-pages-profile'});
 // Calls that carry megabytes back over CDP, or wait while a board of large files is read, get a minute of their own, and never less than the bound every other call has: on 2026-12-09 at load 180 they took up to 6.8 s here, where no call in theme, poster, wall or ledger took over 1.2 s, and CI's runner is slower.
 const BIG_REPLY_MS = Math.max(60_000, CDP_TIMEOUT_MS);
 /** Preconnect opens a TCP connection and sends nothing: a listener that counts them. */
@@ -115,12 +115,12 @@ check('the built bundle served by a plain static server carries the policy itsel
 });
 
 check('the app itself runs under that policy without being refused anything', async () => {
-  await personClicks('welcome-sample');
-  await waitFor(() => evaluate('!!document.querySelector(".space-frame.active [data-block-id]")'), 'the sample canvas');
+  await openSectionBoard();
+  await waitFor(() => evaluate('!!document.querySelector(".space-frame.active [data-block-id]")'), 'the section canvas');
   await sleep(1500);
-  await personClicks('preview');
+  await personPresses('page-view', {id: await active()});
   await sleep(1200);
-  await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`);
+  await personPresses('page-view-close');
   const violations = await evaluate('window.__violations');
   assert.deepEqual(violations, [], JSON.stringify(violations));
   // The person opens the door, so the agent's pages below are written.
@@ -404,27 +404,6 @@ check('a link out of the app is only shown to the person, with the address, unti
   await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`);
 });
 
-check('Preview shows a free page running, in the same kind of frame', async () => {
-  await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`);
-  assert.equal(await active(), enterId);
-  const boots = (await messages('boot')).length;
-  await personClicks('preview');
-  await waitFor(async () => (await messages('boot')).length > boots, 'the page to start in Preview');
-  const frame = await evaluate(`(() => { const f = document.querySelector('#modal-root iframe'); return f && {sandbox: f.getAttribute('sandbox'), allow: f.getAttribute('allow'), page: f.dataset.framePage}; })()`);
-  assert.deepEqual(frame, {sandbox: 'allow-scripts', allow: FRAME_ALLOW, page: enterId});
-  await sleep(800); // the dialog's opening motion
-  const at = await evaluate(`(() => { const r = document.querySelector('#modal-root iframe').getBoundingClientRect(); return {x: r.left + 140, y: r.top + 60}; })()`);
-  const was = (await messages('pressed')).length;
-  await reached(at);
-  await click(at);
-  assert.deepEqual((await messages('pressed')).slice(was), [1], 'the button in Preview was pressed, in a page of its own');
-  // The key goes up once Preview has closed: a key sent to a frame that is taken away under it is never answered (CDP waits for ever).
-  await send('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
-  await sleep(300);
-  assert.equal(await evaluate(`!document.querySelector('#modal-root iframe')`), true, 'Esc inside Preview closes it');
-  await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
-});
-
 /* ---- pictures and videos: dropped, pasted, played, shown inside a page, taken back ---- */
 
 const dropFiles = async (names, p) => {
@@ -471,18 +450,6 @@ check('a screenshot and an mp4 dropped from the Finder land on the board as one 
   result.dropped = items.map(p => p.media);
   assert.equal(items.length, 2);
   for (const item of items) assert.match(item.media.src, /^media:[0-9a-f]{64}$/, 'named by its hash, not by a place on this machine');
-});
-
-check('with a picture selected, adding a component changes nothing and says why', async () => {
-  const shot = (await mediaItems()).find(m => m.tag === 'IMG').page;
-  await personPresses('page', {id: shot});
-  await sleep(300);
-  assert.equal(await active(), shot, 'the picture is the page being looked at');
-  const before = await seq();
-  await personPresses('add', {kind: 'cta'});
-  await sleep(400);
-  assert.equal(await seq(), before, 'nothing was added');
-  assert.match(await evaluate(`document.querySelector('#toast').textContent`), /picture or a video, so blocks cannot be added|그림·영상에는 블록을 넣을 수 없습니다/);
 });
 
 check('a file past what a board holds, or of another kind, is refused with its reason, and nothing lands', async () => {
@@ -879,7 +846,7 @@ check('a link that arrives while the person is asked who may edit waits for thei
   assert.equal(await pageView(), '', 'and the link waits');
   await declineRequest();
   await waitFor(async () => (await pageView()) === viewId, 'the link to open once the person has answered');
-  assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false, 'the answer was the person\'s: declined');
+  assert.equal((await agent('state')).state.writes, 'off', 'the answer was the person\'s: declined');
   await personPresses('page-view-close'); await sleep(300);
   await personPresses('agent-connect-toggle'); await sleep(250); await presses('Escape'); await sleep(5_200);
 });
@@ -903,7 +870,7 @@ check('a link to a page the board no longer has opens the board; of two links th
   await personPresses('agent-connect-toggle'); await sleep(250); await presses('Escape'); await sleep(400);
   await personPresses('export'); await sleep(500);
   await evaluate(`window.aphroditeOpenLink(${JSON.stringify(to(viewId))})`); await sleep(600);
-  assert.equal(await evaluate(`!!document.querySelector('#modal-root [data-export-page], #modal-root .export-tabs, #modal-root .modal-backdrop')`), true, 'the dialog stays open');
+  assert.equal(await evaluate(`!!document.querySelector('#modal-root [data-export-page], #modal-root .modal-backdrop')`), true, 'the dialog stays open');
   assert.equal(await pageView(), '', 'and the link waits for it');
   await personPresses('close-modal');
   await waitFor(async () => (await pageView()) === viewId, 'the link to open once the dialog is closed');
@@ -1056,13 +1023,18 @@ check('a page sent as one file runs nothing and reaches nothing where it is open
   assert.equal(Buffer.from(await evaluate('window.__downloads.at(-1).b64', BIG_REPLY_MS), 'base64').toString('utf8'), '\ufeff' + hostile, 'the file is the one chosen when Save was pressed');
   // 0.3-N7b: the assembly console and run record were removed; file bytes and toast above verify what was saved.
   await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
-  // The dialog starts with the scripts left out however it was left the last time.
-  await personPresses('export'); await sleep(500);
-  if (!(await evaluate(`document.querySelector('[data-export-scripts]')?.checked`))) await evaluate(`document.querySelector('[data-export-scripts]').click(), true`);
-  await sleep(300);
-  await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
-  await pressVisible('.ui-cluster-right [data-action="export"]'); await sleep(600);
-  assert.equal(await evaluate(`document.querySelector('[data-export-scripts]').checked`), false, 'opened again, the dialog leaves the scripts out');
+  // Every way into the dialog starts with the scripts left out: 내보내기 over the board, and its row in 빠른 실행.
+  for (const [opening, open] of [['the button', () => pressVisible('.ui-cluster-right [data-action="export"]')], ['Quick actions', () => chooseQuick('[data-action="export"]')]]) {
+    await personPresses('export'); await sleep(500);
+    if (!(await evaluate(`document.querySelector('[data-export-scripts]')?.checked`))) await evaluate(`document.querySelector('[data-export-scripts]').click(), true`);
+    await sleep(300);
+    await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
+    await open();
+    await sleep(600);
+    assert.equal(await evaluate(`!!document.querySelector('[data-export-page]')`), true, `${opening} opens the dialog`);
+    assert.equal(await evaluate(`document.querySelector('[data-export-scripts]').checked`), false, `opened by ${opening}, the dialog leaves the scripts out`);
+    await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
+  }
   await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`);
 });
 
@@ -1402,7 +1374,7 @@ check('a board file waits for the request to edit that comes up while it is on i
   assert.equal((await agent('contract', {})).project.project_id, board, 'and the board waits behind it');
   await declineRequest();
   await waitFor(async () => (await count()) > before && (await agent('contract', {})).project.project_id !== board, 'the board to open once the person has answered', 30);
-  assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false, 'the answer was the person\'s: declined');
+  assert.equal((await agent('state')).state.writes, 'off', 'the answer was the person\'s: declined');
   await evaluate(`window.aphroditeOpenLink(${JSON.stringify(boardLink(board))})`);
   await waitFor(async () => (await agent('contract', {})).project.project_id === board, 'back on the board');
   await sleep(5_200);
@@ -1512,7 +1484,7 @@ check('while a board is being left nothing can be typed into it, and what was ty
   };
   // Each way: what it does before the board is left (the picker opens, saving what is typed so far), then what leaves.
   // What each way proves differs, as it did on main: the title holds the focus as the leaving finds it only after a picker (a board file, a project file), where steps 1 and 2 see it let go;
-  // on Home, the link and the welcome sample the focus is already on the page body, and on a new board the open form already makes the editor inert, so there the check proves the dwell and step 3 more than steps 1 and 2.
+  // on Home and the link the focus is already on the page body, and on a new board the open form already makes the editor inert, so there the check proves the dwell and step 3 more than steps 1 and 2.
   // Making those ways prove more is other work than removing a flake, and is not done here.
   const ways = [
     ['Home', null, () => personPresses('home')],
@@ -1521,7 +1493,6 @@ check('while a board is being left nothing can be typed into it, and what was ty
     // 0.3-P3-fix3 #10: the ways off a board no check went through.
     ['a project file (.json)', async () => { await send('Page.setInterceptFileChooserDialog', {enabled: true}); await personPresses('import-project'); await waitFor(() => evaluate('!!document.querySelector("input[data-upload]")'), 'the file picker'); }, async () => { const {root} = (await send('DOM.getDocument', {depth: 0})).result; const {nodeId} = (await send('DOM.querySelector', {nodeId: root.nodeId, selector: 'input[data-upload]'})).result; await send('DOM.setFileInputFiles', {nodeId, files: [fileAt('a-project.json')]}); }],
     ['a new board', async () => { await personPresses('new-project'); await waitFor(() => evaluate('!!document.querySelector("#new-project-form")'), 'the new board form'); }, () => personSubmits('#new-project-form', {name: 'Made while leaving'})],
-    ['the welcome sample', async () => { await evaluate(`(() => { const b = document.createElement('button'); b.dataset.action = 'welcome-sample'; b.id = 'check-welcome-sample'; b.textContent = 'sample'; b.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99999'; document.querySelector('#app').append(b); return true; })()`); }, async () => { await personPresses('welcome-sample'); await evaluate(`document.getElementById('check-welcome-sample')?.remove(), true`); }],
   ];
   writeFileSync(fileAt('a-project.json'), await evaluate(`JSON.stringify(JSON.parse(localStorage.getItem('aphrodite-project-library-v1')).entries.find(e => e.project.id === ${JSON.stringify(far)}).project)`));
   for (const [n, [way, prepare, go]] of ways.entries()) {
@@ -1535,7 +1506,7 @@ check('while a board is being left nothing can be typed into it, and what was ty
     try {
       const gone = Date.now();
       await go();
-      // The leaving has begun when the app counts one (aphroditeLeaving). A board file and a project file are read first, which takes as long as the machine takes; the other four begin from the press or the call itself, so a leaving that dawdles there is a fault, as the old 600 ms caught.
+      // The leaving has begun when the app counts one (aphroditeLeaving). A board file and a project file are read first, which takes as long as the machine takes; the other three begin from the press or the call itself, so a leaving that dawdles there is a fault, as the old 600 ms caught.
       const bound = way === 'a board file' || way === 'a project file (.json)' ? 30_000 : 10_000;
       const look = async () => JSON.parse(await evaluate(`JSON.stringify({leaving: window.aphroditeLeaving(), inert: document.querySelector('#app').inert, screen: document.querySelector('#app').dataset.screen, dialog: document.querySelector('#modal-root').children.length > 0, toast: document.querySelector('#toast').textContent})`));
       let seen = await look();
@@ -1955,7 +1926,7 @@ check('a board file carrying a picture from its image library says so when this 
   await sleep(5_200);
 });
 
-check('without the page wall no free page is in any frame, on the board or in Preview: a placeholder stands there, and an agent still reads its words', async () => {
+check('without the page wall no free page is in any frame, on the board or on its own: a placeholder stands there, and an agent still reads its words', async () => {
   const SENTENCE = 'A sentence only this page holds, which agents still read.';
   const wordsId = await makePage('Words page', `<h1>Never framed here</h1><p>${SENTENCE}</p>`);
   const projectId = (await agent('contract', {})).project.project_id;
@@ -2012,10 +1983,6 @@ check('without the page wall no free page is in any frame, on the board or in Pr
   const renamed = await agent('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'page', page_id: pick.page_id, name: 'Renamed while not drawn'}]});
   assert.ok(renamed.ok, JSON.stringify(renamed).slice(0, 300));
   await waitFor(() => evaluate(`[...document.querySelectorAll('.board-unframed strong')].some(s => s.textContent === 'Renamed while not drawn')`), 'the placeholder to show the new name');
-  await personPresses('preview'); await sleep(1500);
-  assert.equal(await evaluate(`document.querySelectorAll('#modal-root iframe').length`), 0, 'Preview makes no frame');
-  assert.equal(await evaluate(`!!document.querySelector('#modal-root .board-unframed')`), true, 'Preview shows the placeholder');
-  await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`);
   await personPresses('page-view', {id: wordsId}); await sleep(1500);
   assert.equal(await evaluate(`document.querySelectorAll('#page-view-root iframe').length`), 0, 'the page on its own makes no frame');
   assert.equal(await evaluate(`document.querySelector('#page-view-root .board-unframed')?.dataset.unframedPage`), wordsId, 'it shows the placeholder');

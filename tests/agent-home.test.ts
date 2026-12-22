@@ -41,11 +41,10 @@ test('Home rows exist by name with the right grades, surfaces, and person-only d
   assert.deepEqual(openBoard.surfaces, {ui: true, mcp: false, loopback: false, inApp: false});
   assert.equal(openBoard.route, undefined);
   assert.equal(openBoard.mcp, undefined);
-  for (const act of ['new-project', 'hub-duplicate', 'welcome-sample', 'welcome-blank', 'hub-open']) {
+  for (const act of ['new-project', 'hub-duplicate', 'hub-open']) {
     assert.ok(openBoard.controls.some(c => c.kind === 'action' && c.name === act), `O6: outside.project-open holds ${act}`);
   }
   assert.ok(openBoard.controls.some(c => c.kind === 'form' && c.id === 'new-project-form'), 'O6: outside.project-open holds new-project-form');
-  assert.equal(actionScreen('welcome-sample'), 'home', 'O6: welcome-sample is Home-only for agents');
 
   const rename = commandById['edit.project-rename'];
   assert.equal(rename.grade, 'edit');
@@ -337,7 +336,7 @@ beforeEach(async () => {
   await rig.page.goto('http://localhost/');
   await rig.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
   await rig.page.goto('http://localhost/');
-  await rig.page.locator('[data-action="welcome-sample"]').click();
+  await rig.page.evaluate('scene.sample()');
   await rig.page.locator('.space-frame.active').waitFor();
   await rig.page.evaluate('scene.board()');
 });
@@ -516,7 +515,7 @@ test('renaming another board leaves the open board count alone, syncs Home proje
   const {page} = rig;
   const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length;
   const latestToast = () => page.evaluate(() => [...document.querySelectorAll('#toast .ui-toast-text')].map(el => el.textContent?.trim() ?? '').at(-1) ?? '');
-  const connectCount = () => page.evaluate(() => document.querySelector('[data-connect-writes]')?.textContent?.trim() ?? '0');
+  const connectCount = () => page.evaluate<{count?: string}>('scene.homeMark()').then(m => m.count ?? '0');
 
   await page.evaluate('scene.mark()');
   const openA = await runAgent('contract');
@@ -586,7 +585,7 @@ test('renaming another board leaves the open board count alone, syncs Home proje
   // Korean UI keeps agent refusals in English while the person's notices stay Korean (F).
   await page.evaluate(() => { localStorage.setItem('aphrodite-ui-language', 'ko'); });
   await page.reload();
-  await page.locator('[data-action="welcome-sample"], [data-action="hub-open"]').first().waitFor();
+  await page.locator('[data-action="hub-open"]').first().waitFor();
   await page.evaluate('scene.board()');
   await page.evaluate('scene.resetDoor([], false)');
   const koFindClosed = await runAgent('find', {query: ''});
@@ -610,22 +609,22 @@ test('renaming another board leaves the open board count alone, syncs Home proje
   assert.match(koArchiveAgain.error, /is already archived/, `alreadyArchived to agent stays English in Korean UI: ${koArchiveAgain.error}`);
 });
 
-test('an agent cannot press welcome-sample in the editor or on Home (403), while hub-open works only from Home and the person can still press welcome-sample (O6)', async () => {
+test('an agent cannot press new-project in the editor or on Home (403), while hub-open works only from Home (O6)', async () => {
   const {page} = rig;
   await page.evaluate('scene.mark()');
   const before = await runAgent('contract');
   const openId = before.project.project_id as string;
 
-  // welcome-sample is not one of the six pressable controls: refused 403 in the editor and on Home.
+  // new-project is not one of the six pressable controls: refused 403 in the editor and on Home.
   for (const onHome of [false, true]) {
     if (onHome) await page.evaluate('scene.home()');
     for (const surface of ['loopback', 'mcp', 'inApp']) {
       for (const [kind, payload] of [
-        ['act', {action: 'welcome-sample'}],
-        ['ui', {action: 'act', name: 'welcome-sample'}],
+        ['act', {action: 'new-project'}],
+        ['ui', {action: 'act', name: 'new-project'}],
       ] as const) {
         const res = await runAgent(kind, payload, surface);
-        assert.equal(res.status, 403, `${onHome ? 'home' : 'editor'}/${surface}/${kind} welcome-sample must be 403, got ${JSON.stringify(res)}`);
+        assert.equal(res.status, 403, `${onHome ? 'home' : 'editor'}/${surface}/${kind} new-project must be 403, got ${JSON.stringify(res)}`);
       }
     }
   }
@@ -636,11 +635,6 @@ test('an agent cannot press welcome-sample in the editor or on Home (403), while
   assert.equal((await runAgent('contract')).project.project_id, openId);
   assert.equal((await runAgent('act', {action: 'hub-open', data: {id: openId}}, 'loopback')).status, 409, 'hub-open stays 409 in editor');
 
-  // The person's own trusted click on welcome-sample from the Welcome sheet while in the editor still works.
-  await page.evaluate('scene.welcome()');
-  await page.locator('#modal-root [data-action="welcome-sample"]').click();
-  await page.locator('.space-frame.active').waitFor();
-  assert.notEqual((await runAgent('contract')).project.project_id, openId, 'person click on welcome-sample still opens a fresh sample');
 });
 
 test('the second-line refusals inside hub-delete, hub-delete-confirm, ws-delete and ws-delete-confirm block untrusted clicks directly (O8)', async () => {
@@ -769,8 +763,8 @@ test('board tools raise main ordinary toasts when no allow dialog is open, draw 
 
   // 3. Toast text still translates project -> board via boardWords.
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
-  await page.evaluate(() => (window as any).scene.toast('Project changed since preview. Create a new preview.'));
-  assert.ok((await toastTexts()).some(t => t.includes('Board changed since preview.')), 'toast translates project -> board for the person');
+  await page.evaluate(() => (window as any).scene.toast('Project changed. Reopen the vault after saving.'));
+  assert.ok((await toastTexts()).some(t => t.includes('Board changed. Reopen')), 'toast translates project -> board for the person');
 });
 
 test('agents cannot press hub-archive or other toggle/shortcut controls around named rows, while the person still can (D)', async () => {

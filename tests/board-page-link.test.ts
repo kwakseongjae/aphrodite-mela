@@ -5,7 +5,7 @@ import {frameWidth} from '../src/editor/space';
 import {personAt} from '../src/agent/dispatch';
 import {stepForScreen} from '../src/ledger/session';
 import {hopLimit} from '../src/page-hops';
-import {isFreePage} from '../src/free-page';
+import {isBlankPage,isFreePage} from '../src/free-page';
 import {esc} from '../src/html';
 import {shortcutKeys,shortcutWord} from '../src/editor/shortcuts';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
@@ -14,15 +14,15 @@ test('a frame link opens the hidden page for viewing and only Edit in the app re
   const project=newBoard('Board'),starter=project.activePageId,person=personAt({isTrusted:true})!;
   const fits:string[]=[],saves:string[]=[],notices:string[]=[];
   const events=new Map<string,Function>(),listen=(type:string,fn:Function)=>events.set(type,fn);
-  let surface='.space-frame.entered',previewOpen=false;
+  let surface='.space-frame.entered';
   const frame={contentWindow:{},closest:(s:string)=>s.split(',').includes(surface),focus:noop,blur:noop};
   const section={querySelector:()=>frame,classList:{add:noop,remove:noop}};
   const pageViewRoot={innerHTML:'',querySelector:()=>({querySelector:noop})};
   const screen={...editorActions(project),who:personAt,boardSection:()=>section,enteredPage:'',
     document:{addEventListener:listen,querySelectorAll:()=>[frame]},addEventListener:listen,fitFrame:(id:string)=>fits.push(id),
-    askOpen:()=>false,closeModal:()=>{previewOpen=false;},pageView:undefined,pageViewRoot,pageViewKey:()=>'',pageViewEntered:false,
+    askOpen:()=>false,pageView:undefined,pageViewRoot,pageViewKey:()=>'',pageViewEntered:false,
     pageViewStopped:false,pageViewHops:hopLimit(2),ui:(en:string)=>en,esc,shortcutKeys,shortcutWord,icon:noop,hydrateIconsIn:noop,syncStateAttributes:noop,marksHtml:()=>'',
-    isStarterPage,isFreePage,freePageFrame:()=>Promise.resolve({isConnected:false}),mountPagePreview:noop,
+    isStarterPage,isFreePage,isBlankPage,freePageFrame:()=>Promise.resolve({isConnected:false}),mountPagePreview:noop,
     persist:()=>saves.push(JSON.stringify(project)),toast:(s:string)=>notices.push(s)};
   editorCalls(['function commit(','function enterPage(','function leavePage(','function openPageView(','function closePageView(',
     'async function action(',"document.addEventListener('dblclick'","addEventListener('message'"],screen);
@@ -38,8 +38,7 @@ test('a frame link opens the hidden page for viewing and only Edit in the app re
   }
   enter();link('article');unchanged();assert.deepEqual(fits,['article']);assert.equal(pageViewRoot.innerHTML,'');
   enter();link(starter);unchanged();assert.ok(pageViewRoot.innerHTML.includes(`data-page-view="${starter}"`));
-  closePageView();surface='.preview-modal';previewOpen=true;
-  link(starter);unchanged();assert.equal(previewOpen,false);assert.ok(pageViewRoot.innerHTML.includes(`data-page-view="${starter}"`));
+  closePageView();
   surface='.page-view';
   await action({dataset:{action:'page-view',id:'article'}},person,true);
   screen.pageViewEntered=true;link(starter);unchanged();

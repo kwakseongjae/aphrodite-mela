@@ -7,7 +7,6 @@ import {fileURLToPath} from 'node:url';
 import vm from 'node:vm';
 import {build} from 'esbuild';
 import {words,word,type WordKey} from '../src/ui/words';
-import {tourSteps} from '../src/workspace/onboarding';
 import {connectionMenuHtml} from '../src/ui/notices';
 import {commandTable,commandPaletteHtml} from '../src/editor/command-palette';
 import {shortcutsBodyHtml,shortcutLabel,shortcutWord} from '../src/editor/shortcuts';
@@ -22,7 +21,7 @@ import {isKept,wordsIn} from './support/vocabulary';
 export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/shortcuts.ts','src/editor/state-line.ts','src/editor/save-badge.ts','src/connect/index.ts'];
 
 test('every catalogue entry has both languages, including the shared frame notation',()=>{
-  const same=new Set(['frame.autoHeight','frame.blockLabel','item.width','item.height','item.x','item.y','qa.autofill']);
+  const same=new Set(['frame.autoHeight','frame.blockLabel']);
   for(const [key,w] of Object.entries(words)){
     assert.ok(w.en.trim(),key+' has English');assert.ok(w.ko.trim(),key+' has Korean');
     if(same.has(key))assert.equal(w.en,w.ko,key);
@@ -75,18 +74,13 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
   const check=(out:string,label:string)=>assert.doesNotMatch(out,/\{\w+\}/,label+' left an unfilled placeholder: '+out);
 
   for(const lang of ['en','ko'] as const){
-    for(const sections of [true,false]){
-      for(const step of tourSteps(lang,sections))check(step.body,`tourSteps(${lang},${sections}).${step.id}`);
-    }
-    for(const k of ['tour.agentBody','tour.frameBody','tour.searchPages','tour.searchSections','tour.searchKey','tour.boardKeys','tour.sectionKeys'] as const)covered.add(k);
-
     check(connectionMenuHtml({writes:1,allowed:'Claude Code',channel:'127.0.0.1:4410'},lang==='ko'),`connectionMenuHtml(${lang})`);
     covered.add('connection.undoHelp');
 
-    const cmds=commandTable({hasSelection:true,canUndo:true,canRedo:true,viewport:'desktop',sections:true,pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'About',active:false}]});
+    const cmds=commandTable({hasSelection:true,canUndo:true,canRedo:true,viewport:'desktop',pages:[{id:'p1',name:'Home',active:true},{id:'p2',name:'About',active:false}]});
     for(const c of cmds)check(lang==='ko'?c.ko:c.en,`commandTable(${lang}).${c.id}`);
     check(commandPaletteHtml(cmds,'zzyy-none',lang),`commandPaletteHtml(${lang})`);
-    for(const k of ['qa.go','qa.theme','qa.add','quick.none'] as const)covered.add(k);
+    for(const k of ['qa.go','qa.theme','quick.none'] as const)covered.add(k);
 
     check(shortcutsBodyHtml(lang),`shortcutsBodyHtml(${lang})`);
     covered.add('keys.noteHome');
@@ -101,12 +95,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'frame.blockLabel':{title:'Hero',kind:'hero'},
     'connect.lead':{undo:shortcutLabel('undo')},
     'ask.undo':{undo:shortcutLabel('undo')},
-    'frame.madeAdd':{add:shortcutLabel('add-component')},
-    'bar.agent':{name:'Claude Code'},
-    'bar.line':{request:'Tighten spacing',board:'Light Atelier',pick:''},
-    'bar.linePick':{name:'Hero'},
     'status.selectedPage':{name:'Home'},
-    'bar.last':{name:'Claude Code',reason:'Tighten spacing'},
     'layers.reorderTip':{up:shortcutLabel('layer-up'),down:shortcutLabel('layer-down')},
     'import.name':{n:'1'},
     'import.left':{n:'2'},
@@ -188,8 +177,8 @@ function written(file:string,src:string){
 }
 test('the surface modules write no sentence of their own: no Korean letter outside the catalogue',()=>{
   const sections:Record<string,string[]>={
-    'src/main.ts':['render','panelBodyHtml','requestBarHtml','itemFactsHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml'],
-    'src/workspace/onboarding.ts':['welcomeHtml','tourSteps','tourCardHtml'],
+    'src/main.ts':['render','panelBodyHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml'],
+    'src/workspace/onboarding.ts':['welcomeHtml'],
     'src/ui/notices.ts':['connectMarkHtml','connectionMenuHtml','troubleMarkHtml'],
   };
   for(const [file,names] of Object.entries(sections)){
@@ -225,7 +214,7 @@ test('one vocabulary: no catalogue sentence uses a retired word for a page, a bl
 
 test('the vocabulary check fails on an old word for a page, a block or selecting, in either language',()=>{
   for(const s of ['The frame was made.','Add components','Pages are frames on the board','⇧1 shows everything','Add a section','Check the screens','What you picked','Nested elements'])assert.ok(wordsIn(s).length,s);
-  for(const s of ['프레임을 만들었어요.','컴포넌트 추가','{select}로 선택하고','지금 프레임을','화면 순서대로 쌓이는 구성 요소입니다.','섹션 추가','구성요소'])assert.ok(wordsIn(s).length,s);
+  for(const s of ['프레임을 만들었어요.','컴포넌트 추가','{select}로 선택하고','지금 프레임을','화면 순서대로 쌓이는 구성 요소입니다.','섹션 추가','구성요소','고르기 도구','{select} 고르기 · {hand} 손','블록 고르기…','디자인 시스템 고르기'])assert.ok(wordsIn(s).length,s);
   for(const s of ['The page was made.','Add a block','Select tool','Section page','What you selected'])assert.deepEqual(wordsIn(s),[],s);
-  for(const s of ['페이지를 만들었어요.','블록 넣기','고르기 도구','고른 페이지 맞춤','섹션 페이지'])assert.deepEqual(wordsIn(s),[],s);
+  for(const s of ['페이지를 만들었어요.','블록 넣기','선택 도구','이걸로 고르기','하나를 고르기 전에','고른 페이지 맞춤','섹션 페이지'])assert.deepEqual(wordsIn(s),[],s);
 });

@@ -26,11 +26,9 @@ import {namedColours,declarations,canvasSheets,sheetKind} from './support/css';
  * screen to src/ui never lowers them, and what a design may look like is not this system's to pin.
  */
 const pins:Record<string,{sizes:number,set:string}>={
-  'design/component-explorer.css':{sizes:15,set:'e4439937'},
-  'design/studio.css':{sizes:11,set:'1590246b'},
+  'design/studio.css':{sizes:10,set:'b36eb14f'},
   'editor/pointer-editor.css':{sizes:2,set:'83ba3aab'},
-  'reference.css':{sizes:7,set:'0d8ba2d0'},
-  'style.css':{sizes:18,set:'da9bb4be'},
+  'style.css':{sizes:9,set:'aa078900'},
   'workspace/vault.css':{sizes:0,set:'0e7d07ee'},
 };
 
@@ -166,17 +164,13 @@ const holdsColours:Record<string,{why:string,colours:Record<string,number>}>={
   'agent/commands.mjs':{why:'an example hex in a command description an agent reads',colours:{'#344e41':1}},
   'design/component-theme.ts':{why:'each design system\'s own accent, for the person\'s components',colours:{'#18181b':1,'#1976d2':1,'#344e41':1}},
   'design/contrast.ts':{why:'black or white text chosen against a design\'s colour',colours:{'#000000':2,'#ffffff':2}},
-  'design/logo.ts':{why:'the brand lockup\'s golden apple, artwork',colours:{'#b48a32':1}},
-  'design/omd.ts':{why:'an example token in a comment',colours:{'#5546ff':1}},
   'design/presets.ts':{why:'design-system presets for the person\'s pages',colours:{'#101319':1,'#17263e':1,'#252330':1,'#28231d':2,'#285578':1,'#9b8aff':1,'#a83c50':1,'#f5f5fa':1,'#f7f3eb':1,'#fbf8f5':1,'#fcfaf7':1}},
   'design/studio.ts':{why:'the brand kit\'s colour swatches, shown as the brand\'s data',colours:{'#292820':1,'#3a4531':1,'#d7b449':1,'#ebeee4':1,'#f7f5ef':1}},
   'design/tokens.ts':{why:'the person\'s design tokens and their defaults',colours:{'#187345':1,'#a76600':1,'#ba3030':1,'#d9d4c8':1,'#dfe3eb':2}},
   'free-page.ts':{why:'the white document a free page is framed in',colours:{'#fff':1}},
   'library-render.ts':{why:'a design system\'s components as the person\'s page draws them',colours:{'#191919':1,'#344e41':1,'#d4d4d8':1,'#dc2626':2,'#f4f4f5':1,'#ffffff':1}},
-  'main.ts':{why:'two theme-draft accents for the person\'s design',colours:{'#176448':1,'#2255cc':3}},
   'model.ts':{why:'the design systems a board can use',colours:{'#18181b':2,'#191919':1,'#191f28':1,'#1976d2':1,'#1b1b1f':1,'#202020':1,'#212124':2,'#282828':2,'#292d27':1,'#3182f6':1,'#344e41':1,'#faf8f3':1,'#ff6f0f':2,'#ffffff':7}},
   'page-export.ts':{why:'the white ground of an exported picture or video page',colours:{'#fff':1}},
-  'reference.ts':{why:'the white a reference picture is flattened onto before it is read',colours:{'#ffffff':1}},
   'workspace/workspaces.ts':{why:'the colours a person can pick for a workspace avatar',colours:{'#3a4531':2,'#3f5348':1,'#44515c':1,'#5a4e3c':1,'#5c4a3a':1,'#6b4548':1}},
 };
 /** Every raw colour written in code, with how many times: hex of three, four, six or eight digits, a colour function, and a named colour anywhere in a colour property's value. */

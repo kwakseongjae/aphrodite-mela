@@ -38,6 +38,24 @@ export type Page = { id: string; name: string; blocks: Block[]; referenceEvidenc
  */
 export type Project = { version: 1; id: string; name: string; brief: string; system: DesignSystem; pages: Page[]; activePageId: string; reference?: string; approvedBefore?: true; contentLanguage?:'en'|'ko'; shelf?:ShelfChoice[]; space?:Space; ledger?:Ledger; leftOut?:string[]; starter?:string; choices?:Choices; kept?:Kept };
 export const uid = () => crypto.randomUUID();
+/** A page's components with fresh ids, each under the copy of its frame: what a copied page holds (the person's duplicate-page, the agent's duplicate_page). */
+export function cloneBlocks(blocks: Page['blocks']): Page['blocks'] {
+  const ids = new Map(blocks.map(b => [b.id, uid()]));
+  return blocks.map(b => ({...structuredClone(b), id: ids.get(b.id)!, parentId: b.parentId ? ids.get(b.parentId) : undefined}));
+}
+/**
+ * What removing pages would leave, refused (0.3-N1c fix 2): a board always keeps a page, and keeps a page that is not a
+ * proposal while it has one. Every place that removes a page asks this first, with the pages before and after.
+ */
+export function pagesLeftRefusal(before: readonly Page[], after: readonly Page[]): 'no-page' | 'no-plain-page' | undefined {
+  if (!after.length) return 'no-page';
+  if (before.some(p => !p.proposal) && !after.some(p => !p.proposal)) return 'no-plain-page';
+  return undefined;
+}
+/** The page a proposal was made from, or undefined when it is gone; a proposal of itself, which a received board may hold, counts as one whose source is gone (0.3-N1c fix 3). */
+export function proposalSource(pages: readonly Page[], page: Page): Page | undefined {
+  return page.proposal && page.proposal.fromPageId !== page.id ? pages.find(p => p.id === page.proposal!.fromPageId) : undefined;
+}
 /** How many pages (and media items) a project holds, and how long a page's name may be. */
 export const MAX_PAGES = 30;
 export const MAX_PAGE_NAME = 100;
@@ -110,11 +128,8 @@ export function designHash(p: Project): string { return `c1:${hashOf(canonicalJs
  * chose is no part of it: choosing makes no agent's base_revision stale.
  */
 export function agentRevision(p: Project): string { return `r2:${hashOf(canonicalJson({ board: p.id, design: designFields(p), frames: p.pages.map(page => p.space?.frames[page.id] ?? null) }))}`; }
-export function assemble(brief: string): BlockKind[] {
-  if (/shop|store|furniture|commerce|가구|쇼핑|스토어|상품/.test(brief.toLowerCase())) return ['navigation', 'hero', 'products', 'features', 'footer'];
-  if (/portfolio|studio|포트폴리오|스튜디오/.test(brief.toLowerCase())) return ['navigation', 'hero', 'products', 'testimonial', 'footer'];
-  return ['navigation', 'hero', 'features', 'testimonial', 'cta', 'footer'];
-}
+/** The board without the description written on it, for a file sent on. */
+export function withoutBrief(p: Project): Project { return p.brief ? { ...p, brief: '' } : p; }
 export function safeImage(value: string) {
   return /^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(value) || /^\/assets\/(interior|chair|living)\.jpg$/.test(value) || value==='/assets/lighting-hero.png' || isSampleSrc(value) || isLocalRef(value) ? value : '';
 }

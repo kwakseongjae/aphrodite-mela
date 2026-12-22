@@ -8,7 +8,7 @@ How the repository is built, tested, verified and released. Contributions are no
 |---|---|---|
 | Node | 22.12+ (developed on 24) | `npm` scripts, Vite, `tsx --test` |
 | Rust | stable (1.85+) | Tauri 2 shell; `cargo` fetches `tiny_http` for the agent bridge |
-| Xcode Command Line Tools + Swift | current | Builds the Vision OCR sidecar (`scripts/build-vision.mjs`); macOS only |
+| Xcode Command Line Tools | current | Linker and SDK for the Tauri build; macOS only |
 | Google Chrome | any recent | Optional: headless verification harness |
 
 ```sh
@@ -31,14 +31,14 @@ npm install
 
 ```
 src/main.ts            render loop, action dispatcher (data-action → case), Space wiring, modes, agent gate
-src/editor/            dock.ts · command-palette.ts · space.ts (camera/frames math) · pointer-editor.ts · dev-panel.ts
+src/editor/            dock.ts · command-palette.ts · space.ts (camera/frames math) · pointer-editor.ts · page-code.ts
 src/agent/             authority.ts · proposals.ts · bridge.ts (channel parser) · run.ts (receipts)
-src/design/            studio.ts (brand kit) · catalog-view.ts · menu-select.ts · icon.ts
+src/design/            studio.ts (brand kit) · tokens.ts · fonts.ts · menu-select.ts · icon.ts
 src/workspace/         home.ts · library.ts · vault.ts · onboarding.ts
 src/vendor/            coverage.ts (single source of truth for adapters) · runtime.tsx · mui/ astryx/ seed/ shadcn/
 src/model.ts           Project/Page/Block types, parseProject validation, initialProject
 src/export.ts          exportBundle: DESIGN.md · PROMPT.md · tokens.json · SCENE.json · HTML · assets/uploads
-src-tauri/src/         main.rs · workspace.rs (disk library) · vault.rs · reference.rs (Vision OCR) · agent.rs (loopback bridge)
+src-tauri/src/         main.rs · workspace.rs (disk library) · vault.rs · image_library.rs · agent.rs (loopback bridge)
 site/                  landing page; script.js pins the download VERSION
 tests/                 one file per module; fixtures build projects with initialProject()
 docs/                  contracts, release notes, roadmap checkpoints, validation evidence
@@ -64,9 +64,9 @@ npx vite preview --port 4173 --strictPort --host 127.0.0.1 &
 # then a small Node script: fetch http://127.0.0.1:9333/json, open the WebSocket, Runtime.evaluate / Input.dispatch*
 ```
 
-`#app[data-*]` attributes (`mode`, `page`, `frame`, `camera`, `selected-kind`, `saved`, `onboarding`, `tour`…) are the assertions; `window.aphroditeAgent.run(kind, payload)` exercises the agent executor. Fresh state: `localStorage.clear()` and set `aphrodite-onboarding-v1` to skip the welcome sheet.
+`#app[data-*]` attributes (`page`, `frame`, `camera`, `selected-kind`, `saved`, `onboarding`…) are the assertions; `window.aphroditeAgent.run(kind, payload)` exercises the agent executor. Fresh state: `localStorage.clear()` and set `aphrodite-onboarding-v1` to skip the welcome sheet.
 
-**Free pages and the network.** A free page reaches nothing outside its frame because of the frame's sandbox and policy and, on the desktop, three WebKit settings the app puts in every webview: peer connections, preconnect, and the media devices, since wry grants every request for the camera or the microphone (`src-tauri/src/page_wall.rs`, checked by `npm run verify:wall` in an off-screen WKWebView). The browser build has no such settings, so a page there can still reach out over WebRTC and preconnect: it is for development and checks only, and `npm run verify:pages` measures this as a named known limit. Where the desktop cannot confirm all three, no free page is put in any frame: the board and Preview show a placeholder and a render is refused (`?page-wall=off` shows that look in the browser build).
+**Free pages and the network.** A free page reaches nothing outside its frame because of the frame's sandbox and policy and, on the desktop, three WebKit settings the app puts in every webview: peer connections, preconnect, and the media devices, since wry grants every request for the camera or the microphone (`src-tauri/src/page_wall.rs`, checked by `npm run verify:wall` in an off-screen WKWebView). The browser build has no such settings, so a page there can still reach out over WebRTC and preconnect: it is for development and checks only, and `npm run verify:pages` measures this as a named known limit. Where the desktop cannot confirm all three, no free page is put in any frame: the board and a page seen on its own show a placeholder and a render is refused (`?page-wall=off` shows that look in the browser build).
 
 **Sending a page or a board.** A page exported as one HTML file opens in someone else's browser, where no wall is: by default it goes without its scripts, its handlers and every link that would reach out, read tag by tag (`src/page-export.ts`), under a policy that runs nothing; with its scripts it is the page as stored. A board goes as a board file (`src/board-file.ts`; its extension, MIME type and macOS type are named once, in `src-tauri/board-file.json`), without the change history unless the person includes it in the export dialog (the handoff zip follows the same choice), and is read as someone else's: names off a list, sizes held before and while it unpacks, every page, file and change checked, a choice in it marked as the other copy's, always a new board and always a draft. `aphrodite://open?board=<id>&page=<id>` opens a board and shows a page on its own and edits nothing; macOS hands both to `src-tauri/src/opened.rs`. `npm run verify:pages` sends and opens both in the browser build.
 
@@ -85,18 +85,17 @@ npx vite preview --port 4173 --strictPort --host 127.0.0.1 &
    `gh release edit v<version> --draft=false --latest --title "Aphrodite v<version>" --notes-file docs/RELEASE-NOTES-v<version>.md`.
 5. Verify from a quarantined download: `xattr -w com.apple.quarantine …`, `spctl -a -t open --context context:primary-signature -v`, `xcrun stapler validate`, mount and read `CFBundleShortVersionString`.
 
-Standalone Cargo builds require both bundled executables. From the repository root, prepare them before running tests or checks in `src-tauri`.
+Standalone Cargo builds require the bundled MCP executable. From the repository root, prepare it before running tests or checks in `src-tauri`.
 
 ```sh
-node scripts/build-vision.mjs
 node scripts/build-mcp.mjs
 ```
 
-For a cross-build, set `TAURI_ENV_TARGET_TRIPLE` to the Cargo target for both commands. CI exercises that target’s MCP executable in the stdio transcript, then builds Vision before the app crate. Tauri’s bundle hook reuses the native Cargo build cache.
+For a cross-build, set `TAURI_ENV_TARGET_TRIPLE` to the Cargo target. CI builds and exercises that target’s MCP executable in the stdio transcript before the app crate. Tauri’s bundle hook reuses the native Cargo build cache.
 
 The app updates itself. `tauri-plugin-updater` reads `latest.json` from the newest GitHub release; CI writes and signs that file (`includeUpdaterJson: true`) with `TAURI_SIGNING_PRIVATE_KEY`, a minisign key made by `tauri signer generate`. The public half lives in `tauri.conf.json`; the private half is a repository secret and a copy sits in `~/.aphrodite-updater/` on the owner's Mac. **Lose the private key and no shipped app can ever update itself again** — a new key means everyone reinstalls by hand. Releases must keep bundling `app` as well as `dmg`, because the updater downloads the `.app.tar.gz`, not the disk image. A version published before the updater existed cannot update itself: v0.1.5 users install v0.2.0 from the DMG once, and updates are automatic from there.
 
-Signing secrets are stored once with `scripts/apple-signing-secrets.sh` (Developer ID `.p12` filtered to the one identity, team ID, notarization Apple ID + app-specific password); the workflow keeps signed and unsigned paths as separate steps because empty secrets are still defined env vars. The Vision and MCP helpers are Tauri sidecars (`bundle.externalBin`) so both get the hardened runtime notarization requires. The DMG background lives in `src-tauri/dmg/` as a 1x + 2x TIFF.
+Signing secrets are stored once with `scripts/apple-signing-secrets.sh` (Developer ID `.p12` filtered to the one identity, team ID, notarization Apple ID + app-specific password); the workflow keeps signed and unsigned paths as separate steps because empty secrets are still defined env vars. The MCP helper is a Tauri sidecar (`bundle.externalBin`) so it gets the hardened runtime notarization requires. The DMG background lives in `src-tauri/dmg/` as a 1x + 2x TIFF.
 
 ## Building and releasing a preview
 
@@ -106,7 +105,7 @@ From the repository root, choose one architecture and the preview version. The t
 node scripts/build-preview.mjs --version 0.3.0-preview.1 --target aarch64-apple-darwin
 ```
 
-The command writes a small configuration override and runs Tauri’s existing Vision, MCP and frontend build hook. The output for this target is `src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Aphrodite Preview.app`. The local command passes `--no-sign` and disables updater-artifact generation. For a distribution build, use `--config-only` to write the release override, then pass `--config src-tauri/target/preview.conf.json`, the target and the release signing settings to Tauri as in CI.
+The command writes a small configuration override and runs Tauri’s existing MCP and frontend build hook. The output for this target is `src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Aphrodite Preview.app`. The local command passes `--no-sign` and disables updater-artifact generation. For a distribution build, use `--config-only` to write the release override, then pass `--config src-tauri/target/preview.conf.json`, the target and the release signing settings to Tauri as in CI.
 
 The preview version comes from the flag or the tag. Tauri uses the full version for its package information and updater. For `0.3.0-preview.1`, Finder reads the numeric short version `0.3.0` and build number `1` from the same input. Its hook passes that version to Vite and to the compiled MCP executable. Cargo’s package version and lock entry continue to describe the underlying stable crate. The source adapter reads the running app’s version from an explicitly selected endpoint and falls back to the build version or package.json when offline.
 

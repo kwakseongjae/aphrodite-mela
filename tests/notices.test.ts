@@ -76,10 +76,19 @@ test('a dialog says only what the code knows about the files it offers, and offe
   assert.match(ko,/별도 파일이라 들어 있지 않아요/,'what a backup leaves out is said');
   assert.doesNotMatch(ko,/가져오기로 다시 열 수/,'re-import is promised only when the file is one the importer takes');
   assert.match(troubleDialog(full,'editor',true,{reimport:true}).body,/보드 가져오기가 읽는 형식의 파일이에요\. 고른 페이지는 이 Mac에서 고른 것으로 치지 않아요/);
+  for(const korean of [false,true])assert.doesNotMatch(troubleDialog(full,'editor',korean,{reimport:true}).body,/승인|approval/,'nothing on screen approves a board, so no file speaks of it');
   assert.match(ko,/보드 가져오기로 여는 파일은 아니에요/,'every board as one file is a file to keep, not one Import board opens');
   assert.ok(!actionsOf(troubleDialog(unread,'home',false,{native:false}).body).includes('disk-reload'),'the browser build reads no disk, so it offers no reload');
   assert.match(troubleDialog(vanished,'home',true).subtitle,/^앱은 아무것도 지우지 않았어요/,'it says what the app knows: it deleted nothing');
   assert.match(troubleDialog(vanished,'home',true,{windowBoards:2}).body,/이 창에 있는 것\(보드 2개\)을 그 자리에 새 폴더로 저장해요/,'starting fresh saves what the window holds, not an empty library');
+});
+
+test('a dialog closed on a board says where its mark is, and names no control the board does not have',()=>{
+  for(const t of [vanished,full,conflict,failed,unread])for(const ko of [false,true]){
+    const {body}=troubleDialog(t,'editor',ko);
+    assert.doesNotMatch(body,/Preview|미리보기/);
+    assert.match(body,ko?/오른쪽 위의 표시/:/a mark at the top right/);
+  }
 });
 
 test('nothing in a dialog promises a save that the code does not make',()=>{
@@ -148,7 +157,7 @@ test('a mark stays where it can be seen when the panel it sits in is folded',asy
   assert.match(main.slice(main.indexOf('function toggleHomeSidebar('),main.indexOf('function toggleHomeSidebar(')+1500),/classList\.(add|toggle)\('ui-home-marks-float'/,'folding the side list in place takes the marks with it');
   // 0.3-N4: on a board the marks sit in the top right cluster, which no fold takes away; only 보드만 보기 leaves the board alone.
   const {clusterRightHtml}=await import('../src/editor/frame');
-  assert.match(clusterRightHtml({language:'ko',panelOpen:false,boardName:'B',saveBadge:'',viewOnly:false,marks:mark,zoom:100,sections:true,empty:false,emptyWhy:'',view:'chat',panelPin:false,cardPin:false}),/data-notice-marks>[^]*notice-open/);
+  assert.match(clusterRightHtml({language:'ko',panelOpen:false,boardName:'B',saveBadge:'',viewOnly:false,marks:mark,zoom:100,empty:false,emptyWhy:'',view:'chat',panelPin:false,cardPin:false}),/data-notice-marks>[^]*notice-open/);
   assert.match(main,/\$\{clusterRightHtml\(fs\)\}/,'the cluster is drawn whether the panel is open or folded');
   assert.doesNotMatch(main,/<aside[^`]*\$\{clusterRightHtml/,'and never inside a panel');
 });
@@ -172,7 +181,7 @@ test('a toast offers Undo only for the change it reports, and checks it again af
   const {editorCalls}=await import('./support/editor-calls');
   const pushed:{undo?:string}[]=[];
   const screen:Record<string,unknown>={askOpen:()=>false,toasts:[],expireToasts:(l:unknown[])=>l,pushToast:(l:unknown[],m:string,at:number,id:number,o:{undo?:string})=>{pushed.push(o);return l;},
-    boardWords:(s:string)=>s,toastId:0,paintToasts:()=>{},screen:'editor',editSession:3,project:{id:'b'},edits:{undo:[{seq:7}]}};
+    boardWords:(s:string)=>s,uiLanguage:'en',toastId:0,paintToasts:()=>{},screen:'editor',editSession:3,project:{id:'b'},edits:{undo:[{seq:7}]}};
   editorCalls(['function undoToken(','function undoable('],screen);
   const undoable=screen.undoable as (m:string,c:{seq:number;author:{kind:string}}|null)=>void,token=screen.undoToken as ()=>string,you={kind:'person'};
   undoable('Moved.',{seq:7,author:you});
@@ -256,8 +265,8 @@ test('the marks ride on the page seen on its own, every copy counts writes, and 
   const main=readFileSync('src/main.ts','utf8');
   const bar=main.slice(main.indexOf('function openPageView('),main.indexOf('function closePageView('));
   assert.match(bar,/<span class="ui-notice-marks" data-notice-marks>\$\{marksHtml\(\)\}<\/span><button type="button" class="page-view-edit/,'beside Edit in the app');
-  const bump=main.slice(main.indexOf('function bumpConnect('),main.indexOf('let tokensOpen'));
-  assert.doesNotMatch(bump,/app\.querySelector/,'a write is counted on every mark, the page view\'s too');
+  const bump=main.slice(main.indexOf('function bumpConnect('),main.indexOf('\n}\n',main.indexOf('function bumpConnect(')));
+  assert.doesNotMatch(bump,/app\.querySelector/,'a write is counted on every mark there is');
   assert.match(main,/registerPop\('connection',\(\)=>connectMarkNow\(true\)\)/);
   const css=readFileSync('src/ui/screens/shell.css','utf8');
   assert.match(css,/\.ui-popover\.notice-pop\.is-placed \{ position: fixed;/);

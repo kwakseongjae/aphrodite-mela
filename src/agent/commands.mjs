@@ -20,7 +20,7 @@
 import {boardScheme} from '../board-scheme.mjs';
 
 /**
- * §11.3's five grades, plus `chrome`: zoom, panels, tour, dialogs — the interface around the design,
+ * §11.3's five grades, plus `chrome`: zoom, panels, dialogs — the interface around the design,
  * which neither reads nor changes it. A deliberate extension of §11.3.
  */
 export const grades = ['read', 'edit', 'outside', 'choose', 'human', 'chrome'];
@@ -68,26 +68,19 @@ const hubMoveRefusal = "Moving boards between workspaces on Home is the person's
 const workspaceControlRefusal = 'Agents cannot manage workspaces through screen controls; pass workspace_id to aphrodite_create_board or ask the person on Home.';
 const localDeleteRefusal = 'Agents cannot press local-delete controls; call aphrodite_delete_image instead.';
 const referenceDeleteRefusal = 'Agents cannot press reference-delete; call aphrodite_forget_reference instead.';
-const addControlRefusal = 'Agents cannot press component-add controls; call aphrodite_apply_edits with {"op":"add","component_kind":…} and page_id instead.';
 const moveControlRefusal = 'Agents cannot press move-up or move-down; call aphrodite_apply_edits with {"op":"move","block_id":…,"direction":…} and page_id instead.';
-const duplicateBlockRefusal = 'Agents cannot press duplicate-block; there is no named op for duplicating a component yet.';
+const duplicateBlockRefusal = 'Agents cannot press duplicate-block; call aphrodite_apply_edits with {"op":"duplicate","block_id":…} and page_id instead.';
 const deleteBlockRefusal = 'Agents cannot press delete-block; call aphrodite_apply_edits with {"op":"delete","block_id":…} and page_id instead.';
 const applyImageRefusal = 'Agents cannot press apply-sample or apply-local; call aphrodite_apply_edits with {"op":"update","block_id":…,"image":…} (ids from aphrodite_list_images) and page_id instead.';
-const collectionImageRefusal = 'Agents cannot press collection-image-clear or collection-image-demo; there is no named op for a picture on one item of a list yet.';
-const duplicatePageRefusal = 'Agents cannot press duplicate-page; there is no named op for duplicating a page yet.';
-const deletePageRefusal = 'Agents cannot press delete-page; there is no named op for deleting a page yet.';
+const collectionImageRefusal = 'Agents cannot press collection-image-clear; there is no named op for a picture on one item of a list yet.';
+const duplicatePageRefusal = 'Agents cannot press duplicate-page; call aphrodite_apply_edits with {"op":"duplicate_page","page_id":…} instead.';
+const deletePageRefusal = 'Agents cannot press delete-page; call aphrodite_apply_edits with {"op":"delete_page","page_id":…} instead.';
 const pageRenameRefusal = 'Agents cannot press page-menu; call aphrodite_apply_edits with {"op":"page","page_id":…,"name":…} instead.';
-const vibeControlRefusal = 'Get Vibe is the person\'s control; write words and pictures directly with aphrodite_apply_edits update ops.';
-const directionControlRefusal = 'Reference analysis and direction comparison are the person\'s controls.';
-const exportDialogRefusal = 'Agents cannot press export or export-tab; call aphrodite_export_contract or aphrodite_export_files instead.';
-const previewControlRefusal = 'Agents cannot press preview; call aphrodite_get_render with page_id instead.';
+const exportDialogRefusal = 'Agents cannot press export; call aphrodite_export_contract or aphrodite_export_files instead.';
 const zoomFrameRefusal = 'Agents cannot press zoom-frame; call act page with the page\'s id and nav: "fit" to show one page, or act zoom-fit for the whole board.';
-const devCopyRefusal = 'Agents cannot press dev-copy; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
+const copyHtmlRefusal = 'Agents cannot press copy-page-html; read the page with aphrodite_get_page_html instead.';
 const cardTabRefusal = 'Agents cannot press card-tab; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
 const commandsModalRefusal = 'Agents cannot press commands; call aphrodite_use_interface with action "act" for allowed controls or aphrodite_apply_edits to edit.';
-const explorerInspectRefusal = 'Agents cannot press explorer-inspect; call aphrodite_list_components to inspect available components instead.';
-const shelfInspectRefusal = 'Agents cannot press shelf-inspect; it is not available to agents yet.';
-const themeDraftRefusal = 'Agents cannot press theme-draft preview controls; call aphrodite_set_design_system to apply design tokens directly.';
 /** Default refusal for every screen action control not explicitly marked `agentPress: true`. */
 export const defaultAgentControlRefusal = "This control is the person's; agents change the board with aphrodite_apply_edits and the other named tools and can point with select, page and zoom-fit.";
 export const openLinkNotice = {en: 'Only the person at the screen can open an external link.', ko: '외부 링크는 화면 앞의 사람만 열 수 있어요.'};
@@ -146,7 +139,7 @@ const commandsForScheme = scheme => {
       name: 'aphrodite_get_contract',
       title: 'Read the design contract',
       description: [
-        'What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected).',
+        'What is on the canvas, in design terms: pages as frames (a new board\'s empty first page, which the board does not show, marked `hidden`; a proposal naming the page it was made from in `from_page_id`, null with `from_page_gone` when that page is gone), the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected).',
         '',
         'Call this first, and again after someone else may have changed the project. Every other tool takes ids from here.',
         'If the window is on Home, the reply says screen "home" and visible false, and does not describe any pages (an allowed caller also receives last_project). Open a project before treating anything as the canvas.',
@@ -470,7 +463,7 @@ const commandsForScheme = scheme => {
           items: {
             type: 'object',
             properties: {
-              op: {type: 'string', enum: ['html_page', 'html_set', 'html_replace', 'media_add', 'add', 'update', 'move', 'delete', 'frame', 'page']},
+              op: {type: 'string', enum: ['html_page', 'html_set', 'html_replace', 'media_add', 'add', 'update', 'move', 'delete', 'frame', 'page', 'duplicate', 'duplicate_page', 'delete_page']},
               name: {type: 'string', description: 'html_page/page/media_add: what to call it, for example "Briefing".'},
               path: {type: 'string', description: 'media_add: the absolute path of a picture or a video on this Mac (PNG, JPEG, GIF, WebP, MP4, WebM; at most 500 MB). It is copied onto the board; the page names it as "media:<sha256>". Desktop app only, and only for an agent running on this Mac (MCP or the local channel).'},
               library_id: {type: 'string', description: 'media_add: instead of path, a picture in the image library, by its id from aphrodite_list_images.'},
@@ -485,16 +478,16 @@ const commandsForScheme = scheme => {
               variant: {type: 'string', description: 'add/update: a variant that kind accepts. On update it changes the layout and keeps the words — you do not delete and re-add to restyle a component.'},
               before_block_id: {type: 'string', description: 'add: place it before this component instead of at the end.'},
               content: {type: 'object', description: 'add: initial copy — title, text, label, eyebrow, description.'},
-              block_id: {type: 'string', description: 'update/move/delete: which component, by block_id from aphrodite_get_contract (literal "selection" is refused).'},
+              block_id: {type: 'string', description: 'update/move/delete/duplicate: which component, by block_id from aphrodite_get_contract (literal "selection" is refused).'},
               fields: {type: 'object', description: 'update: the copy to set — title, text, label, eyebrow, description. Optional when you are only changing the variant.'},
               direction: {type: 'string', enum: ['up', 'down'], description: 'move: which way in the page order.'},
               preset: {type: 'string', enum: ['desktop', 'tablet', 'mobile', 'custom'], description: 'frame/page: the size to give the page.'},
-              page_id: {type: 'string', description: 'html_set/html_replace: the html page to change. frame: which page to resize (required unless top-level page_id is set). page: which page to rename — leave it out to make a new one.'},
+              page_id: {type: 'string', description: 'html_set/html_replace: the html page to change. frame: which page to resize (required unless top-level page_id is set). page: which page to rename — leave it out to make a new one. duplicate_page/delete_page: the page to copy, or to delete with everything on it.'},
             },
             required: ['op'],
           },
         },
-        page_id: {type: 'string', description: 'Required for section ops (add/update/move/delete/frame) unless an earlier page op in this batch created the page; read active_page_id from aphrodite_get_contract.'},
+        page_id: {type: 'string', description: 'Required for section ops (add/update/move/delete/duplicate/frame) unless an earlier page op in this batch created the page; read active_page_id from aphrodite_get_contract.'},
         reason: {type: 'string', maxLength: 500, description: 'Required. One sentence for the person on why you are making this change. It is shown beside the change.'},
         base_revision: {type: 'string', description: 'Required. The revision you last read (aphrodite_get_changes or aphrodite_get_contract). It names this board, its design and its frames: if any has changed since, nothing is applied and the reply lists what changed.'},
         patch: {type: 'array', maxItems: 400, items: {type: 'object'}, description: 'Ops exactly as aphrodite_get_changes returns them, to replay a change. Applied after ops. Cannot choose a page or say what a board is kept as.'},
@@ -522,6 +515,7 @@ const commandsForScheme = scheme => {
         'Change the design with a list of operations that land together. A new page is an html page: make one with `html_page` (the whole document, scripts and styles included), replace it with `html_set`, or change one exact passage with `html_replace` — read the page with aphrodite_get_page_html first and copy the passage. The reply names each page made in `created_pages`, and carries `link`: an ' + scheme + ':// address that opens the page made (or the one open) in the app, to give the person. Opening it changes nothing.',
         'Put a screenshot or a video on the board with `media_add` (`path` on this Mac, or `library_id`); it is placed beside the pages, and a page shows it as <img src="media:<sha256>"> once you read its hash from aphrodite_get_contract.',
         'On a section page made before html: add, update, move, delete a component, resize a page frame, or make and name a section page (`page`). update carries words (`fields`), layout (`variant`) and pictures (`image`) — you never delete and re-add a component to restyle it.',
+        'Copy a component with `duplicate` (the copy lands right after it; the reply names it in `duplicated_blocks`), copy a page with `duplicate_page` ("<name> copy", named in `created_pages`), or delete a page and everything on it with `delete_page`. A new board\'s hidden first page and a proposal page are not targets. None of them takes the person to another page unless the page on screen is the one deleted; a page they are looking at is drawn again with the change, as after any edit.',
         '',
         'Every call needs a `reason` (one sentence, for the person, on why) and `base_revision` (the revision from aphrodite_get_changes or aphrodite_get_contract) so a batch written against an older state is refused with what changed, instead of writing over the person\'s work.',
         'Ops from aphrodite_get_changes can be sent back as `patch` to replay a change; use `ops` for anything you are deciding yourself.',
@@ -853,10 +847,10 @@ const commandsForScheme = scheme => {
     },
     reason: 'required',
     revision: 'checked',
-    ledger: sources('agent:system', 'editor:change', 'design:apply-source', 'theme:draft-applied'),
+    ledger: sources('agent:system'),
     author: 'transport',
-    surfaces: BOTH_PANEL,
-    controls: [action('systems'), action('choose-system'), filePicker('import-md'), action('apply-omd'), action('proposal-apply')],
+    surfaces: MCP_PANEL,
+    controls: [],
     route: {method: 'POST', path: '/agent/system'},
     example: {id: 'toss', reason: 'The person asked for the Toss look.', base_revision: 'r2:1:2:3'},
     mcp: {
@@ -906,7 +900,7 @@ const commandsForScheme = scheme => {
     },
   },
   {
-    /* Writes the handoff zip to disk through the person's save dialog; without_history belongs here. */
+    /* Writes the handoff zip to disk through the person's save dialog; include_history belongs here. */
     id: 'outside.export-files',
     label: {en: 'Export the handoff files', ko: '핸드오프 파일 내보내기'},
     grade: 'outside',
@@ -914,13 +908,13 @@ const commandsForScheme = scheme => {
     input: {
       type: 'object',
       properties: {
-        without_history: {type: 'boolean', description: 'Omit the board’s change history (ledger) from project.aphrodite.json in the zip. Defaults to false.'},
+        include_history: {type: 'boolean', description: 'Put the board’s change history in the zip: who changed what and why, and the words of deleted pages. Left out unless this is true.'},
       },
       additionalProperties: false,
     },
     ...plain,
     surfaces: BOTH_PANEL,
-    controls: [screenShortcut('export', exportDialogRefusal), screenShortcut('export-tab', exportDialogRefusal), action('download-bundle')],
+    controls: [screenShortcut('export', exportDialogRefusal), action('download-bundle')],
     route: {method: 'POST', path: '/agent/export'},
     example: {format: 'files'},
     mcp: {
@@ -930,12 +924,14 @@ const commandsForScheme = scheme => {
       description: [
         'Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person\'s save dialog. Desktop app only.',
         '',
-        'Pass `{"without_history": true}` to omit the board\'s change history (ledger) from project.aphrodite.json inside the zip. Writing files needs the door open; to read the build contract as text without writing files, call aphrodite_export_contract.',
+        'The board\'s change history stays out of the zip. Pass `{"include_history": true}` only when the person asks for it: it holds who changed what and why, and the words of deleted pages, and whoever gets the zip can read it. The answer then says it is inside.',
         '',
-        'Example: {"without_history": true}',
+        'Writing files needs the door open; to read the build contract as text without writing files, call aphrodite_export_contract.',
+        '',
+        'Example: {}',
       ].join('\n'),
       annotations: {title: 'Write the handoff zip to disk', ...WRITE},
-      body: project({format: {value: 'files'}, without_history: 'without_history'}),
+      body: project({format: {value: 'files'}, include_history: 'include_history'}),
     },
   },
   {
@@ -1253,18 +1249,6 @@ const commandsForScheme = scheme => {
 
   /* ---- Edits a person makes on the screen. Each lands in the ledger and is one undo step. ---- */
   {
-    id: 'edit.add',
-    label: {en: 'Add a component', ko: '컴포넌트 추가'},
-    grade: 'edit',
-    input: {type: 'object', properties: {kind: {type: 'string'}, provider: {type: 'string'}, variant: {type: 'string'}}, required: ['kind'], additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('catalog:add', 'catalog:drop'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [screenShortcut('add', addControlRefusal), screenShortcut('explorer-add', addControlRefusal), screenShortcut('shelf-add', addControlRefusal), screenShortcut('inspection-add', addControlRefusal), gesture('catalog-drop')],
-  },
-  {
     id: 'edit.move',
     label: {en: 'Move a component', ko: '컴포넌트 옮기기'},
     grade: 'edit',
@@ -1274,7 +1258,7 @@ const commandsForScheme = scheme => {
     ledger: sources('editor:change', 'layer:move'),
     author: 'transport',
     surfaces: UI,
-    controls: [screenShortcut('move-up', moveControlRefusal), screenShortcut('move-down', moveControlRefusal), gesture('layer-reorder'), gesture('block-move-drop')],
+    controls: [screenShortcut('move-up', moveControlRefusal), screenShortcut('move-down', moveControlRefusal), gesture('layer-reorder')],
   },
   {
     id: 'edit.duplicate',
@@ -1302,43 +1286,29 @@ const commandsForScheme = scheme => {
   },
   {
     id: 'edit.variant',
-    label: {en: 'Change a component’s variant and options', ko: '컴포넌트 변형과 옵션 바꾸기'},
+    label: {en: 'Change the caption or the schedule on a hero’s picture', ko: '첫 화면 그림 위의 글이나 일정 바꾸기'},
     grade: 'edit',
-    input: {type: 'object', properties: {variant: {type: 'string'}, option: {type: 'string'}, value: {type: 'string'}}, additionalProperties: false},
+    input: {type: 'object', properties: {option: {type: 'string'}, value: {type: 'string'}}, additionalProperties: false},
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
     author: 'transport',
     surfaces: UI,
-    controls: [field('hero-variant'), field('data-kit-option')],
+    controls: [field('data-kit-option')],
   },
   {
     id: 'edit.layout',
-    label: {en: 'Change a component’s size, place or frame', ko: '컴포넌트 크기·위치·프레임 바꾸기'},
+    label: {en: 'Move a block to another place or frame', ko: '블록을 다른 자리나 프레임으로 옮기기'},
     grade: 'edit',
     input: {type: 'object', properties: {layout: {type: 'object'}, parent: {type: 'string'}}, additionalProperties: false},
     reason: 'none',
     revision: 'none',
-    ledger: sources('editor:change', 'pointer:move', 'pointer:resize'),
+    ledger: sources('editor:change', 'pointer:move'),
     author: 'transport',
     surfaces: UI,
-    controls: [field('data-layout'), field('parent-frame'), field('data-kit-option', {option: 'layout-mode'}), gesture('pointer')],
+    controls: [gesture('pointer')],
   },
   {
-    id: 'edit.component-theme',
-    label: {en: 'Change a component’s provider and colour', ko: '컴포넌트 공급자와 색 바꾸기'},
-    grade: 'edit',
-    input: {type: 'object', properties: {provider: {type: 'string'}, mode: {type: 'string'}, accent: {type: 'string'}}, additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change', 'theme:component-policy', 'theme:component-color'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [field('component-provider'), field('component-theme-mode'), field('component-theme-accent'), field('component-theme-hex')],
-  },
-  {
-    /* `apply-sample` and `apply-local` share their control with edit.reference: a hero or a collection
-       selected takes the picture, otherwise it becomes the reference. */
     id: 'edit.image',
     label: {en: 'Put a picture on a component', ko: '컴포넌트에 사진 넣기'},
     grade: 'edit',
@@ -1348,31 +1318,20 @@ const commandsForScheme = scheme => {
     ledger: sources('editor:change', 'collection:image'),
     author: 'transport',
     surfaces: UI,
-    controls: [screenShortcut('apply-sample', applyImageRefusal), screenShortcut('apply-local', applyImageRefusal), filePicker('block-image'), filePicker('collection-image'), screenShortcut('collection-image-clear', collectionImageRefusal), screenShortcut('collection-image-demo', collectionImageRefusal)],
+    controls: [screenShortcut('apply-sample', applyImageRefusal), screenShortcut('apply-local', applyImageRefusal), filePicker('block-image'), filePicker('collection-image'), screenShortcut('collection-image-clear', collectionImageRefusal)],
   },
   {
+    /* The picture an older board was drawn from. Nothing puts one on a board now; the person takes it out, since it goes out with the board's files. */
     id: 'edit.reference',
-    label: {en: 'Set or remove the reference picture', ko: '레퍼런스 사진 정하기·빼기'},
+    label: {en: 'Take the reference picture off the board', ko: '보드에서 레퍼런스 그림 빼기'},
     grade: 'edit',
-    input: {type: 'object', properties: {image: {type: 'string'}}, additionalProperties: false},
+    input: NOTHING,
     reason: 'none',
     revision: 'none',
     ledger: sources('editor:change'),
-    author: 'transport',
+    author: 'person-only',
     surfaces: UI,
-    controls: [action('reference'), filePicker('upload-reference'), action('demo-reference'), action('remove-reference'), action('reference-promote'), screenShortcut('apply-sample', applyImageRefusal), screenShortcut('apply-local', applyImageRefusal)],
-  },
-  {
-    id: 'edit.tokens',
-    label: {en: 'Change a colour, the typeface or the radius', ko: '색·서체·모서리 바꾸기'},
-    grade: 'edit',
-    input: {type: 'object', properties: {token: {type: 'string'}, value: {type: 'string'}}, additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [field('data-token'), field('font-select'), field('radius-select'), action('font-picker'), field('font-search'), action('font-choose')],
+    controls: [action('remove-reference')],
   },
   /* Which page is open is the window's own: nothing on the board changes, so nothing is recorded and undo does not walk back through it. */
   chrome('chrome.page-switch', 'Go to a page', '페이지로 이동', [agentAction('page')], {type: 'object', properties: {id: {type: 'string'}, nav: {type: 'string', enum: ['fit']}}, required: ['id'], additionalProperties: false}),
@@ -1399,20 +1358,8 @@ const commandsForScheme = scheme => {
     ledger: sources('editor:change', 'assembly:new-page'),
     author: 'transport',
     surfaces: UI,
-    controls: [action('add-page'), form('page-form'), action('new-frame'), form('frame-form'),
+    controls: [action('new-frame'), form('frame-form'),
       action('new-frame-preset', {preset: 'desktop'}), action('new-frame-preset', {preset: 'tablet'}), action('new-frame-preset', {preset: 'mobile'})],
-  },
-  {
-    id: 'edit.page-sample',
-    label: {en: 'Add a sample page', ko: '샘플 페이지 추가'},
-    grade: 'edit',
-    input: NOTHING,
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [action('moa-recipe'), action('pointer-lab')],
   },
   {
     id: 'edit.page-duplicate',
@@ -1511,42 +1458,6 @@ const commandsForScheme = scheme => {
     controls: [form('language-settings-form')],
   },
   {
-    id: 'edit.brief',
-    label: {en: 'Start a draft page from a brief', ko: '브리프로 초안 페이지 만들기'},
-    grade: 'edit',
-    input: {type: 'object', properties: {name: {type: 'string'}, brief: {type: 'string'}}, required: ['name', 'brief'], additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [action('brief'), action('brief-preset'), form('brief-form')],
-  },
-  {
-    id: 'edit.vibe',
-    label: {en: 'Fill the page with sample copy and pictures', ko: '샘플 문구·사진으로 채우기'},
-    grade: 'edit',
-    input: {type: 'object', properties: {pack: {type: 'string'}, copy: {type: 'boolean'}, images: {type: 'boolean'}, replace: {type: 'boolean'}, language: {type: 'string'}}, additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('vibe:apply', 'editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [screenShortcut('autofill', vibeControlRefusal), filePicker('vibe-image'), screenShortcut('vibe-back', vibeControlRefusal), screenShortcut('vibe-retry-replace', vibeControlRefusal), form('vibe-form'), screenShortcut('apply-vibe', vibeControlRefusal)],
-  },
-  {
-    id: 'edit.direction',
-    label: {en: 'Compare directions from a reference and place one', ko: '레퍼런스로 방향 비교하고 놓기'},
-    grade: 'edit',
-    input: {type: 'object', properties: {index: {type: 'integer'}}, additionalProperties: false},
-    reason: 'none',
-    revision: 'none',
-    ledger: sources('editor:change'),
-    author: 'transport',
-    surfaces: UI,
-    controls: [screenShortcut('analyze-reference', directionControlRefusal), screenShortcut('review-reference', directionControlRefusal), screenShortcut('compare-directions', directionControlRefusal), screenShortcut('choose-direction', directionControlRefusal), screenShortcut('propose-directions', directionControlRefusal)],
-  },
-  {
     id: 'edit.proposal',
     label: {en: 'Accept, keep or discard a proposal', ko: '제안 적용·유지·버리기'},
     grade: 'edit',
@@ -1593,8 +1504,8 @@ const commandsForScheme = scheme => {
     ...plain,
     surfaces: UI,
     controls: [
-      action('save-project'), action('disk-backup'), action('save-design'), action('save-omd-issue'),
-      action('proposal-export'), action('hub-backup'), action('hub-recovery'), action('vault-download'), action('vault-export'),
+      action('save-project'), action('disk-backup'),
+      action('hub-backup'), action('hub-recovery'), action('vault-download'), action('vault-export'),
       /* The person's answer to a close that could not save (0.3-R ⑤): keep the board as a file, then close. */
       listener('close-keep'),
     ],
@@ -1617,7 +1528,7 @@ const commandsForScheme = scheme => {
     input: NOTHING,
     ...plain,
     surfaces: UI,
-    controls: [action('copy-prompt'), action('copy-storage-path'), screenShortcut('dev-copy', devCopyRefusal), personControl('request-copy')],
+    controls: [action('copy-storage-path'), screenShortcut('copy-page-html', copyHtmlRefusal)],
   },
   {
     /* What a screen that could not be drawn said, copied for a report: the person's, read before it is taken anywhere (0.3-G2b fix 1). */
@@ -1655,14 +1566,14 @@ const commandsForScheme = scheme => {
     controls: [action('import-project'), listener('opened'), listener('board-drop')],
   },
   {
-    /* Screen controls that open another board, open the sample, or make/duplicate a board from the screen (O6). */
+    /* Screen controls that open another board, or make/duplicate a board from the screen (O6). */
     id: 'outside.project-open',
-    label: {en: 'Open a board, open the sample, or make or duplicate a board from the screen', ko: '보드 열기·샘플 열기·화면에서 보드 만들기·복제'},
+    label: {en: 'Open a board, or make or duplicate a board from the screen', ko: '보드 열기·화면에서 보드 만들기·복제'},
     grade: 'outside',
     input: {type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false},
     ...plain,
     surfaces: UI,
-    controls: [action('new-project'), form('new-project-form'), screenShortcut('hub-duplicate', hubDuplicateRefusal), action('welcome-sample'), action('welcome-blank'), agentAction('hub-open'), action('board-open')],
+    controls: [action('new-project'), form('new-project-form'), screenShortcut('hub-duplicate', hubDuplicateRefusal), agentAction('hub-open'), action('board-open')],
   },
   {
     id: 'outside.project-manage',
@@ -1708,15 +1619,6 @@ const commandsForScheme = scheme => {
     controls: [action('ws-delete'), action('ws-delete-confirm')],
   },
   {
-    id: 'outside.shelf',
-    label: {en: 'Pin a component to the shelf, or take it off', ko: '선반에 담기·빼기'},
-    grade: 'outside',
-    input: {type: 'object', properties: {kind: {type: 'string'}, provider: {type: 'string'}, variant: {type: 'string'}, index: {type: 'integer'}}, additionalProperties: false},
-    ...plain,
-    surfaces: UI,
-    controls: [action('explorer-pin'), action('shelf-remove')],
-  },
-  {
     /* Opening the files writes them too: the project's snapshot and DESIGN.md are synced to disk first. */
     id: 'outside.vault',
     label: {en: 'Open the project’s files', ko: '프로젝트 파일 열기'},
@@ -1743,15 +1645,6 @@ const commandsForScheme = scheme => {
     ...plain,
     surfaces: UI,
     controls: [action('reference-open'), action('local-reveal'), listener('external-link'), personControl('open-link', openLinkNotice)],
-  },
-  {
-    id: 'outside.fonts',
-    label: {en: 'Install a free font', ko: '무료 서체 설치'},
-    grade: 'outside',
-    input: {type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false},
-    ...plain,
-    surfaces: UI,
-    controls: [action('font-install')],
   },
   {
     id: 'outside.update',
@@ -1793,9 +1686,8 @@ const commandsForScheme = scheme => {
   chrome('chrome.home', 'Move around Home', '홈 둘러보기', [
     action('home'), action('home-sidebar'), action('ws-switch'), action('hub-filter'), action('hub-view'), action('hub-theme'), field('project-search'),
   ]),
-  chrome('chrome.select', 'Select, pick a tool, or find a component', '선택·도구·컴포넌트 찾기', [
-    agentAction('select'), action('dock-select'), action('dock-hand'), action('tab'), action('focus-component-search'),
-    action('add-section'), field('component-search'),
+  chrome('chrome.select', 'Select, or pick a tool', '선택·도구', [
+    agentAction('select'), action('dock-select'), action('dock-hand'), action('tab'),
   ], {type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false}),
   chrome('chrome.zoom', 'Zoom and fit', '확대·맞춤', [
     agentAction('zoom-fit'), screenShortcut('zoom-frame', zoomFrameRefusal), action('zoom-100'), action('zoom-in'), action('zoom-out'),
@@ -1804,16 +1696,13 @@ const commandsForScheme = scheme => {
     action('panels-all'), action('panel-pin'), action('panel-view', {view: 'chat'}), action('panel-view', {view: 'layers'}), action('panel-view', {view: 'assets'}),
     action('card-pin'), action('board-only'),
   ]),
-  chrome('chrome.request', 'The request bar: go to it and write in it', '요청창: 가서 적기', [
-    action('request-focus'), field('request-text'),
-  ]),
   chrome('chrome.view-only', 'View only on this board, for the person\'s own hands', '이 보드의 보기 전용, 사람의 손에만', [personControl('view-only')]),
   chrome('chrome.card-tab', 'Properties or Code on the card', '카드의 속성·코드', [
     screenShortcut('card-tab', cardTabRefusal, {tab: 'props'}), screenShortcut('card-tab', cardTabRefusal, {tab: 'code'}),
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
     screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'),
-    action('design-md'), action('project'), action('omd-issue'), screenShortcut('preview', previewControlRefusal), action('notice-open'),
+    action('project'), action('notice-open'),
   ]),
   chrome('chrome.shortcuts', 'Show keyboard shortcuts', '키보드 단축키 보기', [
     action('shortcuts'),
@@ -1821,25 +1710,17 @@ const commandsForScheme = scheme => {
   chrome('chrome.page-view', 'See a page on its own, or go back to the board', '페이지만 보기·보드로 돌아가기', [
     action('page-view'), action('page-view-close'),
   ]),
-  chrome('chrome.catalog', 'Browse and compare components', '컴포넌트 둘러보기·비교', [
-    action('component-explorer'), action('explorer-variant-pick'), action('explorer-reset'), action('explorer-group'), action('explorer-kind-pick'),
-    screenShortcut('explorer-inspect', explorerInspectRefusal), action('inspection-back'), screenShortcut('shelf-inspect', shelfInspectRefusal), action('shelf-page'), form('catalog-filter-form'),
-    field('explorer-kind'), field('explorer-variant'), field('inspection-width'),
-  ]),
   chrome('chrome.library', 'Browse pictures and references', '사진·레퍼런스 둘러보기', [
     action('asset-category'), action('local-scope'), action('local-refresh'), action('reference-scope'),
   ]),
   chrome('chrome.vault', 'Read a file from the project’s files', '프로젝트 파일 읽기', [
     action('vault-read'),
   ]),
-  chrome('chrome.theme-draft', 'Compare colour and font drafts', '색·서체 초안 비교', [
-    screenShortcut('theme-review', themeDraftRefusal), screenShortcut('proposal-blue', themeDraftRefusal), screenShortcut('proposal-green', themeDraftRefusal), screenShortcut('proposal-full', themeDraftRefusal), screenShortcut('proposal-back', themeDraftRefusal), field('proposal-color'), field('proposal-font'),
-  ]),
   chrome('chrome.language', 'Change the interface language', '인터페이스 언어 바꾸기', [
     action('set-language'), action('language-settings'), form('language-settings-form'),
   ]),
-  chrome('chrome.onboarding', 'The welcome sheet and the tour', '환영 화면과 둘러보기', [
-    action('welcome-show'), action('welcome-dismiss'), action('tour-start'), action('tour-next'), action('tour-skip'),
+  chrome('chrome.onboarding', 'Put the first-run sheet away', '첫 실행 화면 닫기', [
+    action('welcome-dismiss'),
   ]),
   ];
   // Project the explicit `agentPress: true` controls directly into aphrodite_use_interface and the screen.act/screen.command lines.

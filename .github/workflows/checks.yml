@@ -80,8 +80,5 @@ jobs:
         run: npm run verify:theme
 
       # The stdio transcript has already built and exercised the MCP sidecar for this target.
-      - name: Build the Vision sidecar for Cargo
-        run: node scripts/build-vision.mjs
-
       - name: Run Rust tests with the TypeScript import planner
         run: npm run test:desktop

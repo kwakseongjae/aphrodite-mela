@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import {openApp, runChecks, sleep} from './lib/headless.mjs';
 
-const {agent, evaluate, personClicks, personPresses, personSubmits, presses, close} =
+const {agent, evaluate, personPresses, presses, close, openNewBoard} =
   await openApp({port: 4187, cdp: 9338, profile: '/tmp/aphrodite-se-profile'});
 const checks = [];
 /** `system` needs a reason since 0.3-2b, as every edit an agent makes by name does. */
@@ -16,10 +16,7 @@ const accent = () => evaluate(`document.querySelector('#design-canvas [style*="-
   || getComputedStyle(document.querySelector('.design-page')).getPropertyValue('--brand')`);
 
 check('a project is open and the person opens the door', async () => {
-  await personClicks('welcome-blank');
-  await sleep(400);
-  assert.equal(await personSubmits('#new-project-form', {name: 'Contract'}), true);
-  await sleep(600);
+  await openNewBoard('Contract');
   await personPresses('agent-connect-toggle');
   await sleep(250);
   await presses('Escape');

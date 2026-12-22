@@ -11,17 +11,14 @@
 import assert from 'node:assert/strict';
 import {openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
 
-const {pressVisible, chooseView, evaluate, send, agent, personClicks, personPresses, close} = await openApp({port: 4201, cdp: 9361, profile: '/tmp/aphrodite-selection-profile'});
+const {chooseView, evaluate, send, agent, personClicks, personPresses, close, openSectionBoard} = await openApp({port: 4201, cdp: 9361, profile: '/tmp/aphrodite-selection-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 
 await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
-await pressVisible('#modal-root [data-action="welcome-sample"]');
-await waitFor(() => evaluate('!!document.querySelector(".space-frame.active [data-block-id]")'), 'the sample canvas');
+await openSectionBoard();
+await waitFor(() => evaluate('!!document.querySelector(".space-frame.active [data-block-id]")'), 'the section canvas');
 await sleep(800);
-// 0.3-N4: the first tour's card sits beside the rail, over the board, where the presses below go; the person skips it first.
-await pressVisible('.tour-card [data-action="tour-skip"]');
-await sleep(300);
 
 const mouse = async (type, p, buttons = 0) => send('Input.dispatchMouseEvent', {type, x: p.x, y: p.y, button: 'left', buttons, clickCount: 1});
 const click = async p => { await mouse('mouseMoved', p); await mouse('mousePressed', p, 1); await mouse('mouseReleased', p); await sleep(400); };
@@ -31,7 +28,7 @@ const drag = async (from, to, steps = 6) => {
   await mouse('mouseReleased', to); await sleep(400);
 };
 const blocks = () => evaluate(`Array.from(document.querySelectorAll('.space-frame.active .block-wrap[data-block-id]')).filter(e => !e.parentElement.closest('.block-wrap')).map(e => e.dataset.blockId)`);
-/** A point inside the block, clear of the selection chrome that sits on its edges and of the frame's floating parts (0.3-N4: the panel, the card and the request bar float over the board). */
+/** A point inside the block, clear of the selection chrome that sits on its edges and of the frame's floating parts (0.3-N4: the panel and the card float over the board). */
 const inside = id => evaluate(`(() => { const r = document.querySelector('[data-block-id="${id}"]').getBoundingClientRect(); const first = {x: r.left + r.width * 0.3, y: r.top + Math.min(r.height / 2, 60)};
   const own = p => document.elementFromPoint(p.x, p.y)?.closest('[data-block-id]')?.dataset.blockId === '${id}';
   if (!own(first)) throw Error('The sampling point is covered for block '+${JSON.stringify(id)});
@@ -82,7 +79,7 @@ check('the selection shows on the section, in the inspector, and to an agent', a
   assert.notEqual(title, null, 'the inspector shows the selected section\'s fields');
   assert.doesNotMatch(await evaluate(`document.querySelector('#editor-state').textContent`), /고른 것 없음|No selection/, 'the status line says what is selected');
   assert.equal(await evaluate(`!document.querySelector('.editor-selection').hidden`), true, 'the selection outline is up');
-  assert.equal(await evaluate(`!!document.querySelector('.editor-selection [data-handle="se"]')`), true, 'with its handles');
+  assert.equal(await evaluate(`document.querySelectorAll('.editor-selection button').length`), 1, 'with nothing on it to resize by');
 });
 
 check('another click moves the selection, still in place', async () => {
@@ -166,37 +163,35 @@ check('a field still focused when another section is selected is saved onto its 
   assert.equal(JSON.stringify(changes[0].ops).includes(first), true, 'onto the block it was typed into');
 });
 
-check('a press that wobbles on the section next to the selected one does not resize anything', async () => {
+check('a press that wobbles on the section next to the selected one changes nothing', async () => {
   const [first, second] = await blocks();
   await click(await inside(first));
   assert.equal(await selectedId(), first);
   const before = await ledgerSeq();
-  // The selected block's bottom handle straddles its edge, so its lower half lies over the next section.
   const p = await evaluate(`(() => { const a = document.querySelector('[data-block-id="${first}"]').parentElement.getBoundingClientRect(); const b = document.querySelector('[data-block-id="${second}"]').getBoundingClientRect(); return {x: a.left + a.width / 2, y: b.top + 6}; })()`);
-  result.wobbleTarget = await evaluate(`document.elementFromPoint(${p.x}, ${p.y})?.dataset.handle ?? 'section'`);
   await drag(p, {x: p.x, y: p.y + 6}, 3);
   const {changes} = await agent('changes', {since: before, limit: 50});
-  result.wobble = {pressedOn: result.wobbleTarget, changes: changes.map(c => c.source), selected: await selectedId()};
-  assert.deepEqual(changes.map(c => c.source), [], 'a 6px wobble is a click, not a resize');
+  result.wobble = {changes: changes.map(c => c.source), selected: await selectedId()};
+  assert.deepEqual(changes.map(c => c.source), [], 'a 6px wobble is a click, not a move');
   assert.equal(await selectedId(), second, 'and the click selects the section it landed on');
-});
-
-check('a deliberate drag on a handle still resizes', async () => {
-  const [, second] = await blocks();
-  assert.equal(await selectedId(), second);
-  const before = await ledgerSeq();
-  const p = await evaluate(`(() => { const r = document.querySelector('.editor-selection [data-handle="s"]').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2}; })()`);
-  await drag(p, {x: p.x, y: p.y + 40}, 8);
-  const {changes} = await agent('changes', {since: before, limit: 50});
-  assert.deepEqual(changes.map(c => c.source), ['pointer:resize']);
 });
 
 /* 0.3-N7b: the assembly bar and pin-frame are removed; verify selection switching between a layout frame and a section
    (by click and by keyboard Enter) updates app state attributes cleanly without recording a ledger change. */
 check('switching selection between a frame and a section updates state without recording a change, and no assembly bar exists', async () => {
-  await personPresses('add', {kind: 'frame'});
+  // Only an agent puts a layout frame on a page now, so the person opens the door first.
+  await personPresses('agent-connect-toggle');
+  await sleep(250);
+  for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', {type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
+  await sleep(5_200);
+  const made = await agent('apply', {reason: 'verify-selection: a layout frame among the sections.', base_revision: (await agent('changes', {limit: 1})).revision, page_id: await evaluate(`document.querySelector('.space-frame.active').dataset.pageId`), ops: [{op: 'add', component_kind: 'frame'}]});
+  assert.ok(made.ok, JSON.stringify(made));
   await sleep(600);
-  const frame = await selectedId();
+  const frame = await evaluate(`document.querySelector('.space-frame.active [data-block-id][data-kind="frame"]')?.dataset.blockId ?? null`);
+  await evaluate(`document.querySelector('[data-block-id="${frame}"]').focus(), true`);
+  for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', {type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13});
+  await sleep(300);
+  assert.equal(await selectedId(), frame);
   assert.equal(await evaluate(`document.querySelector('[data-block-id="${frame}"]')?.dataset.kind`), 'frame', 'a layout frame was added and selected');
   assert.equal(await evaluate(`document.querySelector('.assembly-bar') === null`), true, 'no assembly bar is mounted');
   assert.equal(await evaluate(`document.querySelector('[data-action="pin-frame"]') === null`), true, 'pin-frame is gone');
@@ -220,10 +215,6 @@ check('switching selection between a frame and a section updates state without r
    loaded again from scratch (its script starts over), so "kept" is counted from inside: the page says
    hello once each time it starts. */
 check('selecting on the board leaves a free page running where it is', async () => {
-  await personPresses('agent-connect-toggle');
-  await sleep(250);
-  await send('Input.dispatchKeyEvent', {type: 'rawKeyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
-  await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27});
   await sleep(5_200);
   await evaluate(`(() => { window.__boots = 0; addEventListener('message', e => { if (e.data && e.data.boot) window.__boots++; }); return true; })()`);
   const base = (await agent('changes', {limit: 1})).revision;

@@ -2,7 +2,7 @@
 import {dispatchOf,send} from '../agent/dispatch';
 
 const controls='button,input:not([type="hidden"]),textarea,select,a[href],summary,[tabindex],[contenteditable="true"]';
-const popovers='details[open]:is(.menu-select,.folio-ws,.folio-more,.folio-lang,.folio-theme,.folio-help,.top-lang),.ui-pop,.tour-card';
+const popovers='details[open]:is(.menu-select,.folio-ws,.folio-more,.folio-lang,.folio-theme,.folio-help,.top-lang),.ui-pop';
 type Kind='sheet'|'dialog'|'ask'|'palette'|'popover'|'toast'|'page'|'editor';
 type Surface={kind:Kind;root:HTMLElement};
 type Origin={root:HTMLElement;focus:Element|null;control:HTMLElement|null;cancelled?:boolean};
@@ -48,7 +48,7 @@ export function focusOnSurface(el:HTMLElement|null|undefined){
 }
 
 const NON_IDENTITY_DATA=new Set(['data-action','data-pop','data-tip','data-why','data-keys','data-tip-side','data-pop-label','data-pop-side','data-pop-stay','data-first-focus','data-palette','data-mounted','data-save-badge','data-discard-generation','data-shown']);
-const FOCUS_LANDMARKS=['.page-view','.ui-frame-panel','.ui-rail','.ui-cluster-left','.ui-cluster-right','.ui-cluster','.ui-frame-card','.help-fab','.ui-heading','.ui-empty','.folio-sidebar','.ui-bar'] as const;
+const FOCUS_LANDMARKS=['.page-view','.ui-frame-panel','.ui-rail','.ui-cluster-left','.ui-cluster-right','.ui-cluster','.ui-frame-card','.help-fab','.ui-heading','.ui-empty','.folio-sidebar'] as const;
 type FocusIdentity={selector:string;index:number;count?:number};
 const returns=new Map<Kind,HTMLElement>();
 const lastFocus=new WeakMap<HTMLElement,HTMLElement>();

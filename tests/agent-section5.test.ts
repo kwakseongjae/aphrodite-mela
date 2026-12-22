@@ -42,7 +42,7 @@ beforeEach(async () => {
   await rig.page.goto('http://localhost/');
   await rig.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
   await rig.page.goto('http://localhost/');
-  await rig.page.locator('[data-action="welcome-sample"]').click();
+  await rig.page.evaluate('scene.sample()');
   await rig.page.locator('.space-frame.active').waitFor();
   await rig.page.evaluate('scene.board()');
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");

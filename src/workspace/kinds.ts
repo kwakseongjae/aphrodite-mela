@@ -27,7 +27,7 @@ export const RECORD_ERROR = 'this board is a record: nobody changes it, the pers
 export const recordRefusal = (): KindRefusal => ({code: 'record', error: RECORD_ERROR, status: 409});
 
 /** Rows that change what belongs to a board without being an edit to its design. Moving a record between workspaces, pinning it and the person's archiving it arrange the library and leave the board as it is. */
-const RECORD_ROWS: ReadonlySet<string> = new Set(['human.choice', 'outside.shelf', 'outside.image-import', 'outside.image-delete', 'outside.keep', 'outside.unkeep', 'outside.vault-write', 'outside.project-delete']);
+const RECORD_ROWS: ReadonlySet<string> = new Set(['human.choice', 'outside.image-import', 'outside.image-delete', 'outside.keep', 'outside.unkeep', 'outside.vault-write', 'outside.project-delete']);
 /** Whether a record refuses this command-table row, whoever asks: every edit, and the rows above. */
 export const recordHolds = (row: {id: string; grade: string} | undefined): boolean => !!row && (row.grade === 'edit' || RECORD_ROWS.has(row.id));
 

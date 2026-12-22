@@ -77,10 +77,9 @@ The picker counts every directory entry toward 4,096, including hidden entries. 
 
 ### Repeating the missing desktop measurement
 
-From the repository root on a Mac with a logged-in desktop, installed dependencies and cached locked crates, run the following commands. The first two prepare the desktop sidecars.
+From the repository root on a Mac with a logged-in desktop, installed dependencies and cached locked crates, run the following commands. The first prepares the desktop sidecar.
 
 ```sh
-node scripts/build-vision.mjs
 CARGO_NET_OFFLINE=true node scripts/build-mcp.mjs
 node scripts/measure-html-drop.mjs
 ```

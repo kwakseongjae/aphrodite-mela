@@ -1,6 +1,6 @@
 /*
  * The workspace frame's parts (0.3-N4, layout 다): the two top clusters, the vertical rail, the left panel's head and
- * views, the card's tools, the request bar and the notice slot above it, and the board-only hint. Placement of the
+ * views, the card's tools, and the board-only hint. Placement of the
  * board, the panel and the card themselves is in src/style.css (.studio), which they share with older screens.
  */
 .ui-cluster { position: absolute; z-index: 39; top: var(--ui-space-3); display: flex; align-items: center; gap: var(--ui-space-1); height: calc(var(--ui-control-lg) + var(--ui-space-1)); padding: 0 var(--ui-space-2) 0 var(--ui-space-1); border-radius: var(--ui-radius-3); background: var(--ui-bg-raised); box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-line), var(--ui-shadow-panel); font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); white-space: nowrap; transition: opacity var(--ui-dur-move) var(--ui-ease); }
@@ -40,41 +40,24 @@
 .ui-views-item:focus-visible { outline: var(--ui-ring) solid transparent; box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus), inset 0 0 0 calc(var(--ui-ring) * 2) var(--ui-bg-raised); }
 .ui-frame-panel-body { flex: 1 1 auto; min-height: 0; overflow: auto; font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); }
 .ui-frame-panel-body > .ui-empty { padding: var(--ui-space-6) var(--ui-space-5); }
-.ui-frame-chat { display: flex; flex-direction: column; gap: var(--ui-space-2); padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-4); }
-.ui-frame-chat > .ui-caps { margin: var(--ui-space-2) var(--ui-space-1) 0; }
-.ui-frame-chat-list { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
-.ui-frame-chat-list > li { display: flex; gap: var(--ui-space-2); padding: var(--ui-space-3) var(--ui-space-1); border-top: var(--ui-hairline) solid var(--ui-line); }
+.ui-frame-chat { display: flex; flex-direction: column; gap: var(--ui-space-3); padding: var(--ui-space-2) var(--ui-space-4) var(--ui-space-4); }
+.ui-frame-chat-agent { display: flex; align-items: center; gap: var(--ui-space-2); min-height: var(--ui-control-md); }
+.ui-frame-chat-agent > strong { font-weight: var(--ui-w-semibold); }
+.ui-frame-chat-agent > .ui-icon-btn { margin-left: auto; }
+.ui-frame-chat > .ui-caps { margin: 0; }
+.ui-frame-chat-list { display: flex; flex-direction: column; gap: var(--ui-space-4); margin: 0; padding: 0; list-style: none; }
+.ui-frame-chat-list > li { display: flex; gap: var(--ui-space-2); }
 .ui-frame-chat-list > li > .ui-icon { flex-shrink: 0; margin-top: calc((var(--ui-lh-13) - var(--ui-icon-14)) / 2); color: var(--ui-ok-text); }
 .ui-frame-chat-list > li > div { display: flex; flex-direction: column; gap: calc(var(--ui-space-1) / 2); min-width: 0; }
 .ui-frame-chat-list strong { font-weight: var(--ui-w-semibold); }
 .ui-frame-chat-list span, .ui-frame-chat-list time { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-frame-chat-meta { display: flex; align-items: center; gap: var(--ui-space-2); }
-.ui-frame-assets-top { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ui-space-2); padding: var(--ui-space-3); }
+.ui-frame-assets-top { display: flex; flex-direction: column; align-items: flex-start; gap: var(--ui-space-2); padding: var(--ui-space-3) var(--ui-space-4); }
 .ui-frame-assets-top > .ui-help { margin: 0; }
-.ui-empty-text.ui-frame-assets-none { margin: 0; padding: 0 var(--ui-space-3) var(--ui-space-3); }
+.ui-empty-text.ui-frame-assets-none { margin: 0; padding: 0 var(--ui-space-4) var(--ui-space-3); }
 
 .ui-card-pin[aria-pressed="true"] { background: var(--ui-bg-active); color: var(--ui-text-1); }
-.ui-frame-facts { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-space-2); }
-.ui-frame-facts > span { display: flex; gap: var(--ui-space-2); align-items: center; height: var(--ui-control-md); padding: 0 var(--ui-space-2); border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); font-family: var(--ui-font-mono); font-size: var(--ui-text-12); color: var(--ui-text-1); }
-.ui-frame-facts b { font-weight: var(--ui-w-regular); color: var(--ui-text-2); }
-.ui-frame-dl { display: grid; grid-template-columns: auto 1fr; gap: var(--ui-space-1) var(--ui-space-3); margin: var(--ui-space-2) 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); }
-.ui-frame-dl dt { color: var(--ui-text-2); }
-.ui-frame-dl dd { margin: 0; font-family: var(--ui-font-mono); color: var(--ui-text-1); }
-.ui-frame-item .ui-help { display: flex; gap: var(--ui-space-2); }
 
-.ui-frame-bottom { position: absolute; z-index: 39; left: 50%; bottom: var(--ui-space-4); display: flex; flex-direction: column; gap: var(--ui-space-2); width: min(calc(var(--ui-control-lg) * 17), calc(100% - var(--ui-space-7) * 3)); transform: translateX(-50%); font-family: var(--ui-font-sans); transition: opacity var(--ui-dur-move) var(--ui-ease); }
-.ui-notice-slot { display: flex; flex-direction: column; gap: var(--ui-space-2); }
-.ui-notice-slot:empty { display: none; }
-.ui-bar-status { display: flex; align-items: center; gap: var(--ui-space-2); margin: 0; padding: var(--ui-space-2) var(--ui-space-3); border-radius: var(--ui-radius-3); background: var(--ui-agent-soft); color: var(--ui-agent-text); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); box-shadow: var(--ui-shadow-panel); }
-.ui-bar-status > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui-bar { display: flex; flex-direction: column; gap: var(--ui-space-2); padding: var(--ui-space-3) var(--ui-space-3) var(--ui-space-2) var(--ui-space-4); border-radius: var(--ui-radius-4); background: var(--ui-bg-raised); box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-line-strong), var(--ui-shadow-window); }
-/* The request field uses the bar border. Quick actions uses the caret and highlighted row. */
-.ui-bar:focus-within { box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-focus), var(--ui-shadow-window); }
-.ui-bar-field { appearance: none; width: 100%; min-height: var(--ui-control-sm); margin: 0; padding: 0; border: 0; outline: none; resize: none; background: none; font: inherit; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); }
-.ui-bar-field::placeholder { color: var(--ui-text-2); }
-.ui-bar-field:focus, .ui-bar-field:focus-visible { outline: none; box-shadow: none; }
-.ui-bar-foot { display: flex; align-items: center; justify-content: flex-end; gap: var(--ui-space-2); }
-.ui-bar-agent, .ui-bar-note { display: inline-flex; align-items: center; gap: var(--ui-space-1); margin-right: auto; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 
 .ui-bare-hint { position: absolute; z-index: 41; top: var(--ui-space-4); left: 50%; display: inline-flex; align-items: center; gap: var(--ui-space-2); height: calc(var(--ui-control-lg) - var(--ui-space-1)); padding: 0 var(--ui-space-3); border-radius: var(--ui-radius-pill); background: var(--ui-bg-inverse); color: var(--ui-text-inverse); font-family: var(--ui-font-sans); font-size: var(--ui-text-13); white-space: nowrap; transform: translateX(-50%); box-shadow: var(--ui-shadow-panel); }
 .ui-bare-lock { display: inline-flex; align-items: center; gap: var(--ui-space-1); font-weight: var(--ui-w-semibold); }
@@ -82,18 +65,13 @@
 .ui-bare-hint .ui-kbd { border-color: var(--ui-text-inverse); background: var(--ui-bg-inverse); color: var(--ui-text-inverse); }
 
 @media (prefers-reduced-motion: reduce) {
-  .ui-cluster, .ui-rail, .ui-rail-btn, .ui-views-hl, .ui-frame-bottom { transition: none; }
+  .ui-cluster, .ui-rail, .ui-rail-btn, .ui-views-hl { transition: none; }
 }
 
-/* 0.3-N5 (owner 12/02): a selection is a plain focus, as in Figma and pen. The outline (pointer-editor.css), four drawn corners, the
-   edges kept as places to grab, the size centred under the bottom edge at one size whatever the zoom, and nothing above the block.
-   The whole box moves it; its handle keeps only its name. In 보기 전용 nothing can be moved or resized, so nothing says it can. */
+/* 0.3-N5 (owner 12/02): a selection is a plain focus, as in Figma and pen. The outline (pointer-editor.css), the
+   size centred under the bottom edge at one size whatever the zoom, and nothing above the block. The whole box moves it; the
+   button in it keeps only its name. */
 .ui-sel-move { position: absolute; inset: 0; padding: 0; border: 0; background: transparent; pointer-events: none; }
-.ui-sel-handle::after { content: ''; display: block; box-sizing: border-box; width: var(--ui-space-2); height: var(--ui-space-2); margin: auto; background: var(--ui-white); border: calc(var(--ui-hairline) * 1.5) solid var(--ui-select); border-radius: var(--ui-hairline); }
-.ui-sel-handle:focus-visible { outline: none; }
-.ui-sel-handle:focus-visible::after { visibility: visible; box-shadow: 0 0 0 var(--ui-ring) var(--ui-focus); }
-.ui-sel-edge::after { visibility: hidden; }
-.ui-sel.is-locked .ui-sel-handle { display: none; }
 .ui-sel-size { position: fixed; z-index: 36; height: calc(var(--ui-lh-11) + var(--ui-space-1) / 2); margin-top: var(--ui-space-1); padding: 0 calc(var(--ui-space-1) + var(--ui-space-1) / 2); border-radius: var(--ui-radius-1); background: var(--ui-select); color: var(--ui-on-select); font-family: var(--ui-font-sans); font-size: var(--ui-text-11); line-height: calc(var(--ui-lh-11) + var(--ui-space-1) / 2); font-weight: var(--ui-w-medium); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; transform: translateX(-50%); }
 .ui-sel-size[hidden], .ui-sel-hover[hidden] { display: none; }
 .ui-sel-hover { position: fixed; z-index: 34; box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-select); pointer-events: none; }
@@ -107,8 +85,33 @@
 .ui-frame-size-btn:hover, .ui-frame-size-btn[aria-expanded="true"] { background: var(--ui-bg-hover); color: var(--ui-text-1); }
 .ui-frame-size-btn:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--ui-ring) var(--ui-focus); }
 /* The page's own rows at the top of the card while the page itself is selected. */
-.ui-card-page { display: grid; gap: var(--ui-space-2); padding: var(--ui-space-3) var(--ui-space-4); border-bottom: var(--ui-hairline) solid var(--ui-line); }
-.ui-card-page-title { margin: 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); font-weight: var(--ui-w-semibold); color: var(--ui-text-2); }
-.ui-card-page-row { display: flex; align-items: center; gap: var(--ui-space-2); min-height: var(--ui-control-md); font-size: var(--ui-text-13); }
-.ui-card-page-row > span { flex: 1 1 auto; color: var(--ui-text-2); }
-.ui-card-page-row > .ui-btn { gap: calc(var(--ui-space-1) + var(--ui-space-1) / 2); }
+/* 코드: the page's own HTML under the button that copies it (src/editor/page-code.ts). */
+.ui-page-code { display: grid; justify-items: start; gap: var(--ui-space-3); margin: 0; padding: var(--ui-space-4); }
+.ui-page-code > pre { justify-self: stretch; max-height: calc(var(--ui-control-lg) * 12); margin: 0; padding: var(--ui-space-3); overflow: auto; border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); color: var(--ui-text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ui-page-code > pre > code { font: inherit; }
+.ui-page-code > .ui-help { margin: 0; }
+/* A page made here and not filled yet, and the width asked for only when it is a custom one (main.ts blankHtml, new-frame). */
+.ui-board-blank { position: absolute; inset: 0; display: grid; place-content: center; margin: 0; padding: var(--ui-space-5); text-align: center; word-break: keep-all; background: var(--ui-bg-panel); color: var(--ui-text-2); font-family: var(--ui-font-sans); font-size: min(calc(var(--ui-text-13) * var(--inv, 1)), var(--ui-page-share)); line-height: 1.5; }
+.page-view .ui-board-blank { font-size: var(--ui-text-14); }
+.ui-modal form:not(:has(option[value="custom"]:checked)) .ui-only-custom { display: none; }
+/* 속성 (src/editor/card.ts): one name, groups parted by space alone, a row's name quiet and its value plain. */
+.ui-props { display: grid; gap: var(--ui-space-5); padding: var(--ui-space-4); font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); }
+.ui-props > .ui-help { margin: 0; word-break: keep-all; }
+.ui-props-group { display: grid; gap: var(--ui-space-3); min-width: 0; }
+.ui-props-group > .ui-help { margin: calc(var(--ui-space-2) * -1) 0 0; }
+.ui-props-name { margin: 0; font-size: var(--ui-text-14); line-height: var(--ui-lh-14); font-weight: var(--ui-w-semibold); overflow-wrap: anywhere; }
+.ui-props-title { margin: 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); font-weight: var(--ui-w-semibold); }
+.ui-props-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-3); min-height: var(--ui-control-sm); }
+.ui-props-row > span:first-child { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
+.ui-props-row > strong { font-weight: var(--ui-w-regular); font-variant-numeric: tabular-nums; }
+.ui-props-head { display: flex; align-items: center; gap: var(--ui-space-1); }
+.ui-props-head > .ui-props-name { flex: 1 1 auto; min-width: 0; }
+.ui-props-group > .ui-label { margin: 0; }
+.ui-props .ui-label > .ui-input, .ui-props .ui-label > .ui-textarea { margin-top: var(--ui-space-1); font-weight: var(--ui-w-regular); }
+.ui-props-picture { display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; }
+.ui-props-picture > img, .ui-props-picture > span[aria-hidden] { flex-shrink: 0; display: grid; place-items: center; width: calc(var(--ui-control-md) * 2); height: calc(var(--ui-control-sm) * 2); object-fit: cover; border-radius: var(--ui-radius-1); background: var(--ui-bg-sunken); }
+.ui-props-picture > span[aria-hidden] > .ui-icon { color: var(--ui-text-2); }
+.ui-props-picture > .ui-row-name { flex: 1 1 auto; }
+.ui-props-picture > .ui-btn:first-of-type { margin-left: auto; }
+.ui-side.library .section-label:has(+ .ui-assets-reference) { padding-right: var(--ui-space-4); }
+.ui-assets-reference { display: block; width: calc(100% - 2 * var(--ui-space-4)); height: auto; margin: 0 var(--ui-space-4) var(--ui-space-4); border-radius: var(--ui-radius-2); }

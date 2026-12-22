@@ -7,19 +7,10 @@ const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(
 
 const ALSO_CLOSED_SHORTCUTS: Array<{control: string; mustMention: RegExp; paletteQuery?: string}> = [
   {control: 'export', mustMention: /aphrodite_export_contract.*aphrodite_export_files/i, paletteQuery: 'Export'},
-  {control: 'export-tab', mustMention: /aphrodite_export_contract.*aphrodite_export_files/i},
-  {control: 'preview', mustMention: /aphrodite_get_render/i, paletteQuery: 'Preview'},
   {control: 'zoom-frame', mustMention: /zoom-fit|page/i, paletteQuery: 'Zoom to the selected page'},
-  {control: 'dev-copy', mustMention: /aphrodite_get_contract/i},
+  {control: 'copy-page-html', mustMention: /aphrodite_get_page_html/i},
   {control: 'card-tab', mustMention: /aphrodite_get_contract/i, paletteQuery: 'Show code'},
   {control: 'commands', mustMention: /aphrodite_use_interface/i},
-  {control: 'explorer-inspect', mustMention: /aphrodite_list_components/i},
-  {control: 'shelf-inspect', mustMention: /not available to agents yet/i},
-  {control: 'theme-review', mustMention: /aphrodite_set_design_system/i, paletteQuery: 'Compare colour and font drafts'},
-  {control: 'proposal-blue', mustMention: /aphrodite_set_design_system/i},
-  {control: 'proposal-green', mustMention: /aphrodite_set_design_system/i},
-  {control: 'proposal-full', mustMention: /aphrodite_set_design_system/i},
-  {control: 'proposal-back', mustMention: /aphrodite_set_design_system/i},
 ];
 
 let rig: Awaited<ReturnType<typeof keyboardBrowser>>;
@@ -31,7 +22,7 @@ beforeEach(async () => {
   await rig.page.goto('http://localhost/');
   await rig.page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
   await rig.page.goto('http://localhost/');
-  await rig.page.locator('[data-action="welcome-sample"]').click();
+  await rig.page.evaluate('scene.sample()');
   await rig.page.locator('.space-frame.active').waitFor();
   await rig.page.evaluate('scene.board()');
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
@@ -76,11 +67,6 @@ test('every control whose handler reads the current page, selection, or trusted-
     assert.equal(res.status, 403, `open-link on ${surface}: ${JSON.stringify(res)}`);
   }
 
-  // Person clicking Preview still opens the Preview modal.
-  await rig.page.locator('[data-action="preview"]').first().click();
-  await rig.page.locator('#modal-root .modal').waitFor();
-  assert.match(await rig.page.locator('#modal-root .ui-modal-title').textContent() ?? '', /Preview/);
-  await rig.page.keyboard.press('Escape');
 });
 
 test('data from an agent refuses any key outside the row input (including targetBoard, targetPage, targetItem) with 400 naming the key', async () => {
@@ -137,10 +123,9 @@ test('the six pressable controls never return ok:true silently when precondition
   // Controls formerly open by default are now refused 403.
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
   for (const name of [
-    'frame-preset', 'choose-system', 'proposal-apply', 'proposal-export', 'proposal-accept',
-    'brief-preset', 'reference-promote', 'vault-open', 'shortcuts',
-    'font-install', 'update-install', 'panel-view', 'page-view', 'notice-open', 'set-language',
-    'tour-next', 'shelf-remove', 'ws-switch', 'download-bundle', 'request-focus',
+    'frame-preset', 'proposal-accept',
+    'vault-open', 'shortcuts', 'update-install', 'panel-view', 'page-view', 'notice-open', 'set-language',
+    'ws-switch', 'download-bundle',
   ]) {
     const res = await run('act', {action: name, data: {}}, 'loopback');
     assert.equal(res.status, 403, `${name} must now be refused 403, got ${JSON.stringify(res)}`);

@@ -75,5 +75,5 @@ export function setViewOnly(storage:Store,board:string,on:boolean){
   try{storage.setItem(key(board),String(on));return true;}
   catch{return false;}
 }
-/** The rows View only holds back: every edit, and the shelf saved with the board. */
-export function heldRow(row:{id:string;grade:string}|undefined){return row?.id==='outside.shelf'||row?.grade==='edit';}
+/** The rows View only holds back: every edit. */
+export function heldRow(row:{id:string;grade:string}|undefined){return row?.grade==='edit';}

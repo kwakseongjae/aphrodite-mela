@@ -58,7 +58,6 @@
 /* The search gives way first when the row is narrow (1100 wide, English), down to three controls wide. */
 .ui-home .ui-heading > .folio-search { flex: 0 1 auto; min-width: calc(var(--ui-control-lg) * 3); margin-left: auto; }
 .ui-home .ui-heading > .ui-heading-title, .ui-home .ui-heading > .ui-btn, .ui-home .ui-heading > .ui-seg { flex-shrink: 0; white-space: nowrap; }
-.ui-home-banner-actions { display: flex; gap: var(--ui-space-2); margin: var(--ui-space-2) 0 0; }
 .ui-home-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--ui-card-min-w), 1fr)); gap: var(--ui-space-5); }
 .ui-home-grid > .ui-empty { grid-column: 1 / -1; border: var(--ui-hairline) dashed var(--ui-line); border-radius: var(--ui-radius-3); }
 

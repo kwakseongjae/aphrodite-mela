@@ -128,7 +128,7 @@ test('Enter on Draw again never redoes a choice on the palette exposed by redraw
   // The choice and its Undo are ordinary trusted presses, leaving a real Redo on the palette.
   await scene('chooseControl');await page.locator('#test-choose').focus();await page.keyboard.press('Enter');
   assert.equal(await scene('chosen'),true);await page.keyboard.press('Control+z');assert.equal(await scene('chosen'),false);
-  await scene('palette');const redo=page.locator('[data-palette][data-action="redo"]');await redo.focus();
+  await scene('palette');await page.locator('#command-search').fill('redo');const redo=page.locator('[data-palette][data-action="redo"]').first();await redo.focus();
   await redo.evaluate(el=>el.classList.add('is-active'));await scene('sheet');
   await page.keyboard.down('Enter');await page.keyboard.up('Enter');
   assert.equal(await page.locator('.fatal-scrim').count(),0);assert.equal(await scene('chosen'),false);
@@ -173,16 +173,17 @@ test('the deferred request focus cannot steal the keys from a later sheet',async
   const {page}=rig;await page.evaluate('scene.request();scene.sheet()');await page.waitForTimeout(20);
   assert.equal(await focused(),'fatal-redraw');await page.keyboard.press('Escape');assert.equal(await focusedAskModal(),true);
 });
-test('a late font dialog keeps the edit request focused until the person answers',async()=>{
+test('a late dialog keeps the edit request focused until the person answers',async()=>{
   const {page}=rig;await scene('request');
   assert.equal(await focusedAskModal(),true);
-  await page.locator('#app [data-action="font-picker"]').evaluate(el=>(el as HTMLElement).click());
-  const search=page.locator('#font-search');
-  await search.waitFor({state:'attached'});
+  await page.locator('#app .ui-frame-panel [data-action="new-frame"], #app [data-action="export"]').first().evaluate(el=>(el as HTMLElement).click());
+  // The first field of the export dialog under it: whether the description written on the board goes along.
+  const first=page.locator('#modal-root [data-export-brief]');
+  await first.waitFor({state:'attached'});
   assert.equal(await focusedAskModal(),true);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.ask-dialog').count(),0);
-  assert.ok(await search.evaluate(el=>el===document.activeElement));
+  assert.ok(await first.evaluate(el=>el===document.activeElement));
 });
 test('Escape released on a sheet leaves the next request a fresh Escape',async()=>{
   const {page}=rig;await scene('sheet');await page.keyboard.down('Escape');
@@ -191,7 +192,7 @@ test('Escape released on a sheet leaves the next request a fresh Escape',async()
   assert.equal(await focusedAskModal(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('.ask-modal').count(),0);
 });
 test('Escape closes the open connection popover and returns to its summary',async()=>{
-  const {page}=rig;await scene('mark');const summary=page.locator('.connect-mark button').first();await summary.focus();await page.keyboard.press('Enter');
+  const {page}=rig;await scene('mark');await scene('home');const summary=page.locator('.connect-mark button').first();await summary.focus();await page.keyboard.press('Enter');
   assert.equal(await page.locator('.ui-pop[data-pop-menu="connection"]').count(),1);
   await page.locator('.ui-pop[data-pop-menu="connection"] button').focus();await page.keyboard.press('Escape');
   assert.equal(await page.locator('.ui-pop[data-pop-menu="connection"]').count(),0);assert.ok(await summary.evaluate(el=>el===document.activeElement));
@@ -200,10 +201,10 @@ test('Escape closes the open connection popover and returns to its summary',asyn
 for(const focusInside of [false,true]){
   test('only the person can dismiss the connection mark with '+(focusInside?'focus inside':'focus outside'),async()=>{
     const {page}=rig;
-    await scene('mark');await scene('search');
+    await scene('edit');await scene('mark');await scene('home');
     await page.locator('.connect-mark > button').click();
     const open=page.locator('.ui-pop[data-pop-menu="connection"]');
-    const focus=focusInside?open.locator('button'):page.locator('#component-search');
+    const focus=focusInside?open.locator('button'):page.locator('#project-search');
     await focus.focus();
     assert.ok(await focus.evaluate(el=>el===document.activeElement));
     assert.ok(await open.isVisible());
@@ -218,16 +219,15 @@ for(const focusInside of [false,true]){
 
 for(const menu of ['connected mark','rail menu','editor help','folio-ws','folio-lang','folio-theme','folio-help','folio-more']){
   test('opening a dialog dismisses the unfocused '+menu+' and Escape restores the outside focus',async()=>{
-    const {page}=rig,home=menu.startsWith('folio-');
+    const {page}=rig,mark=menu==='connected mark',home=mark||menu.startsWith('folio-');
     if(home){await scene('edit');await scene('home');}
-    if(menu==='connected mark')await scene('mark');
-    if(!home)await scene('search');
-    const details=home?'.'+menu:menu==='connected mark'?'.connect-mark':'.help-fab';
+    if(mark){await scene('mark');await scene('home');}
+    const details='.'+menu;
     const rail=menu==='rail menu',help=menu==='editor help';
-    const trigger=page.locator(rail?'.ui-rail [data-pop="rail-new"]':help?'.help-fab > [data-pop]':home?details+' > summary':'.connect-mark > button').first();
-    const open=page.locator(!home?'.ui-pop':details+'[open]').first();
+    const trigger=page.locator(rail?'.ui-rail [data-pop="rail-new"]':help?'.help-fab > [data-pop]':mark?'.connect-mark > button':details+' > summary').first();
+    const open=page.locator(!home||mark?'.ui-pop':details+'[open]').first();
     await trigger.click();
-    const outside=page.locator(home?'#project-search':'#component-search');
+    const outside=page.locator(home?'#project-search':'.ui-rail [data-action="commands"]');
     await outside.focus();
     assert.ok(await outside.evaluate(el=>el===document.activeElement));
     assert.ok(await open.isVisible());
@@ -294,15 +294,6 @@ test('the sheet replaces failure feedback and Copy contains only the diagnostics
   const copied=await page.evaluate<string>('window.copied');
   assert.match(copied,/test diagnostic/);assert.match(copied,/disk refused/);
   assert.doesNotMatch(copied,/Could not copy|복사하지 못했어요|could not be saved|저장하지 못했어요/);
-});
-test('the standalone page and editor show the allowed scope after an agent writes',async()=>{
-  const {page}=rig;await scene('mark');
-  const editor=page.locator('#app [data-connect-who]').first();const allowed=await editor.textContent();
-  await scene('wrote');await scene('page');
-  assert.equal(await page.locator('.page-view [data-connect-who]').textContent(),allowed);
-  assert.equal(await editor.textContent(),allowed);
-  await scene('wrote');
-  assert.deepEqual(await page.locator('[data-connect-who]').allTextContents(),[allowed,allowed]);
 });
 test('a repeated key on Allow stays inert until a new press',async()=>{
   const {page}=rig;await scene('request');await page.waitForTimeout(10);assert.equal(await focusedAskModal(),true);
@@ -379,8 +370,8 @@ for(const surface of ['board dialog','palette']){
 }
 
 test('an open connection mark leaves Space, Tab and Enter at the focus outside it',async()=>{
-  const {page}=rig;await scene('mark');await scene('search');
-  const search=page.locator('#component-search'),summary=page.locator('.connect-mark button').first();
+  const {page}=rig;await scene('edit');await scene('mark');await scene('home');
+  const search=page.locator('#project-search'),summary=page.locator('.connect-mark button').first();
   await search.focus();await page.keyboard.press('Tab');
   const next=await page.evaluateHandle(()=>document.activeElement);
   await summary.click();
@@ -390,12 +381,6 @@ test('an open connection mark leaves Space, Tab and Enter at the focus outside i
   await search.focus();await page.keyboard.type('a b');
   assert.equal(await search.inputValue(),'a b');
   assert.equal(await page.locator('.ui-pop[data-pop-menu="connection"]').count(),1);
-  await page.locator('.ui-cluster-name').evaluate(el=>(el as HTMLElement).focus({preventScroll:true}));
-  await page.keyboard.press('Enter');
-  const rename=page.locator('.ui-pop [data-action="project"]');
-  assert.ok(await rename.evaluate(el=>el===document.activeElement));
-  await page.keyboard.press('Enter');
-  assert.equal(await page.locator('#rename-form').count(),1);
 });
 
 test('a rail menu opened by keyboard takes focus to its first row, and Escape closes it and gives focus back',async()=>{
@@ -408,13 +393,13 @@ test('a rail menu opened by keyboard takes focus to its first row, and Escape cl
   assert.ok(await group.evaluate(el=>el===document.activeElement));
 });
 
-test('Space pans over a focused editor button and never presses it',async()=>{
-  const {page}=rig;await scene('chooseControl');await page.locator('#test-choose').focus();
+test('Space pans over a focused editor button and presses nothing',async()=>{
+  const {page}=rig;await scene('pick');await page.locator('.ui-card-pin').focus();
   await page.keyboard.down('Space');
   assert.equal(await page.locator('#canvas-scroll.pan-ready').count(),1);
   await page.keyboard.up('Space');
   assert.equal(await page.locator('#canvas-scroll.pan-ready').count(),0);
-  assert.equal(await scene('chosen'),false);
+  assert.equal(await page.locator('.studio').getAttribute('data-card-pin'),'false');
 });
 
 test('Space dismisses the focused toast without panning',async()=>{
@@ -667,11 +652,7 @@ test('a connected writer leaves composing keys with the person',async()=>{
   }finally{await session.detach();}
 });
 
-const connectedMark=(page=rig.page)=>page.locator('#app .connect-mark').evaluate(el=>({
-  allowed:el.querySelector('[data-connect-who]')?.textContent,
-  count:el.querySelector('[data-connect-writes]')?.textContent,
-  logo:el.querySelector('[data-connect-mark] img')?.getAttribute('src')??null,
-}));
+const connectedMark=(page=rig.page)=>page.evaluate<{allowed?:string;count?:string;logo:string|null}>('scene.homeMark()');
 test('forgetting the agent who wrote clears its logo beside the other allowed agent',async()=>{
   const {page}=rig;
   for(const caller of ['claude-code','codex']){
@@ -747,7 +728,7 @@ test('a new connection stays at zero when a recorded edit finishes replying',asy
 
 test('a command waiting for a picture credits only the connection it started under',async()=>{
   const desk=await keyboardBrowser();
-  const sample='**/assets/demo-reference.jpg';
+  const sample='**/assets/living.jpg';
   let release!:()=>void;
   const held=new Promise<void>(yes=>{release=yes;});
   try{
@@ -758,7 +739,7 @@ test('a command waiting for a picture credits only the connection it started und
         convertFileSrc: (p) => p,
         invoke: (cmd) => {
           if (cmd === 'board_media_import') return Promise.resolve({sha: 'a'.repeat(64), mime: 'image/jpeg', bytes: 1024});
-          if (cmd === 'board_media_path') return Promise.resolve('/assets/demo-reference.jpg');
+          if (cmd === 'board_media_path') return Promise.resolve('/assets/living.jpg');
           if (cmd === 'board_media_release') return Promise.resolve(null);
           if (cmd === 'workspace_read') return Promise.resolve({revision: 0, path: '/tmp/test', data: null});
           if (cmd === 'workspace_write') return Promise.resolve({revision: 1});
@@ -771,7 +752,7 @@ test('a command waiting for a picture credits only the connection it started und
     })();`);
     await desk.page.route(sample,async route=>{
       await held;
-      await route.fulfill({path:'public/assets/demo-reference.jpg',contentType:'image/jpeg'});
+      await route.fulfill({path:'public/assets/living.jpg',contentType:'image/jpeg'});
     },{times:1});
     await desk.page.goto('http://localhost/');
     await desk.page.waitForFunction(()=>Boolean((window as any).aphroditeAgent));
@@ -791,11 +772,7 @@ test('a command waiting for a picture credits only the connection it started und
     const reply=await boundedWait(edit,10_000,'media_add edit did not reply');
     assert.equal(reply.ok,true,JSON.stringify(reply));
     assert.equal(reply.seq,1);
-    const mark=await desk.page.locator('#app .connect-mark').evaluate(el=>({
-      allowed:el.querySelector('[data-connect-who]')?.textContent,
-      count:el.querySelector('[data-connect-writes]')?.textContent,
-      logo:el.querySelector('[data-connect-mark] img')?.getAttribute('src')??null,
-    }));
+    const mark=await connectedMark(desk.page);
     assert.deepEqual(mark,{allowed:'any agent',count:'0',logo:null});
   }finally{release();await desk.page.unroute(sample).catch(()=>{});await desk.close();}
 });
@@ -936,19 +913,21 @@ test('named edits require reasons, check revisions and leave chrome free of edit
   }
 });
 
-test('the demo performs its five documented actions and records its three apply edits',async()=>{
-  const {readFileSync}=await import('node:fs');
-  const demo=readFileSync(new URL('../docs/DEMO-ASTRA-5MIN.md',import.meta.url),'utf8');
+test('a connected agent adds two components, selects one, rewrites it and fits the board, and its three edits are recorded',async()=>{
   await scene('mark');
   const before=await agentCall('contract');
-  const pageId=before.active_page_id;
+  const page_id=before.active_page_id;
   const hero=before.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
-  const lines=[...demo.matchAll(/^curl -s -X POST "\$BASE\/agent\/(\w+)".* -d '(.*)'$/gm)];
-  assert.equal(lines.length,5);
-  for(const [,kind,raw] of lines){
+  const calls:[string,Record<string,unknown>][]=[
+    ['apply',{page_id,ops:[{op:'add',component_kind:'features'}],reason:'Show what makes the collection distinct.'}],
+    ['apply',{page_id,ops:[{op:'add',component_kind:'cta'}],reason:'Give the visitor a next step.'}],
+    ['act',{action:'select',data:{id:hero}}],
+    ['apply',{page_id,ops:[{op:'update',block_id:hero,fields:{eyebrow:'A NEW PERSPECTIVE ON LIGHT'}}],reason:'Say what the lamps are for.'}],
+    ['act',{action:'zoom-fit'}],
+  ];
+  for(const [kind,payload] of calls){
     const rev=(await agentCall('state')).revision;
-    const payload=JSON.parse(raw.replace(`'"$PAGE"'`,pageId).replace(`'"$HERO"'`,hero).replace(`'"$REV"'`,rev));
-    const reply=await agentCall(kind,payload);
+    const reply=await agentCall(kind,kind==='apply'?{...payload,base_revision:rev}:payload);
     assert.equal(reply.ok,true,reply.error);
     if(payload.action==='select')assert.equal((await agentCall('contract')).selection.block_id,hero);
   }
@@ -1008,20 +987,6 @@ test('named project patches leave open forms untouched and record a single agent
   }
 });
 
-test('panning the board closes the open inspector list',async()=>{
-  const {page}=rig;
-  await page.locator('[data-block-id][data-kind=hero]').first().click();
-  const menu=page.locator('.inspector details.menu-select').first();
-  await page.waitForFunction(()=>document.querySelector('.studio')?.getAttribute('data-card-arriving')!=='true');
-  await menu.locator('summary').click();
-  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),true);
-  const camera=await page.locator('#app').getAttribute('data-camera');
-  await page.locator('#canvas-scroll').hover();
-  await page.mouse.wheel(0,80);
-  await page.waitForFunction(was=>document.querySelector<HTMLElement>('#app')!.dataset.camera!==was,camera);
-  assert.equal(await menu.evaluate(el=>el.hasAttribute('open')),false);
-});
-
 test('an agent reaching a file picker gets 403 naming its command row',async()=>{
   await scene('mark');
   for(const row of commands)for(const control of row.controls){
@@ -1053,30 +1018,6 @@ test('a personal file import clicks its file input',async()=>{
   });
   await Promise.all([page.waitForEvent('filechooser'),page.locator('#modal-root [data-action="import-project"]').press('Enter')]);
   assert.equal(await page.locator('input[data-upload]').getAttribute('data-clicked'),'yes');
-});
-
-test('retrying Get Vibe validates and submits the redrawn form with replacement checked',async()=>{
-  const {page}=rig;
-  await page.keyboard.press('g');
-  await page.locator('#vibe-form input[name="images"]').uncheck();
-  await page.locator('#vibe-form [type="submit"]').click();
-  const retry=page.locator('[data-action="vibe-retry-replace"]');
-  if(!await retry.count()){
-    await page.locator('[data-action="apply-vibe"]').click();
-    await page.locator('[data-action="autofill"]').first().click();
-    await page.locator('#vibe-form input[name="images"]').uncheck();
-    await page.locator('#vibe-form [type="submit"]').click();
-  }
-  await page.evaluate(()=>{
-    const validate=HTMLFormElement.prototype.reportValidity;
-    HTMLFormElement.prototype.reportValidity=function(){this.dataset.validated='yes';return validate.call(this);};
-    document.addEventListener('submit',e=>{
-      const form=e.target as HTMLFormElement;
-      document.body.dataset.retry=[form.id,form.dataset.validated,new FormData(form).get('replace')].join('/');
-    },true);
-  });
-  await retry.click();
-  assert.equal(await page.locator('body').getAttribute('data-retry'),'vibe-form/yes/on');
 });
 
 test('a browser save downloads the board for the person with its filename and bytes, while refusing agents',async()=>{
@@ -1116,8 +1057,9 @@ test('disconnecting refuses a stale named edit before comparing revisions',async
     assert.equal((await agentCall('act',edit)).ok,true);
     const after=await agentCall('state');
     assert.notEqual(after.revision,before.revision);
-    await page.locator('.connect-mark > button').press('Enter');
-    await page.locator('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]').press('Enter');
+    await page.evaluate('scene.view("chat")');
+    await page.locator('.ui-frame-chat-agent [data-action="agent-connect"]').press('Enter');
+    await page.locator('.connect-allowed [data-action="agent-forget"]').press('Enter');await page.keyboard.press('Escape');
     const denied=await agentCall('act',edit);
     assert.equal(denied.status,423,denied.error);
     assert.match(denied.error!,/writing is off/);
@@ -1130,8 +1072,9 @@ test('the person edits beside an allowed agent and disconnects it from the same 
   const {page}=rig;
   assert.equal((await agentCall('connect')).status,'asked');
   await page.locator('.ask-dialog [data-action="ask-allow"]').click();
-  const mark=page.locator('.connect-mark');
-  assert.match(await mark.innerText(),/Claude Code/i);
+  await page.evaluate('scene.view("chat")');
+  const status=page.locator('.ui-frame-chat-agent');
+  assert.match(await status.innerText(),/Claude Code/i);
   const before=await agentCall('contract');
   const add={page_id:before.active_page_id,ops:[{op:'add',component_kind:'cta'}],reason:'Offer a next step',base_revision:before.revision};
   assert.equal((await agentCall('apply',add)).ok,true);
@@ -1139,10 +1082,10 @@ test('the person edits beside an allowed agent and disconnects it from the same 
   const changes=(await agentCall('changes',{since:before.seq})).changes;
   assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['agent','agent:apply'],['person','undo']]);
   assert.equal((await agentCall('apply',add)).status,409);
-  await mark.locator('[data-pop]').click();
-  await page.locator('.ui-pop [data-action="agent-disconnect"]').click();
+  await status.locator('[data-action="agent-connect"]').click();
+  await page.locator('.connect-allowed [data-action="agent-forget"]').click();await page.keyboard.press('Escape');
   assert.equal((await agentCall('apply',add)).status,423);
-  assert.equal(await mark.count(),0);
+  assert.doesNotMatch(await status.innerText(),/Claude Code/i);
 });
 
 test('an unnamed batch is refused, and a named batch lands on its page though another page is picked before it answers',async()=>{

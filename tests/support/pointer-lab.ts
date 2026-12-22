@@ -1,4 +1,5 @@
-import {makeBlock,uid,type Page} from '../model';
+/** A page an older app could add as a sample: what boards still being opened may hold. */
+import {makeBlock,uid,type Page} from '../../src/model';
 export function pointerLabPage():Page {
   const root=makeBlock('frame');root.title='Pointer workspace';root.layout={columns:2,padding:16,gap:16,height:440};
   const a=makeBlock('frame');a.title='Frame A';a.parentId=root.id;a.layout={mode:'free',height:390,padding:16};

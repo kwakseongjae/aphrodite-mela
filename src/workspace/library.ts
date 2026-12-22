@@ -14,6 +14,8 @@ const WORKSPACE_ID=/^[a-zA-Z0-9_-]{1,60}$/;
 export type ProjectEntry={project:Project;updatedAt:string;createdAt:string;pinned:boolean;archived:boolean;openedAt?:string;workspaceId?:string}&KindFields;
 export type Library={version:1;entries:ProjectEntry[]};
 export type LocalStore=Pick<Storage,'getItem'|'setItem'>;
+/** How many boards a library holds, archived ones too. */
+export const LIBRARY_BOARDS=200;
 function requireWorkspaceId(id:string){if(!WORKSPACE_ID.test(id))throw new Error('프로젝트 메타데이터가 올바르지 않습니다.');return id;}
 /** Libraries whose read found something the store does not say yet: an old approval kept as the fact it is now, a chosen page that is not what was chosen. */
 const tidied=new WeakSet<Library>();
@@ -33,7 +35,7 @@ export function readLibrary(storage:LocalStore):Library{
   if(raw!==null){
     if(raw.length>40_000_000)throw new Error('프로젝트 보관함이 너무 큽니다. 원본은 보존됩니다.');
     const value=JSON.parse(raw);
-    if(value?.version!==1||!Array.isArray(value.entries)||value.entries.length>200)throw new Error('프로젝트 보관함 형식을 읽지 못했습니다.');
+    if(value?.version!==1||!Array.isArray(value.entries)||value.entries.length>LIBRARY_BOARDS)throw new Error('프로젝트 보관함 형식을 읽지 못했습니다.');
     const seen=new Set<string>();let changed=false;
     const entries=value.entries.map((e:ProjectEntry)=>{
       if(!e||typeof e.pinned!=='boolean'||typeof e.archived!=='boolean'||typeof e.updatedAt!=='string'||typeof e.createdAt!=='string'||!Number.isFinite(Date.parse(e.updatedAt))||!Number.isFinite(Date.parse(e.createdAt)))throw new Error('프로젝트 메타데이터가 올바르지 않습니다.');
@@ -69,7 +71,7 @@ const sameBoard=(a:Project,b:Project)=>(a.ledger?.seq??0)===(b.ledger?.seq??0)&&
  */
 export function upsertProject(library:Library,project:Project,now=new Date().toISOString(),workspaceId?:string):Library{
   const existing=library.entries.find(e=>e.project.id===project.id);
-  if(!existing&&library.entries.length>=200)throw new Error('최대 200개 프로젝트를 지원합니다.');
+  if(!existing&&library.entries.length>=LIBRARY_BOARDS)throw new Error('최대 200개 프로젝트를 지원합니다.');
   if(workspaceId!==undefined)requireWorkspaceId(workspaceId);
   // The last guard of a record: a change that reached a save is not saved over it.
   if(existing&&kindOf(existing)==='record')return library;

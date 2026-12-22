@@ -64,17 +64,16 @@ export function createArchive(host: ArchiveHost) {
     }
   }
   /**
-   * A picture on its way into the archive, cut down to what a card and the analysis actually need.
+   * A picture on its way into the archive, cut down to what a card needs.
    * A phone photograph stored whole crossed the bridge as eleven megabytes of base64 the first time
-   * its card was drawn; capped at a 1600px long edge it is a few hundred kilobytes and still carries
-   * legible text for the on-device reader.
+   * its card was drawn; capped at a 1600px long edge it is a few hundred kilobytes.
    */
   async function posterFrom(file: File): Promise<string> {
     return shrinkToPoster(new Uint8Array(await file.arrayBuffer()), file.type);
   }
 
   /** The `reference-*` actions. Returns false for anything that is not ours. */
-  async function handle(action: string, el: HTMLElement, pickFile: (accept: string, run: (file: File) => Promise<void>) => void, onPromote: (src: string) => void, fail?: (error: string, status?: number) => void): Promise<boolean> {
+  async function handle(action: string, el: HTMLElement, pickFile: (accept: string, run: (file: File) => Promise<void>) => void, fail?: (error: string, status?: number) => void): Promise<boolean> {
     switch(action){
           case 'reference-scope': {
             const next=el.dataset.scope;
@@ -92,20 +91,6 @@ export function createArchive(host: ArchiveHost) {
           case 'reference-add-link': {
             host.showModal(host.ui('Keep a reference','레퍼런스 넣기'),host.ui('The address, and a line about why it is here. Nothing is fetched yet — this saves what you typed.','주소와, 왜 넣는지 한 줄. 아직 아무것도 가져오지 않습니다 — 적은 것만 저장합니다.'),
               `<form id="reference-form"><label class="form-label">${host.ui('Address','주소')}<input name="url" type="url" autocomplete="off" placeholder="https://" required></label><label class="form-label">${host.ui('Title','제목')}<input name="title" type="text" autocomplete="off"></label><label class="form-label">${host.ui('Why it is here','왜 넣는지')}<textarea name="note" rows="3" autocomplete="off"></textarea></label><label class="form-label">${host.ui('Tags, separated by commas','태그, 쉼표로 구분')}<input name="tags" type="text" autocomplete="off"></label><div class="modal-actions"><button type="submit" class="primary-button">${host.ui('Keep it','넣기')}</button></div></form>`);
-            break;
-          }
-          case 'reference-promote': {
-            if(fail&&!host.desktop){fail('The reference archive is desktop only.');break;}
-            if(fail&&!el.dataset.id){fail('reference-promote requires data.id.',400);break;}
-            const hit=references.find(r=>r.id===el.dataset.id);
-            if(!hit){fail?.(`No reference "${el.dataset.id}".`,404);break;}
-            if(!hit.poster){fail?.('That reference has no picture to analyse yet.',409);host.toast(host.ui('That reference has no picture to analyse yet.','그 레퍼런스에는 아직 분석할 그림이 없습니다.'));break;}
-            try{
-              const got=await invoke<{src:string}>('references_poster',{id:hit.poster,project:host.project().id});
-              // Keeping and using are separate. The archive found the picture; putting it on the
-              // analysis slot is the editor's business, so hand it back rather than reach in.
-              onPromote(got.src);
-            }catch(error){fail?.(String(error));host.toast(String(error));}
             break;
           }
           case 'reference-lookup': {

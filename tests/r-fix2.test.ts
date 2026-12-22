@@ -63,8 +63,6 @@ test('queued opens and late handlers keep to the screen and the opening they beg
   assert.match(main, /function sameBoard\(\):\(\)=>boolean\{const id=project\.id,session=editSession;return \(\)=>\{if\(screen==='editor'&&project\.id===id&&editSession===session\)return true;/);
   const open = main.slice(main.indexOf("case 'hub-open':"), main.indexOf("case 'hub-open':") + 400);
   assert.match(open, /await leave\(\(\)=>\{\n[^\n]*\n\s*if\(screen!=='home'\)(?:return;|\{d\.outcome=)/);
-  const demo = main.slice(main.indexOf("case 'demo-reference':"), main.indexOf('\n', main.indexOf("case 'demo-reference':")));
-  assert.ok(demo.indexOf('if (!here()) break;') > demo.indexOf('await readImage('), 'the sample reference, after its fetch');
   assert.match(main, /const assign=\(image:string\)=>\{if\(!here\(\)\)return;/, 'a collection picture');
 });
 
@@ -112,7 +110,7 @@ test('doing what the notice says sends the picture: putting it back takes it off
   assert.equal(sent.pictures, 1, 'and now it goes out');
   assert.deepEqual(await counted(p, outgoing(p, files, local)), {count: 0, bytes: 0, locals: 1, held: 0, all: false, pictures: 0});
   const apply = main.slice(main.indexOf("case 'apply-local':"), main.indexOf("case '", main.indexOf("case 'apply-local':") + 20));
-  assert.equal((apply.match(/freed\(\)/g) ?? []).length, 3, 'whether it went on a section, became the reference, or is on the board already');
+  assert.equal((apply.match(/freed\(\)/g) ?? []).length, 2, 'whether it went on a block or is on the board already');
   assert.match(apply, /\}else if\(localRefsIn\(project\)\.includes\(id\)&&freed\(\)\)toast\(/, 'a picture the board already shows, the reference say, is freed by pressing it, and said so only when it was');
   assert.match(apply, /const freed=\(\)=>\{if\(d\.author\.kind==='person'&&carriedNow\(project,\[src\]\)\)\{persist\(true,d\);return true;\}return false;\};/);
   assert.match(main, /function carriedSummary\(board:Project\):Promise<string>\{\n\s*const go=outgoing\(board,frameHost,id=>resolveLocalBytes\(id,board\.id\)\);const \{count,bytes,locals,held,all,pictures\}=await outgoingCount\(board,go\);/);
@@ -154,7 +152,7 @@ test('a project file is held to the cap with the list of files it names, the lis
 test('a board file is held to the cap with the list of files it came without, before a file of it is placed', async () => {
   const p = nearCap(3000, 100_000, 25);
   const none = {stat: async (_: string) => undefined, read: async (_: string) => undefined};
-  const written = await writeBoardFile(p, none);
+  const written = await writeBoardFile(p, none, {history: true});
   const got = await readBoardFile(written.bytes, {maxBytes: 500 * 1024 * 1024, put: async () => { throw new Error('nothing is placed'); }});
   assert.equal(got.project.leftOut?.length, 3000);
   assert.ok(JSON.stringify(got.project).length <= MAX_PROJECT, `${JSON.stringify(got.project).length} characters`);

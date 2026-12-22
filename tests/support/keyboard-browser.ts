@@ -114,10 +114,13 @@ export async function editorBundle(){
     async function waitForCardNudge(){
       while(nudgeTimer||pendingNudgeFrames)await new Promise(requestAnimationFrame);
     }
-    let capturedDraft=null;
+    /* The person has the conversation open, as on a board an agent has worked on. */
+    const unfold=()=>{chatAsked=true;render();if(!readCamera(store,project.id))fitAll();};
     Object.assign(window,{scene:{
-      board:(name)=>{markWelcomed();endTour();closeModal();openProject(name?newBoard(name):project);},
+      board:(name)=>{markWelcomed();closeModal();openProject(name?newBoard(name):project);unfold();},
       welcome:()=>welcomeModal(),
+      /* A board made of sections, saved and opened: what older boards hold. */
+      sample:()=>{markWelcomed();closeModal();const sample=sampleProject(uiLanguage);screen='home';try{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId));}catch{}openProject(sample);unfold();},
       sheet:()=>showFatal('test diagnostic'),
       request:()=>window.aphroditeAgent.run('connect',{},'keyboard-test'),
       palette:()=>commandsModal(),
@@ -127,6 +130,8 @@ export async function editorBundle(){
       titleEdit:(title)=>{const block=currentPage(project).blocks[0];return window.aphroditeAgent.run('edit',
         {blockId:block.id,field:'title',text:title??block.title,reason:'Set the block title',base_revision:agentRevision(project)},'claude-code');},
       wrote:()=>bumpConnect('claude-code'),
+      /* What Home's connected mark says now, read without leaving the board. */
+      homeMark:()=>{const t=document.createElement('template');t.innerHTML=marksHtml(true);const q=s=>t.content.querySelector(s);return {allowed:q('[data-connect-who]')?.textContent,count:q('[data-connect-writes]')?.textContent,logo:q('[data-connect-mark] img')?.getAttribute('src')??null};},
       page:()=>openPageView(project.activePageId),
       disk:(data=null)=>{window.__TAURI_INTERNALS__={invoke:async cmd=>{
         if(cmd==='workspace_read')return {revision:0,path:'/old',data};
@@ -142,11 +147,11 @@ export async function editorBundle(){
       waitForCardNudge,
       /* The board after the card has moved it, fitted between the panel and the card: every page can be pressed. */
       settle:async()=>{await waitForCardNudge();fitAll();},
-      dispatchBoard:async(home)=>{markWelcomed();endTour();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
+      dispatchBoard:async(home)=>{markWelcomed();openProject(initialProject());unfold();selectBlock(currentPage(project).blocks[0].id);
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();
         await waitForCardNudge();return {blockId:selected,pageId:project.activePageId,revision:agentRevision(project)};},
       resetDoor:(names=[],home=false,fresh=false)=>{askState=null;lease=null;closeModal();setAllowed(names);refreshConnection();
-        if(fresh){markWelcomed();endTour();const base=initialProject();base.id=project.id;openProject(base);const first=currentPage(project).blocks[0];if(first)selectBlock(first.id);}
+        if(fresh){markWelcomed();const base=initialProject();base.id=project.id;openProject(base);const first=currentPage(project).blocks[0];if(first)selectBlock(first.id);}
         if(home){if(screen!=='home'){screen='home';render();}}else if(screen!=='editor'){openProject(project);const first=currentPage(project).blocks[0];if(first)selectBlock(first.id);}
         return {blockId:selected,pageId:project.activePageId,projectId:project.id,revision:agentRevision(project)};},
       palettePersonOnly:()=>commandTable(paletteContext()).filter(c=>personOnlyRow(c.action)).map(c=>({id:c.id,action:c.action,query:c.en})),
@@ -161,7 +166,6 @@ export async function editorBundle(){
       freePages:(names)=>{closePops();project.pages=names.map((name,i)=>({id:'free-'+i,name,kind:'html',html:'<p>'+name+'</p>',blocks:[]}));project.activePageId='free-0';selected='';
         delete project.space;ensureSpace(project);names.forEach((_,i)=>Object.assign(project.space.frames['free-'+i],{x:i*1500,y:0,height:900}));render();fitAll();},
       fillPages:()=>{while(project.pages.length<MAX_PAGES)project.pages.push({id:uid(),name:'Full',blocks:[]});ensureSpace(project);render();},
-      shelf:()=>showModal('Shelf','','<section>'+shelfHtml()+'</section>'),
       watchFileWrites:()=>{const put=frameHost.put.bind(frameHost);let writes=0;
         frameHost.put=(...args)=>{writes++;return put(...args);};window.scene.fileWrites=()=>writes;},
       storeLock:(id,on)=>setViewOnly(store,id,on),
@@ -182,7 +186,7 @@ export async function editorBundle(){
       /* A board whose thirty days as a one-off are over. */
       later:(id)=>{library={...library,entries:library.entries.map(e=>e.project.id===id?{...e,kind:'oneoff',countFrom:'2020-01-01T00:00:00.000Z'}:e)};},
       /* The person's edit that makes the open board this much longer; whether it was saved. */
-      grow:(n)=>{commit(()=>{project.pages[2].html='<p>'+'d'.repeat(n)+'</p>';},personHere({isTrusted:true}),'edit.brief');return app.dataset.saved;},
+      grow:(n)=>{commit(()=>{project.pages[2].html='<p>'+'d'.repeat(n)+'</p>';},personHere({isTrusted:true}),'edit.text');return app.dataset.saved;},
       keepAs:(kind)=>decideKind(project.id,kind,personHere({isTrusted:true})),
       /* The person has let go of the screen, without the wait. */
       idle:()=>{lease=null;},
@@ -191,7 +195,7 @@ export async function editorBundle(){
       chosen:()=>choiceStatus(project)==='chosen',
       /* No screen draws the choice yet: a control the person can press, over the pages as they are now, to hold the rules behind it. */
       chooseControl:()=>{document.querySelector('#test-choose')?.remove();const b=document.createElement('button');b.id='test-choose';b.dataset.action='choice-make';b.dataset.board=project.id;b.dataset.page=project.activePageId;b.dataset.shown=JSON.stringify(shownPrints(project,project.pages.map(p=>p.id)));b.textContent='Choose';b.style.cssText='position:fixed;left:0;bottom:0;z-index:9999';document.body.append(b);},
-      /* 0.3-N4: the card comes with a selection; the component search is in the panel's 자료 view. */
+      /* 0.3-N4: the card comes with a selection. */
       placeUnderCard:(id,open=false)=>{
         const r=boardSection(id).querySelector('.board-item').getBoundingClientRect(),card=app.querySelector('.ui-frame-card').getBoundingClientRect();
         const x=card.left+(open?-30:60),y=card.top+70;
@@ -199,16 +203,12 @@ export async function editorBundle(){
         return {x,y};
       },
       pick:()=>selectBlock(currentPage(project).blocks[0].id),
-      search:()=>{tab='components';showView('assets');render();},
       view:(v)=>{showView(v);render();},
       localLib:()=>localLibrary,
-      themeDraftProject:()=>themeDraft?.projectId??null,
-      captureThemeDraft:()=>{capturedDraft=themeDraft;return themeDraft?.projectId??null;},
-      restoreThemeDraft:()=>{themeDraft=capturedDraft;return themeDraft?.projectId??null;},
       drift:(name)=>{project.name=name;},
     }});
   `;
-  return build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';import {personOnlyRow} from './agent/commands.mjs';import {personAt as personHere} from './agent/dispatch';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',
+  return build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';import {personOnlyRow} from './agent/commands.mjs';import {personAt as personHere} from './agent/dispatch';import {makeBlock} from './model';import {sampleProject} from '../tests/support/sample-board';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',
     define:{__APP_VERSION__:'"test"',__BOARD_SCHEME__:'"aphrodite"','process.env.NODE_ENV':'"production"'},
     external:['/assets/*','/fonts/*','/brand/*'],plugins:[{name:'raw-text',setup(build){
       build.onLoad({filter:/.*/},async args=>args.suffix==='?raw'?{contents:await readFile(args.path,'utf8'),loader:'text'}:undefined);

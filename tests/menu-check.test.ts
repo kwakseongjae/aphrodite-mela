@@ -29,9 +29,9 @@ test('every menu that marks a current choice puts one green check at the row\'s 
     checksAtTheEnd(menuSelectHtml([{value:'desktop',label:'Desktop',selected:true,disabled:false},{value:'tablet',label:'Tablet',selected:false,disabled:false}],{disabled:false,label:'Width'}),/menuitemradio/,'a list of choices');
     const book=defaultBook(language);
     checksAtTheEnd(workspaceSwitcherHtml({...book,workspaces:[...book.workspaces,{...book.workspaces[0],id:'second',name:'Second'}]},{},language),/data-action="ws-switch"/,'workspaces');
-    const palette=commandPaletteHtml(commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',kinds:[],theme:'dark',tool:'select'}),'',language);
-    checksAtTheEnd(palette,/data-action="hub-theme"/,'quick actions theme',r=>/data-scheme="dark"/.test(r));
-    checksAtTheEnd(palette,/data-action="dock-(select|hand)"/,'quick actions tool',r=>/data-action="dock-select"/.test(r));
+    const palette=(query:string)=>commandPaletteHtml(commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',theme:'dark',tool:'select'}),query,language);
+    checksAtTheEnd(palette('hub-theme'),/data-action="hub-theme"/,'quick actions theme',r=>/data-scheme="dark"/.test(r));
+    checksAtTheEnd(palette('dock-'),/data-action="dock-(select|hand)"/,'quick actions tool',r=>/data-action="dock-select"/.test(r));
   }
 });
 
@@ -45,6 +45,13 @@ test('the board menu\'s 보기 전용 keeps its lock in front and its check at t
     assert.doesNotMatch(row,/ui-menu-check/,'no empty slot in front');
   }
   assert.doesNotMatch(popRowsHtml([{check:false,name:'lock.name'}],'en'),/ui-menu-check/);
+});
+
+test('the card menu says from the start why its page cannot be deleted, to a screen reader too',()=>{
+  const row=(state:{onlyPage?:boolean;onlyPlainPage?:boolean})=>rows(frameMenus({language:'en',panelOpen:true,viewOnly:false,media:false,theme:'system',...state},'')['card-more'],/data-action="delete-page"/)[0];
+  for(const [state,why] of [[{onlyPage:true},'This is the only page on the board.'],[{onlyPage:true,onlyPlainPage:true},'This is the only page on the board that is not a proposal.']] as const)
+    assert.ok(row(state).includes(` aria-disabled="true" data-why="${why}" aria-description="${why}"`),why);
+  assert.doesNotMatch(row({}),/aria-disabled|data-why|aria-description/);
 });
 
 test('one rule draws the check: 16px, the strong stroke, the success colour, with room kept at the right',()=>{

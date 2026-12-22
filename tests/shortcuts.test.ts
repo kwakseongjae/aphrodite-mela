@@ -12,7 +12,6 @@ import {commandTable, filterCommands} from '../src/editor/command-palette';
 import {frameMenus} from '../src/editor/frame';
 import {shortcuts, shortcutGroups, shortcutKeys, shortcutLabel, shortcutsBodyHtml, type KeyBinding, type ShortcutEntry} from '../src/editor/shortcuts';
 import {words, word} from '../src/ui/words';
-import {tourSteps} from '../src/workspace/onboarding';
 import {connectionMenuHtml} from '../src/ui/notices';
 import {editorCalls, noop} from './support/editor-calls';
 
@@ -1509,13 +1508,11 @@ function auditPressHelpers(sf: ts.SourceFile): void {
 /** Extracts bindings from every keyboard listener in `mainTs` with fail-closed AST checks. */
 export function extractMainKeydownBindings(mainTs: string, dockKeys: readonly string[]): Set<string> {
   const listeners = findKeyListeners('src/main.ts', mainTs);
-  assert.equal(listeners.length, 3, `src/main.ts must have exactly 3 keyboard listeners (shelf drag cancel + human-lease + main shortcuts), found ${listeners.length}`);
+  assert.equal(listeners.length, 2, `src/main.ts must have exactly 2 keyboard listeners (human-lease + main shortcuts), found ${listeners.length}`);
   auditMainHelpers(listeners[0].sf);
   const out = new Set<string>();
   for (const l of listeners) {
-    if (l.handlerName === 'cancel') {
-      for (const b of extractFromHandlerBody('src/main.ts', l.sf, l.body, l.param, 'drag')) out.add(b);
-    } else if (l.handlerName === 'human-lease') {
+    if (l.handlerName === 'human-lease') {
       for (const b of extractFromHandlerBody('src/main.ts', l.sf, l.body, l.param, 'editor')) out.add(b);
     } else {
       const exactGuards = [
@@ -1790,7 +1787,7 @@ test('D2b: fail-closed extractor catches or rejects all eleven evasion shapes', 
   );
 
   // 8. window.onkeydown = ...
-  const extraListenerMsg = /src\/main\.ts must have exactly 3 keyboard listeners \(shelf drag cancel \+ human-lease \+ main shortcuts\), found 4/;
+  const extraListenerMsg = /src\/main\.ts must have exactly 2 keyboard listeners \(human-lease \+ main shortcuts\), found 3/;
   assert.throws(
     () => extractMainKeydownBindings(`${mainSrc}\nwindow.onkeydown = e => { if (e.key === 'j') e.preventDefault(); };`, dockKeys),
     extraListenerMsg,
@@ -2294,21 +2291,11 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
 
   // Rendered outputs still carry the real keys from shortcuts.ts.
   for (const lang of ['en', 'ko'] as const) {
-    const steps = tourSteps(lang, true);
-    assert.ok(steps.find(s => s.id === 'dock')!.body.includes('V'), `${lang} dock tour includes V`);
-    assert.ok(steps.find(s => s.id === 'search')!.body.includes('⌘K'), `${lang} search tour includes ⌘K`);
-    assert.ok(steps.find(s => s.id === 'search')!.body.includes('Enter'), `${lang} search tour includes Enter`);
-    assert.ok(steps.find(s => s.id === 'frame')!.body.includes('Space'), `${lang} frame tour includes Space`);
-    assert.ok(steps.find(s => s.id === 'frame')!.body.includes('⇧1'), `${lang} frame tour includes ⇧1`);
-    assert.ok(steps.find(s => s.id === 'frame')!.body.includes('⇧2'), `${lang} frame tour includes ⇧2`);
-    assert.ok(steps.find(s => s.id === 'agent')!.body.includes('⌘Z'), `${lang} agent tour includes ⌘Z`);
     const conn = connectionMenuHtml({writes: 0, allowed: 'Claude Code', channel: '127.0.0.1:4410'}, lang === 'ko');
     assert.ok(conn.includes('⌘Z'), `${lang} connection menu includes ⌘Z`);
   }
 
-  // frame-form toast mentions pressing A only when hasSectionPage(project) holds.
   const mainSrc = readSrc('main.ts');
-  assert.match(mainSrc, /if\(form\.id==='frame-form'\)[^\n]*hasSectionPage\(project\)/, 'frame-form gates the Press A hint on hasSectionPage(project)');
   assert.doesNotMatch(mainSrc, /Help \(\?\) → Agent connection|도움말\(\?\) → 에이전트 연결/, 'askModal does not point at removed Help (?) → Agent connection');
 });
 
@@ -2390,7 +2377,7 @@ test('the shortcuts sheet renders ⌘/ for itself, 4 groups in both languages, n
     assert.doesNotMatch(html, /<input\b/i, 'the sheet has no search field');
     assert.doesNotMatch(html, /\btitle="/i, 'no browser-default tooltip attribute');
     assert.equal((html.match(/<section class="ui-keys-group">/g) ?? []).length, 4, 'four groups');
-    assert.equal((html.match(/<div class="ui-keys-row">/g) ?? []).length, 26, 'twenty-six rows');
+    assert.equal((html.match(/<div class="ui-keys-row">/g) ?? []).length, 22, 'twenty-two rows');
     assert.match(html, lang === 'ko'
       ? /키보드 단축키<\/dt><dd>[\s\S]*?<kbd class="ui-kbd">⌘<\/kbd><kbd class="ui-kbd">\/<\/kbd>/
       : /Keyboard shortcuts<\/dt><dd>[\s\S]*?<kbd class="ui-kbd">⌘<\/kbd><kbd class="ui-kbd">\/<\/kbd>/,
@@ -2410,7 +2397,7 @@ test('the shortcuts sheet renders ⌘/ for itself, 4 groups in both languages, n
 });
 
 test('E1, E2 & E3: sheet rows share Quick Actions word keys, follow sentence rulings, draw Home / as a key cap, and Quick Actions finds shortcuts', () => {
-  const palette = commandTable({hasSelection: true, canUndo: true, canRedo: true, viewport: 'desktop', sections: true});
+  const palette = commandTable({hasSelection: true, canUndo: true, canRedo: true, viewport: 'desktop'});
 
   // E3: Quick actions has a row for Keyboard shortcuts with ⌘/, found by 단축키 / shortcuts / keys.
   const shortcutsRow = palette.find(c => c.action === 'shortcuts');
@@ -2436,17 +2423,13 @@ test('E1, E2 & E3: sheet rows share Quick Actions word keys, follow sentence rul
       assert.equal(word(row.label, 'ko'), qa.ko, `sheet row for ${id} matches Quick Actions KO name`);
     }
   }
-  assert.ok(matched >= 16, `at least 16 shared commands matched between sheet and Quick Actions (got ${matched})`);
+  assert.ok(matched >= 12, `at least 12 shared commands matched between sheet and Quick Actions (got ${matched})`);
 
   // Quick actions names are short names alone; descriptions live in the quiet second line (`sub`).
   const hand = palette.find(c => c.id === 'tool-hand')!;
   assert.equal(hand.en, 'Hand tool');
   assert.equal(hand.ko, '손 도구');
   assert.ok(hand.sub?.en && hand.sub?.ko, 'tool-hand puts its description in the quiet second line');
-  const autofill = palette.find(c => c.id === 'autofill')!;
-  assert.equal(autofill.en, 'Get Vibe');
-  assert.equal(autofill.ko, 'Get Vibe');
-  assert.ok(autofill.sub?.en && autofill.sub?.ko, 'autofill puts its description in the quiet second line');
   for (const [key, w] of Object.entries(words)) {
     if (!key.startsWith('qa.') || key === 'qa.go' || key === 'qa.theme') continue;
     assert.doesNotMatch(w.en, /\s·\s/, `${key}.en carries no glued description`);
@@ -2502,25 +2485,6 @@ test('E1, E2 & E3: sheet rows share Quick Actions word keys, follow sentence rul
   const readmeKo = readFileSync(new URL('../docs/i18n/README.ko.md', import.meta.url), 'utf8');
   assert.doesNotMatch(readmeEn, /currently paused until board memory replaces it/, 'README.md stays at main for the shipped build');
   assert.doesNotMatch(readmeKo, /보드 메모리가 대체할 때까지 현재 일시 중지됨/, 'README.ko.md stays at main for the shipped build');
-});
-
-test('the rail blocks menu shows the quiet second line for rows whose command has sub.* and leaves other rows unchanged', () => {
-  const palette = commandTable({hasSelection: true, canUndo: true, canRedo: true, viewport: 'desktop', sections: true});
-  for (const lang of ['ko', 'en'] as const) {
-    const html = frameMenus({language: lang, panelOpen: true, viewOnly: false, media: false, theme: 'system'}, '')['rail-block'];
-    const buttons = [...html.matchAll(/<button[^>]*data-action="([^"]+)"[^>]*>([\s\S]*?)<\/button>/g)];
-    assert.deepEqual(buttons.map(m => m[1]), ['component-explorer', 'reference', 'autofill']);
-    for (const [, actionName, inner] of buttons) {
-      const cmd = palette.find(c => c.action === actionName);
-      assert.ok(cmd, `commandTable has ${actionName}`);
-      if (cmd!.sub) {
-        const subText = cmd!.sub[lang];
-        assert.match(inner, new RegExp(`<span class="ui-menu-text"><span class="ui-menu-name">[^<]+<\\/span><span class="ui-menu-sub">${subText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}<\\/span><\\/span>`), `${lang} ${actionName} renders its quiet second line`);
-      } else {
-        assert.doesNotMatch(inner, /ui-menu-sub|ui-menu-text/, `${lang} ${actionName} stays an unchanged single-line row`);
-      }
-    }
-  }
 });
 
 test('the built bundle contains no assembly console, run form, assembly bar, or removed taste sheet strings', async () => {

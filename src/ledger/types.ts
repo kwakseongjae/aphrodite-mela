@@ -48,6 +48,14 @@ export type Change = {
 export type ChoiceNote = {act: 'choose' | 'reason' | 'withdraw' | 'forget' | 'needs_look' | 'page_deleted'; id: string; count?: number; forgotten?: true; page: {id: string; name: string}; over?: {id: string; name: string}[]; reason?: string};
 export type Ledger = {seq: number; changes: Change[]};
 export const MAX_REASON = 500;
+/** What was written on a change that cleared an approval, before a page was chosen instead of a board approved (src/choice/approved-before.ts). Nothing writes it now; old histories hold it. */
+const APPROVAL_CLEARED = 'Approval cleared: only the person brings an approval back.';
+/** The reason a change was given, without that note: nobody is told to approve, or that something was. */
+export function reasonGiven(reason: string | undefined): string {
+  if (!reason || reason === APPROVAL_CLEARED) return '';
+  const note = ` · ${APPROVAL_CLEARED}`;
+  return reason.endsWith(note) ? reason.slice(0, -note.length) : reason;
+}
 /** Saved ledger budget per project. Local storage in a browser holds about five million characters for everything. */
 export const LEDGER_BUDGET = 1_200_000;
 /**

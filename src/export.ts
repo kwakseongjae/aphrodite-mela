@@ -1,7 +1,7 @@
 import { strToU8, zipSync } from 'fflate';
 import {localRefsIn,extensionFor,LOCAL_PREFIX} from './design/local-images';
 import {sampleImages} from './design/sample-images';
-import { type Project, type Page, type DesignSystem } from './model';
+import { type Project, type Page } from './model';
 import {shownPage,isStarterPage} from './editor/starter';
 import {esc} from './html';
 import {exportPage,pageSource,STATIC_PAGE_CSP} from './page-export';
@@ -11,7 +11,7 @@ import { loadLibraryRuntime } from './library-render';
 import { sceneManifest } from './components';
 import {designMarkdown} from './design/contract';
 import {choiceLine} from './choice/told';
-import {withoutHistory,withoutOldPages} from './choice/choice';
+import {asSent,type Sent} from './sent';
 import {tokensJson} from './design/tokens';
 export {designMarkdown};
 import { patternSpecs } from './patterns';
@@ -82,19 +82,21 @@ function uploadsMarkdown(p: Project, uploads: { name: string; dataUrl: string }[
     return `${u.name} → ${used.join(', ')}`;
   }).join('\n');
 }
-/** `media` gives an html page's and a media item's files; without it, what they name is left as named. */
-export async function exportBundle(p: Project, resolveLocal?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>, media?: Pick<FrameHost, 'stat' | 'read'>, options?: {withoutHistory?: boolean}): Promise<Uint8Array> {
+/**
+ * `media` gives an html page's and a media item's files; without it, what they name is left as named. A handoff is made to be
+ * handed to someone, so the board's history stays out of it whoever asks for the handoff, unless it is asked for (asSent).
+ */
+export async function exportBundle(board: Project, resolveLocal?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>, media?: Pick<FrameHost, 'stat' | 'read'>, sent?: Sent): Promise<Uint8Array> {
+  const p = asSent(board, sent);
   // The exported HTML has to stand alone on someone else's machine, so the vendor runtime must be
   // here before a single page is rendered — a lazy chunk that has not arrived would ship a
   // placeholder into the handoff.
   await loadLibraryRuntime();
   const entry = handoffEntry(p);
-  // Without its history a board goes with the choice that stands and nothing of the ones before it, their pictures included; asked for without, it keeps back how deleted and edited pages looked too.
-  const sent = options?.withoutHistory ? withoutOldPages(withoutHistory(p)) : p.ledger ? p : withoutHistory(p);
   const files: Record<string, Uint8Array> = {
     'DESIGN.md': strToU8(designMarkdown(p)),
     'PROMPT.md': strToU8(buildPrompt(p)),
-    'project.aphrodite.json': strToU8(JSON.stringify(sent, null, 2)),
+    'project.aphrodite.json': strToU8(JSON.stringify(p, null, 2)),
     'SCENE.json': strToU8(JSON.stringify(sceneManifest(p), null, 2)),
     'CAPABILITIES.json': strToU8(JSON.stringify(capabilityReport(p), null, 2)),
     'PATTERNS.json': strToU8(JSON.stringify(patternSpecs, null, 2)),
@@ -114,7 +116,7 @@ export async function exportBundle(p: Project, resolveLocal?: (id: string) => Pr
   const uploads=collectUploads(p);
   // Pictures from the local library are referenced by hash; the handoff carries the bytes instead.
   const localFiles: {ref: string; name: string}[] = [];
-  for(const id of localRefsIn(sent)){
+  for(const id of localRefsIn(p)){
     const got=await resolveLocal?.(id);
     if(!got)continue;
     const name=`assets/uploads/local-${id}.${extensionFor(got.mime)}`;

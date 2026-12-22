@@ -15,7 +15,7 @@ test('aphrodite_get_contract reports the page on screen in board view, Page View
   await page.goto('http://localhost/');
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
   await page.goto('http://localhost/');
-  await page.locator('[data-action="welcome-sample"]').click();
+  await page.evaluate('scene.sample()');
   await page.locator('.space-frame.active').waitFor();
   await page.evaluate('scene.board()');
   await page.evaluate('scene.mark()');
@@ -98,7 +98,7 @@ test('missing page_id or block_id returns 404 everywhere (contract, html, text, 
   await page.goto('http://localhost/');
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
   await page.goto('http://localhost/');
-  await page.locator('[data-action="welcome-sample"]').click();
+  await page.evaluate('scene.sample()');
   await page.locator('.space-frame.active').waitFor();
   await page.evaluate('scene.board()');
   await page.evaluate('scene.mark()');

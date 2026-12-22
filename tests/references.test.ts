@@ -121,7 +121,7 @@ test('what an entry says cannot become markup',()=>{
 
 test('an empty archive says what to do, not nothing',()=>{
   const html=referencesPanelHtml([],'all',true,true);
-  assert.match(html,/아직 아무것도 없습니다/);
+  assert.match(html,/아직 아무것도 없어요/);
   assert.doesNotMatch(html,/reference-card/);
 });
 
@@ -131,9 +131,8 @@ test('the browser build says where the archive lives instead of showing an empty
   assert.doesNotMatch(html,/reference-card/);
 });
 
-test('a card offers promotion, and only a link offers its source',()=>{
+test('only a link offers its source',()=>{
   const linked=referencesPanelHtml([entry()],'all',false,true);
-  assert.match(linked,/data-action="reference-promote"/);
   assert.match(linked,/data-action="reference-open"/);
   const noted=referencesPanelHtml([entry({kind:'note',url:undefined,title:'warm and editorial'})],'all',false,true);
   assert.doesNotMatch(noted,/data-action="reference-open"/,'there is nothing to open');
