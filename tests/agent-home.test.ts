@@ -491,7 +491,7 @@ test('on Home with the door closed, command returns 423 regardless of hidden HTM
     }
     // Go to Home with door closed.
     await rig.page.evaluate('scene.resetDoor([], true)');
-    for (const query of ['save', 'view', 'Save the picked page as HTML', 'View only']) {
+    for (const query of ['save', 'view', 'Save the selected page as HTML', 'View only']) {
       for (const [cmdKind, payload] of [['command', {query}], ['ui', {action: 'command', query}]] as const) {
         const res = await runAgent(cmdKind, payload);
         assert.equal(res.status, 423, `Home closed (${kind} hidden) ${cmdKind} "${query}" must be 423, got ${JSON.stringify(res)}`);
@@ -504,7 +504,7 @@ test('on Home with the door closed, command returns 423 regardless of hidden HTM
     }
     // Connected on Home: command is refused 403 identically without consulting any hidden board palette.
     await rig.page.evaluate("scene.resetDoor(['claude-code'], true)");
-    for (const query of ['save', 'view', 'Save the picked page as HTML', 'View only']) {
+    for (const query of ['save', 'view', 'Save the selected page as HTML', 'View only']) {
       const res = await runAgent('command', {query});
       assert.equal(res.status, 403, `Home open (${kind} hidden) command "${query}": ${JSON.stringify(res)}`);
       assert.equal(res.error, agentCommandRefusal, `Home open refuses command identically without reading hidden ${kind} board`);

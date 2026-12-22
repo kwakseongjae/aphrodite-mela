@@ -16,7 +16,7 @@ test('catalog filters intersect supported provider, category and bilingual words
 test('empty and filtered catalog do not construct unavailable previews or mutate project',()=>{
  const p=initialProject(),before=JSON.stringify(p),seen:string[]=[];
  const view=(group:string,query:string,provider:string)=>catalogView(p,'button','solid',group,en=>en,c=>{seen.push(c.provider);return 'preview';},{query,provider});
- assert.match(view('Layout','','mui'),/No matching components/);assert.equal(seen.length,0);
+ assert.match(view('Layout','','mui'),/No matching blocks/);assert.equal(seen.length,0);
  view('All','','mui');assert.deepEqual(seen,['mui']);assert.equal(JSON.stringify(p),before);
  assert.match(view('All','<img>','all'),/value="&lt;img&gt;"/);
 });

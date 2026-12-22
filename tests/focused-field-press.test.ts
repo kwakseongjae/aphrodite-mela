@@ -139,7 +139,7 @@ test('a typed custom colour updates the swatch before the first press opens More
   await page.evaluate('scene.mark()');
   const added=await page.evaluate<{ok:boolean}>(`(async()=>{const c=await window.aphroditeAgent.run('contract');const r=await window.aphroditeAgent.run('apply',{page_id:c.active_page_id,ops:[{op:'add',component_kind:'button'}],reason:'Add a button to style',base_revision:c.revision},'astra');if(r.ok){const c2=await window.aphroditeAgent.run('contract');const btn=c2.pages.find(p=>p.page_id===c.active_page_id).blocks.find(b=>b.kind==='button');if(btn)await window.aphroditeAgent.run('act',{action:'select',data:{id:btn.block_id}},'astra');}return r;})()`);
   assert.ok(added.ok,JSON.stringify(added));
-  await page.locator('summary[aria-label="Component color policy"]').click();
+  await page.locator('summary[aria-label="Block color policy"]').click();
   await page.locator('.menu-select[open] [data-value="custom"]').click();
   await page.locator('#component-theme-hex').fill('#2255cc');
   await downOn('[data-pop="card-more"]','#component-theme-hex');

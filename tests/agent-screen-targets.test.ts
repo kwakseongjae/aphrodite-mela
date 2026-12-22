@@ -12,12 +12,12 @@ const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(
 
 const REFUSED_BY_SECTION_1: Array<{rowId: string; controls: string[]; mustMention: RegExp; mustNotMention?: RegExp; paletteQuery?: string; hiddenPaletteQuery?: string}> = [
   {rowId: 'edit.add', controls: ['add', 'explorer-add', 'shelf-add', 'inspection-add'], mustMention: /aphrodite_apply_edits.*"add".*page_id/i, paletteQuery: 'Add CTA'},
-  {rowId: 'edit.move', controls: ['move-up', 'move-down'], mustMention: /aphrodite_apply_edits.*"move".*block_id/i, paletteQuery: 'Move the picked block up', hiddenPaletteQuery: 'Move the picked block down'},
+  {rowId: 'edit.move', controls: ['move-up', 'move-down'], mustMention: /aphrodite_apply_edits.*"move".*block_id/i, paletteQuery: 'Move the selected block up', hiddenPaletteQuery: 'Move the selected block down'},
   {rowId: 'edit.duplicate', controls: ['duplicate-block'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i},
   {rowId: 'edit.delete', controls: ['delete-block'], mustMention: /aphrodite_apply_edits.*"delete".*block_id/i},
   {rowId: 'edit.image', controls: ['apply-sample', 'apply-local'], mustMention: /aphrodite_apply_edits.*"update".*block_id.*image/i},
   {rowId: 'edit.image', controls: ['collection-image-clear', 'collection-image-demo'], mustMention: /no named op/i, mustNotMention: /\bpatch\b|cannot be set by an agent yet/i},
-  {rowId: 'edit.page-duplicate', controls: ['duplicate-page'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i, paletteQuery: 'Duplicate the picked page'},
+  {rowId: 'edit.page-duplicate', controls: ['duplicate-page'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i, paletteQuery: 'Duplicate the selected page'},
   {rowId: 'edit.page-delete', controls: ['delete-page'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i},
   {rowId: 'edit.page-rename', controls: ['page-menu'], mustMention: /aphrodite_apply_edits.*"page".*page_id.*name/i},
   {rowId: 'edit.vibe', controls: ['autofill', 'vibe-back', 'vibe-retry-replace', 'apply-vibe'], mustMention: /update/i, paletteQuery: 'Get Vibe'},
@@ -247,7 +247,7 @@ test('all ten screen-edit rows are refused 423 when closed and 403 when connecte
   // still returns the 403 refusal sentence — NEVER "no palette command matches".
   await rig.page.evaluate("scene.board(); scene.resetDoor(['claude-code'], false)");
   assert.equal((await run('contract')).selection, null, 'nothing is selected');
-  for (const query of ['Move the picked block up', 'Move the picked block down']) {
+  for (const query of ['Move the selected block up', 'Move the selected block down']) {
     for (const surface of ['loopback', 'mcp', 'inApp'] as const) {
       for (const [kind, payload] of [
         ['command', {query}],

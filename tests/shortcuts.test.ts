@@ -2182,7 +2182,7 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
       const text = entry[lang];
       if (/[⌘⇧⌥⌃↵↑↓←→]/.test(text)) offenders.push(`${key}.${lang}: modifier/arrow symbol`);
       if (/\b(?:Esc|Escape|Enter|Space|Tab|Ctrl|Cmd|Option|Alt)\b|Shift\+|방향키|엔터/.test(text)) offenders.push(`${key}.${lang}: named key or modifier`);
-      if (/(?:^|[\s·(])(?:[VHFRGAP])(?:\s+(?:to|select|hand|add|new|reference|Get|preview)|[로을를은는]\s|\s+(?:선택|손|컴포넌트|새|레퍼런스|미리))/.test(text)) {
+      if (/(?:^|[\s·(])(?:[VHFRGAP])(?:\s+(?:to|select|hand|add|new|reference|Get|preview)|[로을를은는]\s|\s+(?:선택|고르기|손|컴포넌트|블록|새|레퍼런스|미리))/.test(text)) {
         offenders.push(`${key}.${lang}: single-letter shortcut`);
       }
     }
