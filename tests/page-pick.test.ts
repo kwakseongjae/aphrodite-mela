@@ -64,3 +64,48 @@ test('이 페이지만 보기 is in the card of a selected page, first in the ca
   await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
   assert.equal(await page.locator(`#command-list [data-action="page-view"][data-id="${id}"]`).count(),1);
 });
+
+/* 0.3-SF: whichever way the card was opened, the page it shows wears the ring and the blue name, and no other page does. */
+const rings=()=>rig.page.locator('.space-frame.is-picked').evaluateAll(all=>all.map(el=>(el as HTMLElement).dataset.pageId));
+const picked=(id:string)=>rig.page.waitForFunction(id=>document.querySelector('#app')?.getAttribute('data-page-picked')===id,id,{timeout:5_000});
+const shield=(id:string)=>rig.page.locator(`.space-frame[data-page-id="${id}"] .board-shield`).click({position:{x:40,y:40}});
+async function marked(id:string,why:string){
+  await picked(id).catch(()=>assert.fail(`${why}: no page is marked`));
+  assert.deepEqual(await rings(),[id],`${why}: that page and only that page`);
+  assert.equal(await rig.page.locator(`.space-frame[data-page-id="${id}"]`).evaluate(el=>getComputedStyle(el).outlineStyle),'solid',`${why}: the ring is drawn`);
+  assert.equal(await colour(`.space-frame[data-page-id="${id}"] .ui-frame-name`),await token('--ui-select-text'),`${why}: its name is blue`);
+  assert.equal(await rig.page.locator('.studio').getAttribute('data-card'),'shown',`${why}: the card is open`);
+  assert.equal(await rig.page.locator(`.ui-frame-card .ui-card-page [data-action="page-view"][data-id="${id}"]`).count(),1,`${why}: the card is that page's`);
+}
+async function unmarked(why:string){await picked('').catch(()=>assert.fail(`${why}: a page is still marked`));assert.deepEqual(await rings(),[],why);}
+
+test('the page whose card is open is marked, by its body, its name or the icon beside it, and the mark follows the next one picked',async()=>{
+  const {page}=rig;await page.evaluate("scene.freePages(['One','Two','Three'])");
+  assert.deepEqual(await rings(),[],'nothing is picked as the board opens');
+  await shield('free-0');await marked('free-0','the open page, by its body');
+  await shield('free-1');await marked('free-1','another page, by its body');
+  await page.locator('.space-frame[data-page-id="free-2"] .frame-name svg, .space-frame[data-page-id="free-2"] .frame-name i').first().click();await marked('free-2','another page, by its icon');
+  await page.locator('.space-frame[data-page-id="free-0"] .ui-frame-name').click();await marked('free-0','another page, by its name');
+});
+
+test('the mark goes when the card closes, and comes with the card opened from the layers or from Quick actions',async()=>{
+  const {page}=rig;await page.evaluate("scene.freePages(['One','Two'])");
+  await shield('free-1');await marked('free-1','by its body');
+  await page.keyboard.press('Escape');await unmarked('Escape closes the card');
+  await shield('free-1');await marked('free-1','picked again');
+  await page.locator('#canvas-scroll').click({position:{x:720,y:860}});await unmarked('a press on the empty board');
+  await page.evaluate("scene.view('layers')");
+  await page.locator('.pages-list [data-action="page"][data-id="free-0"]').click();await marked('free-0','from the layers');
+  await page.keyboard.press('Escape');await unmarked('closed again');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('Show properties');await page.keyboard.press('Enter');
+  await marked('free-0','from Quick actions');
+});
+
+test('a pinned card stays when nothing is picked, and marks no page then',async()=>{
+  const {page}=rig;await page.evaluate("scene.freePages(['One','Two'])");
+  await shield('free-0');await marked('free-0','by its body');
+  await page.locator('.ui-frame-card [data-action="card-pin"]').click();await marked('free-0','pinned');
+  await page.locator('#canvas-scroll').click({position:{x:720,y:860}});await unmarked('a press on the empty board');
+  assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','the pinned card stays');
+  await shield('free-1');await marked('free-1','picked under a pinned card');
+});
