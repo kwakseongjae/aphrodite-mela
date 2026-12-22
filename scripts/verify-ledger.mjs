@@ -523,12 +523,15 @@ check('a file reaches a picker the person opened only from the file chooser', as
 
 /** The page seen on its own before Edit in the app, so the row can say it is the one that opened. */
 let viewed = '';
+/** The page that was open before the caption was written on another. */
+let captioned = '';
 /** One control per row; `setup` is not measured, `run` must make exactly one change. */
 const person = {
   'edit.move': {source: 'editor:change', setup: () => select('features'), run: () => pressAt('.inspector [data-action="move-up"]')},
   'edit.duplicate': {source: 'editor:change', setup: () => select('features'), run: () => pressAt('.inspector [data-action="duplicate-block"]')},
   'edit.delete': {source: 'editor:change', setup: () => select('cta'), run: () => pressAt('.inspector [data-action="delete-block"]')},
-  'edit.variant': {source: 'editor:change', setup: () => select('hero'), run: () => typeInto('[data-kit-option="placeholder"]', 'A caption by hand')},
+  // The caption is drawn, and so has a field, only where a hero has no picture: the one on the board's mobile page.
+  'edit.variant': {source: 'editor:change', setup: async () => { captioned = await evaluate(`document.querySelector('.space-frame.active').dataset.pageId`); await personPresses('page', {id: 'fixture-7'}); await sleep(300); await select('hero'); }, run: () => typeInto('.inspector [data-kit-option="placeholder"]', 'A caption by hand'), after: () => personPresses('page', {id: captioned})},
   'edit.layout': {source: 'pointer:move', setup: async () => { await frameInView(); await select(1); await frameInView(); }, run: async () => drag(await at('.space-frame.active .block-wrap.selected'), await at('.space-frame.active .block-wrap[data-block-id]:not(.selected)'), 12)},
   'edit.image': {source: 'collection:image', setup: () => select('products'), run: () => pressAt('.inspector [data-action="collection-image-clear"][data-index="0"]')},
   // An older board's reference picture (the board under test holds one), taken out from the panel.
@@ -626,7 +629,8 @@ check('a component the person drags to another place on the canvas is theirs', a
 });
 
 check('a layer the person drags to a new place is theirs', async () => {
-  await evaluate(`(() => { const b = document.createElement('button'); b.dataset.action = 'tab'; b.dataset.tab = 'layers'; document.querySelector('#app').append(b); b.click(); b.remove(); return true; })()`);
+  // The layers are a view of the left panel, which the person opens from its head.
+  await chooseView('layers');
   await sleep(300);
   // Both rows are measured after one scroll: scrolling to the second could move the first out from under its measure.
   const grips = await evaluate(`(() => { const pair = [...document.querySelectorAll('[data-layer-grip]')].slice(1, 3); pair[0]?.scrollIntoView({block: 'center'}); return pair.map(g => { const r = g.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height}; }); })()`);
