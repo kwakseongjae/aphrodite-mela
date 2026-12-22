@@ -13,7 +13,7 @@ const say=(language:Language,en:string,ko:string)=>language==='ko'?ko:en;
 const foot=(...buttons:string[])=>`<div class="ui-home-form-foot">${buttons.join('')}</div>`;
 
 export function renameDialogHtml(language:Language,project:Pick<Project,'id'|'name'>){
-  return `<form id="hub-rename-form" class="ui-home-form"><input type="hidden" name="projectId" value="${esc(project.id)}"><label class="ui-label">${say(language,'Board name','보드 이름')}<input class="ui-input" name="name" required maxlength="100" value="${esc(project.name)}"></label>${foot(`<button class="ui-btn ui-btn-primary ui-btn-md" type="submit">${say(language,'Rename board','보드 이름 변경')}</button>`)}</form>`;
+  return `<form id="hub-rename-form" class="ui-home-form"><input type="hidden" name="projectId" value="${esc(project.id)}"><label class="ui-label">${say(language,'Board name','보드 이름')}<input class="ui-input" name="name" autocomplete="off" required maxlength="100" value="${esc(project.name)}"></label>${foot(`<button class="ui-btn ui-btn-primary ui-btn-md" type="submit">${say(language,'Rename board','보드 이름 변경')}</button>`)}</form>`;
 }
 
 /** The answer that loses nothing comes first. */

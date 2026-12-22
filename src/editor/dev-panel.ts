@@ -134,7 +134,7 @@ function copyButton(key: string, label: string) {
 }
 
 function copyArea(key: string, value: string) {
-  return `<textarea hidden readonly data-copy="${esc(key)}" aria-hidden="true">${esc(value)}</textarea>`;
+  return `<textarea hidden readonly data-copy="${esc(key)}" autocomplete="off" aria-hidden="true">${esc(value)}</textarea>`;
 }
 
 function tokensJson(project: Project): string {

@@ -106,9 +106,8 @@ export function releaseBrowserTransport(browser:Browser){
   return released;
 }
 
-/** Boot the working editor in a real browser. Everything is served from memory, including the few
- * test-only doors for arranging a sheet, a toast or an agent lease between native key events. */
-export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDefaultArgs'>={}){
+/** The working editor bundled in memory, with the test-only doors below: for keyboardBrowser, and for a test that opens it in a browser of its own. */
+export async function editorBundle(){
   const main=await readFile('src/main.ts','utf8');
   const fixture=`
     // A card selection can still move the camera after the arrival timer, in a layout frame.
@@ -181,11 +180,27 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       drift:(name)=>{project.name=name;},
     }});
   `;
-  const output=await build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';import {personOnlyRow} from './agent/commands.mjs';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',
+  return build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';import {personOnlyRow} from './agent/commands.mjs';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',
     define:{__APP_VERSION__:'"test"',__BOARD_SCHEME__:'"aphrodite"','process.env.NODE_ENV':'"production"'},
     external:['/assets/*','/fonts/*','/brand/*'],plugins:[{name:'raw-text',setup(build){
       build.onLoad({filter:/.*/},async args=>args.suffix==='?raw'?{contents:await readFile(args.path,'utf8'),loader:'text'}:undefined);
     }}]});
+}
+
+/** Every request of a context answered from the bundle: the editor at /, its script and its sheet beside it. */
+export function serveEditor(ctx:BrowserContext,output:Awaited<ReturnType<typeof editorBundle>>){
+  return ctx.route('**/*',route=>{
+    const url=new URL(route.request().url()),file=output.outputFiles.find(f=>f.path.endsWith(url.pathname));
+    if(file&&url.pathname!=='/')return route.fulfill({body:file.text,contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript'});
+    if(url.pathname==='/')return route.fulfill({body:'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/editor.css"><div id="app"></div><div id="modal-root"></div><div id="toast" class="ui-toast-stack"></div><script src="/editor.js"></script>',contentType:'text/html'});
+    return route.fulfill({status:404,body:''});
+  });
+}
+
+/** Boot the working editor in a real browser. Everything is served from memory, including the few
+ * test-only doors for arranging a sheet, a toast or an agent lease between native key events. */
+export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDefaultArgs'>={}){
+  const output=await editorBundle();
   const executablePath=process.env.CHROME_BIN;
   // Full "Chrome for Testing" build presence indicates Playwright browsers are installed; default headless launch runs Playwright's headless shell multi-process.
   const hasPlaywrightFullBuild=existsSync(chromium.executablePath());
@@ -249,12 +264,7 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
     return closing;
   };
   try{
-    const serve=(ctx:BrowserContext)=>ctx.route('**/*',route=>{
-      const url=new URL(route.request().url()),file=output.outputFiles.find(f=>f.path.endsWith(url.pathname));
-      if(file&&url.pathname!=='/')return route.fulfill({body:file.text,contentType:url.pathname.endsWith('.css')?'text/css':'text/javascript'});
-      if(url.pathname==='/')return route.fulfill({body:'<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/editor.css"><div id="app"></div><div id="modal-root"></div><div id="toast" class="ui-toast-stack"></div><script src="/editor.js"></script>',contentType:'text/html'});
-      return route.fulfill({status:404,body:''});
-    });
+    const serve=(ctx:BrowserContext)=>serveEditor(ctx,output);
     const openPage=async(timeoutMs=3_000)=>{
       const ctx=await browser.newContext();
       try{
