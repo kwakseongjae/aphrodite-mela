@@ -354,6 +354,7 @@ test('a failed write switches this window in either direction and the other wind
     assert.equal(await shownLock(other),'false');
 
     await menuLock(other);
+    await savedLock(id,'true');
     await clearReceipts(page);
     const offMessages=await observeReceipts(page,()=>quick('보기 전용'));
     assertOnlyReceipt(offMessages,/저장하지 못해서 이 창을 닫을 때까지만 보기 전용이 꺼져 있어요/);
