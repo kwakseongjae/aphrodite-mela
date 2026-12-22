@@ -74,14 +74,14 @@ test('the picture can be taken out of a board that has no page of sections left'
   await page.locator(remove).click();assert.equal('reference' in await board(),false);
 });
 
-const choice='[data-export-brief]',words=/people who read at night/;
+const choice='[data-export-brief]',words=/left for a cheaper shop/;
 async function saved(action:string){const [file]=await Promise.all([rig.page.waitForEvent('download',{timeout:20_000}),rig.page.locator(`#modal-root [data-action="${action}"]`).click()]);const files=unzipSync(new Uint8Array(await readFile(await file.path())));return Object.entries(files).filter(([n])=>/json$|md$|html$/.test(n)).map(([n,b])=>[n,strFromU8(b)] as const);}
 const openExport=async()=>{await rig.page.locator('.ui-cluster [data-action="export"]').click();await rig.page.locator('#modal-root [data-action="download-board-file"]').waitFor();};
 
 test('the export dialog says an old board\'s description goes along, in its own words, and both files go without it once it is left out',async()=>{
   await open();const {page}=rig;await openExport();
   assert.equal(await page.locator(choice).count(),1);assert.equal(await page.locator(choice).isChecked(),true);
-  assert.match(await page.locator('.export-brief').innerText(),/예전에 적은 설명도 함께 담기[\s\S]*people who read at night/);
+  assert.match(await page.locator('.export-brief').innerText(),/예전에 적은 설명도 함께 담기[\s\S]*For us only: win back/);
   for(const action of ['download-board-file','download-bundle'])assert.ok((await saved(action)).some(([,text])=>words.test(text)),action+': said, and so it is');
   await page.locator('#modal-root .ui-check:has([data-export-brief])').click();
   for(const action of ['download-board-file','download-bundle']){

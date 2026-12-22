@@ -113,4 +113,5 @@
 .ui-props-picture > span[aria-hidden] > .ui-icon { color: var(--ui-text-2); }
 .ui-props-picture > .ui-row-name { flex: 1 1 auto; }
 .ui-props-picture > .ui-btn:first-of-type { margin-left: auto; }
-.ui-assets-reference { display: block; width: 100%; height: auto; margin: 0 0 var(--ui-space-4); border-radius: var(--ui-radius-2); }
+.ui-side.library .section-label:has(+ .ui-assets-reference) { padding-right: var(--ui-space-4); }
+.ui-assets-reference { display: block; width: calc(100% - 2 * var(--ui-space-4)); height: auto; margin: 0 var(--ui-space-4) var(--ui-space-4); border-radius: var(--ui-radius-2); }

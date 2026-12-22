@@ -2,7 +2,7 @@
  "version": 1,
  "id": "board-from-0-2-5",
  "name": "Lamp shop",
- "brief": "A quiet lamp shop for people who read at night.",
+ "brief": "For us only: win back the readers who left for a cheaper shop.",
  "system": {
   "id": "atelier",
   "name": "Atelier",
@@ -211,7 +211,7 @@
  ],
  "activePageId": "page-1",
  "reference": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAIAAAA7ljmRAAAAEElEQVR4nGPYMS0DjhhwcgCUUhSJjyNFOwAAAABJRU5ErkJggg==",
- "approvedFingerprint": "4385:35d22d9e:d3b788da",
+ "approvedFingerprint": "4400:51174acc:d574ab1a",
  "contentLanguage": "ko",
  "shelf": [
   {

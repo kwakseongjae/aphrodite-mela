@@ -292,6 +292,7 @@ export const words={
   'item.mediaWhy':pair('This file is kept as it is. Put another file on the board to have one beside it.','이 파일은 그대로 보관돼요. 다른 파일을 쓰려면 보드에 새로 놓아 주세요.'),
   'assets.pickFirst':pair('Select a block that holds a picture, then press one here.','그림이 들어가는 블록을 고른 뒤 여기서 그림을 누르세요.'),
   'assets.reference':pair('Reference picture of this board','이 보드의 레퍼런스 그림'),
+  'assets.referenceRemove':pair('Remove','빼기'),
   'layers.none':pair('This page has no block.','이 페이지에는 블록이 없어요.'),
   'assets.mine':pair('Pictures and videos on this board','이 보드의 그림과 영상'),
   'assets.none':pair('No picture or video is on this board yet.','아직 이 보드에 놓인 그림이나 영상이 없어요.'),

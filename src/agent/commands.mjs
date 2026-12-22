@@ -1308,6 +1308,19 @@ const commandsForScheme = scheme => {
     controls: [screenShortcut('apply-sample', applyImageRefusal), screenShortcut('apply-local', applyImageRefusal), filePicker('block-image'), filePicker('collection-image'), screenShortcut('collection-image-clear', collectionImageRefusal)],
   },
   {
+    /* The picture an older board was drawn from. Nothing puts one on a board now; the person takes it out, since it goes out with the board's files. */
+    id: 'edit.reference',
+    label: {en: 'Take the reference picture off the board', ko: '보드에서 레퍼런스 그림 빼기'},
+    grade: 'edit',
+    input: NOTHING,
+    reason: 'none',
+    revision: 'none',
+    ledger: sources('editor:change'),
+    author: 'person-only',
+    surfaces: UI,
+    controls: [action('remove-reference')],
+  },
+  {
     /* A page switch is an edit with the ledger's view flag: it is undone like one, and hidden from readers by default. */
     id: 'edit.page-switch',
     label: {en: 'Go to a page', ko: '페이지로 이동'},

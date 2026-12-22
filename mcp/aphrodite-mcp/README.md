@@ -160,6 +160,7 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `edit.variant` | screen | edit | ui | `{option?, value?}` | Change the caption or the schedule on a hero’s picture |
 | `edit.layout` | screen | edit | ui | `{layout?, parent?}` | Move a block to another place or frame |
 | `edit.image` | screen | edit | ui | `{image?, index?}` | Put a picture on a component |
+| `edit.reference` | screen (person-only) | edit | ui | `{}` | Take the reference picture off the board |
 | `edit.page-switch` | screen (agent press: `page`) | edit | ui | `{id, nav?: "fit"}` | Go to a page |
 | `edit.page-view-edit` | screen (person-only) | edit | ui | `{}` | Edit the page seen on its own |
 | `edit.page-add` | screen | edit | ui | `{name?, preset?, width?}` | Add a page or a frame |
