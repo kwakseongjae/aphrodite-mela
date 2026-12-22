@@ -115,11 +115,13 @@ export async function editorBundle(){
       while(nudgeTimer||pendingNudgeFrames)await new Promise(requestAnimationFrame);
     }
     let capturedDraft=null;
+    /* The person has the conversation open, as on a board an agent has worked on. */
+    const unfold=()=>{chatAsked=true;render();if(!readCamera(store,project.id))fitAll();};
     Object.assign(window,{scene:{
-      board:(name)=>{markWelcomed();closeModal();openProject(name?newBoard(name):project);},
+      board:(name)=>{markWelcomed();closeModal();openProject(name?newBoard(name):project);unfold();},
       welcome:()=>welcomeModal(),
       /* A board made of sections, saved and opened: what older boards hold. */
-      sample:()=>{markWelcomed();closeModal();const sample=sampleProject(uiLanguage);screen='home';try{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId));}catch{}openProject(sample);},
+      sample:()=>{markWelcomed();closeModal();const sample=sampleProject(uiLanguage);screen='home';try{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId));}catch{}openProject(sample);unfold();},
       sheet:()=>showFatal('test diagnostic'),
       request:()=>window.aphroditeAgent.run('connect',{},'keyboard-test'),
       palette:()=>commandsModal(),
@@ -146,7 +148,7 @@ export async function editorBundle(){
       waitForCardNudge,
       /* The board after the card has moved it, fitted between the panel and the card: every page can be pressed. */
       settle:async()=>{await waitForCardNudge();fitAll();},
-      dispatchBoard:async(home)=>{markWelcomed();openProject(initialProject());selectBlock(currentPage(project).blocks[0].id);
+      dispatchBoard:async(home)=>{markWelcomed();openProject(initialProject());unfold();selectBlock(currentPage(project).blocks[0].id);
         if(home){screen='home';render();}setAllowed(['astra']);refreshConnection();
         await waitForCardNudge();return {blockId:selected,pageId:project.activePageId,revision:agentRevision(project)};},
       resetDoor:(names=[],home=false,fresh=false)=>{askState=null;lease=null;closeModal();setAllowed(names);refreshConnection();

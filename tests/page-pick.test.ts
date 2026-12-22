@@ -62,7 +62,8 @@ test('이 페이지만 보기 is in the card of a selected page, first in the ca
   assert.equal(await first.getAttribute('data-action'),'page-view');assert.equal(await first.getAttribute('data-id'),id);
   await page.keyboard.press('Escape');
   await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
-  assert.equal(await page.locator(`#command-list [data-action="page-view"][data-id="${id}"]`).count(),1);
+  await page.locator('#command-list [data-action="page-view"]').click();
+  await page.waitForFunction(id=>document.querySelector('#app')?.getAttribute('data-page-view')===id,id);await page.keyboard.press('Escape');
 });
 
 /* 0.3-SF: whichever way the card was opened, the page it shows wears the ring and the blue name, and no other page does. */

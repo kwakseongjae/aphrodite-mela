@@ -756,7 +756,7 @@ function showReadBoard(read:ReadBoard,notes:string[]){
 }
 /** Counts boards opened: a handler that waited writes only within the opening it began in (0.3-R fix 2 #5), not the same board opened again. */
 let editSession=0;
-function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';screen='editor';closeModal();render(d);}
+function openProject(next:Project,d?:Dispatch){editSession++;chatAsked=false;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';screen='editor';closeModal();render(d);}
 /**
  * Every edit passes through here. What changed is read off the project before and after (see
  * src/ledger/patch.ts), recorded in the ledger under `d` — who made it, through what, and why — and
@@ -849,7 +849,7 @@ function syncStateAttributes(){
   const page=screen==='editor'?screenPage(project,pageViewId):undefined;
   const block=screen==='editor'?screenSelectedBlock(project,selected,pageViewId):undefined;
   const framed=screen==='editor'&&!pageView;
-  const panel=framed?(bare?'bare':panels.left==='open'?'open':'folded'):'hidden';
+  const panel=framed?(bare?'bare':panelIsOpen()?'open':'folded'):'hidden';
   const card=framed?cardState():'hidden';
   const panelVisible=panel==='open'||panel==='folded'&&!!app.querySelector('.studio.is-peek');
   const topModal=modalRoot.querySelector(':scope > :last-child .modal');
@@ -956,6 +956,9 @@ function refreshConnection(){
   paintMarks();
   const bottom=app.querySelector<HTMLElement>('.ui-frame-bottom');
   if(screen==='editor'&&bottom){
+    const drawn=app.querySelector<HTMLElement>('.studio')?.dataset.panel;
+    // Letting the last agent go leaves an open conversation open; the first one let in unfolds it.
+    if(drawn==='open')chatAsked=true;else if(drawn==='folded'&&panelIsOpen())render();
     const next=document.createElement('template');next.innerHTML=requestBarHtml();morph(bottom,next.content);
     const chat=app.querySelector<HTMLElement>('#panel-body[data-view="chat"]');
     if(chat)chat.innerHTML=panelBodyHtml(visiblePages(project),currentPage(project),hasSectionPage(project));
@@ -1152,9 +1155,9 @@ function render(d?:Dispatch) {
   const presetIcon:Record<FramePreset,string>={desktop:icon('monitor'),tablet:icon('tablet'),mobile:icon('smartphone'),custom:icon('monitor')};
   // 0.3-L4b: the untouched starter page is not drawn or listed, and the section tools wait for a section page (src/editor/starter.ts).
   const sections=hasSectionPage(project),shown=visiblePages(project),boardOnly=!sections,tabs=sections?(['components', 'layers', 'assets', 'archive'] as const):tab==='archive'?(['archive'] as const):[];
-  const fs:FrameState={language:uiLanguage,panelOpen:panels.left==='open',boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,sections,empty:!shown.length,emptyWhy:nothingToSee(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card};
+  const fs:FrameState={language:uiLanguage,panelOpen:panelIsOpen(),boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,sections,empty:!shown.length,emptyWhy:nothingToSee(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card};
   paintApp(`
-  <div class="studio" data-keep="studio" data-panel="${bare?'bare':panels.left==='open'?'open':'folded'}" data-panel-pin="${pins.panel}" data-card="${cardState()}" data-card-arriving="${cardArriving}" data-card-pin="${pins.card}">
+  <div class="studio" data-keep="studio" data-panel="${bare?'bare':panelIsOpen()?'open':'folded'}" data-panel-pin="${pins.panel}" data-card="${cardState()}" data-card-arriving="${cardArriving}" data-card-pin="${pins.card}">
     <main class="workbench" data-keep="workbench">
 
       <div class="canvas-scroll space ui-floor" id="canvas-scroll" data-keep="space" data-tool="${dockTool}"><div class="space-world" id="space-world" data-keep="world">${project.pages.map(p=>{const f=project.space!.frames[p.id];const active=p.id===page.id;const w=frameWidth(f);const free=isFreePage(p),media=p.kind==='media'?p.media:undefined,item=free||!!media;return `<section class="space-frame ui-board-page ${active?'active':''} ${pagePicked===p.id?'is-picked':''} ${p.proposal?'proposal':''} ${enteredPage===p.id?'entered':''}" data-page-id="${esc(p.id)}"${isStarterPage(project,p)?' hidden':''} data-keep="frame:${esc(p.id)}" style="left:${f.x}px;top:${f.y}px;width:${w}px"><header class="frame-head ui-frame-head"><button type="button" class="frame-name" data-action="page" data-id="${esc(p.id)}" data-frame-handle="${esc(p.id)}" data-tip="${word('frame.handleHint',uiLanguage)}">${media?icon(media.mime.startsWith('video/')?'play':'image'):free?icon('file-code-2'):presetIcon[f.preset]}<span class="ui-frame-name">${esc(p.name)}</span>${p.proposal?`<em class="frame-proposal ui-pill ui-pill-agent">${word('frame.proposal',uiLanguage)} · ${esc(p.proposal.label)}</em>`:''}</button><span class="frame-meta">${frameSizeHtml(p,f,w,active&&!media,item)}</span>${p.proposal?`<span class="frame-proposal-actions"><button type="button" class="ui-btn ui-btn-primary" data-action="proposal-accept" data-id="${esc(p.id)}">${word('frame.useThis',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="proposal-keep" data-id="${esc(p.id)}">${word('frame.keepAsPage',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-quiet" data-action="proposal-discard" data-id="${esc(p.id)}">${word('frame.discard',uiLanguage)}</button></span>`:''}</header>${free?freePageItem(p,f):media?mediaItem(p,media,f):''}${active?`<div class="design-page" id="design-canvas" style="${esc(themeVars(project))}"${item?' hidden':''}><button class="canvas-add" data-action="add-section">${icon('plus')}<span>${page.blocks.length ? word('frame.addASection',uiLanguage) : word('frame.firstComponent',uiLanguage)}</span></button></div>`:item?'':`<div class="design-page design-page-inert" style="${esc(themeVars(project))}">${renderTree(p.blocks,project)}</div>`}</section>`;}).join('')}</div></div>
@@ -1204,6 +1207,11 @@ function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='m
 let panelView:PanelView=(()=>{try{const v=store.getItem('aphrodite-panel-view-v1');return isPanelView(v)?v:'chat';}catch{return 'chat';}})();
 let pins:{panel:boolean;card:boolean}=(()=>{try{const v=JSON.parse(store.getItem('aphrodite-pins-v1')||'{}');return {panel:v.panel===true,card:v.card===true};}catch{return {panel:false,card:false};}})();
 function savePins(){try{store.setItem('aphrodite-pins-v1',JSON.stringify(pins));}catch{/* holds for this launch */}}
+/** The person unfolded the conversation on this board though no agent has been here yet. */
+let chatAsked=false;
+/** The left panel is open: the person's choice, but an empty conversation stays folded until an agent has connected or done something here, or the person unfolds it. */
+function panelIsOpen(){return panels.left==='open'&&(panelView!=='chat'||chatAsked||agentConnected()||agentWork().length>0);}
+function foldPanel(){const open=panelIsOpen();panels={left:open?'collapsed':'open',right:'open'};if(!open)chatAsked=true;savePanels();bare=false;}
 let bare=false,cardOpen=false,cardLeaving=false,cardTimer=0,cardArriving=false,arriveTimer=0;
 /** 0.3-SF: the page the card shows, whichever way the card was opened, and none while a block is selected or the card is put away. Written by syncPagePick alone. */
 let pagePicked='';
@@ -1224,7 +1232,7 @@ let nudgeTimer=0,pendingNudgeFrames=0;
 function cardState(){return bare?'hidden':pins.card?'shown':cardOpen?(cardLeaving?'leaving':'shown'):'hidden';}
 function paintFrameState(){const studio=app.querySelector<HTMLElement>('.studio');if(!studio)return;studio.dataset.card=cardState();studio.dataset.cardPin=String(pins.card);studio.dataset.cardArriving=String(cardArriving);syncPagePick();syncStateAttributes();}
 /** Opens the panel on one of its views (the person's choice, kept for the next launch). */
-function showView(next:PanelView){panelView=next;try{store.setItem('aphrodite-panel-view-v1',next);}catch{/* holds for this launch */}bare=false;if(panels.left!=='open'){panels={left:'open',right:'open'};savePanels();}}
+function showView(next:PanelView){panelView=next;try{store.setItem('aphrodite-panel-view-v1',next);}catch{/* holds for this launch */}bare=false;chatAsked=true;if(panels.left!=='open'){panels={left:'open',right:'open'};savePanels();}}
 /** A double press lands its second press where the first was: as the card comes, it takes no pointer and the board holds still until a double press could no longer be under way; any press in that time keeps the board where it is. */
 function showCard(selectionChanged=false,d?:Dispatch){
   clearTimeout(cardTimer);
@@ -1902,7 +1910,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'dock-hand': dockTool='hand';render(d);break;
     case 'welcome-dismiss': markWelcomed();closeModal();render(d);break;
     // 0.3-N4: one floating panel. ⌘\\ and the panel icon fold and unfold it; the pin is the person's, and the board makes room while it is pinned.
-    case 'panels-all': {panels={left:panels.left==='open'?'collapsed':'open',right:'open'};savePanels();if(bare)bare=false;render(d);break;}
+    case 'panels-all': {foldPanel();render(d);break;}
     case 'panel-pin': {pins={...pins,panel:!pins.panel};savePins();render(d);break;}
     case 'card-pin': {pins={...pins,card:!pins.card};savePins();if(!pins.card&&!cardOpen)hideCardSoon(true);render(d);break;}
     case 'panel-view': {const next=el.dataset.view;if(!isPanelView(next)){fail('panel-view requires data.view ("chat", "layers", or "assets").',400);break;}showView(next);render(d);break;}
@@ -2875,7 +2883,7 @@ installPops(hydrateIconsIn);
 registerPop('connection',()=>connectMarkNow(true));
 registerPop('help',()=>helpMenuItems(uiLanguage,undefined,theme));
 /** The frame's menus (src/editor/frame.ts frameMenus), drawn each time one opens. */
-const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panels.left==='open',viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:project.pages.length===1,theme,pageId:shownPage(project).id},themeRows(theme,uiLanguage));
+const menuNow=()=>frameMenus({language:uiLanguage,panelOpen:panelIsOpen(),viewOnly:viewOnlyNow(),media:!!shownPage(project).media,section:!shownPage(project).kind,onlyPage:project.pages.length===1,theme,pageId:shownPage(project).id},themeRows(theme,uiLanguage));
 for(const id of ['rail-new','rail-file','rail-block','rail-more','theme','board','zoom','card-more'])registerPop(id,()=>menuNow()[id]);
 registerPop('frame-width',widthMenuHtml);
 /** The panel's one highlight sits under its view; set from the tab drawn, so a change of view slides it there. */
@@ -3069,7 +3077,7 @@ document.addEventListener('keydown', e => {
   if(screen==='home'){if(e.key==='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();document.querySelector<HTMLInputElement>('#project-search')?.focus();}return;}
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); history(e.shiftKey ? 'redo' : 'undo', who(e)); }
   else if ((e.metaKey||e.ctrlKey)&&e.shiftKey&&(e.code==='Backslash'||e.key==='\\'||e.key==='|')) { e.preventDefault(); bare=!bare; closePops(); render(); }
-  else if ((e.metaKey||e.ctrlKey)&&(e.code==='Backslash'||e.key==='\\')) { e.preventDefault(); panels={left:panels.left==='open'?'collapsed':'open',right:'open'}; savePanels(); if(bare)bare=false; render(); }
+  else if ((e.metaKey||e.ctrlKey)&&(e.code==='Backslash'||e.key==='\\')) { e.preventDefault(); foldPanel(); render(); }
   else if (e.key === 'Enter' && (e.target as HTMLElement).dataset.blockId) { selectBlock((e.target as HTMLElement).dataset.blockId!); document.querySelector<HTMLTextAreaElement>('[data-field="title"]')?.focus(); }
 });
 installPatternRuntime(document);

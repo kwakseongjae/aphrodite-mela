@@ -260,3 +260,26 @@ test('P sees the page on its own whatever kind it is, a mobile page at its own w
   await page.keyboard.press('p');await page.locator('iframe.page-view-frame').waitFor();
   await page.keyboard.press('Escape');
 });
+
+test('an empty conversation is folded until an agent connects or has worked here, the person can unfold it, and a folded panel stays folded',async()=>{
+  const {page}=rig,panel=()=>page.locator('.studio').getAttribute('data-panel');
+  await page.evaluate('scene.sample()');await page.evaluate('scene.home()');
+  const open=async()=>{await page.locator('[data-action="hub-open"]').first().click();await page.locator('.studio').waitFor();};
+  await open();
+  assert.equal(await panel(),'folded','no agent has been here');
+  assert.equal(await page.locator('#app').getAttribute('data-panel'),'folded');
+  await page.locator('[data-action="panels-all"]').click();
+  assert.equal(await panel(),'open','the person unfolds it');assert.ok(await page.locator('.ui-frame-chat-none').isVisible());
+  await page.keyboard.press('Meta+Backslash');assert.equal(await panel(),'folded');
+  await page.keyboard.press('Meta+Backslash');assert.equal(await panel(),'open');
+  await page.evaluate('scene.home()');await open();
+  assert.equal(await panel(),'folded','the next board starts folded again');
+  await page.evaluate('scene.mark()');
+  assert.equal(await panel(),'open','it unfolds as an agent is let in');
+  assert.ok((await page.evaluate<{ok?:boolean}>('scene.titleEdit("Set by the agent")')).ok);
+  await page.evaluate("scene.resetDoor([])");
+  assert.equal(await panel(),'open');assert.match(await page.locator('.ui-frame-chat-list').innerText(),/Set the block title/,'and what the agent did stays readable');
+  await page.locator('#view-layers').click();
+  await page.evaluate('scene.home()');await open();
+  assert.equal(await panel(),'open','another view the person keeps open stays open');
+});
