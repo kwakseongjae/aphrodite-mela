@@ -109,7 +109,7 @@ test('rule 3: 보기 전용 is in sight whenever it is on: folded, picked, on ev
   await page.evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());await page.keyboard.press('h');
   assert.equal(await page.locator('#canvas-scroll').getAttribute('data-tool'),'hand');
   assert.equal(await page.locator('#canvas-scroll').evaluate(el=>getComputedStyle(el).cursor),'grab');
-  await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('dock-hand');await page.locator('#command-list [data-action="dock-hand"]').waitFor();
   assert.equal(await page.locator('#command-list [data-action="dock-hand"] .ui-quick-check').count()+await page.locator('#command-list [data-action="dock-hand"][aria-checked="true"]').count()>0,true,'빠른 실행 shows which tool is held');
   await page.keyboard.press('Escape');await page.keyboard.press('v');
   // The other things a person sets (the folds, the pins, the view, the tab) change where things are, never what a press does: rule 5.
@@ -138,7 +138,7 @@ test('rule 5: folding the panel or leaving only the board changes what is seen, 
   const rows=async()=>{await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();const got=await page.locator('#command-list [data-palette]').evaluateAll(els=>els.map(e=>JSON.stringify([Object.entries((e as HTMLElement).dataset).sort(),e.getAttribute('aria-disabled'),(e.textContent??'').trim()])).sort());await page.keyboard.press('Escape');return got;};
   const hand=async()=>{
     for(const [action,tool] of [['dock-hand','hand'],['dock-select','select']]){
-      await page.keyboard.press('Meta+k');await page.locator('[data-palette][data-action="'+action+'"]').last().click();
+      await page.keyboard.press('Meta+k');await page.locator('#command-search').fill(action);await page.locator('[data-palette][data-action="'+action+'"]').last().click();
       assert.equal(await page.locator('#canvas-scroll').getAttribute('data-tool'),tool);
     }
   };

@@ -168,8 +168,7 @@ export const words={
   'qa.export':pair('Export','내보내기',['Export handoff (ZIP, prompt, DESIGN.md, SCENE.json)','핸드오프 내보내기 (ZIP, 프롬프트, DESIGN.md, SCENE.json)','zip','handoff','핸드오프']),
   'qa.download-page-html':pair('Save the selected page as HTML','고른 페이지를 HTML 파일로 저장',['Save the picked page as HTML','html']),
   'qa.save':pair('Save a backup file','백업 파일로 저장',['Save a backup file (.aphrodite.json)','백업 파일로 저장 (.aphrodite.json)','Save project file','프로젝트 파일 저장']),
-  'qa.language':pair('Language','언어',['Language / 언어']),
-  'qa.content-language':pair('Content language','콘텐츠 언어',['Content language settings','콘텐츠 언어 설정']),
+  'qa.language':pair('Language','언어',['Language / 언어','content language','콘텐츠 언어']),
   'qa.home':pair('All boards','보드 목록으로',['All boards (home)','보드 목록(홈)','All projects (home)','프로젝트 목록(홈)']),
   'qa.archive':pair('Open the Archive','아카이브 열기',['Open the Archive (saved references)','Archive 열기','Archive 열기 (모아 둔 레퍼런스)','archive','아카이브','레퍼런스','참고']),
   // 빠른 실행: why a row cannot run now

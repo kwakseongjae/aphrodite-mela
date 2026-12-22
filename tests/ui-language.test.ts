@@ -12,7 +12,7 @@ test('device UI preference is separate from project and safely handles invalid s
  data.set(UI_LANGUAGE_KEY,'fr');assert.equal(readUiLanguage(storage),'en');
  assert.equal(readUiLanguage({getItem(){throw new Error('unavailable');}}),'en');
  assert.throws(()=>saveUiLanguage({setItem(){throw new Error('full');}},'en'),/full/);
- assert.match(languageSettingsHtml('ko'),/앱 조작 언어/);assert.doesNotMatch(languageSettingsHtml('ko'),/name="contentLanguage"/);
+ assert.match(languageSettingsHtml('ko'),/앱 언어/);assert.doesNotMatch(languageSettingsHtml('ko'),/name="contentLanguage"/);
 });
 test('content preference can change with no fill operation; content preserved and approval invalidated',()=>{
  const p=initialProject();p.approvedFingerprint=fingerprint(p);const snapshot=JSON.stringify(p),pages=JSON.stringify(p.pages);

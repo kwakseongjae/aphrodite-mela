@@ -94,7 +94,7 @@ test('Quick actions draws no ring on its field, and every row is focused inside 
   const look=await field.evaluate(el=>{const s=getComputedStyle(el),box=getComputedStyle(el.parentElement!);return {shadow:s.boxShadow,outline:s.outlineStyle==='none'?'none':s.outlineWidth,parentShadow:box.boxShadow,border:box.borderTopWidth};});
   assert.equal(look.shadow,'none');assert.equal(look.outline,'none');assert.equal(look.parentShadow,'none');assert.equal(parseFloat(look.border),0,'the field has no border to turn');
   const rows=await page.evaluate(()=>document.querySelectorAll('#command-list [data-palette]').length);
-  assert.ok(rows>=20,'the list has its rows');
+  assert.ok(rows>=10,'the list has its rows');
   const window=await measure('#command-list',true);
   assert.equal(window.count,rows,'every result actually took focus');
   assert.deepEqual(window.cuts,[],report(window.cuts));

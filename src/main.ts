@@ -1548,7 +1548,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
   if(act&&await archive.handle(act,el,pickFile.bind(null,d),agentFail))return;
   if(bound&&!currentCardTarget(el.dataset))return;
   switch (act) {
-    case 'language-settings':showModal(ui('Language','언어'),ui('Interface and content are separate preferences.','앱 조작 언어와 콘텐츠 언어는 별개의 설정입니다.'),languageSettingsHtml(uiLanguage,screen==='editor'?(project.contentLanguage??'en'):undefined));break;
+    case 'language-settings':showModal(ui('Language','언어'),'',languageSettingsHtml(uiLanguage,screen==='editor'&&hasSectionPage(project)?(project.contentLanguage??'en'):undefined));break;
     case 'vault-open': vaultProjectId=el.dataset.id||project.id;vaultState=undefined;await showVault(true,d);break;
     case 'vault-refresh': await showVault(true,d);break;
     case 'vault-back': await showVault(false,d);break;
@@ -1901,7 +1901,7 @@ document.addEventListener('submit', async e => {
     try{saveUiLanguage(store,nextUi);}catch{toast(ui('Could not save interface preference. Nothing changed.','언어 설정을 저장하지 못했습니다. 변경하지 않았습니다.'));return;}
     uiLanguage=nextUi;
     if(d&&screen==='editor'&&isLanguage(nextContent)&&nextContent!==(project.contentLanguage??'en'))commit(()=>setContentLanguage(project,nextContent),d,'edit.content-language',{source:'project:content-language',updateUI:false});
-    closeModal();render();toast(ui('Language preferences saved. Existing copy preserved.','언어 설정을 저장했습니다. 기존 문구는 유지됩니다.'));return;
+    closeModal();render();toast(ui('The language was saved.','언어를 저장했어요.'));return;
   }
   // The forms below change the design; `d!` there is this line's doing.
   if (['rename-form', 'page-rename-form'].includes(form.id) && !d) return;

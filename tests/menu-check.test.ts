@@ -29,9 +29,9 @@ test('every menu that marks a current choice puts one green check at the row\'s 
     checksAtTheEnd(menuSelectHtml([{value:'desktop',label:'Desktop',selected:true,disabled:false},{value:'tablet',label:'Tablet',selected:false,disabled:false}],{disabled:false,label:'Width'}),/menuitemradio/,'a list of choices');
     const book=defaultBook(language);
     checksAtTheEnd(workspaceSwitcherHtml({...book,workspaces:[...book.workspaces,{...book.workspaces[0],id:'second',name:'Second'}]},{},language),/data-action="ws-switch"/,'workspaces');
-    const palette=commandPaletteHtml(commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',theme:'dark',tool:'select'}),'',language);
-    checksAtTheEnd(palette,/data-action="hub-theme"/,'quick actions theme',r=>/data-scheme="dark"/.test(r));
-    checksAtTheEnd(palette,/data-action="dock-(select|hand)"/,'quick actions tool',r=>/data-action="dock-select"/.test(r));
+    const palette=(query:string)=>commandPaletteHtml(commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',theme:'dark',tool:'select'}),query,language);
+    checksAtTheEnd(palette('hub-theme'),/data-action="hub-theme"/,'quick actions theme',r=>/data-scheme="dark"/.test(r));
+    checksAtTheEnd(palette('dock-'),/data-action="dock-(select|hand)"/,'quick actions tool',r=>/data-action="dock-select"/.test(r));
   }
 });
 

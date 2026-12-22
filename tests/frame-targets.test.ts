@@ -15,7 +15,7 @@ beforeEach(async()=>{
 });
 const board=async()=>JSON.parse(await rig.page.evaluate('scene.boardJson()') as string);
 async function quick(action:string){
-  const {page}=rig;await page.keyboard.press('Meta+k');
+  const {page}=rig;await page.keyboard.press('Meta+k');await page.locator('#command-search').fill(action);
   await page.locator('#command-list [data-action="'+action+'"]').first().click();
 }
 async function openFilePicker(kind='pick-html'){
@@ -160,7 +160,7 @@ test('Properties opens from the bare board and a picture has no enabled Code row
   const {page}=rig;await page.evaluate('scene.item("media")');
   await page.keyboard.press('Meta+Shift+Backslash');await quick('card-tab');
   assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown');
-  await page.keyboard.press('Meta+k');const code=page.locator('[data-palette][data-tab="code"]');
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('card-tab');const code=page.locator('[data-palette][data-tab="code"]');
   assert.equal(await code.getAttribute('aria-disabled'),'true');
   assert.match(await code.locator('.ui-quick-why').innerText(),/picture|video/i);
 });

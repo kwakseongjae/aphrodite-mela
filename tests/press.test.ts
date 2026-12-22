@@ -128,7 +128,7 @@ test('Enter on Draw again never redoes an approval on the palette exposed by red
   // The approval and its Undo are ordinary trusted presses, leaving a real Redo on the palette.
   await scene('approveControl');await page.locator('#test-approve').press('Enter');
   assert.equal(await scene('approved'),true);await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);
-  await scene('palette');const redo=page.locator('[data-palette][data-action="redo"]');await redo.focus();
+  await scene('palette');await page.locator('#command-search').fill('redo');const redo=page.locator('[data-palette][data-action="redo"]').first();await redo.focus();
   await redo.evaluate(el=>el.classList.add('is-active'));await scene('sheet');
   await page.keyboard.down('Enter');await page.keyboard.up('Enter');
   assert.equal(await page.locator('.fatal-scrim').count(),0);assert.equal(await scene('approved'),false);

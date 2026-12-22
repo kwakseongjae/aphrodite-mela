@@ -47,7 +47,6 @@ export const kept:Record<string,string>={
   'The file is removed from the folder. Any block still using it shows a gap until you pick another.':LIST,
   'Keep the board as a file and pick it up again any time.':'"pick it up again" is resuming work, not selecting',
   // i18n.ts
-  '번역 적용: 홈, 편집기 화면, 주요 조작, Get Vibe. 일부 진단·기술 식별자와 에이전트용 aria-label은 영어로 남습니다.':SCREEN+' (the editor\'s screens)',
   '디자인 시스템 선택':CHOOSE,
   // other modules
   'A screen-first Latin sans with a tall x-height for dense UI.':SCREEN+' (a typeface made for screens)',

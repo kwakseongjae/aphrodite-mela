@@ -137,7 +137,8 @@ test('a row that cannot run now is greyed with its reason, never lit, and comes 
   const html=commandPaletteHtml(table,'','en');
   const undo=/<button[^>]*data-action="undo"[^>]*>[\s\S]*?<\/button>/.exec(html)![0];
   assert.match(undo,/aria-disabled="true"/);assert.match(undo,/There is nothing to undo yet\./);assert.doesNotMatch(undo,/is-active/);
-  for(const action of ['duplicate-page','download-page-html','page-view','zoom-frame'])assert.match(buttonFor(html,action),/aria-disabled="true"/,action);
+  for(const action of ['duplicate-page','page-view'])assert.match(buttonFor(html,action),/aria-disabled="true"/,action);
+  for(const action of ['download-page-html','zoom-frame'])assert.match(buttonFor(commandPaletteHtml(table,action,'en'),action),/aria-disabled="true"/,action);
   assert.equal((html.match(/is-active/g)??[]).length,1,'one row is lit');
   assert.match(/<button[^>]*is-active[^>]*>/.exec(html)![0],/data-action="new-frame"/);
   const found=filterCommands(table,'re','en');
@@ -180,3 +181,18 @@ function buttonFor(html:string,action:string){
   const row=html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g)?.find(b=>b.includes('data-action="'+action+'"'));
   assert.ok(row,action+' is rendered');return row;
 }
+
+test('빠른 실행 opens on at most twelve rows on any board, the recent ones among them and none said twice, and typing finds the rest',()=>{
+  const pages=Array.from({length:30},(_,i)=>({id:'p'+i,name:'Page '+i,active:i===0}));
+  const contexts=[{},{pages:[]},{pages},{pages,section:true,hasSelection:true},{pages,viewOnly:true,media:true}];
+  const recents=[[],[quickKey('export')],[quickKey('hub-theme',{scheme:'dark'}),quickKey('zoom-100'),quickKey('page',{id:'p3',nav:'fit'})]];
+  for(const extra of contexts)for(const recent of recents){
+    const table=commandTable({...ctx,...extra}),html=commandPaletteHtml(table,'','ko',recent);
+    const rows=[...html.matchAll(/<button[^>]*data-palette data-action="([^"]+)"([^>]*)>/g)].map(m=>m[1]+m[2].replace(/.*?( data-[\w-]+="[^"]*")?$/,'$1'));
+    assert.ok(rows.length<=12&&rows.length>=10,rows.length+' rows');
+    assert.equal(new Set(rows).size,rows.length,'none twice: '+rows);
+  }
+  const table=commandTable({...ctx,pages});
+  for(const [query,action] of [['Page 17','page'],['확대','zoom-in'],['어둡게','hub-theme'],['보기 전용','view-only'],['백업','save-project'],['코드','card-tab'],['언어','language-settings']])
+    assert.ok(filterCommands(table,query,'ko').some(c=>c.action===action),query+' finds '+action);
+});

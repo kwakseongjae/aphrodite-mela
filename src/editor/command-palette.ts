@@ -11,10 +11,10 @@ import {shortcutKeys,shortcutKeysPair} from './shortcuts';
  * One row of 빠른 실행 (Quick actions), the window ⌘K opens. `action`/`data` map 1:1 to the existing data-action dispatcher,
  * and the agent's `command` route runs the best match of this same table, so the person's window and the agent reach the same rows.
  * `keys` are one key per cap, space-separated. `off` says why the row cannot run now (shown greyed with the reason); `check`
- * marks the current one of a choice; `typed` keeps a row out of the first view, found by typing (0.3-SF).
+ * marks the current one of a choice. The window opens on the few rows below (`first`); every other one is found by typing.
  */
 export type QuickGroup='board'|'view'|'agent'|'out'|'help';
-export type Command={id:string;action:string;data?:Record<string,string>;en:string;ko:string;group:QuickGroup;icon:string;keys?:string;keywords?:string[];off?:{en:string;ko:string};sub?:{en:string;ko:string};check?:boolean;typed?:true};
+export type Command={id:string;action:string;data?:Record<string,string>;en:string;ko:string;group:QuickGroup;icon:string;keys?:string;keywords?:string[];off?:{en:string;ko:string};sub?:{en:string;ko:string};check?:boolean};
 
 export type PaletteContext={media?:boolean;section?:boolean;tool?:'select'|'hand';hasSelection:boolean;canUndo:boolean;canRedo:boolean;viewport:'desktop'|'mobile';pages?:readonly {id:string;name:string;active:boolean}[];theme?:ThemeChoice;recent?:readonly string[];viewOnly?:boolean};
 
@@ -58,10 +58,9 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('page-html','qa.download-page-html','out',{icon:'file-code-2',action:'download-page-html',...(!page?{off:why('why.page')}:ctx.section?{off:why('why.sectionHtml')}:{})}),
     row('save','qa.save','out',{icon:'download',action:'save-project'}),
     row('language','qa.language','help',{icon:'languages',action:'language-settings'}),
-    row('content-language','qa.content-language','help',{icon:'type',action:'language-settings'}),
     row('shortcuts','help.shortcuts','help',{icon:'keyboard',action:'shortcuts',keys:shortcutKeys('shortcuts')}),
     row('home','qa.home','help',{icon:'house',action:'home'}),
-    row('archive','qa.archive','board',{icon:'archive',action:'tab',data:{tab:'archive'},typed:true}),
+    row('archive','qa.archive','board',{icon:'archive',action:'tab',data:{tab:'archive'}}),
   ];
   if(ctx.hasSelection)base.push(
     row('move-up','qa.move-up','board',{icon:'arrow-up',action:'move-up'}),
@@ -95,6 +94,9 @@ export function filterCommands(commands:Command[],query:string,language:Language
 /** What a run row is remembered by among the recent ones: its action and arguments, as the press carries them. */
 export function quickKey(action:string,data:Record<string,string|undefined>={}){return [action,...Object.keys(data).filter(k=>k!=='action'&&k!=='palette'&&data[k]!==undefined).sort().map(k=>k+'='+data[k])].join(' ');}
 
+/** What 빠른 실행 opens on, the ones worth most first: at most twelve rows with the recent ones among them. */
+export const FIRST_ROWS=12;
+const first=['new-frame','page-view','export','undo','zoom-fit','request','duplicate-page','tidy-frames','agent-connect','shortcuts','board-only','home'];
 const groupOrder:QuickGroup[]=['board','view','agent','out','help'];
 const groupWord:Record<QuickGroup,WordKey>={board:'group.board',view:'group.view',agent:'group.agent',out:'group.out',help:'group.help'};
 
@@ -115,7 +117,8 @@ export function commandPaletteHtml(commands:Command[],query:string,language:Lang
   let items='';
   if(empty){
     const recentRows=recent.map(key=>commands.find(c=>quickKey(c.action,c.data)===key)).filter((c):c is Command=>!!c).slice(0,3);
-    items=section(word('quick.recent',language),recentRows)+groupOrder.map(g=>section(word(groupWord[g],language),commands.filter(c=>c.group===g&&!c.typed))).join('');
+    const ids=first.filter(id=>!recentRows.some(r=>r.id===id)).slice(0,FIRST_ROWS-recentRows.length),shown=commands.filter(c=>ids.includes(c.id));
+    items=section(word('quick.recent',language),recentRows)+groupOrder.map(g=>section(word(groupWord[g],language),shown.filter(c=>c.group===g))).join('');
   }else items=filterCommands(commands,query,language).map(button).join('');
   const none=`<li class="ui-quick-none" role="status">${icon('search-x','ui-icon')}<b>${esc(word('quick.none',language,{q:query.trim()}))}</b><span>${esc(word('quick.noneSub',language))}</span></li>`;
   if(!items)items=none+button(row('request-query','quick.ask','agent',{icon:'message-square',action:'request-focus',data:{request:query}}));

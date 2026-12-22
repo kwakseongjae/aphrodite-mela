@@ -16,7 +16,7 @@ const parts:Record<string,string[]>={
   welcomeKo:['ui-seg','ui-btn-primary'],
   vault:['ui-btn','ui-mono','ui-help','ui-banner'],
   vanished:['ui-banner','ui-btn'],
-  languageEditor:['ui-label','ui-select','ui-btn-primary','ui-help'],
+  languageEditor:['ui-label','ui-select','ui-btn-primary'],
 };
 test('each surface is made of the parts',()=>{
   const missing=Object.entries(parts).flatMap(([state,want])=>{const html=states[state]();return want.filter(p=>!new RegExp('class="[^"]*\\b'+p+'\\b').test(html)).map(p=>state+': '+p);});
