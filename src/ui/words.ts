@@ -154,7 +154,7 @@ export const words={
   'welcome.sample':pair("Start with a sample board","샘플 보드로 시작하기"),
   'welcome.storageDescription':pair("Boards are kept in a folder on this Mac. There is no account and no cloud.","보드는 이 Mac의 폴더에 저장돼요. 계정도 클라우드도 없어요."),
   'welcome.storageTitle':pair("It stays on this Mac","이 Mac에 남아요"),
-  'welcome.fileDescription':pair("A board saves as one file. Whoever receives it opens the same board, pages and history included.","보드는 파일 하나로 저장돼요. 받은 사람은 그 파일로 페이지와 기록까지 같은 보드를 열어요."),
+  'welcome.fileDescription':pair("A board saves as one file. Whoever receives it opens the same board, and you choose whether its change history goes along.","보드는 파일 하나로 저장돼요. 받은 사람은 그 파일로 같은 보드를 열고, 변경 기록을 함께 담을지는 직접 골라요."),
   'welcome.fileTitle':pair("Hand it over as a file","파일 하나로 건네요"),
   'welcome.choiceDescription':pair("You see the pages side by side and pick the one that works. Deciding the direction is always yours.","페이지를 나란히 놓고 보고, 마음에 드는 것을 골라요. 방향을 정하는 건 언제나 사람이에요."),
   'welcome.choiceTitle':pair("You look and choose","보고 고르는 건 사람이에요"),

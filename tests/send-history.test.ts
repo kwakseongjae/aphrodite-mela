@@ -18,7 +18,7 @@ async function saved(action:string){const [file]=await Promise.all([rig.page.wai
 const openExport=async()=>{await rig.page.evaluate(()=>{(document.querySelector('[data-action="close-modal"]') as HTMLElement|null)?.click();});await rig.page.locator('.ui-cluster [data-action="export"]').click();await rig.page.locator('#modal-root [data-action="download-board-file"]').waitFor();};
 
 test('the board file and the handoff leave the history out, and carry it once the person includes it',async()=>{
-  const {page}=rig;await changed();await openExport();
+  const {page}=rig;await page.route('**/assets/*',route=>route.fulfill({body:Buffer.from('iVBORw0KGgo=','base64'),contentType:'image/png'}));await changed();await openExport();
   assert.equal(await page.locator(choice).count(),1,'one choice');assert.equal(await page.locator(choice).isChecked(),false,'left out to begin with');
   let file=await saved('download-board-file');
   assert.deepEqual(file.names.filter(n=>n.startsWith('ledger/')),[]);assert.doesNotMatch(file.names.filter(n=>/json|html/.test(n)).map(file.text).join(),/Set the block title/);
@@ -45,7 +45,8 @@ test('a duplicate starts with no history, undoes its own changes, and leaves the
   assert.equal(copy.ledger,undefined);assert.equal(copy.approvedFingerprint,undefined);assert.equal(first.ledger.changes.length,1);
   assert.equal(copy.pages[0].blocks[0].title,'Changed by an agent','the design is the one that was duplicated');
   await page.locator(`[data-project-id="${copy.id}"] [data-action="hub-open"]`).first().click();await page.locator('.ui-rail').waitFor();
-  await page.evaluate("scene.titleEdit('Changed on the copy')");assert.equal((await board()).pages[0].blocks[0].title,'Changed on the copy');
-  await page.keyboard.press('Meta+z');
-  await page.waitForFunction(()=>JSON.parse((window as any).scene.boardJson()).pages[0].blocks[0].title==='Changed by an agent');
+  const was=(await board()).pages.length,pages=(n:number)=>page.waitForFunction(n=>JSON.parse((window as any).scene.boardJson()).pages.length===n,n,{timeout:10_000});
+  await page.keyboard.press('Meta+k');await page.locator('#command-search').fill('Duplicate');await page.keyboard.press('Enter');await pages(was+1);
+  assert.equal((await board()).ledger.changes.length,1,'its history begins with its own first change');
+  await page.keyboard.press('Meta+z');await pages(was);
 });
