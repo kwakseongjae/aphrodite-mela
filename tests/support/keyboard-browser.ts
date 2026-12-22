@@ -129,6 +129,8 @@ export async function editorBundle(){
       titleEdit:(title)=>{const block=currentPage(project).blocks[0];return window.aphroditeAgent.run('edit',
         {blockId:block.id,field:'title',text:title??block.title,reason:'Set the block title',base_revision:agentRevision(project)},'claude-code');},
       wrote:()=>bumpConnect('claude-code'),
+      /* What Home's connected mark says now, read without leaving the board. */
+      homeMark:()=>{const t=document.createElement('template');t.innerHTML=marksHtml(true);const q=s=>t.content.querySelector(s);return {allowed:q('[data-connect-who]')?.textContent,count:q('[data-connect-writes]')?.textContent,logo:q('[data-connect-mark] img')?.getAttribute('src')??null};},
       page:()=>openPageView(project.activePageId),
       disk:(data=null)=>{window.__TAURI_INTERNALS__={invoke:async cmd=>{
         if(cmd==='workspace_read')return {revision:0,path:'/old',data};

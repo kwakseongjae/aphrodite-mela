@@ -563,7 +563,8 @@ test('zoom-fit, page fit, history leaving/nothing-to-step, and stepRefusals brea
   const approveState = await runAgent('state');
   const approveSeq = String(approveState.seq);
   const approveRev = approveState.revision as string;
-  const writesBefore = await page.locator('[data-connect-writes]').textContent();
+  const homeWrites = () => page.evaluate<{count?: string}>('scene.homeMark()').then(m => m.count);
+  const writesBefore = await homeWrites();
   const refusedUndo = await runAgent('act', {action: 'undo', data: {seq: approveSeq}, reason: 'Try undoing approval.', base_revision: approveRev});
   assert.equal(refusedUndo.status, 403, `undoing approval must return 403: ${JSON.stringify(refusedUndo)}`);
   assert.match(String(refusedUndo.error ?? ''), /person's decision/);
@@ -573,5 +574,5 @@ test('zoom-fit, page fit, history leaving/nothing-to-step, and stepRefusals brea
   assert.equal(stateAfterRefusal.revision, approveRev, 'refused approval undo leaves the board revision unchanged');
   const changesAfterRefusal = await runAgent('changes', {since: Number(approveSeq), include_view: true});
   assert.deepEqual(changesAfterRefusal.changes, [], 'refused approval undo appends no entry to changes');
-  assert.equal(await page.locator('[data-connect-writes]').textContent(), writesBefore, 'refused approval undo increments no connected-agent write count');
+  assert.equal(await homeWrites(), writesBefore, 'refused approval undo increments no connected-agent write count');
 });

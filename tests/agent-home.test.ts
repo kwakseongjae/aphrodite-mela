@@ -515,7 +515,7 @@ test('renaming another board leaves the open board count alone, syncs Home proje
   const {page} = rig;
   const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(Boolean).length;
   const latestToast = () => page.evaluate(() => [...document.querySelectorAll('#toast .ui-toast-text')].map(el => el.textContent?.trim() ?? '').at(-1) ?? '');
-  const connectCount = () => page.evaluate(() => document.querySelector('[data-connect-writes]')?.textContent?.trim() ?? '0');
+  const connectCount = () => page.evaluate<{count?: string}>('scene.homeMark()').then(m => m.count ?? '0');
 
   await page.evaluate('scene.mark()');
   const openA = await runAgent('contract');

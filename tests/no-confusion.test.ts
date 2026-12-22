@@ -122,7 +122,7 @@ test('rule 4: on the frame nothing is switched off in silence: every control tha
     .map(el=>({name:el.getAttribute('aria-label')||el.textContent!.trim(),native:(el as HTMLButtonElement).disabled,why:el.dataset.why??el.querySelector('.ui-quick-why')?.textContent??''})));
   await page.evaluate('scene.board("Empty")');
   const empty=await offs();
-  assert.ok(empty.some(o=>/미리보기|Preview/.test(o.name)),'Preview is off on an empty board, and is checked here');
+  assert.ok(empty.some(o=>/이 페이지만 보기|on its own/.test(o.name)),'seeing one page is off on an empty board, and is checked here');
   await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();
   const duplicate=page.locator('#command-list [data-action="duplicate-page"]'),state=await page.evaluate('scene.boardJson()');
   assert.equal(await duplicate.getAttribute('aria-disabled'),'true');
@@ -151,22 +151,21 @@ test('rule 5: folding the panel or leaving only the board changes what is seen, 
   assert.equal(await page.evaluate(()=>document.activeElement?.id),'request-text','⌘L reaches the request bar from only the board too');
 });
 
-test('rule 6: an agent is named once, the same way, in the 대화 view and on the request bar\'s line, and nowhere else',async()=>{
+test('rule 6: who is connected is said once on the board, in the 대화 view, with the way to disconnect beside it',async()=>{
   const {page}=rig;
   await sample();
   await page.locator('#view-chat').click();
   await page.evaluate(()=>(window as any).aphroditeAgent.run('connect',{},'claude-code'));
   await page.locator('[data-action="ask-allow"]').click();
-  for(const selector of ['.ui-frame-chat .ui-list-title','.ui-bar-agent'])assert.equal(((await page.locator(selector).innerText()).match(/Claude Code/g)??[]).length,1,selector);
+  const named=async(sel:string)=>((await page.locator(sel).allInnerTexts()).join(' ').match(/Claude Code/g)??[]).length;
+  assert.equal(await named('.ui-frame-chat-agent'),1);
+  for(const sel of ['.ui-cluster','.ui-frame-bottom'])assert.equal(await named(sel),0,sel);
+  assert.equal(await page.locator('.studio .connect-mark').count(),0,'no mark at the top right');
   const got=await page.evaluate('scene.titleEdit("Set by the agent")') as {ok?:boolean};
   assert.ok(got.ok);
-  const chat=await page.locator('.ui-frame-panel').innerText(),line=await page.locator('.ui-bar-status').innerText();
-  const name=/Claude Code/.exec(line)?.[0];
-  assert.ok(name,'the request bar names the agent: '+line);
-  assert.equal((line.match(/Claude Code/g)??[]).length,1);
-  assert.equal((chat.match(/Claude Code/g)??[]).length,2,'one connection heading and one change attribution');
-  await page.locator('.connect-mark button').click();await page.locator('.ui-pop [data-action="agent-disconnect"]').click();
-  assert.equal(await page.locator('.ui-frame-chat,.ui-bar-agent,.ui-bar-status').count(),0);
+  assert.equal(await named('.ui-frame-panel'),2,'one connection line and one change attribution');
+  await page.locator('.ui-frame-chat-agent [data-action="agent-connect"]').click();await page.locator('.connect-allowed [data-action="agent-forget"]').click();await page.keyboard.press('Escape');
+  assert.equal(await named('.ui-frame-chat-agent'),0,'let go of');assert.equal(await named('.ui-frame-chat-list'),1,'what it did stays');
   for(const view of ['layers','assets']){await page.locator(`[data-action="panel-view"][data-view="${view}"]`).click();assert.doesNotMatch(await page.locator('.ui-frame-panel').innerText(),/Claude Code|claude-code/,view);}
   assert.doesNotMatch(await page.locator('.ui-frame-panel, .ui-frame-bottom').allInnerTexts().then(t=>t.join(' ')),/claude-code/,'never by its raw id');
 });

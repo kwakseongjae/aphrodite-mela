@@ -126,7 +126,7 @@ test('allow dialog focuses the container, ignores stray Enter/Space, tabs Not no
 test('Enter on Draw again never redoes an approval on the palette exposed by redraw',async()=>{
   const {page}=rig;
   // The approval and its Undo are ordinary trusted presses, leaving a real Redo on the palette.
-  await scene('pick');await page.locator('[data-action="approve"]').focus();await page.keyboard.press('Enter');
+  await scene('approveControl');await page.locator('#test-approve').press('Enter');
   assert.equal(await scene('approved'),true);await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);
   await scene('palette');const redo=page.locator('[data-palette][data-action="redo"]');await redo.focus();
   await redo.evaluate(el=>el.classList.add('is-active'));await scene('sheet');
@@ -191,7 +191,7 @@ test('Escape released on a sheet leaves the next request a fresh Escape',async()
   assert.equal(await focusedAskModal(),true);await page.keyboard.press('Escape');assert.equal(await page.locator('.ask-modal').count(),0);
 });
 test('Escape closes the open connection popover and returns to its summary',async()=>{
-  const {page}=rig;await scene('mark');const summary=page.locator('.connect-mark button').first();await summary.focus();await page.keyboard.press('Enter');
+  const {page}=rig;await scene('mark');await scene('home');const summary=page.locator('.connect-mark button').first();await summary.focus();await page.keyboard.press('Enter');
   assert.equal(await page.locator('.ui-pop[data-pop-menu="connection"]').count(),1);
   await page.locator('.ui-pop[data-pop-menu="connection"] button').focus();await page.keyboard.press('Escape');
   assert.equal(await page.locator('.ui-pop[data-pop-menu="connection"]').count(),0);assert.ok(await summary.evaluate(el=>el===document.activeElement));
@@ -200,10 +200,10 @@ test('Escape closes the open connection popover and returns to its summary',asyn
 for(const focusInside of [false,true]){
   test('only the person can dismiss the connection mark with '+(focusInside?'focus inside':'focus outside'),async()=>{
     const {page}=rig;
-    await scene('mark');await scene('search');
+    await scene('edit');await scene('mark');await scene('home');
     await page.locator('.connect-mark > button').click();
     const open=page.locator('.ui-pop[data-pop-menu="connection"]');
-    const focus=focusInside?open.locator('button'):page.locator('#component-search');
+    const focus=focusInside?open.locator('button'):page.locator('#project-search');
     await focus.focus();
     assert.ok(await focus.evaluate(el=>el===document.activeElement));
     assert.ok(await open.isVisible());
@@ -218,16 +218,15 @@ for(const focusInside of [false,true]){
 
 for(const menu of ['connected mark','rail menu','editor help','folio-ws','folio-lang','folio-theme','folio-help','folio-more']){
   test('opening a dialog dismisses the unfocused '+menu+' and Escape restores the outside focus',async()=>{
-    const {page}=rig,home=menu.startsWith('folio-');
+    const {page}=rig,mark=menu==='connected mark',home=mark||menu.startsWith('folio-');
     if(home){await scene('edit');await scene('home');}
-    if(menu==='connected mark')await scene('mark');
-    if(!home)await scene('search');
-    const details=home?'.'+menu:menu==='connected mark'?'.connect-mark':'.help-fab';
+    if(mark){await scene('mark');await scene('home');}
+    const details='.'+menu;
     const rail=menu==='rail menu',help=menu==='editor help';
-    const trigger=page.locator(rail?'.ui-rail [data-pop="rail-new"]':help?'.help-fab > [data-pop]':home?details+' > summary':'.connect-mark > button').first();
-    const open=page.locator(!home?'.ui-pop':details+'[open]').first();
+    const trigger=page.locator(rail?'.ui-rail [data-pop="rail-new"]':help?'.help-fab > [data-pop]':mark?'.connect-mark > button':details+' > summary').first();
+    const open=page.locator(!home||mark?'.ui-pop':details+'[open]').first();
     await trigger.click();
-    const outside=page.locator(home?'#project-search':'#component-search');
+    const outside=page.locator(home?'#project-search':'#request-text');
     await outside.focus();
     assert.ok(await outside.evaluate(el=>el===document.activeElement));
     assert.ok(await open.isVisible());
@@ -294,15 +293,6 @@ test('the sheet replaces failure feedback and Copy contains only the diagnostics
   const copied=await page.evaluate<string>('window.copied');
   assert.match(copied,/test diagnostic/);assert.match(copied,/disk refused/);
   assert.doesNotMatch(copied,/Could not copy|복사하지 못했어요|could not be saved|저장하지 못했어요/);
-});
-test('the standalone page and editor show the allowed scope after an agent writes',async()=>{
-  const {page}=rig;await scene('mark');
-  const editor=page.locator('#app [data-connect-who]').first();const allowed=await editor.textContent();
-  await scene('wrote');await scene('page');
-  assert.equal(await page.locator('.page-view [data-connect-who]').textContent(),allowed);
-  assert.equal(await editor.textContent(),allowed);
-  await scene('wrote');
-  assert.deepEqual(await page.locator('[data-connect-who]').allTextContents(),[allowed,allowed]);
 });
 test('a repeated key on Allow stays inert until a new press',async()=>{
   const {page}=rig;await scene('request');await page.waitForTimeout(10);assert.equal(await focusedAskModal(),true);
@@ -379,8 +369,8 @@ for(const surface of ['board dialog','palette']){
 }
 
 test('an open connection mark leaves Space, Tab and Enter at the focus outside it',async()=>{
-  const {page}=rig;await scene('mark');await scene('search');
-  const search=page.locator('#component-search'),summary=page.locator('.connect-mark button').first();
+  const {page}=rig;await scene('edit');await scene('mark');await scene('home');
+  const search=page.locator('#project-search'),summary=page.locator('.connect-mark button').first();
   await search.focus();await page.keyboard.press('Tab');
   const next=await page.evaluateHandle(()=>document.activeElement);
   await summary.click();
@@ -390,12 +380,6 @@ test('an open connection mark leaves Space, Tab and Enter at the focus outside i
   await search.focus();await page.keyboard.type('a b');
   assert.equal(await search.inputValue(),'a b');
   assert.equal(await page.locator('.ui-pop[data-pop-menu="connection"]').count(),1);
-  await page.locator('.ui-cluster-name').evaluate(el=>(el as HTMLElement).focus({preventScroll:true}));
-  await page.keyboard.press('Enter');
-  const rename=page.locator('.ui-pop [data-action="project"]');
-  assert.ok(await rename.evaluate(el=>el===document.activeElement));
-  await page.keyboard.press('Enter');
-  assert.equal(await page.locator('#rename-form').count(),1);
 });
 
 test('a rail menu opened by keyboard takes focus to its first row, and Escape closes it and gives focus back',async()=>{
@@ -408,13 +392,13 @@ test('a rail menu opened by keyboard takes focus to its first row, and Escape cl
   assert.ok(await group.evaluate(el=>el===document.activeElement));
 });
 
-test('Space pans over a focused editor button and never approves the board',async()=>{
-  const {page}=rig;await scene('pick');await page.locator('[data-action="approve"]').focus();
+test('Space pans over a focused editor button and presses nothing',async()=>{
+  const {page}=rig;await scene('pick');await page.locator('.ui-card-pin').focus();
   await page.keyboard.down('Space');
   assert.equal(await page.locator('#canvas-scroll.pan-ready').count(),1);
   await page.keyboard.up('Space');
   assert.equal(await page.locator('#canvas-scroll.pan-ready').count(),0);
-  assert.equal(await scene('approved'),false);
+  assert.equal(await page.locator('.studio').getAttribute('data-card-pin'),'false');
 });
 
 test('Space dismisses the focused toast without panning',async()=>{
@@ -667,11 +651,7 @@ test('a connected writer leaves composing keys with the person',async()=>{
   }finally{await session.detach();}
 });
 
-const connectedMark=(page=rig.page)=>page.locator('#app .connect-mark').evaluate(el=>({
-  allowed:el.querySelector('[data-connect-who]')?.textContent,
-  count:el.querySelector('[data-connect-writes]')?.textContent,
-  logo:el.querySelector('[data-connect-mark] img')?.getAttribute('src')??null,
-}));
+const connectedMark=(page=rig.page)=>page.evaluate<{allowed?:string;count?:string;logo:string|null}>('scene.homeMark()');
 test('forgetting the agent who wrote clears its logo beside the other allowed agent',async()=>{
   const {page}=rig;
   for(const caller of ['claude-code','codex']){
@@ -791,11 +771,7 @@ test('a command waiting for a picture credits only the connection it started und
     const reply=await boundedWait(edit,10_000,'media_add edit did not reply');
     assert.equal(reply.ok,true,JSON.stringify(reply));
     assert.equal(reply.seq,1);
-    const mark=await desk.page.locator('#app .connect-mark').evaluate(el=>({
-      allowed:el.querySelector('[data-connect-who]')?.textContent,
-      count:el.querySelector('[data-connect-writes]')?.textContent,
-      logo:el.querySelector('[data-connect-mark] img')?.getAttribute('src')??null,
-    }));
+    const mark=await connectedMark(desk.page);
     assert.deepEqual(mark,{allowed:'any agent',count:'0',logo:null});
   }finally{release();await desk.page.unroute(sample).catch(()=>{});await desk.close();}
 });
@@ -1113,8 +1089,9 @@ test('disconnecting refuses a stale named edit before comparing revisions',async
     assert.equal((await agentCall('act',edit)).ok,true);
     const after=await agentCall('state');
     assert.notEqual(after.revision,before.revision);
-    await page.locator('.connect-mark > button').press('Enter');
-    await page.locator('.ui-pop[data-pop-menu="connection"] [data-action="agent-disconnect"]').press('Enter');
+    await page.evaluate('scene.view("chat")');
+    await page.locator('.ui-frame-chat-agent [data-action="agent-connect"]').press('Enter');
+    await page.locator('.connect-allowed [data-action="agent-forget"]').press('Enter');await page.keyboard.press('Escape');
     const denied=await agentCall('act',edit);
     assert.equal(denied.status,423,denied.error);
     assert.match(denied.error!,/writing is off/);
@@ -1127,8 +1104,9 @@ test('the person edits beside an allowed agent and disconnects it from the same 
   const {page}=rig;
   assert.equal((await agentCall('connect')).status,'asked');
   await page.locator('.ask-dialog [data-action="ask-allow"]').click();
-  const mark=page.locator('.connect-mark');
-  assert.match(await mark.innerText(),/Claude Code/i);
+  await page.evaluate('scene.view("chat")');
+  const status=page.locator('.ui-frame-chat-agent');
+  assert.match(await status.innerText(),/Claude Code/i);
   const before=await agentCall('contract');
   const add={page_id:before.active_page_id,ops:[{op:'add',component_kind:'cta'}],reason:'Offer a next step',base_revision:before.revision};
   assert.equal((await agentCall('apply',add)).ok,true);
@@ -1136,10 +1114,10 @@ test('the person edits beside an allowed agent and disconnects it from the same 
   const changes=(await agentCall('changes',{since:before.seq})).changes;
   assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['agent','agent:apply'],['person','undo']]);
   assert.equal((await agentCall('apply',add)).status,409);
-  await mark.locator('[data-pop]').click();
-  await page.locator('.ui-pop [data-action="agent-disconnect"]').click();
+  await status.locator('[data-action="agent-connect"]').click();
+  await page.locator('.connect-allowed [data-action="agent-forget"]').click();await page.keyboard.press('Escape');
   assert.equal((await agentCall('apply',add)).status,423);
-  assert.equal(await mark.count(),0);
+  assert.doesNotMatch(await status.innerText(),/Claude Code/i);
 });
 
 test('an unnamed batch is refused, and a named batch lands on its page though another page is picked before it answers',async()=>{
@@ -1165,8 +1143,8 @@ test('an unnamed batch is refused, and a named batch lands on its page though an
 });
 
 test('a named redo cannot restore approval and the person can still redo their approval',async()=>{
-  const {page}=rig;await scene('mark');await scene('pick');
-  await page.locator('[data-action="approve"]').focus();await page.keyboard.press('Enter');
+  const {page}=rig;await scene('mark');await scene('approveControl');
+  await page.locator('#test-approve').press('Enter');
   assert.equal(await scene('approved'),true);
   const approveSeq=String((await agentCall('state')).seq);
   await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);

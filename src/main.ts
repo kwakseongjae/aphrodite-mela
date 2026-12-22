@@ -433,7 +433,7 @@ function allowedText(){return allowedAgents.map(callerText).join(', ');}
 /** An agent's step refused for moving the approval, kept with that command's own Dispatch: a command running beside it never answers with it. */
 const stepRefusals=new WeakMap<Dispatch,string>();
 let lease:Holder|null=null;let connectWrites=0;
-/** The agent whose change the connected mark last counted: its logo, on every copy of the mark however it is drawn. */
+/** The agent whose change the connected mark last counted: its logo. */
 let connectWriter='';
 /** A command can finish recording after disconnect. Only dispatches admitted during this count can add to it. */
 let connectedCommands=new WeakSet<Dispatch>();
@@ -447,15 +447,13 @@ function connectionMode():Mode{return connectMode?'connected':'design';}
 function callerMode(who:string):Mode{const mode=connectionMode();return mode==='connected'&&!mayWrite(who,allowedAgents)?'design':mode;}
 function currentAuthority():Authority{return {mode:connectionMode(),holder:lease,now:Date.now(),allowed:allowedAgents};}
 function countConnectedChange(change:Change|null,d:Dispatch){
-  if(change&&connectedCommands.has(d)&&callerMode(change.author.name)==='connected')bumpConnect(change.author.name,d);
+  if(change&&connectedCommands.has(d)&&callerMode(change.author.name)==='connected')bumpConnect(change.author.name);
 }
-/** Updates the connected banner in place, so a write does not cost a full render. */
-function bumpConnect(by:string,d?:Dispatch){
+/** Updates home's connected mark in place, so a write does not cost a full render. */
+function bumpConnect(by:string){
   connectWrites++;connectWriter=by;
-  // Every copy of the mark, the page seen on its own's too.
-  const counts=document.querySelectorAll('[data-connect-writes]');counts.forEach(c=>{c.textContent=String(connectWrites);});
+  document.querySelectorAll('[data-connect-writes]').forEach(c=>{c.textContent=String(connectWrites);});
   document.querySelectorAll<HTMLElement>('[data-connect-mark]').forEach(mark=>{mark.innerHTML=callerMarkHtml(by,true);hydrateIconsIn(mark);});
-  if(!counts.length)render(d);
 }
 let tokensOpen=false;
 const semanticLabel=(name:SemanticToken)=>({surface:ui('Surface','표면'),line:ui('Line','선'),muted:ui('Muted','보조'),danger:ui('Danger','위험'),success:ui('Success','성공'),warning:ui('Warning','주의')})[name];
@@ -938,14 +936,14 @@ window.addEventListener('storage',e=>{
 });
 window.addEventListener('storage',e=>{if(e.key!==themeKey&&e.key!==null)return;const next=readTheme({getItem:k=>store.getItem(k)});if(next!==theme)showTheme(next);});
 
-/** The marks beside Preview and Export, and in home's side list: saving stopped, and who is connected. */
-function marksHtml(){return troubleMarkHtml(troubleNow(),uiLanguage==='ko')+connectMarkNow();}
+/** The mark that saving stopped, at the top right of a board, on a page seen on its own and in home's side list. Who is connected is said once on a board, in the conversation panel, and by home's own mark. */
+function marksHtml(home=false){return troubleMarkHtml(troubleNow(),uiLanguage==='ko')+(home?connectMarkNow():'');}
 /** What each slot was last painted with: a save that changes nothing there does not take the focus out of an open mark. */
 const marksPainted=new WeakMap<Element,string>();
 /** Repaints only the marks, keeping the connected one open if it was. */
 function paintMarks(){
-  const next=marksHtml();
   document.querySelectorAll<HTMLElement>('[data-notice-marks]').forEach(el=>{
+    const next=marksHtml(!!el.closest('.folio-home'));
     if(marksPainted.get(el)===next)return;
     marksPainted.set(el,next);
     el.innerHTML=next;
@@ -1140,7 +1138,7 @@ function render(d?:Dispatch) {
      check is cheap and self-limiting: once it is here, `libraryRuntimeReady` is true for good. */
   if(!libraryRuntimeReady()&&needsLibraryRuntime(project))void loadLibraryRuntime().then(()=>render(d));
   document.documentElement.lang=uiLanguage;
-  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();hydrateIcons();syncStateAttributes();return;}
+  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(true),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();hydrateIcons();syncStateAttributes();return;}
   const page = currentPage(project);
   syncPagePick();
   // A board is one project's: what the person had gone into, and the frames kept by page id, stay with it (a copy has the same ids).
@@ -1161,7 +1159,7 @@ function render(d?:Dispatch) {
 
       <div class="canvas-scroll space ui-floor" id="canvas-scroll" data-keep="space" data-tool="${dockTool}"><div class="space-world" id="space-world" data-keep="world">${project.pages.map(p=>{const f=project.space!.frames[p.id];const active=p.id===page.id;const w=frameWidth(f);const free=isFreePage(p),media=p.kind==='media'?p.media:undefined,item=free||!!media;return `<section class="space-frame ui-board-page ${active?'active':''} ${pagePicked===p.id?'is-picked':''} ${p.proposal?'proposal':''} ${enteredPage===p.id?'entered':''}" data-page-id="${esc(p.id)}"${isStarterPage(project,p)?' hidden':''} data-keep="frame:${esc(p.id)}" style="left:${f.x}px;top:${f.y}px;width:${w}px"><header class="frame-head ui-frame-head"><button type="button" class="frame-name" data-action="page" data-id="${esc(p.id)}" data-frame-handle="${esc(p.id)}" data-tip="${word('frame.handleHint',uiLanguage)}">${media?icon(media.mime.startsWith('video/')?'play':'image'):free?icon('file-code-2'):presetIcon[f.preset]}<span class="ui-frame-name">${esc(p.name)}</span>${p.proposal?`<em class="frame-proposal ui-pill ui-pill-agent">${word('frame.proposal',uiLanguage)} · ${esc(p.proposal.label)}</em>`:''}</button><span class="frame-meta">${frameSizeHtml(p,f,w,active&&!media,item)}</span>${p.proposal?`<span class="frame-proposal-actions"><button type="button" class="ui-btn ui-btn-primary" data-action="proposal-accept" data-id="${esc(p.id)}">${word('frame.useThis',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="proposal-keep" data-id="${esc(p.id)}">${word('frame.keepAsPage',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-quiet" data-action="proposal-discard" data-id="${esc(p.id)}">${word('frame.discard',uiLanguage)}</button></span>`:''}</header>${free?freePageItem(p,f):media?mediaItem(p,media,f):''}${active?`<div class="design-page" id="design-canvas" style="${esc(themeVars(project))}"${item?' hidden':''}><button class="canvas-add" data-action="add-section">${icon('plus')}<span>${page.blocks.length ? word('frame.addASection',uiLanguage) : word('frame.firstComponent',uiLanguage)}</span></button></div>`:item?'':`<div class="design-page design-page-inert" style="${esc(themeVars(project))}">${renderTree(p.blocks,project)}</div>`}</section>`;}).join('')}</div></div>
 
-      ${shown.length?'':`<div class="board-empty ui-empty" role="note">${icon('upload','ui-icon ui-icon-lg')}<p class="ui-empty-title">${word('frame.emptyTitle',uiLanguage)}</p><p class="ui-empty-text">${word('frame.emptyHint',uiLanguage)}</p><div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('bot','ui-icon ui-icon-sm')}${word('frame.connectHelp',uiLanguage)}</button></div></div>`}
+      ${shown.length?'':`<div class="board-empty ui-empty" role="note">${icon('upload','ui-icon ui-icon-lg')}<p class="ui-empty-title">${word('frame.emptyTitle',uiLanguage)}</p><p class="ui-empty-text">${word('frame.emptyHint',uiLanguage)}</p></div>`}
     </main>
     ${clusterLeftHtml(fs)}
     ${clusterRightHtml(fs)}
@@ -1258,16 +1256,18 @@ function nudgeForCard(d?:Dispatch){
   const c=card.getBoundingClientRect(),f=picked.getBoundingClientRect(),over=f.right-c.left+16,room=viewInsets().left;
   if(over>0&&f.left+f.width/2>c.left-16&&f.top<c.bottom&&f.bottom>c.top){const by=Math.min(over,Math.max(0,f.left-room));if(by>0){camera={...camera,x:camera.x-by};if(d)applyCamera(d);else applyCamera();}}
 }
+/** An agent may edit here now, and what agents have done on this board so far. */
+function agentConnected(){return connectionMode()==='connected'&&allowedAgents.length>0;}
+function agentWork(){return (project.ledger?.changes??[]).filter(c=>c.author.kind==='agent'&&!c.view);}
 /** What the left panel shows: the views are always the same three, in the same order (plan §23.2, rule 2); none opens empty. */
 function panelBodyHtml(shown:Page[],page:Page,sections:boolean){
   const l=uiLanguage;
   if(panelView==='chat'){
-    const connected=connectionMode()==='connected'&&allowedAgents.length>0;
-    if(!connected)return `<div class="ui-empty ui-frame-chat-none">${icon('message-square','ui-icon ui-icon-lg')}<p class="ui-empty-title">${esc(word('chat.none',l))}</p><p class="ui-empty-text">${esc(word('chat.noneText',l))}</p></div>`;
-    const done=(project.ledger?.changes??[]).filter(c=>c.author.kind==='agent'&&!c.view).slice(-30).reverse();
+    const connected=agentConnected(),done=agentWork().slice(-30).reverse();
+    if(!connected&&!done.length)return `<div class="ui-empty ui-frame-chat-none">${icon('message-square','ui-icon ui-icon-lg')}<p class="ui-empty-title">${esc(word('chat.none',l))}</p><p class="ui-empty-text">${esc(word('chat.noneText',l))}</p></div>`;
     const time=(at:string)=>{const d=new Date(at);return Number.isNaN(d.getTime())?'':d.toLocaleTimeString(l==='ko'?'ko-KR':'en-US',{hour:'2-digit',minute:'2-digit'});};
     const where=(c:Change)=>{const p=project.pages.find(x=>x.id===c.anchors.pages[0]);return p?`<span class="ui-chip">${esc(p.name)}</span>`:'';};
-    return `<div class="ui-frame-chat"><div class="ui-list-head"><span class="ui-list-title">${esc(allowedText())}</span><span class="ui-row-meta">${esc(word('chat.terminal',l))}</span><button type="button" class="ui-icon-btn" data-action="agent-connect" aria-label="${esc(word('chat.connect',l))}" data-tip="${esc(word('chat.connect',l))}">${icon('unplug','ui-icon ui-icon-sm')}</button></div><p class="ui-caps">${esc(word('chat.done',l))}</p>${done.length?`<ol class="ui-frame-chat-list">${done.map(c=>`<li>${icon('check','ui-icon ui-icon-sm')}<div><strong>${esc(c.reason||c.source)}</strong><span>${esc(describeCaller(c.author.name).name)}</span><span class="ui-frame-chat-meta">${where(c)}<time>${esc(time(c.at))}</time></span></div></li>`).join('')}</ol>`:`<p class="ui-empty-text">${esc(word('chat.nothing',l))}</p>`}</div>`;
+    return `<div class="ui-frame-chat"><div class="ui-frame-chat-agent">${connected?`<span class="status-dot" aria-hidden="true"></span><strong>${esc(allowedText())}</strong><span class="ui-frame-chat-meta">${esc(word('chat.terminal',l))}</span>`:`<span class="ui-frame-chat-meta">${esc(word('chat.none',l))}</span>`}${connected?`<button type="button" class="ui-icon-btn" data-action="agent-connect" aria-label="${esc(word('chat.manage',l))}" data-tip="${esc(word('chat.manage',l))}">${icon('unplug','ui-icon ui-icon-sm')}</button>`:''}</div><p class="ui-caps">${esc(word('chat.done',l))}</p>${done.length?`<ol class="ui-frame-chat-list">${done.map(c=>`<li>${icon('check','ui-icon ui-icon-sm')}<div><strong>${esc(c.reason||c.source)}</strong><span>${esc(describeCaller(c.author.name).name)}</span><span class="ui-frame-chat-meta">${where(c)}<time>${esc(time(c.at))}</time></span></div></li>`).join('')}</ol>`:`<p class="ui-empty-text">${esc(word('chat.nothing',l))}</p>`}</div>`;
   }
   if(panelView==='layers'){
     const blocks=page.blocks.length&&!isFreePage(page)&&!page.media?(()=>{const was=tab;tab='layers';const h=libraryHtml();tab=was;return `<div class="section-label ui-list-head"><span class="ui-list-title">${esc(word('layers.blocks',l))}</span></div><div class="layers-blocks">${h}</div>`;})():'';
@@ -1283,10 +1283,9 @@ function panelBodyHtml(shown:Page[],page:Page,sections:boolean){
 const requestDrafts=new Map<string,string>();
 const requestText=()=>requestDrafts.get(project.id)??'';
 function requestBarHtml(){
-  const l=uiLanguage,connected=connectionMode()==='connected'&&allowedAgents.length>0;
-  const last=connected?(project.ledger?.changes??[]).filter(c=>c.author.kind==='agent'&&!c.view).at(-1):undefined;
+  const l=uiLanguage,connected=agentConnected();
   const pick=selected?currentPage(project).blocks.find(b=>b.id===selected)?.title:cardOpen?shownPage(project).name:'';
-  return `<div class="ui-notice-slot">${last?`<p class="ui-bar-status" role="status">${icon('terminal','ui-icon ui-icon-sm')}<span>${esc(word('bar.last',l,{name:describeCaller(last.author.name).name,reason:last.reason||last.source}))}</span></p>`:''}</div><div class="ui-bar" data-keep="bar" role="group" aria-label="${esc(word('bar.label',l))}"><textarea data-keep="draft" data-keep-whole id="request-text" class="ui-bar-field" rows="1" autocomplete="off" aria-label="${esc(word('bar.label',l))}" placeholder="${esc(word(pick?'bar.askPick':'bar.ask',l))}">${esc(requestText())}</textarea><div class="ui-bar-foot">${connected?`<span class="ui-bar-agent" data-tip="${esc(word('bar.note',l))}">${icon('terminal','ui-icon ui-icon-sm')}${esc(word('bar.agent',l,{name:allowedText()}))}</span><button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="request-copy">${icon('copy','ui-icon ui-icon-sm')}<span>${esc(word('bar.copy',l))}</span></button>`:`<span class="ui-bar-note">${esc(word('bar.noAgent',l))}</span><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('unplug','ui-icon ui-icon-sm')}<span>${esc(word('chat.connect',l))}</span></button>`}</div></div>`;
+  return `<div class="ui-bar" data-keep="bar" role="group" aria-label="${esc(word('bar.label',l))}"><textarea data-keep="draft" data-keep-whole id="request-text" class="ui-bar-field" rows="1" autocomplete="off" aria-label="${esc(word('bar.label',l))}" placeholder="${esc(word(pick?'bar.askPick':'bar.ask',l))}">${esc(requestText())}</textarea><div class="ui-bar-foot">${connected?`<button type="button" class="ui-btn ui-btn-primary ui-btn-md" data-action="request-copy" data-tip="${esc(word('bar.note',l))}">${icon('copy','ui-icon ui-icon-sm')}<span>${esc(word('bar.copy',l))}</span></button>`:`<span class="ui-bar-note">${esc(word('bar.noAgent',l))}</span><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('unplug','ui-icon ui-icon-sm')}<span>${esc(word('chat.connect',l))}</span></button>`}</div></div>`;
 }
 /** The line a person pastes into the terminal where the agent runs: their request, and which board and pick it is about. */
 function focusRequest(text?:string,d?:Dispatch){

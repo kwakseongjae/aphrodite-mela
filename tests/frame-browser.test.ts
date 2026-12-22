@@ -224,14 +224,14 @@ test('an agent page switch moves the covered pick without sending a delayed scro
   assert.equal(await page.locator('body').getAttribute('data-synthetic'),null);
 });
 
-test('the connection and save trouble marks can both be pressed on each board surface and on Home',async()=>{
+test('the save trouble mark can be pressed on each board surface, and beside the connection mark on Home',async()=>{
   const {page}=rig;
   await page.evaluate('scene.mark()');await page.evaluate('scene.disk()');await page.evaluate('scene.edit()');
   await page.waitForFunction(()=>typeof (window as any).failWrite==='function');
   await page.evaluate("failWrite(new Error('disk full'))");
   await page.locator('#modal-root .modal').waitFor();await page.keyboard.press('Escape');
-  async function reachable(scope:string){
-    for(const target of ['[data-action="notice-open"]','[data-pop="connection"]']){
+  async function reachable(scope:string,targets=['[data-action="notice-open"]']){
+    for(const target of targets){
       const control=page.locator(scope+' '+target);
       assert.equal(await control.count(),1,scope+' '+target);
       assert.ok(await control.evaluate(el=>{const r=el.getBoundingClientRect();return r.width>0&&r.height>0&&el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}),scope+' '+target);
@@ -241,7 +241,7 @@ test('the connection and save trouble marks can both be pressed on each board su
   await page.keyboard.press('Meta+Backslash');await reachable('.studio');
   await page.evaluate('scene.page()');await reachable('.page-view');
   await page.locator('.page-view [data-action="page-view-close"]').click();
-  await page.locator('.ui-cluster [data-action="home"]').click();await reachable('#app');
+  await page.evaluate('scene.home()');await reachable('#app',['[data-action="notice-open"]','[data-pop="connection"]']);
 });
 
 test('P sees the page on its own whatever kind it is, a mobile page at its own width, and Esc goes back to the board',async()=>{
