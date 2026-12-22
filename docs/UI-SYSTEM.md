@@ -130,16 +130,12 @@
 
 ## 래칫: 옛 CSS는 늘지 못한다
 
-`src/` 아래 `.css` 중 `src/ui`, `src/generated`, `src/vendor`를 뺀 파일마다 서로 다른 색 수(16진, `rgb()` 등 색 함수, 이름 색)와 서로 다른 글자 크기 수(`font-size`, `font`의 크기)를 2026-11-18 값으로 고정했다. 늘면 실패하고, 줄면 같은 변경에서 고정값을 낮추라고 실패한다. 수 옆에 정렬한 색 · 크기 집합의 짧은 해시(`set`)도 고정해서, 하나를 빼고 새것을 넣어 수가 같아도 실패한다. 새 `.css` 파일을 `src/ui` 밖에 만들면 실패한다(`src/ui` 아래는 어느 깊이든 부품 시험이 맡는다).
+`src/` 아래 `.css` 중 `src/ui`, `src/generated`, `src/vendor`를 뺀 파일마다 서로 다른 색 수(16진, `rgb()` 등 색 함수, 이름 색)와 서로 다른 글자 크기 수(`font-size`, `font`의 크기)를 고정했다. 늘면 실패하고, 줄면 같은 변경에서 고정값을 낮추라고 실패한다. 수 옆에 정렬한 색 · 크기 집합의 짧은 해시(`set`)도 고정해서, 하나를 빼고 새것을 넣어 수가 같아도 실패한다. 새 `.css` 파일을 `src/ui` 밖에 만들면 실패한다(`src/ui` 아래는 어느 깊이든 부품 시험이 맡는다).
 
 | 파일 | 색 | 글자 크기 |
 |---|---:|---:|
-| `style.css` | 271 | 21 |
-| `design/component-explorer.css` | 92 | 15 |
-| `design/studio.css` | 29 | 11 |
-| `reference.css` | 22 | 7 |
-| `agent/agent.css` | 10 | 2 |
-| `editor/pointer-editor.css` | 9 | 3 |
+| `style.css` | 0 | 9 |
+| `editor/pointer-editor.css` | 0 | 2 |
 | `workspace/vault.css` | 0 | 0 |
 
 `page.css` · `patterns.css` · `moa.css`는 셈에 넣지 않는다. 캔버스 위 디자인과 내보낸 페이지를 그리는 CSS(`render.ts`가 셋을 읽는다)라 앱 화면을 옮겨도 줄지 않고, 사용자의 디자인이 어떤 모양일 수 있는지는 이 시스템이 고정할 일이 아니다(오너 결정 2026-11-18). 셋 중 하나가 내보낸 페이지에서 빠지면 시험이 실패해 다시 셈에 넣게 한다.

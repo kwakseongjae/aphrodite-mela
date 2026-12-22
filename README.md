@@ -29,7 +29,7 @@ A coding agent can ship a page in half an hour. It can also ship the **wrong** p
 
 Aphrodite is the step before that: a native macOS workbench where you settle the **direction** of a screen in something real enough to judge — real components, real design tokens, on one open canvas — and then hand a build contract to whoever, or whatever, writes the code.
 
-> **Nothing about your work leaves your Mac.** No account, no cloud, no generation credits, and no plans for any of them. Aphrodite opens a network connection in exactly three places, all of them listed [below](#what-leaves-this-mac) — none carries your projects, your images or your text.
+> **Nothing about your work leaves your Mac.** No account, no cloud, no generation credits, and no plans for any of them. Aphrodite opens a network connection in exactly two places, both listed [below](#what-leaves-this-mac) — none carries your projects, your images or your text.
 
 <sub>If you arrived looking for a free, local alternative to Figma for this particular step, that is a fair description of the overlap. Aphrodite is deliberately much narrower: one screen, one direction, one contract.</sub>
 
@@ -69,8 +69,7 @@ Aphrodite is the step before that: a native macOS workbench where you settle the
 
 Two files, both yours to read and edit in any text editor, both off by default.
 
-**The archive** keeps what you looked at — a picture, an address, a line about why it worked — beside the project or shared across all of them, addressed by content the way the image library is. Promote one and it becomes the reference the analysis runs on.
-
+**The archive** keeps what you looked at — a picture, an address, a line about why it worked — beside the project or shared across all of them, addressed by content the way the image library is.
 **`taste.md`** is what you keep choosing, written down where you can cross it out. Every line carries a count and the ids it came from: not *"you like serif"* but *"serif headings — 6 of 7 projects (p1, p4, …)"*. A machine that says the first is telling you who you are; one that says the second is showing its work, and you can disagree with it. Delete a line and it does not come back. Consent starts **off**, and off means nothing is derived, not merely nothing shown.
 
 ---
@@ -79,7 +78,7 @@ Two files, both yours to read and edit in any text editor, both off by default.
 
 **Download** the DMG for your Mac from the [latest release](https://github.com/kwakseongjae/aphrodite-mela/releases/latest) — Apple Silicon (`_aarch64.dmg`) or Intel (`_x64.dmg`). Signed with a Developer ID and notarized; macOS 13 or later, and both are built and tested on every release.
 
-First run offers English or Korean, a sample project or a blank one, and a short tour. Updates install themselves from a card in the corner that names the version and what changed — dismissable per version, or switched off entirely.
+First run asks for English or Korean and takes you to Home. Updates install themselves from a card in the corner that names the version and what changed — dismissable per version, or switched off entirely.
 
 <details>
 <summary><b>Run from source</b></summary>
@@ -91,10 +90,10 @@ npm install
 npm run desktop           # Tauri dev app with HMR
 ```
 
-Node 22.12+, the Rust/Tauri toolchain, and the macOS Swift compiler (for the on-device OCR sidecar). Tests, the headless verification harness, signing and the release process are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Node 22.12+ and the Rust/Tauri toolchain. Tests, the headless verification harness, signing and the release process are in [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 </details>
 
-A five-minute first project — reference → three directions → pick → edit → approve → export — is walked through in [docs/QUICKSTART.md](docs/QUICKSTART.md).
+A five-minute first board — connect your agent → ask for pages → compare them → export — is walked through in [docs/QUICKSTART.md](docs/QUICKSTART.md).
 
 ---
 
@@ -117,15 +116,14 @@ Every tool, every slash command, and what the server will not do: [mcp/aphrodite
 
 ## What leaves this Mac
 
-Three connections, and this is all of them:
+Two connections, and this is all of them:
 
 | When | Where | Why |
 |---|---|---|
 | The version check | `github.com` | Runs on its own at most every six hours. Can be switched off. |
-| **Install** in the typeface picker | `github.com` | The font file you asked for. Enforced at the Rust boundary, not by convention. |
 | **Look it up** on a saved reference | the address you typed | Reads that one page for its title and picture. |
 
-The first happens by itself; the other two only because you pressed something. None of them carries anything about you or your work. Your projects, images and text stay on this Mac — and there is no switch anywhere that would change that.
+The first happens by itself; the other only because you pressed something. Neither carries anything about you or your work. Your projects, images and text stay on this Mac — and there is no switch anywhere that would change that.
 
 ---
 
@@ -133,13 +131,13 @@ The first happens by itself; the other two only because you pressed something. N
 
 | Doc | What it is for |
 |---|---|
-| [QUICKSTART.md](docs/QUICKSTART.md) | Install, first run, a five-minute first project, shortcuts, troubleshooting |
+| [QUICKSTART.md](docs/QUICKSTART.md) | Install, first run, a five-minute first board, shortcuts, troubleshooting |
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md) | Toolchain, scripts, tests, headless verification, signing, the release process |
 | [COMPUTER-USE.md](docs/COMPUTER-USE.md) | The contract for agents driving the UI: actions, state, palette, delegation rules |
 | [AGENT-CHANNEL.md](docs/AGENT-CHANNEL.md) | The loopback channel and `window.aphroditeAgent` |
 | [aphrodite-mcp/README.md](mcp/aphrodite-mcp/README.md) | The MCP server: connecting it, the tools, and what it will not do |
 | [BETA-ROADMAP.md](docs/BETA-ROADMAP.md) | The execution order, and a checkpoint for every signed build so far |
-| [APHRODITE-BRAND.md](docs/APHRODITE-BRAND.md) | Paper Muse — the studio's own identity, also in-app as the Brand Kit |
+| [APHRODITE-BRAND.md](docs/APHRODITE-BRAND.md) | Paper Muse — the studio's own identity |
 
 Aphrodite is an early beta, built in the open by one person with a fleet of agents. Contributions are not being taken yet — the shape is still moving too fast — but issues and questions are welcome.
 
