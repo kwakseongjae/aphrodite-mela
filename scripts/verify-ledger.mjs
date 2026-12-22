@@ -260,10 +260,12 @@ check('the six ways an html change can fail all leave the page, the ledger and t
 });
 
 check('the person\'s ⌘Z takes back an agent\'s whole replacement of an html page, exactly', async () => {
-  const before = (await read('html', {page_id: briefing.id})).html;
+  const before = (await read('html', {page_id: briefing.id})).html, open = (await read('contract', {})).active_page_id;
   await oneChange('html_set', async () => read('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'html_set', page_id: briefing.id, html: '<p>Rewritten whole.</p>'}]}));
   matches('⌘Z after html_set', await oneChange('⌘Z after html_set', () => presses('z', 4)), {row: 'edit.undo', author: PERSON, source: 'undo'});
   assert.equal((await read('html', {page_id: briefing.id})).html, before);
+  assert.equal((await read('contract', {})).active_page_id, briefing.id, 'the person is shown the page their undo changed');
+  await personPresses('page', {id: open});
   await sleep(5_200); // the person's press holds the screen for five seconds
 });
 
@@ -604,6 +606,9 @@ check('the Assets file menu brings in the chosen HTML with its report in one per
 check('the person’s ⌘Z and ⌘⇧Z are theirs', async () => {
   matches('⌘Z', await oneChange('⌘Z', () => presses('z', 4)), {row: 'edit.undo', author: PERSON, source: 'undo'});
   matches('⌘⇧Z', await oneChange('⌘⇧Z', () => presses('z', 4 | 8)), {row: 'edit.redo', author: PERSON, source: 'redo'});
+  // Each showed the page it changed; the checks after this are on the page of sections.
+  await personPresses('page', {id: startPageId});
+  await sleep(300);
 });
 
 check('the person’s hand edit in the inspector is theirs', async () => {
