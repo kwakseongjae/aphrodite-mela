@@ -42,7 +42,7 @@ test('the ZIP of a theme draft carries nothing of the history',async()=>{
 
 /** The desktop's own side, stood in for: the save dialog answers with a path, and the file written there is kept. */
 const desktop=`(()=>{window.__saved=[];window.isTauri=true;window.__TAURI_INTERNALS__={transformCallback:()=>1,invoke:async(cmd,args)=>{
-  if(cmd==='plugin:dialog|save')return '/tmp/'+args.options.defaultPath;
+  if(cmd==='plugin:dialog|save'){await window.__picking;return '/tmp/'+args.options.defaultPath;}
   if(cmd==='plugin:fs|write_file'){window.__saved.push([...args]);return null;}
   if(cmd==='workspace_read')return {revision:0,path:'/tmp/test',data:null};if(cmd==='workspace_write')return {revision:1};
   if(cmd==='agent_bridge_start')return {port:0,token:'t',file:'/tmp/e'};if(cmd==='opened_take')return {links:[],files:[]};if(cmd==='plugin:event|listen')return 1;
@@ -67,6 +67,23 @@ test('an agent\'s handoff leaves the history out, and carries it only when the a
     sent=await last();assert.equal(sent.ledger.changes.length,1);assert.match(JSON.stringify(sent.ledger),/Set the block title/);
     for(const says of [/history/,/who changed/,/reason|why/,/deleted/])assert.match(String(asked.history),says,'the answer names what is inside');
     assert.match(await toasts(),/history|기록/,'and the person, whose save dialog shows only a file name, is told');
+  }finally{await desk.close();}
+});
+
+test('the line that an agent\'s file carries the history is seen while another agent is asking to edit',async()=>{
+  const desk=await keyboardBrowser();
+  try{
+    const {page}=desk;await page.addInitScript(desktop);await page.goto('http://localhost/');await page.waitForFunction(()=>Boolean((window as any).aphroditeAgent));
+    await page.route('**/assets/*',route=>route.fulfill({body:Buffer.from('iVBORw0KGgo=','base64'),contentType:'image/png'}));
+    await page.evaluate('scene.board()');await page.evaluate("scene.resetDoor(['claude-code'],false)");
+    const done=await page.evaluate("scene.titleEdit('Changed by an agent')") as {ok?:boolean};assert.equal(done.ok,true,JSON.stringify(done));
+    // The save dialog is up when the other one asks.
+    await page.evaluate(()=>{const w=window as any;w.__picking=new Promise<void>(r=>{w.__picked=r;});w.__exported=w.aphroditeAgent.run('export',{format:'files',include_history:true},'claude-code','loopback');});
+    await page.evaluate('scene.request()');await page.locator('.ask-dialog').waitFor();
+    const reply=await page.evaluate(()=>{const w=window as any;w.__picked();return w.__exported;}) as Record<string,unknown>;
+    assert.match(String(reply.history),/deleted/,JSON.stringify(reply));
+    assert.equal(await page.locator('.ask-dialog').count(),1,'the request is still waiting');
+    assert.match(await page.locator('#toast').innerText(),/change history|변경 기록/);
   }finally{await desk.close();}
 });
 
