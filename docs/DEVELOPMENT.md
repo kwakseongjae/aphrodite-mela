@@ -8,7 +8,7 @@ How the repository is built, tested, verified and released. Contributions are no
 |---|---|---|
 | Node | 22.12+ (developed on 24) | `npm` scripts, Vite, `tsx --test` |
 | Rust | stable (1.85+) | Tauri 2 shell; `cargo` fetches `tiny_http` for the agent bridge |
-| Xcode Command Line Tools + Swift | current | Builds the Vision OCR sidecar (`scripts/build-vision.mjs`); macOS only |
+| Xcode Command Line Tools | current | Linker and SDK for the Tauri build; macOS only |
 | Google Chrome | any recent | Optional: headless verification harness |
 
 ```sh
@@ -83,18 +83,17 @@ npx vite preview --port 4173 --strictPort --host 127.0.0.1 &
    `gh release edit v<version> --draft=false --latest --title "Aphrodite v<version>" --notes-file docs/RELEASE-NOTES-v<version>.md`.
 5. Verify from a quarantined download: `xattr -w com.apple.quarantine …`, `spctl -a -t open --context context:primary-signature -v`, `xcrun stapler validate`, mount and read `CFBundleShortVersionString`.
 
-Standalone Cargo builds require both bundled executables. From the repository root, prepare them before running tests or checks in `src-tauri`.
+Standalone Cargo builds require the bundled MCP executable. From the repository root, prepare it before running tests or checks in `src-tauri`.
 
 ```sh
-node scripts/build-vision.mjs
 node scripts/build-mcp.mjs
 ```
 
-For a cross-build, set `TAURI_ENV_TARGET_TRIPLE` to the Cargo target for both commands. CI exercises that target’s MCP executable in the stdio transcript, then builds Vision before the app crate. Tauri’s bundle hook reuses the native Cargo build cache.
+For a cross-build, set `TAURI_ENV_TARGET_TRIPLE` to the Cargo target. CI builds and exercises that target’s MCP executable in the stdio transcript before the app crate. Tauri’s bundle hook reuses the native Cargo build cache.
 
 The app updates itself. `tauri-plugin-updater` reads `latest.json` from the newest GitHub release; CI writes and signs that file (`includeUpdaterJson: true`) with `TAURI_SIGNING_PRIVATE_KEY`, a minisign key made by `tauri signer generate`. The public half lives in `tauri.conf.json`; the private half is a repository secret and a copy sits in `~/.aphrodite-updater/` on the owner's Mac. **Lose the private key and no shipped app can ever update itself again** — a new key means everyone reinstalls by hand. Releases must keep bundling `app` as well as `dmg`, because the updater downloads the `.app.tar.gz`, not the disk image. A version published before the updater existed cannot update itself: v0.1.5 users install v0.2.0 from the DMG once, and updates are automatic from there.
 
-Signing secrets are stored once with `scripts/apple-signing-secrets.sh` (Developer ID `.p12` filtered to the one identity, team ID, notarization Apple ID + app-specific password); the workflow keeps signed and unsigned paths as separate steps because empty secrets are still defined env vars. The Vision and MCP helpers are Tauri sidecars (`bundle.externalBin`) so both get the hardened runtime notarization requires. The DMG background lives in `src-tauri/dmg/` as a 1x + 2x TIFF.
+Signing secrets are stored once with `scripts/apple-signing-secrets.sh` (Developer ID `.p12` filtered to the one identity, team ID, notarization Apple ID + app-specific password); the workflow keeps signed and unsigned paths as separate steps because empty secrets are still defined env vars. The MCP helper is a Tauri sidecar (`bundle.externalBin`) so it gets the hardened runtime notarization requires. The DMG background lives in `src-tauri/dmg/` as a 1x + 2x TIFF.
 
 ## Building and releasing a preview
 
@@ -104,7 +103,7 @@ From the repository root, choose one architecture and the preview version. The t
 node scripts/build-preview.mjs --version 0.3.0-preview.1 --target aarch64-apple-darwin
 ```
 
-The command writes a small configuration override and runs Tauri’s existing Vision, MCP and frontend build hook. The output for this target is `src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Aphrodite Preview.app`. The local command passes `--no-sign` and disables updater-artifact generation. For a distribution build, use `--config-only` to write the release override, then pass `--config src-tauri/target/preview.conf.json`, the target and the release signing settings to Tauri as in CI.
+The command writes a small configuration override and runs Tauri’s existing MCP and frontend build hook. The output for this target is `src-tauri/target/aarch64-apple-darwin/release/bundle/macos/Aphrodite Preview.app`. The local command passes `--no-sign` and disables updater-artifact generation. For a distribution build, use `--config-only` to write the release override, then pass `--config src-tauri/target/preview.conf.json`, the target and the release signing settings to Tauri as in CI.
 
 The preview version comes from the flag or the tag. Tauri uses the full version for its package information and updater. For `0.3.0-preview.1`, Finder reads the numeric short version `0.3.0` and build number `1` from the same input. Its hook passes that version to Vite and to the compiled MCP executable. Cargo’s package version and lock entry continue to describe the underlying stable crate. The source adapter reads the running app’s version from an explicitly selected endpoint and falls back to the build version or package.json when offline.
 

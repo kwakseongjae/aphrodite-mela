@@ -85,9 +85,6 @@ jobs:
         run: npm test
 
       # The stdio transcript has already built and exercised the MCP sidecar for this target.
-      - name: Build the Vision sidecar for Cargo
-        run: node scripts/build-vision.mjs
-
       - name: Run Rust tests
         working-directory: src-tauri
         run: cargo test --target ${{ matrix.target }}
