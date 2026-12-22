@@ -5,6 +5,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {exportBodyHtml, type ExportView} from '../src/editor/export-view.ts';
+import {editorCalls} from './support/editor-calls';
 import {reachable} from './support/surfaces.ts';
 
 const CARD = '<div class="export-page ui-card" data-export-page><input type="checkbox" data-export-scripts><button data-action="download-page-html">Download this page</button></div>';
@@ -53,3 +54,18 @@ test('everything the export dialog shows of a page is the page it means: the one
   assert.doesNotMatch(dialog, /currentPage\(|project\.pages\[0\]|project\.activePageId/);
 });
 
+test('the export dialog counts only what it offers, by the names on its cards', async () => {
+  for (const sections of [true, false]) for (const ko of [true, false]) {
+    const screen = {frameHost: {}, outgoing: () => ({}), resolveLocalBytes: () => undefined, uiLanguage: ko ? 'ko' : 'en', ui: (en: string, korean: string) => ko ? korean : en, hasSectionPage: () => sections,
+      outgoingCount: async () => ({count: 3, bytes: 2_097_152, locals: 1, held: 0, all: false, pictures: 2})} as Record<string, any>;
+    editorCalls(['async function carriedSummary('], screen);
+    const said = await screen.carriedSummary({id: 'b'});
+    assert.equal(said, ko ? `보드 파일에 그림·영상 4개, 2MB${sections ? ' · 코드로 옮길 때 쓸 파일에 그림 3개' : ''}` : `In the board file: 4 picture(s) and video(s), 2 MB${sections ? ' · In the files to build from: 3 picture(s)' : ''}`);
+  }
+});
+
+test('what an export says it saved names the file as the dialog does, with no direction to approve', async () => {
+  const {readFileSync} = await import('node:fs');
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /핸드오프|Handoff exported|Your direction/);
+});
