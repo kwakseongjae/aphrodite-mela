@@ -119,6 +119,34 @@ test('while any agent may change the board, the board says so wherever the panel
   await head.locator('[data-action="agent-connect"]').click();await page.locator('.modal [data-action="agent-connect-toggle"]').click();await page.keyboard.press('Escape');
   assert.equal(await head.count(),0);assert.equal(await page.locator('.has-door').count(),0);
 });
+test('a board kept as a record says it cannot be edited instead of handing over a request, whether it was one before or becomes one while the window is open',async()=>{
+  const {page}=rig,say=/This board is a record/,ask=page.locator('.ui-cluster-ask');
+  await page.evaluate("scene.keepAs('record')");await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();
+  await ask.focus();await page.keyboard.press('Enter');assert.match(await pop().innerText(),/Two/);assert.match(await pop().innerText(),say);
+  assert.equal(await pop().locator('button').count(),0,'nothing to copy and no program to pick');
+  assert.equal(await page.evaluate(()=>document.activeElement?.id),'ask-note','the one line there is takes the focus, so it is read out');
+  await page.keyboard.press('Escape');assert.ok(await ask.evaluate(el=>document.activeElement===el));
+  await page.evaluate("scene.act({action:'ask-copy'},false)");assert.equal(await page.evaluate('window.copied'),'');
+  await page.evaluate("scene.keepAs('draft')");await page.locator('.ui-cluster-ask').click();assert.equal(await pop().locator('[data-action="ask-copy"]').count(),1);
+  await page.evaluate("scene.keepAs('record')");
+  if(await pop().count()){assert.match(await pop().innerText(),say);assert.equal(await pop().locator('[data-action="ask-copy"]').count(),0);}
+  assert.equal(await page.evaluate('window.copied'),'');
+});
+test('on a record the board never says agents may change it; it says why they cannot, and who is let in is still in sight',async()=>{
+  const {page}=rig,head=page.locator('.ui-frame-chat-agent');
+  await page.evaluate('scene.connections()');await page.locator('.modal [data-action="agent-connect-toggle"]').click();await page.keyboard.press('Escape');
+  await page.evaluate("scene.view('chat')");assert.match(await head.innerText(),/Agents may change this board/);
+  await page.evaluate("scene.keepAs('record')");
+  assert.match(await head.innerText(),/This board is a record, so no agent can change it/);assert.equal(await head.locator('[data-action="agent-connect"]').count(),1,'the way to shut the door stays');
+  await page.locator('.ui-cluster-fold').click();assert.doesNotMatch((await page.locator('.ui-cluster-fold').getAttribute('aria-label'))!,/Agents may change/);
+  await page.evaluate("scene.keepAs('draft')");assert.match((await page.locator('.ui-cluster-fold').getAttribute('aria-label'))!,/Agents may change this board/,'reopened, the sign is back');
+});
+test('Home says of a record that it cannot be edited, under its name and in the list, and says nothing new of a draft',async()=>{
+  const {page}=rig;await page.evaluate("scene.edit()");await page.evaluate("scene.keepAs('record')");await page.evaluate('scene.home()');
+  const card=page.locator('.ui-board-card').first();assert.match(await card.innerText(),/Record, cannot be edited/);
+  await page.evaluate("scene.board('A draft')");await page.evaluate("scene.edit()");await page.evaluate('scene.home()');
+  assert.equal(await page.getByText('Record, cannot be edited').count(),1);
+});
 test('copying asks nothing of the board: no edit, no connection, no choice',async()=>{
   const {page}=rig,was=await page.evaluate('scene.boardJson()');
   await page.locator('.ui-cluster-ask').click();await pop().locator('[data-action="ask-copy"]').click();await page.waitForFunction(()=>(window as any).copied);
