@@ -905,7 +905,7 @@ const commandsForScheme = scheme => {
     },
   },
   {
-    /* Writes the handoff zip to disk through the person's save dialog; without_history belongs here. */
+    /* Writes the handoff zip to disk through the person's save dialog; include_history belongs here. */
     id: 'outside.export-files',
     label: {en: 'Export the handoff files', ko: '핸드오프 파일 내보내기'},
     grade: 'outside',
@@ -913,7 +913,7 @@ const commandsForScheme = scheme => {
     input: {
       type: 'object',
       properties: {
-        without_history: {type: 'boolean', description: 'Omit the board’s change history (ledger) from project.aphrodite.json in the zip. Defaults to false.'},
+        include_history: {type: 'boolean', description: 'Put the board’s change history in the zip: who changed what and why, and the words of deleted pages. Left out unless this is true.'},
       },
       additionalProperties: false,
     },
@@ -929,12 +929,14 @@ const commandsForScheme = scheme => {
       description: [
         'Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person\'s save dialog. Desktop app only.',
         '',
-        'Pass `{"without_history": true}` to omit the board\'s change history (ledger) from project.aphrodite.json inside the zip. Writing files needs the door open; to read the build contract as text without writing files, call aphrodite_export_contract.',
+        'The board\'s change history stays out of the zip. Pass `{"include_history": true}` only when the person asks for it: it holds who changed what and why, and the words of deleted pages, and whoever gets the zip can read it. The answer then says it is inside.',
         '',
-        'Example: {"without_history": true}',
+        'Writing files needs the door open; to read the build contract as text without writing files, call aphrodite_export_contract.',
+        '',
+        'Example: {}',
       ].join('\n'),
       annotations: {title: 'Write the handoff zip to disk', ...WRITE},
-      body: project({format: {value: 'files'}, without_history: 'without_history'}),
+      body: project({format: {value: 'files'}, include_history: 'include_history'}),
     },
   },
   {

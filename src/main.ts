@@ -53,7 +53,7 @@ import {vibeLanguageFormHtml as vibeFormHtml,localizedVibePreviewHtml as vibePre
 import {readUiLanguage,detectUiLanguage,saveUiLanguage,isLanguage,setContentLanguage,languageSettingsHtml,controlText,type Language} from './i18n';
 import {verifyReference,referenceIssue,referenceSources} from './design/bridge';
 import './design/studio.css';
-import {readLibrary,upsertProject,cloneProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,type LibraryLimit} from './workspace/library';
+import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_BOARDS,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,type LibraryLimit} from './workspace/library';
 import {clip,halfPairIn,wholeText} from './text';
 import {readWorkspaces,writeWorkspaces,createWorkspace,renameWorkspace,setWorkspaceAvatar,setActiveWorkspace,deleteWorkspace,avatarStyle,avatarContent,DEFAULT_WORKSPACE_ID,WORKSPACE_COLORS,type Workspace,type WorkspaceAvatar,type WorkspaceBook} from './workspace/workspaces';
 import {workspaceFormHtml} from './workspace/workspace-ui';
@@ -111,7 +111,7 @@ import {agentDispatch,dispatchOf,send,isAgentSurface,refusal,sourceFor,typedInto
 import {listen as tauriListen} from '@tauri-apps/api/event';
 import {readOnboarding,writeOnboarding,welcomeHtml,sampleProject,tourSteps,tourCardHtml} from './workspace/onboarding';
 import {readBreadcrumb,writeBreadcrumb,storeVanished,crumbFor} from './workspace/breadcrumb';
-import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
+import {ensureSpace,frameWidth,framePresets,tidyFrames,moveFrame,zoomAt,panBy,fitCamera,unionBox,stepZoom,readCamera,writeCamera,openingCamera,cameraLabel,dotGap,isFramePreset,clampWidth,screenToWorld,FRAME_GAP,type Camera,type FramePreset,type FrameLayout} from './editor/space';
 import {devPanelHtml,devPanelCopyPayload} from './editor/dev-panel';
 import {commandTable,commandPaletteHtml,stateLine,filterCommands,sectionOnly,quickKey} from './editor/command-palette';
 import {word} from './ui/words';
@@ -548,12 +548,12 @@ function paintToasts(){
 /** Toasts sit above dialogs, so none is shown while a request to edit is waiting: it would cover Not now or Allow. */
 function toast(message:string){if(askOpen())return;notice(message);}
 /** A line shown even over the request to edit: what the person must not miss, a window that could not save before closing. */
-function notice(message:string){toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message),Date.now(),++toastId);paintToasts();}
+function notice(message:string){toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message,uiLanguage),Date.now(),++toastId);paintToasts();}
 /** The change on top of the undo stack, as a toast names it: a toast for that change offers Undo, one for any earlier change does not. */
 function undoToken(){const top=screen==='editor'?edits.undo.at(-1):undefined;return top?`${editSession}:${edits.generation}:${project.id}:${top.seq}`:'';}
 /** A finished change the shortcut can take back: the toast carries Undo for the change it reports, the one recorded for it, while that is still the last (data-action="undo").
  *  An agent's change, pressed through the screen or not, is reported without one: the person did not make it. */
-function undoable(message:string,change:Change|null){if(askOpen())return;const own=change?.author.kind==='person'?`${editSession}:${edits.generation}:${project.id}:${change.seq}`:'';toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message),Date.now(),++toastId,{undo:own&&own===undoToken()?own:undefined});paintToasts();}
+function undoable(message:string,change:Change|null){if(askOpen())return;const own=change?.author.kind==='person'?`${editSession}:${edits.generation}:${project.id}:${change.seq}`:'';toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message,uiLanguage),Date.now(),++toastId,{undo:own&&own===undoToken()?own:undefined});paintToasts();}
 function saveLibrary(next:Library|(()=>Library),edit=true){
   let prepared:Library;
   saves.save(()=>{
@@ -732,6 +732,60 @@ async function placeReadBoard(read:ReadBoard):Promise<string[]>{
   else missing=read.pictures.length;
   return [read.left.length?ui(`${read.left.length} file(s) in it were left out: ${read.left[0].why}`,`파일 ${read.left.length}개는 뺐습니다: ${read.left[0].why}`):'',missing?ui(`${missing} picture(s) from its image library could not be put in this board's library and show as missing`,`이미지 라이브러리 그림 ${missing}개는 이 보드의 라이브러리에 넣지 못해 없는 것으로 보입니다`):'',coming?ui(`${coming} picture(s) from its image library are still coming in`,`이미지 라이브러리 그림 ${coming}개는 아직 들어오는 중입니다`):''].filter(Boolean);
 }
+/** Why a duplicate would not fit in the library, or nothing: asked before a picture is copied, and again before the board is put in. */
+function noRoomFor(copy:Project):string|undefined{
+  if(library.entries.length>=LIBRARY_BOARDS)return ui(`The library is full. It holds ${LIBRARY_BOARDS} boards at most, so delete one you no longer need, then duplicate this one again.`,`보관함이 가득 찼어요. 보드는 ${LIBRARY_BOARDS}개까지 둘 수 있으니, 쓰지 않는 보드를 지우고 다시 복제해 주세요.`);
+  return libraryRefusal(library,undefined,copy,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'})&&ui('There is not enough room left in the library for another copy of this board. Delete a board you no longer need, then duplicate this one again.','보관함에 남은 자리가 모자라서 이 보드를 복제하지 못했어요. 쓰지 않는 보드를 지우고 다시 복제해 주세요.');
+}
+/** The boards whose duplicate is on its way: until it is there, or is given up, Duplicate on the card is busy, however often Home is drawn meanwhile, and a second press makes nothing. */
+const duplicating=new Set<string>();
+function paintDuplicating(){
+  for(const b of app.querySelectorAll<HTMLElement>('[data-action="hub-duplicate"]')){
+    const on=duplicating.has(b.dataset.id!),label=b.querySelector('span');
+    if(on){b.setAttribute('aria-disabled','true');b.setAttribute('aria-busy','true');}else{b.removeAttribute('aria-disabled');b.removeAttribute('aria-busy');}
+    b.classList.toggle('is-disabled',on);if(label)label.textContent=homeCopy[uiLanguage][on?'duplicating':'duplicate'];
+  }
+}
+/** How long one step of copying a board's pictures may take before the copy is given up. */
+const PICTURE_LIMIT=60_000;
+/**
+ * A board's own pictures are kept in a folder with its id (src-tauri/src/image_library.rs), and a duplicate has an id of its own: they are
+ * put in its folder too, all of them or none. Gives back the ids put there, for the caller to take back should the board not come.
+ */
+async function copyOwnPictures(from:string,to:string):Promise<string[]>{
+  if(!nativeDesktop)return [];
+  const copied:string[]=[],step=<T,>(wait:Promise<T>)=>bounded(wait,PICTURE_LIMIT,()=>new Error(ui('it did not finish','끝나지 않았어요')));
+  try{
+    for(const i of (await step(invoke<LocalLibrary>('image_library_list',{project:from}))).images.filter(i=>i.scope===from)){
+      const got=await step(invoke<{base64:string}>('image_library_read',{id:i.id,project:from}));
+      const put=invoke('image_library_import',{name:i.name.replace(new RegExp(`(-${i.id})?\\.[a-z]+$`,'i'),''),base64:got.base64,project:to});
+      try{await step(put);copied.push(i.id);}
+      // One that lands after it was given up is taken back when it does.
+      catch(error){void put.then(()=>dropPictures(to,[i.id]),()=>{});throw error;}
+    }
+    return copied;
+  }catch(error){
+    await dropPictures(to,copied);const why=error instanceof Error?error.message:String(error);
+    throw new Unmissable(ui(`This board was not duplicated, because its pictures could not be copied: ${why}`,`이 보드의 그림을 복사하지 못해서 복제하지 않았어요: ${why}`));
+  }
+}
+/** Takes back pictures that were put in a board's folder. Only ids known to be there: a delete that misses there goes on to the shared folder, whose pictures are the person's. */
+async function dropPictures(board:string,ids:string[]){for(const id of ids)await within(invoke('image_library_delete',{id,project:board}),PICTURE_LIMIT);}
+/** A board duplicated from its card on Home: its pictures first and the board last, so whatever stops it leaves neither. */
+async function duplicateBoard(id:string,d:Dispatch){
+  const entry=library.entries.find(e=>e.project.id===id);if(!entry||duplicating.has(id))return;
+  const copy=duplicateProject(entry.project),full=noRoomFor(copy);if(full)throw new Error(full);
+  const slow=window.setTimeout(()=>toast(ui('Copying the pictures on this board. The duplicate appears when they are all there.','이 보드의 그림을 복사하고 있어요. 다 되면 복제본이 나타나요.')),1_000);
+  duplicating.add(id);paintDuplicating();
+  try{
+    const copied=await copyOwnPictures(id,copy.id);
+    // It goes beside the board, in the workspace that one is in by now; the one that is open, only if the board is gone.
+    try{const late=noRoomFor(copy),beside=library.entries.find(e=>e.project.id===id);if(late)throw new Unmissable(late);saveLibrary(()=>upsertProject(library,copy,undefined,beside?beside.workspaceId??DEFAULT_WORKSPACE_ID:workspaces.activeId));}
+    catch(error){await dropPictures(copy.id,copied);throw error;}
+  }finally{clearTimeout(slow);duplicating.delete(id);paintDuplicating();}
+  if(screen==='home'){hubRefresh(d);const fresh=document.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(copy.id)}"]`);fresh?.classList.add('folio-card-enter');fresh?.scrollIntoView({block:'nearest'});}
+  toast(`${homeCopy[uiLanguage].duplicated} ‘${copy.name}’`);
+}
 /** The board on screen, and what did not come with it said. */
 function showReadBoard(read:ReadBoard,notes:string[]){
   // The library's board by its id, as it is after the wait: moved, it opens in its workspace; renamed, by its name; gone, not at all.
@@ -747,7 +801,8 @@ function showReadBoard(read:ReadBoard,notes:string[]){
 }
 /** Counts boards opened: a handler that waited writes only within the opening it began in (0.3-R fix 2 #5), not the same board opened again. */
 let editSession=0;
-function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';screen='editor';closeModal();render(d);}
+/** A board comes on screen as nobody has pressed anything on it yet, the same one opened again too: no block or page is picked, and the card is put away unless it is pinned. */
+function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';pageNamed='';clearTimeout(cardTimer);cardOpen=false;cardLeaving=false;screen='editor';closeModal();render(d);}
 /**
  * Every edit passes through here. What changed is read off the project before and after (see
  * src/ledger/patch.ts), recorded in the ledger under `d` — who made it, through what, and why — and
@@ -962,10 +1017,10 @@ function connectMarkNow(menu=false){
 /** What stopped saving, read off the state the store already keeps: the folder gone, the store unread, a save refused. */
 /* Unsaved work comes first, so its backup choices are always one press away; the folder that went missing is kept apart from the last write. */
 function troubleNow():Trouble|undefined{
-  if(saves.native&&saves.error&&!saves.unread)return {kind:troubleKind(saves.error),detail:boardWords(saves.error),retries:saves.retries};
+  if(saves.native&&saves.error&&!saves.unread)return {kind:troubleKind(saves.error),detail:boardWords(saves.error,uiLanguage),retries:saves.retries};
   if(saves.noCopy)return {kind:'empty',path:storagePath};
   if(saves.missing)return {kind:'vanished',path:saves.missing.path,boards:saves.missing.entries,replaced:saves.replaced};
-  if(saves.unread)return {kind:'unread',detail:boardWords(saves.unread)};
+  if(saves.unread)return {kind:'unread',detail:boardWords(saves.unread,uiLanguage)};
 }
 let troubleSeen='';
 function troubleKey(t:Trouble){return t.kind+':'+(t.kind==='vanished'||t.kind==='empty'?t.path:t.detail);}
@@ -1115,7 +1170,7 @@ function hubRefresh(d?:Dispatch){
   const counts={recent:scoped.filter(e=>!e.archived).length,pinned:scoped.filter(e=>!e.archived&&e.pinned).length,archived:scoped.filter(e=>e.archived).length};
   document.querySelectorAll<HTMLElement>('[data-action="hub-filter"]').forEach(b=>{const small=b.querySelector('small');const key=b.dataset.filter as keyof typeof counts;if(small&&key in counts)small.textContent=String(counts[key]);});
   syncKeyedChildren(grid,projectCards(library,hubFilter,hubQuery,uiLanguage,hubView,ws,workspaces),'data-project-id',hubCardCache);
-  paintHomeLocks();hydrateIcons();syncStateAttributes();
+  paintHomeLocks();paintDuplicating();hydrateIcons();syncStateAttributes();
 }
 function render(d?:Dispatch) {
   // Only onto the block the inspector was drawn for: the field's change saves onto the selection.
@@ -1126,8 +1181,9 @@ function render(d?:Dispatch) {
      check is cheap and self-limiting: once it is here, `libraryRuntimeReady` is true for good. */
   if(!libraryRuntimeReady()&&needsLibraryRuntime(project))void loadLibraryRuntime().then(()=>render(d));
   document.documentElement.lang=uiLanguage;
-  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();hydrateIcons();syncStateAttributes();return;}
+  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();paintDuplicating();hydrateIcons();syncStateAttributes();return;}
   const page = currentPage(project), approved = isApproved(project);
+  syncPagePick();
   // A board is one project's: what the person had gone into, and the frames kept by page id, stay with it (a copy has the same ids).
   // A page wall that did not answer is asked again when a board is opened (src/free-page.ts WALL_ASKS); one that read back no answers at once.
   if(boardProject!==project.id){boardProject=project.id;enteredPage='';if(pageWallKnown===false)pageWallKnown=undefined;}
@@ -1181,7 +1237,7 @@ function layoutCommit(command:EditorCommand,e:Event){const d=who(e);if(!d||heldB
 /** What a move in the layer list or on the canvas says: with Undo for the change it made, or the reason nothing changed. */
 function commandDone(message:string,moved?:Change|null){if(moved)undoable(message,moved);else toast(message);}
 /** The card: its tabs, then what the tab shows. A picture or a video has no code, so its card shows 속성 and says why 코드 is off. */
-function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='media',tab=media?'props':cardTab,item=media||isFreePage(page);return `<div class="card-head">${cardTabsHtml(cardTab,uiLanguage,media)}${cardToolsHtml(uiLanguage,pins.card,!isStarterPage(project,page))}</div><div class="card-body" id="card-body" role="tabpanel" aria-labelledby="card-tab-${tab}">${tab!=='code'&&pagePicked===page.id?pagePickedHtml(page):''}${tab==='code'?devPanelHtml(project,page.blocks.find(b=>b.id===selected),uiLanguage):item?itemFactsHtml(page)+reviewCardHtml():inspectorHtml(page)}</div>`;}
+function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='media',tab=media?'props':cardTab,item=media||isFreePage(page);return `<div class="card-head">${cardTabsHtml(cardTab,uiLanguage,media)}${cardToolsHtml(uiLanguage,pins.card,!isStarterPage(project,page))}</div><div class="card-body" id="card-body" role="tabpanel" aria-labelledby="card-tab-${tab}">${tab!=='code'&&pageNamed===page.id?pagePickedHtml(page):''}${tab==='code'?devPanelHtml(project,page.blocks.find(b=>b.id===selected),uiLanguage):item?itemFactsHtml(page)+reviewCardHtml():inspectorHtml(page)}</div>`;}
 /**
  * Selecting is not editing, so it does not draw the page again. A full render() replaced the whole
  * canvas on every click — the page flashed and every picture reloaded. Only what shows the selection
@@ -1195,20 +1251,24 @@ let panelView:PanelView=(()=>{try{const v=store.getItem('aphrodite-panel-view-v1
 let pins:{panel:boolean;card:boolean}=(()=>{try{const v=JSON.parse(store.getItem('aphrodite-pins-v1')||'{}');return {panel:v.panel===true,card:v.card===true};}catch{return {panel:false,card:false};}})();
 function savePins(){try{store.setItem('aphrodite-pins-v1',JSON.stringify(pins));}catch{/* holds for this launch */}}
 let bare=false,cardOpen=false,cardLeaving=false,cardTimer=0,cardArriving=false,arriveTimer=0;
-/** 0.3-N5: the page itself selected by its name, apart from the page that is open; while it is, no block is selected and the card starts with the page. */
+/** 0.3-SF: the page the card shows, whichever way the card was opened, and none while a block is selected or the card is put away. Written by syncPagePick alone. */
 let pagePicked='';
+/** The page picked by its name on the board: the card then starts with the page's own rows. */
+let pageNamed='';
 /** The page's size beside its name; on the open page it is the button that opens the page width menu. */
 function frameSizeHtml(p:Page,f:FrameLayout,w:number,menu:boolean,item:boolean){const text=`${w} × ${item?f.height??FREE_PAGE_HEIGHT:word('frame.autoHeight',uiLanguage)}`;return menu?`<button type="button" class="ui-frame-size ui-frame-size-btn" data-pop="frame-width" data-frame-preset="${esc(p.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(word('frame.widthMenu',uiLanguage))} · ${esc(text)}" data-tip="${esc(word('frame.widthMenu',uiLanguage))}">${esc(text)}</button>`:`<span class="ui-frame-size">${esc(text)}</span>`;}
 /** The page width menu: the widths a page can take, the current one checked. */
 function widthMenuHtml(){const page=currentPage(project),f=project.space?.frames[page.id];if(!f)return '';return `<p class="ui-menu-label">${esc(word('frame.widthMenu',uiLanguage))}</p>${framePresets.map(o=>`<button type="button" class="ui-menu-item ui-checkable" role="menuitemradio" aria-checked="${o.id===f.preset}" data-action="frame-preset" data-id="${esc(page.id)}" data-preset="${o.id}"><span>${esc(uiLanguage==='ko'?o.ko:o.en)}</span>${o.id===f.preset?checkMark():''}</button>`).join('')}`;}
-/** The page's own rows at the top of the card while the page itself is selected: its width and 이 페이지만 보기. */
+/** The page's own rows at the top of the card while the page is picked by its name: its width and 이 페이지만 보기. */
 function pagePickedHtml(page:Page){const f=project.space?.frames[page.id],preset=framePresets.find(o=>o.id===f?.preset),l=uiLanguage;return `<section class="ui-card-page" aria-label="${esc(word('card.page',l))}"><h4 class="ui-card-page-title">${esc(word('card.page',l))} · ${esc(page.name)}</h4>${page.media||!preset?'':`<div class="ui-card-page-row"><span>${esc(word('card.pageSize',l))}</span><button type="button" class="ui-btn ui-btn-secondary" data-pop="frame-width" data-frame-preset="${esc(page.id)}" aria-haspopup="menu" aria-expanded="false">${esc(l==='ko'?preset.ko:preset.en)}${icon('chevron-down','ui-icon ui-icon-xs')}</button></div>`}<div class="ui-card-page-row"><span>${esc(word('card.pageView',l))}</span><button type="button" class="ui-btn ui-btn-quiet" data-action="page-view" data-id="${esc(page.id)}">${icon('eye','ui-icon ui-icon-sm')}<span>${esc(word('frame.seeThisPageOnItsOwn',l))}</span></button></div></section>`;}
-/** Shows which page is selected by its name, without drawing the board again. */
+/** Reads the picked page off the card and the selection. */
+function syncPagePick(){const page=shownPage(project),next=screen==='editor'&&cardOpen&&!cardLeaving&&!bare&&!isStarterPage(project,page)&&!page.blocks.some(b=>b.id===selected)?page.id:'';if(pageNamed&&pageNamed!==next){pageNamed='';app.querySelector('.ui-frame-card .ui-card-page')?.remove();}if(next!==pagePicked){pagePicked=next;paintPagePick();}}
+/** Shows which page is picked, without drawing the board again. */
 function paintPagePick(){app.querySelectorAll<HTMLElement>('.space-frame[data-page-id]').forEach(s=>s.classList.toggle('is-picked',s.dataset.pageId===pagePicked));}
 let nudgeTimer=0,pendingNudgeFrames=0;
 /** The card is up while something is picked or it is pinned; it lingers a moment after the pick goes, and never shows on the board alone. */
 function cardState(){return bare?'hidden':pins.card?'shown':cardOpen?(cardLeaving?'leaving':'shown'):'hidden';}
-function paintFrameState(){const studio=app.querySelector<HTMLElement>('.studio');if(!studio)return;studio.dataset.card=cardState();studio.dataset.cardPin=String(pins.card);studio.dataset.cardArriving=String(cardArriving);syncStateAttributes();}
+function paintFrameState(){const studio=app.querySelector<HTMLElement>('.studio');if(!studio)return;studio.dataset.card=cardState();studio.dataset.cardPin=String(pins.card);studio.dataset.cardArriving=String(cardArriving);syncPagePick();syncStateAttributes();}
 /** Opens the panel on one of its views (the person's choice, kept for the next launch). */
 function showView(next:PanelView){panelView=next;try{store.setItem('aphrodite-panel-view-v1',next);}catch{/* holds for this launch */}bare=false;if(panels.left!=='open'){panels={left:'open',right:'open'};savePanels();}}
 /** A double press lands its second press where the first was: as the card comes, it takes no pointer and the board holds still until a double press could no longer be under way; any press in that time keeps the board where it is. */
@@ -1301,12 +1361,12 @@ function paintCard(){
   body.replaceWith(next.querySelector('.card-body')!);decorateInspector(shownPage(project));hydrateIconsIn(aside);syncStateAttributes();
 }
 function selectBlock(id:string,d?:Dispatch){
-  if(id)showCard(id!==selected,d);
+  const moved=id!==selected;
   // A press on the canvas does not always take focus from the field (WebKit keeps it), and a field
   // that is removed while focused never sends `change`. Leaving it first saves the edit, onto the
   // block it was typed into, before `selected` moves on.
   const typing=document.activeElement;if(typing instanceof HTMLElement&&typing.closest('.inspector'))typing.blur();
-  selected=id;if(id)pagePicked='';
+  selected=id;if(id)showCard(moved,d);syncPagePick();
   const canvas=app.querySelector<HTMLElement>('#design-canvas'),aside=app.querySelector<HTMLElement>('.inspector');
   if(screen!=='editor'||!canvas||!aside){render(d);return;}
   const page=currentPage(project);
@@ -1352,7 +1412,7 @@ function decorateInspector(page:Page){
     app.querySelector('.selected-component-label')?.insertAdjacentHTML('afterend', `<code class="component-contract-id">${identity.componentId} · v${identity.componentVersion}</code>${inspected.kind === 'hero' ? `<label class="edit-field">${ui('Composition','구성')}<select id="hero-variant" aria-label="Hero composition">${patternVariants("hero").map(v => `<option value="${v}" ${identity.variant===v?"selected":""}>${directions.find(d=>d.variant===v)?.name??ui('Editorial wide · 36:64','에디토리얼 와이드 · 36:64')}</option>`).join("")}</select></label>` : ''}`);
     const select = (key: string, label: string, values: readonly string[], value: string) => `<label class="edit-field">${label}<select data-kit-option="${key}" aria-label="${label}">${values.map(v=>`<option value="${v}" ${v===value?'selected':''}>${v}</option>`).join('')}</select></label>`;
     const options = inspected.options ?? {};
-    const extra = isPattern(inspected.kind) ? `<p class="panel-description">${esc(patternSpecs[inspected.kind].help)}</p>${select('variant',ui('Block variation','블록 변형'),patternVariants(inspected.kind),identity.variant)}${select('state',ui('Block state','블록 상태'),patternStates(inspected.kind),options.state ?? 'default')}${select('density',ui('Block density','블록 밀도'),['comfortable','compact'],options.density ?? 'comfortable')}${['cards','stats'].includes(inspected.kind)?select('columns',ui('Grid columns','그리드 열'),['1','2','3','4'],String(options.columns ?? 3)):''}` : inspected.kind==='hero' ? `<label class="edit-field">${ui('Eyebrow','아이브로')}<input data-field="eyebrow" autocomplete="off" aria-label="Hero eyebrow" value="${esc(inspected.eyebrow ?? '')}" placeholder="설정하면 기본 영문 장식 문구가 제거됩니다"></label>${select('media',ui('Hero media','히어로 미디어'),['image','calendar'],options.media ?? 'image')}<label class="edit-field">${ui('Media label','미디어 라벨')}<input data-kit-option="placeholder" autocomplete="off" aria-label="Hero media label" value="${esc(options.placeholder ?? '')}"></label>${options.media==='calendar'?`<label class="edit-field">${ui('Planning items','일정 항목')}<textarea data-kit-option="mediaText" autocomplete="off" aria-label="Hero planning items" rows="6">${esc(options.mediaText ?? defaultPlanningText)}</textarea></label><p class="panel-description">요일|업무|상태 — 이미지가 아닌 편집 가능한 HTML 일정입니다.</p>`:''}` : '';
+    const extra = isPattern(inspected.kind) ? `<p class="panel-description">${esc(patternSpecs[inspected.kind].help)}</p>${select('variant',ui('Block variation','블록 변형'),patternVariants(inspected.kind),identity.variant)}${select('state',ui('Block state','블록 상태'),patternStates(inspected.kind),options.state ?? 'default')}${select('density',ui('Block density','블록 밀도'),['comfortable','compact'],options.density ?? 'comfortable')}${['cards','stats'].includes(inspected.kind)?select('columns',ui('Grid columns','그리드 열'),['1','2','3','4'],String(options.columns ?? 3)):''}` : inspected.kind==='hero' ? `<label class="edit-field">${ui('Eyebrow','아이브로')}<input data-field="eyebrow" autocomplete="off" aria-label="Hero eyebrow" value="${esc(inspected.eyebrow ?? '')}" placeholder="${ui('Type here to drop the decorative lines it comes with','적으면 처음에 들어 있는 영문 장식 문구가 빠져요')}"></label>${select('media',ui('Hero media','히어로 미디어'),['image','calendar'],options.media ?? 'image')}<label class="edit-field">${ui('Media label','미디어 라벨')}<input data-kit-option="placeholder" autocomplete="off" aria-label="Hero media label" value="${esc(options.placeholder ?? '')}"></label>${options.media==='calendar'?`<label class="edit-field">${ui('Planning items','일정 항목')}<textarea data-kit-option="mediaText" autocomplete="off" aria-label="Hero planning items" rows="6">${esc(options.mediaText ?? defaultPlanningText)}</textarea></label><p class="panel-description">${ui('One day|task|status per line. It is drawn as HTML you can edit, not as a picture.','요일|업무|상태를 한 줄에 하나씩 적어요. 그림이 아니라 고칠 수 있는 HTML로 그려요.')}</p>`:''}` : '';
     app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',extra);
     if(inspected.kind==='products')app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',select('variant',ui('Collection layout','컬렉션 배치'),patternVariants('products'),identity.variant)+`<label class="edit-field">${ui('Collection introduction','컬렉션 소개')}<textarea data-field="description" autocomplete="off" aria-label="Collection introduction" maxlength="2000">${esc(inspected.description??'')}</textarea></label><p class="panel-description">${ui('Images follow row position. Changing row order does not reorder image slots automatically. Demo lamp reuses the same fictional photo as Hero.','이미지는 행 위치에 연결됩니다. 텍스트 행의 순서를 바꾸면 이미지도 확인하세요. 데모 조명은 Hero와 같은 가상 제품 사진입니다.')}</p>${collectionRows(inspected).slice(0,30).map(row=>`<div class="collection-image-slot"><strong>${row.index+1}. ${esc(row.title)}</strong>${row.image?`<img src="${esc(row.image)}" alt="${esc(row.title)}">`:`<small>${ui('Image missing','이미지 미확보')}</small>`}<button class="plain-button" data-action="collection-image" data-index="${row.index}">${ui('Choose image','이미지 선택')} ${row.index+1}</button><button class="plain-button" data-action="collection-image-demo" data-index="${row.index}">${ui('Use demo lamp','데모 조명 사용')} ${row.index+1}</button><button class="plain-button" data-action="collection-image-clear" data-index="${row.index}">${ui('Clear slot','슬롯 비우기')} ${row.index+1}</button></div>`).join('')}`);
     const b=inspected;
@@ -1362,7 +1422,7 @@ function decorateInspector(page:Page){
     const l=b.layout??{};
     const layout=`<h3>${ui('Layout & nesting','레이아웃·중첩')}</h3><label class="edit-field">${ui('Parent frame','상위 프레임')}<select id="parent-frame" aria-label="Parent frame"><option value="">${ui('Page root','페이지 최상위')}</option>${page.blocks.filter(x=>x.kind==='frame'&&canParent(page.blocks,b.id,x.id)).map(x=>`<option value="${x.id}" ${b.parentId===x.id?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label>${numeric('width',ui('Width percent','너비 비율'),l.width??100,10,100)}${numeric('widthPx',ui('Fixed width px','고정 너비 px'),l.widthPx??defaultBlockWidthPx,64,2000)}${numeric('height',ui('Height px','높이 px'),l.height??240,100,2000)}${b.kind==='frame'?`${select('layout-mode',ui('Frame layout','프레임 레이아웃'),['flow','free'],l.mode??'flow')}${numeric('columns',ui('Frame columns','프레임 열'),l.columns??1,1,4)}${numeric('gap',ui('Frame gap','프레임 간격'),l.gap??16,0,96)}${numeric('padding',ui('Frame padding','프레임 여백'),l.padding??24,0,96)}`:b.parentId?`${numeric('x',ui('Position X','위치 X'),l.x??0,0,1500)}${numeric('y',ui('Position Y','위치 Y'),l.y??0,0,1500)}`:''}<p class="panel-description">${esc(word('msg.nesting',uiLanguage))}</p>`;
     app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',library+layout);
-    if(b.kind==='frame')app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',select('variant',ui('Frame recipe','프레임 레시피'),patternVariants('frame'),b.variant??'default')+'<p class="panel-description">app-* 레시피는 열·간격 규칙을 고정합니다. 일반 레이아웃 편집은 default로 전환하세요.</p>');
+    if(b.kind==='frame')app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',select('variant',ui('Frame recipe','프레임 레시피'),patternVariants('frame'),b.variant??'default')+`<p class="panel-description">${ui('An app-* recipe keeps its own columns and gaps. To set the layout yourself, change it to default.','app-* 레시피는 열과 간격을 정해진 대로 둬요. 레이아웃을 직접 고치려면 default로 바꿔 주세요.')}</p>`);
   }
   if(inspected&&supportsComponentTheme(inspected)){
    const mode=inspected.theme?.mode??'project';
@@ -1594,7 +1654,7 @@ function systemModal() {
 }
 function designBridgeModal() {
   systemModal();
-  modalRoot.querySelector('.modal-content')!.insertAdjacentHTML('afterbegin',bridgeHtml());
+  modalRoot.querySelector('.modal-content')!.insertAdjacentHTML('afterbegin',bridgeHtml(uiLanguage));
   hydrateIcons();
 }
 function briefModal() {
@@ -1608,8 +1668,10 @@ function autofillModal() {
 }
 /** How the person last chose to send a page as one file: by default without its scripts, its videos beside it (0.3-P3). */
 let exportChoice:ExportChoice={scripts:false,videos:'beside'};
+/** Whether what the export dialog saves carries the board's change history: left out until the person includes it, as a file is mostly made to be handed to someone else (0.3-SF). */
+let exportHistory=false;
 /** The page as one file, for an html page or a media item: whether its scripts go too (said in one line when they do), and what becomes of its videos. */
-function pageExportHtml(page:Page){return `<div class="export-page ui-card" data-export-page><strong class="export-page-title">${ui('This page as one HTML file','이 페이지를 HTML 파일 하나로')}</strong>${page.kind==='html'?`<label class="ui-check"><input class="ui-check-input" type="checkbox" data-export-scripts ${exportChoice.scripts?'checked':''}><span class="ui-check-box">${icon('check','ui-icon')}</span><span class="ui-check-label">${ui('Include the page’s scripts','페이지의 스크립트 포함')}</span></label>${exportChoice.scripts?`<p class="export-page-note" role="note">${ui(`Its scripts will run in the browser of whoever opens the file, where this app cannot keep them in. To hand it over running, send the board as a .${BOARD_FILE.extension} file.`,`받는 사람의 브라우저에서 스크립트가 그대로 돌고, 거기에는 이 앱의 벽이 없습니다. 움직이는 그대로 건네려면 보드를 .${BOARD_FILE.extension} 파일로 보내세요.`)}</p>`:''}`:''}${page.kind==='html'&&!exportChoice.scripts?`<p class="export-page-quiet ui-help" data-export-cleaned>${ui('Without its scripts it also goes without its forms\' addresses, frames inside it, formulas written in MathML, and links to its other pages.','스크립트 없이 보내면 폼이 보내는 주소, 안에 띄운 틀, MathML로 쓴 수식, 다른 페이지로 가는 링크도 빠집니다.')}</p>`:''}<div class="export-page-videos" data-export-videos hidden><label class="ui-option export-video-option"><input class="ui-option-input" type="radio" name="export-videos" value="beside" ${exportChoice.videos==='beside'?'checked':''}><span class="ui-option-radio"></span><span class="ui-option-name">${ui('Videos beside it, as files in a .zip','영상은 옆에 파일로 (.zip)')}</span></label><label class="ui-option export-video-option"><input class="ui-option-input" type="radio" name="export-videos" value="out" ${exportChoice.videos==='out'?'checked':''}><span class="ui-option-radio"></span><span class="ui-option-name">${ui('Leave the videos out','영상은 빼기')}</span></label></div><button class="ui-btn ui-btn-secondary" data-action="download-page-html" data-id="${esc(page.id)}">${icon('download','ui-icon ui-icon-sm')}<span>${ui('Download this page','이 페이지 내려받기')}</span></button></div>`;}
+function pageExportHtml(page:Page){return `<div class="export-page ui-card" data-export-page><strong class="export-page-title">${ui('This page as one HTML file','이 페이지를 HTML 파일 하나로')}</strong>${page.kind==='html'?`<label class="ui-check"><input class="ui-check-input" type="checkbox" data-export-scripts ${exportChoice.scripts?'checked':''}><span class="ui-check-box">${icon('check','ui-icon')}</span><span class="ui-check-label">${ui('Include the page’s scripts','페이지의 스크립트 포함')}</span></label>${exportChoice.scripts?`<p class="export-page-note" role="note">${ui(`Its scripts will run in the browser of whoever opens the file, where this app cannot keep them in. To hand it over running, send the board as a .${BOARD_FILE.extension} file.`,`받는 사람의 브라우저에서 스크립트가 그대로 돌고, 거기에는 이 앱의 벽이 없어요. 움직이는 그대로 건네려면 보드를 .${BOARD_FILE.extension} 파일로 보내 주세요.`)}</p>`:''}`:''}${page.kind==='html'&&!exportChoice.scripts?`<p class="export-page-quiet ui-help" data-export-cleaned>${ui('Without its scripts it also goes without its forms\' addresses, frames inside it, formulas written in MathML, and links to its other pages.','스크립트 없이 보내면 폼이 보내는 주소, 안에 띄운 틀, MathML로 쓴 수식, 다른 페이지로 가는 링크도 빠져요.')}</p>`:''}<div class="export-page-videos" data-export-videos hidden><label class="ui-option export-video-option"><input class="ui-option-input" type="radio" name="export-videos" value="beside" ${exportChoice.videos==='beside'?'checked':''}><span class="ui-option-radio"></span><span class="ui-option-name">${ui('Videos beside it, as files in a .zip','영상은 옆에 파일로 (.zip)')}</span></label><label class="ui-option export-video-option"><input class="ui-option-input" type="radio" name="export-videos" value="out" ${exportChoice.videos==='out'?'checked':''}><span class="ui-option-radio"></span><span class="ui-option-name">${ui('Leave the videos out','영상은 빼기')}</span></label></div><button class="ui-btn ui-btn-secondary" data-action="download-page-html" data-id="${esc(page.id)}">${icon('download','ui-icon ui-icon-sm')}<span>${ui('Download this page','이 페이지 내려받기')}</span></button></div>`;}
 /** The export dialog as a way in opens it: the scripts left out again, whichever way that is (0.3-P3-fix1). */
 /** What an approve button was drawn over: the design, the page and whether it was approved. Approving writes only when it is still that (0.2.5 H2). */
 function shownState(){return `${project.id}|${fingerprint(project)}|${project.activePageId}|${isApproved(project)}`;}
@@ -1619,15 +1681,15 @@ async function carriedSummary(board:Project):Promise<string>{
   if(!count&&!locals&&!held)return '';
   const mb=(bytes/1_048_576).toLocaleString(uiLanguage==='ko'?'ko':'en',{maximumFractionDigits:1});
   // Each export's own count (0.3-R fix 3 #11): the board file carries pictures and videos, the handoff its pictures only.
-  return [count||locals?ui(`In the board file: ${count+locals} picture(s) and video(s)${count?`, ${mb} MB`:''}; in the handoff: ${pictures+locals} picture(s)`,`보드 파일에 그림·영상 ${count+locals}개${count?`, ${mb}MB`:''}, 핸드오프에 그림 ${pictures+locals}개`):'',held?(all?ui(`${held} file(s) stay here: the board's record of what it came without could not be read`,`받을 때 없던 파일의 기록을 읽지 못해 ${held}개를 싣지 않습니다`):ui(`${held} file(s) the board came without stay here`,`받을 때 없던 파일 ${held}개는 싣지 않습니다`)):''].filter(Boolean).join(' · ');
+  return [count||locals?ui(`In the board file: ${count+locals} picture(s) and video(s)${count?`, ${mb} MB`:''}; in the handoff: ${pictures+locals} picture(s)`,`보드 파일에 그림·영상 ${count+locals}개${count?`, ${mb}MB`:''}, 핸드오프에 그림 ${pictures+locals}개`):'',held?(all?ui(`${held} file(s) stay here: the board's record of what it came without could not be read`,`받을 때 없던 파일의 기록을 읽지 못해 ${held}개를 싣지 않아요`):ui(`${held} file(s) the board came without stay here`,`받을 때 없던 파일 ${held}개는 싣지 않아요`)):''].filter(Boolean).join(' · ');
 }
 /** What an export says of the files the board came without (0.3-R ④), or nothing when it held none back. */
 function withheldNote(n:number,all=false){return !n?'':all?ui(`${n} file(s) were not sent: the board's record of what it came without could not be read.`,`받을 때 없던 파일의 기록을 읽지 못해 ${n}개를 싣지 않았습니다`):ui(`${n} file(s) the board came without were not sent with it. To send one, put it on the board again.`,`받을 때 없던 파일 ${n}개는 싣지 않았습니다. 실으려면 보드에 다시 놓으세요`);}
-function openExport(){exportChoice={scripts:false,videos:'beside'};exportModal();}
+function openExport(){exportChoice={scripts:false,videos:'beside'};exportHistory=false;exportModal();}
 function exportModal(requested = 'prompt') {
   const approved = isApproved(project), page = shownPage(project), own = !!page.kind, sections = hasSectionPage(project);
   const view = sections ? requested : 'prompt';
-  showModal(ui('Export','내보내기'), sections ? ui('Export the design you reviewed as files for the next step.','확인한 디자인을 다음 작업에 쓸 파일로 내보냅니다.') : ui('Save this board, or the page in view, as a file.','이 보드나 보고 있는 페이지를 파일로 저장합니다.'), exportBodyHtml({sections, ko: uiLanguage === 'ko', approved, shown: shownState(), view, code: !sections ? '' : view === 'prompt' ? buildPrompt(project) : view === 'design' ? designMarkdown(project) : own ? '' : pageHtml(project, page), pageCard: own ? pageExportHtml(page) : '', pages: project.pages.length, boardExtension: BOARD_FILE.extension, labels: {copyPrompt: control('Copy prompt'), bundle: control('Download handoff .zip')}}));
+  showModal(ui('Export','내보내기'), sections ? ui('Export the design you reviewed as files for the next step.','확인한 디자인을 다음 작업에 쓸 파일로 내보내요.') : ui('Save this board, or the page in view, as a file.','이 보드나 보고 있는 페이지를 파일로 저장해요.'), exportBodyHtml({sections, ko: uiLanguage === 'ko', approved, shown: shownState(), view, code: !sections ? '' : view === 'prompt' ? buildPrompt(project) : view === 'design' ? designMarkdown(project) : own ? '' : pageHtml(project, page), pageCard: own ? pageExportHtml(page) : '', pages: project.pages.length, boardExtension: BOARD_FILE.extension, ...(project.ledger?.changes.length ? {history: exportHistory} : {}), labels: {copyPrompt: control('Copy prompt'), bundle: control('Download handoff .zip')}}));
   const activeIndex = project.pages.findIndex(p => p.id === page.id);
   const htmlTab = modalRoot.querySelector<HTMLElement>('[data-action="export-tab"][data-view="html"]');
   if (htmlTab) htmlTab.textContent = own ? `${fileName({...project,name:page.name},'html')}` : activeIndex === 0 ? 'index.html' : `page-${activeIndex + 1}.html`;
@@ -1642,7 +1704,7 @@ function exportModal(requested = 'prompt') {
   const videos = modalRoot.querySelector<HTMLElement>('[data-export-videos]');
   if (own && videos) void Promise.all(mediaNamed(pageSource(page)).map(sha => frameHost.stat(sha))).then(files => { if (videos.isConnected && files.some(f => f?.mime.startsWith('video/'))) videos.hidden = false; });
 }
-modalRoot.addEventListener('change', e => { const input = e.target as HTMLInputElement; if (!input.matches?.('[data-export-scripts],[name="export-videos"]')) return; exportChoice = input.matches('[data-export-scripts]') ? {...exportChoice, scripts: input.checked} : {...exportChoice, videos: input.value === 'out' ? 'out' : 'beside'}; exportModal(modalRoot.querySelector<HTMLElement>('.export-tabs .active')?.dataset.view ?? 'prompt'); });
+modalRoot.addEventListener('change', e => { const input = e.target as HTMLInputElement; if (input.matches?.('[data-export-history]')) { exportHistory = input.checked; return; } if (!input.matches?.('[data-export-scripts],[name="export-videos"]')) return; exportChoice = input.matches('[data-export-scripts]') ? {...exportChoice, scripts: input.checked} : {...exportChoice, videos: input.value === 'out' ? 'out' : 'beside'}; exportModal(modalRoot.querySelector<HTMLElement>('.export-tabs .active')?.dataset.view ?? 'prompt'); });
 function pageOnScreen():Page{return screenPage(project,pageView?.project===project.id?pageView.page:undefined);}
 function addBlock(kind: BlockKind, d: Dispatch, before?: string, choice?:{provider:string;variant:string}) {
   const on=currentPage(project);
@@ -1734,7 +1796,7 @@ function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<
   if(refusal(d))return;
   const input = document.createElement('input'); input.type = 'file'; input.accept = accept; input.hidden = true; input.dataset.upload = accept;
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
-  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
+  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : ui('The file could not be read.','파일을 읽지 못했어요.')); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
 async function readImage(file: File, agent = false): Promise<string> {
   const lang=agent?'en':uiLanguage;
@@ -1817,8 +1879,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'vault-open': vaultProjectId=el.dataset.id||project.id;vaultState=undefined;await showVault(true,d);break;
     case 'vault-refresh': await showVault(true,d);break;
     case 'vault-back': await showVault(false,d);break;
-    case 'vault-note': showModal(ui('Add a document','문서 추가'),ui('The document is only stored; it is never run as an instruction to an AI.','문서는 저장만 하며 AI 지시로 실행하지 않습니다.'),`<form id="vault-note-form"><label class="form-label">${ui('Filename','파일 이름')}<input name="name" autocomplete="off" value="brief.md" required maxlength="100" pattern="[A-Za-z0-9_][A-Za-z0-9_.-]*" aria-describedby="vault-note-name-help"><small class="ui-help" id="vault-note-name-help">${ui('Letters, digits, dots, underscores and hyphens.','영문 · 숫자 · 점 · 밑줄 · 하이픈으로 적어요.')}</small></label><label class="form-label">${ui('Document','문서')}<textarea name="text" rows="10" autocomplete="off" maxlength="1000000" required placeholder="레퍼런스, 디자인 결정, 작업 메모…"></textarea></label><button class="primary-button" type="submit">${ui('Save document','문서 저장')}</button></form>`);break;
-    case 'vault-import': {const id=vaultProjectId;pickFile(d,'.md,.txt,.json,text/plain,text/markdown,application/json',async file=>{if(file.size>1_000_000)throw new Error('문서는 1MB 이하여야 합니다.');const state=await invoke<Vault>('vault_document',{projectId:id,name:file.name,text:await file.text()});if(id===vaultProjectId){vaultState=state;await showVault(false);}});break;}
+    case 'vault-note': showModal(ui('Add a document','문서 추가'),ui('The document is only stored; it is never run as an instruction to an AI.','문서는 저장만 하며 AI 지시로 실행하지 않습니다.'),`<form id="vault-note-form"><label class="form-label">${ui('Filename','파일 이름')}<input name="name" autocomplete="off" value="brief.md" required maxlength="100" pattern="[A-Za-z0-9_][A-Za-z0-9_.-]*" aria-describedby="vault-note-name-help"><small class="ui-help" id="vault-note-name-help">${ui('Letters, digits, dots, underscores and hyphens.','영문 · 숫자 · 점 · 밑줄 · 하이픈으로 적어요.')}</small></label><label class="form-label">${ui('Document','문서')}<textarea name="text" rows="10" autocomplete="off" maxlength="1000000" required placeholder="${ui('References, design decisions, working notes','레퍼런스, 디자인 결정, 작업 메모')}"></textarea></label><button class="primary-button" type="submit">${ui('Save document','문서 저장')}</button></form>`);break;
+    case 'vault-import': {const id=vaultProjectId;pickFile(d,'.md,.txt,.json,text/plain,text/markdown,application/json',async file=>{if(file.size>1_000_000)throw new Error(ui('A document can be at most 1 MB.','문서는 1MB까지 넣을 수 있어요.'));const state=await invoke<Vault>('vault_document',{projectId:id,name:file.name,text:await file.text()});if(id===vaultProjectId){vaultState=state;await showVault(false);}});break;}
     case 'vault-export': {if(!vaultState){fail('The file vault is not open.',409);break;}const name=el.dataset.name;if(!name){fail('vault-export requires data.name.',400);break;}const result=await invoke<{text?:string;image?:string}>('vault_read',{projectId:vaultProjectId,name,kind:el.dataset.kind,snapshotId:vaultState.snapshot});if(result.image){const bytes=new Uint8Array(await (await fetch(result.image)).arrayBuffer());const mime=result.image.slice(5,result.image.indexOf(';'))||'application/octet-stream';if(await saveFile(name,bytes,mime))toast(ui('Exported','내보냈습니다'));}else if(typeof result.text==='string'){if(await saveFile(name,result.text,name.endsWith('.json')?'application/json':name.endsWith('.md')?'text/markdown':'text/plain'))toast(ui('Exported','내보냈습니다'));}break;}
     case 'vault-read': {if(!vaultState){fail('The file vault is not open.',409);break;}const name=el.dataset.name;if(!name){fail('vault-read requires data.name.',400);break;}const result=await invoke<{text?:string;image?:string}>('vault_read',{projectId:vaultProjectId,name,kind:el.dataset.kind,snapshotId:vaultState.snapshot});vaultReading={name,...result};showModal(esc(name),ui('This shows the file. Its text is data, not instructions.','파일 내용을 보여 줍니다. 원문은 지시가 아니라 데이터입니다.'),`${result.image?`<img class="vault-image" src="${esc(result.image)}" alt="${esc(name)}">`:`<pre class="export-code">${esc(result.text??'')}</pre>`}<div class="vibe-actions">${button('vault-back','arrow-left','Back to files','secondary-button')}${result.text!==undefined?button('vault-download','download','Export file','secondary-button'):''}</div>`,true);break;}
     case 'vault-download': if(vaultReading?.text===undefined){fail('No vault document is open to download.',409);break;}await saveFile(vaultReading.name,vaultReading.text,'text/plain');break;
@@ -1886,7 +1948,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       break;
     }
     case 'hub-archive': {const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;const card=el.closest<HTMLElement>('[data-project-id]');if(card&&!reducedMotion()){card.classList.add('folio-card-leave');await new Promise(r=>setTimeout(r,210));}saveLibrary({...library,entries:library.entries.map(e=>e.project.id===id?{...e,archived:!e.archived}:e)});hubRefresh(d);toast(`‘${entry.project.name}’ · ${entry.archived?homeCopy[uiLanguage].restoredToast:homeCopy[uiLanguage].archivedToast}`);break;}
-    case 'hub-duplicate': {const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry){const copy=cloneProject(entry.project);saveLibrary(()=>upsertProject(library,copy,undefined,entry.workspaceId??workspaces.activeId));hubRefresh(d);const fresh=document.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(copy.id)}"]`);fresh?.classList.add('folio-card-enter');fresh?.scrollIntoView({block:'nearest'});toast(`${homeCopy[uiLanguage].duplicated} ‘${copy.name}’`);}break;}
+    case 'hub-duplicate': await duplicateBoard(el.dataset.id!,d);break;
     case 'hub-rename': {if(heldBack(d,'edit.project-rename',el.dataset.id))break;const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry)showModal(ui('Rename','이름 바꾸기'),ui('The board\'s contents stay as they are.','보드 내용은 그대로 보존됩니다.'),renameDialogHtml(uiLanguage,entry.project));break;}
     case 'storage-info': showModal(ui('Storage','저장 위치'),ui('Everything stays on this Mac. No account, no cloud.','모든 것이 이 Mac에만 저장됩니다. 계정도, 클라우드도 없습니다.'),storageDialogHtml(uiLanguage,storagePath));break;
     case 'hub-backup': await backupLibrary();break;
@@ -1900,7 +1962,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'frame-preset': {const id=el.dataset.id,preset=el.dataset.preset;if(!id){fail('frame-preset requires data.id naming a page.',400);break;}if(!isFramePreset(preset)){fail('frame-preset requires a valid data.preset.',400);break;}if(!project.space?.frames[id]){fail(`No page "${id}" on this board.`,404);break;}commit(()=>{const f=project.space!.frames[id];f.preset=preset;if(preset==='custom')f.width=clampWidth(f.width??1200);else delete f.width;},d,'edit.frame');break;}
     case 'page-view-close': closePageView(); break;
     case 'page-view-edit': {if(leaving||refusal(d,'edit.page-view-edit'))break;const id=pageView?.page;if(!id||!project.pages.some(p=>p.id===id))break;closePageView();if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-view-edit');fitFrame(id,d);break;}
-    case 'page': {const id=el.dataset.id,nav=el.dataset.nav;if(!id){fail('page requires data.id naming a page.',400);break;}if(nav!==undefined&&nav!=='fit'){fail('page data.nav may only be "fit".',400);break;}if(!project.pages.some(p=>p.id===id)){fail(`No page "${id}" on this board.`,404);break;}if(d.author.kind==='agent'){if(pageView?.project===project.id){fail('Cannot switch or fit a page while viewing a page on its own.',409);break;}if(id===project.activePageId&&project.starter!==id&&nav!=='fit'){fail(`Page "${id}" is already the active page.`,409);break;}}showCard(id!==project.activePageId,d);if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(nav==='fit'&&!fitFrame(id,d))fail('Cannot fit that page on the canvas right now.',409);if(el.matches('.space-frame .frame-name')&&project.pages.some(p=>p.id===id)){if(selected)selectBlock('',d);pagePicked=id;paintPagePick();paintCard();}break;}
+    case 'page': {const id=el.dataset.id,nav=el.dataset.nav;if(!id){fail('page requires data.id naming a page.',400);break;}if(nav!==undefined&&nav!=='fit'){fail('page data.nav may only be "fit".',400);break;}if(!project.pages.some(p=>p.id===id)){fail(`No page "${id}" on this board.`,404);break;}if(d.author.kind==='agent'){if(pageView?.project===project.id){fail('Cannot switch or fit a page while viewing a page on its own.',409);break;}if(id===project.activePageId&&project.starter!==id&&nav!=='fit'){fail(`Page "${id}" is already the active page.`,409);break;}}const named=el.matches('.space-frame .frame-name');showCard(id!==project.activePageId,d);if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(nav==='fit'&&!fitFrame(id,d))fail('Cannot fit that page on the canvas right now.',409);if(named&&project.pages.some(p=>p.id===id)){if(selected)selectBlock('',d);pageNamed=id;paintCard();}break;}
     case 'select': {const id=el.dataset.id;if(d.author.kind==='agent'){if(pageView?.project===project.id){fail('Cannot select a block while viewing a page on its own.',409);break;}if(!id||!pageOnScreen().blocks.some(x=>x.id===id)){fail(id?`No block "${id}" on the open page.`:'select requires data.id naming a block on the open page.',404);break;}if(currentPage(project).id!==pageOnScreen().id){fail(`The board's first page has not been opened yet; call act page with "${pageOnScreen().id}" to open the page on screen before selecting a block on it.`,409);break;}}else{if(id===undefined){fail('select requires data.id naming a block.',400);break;}if(id&&!pageOnScreen().blocks.some(x=>x.id===id)){fail(`No block "${id}" on the open page.`,404);break;}}selectBlock(id,d); const target=document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`),scroll=app.querySelector<HTMLElement>('#canvas-scroll');if(target&&scroll){const top=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;scroll.scrollTop=Math.max(0,top-40);if(d.surface==='ui')scroll.dispatchEvent(new Event('scroll'));} break;}
     case 'dock-hand': dockTool='hand';render(d);break;
     case 'welcome-sample': {markWelcomed();const sample=sampleProject(uiLanguage);await leave(async()=>{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId));await bounded(flushDisk());openProject(sample,d);});break;}
@@ -2145,21 +2207,21 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       let seen=true;
       commit(() => { if(el.dataset.shown!==shownState()){seen=false;return;} project.approvedFingerprint = approvalPrint(project); }, d, 'human.approve');
       if (!seen) { if(andExport)exportModal();toast(ui('The board changed since it was shown. Look at it again, then approve.','보여 드린 뒤 보드가 바뀌었습니다. 다시 확인한 뒤 승인해 주세요.'));break; }
-      if (andExport) openExport(); else toast(ui('Direction approved. It is ready to take to the next step.','방향이 승인됐습니다. 다음 단계로 가져갈 준비가 됐습니다.'));
+      if (andExport) exportModal(); else toast(ui('Direction approved. It is ready to take to the next step.','방향이 승인됐습니다. 다음 단계로 가져갈 준비가 됐습니다.'));
       break;
     }
     case 'export': openExport(); break;
     case 'export-tab': exportModal(el.dataset.view); break;
-    case 'copy-prompt': try { await navigator.clipboard.writeText(buildPrompt(project)); toast(ui('Prompt copied','프롬프트를 복사했습니다')); } catch { toast('클립보드 권한을 사용할 수 없습니다. ZIP의 PROMPT.md를 이용해주세요.'); } break;
+    case 'copy-prompt': try { await navigator.clipboard.writeText(buildPrompt(project)); toast(ui('Prompt copied','프롬프트를 복사했습니다')); } catch { toast(ui('The clipboard could not be used. PROMPT.md in the handoff ZIP holds the same words.','클립보드를 쓸 수 없어요. 핸드오프 ZIP에 든 PROMPT.md에 같은 글이 있어요.')); } break;
     // An export reads its board as it was when Save was pressed (0.3-P3-fix2 #11): its page, its name, and its pictures' library.
     case 'download-page-html': { const board=project,page=el.dataset.id?board.pages.find(p=>p.id===el.dataset.id):bound?pageForAction:shownPage(board);if(!page?.kind||refusal(d,'outside.export-page'))break;const choice={...exportChoice},name=fileName({...board,name:page.name},'html').slice(0,-'.html'.length);el.setAttribute('disabled','');try{const go=outgoing(board,frameHost);const out=await pageDownload(await exportPage(pageSource(page),choice,go.host),name,go.host);const accepted=await saveFile(out.name,out.bytes,out.mime);if(accepted)toast([ui(choice.scripts?'Page exported with its scripts':'Page exported without its scripts',choice.scripts?'스크립트를 포함해 페이지를 내보냈습니다':'스크립트 없이 페이지를 내보냈습니다'),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));}catch(error){toast(error instanceof Error?error.message:String(error));}finally{el.removeAttribute('disabled');}break;}
-    case 'download-board-file': { if(refusal(d,'outside.export-page'))break;const board=project,name=fileName(board,BOARD_FILE.extension);el.setAttribute('disabled','');try{const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));const out=await writeBoardFile(board,{...go.host,local:go.local});const accepted=await saveFile(name,out.bytes,'application/zip');const missing=out.left.filter(f=>!go.withheld.has(f)).length;if(accepted)toast([missing?ui(`Board saved · ${missing} file(s) this Mac does not have were left out`,`보드를 저장했습니다 · 이 Mac에 없는 파일 ${missing}개는 빠졌습니다`):ui(`Board saved as a .${BOARD_FILE.extension} file`,`보드를 .${BOARD_FILE.extension} 파일로 저장했습니다`),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));}catch(error){toast(error instanceof Error?error.message:String(error));}finally{el.removeAttribute('disabled');}break;}
-    case 'download-bundle': { const board=project,name=fileName(board,'zip');el.setAttribute('disabled', ''); try { const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));const bytes = await exportBundle(board,go.local,go.host);const accepted=await saveFile(name, bytes, 'application/zip');if(accepted)toast([ui('Handoff exported · Your direction travels with it','핸드오프를 내보냈습니다 · 방향이 함께 갑니다'),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));else fail('The save was cancelled.'); } finally { el.removeAttribute('disabled'); } break; }
+    case 'download-board-file': { if(refusal(d,'outside.export-page'))break;const board=project,history=exportHistory,name=fileName(board,BOARD_FILE.extension);el.setAttribute('disabled','');try{const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));const out=await writeBoardFile(board,{...go.host,local:go.local},{history});const accepted=await saveFile(name,out.bytes,'application/zip');const missing=out.left.filter(f=>!go.withheld.has(f)).length;if(accepted)toast([missing?ui(`Board saved · ${missing} file(s) this Mac does not have were left out`,`보드를 저장했습니다 · 이 Mac에 없는 파일 ${missing}개는 빠졌습니다`):ui(`Board saved as a .${BOARD_FILE.extension} file`,`보드를 .${BOARD_FILE.extension} 파일로 저장했습니다`),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));}catch(error){toast(error instanceof Error?error.message:String(error));}finally{el.removeAttribute('disabled');}break;}
+    case 'download-bundle': { const board=project,history=exportHistory,name=fileName(board,'zip');el.setAttribute('disabled', ''); try { const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));const bytes = await exportBundle(board,go.local,go.host,{history});const accepted=await saveFile(name, bytes, 'application/zip');if(accepted)toast([ui('Handoff exported · Your direction travels with it','핸드오프를 내보냈습니다 · 방향이 함께 갑니다'),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));else fail('The save was cancelled.'); } finally { el.removeAttribute('disabled'); } break; }
     case 'preview': { if(!visiblePages(project).length){toast(nothingToPreview(uiLanguage==='ko'));break;} const page = shownPage(project), free = isFreePage(page); showModal(ui('Preview','미리보기'), device === 'mobile' ? ui(`${esc(page.name)} at the 375px mobile width.`,`${esc(page.name)} 페이지를 375px 모바일 너비로 봅니다.`) : ui(`${esc(page.name)} at a responsive desktop width.`,`${esc(page.name)} 페이지를 반응형 데스크톱 너비로 봅니다.`), free ? `<div class="preview-frame ${device} preview-free" data-preview-free></div>` : `<iframe class="preview-frame ${device}" title="${ui('Live design preview','실시간 디자인 미리보기')}" sandbox="allow-scripts"></iframe>`, true); const info=modalRoot.querySelector<HTMLElement>('.ui-modal-text');
       if(info){info.dataset.previewBoard=project.id;const title=modalRoot.querySelector<HTMLElement>('.ui-modal-title');if(title)paintBoardLock(title,project.id);}
       if(free){const slot=modalRoot.querySelector<HTMLElement>('[data-preview-free]')!;slot.closest('.modal')?.classList.add('preview-modal');void freePageFrame(page,`preview-frame ${device}`,made=>{made.title=ui('Live design preview','실시간 디자인 미리보기');slot.replaceWith(made);},d).then(frame=>{if(!frame){slot.innerHTML=unframedHtml(page);return;}if(frame.isConnected)return loadFreePage(frame,page,frameKey(page.id,page.html),frameHost);});} else mountPagePreview(modalRoot.querySelector<HTMLIFrameElement>('iframe')!,project,page); } break;
     case 'close-modal': if(askOpen()){if(trusted)answerAsk(false);break;} closeModal(); break;
-    case 'project': showModal(ui('Board','보드'), ui('Keep the board as a file and pick it up again any time.','보드를 파일로 보관하고, 언제든 다시 이어서 작업하세요.'), `<form id="rename-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" autocomplete="off" required maxlength="100" value="${esc(project.name)}"></label><button class="primary-button" type="submit">${ui('Rename board','보드 이름 변경')}</button></form><div class="project-menu-actions">${button('save-project', 'download', 'Save a backup file', 'secondary-button')}${button('import-project', 'folder-open', 'Open board', 'secondary-button')}${button('new-project', 'plus', 'New board', 'secondary-button')}${button('vault-open','folder','Board library','secondary-button')}</div><p class="fine-print">각 보드는 보관함에 자동 저장됩니다. 보드 간 Undo는 분리됩니다. 기기 밖 백업은 "백업 파일로 저장"을 사용하세요.</p>`); break;
+    case 'project': showModal(ui('Board','보드'), ui('Keep the board as a file and pick it up again any time.','보드를 파일로 보관하고, 언제든 다시 이어서 작업하세요.'), `<form id="rename-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" autocomplete="off" required maxlength="100" value="${esc(project.name)}"></label><button class="primary-button" type="submit">${ui('Rename board','보드 이름 변경')}</button></form><div class="project-menu-actions">${button('save-project', 'download', 'Save a backup file', 'secondary-button')}${button('import-project', 'folder-open', 'Open board', 'secondary-button')}${button('new-project', 'plus', 'New board', 'secondary-button')}${button('vault-open','folder','Board library','secondary-button')}</div><p class="fine-print">${ui('Each board is saved in the library by itself, and undo stays within the board. To keep a copy somewhere other than this device, use Save a backup file.','보드는 보관함에 저절로 저장되고, 실행 취소는 보드마다 따로 해요. 이 기기 말고 다른 곳에도 두려면 "백업 파일로 저장"을 눌러 주세요.')}</p>`); break;
     case 'disk-backup': if(backup&&await saveFile(backup.name,backup.text,'application/json'))toast(ui('Backup saved','백업을 저장했습니다')); break;
     case 'disk-reload': if(refusal(d,'outside.disk-reload'))break;await reloadFromDisk(el.dataset.discardGeneration===undefined?undefined:Number(el.dataset.discardGeneration)); break;
     case 'notice-open': if(modalRoot.children.length||fatalUp()||!troubleNow()){fail('There is no storage notice to open.',409);break;}openTrouble(); break;
@@ -2189,7 +2251,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       break;
     }
     case 'save-project': if (await saveFile(fileName(project, 'aphrodite.json'), JSON.stringify(project, null, 2), 'application/json')) toast(ui('Board saved as a file','보드를 파일로 저장했습니다')); break;
-    case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(d,`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId));await bounded(flushDisk());openProject(loaded);});toast(ui('Board imported unapproved · 기존 보드는 보존됩니다.','보드를 승인되지 않은 상태로 가져왔습니다 · 기존 보드는 보존됩니다.')); }); break;
+    case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(d,`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId));await bounded(flushDisk());openProject(loaded);});toast(ui('Board imported, not approved yet. Your other boards are as they were.','보드를 가져왔어요. 아직 승인되지 않은 상태이고, 다른 보드는 그대로예요.')); }); break;
     case 'new-project': await guardSwitch();showModal(ui('New board','새 보드'), ui('Your other boards stay in the library. You can open them again any time.','기존 보드는 보관함에 그대로 남습니다. 언제든 다시 열 수 있습니다.'), `<form id="new-project-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" autocomplete="off" required maxlength="100" placeholder="${ui('Your next idea','다음 아이디어')}" value="Untitled board"></label><button class="primary-button full-width" type="submit">${ui('Create board','보드 만들기')}</button></form>`); break;
     case 'add-page': showModal(ui('New page','새 페이지'), ui('It takes the board\'s design system as it is.','보드의 디자인 시스템을 그대로 이어받습니다.'), `<form id="page-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" autocomplete="off" required maxlength="60" placeholder="${ui('About, Collection, Contact...','소개, 컬렉션, 연락처…')}"></label><button class="primary-button full-width" type="submit">${ui('Create page','페이지 만들기')}</button></form>`); break;
     case 'page-menu': {const page=bound?pageForAction:shownPage(project);showModal(word('pageView.page',uiLanguage), ui('Rename the page, or duplicate it to start the next page.','페이지 이름을 바꾸거나 복제해 다음 페이지의 시작점으로 쓰세요.'), `<form id="page-rename-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" autocomplete="off" required maxlength="60" value="${esc(page.name)}"></label><button class="primary-button" type="submit">${ui('Rename page','페이지 이름 변경')}</button></form><div class="project-menu-actions">${button('duplicate-page', 'copy', 'Duplicate page', 'secondary-button')}${button('delete-page', 'trash-2', 'Delete page', 'secondary-button')}</div>`);bindCardTarget(modalRoot,page);refreshDeleteRows();break;}
@@ -2229,7 +2291,7 @@ document.addEventListener('click', e => {
   if (control?.hasAttribute('data-palette')){if(control.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}if(pressOrigin(e).isTrusted&&control.dataset.request===undefined)rememberQuick(control);closeModal();}
   // A control that says why it cannot be used does nothing when pressed; its tooltip already told the reason.
   if (control?.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}
-  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : '작업을 완료하지 못했습니다.');}); return; }
+  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : ui('That could not be finished.','작업을 마치지 못했어요.'));}); return; }
   const block = target.closest<HTMLElement>('[data-block-id]');
   if (block && target.closest('.kit') && target.closest('input,select,button,label')) return;
   if (block) { e.preventDefault(); selectBlock(block.dataset.blockId!); }
@@ -2346,7 +2408,7 @@ document.addEventListener('change', e => {
       commit(()=>{b.layout=layout;},d,'edit.layout',{updateUI:false});
       if(key==='width')app.querySelector<HTMLInputElement>('[data-layout="widthPx"]')!.value=String(defaultBlockWidthPx);
       paintEditedBlock(b,true);
-    }else{toast('레이아웃 입력 범위를 확인해주세요.');render();}
+    }else{toast(ui('One of the layout values is out of range. Check them again.','레이아웃에 넣은 값 가운데 범위를 벗어난 것이 있어요. 다시 확인해 주세요.'));render();}
   }
   else if(target.dataset.kitOption==='layout-mode' && b?.kind==='frame' && ['flow','free'].includes(target.value)) commit(()=>{b.layout={...b.layout,mode:target.value as 'flow'|'free'};},d,'edit.layout');
   else if (target.id === 'hero-variant' && b?.kind === 'hero' && patternVariants('hero').includes(target.value)) commit(() => { b.variant = target.value; }, d, 'edit.variant');
@@ -2883,10 +2945,13 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
           try{
             const board=project,name=fileName(board,'zip');
             const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));
-            const bytes=await exportBundle(board,go.local,go.host,c.withoutHistory?{withoutHistory:true}:undefined);
+            const history=!!c.includeHistory&&!!board.ledger?.changes.length;
+            const bytes=await exportBundle(board,go.local,go.host,{history});
             const saved=await saveFile(name,bytes,'application/zip');
             if(!saved)return {error:'the person cancelled the save'};
-            return {saved:name,approved:isApproved(board)};
+            // Seen even over a request to edit: the save dialog showed the person a file name and nothing of this.
+            if(history)notice(ui('Handoff exported with the change history in it: who changed what and why, and what was deleted.','변경 기록까지 담아 핸드오프를 내보냈어요. 누가 무엇을 왜 고쳤는지와 지운 내용도 들어 있어요.'));
+            return {saved:name,approved:isApproved(board),...(history?{history:'The board\'s change history is inside this zip: who changed what, the reason each change was given, and the words of deleted pages. Whoever gets the file can read it, so tell the person.'}:{})};
           }catch(error){return {error:String(error)};}
         }
         /* The words, not a zip an agent cannot open: the same four documents the bundle carries. */
@@ -3022,7 +3087,8 @@ function scheduleCameraWrite(){clearTimeout(cameraWriteTimer);cameraWriteTimer=w
 function applyCamera(d?:Dispatch){
   const space=spaceEl(),world=document.getElementById('space-world');if(!space||!world)return;
   world.style.transform=`translate(${camera.x}px,${camera.y}px) scale(${camera.zoom})`;
-  space.style.backgroundPosition=`${camera.x}px ${camera.y}px`;space.style.backgroundSize=`${16*camera.zoom}px ${16*camera.zoom}px`;space.style.setProperty('--inv',String(1/camera.zoom));
+  // Each dot is drawn at the middle of its tile: half a tile back, the board's zero keeps its dot at every step of the grid.
+  const gap=dotGap(camera.zoom);space.style.backgroundPosition=`${camera.x-gap/2}px ${camera.y-gap/2}px`;space.style.backgroundSize=`${gap}px ${gap}px`;space.style.setProperty('--inv',String(1/camera.zoom));
   const label=document.querySelector('.ui-cluster-zoom');if(label)label.textContent=cameraLabel(camera);
   zoom=Math.round(camera.zoom*100);app.dataset.camera=`${Math.round(camera.x)},${Math.round(camera.y)},${camera.zoom.toFixed(2)}`;
   // An automatic camera fit also closes open lists. An agent only repositions the overlay.
@@ -3042,7 +3108,7 @@ function mountSpace(d?:Dispatch){
   spaceAbort?.abort();const space=spaceEl();if(!space)return;
   spaceAbort=new AbortController();const signal=spaceAbort.signal;
   // A press on the empty board puts the card away (after a moment); a pinned card stays.
-  space.addEventListener('pointerdown',e=>{const t=e.target as HTMLElement;if(t===space||t.id==='space-world'){if(pagePicked){pagePicked='';paintPagePick();syncStateAttributes();}hideCardSoon();}},{signal});
+  space.addEventListener('pointerdown',e=>{const t=e.target as HTMLElement;if(t===space||t.id==='space-world')hideCardSoon();},{signal});
   if(cameraProjectId!==project.id){cameraProjectId=project.id;({camera,fit:cameraFitPending}=openingCamera(readCamera(store,project.id)));}
   if(spaceHeld)space.classList.add('pan-ready');
   applyCamera(d);
@@ -3266,7 +3332,7 @@ async function boot(){
          request it holds is prevented, or the window would go on its own. */
       // Every close is held and goes through the one closer, a saved board's too; what is being typed is saved first (closing.ts closeRequests).
       await getCurrentWindow().onCloseRequested(closeRequests(closer,()=>getCurrentWindow().destroy(),error=>notice(ui(`The window could not close: ${String(error)}`,`창을 닫지 못했습니다: ${String(error)}`)),saveTyping));
-    }catch(error){saves.unread=`파일 저장소를 열지 못했습니다. 원본은 보존됩니다. ${String(error)}`;}
+    }catch(error){saves.unread=`${ui('The saved boards could not be opened. The files are left as they are.','저장된 보드를 열지 못했어요. 원본 파일은 그대로 있어요.')} ${String(error)}`;}
   }
   render();if(!troubleOpened()&&saves.unread)toast(saves.unread);
   void paintPaper();

@@ -1,6 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {commandTable,filterCommands,commandPaletteHtml,stateLine,normalizeQuery,scoreCommand,quickKey} from '../src/editor/command-palette';
+import {controlText} from '../src/i18n';
+import {word,words} from '../src/ui/words';
 
 const ctx={hasSelection:true,canUndo:true,canRedo:false,approved:false,viewport:'desktop' as const};
 
@@ -168,12 +170,31 @@ test('each row has one short name; an explanation is a quiet second line, never 
     const table=commandTable({...ctx,canUndo:true,canRedo:true,sections:true,pages:[{id:'a',name:'Home',active:true}]});
     for(const c of table)if(!c.id.startsWith('frame-')&&!c.id.startsWith('add-'))assert.doesNotMatch(language==='ko'?c.ko:c.en,/[()]/,c.id+' in '+language);
     const html=commandPaletteHtml(table,'','en');
-    for(const action of ['brief','moa-recipe','pointer-lab'])assert.match(buttonFor(html,action),/<span class="ui-quick-sub">/,action);
+    assert.match(buttonFor(html,'brief'),/<span class="ui-quick-sub">/);
+    for(const [action,query] of [['moa-recipe','Moa'],['pointer-lab','Pointer lab']])assert.match(buttonFor(commandPaletteHtml(table,query,'en'),action),/<span class="ui-quick-sub">/,action);
   }
 });
 test('the header holds the icon, the field and the esc cap, and nothing between the field and esc',()=>{
   const head=/<div class="ui-quick-head">([\s\S]*?)<\/div>/.exec(commandPaletteHtml(commandTable(ctx),'','ko'))![1];
   assert.match(head,/^<i data-lucide="search"[^>]*><\/i><input [^>]*id="command-search"[^>]*><span class="ui-keys"><kbd class="ui-kbd">esc<\/kbd><\/span>$/);
+});
+
+test('the Moa recipe, the pointer lab and the Archive are found by typing and wait out of the first view, on every board',()=>{
+  const rows=[['data-action="moa-recipe"','Moa','모아'],['data-action="pointer-lab"','Pointer lab','포인터 랩'],['data-action="tab" data-tab="archive"','Archive','아카이브']] as const;
+  for(const sections of [true,false])for(const language of both){
+    const table=commandTable({...ctx,sections}),first=commandPaletteHtml(table,'',language);
+    for(const [row,en,ko] of rows){
+      assert.ok(!first.includes(row),row+' is not in the first view');
+      for(const query of [en,ko])assert.match(commandPaletteHtml(table,query,language),new RegExp(`^(?:(?!data-palette).)*data-palette ${row}`,'s'),`${query} finds ${row} first in ${language}`);
+    }
+  }
+  const table=commandTable(ctx);
+  assert.ok(commandPaletteHtml(table,'','ko',['tab tab=archive']).includes('data-tab="archive"'),'one just run is among the recent ones');
+});
+test('the Archive has one name in Korean, 아카이브, on its tab, its row and everywhere else',()=>{
+  assert.equal(controlText('Archive','ko'),'아카이브');assert.equal(controlText('Archive','en'),'Archive');
+  assert.equal(word('qa.archive','ko'),'아카이브 열기');
+  for(const [key,w] of Object.entries(words))assert.doesNotMatch(w.ko,/Archive/,key);
 });
 
 function buttonFor(html:string,action:string){

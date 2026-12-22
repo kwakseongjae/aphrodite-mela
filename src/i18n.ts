@@ -34,6 +34,7 @@ const controls:Record<string,string>={
  'Unsaved · export a backup':'저장되지 않음 · 백업을 내보내세요',
  'Blocks':'블록','Layers':'레이어','Assets':'에셋','Draft':'초안','Approved':'승인됨','Filled':'채움',
  'Get Vibe':'Get Vibe','Choose design system':'디자인 시스템 선택','Approve direction':'방향 승인','Ready to export':'내보내기 준비됨',
+ 'Archive':'아카이브',
  'Import your DESIGN.md':'DESIGN.md 가져오기','Close dialog':'닫기',
  'Replace reference':'레퍼런스 교체','Upload reference':'레퍼런스 올리기','Analyze reference':'레퍼런스 분석',
  'Try a sample reference':'샘플 레퍼런스 써보기','Remove reference':'레퍼런스 제거','Compare 3 directions':'3안 비교','Back to evidence':'단서로 돌아가기',

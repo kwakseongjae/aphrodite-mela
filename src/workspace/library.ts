@@ -12,6 +12,8 @@ const WORKSPACE_ID=/^[a-zA-Z0-9_-]{1,60}$/;
 export type ProjectEntry={project:Project;updatedAt:string;createdAt:string;pinned:boolean;archived:boolean;openedAt?:string;workspaceId?:string;clearedApproval?:string};
 export type Library={version:1;entries:ProjectEntry[]};
 export type LocalStore=Pick<Storage,'getItem'|'setItem'>;
+/** How many boards a library holds, archived ones too. */
+export const LIBRARY_BOARDS=200;
 function requireWorkspaceId(id:string){if(!WORKSPACE_ID.test(id))throw new Error('프로젝트 메타데이터가 올바르지 않습니다.');return id;}
 /** Libraries whose read held an approval differently from what was stored (0.3-R): a stale one dropped, an old one in its new form. */
 const tidied=new WeakSet<Library>();
@@ -39,7 +41,7 @@ export function readLibrary(storage:LocalStore):Library{
   if(raw!==null){
     if(raw.length>40_000_000)throw new Error('프로젝트 보관함이 너무 큽니다. 원본은 보존됩니다.');
     const value=JSON.parse(raw);
-    if(value?.version!==1||!Array.isArray(value.entries)||value.entries.length>200)throw new Error('프로젝트 보관함 형식을 읽지 못했습니다.');
+    if(value?.version!==1||!Array.isArray(value.entries)||value.entries.length>LIBRARY_BOARDS)throw new Error('프로젝트 보관함 형식을 읽지 못했습니다.');
     const seen=new Set<string>();let changed=false;
     const entries=value.entries.map((e:ProjectEntry)=>{
       if(!e||typeof e.pinned!=='boolean'||typeof e.archived!=='boolean'||typeof e.updatedAt!=='string'||typeof e.createdAt!=='string'||!Number.isFinite(Date.parse(e.updatedAt))||!Number.isFinite(Date.parse(e.createdAt)))throw new Error('프로젝트 메타데이터가 올바르지 않습니다.');
@@ -74,7 +76,7 @@ export function entryFor(project:Project,now=new Date().toISOString(),workspaceI
  */
 export function upsertProject(library:Library,project:Project,now=new Date().toISOString(),workspaceId?:string):Library{
   const existing=library.entries.find(e=>e.project.id===project.id);
-  if(!existing&&library.entries.length>=200)throw new Error('최대 200개 프로젝트를 지원합니다.');
+  if(!existing&&library.entries.length>=LIBRARY_BOARDS)throw new Error('최대 200개 프로젝트를 지원합니다.');
   if(workspaceId!==undefined)requireWorkspaceId(workspaceId);
   // A board some path left on a stale fingerprint gives it up here, in memory and on disk alike, and the clearing is in its ledger.
   const held=project.approvedFingerprint,cleared=dropStaleApproval(project)&&noteCleared(project,held);
@@ -194,6 +196,8 @@ export function boardToOpen(library:Library,id:string):{project:Project;workspac
 export function cloneProject(project:Project):Project{
   const copy=parseProject(JSON.stringify(project));copy.id=uid();copy.name=clip(`${copy.name} copy`,100);delete copy.approvedFingerprint;return copy;
 }
+/** The copy a person makes of a board: the design as it is, and a history of its own from here on. (A board imported beside itself keeps the history it came with.) */
+export function duplicateProject(project:Project):Project{return designOf(cloneProject(project));}
 export type LibraryFilter='recent'|'pinned'|'archived';
 /** Most recently opened first; entries never opened fall back to their last save. */
 function lastOpened(e:ProjectEntry){return e.openedAt&&e.openedAt>e.updatedAt?e.openedAt:e.updatedAt;}

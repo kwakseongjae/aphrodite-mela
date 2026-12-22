@@ -12,10 +12,10 @@ import {shortcutKeys,shortcutKeysPair} from './shortcuts';
  * One row of 빠른 실행 (Quick actions), the window ⌘K opens. `action`/`data` map 1:1 to the existing data-action dispatcher,
  * and the agent's `command` route runs the best match of this same table, so the person's window and the agent reach the same rows.
  * `keys` are one key per cap, space-separated. `off` says why the row cannot run now (shown greyed with the reason); `check`
- * marks the current one of a choice.
+ * marks the current one of a choice; `typed` keeps a row out of the first view, found by typing (0.3-SF).
  */
 export type QuickGroup='board'|'view'|'agent'|'out'|'help'|'sections';
-export type Command={id:string;action:string;data?:Record<string,string>;en:string;ko:string;group:QuickGroup;icon:string;keys?:string;keywords?:string[];off?:{en:string;ko:string};sub?:{en:string;ko:string};check?:boolean};
+export type Command={id:string;action:string;data?:Record<string,string>;en:string;ko:string;group:QuickGroup;icon:string;keys?:string;keywords?:string[];off?:{en:string;ko:string};sub?:{en:string;ko:string};check?:boolean;typed?:true};
 
 export type PaletteContext={media?:boolean;section?:boolean;tool?:'select'|'hand';hasSelection:boolean;canUndo:boolean;canRedo:boolean;approved:boolean;viewport:'desktop'|'mobile';kinds?:readonly {kind:BlockKind;name:string}[];pages?:readonly {id:string;name:string;active:boolean}[];sections?:boolean;theme?:ThemeChoice;recent?:readonly string[];viewOnly?:boolean};
 
@@ -54,8 +54,8 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('undo','qa.undo','board',{icon:'undo-2',action:'undo',keys:shortcutKeys('undo'),...(ctx.canUndo?{}:{off:why('why.undo')})}),
     row('redo','qa.redo','board',{icon:'redo-2',action:'redo',keys:shortcutKeys('redo'),...(ctx.canRedo?{}:{off:why('why.redo')})}),
     row('brief','qa.brief','board',{icon:'file-text',action:'brief',sub:why('sub.brief')}),
-    row('moa','qa.moa','board',{icon:'layout-grid',action:'moa-recipe',sub:why('sub.moa')}),
-    row('pointer-lab','qa.pointer-lab','board',{icon:'mouse-pointer-2',action:'pointer-lab',sub:why('sub.pointer-lab')}),
+    row('moa','qa.moa','board',{icon:'layout-grid',action:'moa-recipe',sub:why('sub.moa'),typed:true}),
+    row('pointer-lab','qa.pointer-lab','board',{icon:'mouse-pointer-2',action:'pointer-lab',sub:why('sub.pointer-lab'),typed:true}),
     row('zoom-fit','qa.zoom-fit','view',{icon:'scan',action:'zoom-fit',keys:shortcutKeys('zoom-fit')}),
     row('zoom-frame','qa.zoom-frame','view',{icon:'frame',action:'zoom-frame',keys:shortcutKeys('zoom-frame'),...(page?{}:{off:why('why.page')})}),
     ...(ctx.pages??[]).filter(p=>p.active).map(p=>row('page-view','qa.page-view','view',{icon:'eye',action:'page-view',data:{id:p.id}})),
@@ -90,7 +90,7 @@ export function commandTable(ctx:PaletteContext):Command[]{
     row('explorer','qa.explorer','sections',{icon:'blocks',action:'component-explorer',keys:shortcutKeys('add-component')}),
     row('theme','qa.theme-review','sections',{icon:'swatch-book',action:'theme-review'}),
     row('reference','qa.reference','sections',{icon:'image-plus',action:'reference',keys:shortcutKeys('reference')}),
-    row('archive','qa.archive','board',{icon:'archive',action:'tab',data:{tab:'archive'}}),
+    row('archive','qa.archive','board',{icon:'archive',action:'tab',data:{tab:'archive'},typed:true}),
   ];
   if(ctx.hasSelection)base.push(
     row('move-up','qa.move-up','board',{icon:'arrow-up',action:'move-up'}),
@@ -144,7 +144,7 @@ export function commandPaletteHtml(commands:Command[],query:string,language:Lang
   let items='';
   if(empty){
     const recentRows=recent.map(key=>commands.find(c=>quickKey(c.action,c.data)===key)).filter((c):c is Command=>!!c).slice(0,3);
-    items=section(word('quick.recent',language),recentRows)+groupOrder.map(g=>section(word(groupWord[g],language),commands.filter(c=>c.group===g))).join('');
+    items=section(word('quick.recent',language),recentRows)+groupOrder.map(g=>section(word(groupWord[g],language),commands.filter(c=>c.group===g&&!c.typed))).join('');
   }else items=filterCommands(commands,query,language).map(button).join('');
   const none=`<li class="ui-quick-none" role="status">${icon('search-x','ui-icon')}<b>${esc(word('quick.none',language,{q:query.trim()}))}</b><span>${esc(word('quick.noneSub',language))}</span></li>`;
   if(!items)items=none+button(row('request-query','quick.ask','agent',{icon:'message-square',action:'request-focus',data:{request:query}}));

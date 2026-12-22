@@ -1272,7 +1272,7 @@
   {
     "name": "aphrodite_export_files",
     "title": "Write the handoff zip to disk",
-    "description": "Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. Desktop app only.\n\nPass `{\"without_history\": true}` to omit the board's change history (ledger) from project.aphrodite.json inside the zip. Writing files needs the door open; to read the build contract as text without writing files, call aphrodite_export_contract.\n\nExample: {\"without_history\": true}",
+    "description": "Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. Desktop app only.\n\nThe board's change history stays out of the zip. Pass `{\"include_history\": true}` only when the person asks for it: it holds who changed what and why, and the words of deleted pages, and whoever gets the zip can read it. The answer then says it is inside.\n\nWriting files needs the door open; to read the build contract as text without writing files, call aphrodite_export_contract.\n\nExample: {}",
     "annotations": {
       "title": "Write the handoff zip to disk",
       "readOnlyHint": false,
@@ -1283,9 +1283,9 @@
     "inputSchema": {
       "type": "object",
       "properties": {
-        "without_history": {
+        "include_history": {
           "type": "boolean",
-          "description": "Omit the board’s change history (ledger) from project.aphrodite.json in the zip. Defaults to false."
+          "description": "Put the board’s change history in the zip: who changed what and why, and the words of deleted pages. Left out unless this is true."
         }
       },
       "additionalProperties": false
@@ -1311,7 +1311,7 @@
     "every": {
       "body": {
         "format": "files",
-        "without_history": true
+        "include_history": true
       }
     }
   },
