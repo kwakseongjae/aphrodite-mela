@@ -5,7 +5,7 @@
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialProject,isApproved,systems,canonicalSystem,currentPage,catalog,makeBlock,type Project} from '../src/model';
+import {initialProject,currentPage,type Project} from '../src/model';
 import {pushToast,expireToasts,toastHtml,settleUndo,type Toast} from '../src/design/toasts';
 import {stepForScreen,HumanOnlyStep,StepDoesNotFit} from '../src/ledger/session';
 import {ensureSpace,tidyFrames} from '../src/editor/space';
@@ -13,8 +13,6 @@ import {visiblePages} from '../src/editor/starter';
 import {sampleSrc,sampleImages} from '../src/design/sample-images';
 import {applyEditorCommand} from '../src/editor/commands';
 import {layerMove} from '../src/editor/layer-reorder';
-import {canParent} from '../src/layout';
-import {supportsProvider} from '../src/providers';
 import {personAt,agentDispatch} from '../src/agent/dispatch';
 import {editorActions,editorCalls,noop} from './support/editor-calls';
 
@@ -23,8 +21,8 @@ type Screen=Record<string,unknown>&{project:Project;toasts:Toast[];edits:{undo:u
 const person=()=>personAt({isTrusted:true})!;
 function editor(project:Project,starts:string[]=[],extra:Record<string,unknown>={}):Screen{
   const screen:Record<string,unknown>={...editorActions(project),toasts:[],toastId:0,editSession:1,askOpen:()=>false,boardWords:(s:string)=>s,paintToasts:noop,pushToast,expireToasts,
-    ui:(en:string)=>en,uiLanguage:'en',stepForScreen,HumanOnlyStep,StepDoesNotFit,stepRefusals:new Map(),closeModal:noop,fitAll:noop,fitFrame:noop,who:()=>person(),...extra};
-  editorCalls(['function commit(','function toast(','function notice(','function undoToken(','function undoable(','function history(','async function action(',...starts],screen);
+    ui:(en:string)=>en,uiLanguage:'en',stepForScreen,HumanOnlyStep,StepDoesNotFit,stepRefusals:new Map(),hasRoom:()=>true,takeBackPages:noop,visiblePages,goToPage:noop,closeModal:noop,fitAll:noop,fitFrame:noop,who:()=>person(),...extra};
+  editorCalls(['function commit(','function toast(','function notice(','function undoToken(','function undoable(','function history(','function asFound(','async function action(',...starts],screen);
   return screen as Screen;
 }
 const press=(action:string,data:Record<string,string>={})=>({dataset:{action,...data}});

@@ -119,10 +119,10 @@ test('while any agent may change the board, the board says so wherever the panel
   await head.locator('[data-action="agent-connect"]').click();await page.locator('.modal [data-action="agent-connect-toggle"]').click();await page.keyboard.press('Escape');
   assert.equal(await head.count(),0);assert.equal(await page.locator('.has-door').count(),0);
 });
-test('copying asks nothing of the board: no edit, no connection, no approval',async()=>{
+test('copying asks nothing of the board: no edit, no connection, no choice',async()=>{
   const {page}=rig,was=await page.evaluate('scene.boardJson()');
   await page.locator('.ui-cluster-ask').click();await pop().locator('[data-action="ask-copy"]').click();await page.waitForFunction(()=>(window as any).copied);
-  assert.equal(await page.evaluate('scene.boardJson()'),was);assert.equal(await page.evaluate('scene.approved()'),false);
+  assert.equal(await page.evaluate('scene.boardJson()'),was);assert.equal(await page.evaluate('scene.choice()'),'none');
   await page.locator('.ui-cluster-ask').click();assert.equal(await pop().getByText('Connected',{exact:true}).count(),0,'nobody was let in by it');
   assert.equal(await pop().locator('[data-action="agent-connect"]').count(),1,'and the way to connect is the one the app has');
 });

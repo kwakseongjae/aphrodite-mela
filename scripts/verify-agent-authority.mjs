@@ -10,9 +10,10 @@
  *   node scripts/verify-agent-authority.mjs
  */
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
 
-const {pressVisible, chooseQuick, chooseView, agent, reload, personClicks, personPresses, personSubmits, personTypes, evaluate, send, close, seedSectionBoard, personApproves, shownBoard} = await openApp({port: 4183, cdp: 9334, profile: '/tmp/aphrodite-authority-profile'});
+const {pressVisible, chooseQuick, chooseView, agent, reload, personClicks, personPresses, personSubmits, personTypes, evaluate, send, close, seedSectionBoard} = await openApp({port: 4183, cdp: 9334, profile: '/tmp/aphrodite-authority-profile'});
 const checks = [];
 // The board these checks open: nothing on screen makes sections now, so it is already on Home, and the first-run sheet is still to come.
 await seedSectionBoard();
@@ -51,7 +52,7 @@ check('writing is refused with 423 and told how to proceed', async () => {
 
 check('an agent cannot open the door for itself', async () => {
   const refused = await agent('act', {action: 'agent-connect-toggle'});
-  assert.equal(refused.status, 403, 'flipping the switch is the person\'s, like approving');
+  assert.equal(refused.status, 403, 'flipping the switch is the person\'s, like choosing a page');
   assert.match(refused.error, /the person's to decide/);
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false, 'no mark appeared');
 });
@@ -274,7 +275,7 @@ check('the guide tells an agent where it stands without asking permission', asyn
   const {guide} = await agent('guide');
   assert.match(guide, /## Right now/);
   assert.match(guide, /Mode: design/);
-  assert.match(guide, /Approve a direction/, 'it says what is never theirs to do');
+  assert.match(guide, /Choose a page, or change a record/, 'it says what is never theirs to do');
 });
 
 check('the person turns it on, and the panel says so', async () => {
@@ -400,7 +401,7 @@ check('no agent can answer for the person or change the list — not even an all
     assert.match(r.error ?? '', /data may not name an action/i);
   }
   // And whatever reaches a door button without the person's own input — script in the page, a built
-  // button, a programmatic click — is refused by the interface itself, like approving.
+  // button, a programmatic click — is refused by the interface itself, like choosing a page.
   await personClicks('agent-disconnect');
   await personClicks('ask-allow');
   await sleep(150);
@@ -450,14 +451,21 @@ check('an allowed agent cannot send a page or the board as a file, open the file
 });
 
 
-/* 0.3-R ①: an approval is the person's. Nothing but their own approve, and their own undo or redo, gives a board an
-   approval it did not have: a fingerprint the content no longer matches goes with the change that made it stale. */
+/* 0.3-CH: the choice of a page is the person's. Nothing but their own press, and their own undo or redo of it, gives a board
+   one it did not have, and a change to the chosen page, by anyone, asks for their look until they choose again. */
 async function openBoard(){
   if(await evaluate("document.querySelector('#app').dataset.screen === 'editor'"))return;
   await pressVisible('[data-action="hub-open"][data-id="section-board"]');
   await waitFor(()=>evaluate("document.querySelector('#app').dataset.screen === 'editor'"),'the board of sections');
 }
-const approval = () => evaluate(`document.querySelector('#app').dataset.approval`);
+const choice = () => evaluate(`document.querySelector('#app').dataset.choice`);
+/** Two html pages of the agent's own, one to choose over the other: what a screen showed of one is the hash of its html (src/choice/choice.ts printOf). */
+let chosenPage = '', otherPage = '';
+const OTHER = '<p>The other page</p>', hash = text => createHash('sha256').update(text).digest('hex');
+const pageHtml = async () => (await agent('html', {page_id: chosenPage}, 'claude-code')).html;
+const shownNow = async () => JSON.stringify({[chosenPage]: hash(await pageHtml()), [otherPage]: hash(OTHER)});
+/** The person's own press on a control to choose the page, over the page as it is now or as `shown` says it was. */
+const personChooses = async shown => { const board = (await agent('contract', {}, 'claude-code')).project.project_id; await personPresses('choice-make', {board, page: chosenPage, compared: `${chosenPage} ${otherPage}`, shown: shown ?? await shownNow()}); await sleep(200); };
 /** The person's own mouse on a button drawn on the screen (a trusted click), wherever it is. */
 const pressOn = async selector => {
   const p = await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (!el) throw new Error('nothing matches ${selector}'); el.scrollIntoView({block: 'center'}); const r = el.getBoundingClientRect(); const x = r.left + r.width / 2, y = r.top + r.height / 2; const hit = document.elementFromPoint(x, y); if (!el.contains(hit)) throw new Error('${selector} is covered by ' + hit?.outerHTML.slice(0, 120)); return {x, y}; })()`);
@@ -472,14 +480,13 @@ const personUndo = async (shift = false) => {
   await send('Input.dispatchKeyEvent', {type: 'keyUp', key: 'z', code: 'KeyZ', modifiers: 4 | (shift ? 8 : 0), windowsVirtualKeyCode: 90});
   await sleep(300);
 };
-const brief = async () => (await agent('contract', {format: 'detailed'}, 'claude-code')).project.brief;
-const setBrief = async text => {
+const setPage = async html => {
   await sleep(5_200); // the person's last press holds the screen for a moment
-  const r = await agent('apply', {reason: WHY, base_revision: await rev('claude-code'), patch: [{op: 'set', on: 'project', field: 'brief', value: text}]}, 'claude-code');
+  const r = await agent('apply', {reason: WHY, base_revision: await rev('claude-code'), ops: [{op: 'html_set', page_id: chosenPage, html}]}, 'claude-code');
   assert.ok(r.ok, JSON.stringify(r).slice(0, 300));
   return r;
 };
-let originalBrief = '';
+const FIRST = '<p>As it was chosen</p>';
 
 check('only a person can switch View only through the board menu and Quick actions', async () => {
   await openBoard();
@@ -497,62 +504,71 @@ check('only a person can switch View only through the board menu and Quick actio
   assert.equal(await evaluate("document.querySelector('#app').dataset.viewOnly"),'false');
 });
 
-check('Codex route 1: an agent that puts the brief back after a change leaves the board a draft', async () => {
+check('an agent that puts the chosen page back after a change leaves it needing the person\'s look', async () => {
   assert.equal(await writes('claude-code'), 'on', 'claude-code may write');
   await openBoard();
-  originalBrief = await brief();
-  await personApproves();
-  await setBrief('Changed by the agent');
-  assert.equal(await approval(), 'draft');
-  const {seq} = await agent('changes', {limit: 1}, 'claude-code');
+  await sleep(5_200);
+  const made = await agent('apply', {reason: WHY, base_revision: await rev('claude-code'), ops: [{op: 'html_page', name: 'To choose', html: FIRST}, {op: 'html_page', name: 'Beside it', html: OTHER}]}, 'claude-code');
+  assert.ok(made.ok, JSON.stringify(made).slice(0, 300));
+  [chosenPage, otherPage] = made.created_pages.map(p => p.page_id);
+  await personChooses();
+  assert.equal(await choice(), 'chosen', 'the person chose with their own mouse');
+  const {seq} = await setPage('<p>Changed by the agent</p>');
+  assert.equal(await choice(), 'needs_look');
   const changed = (await agent('changes', {since: seq - 1}, 'claude-code')).changes.at(-1);
-  assert.match(changed.reason ?? '', /Approval cleared/, `the change that made it stale says it cleared the approval: ${JSON.stringify(changed).slice(0, 600)}`);
-  assert.ok(changed.ops.some(op => op.field === 'approvedFingerprint'), 'and the clearing is in that change');
-  await setBrief(originalBrief);
-  assert.equal(await brief(), originalBrief, 'the content is back');
-  assert.equal(await approval(), 'draft', 'and the board is a draft');
-  assert.equal((await agent('contract', {}, 'claude-code')).project.approved, false);
+  assert.equal(changed.choice?.act, 'needs_look', `the change says what it did to the choice: ${JSON.stringify(changed).slice(0, 600)}`);
+  await setPage(FIRST);
+  assert.equal(await pageHtml(), FIRST, 'the content is back');
+  assert.equal(await choice(), 'needs_look', 'and the look is still the person\'s to give');
+  const told = (await agent('contract', {}, 'claude-code')).choice;
+  assert.deepEqual([told.status, told.page_id, told.changed_by], ['needs_look', chosenPage, ['claude-code']]);
 });
 
-check('Codex route 2: the person\'s own ⌘Z brings the approval back; an agent\'s undo or redo brings back content only', async () => {
-  await personApproves();
-  await setBrief('Changed once more');
+check('neither the person\'s ⌘Z nor an agent\'s undo or redo of a change settles the look; choosing again does', async () => {
+  await personChooses();
+  assert.equal(await choice(), 'chosen');
+  await setPage('<p>Changed once more</p>');
   await personUndo();
-  assert.equal(await brief(), originalBrief);
-  assert.equal(await approval(), 'approved', 'their own undo is theirs to bring an approval back with');
-  const changed = await setBrief('Changed by the agent again');
-  const changeSeq = String(changed.seq);
-  const undone = await agent('act', {action: 'undo', data: {seq: changeSeq}, reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
-  assert.ok(!undone.error, `an agent may take back an edit on an approved board: ${JSON.stringify(undone).slice(0, 200)}`);
-  assert.equal(await brief(), originalBrief, 'the content came back');
-  assert.equal(await approval(), 'draft', 'the approval did not');
-  const redone = await agent('act', {action: 'redo', data: {seq: changeSeq}, reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
-  assert.ok(!redone.error, `its redo naming the undone change seq: ${JSON.stringify(redone).slice(0, 200)}`);
-  await sleep(200);
-  assert.equal(await brief(), 'Changed by the agent again', 'its redo');
-  const undoneAgain = await agent('act', {action: 'undo', data: {seq: changeSeq}, reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
-  assert.ok(!undoneAgain.error, `its undo after redo: ${JSON.stringify(undoneAgain).slice(0, 200)}`);
-  await sleep(200);
-  assert.equal(await brief(), originalBrief);
-  assert.equal(await approval(), 'draft', 'and its undo after the redo, content only');
+  assert.equal(await pageHtml(), FIRST);
+  assert.equal(await choice(), 'needs_look', 'their own undo brings the content back and nothing else');
+  await personChooses();
+  const changeSeq = String((await setPage('<p>Changed by the agent again</p>')).seq);
+  for (const [action, want] of [['undo', FIRST], ['redo', '<p>Changed by the agent again</p>'], ['undo', FIRST]]) {
+    const r = await agent('act', {action, data: {seq: changeSeq}, reason: WHY, base_revision: await rev('claude-code')}, 'claude-code');
+    assert.ok(!r.error, `an agent may ${action} its own change to the chosen page: ${JSON.stringify(r).slice(0, 200)}`);
+    await sleep(200);
+    assert.equal(await pageHtml(), want);
+    assert.equal(await choice(), 'needs_look', action);
+  }
 });
 
-check('an approval names the board it was drawn over: one drawn before an agent changed the board approves nothing', async () => {
-  assert.equal(await approval(), 'draft');
-  await sleep(400);
-  const shown = await shownBoard();
-  await setBrief('Changed after the control was drawn');
-  await personPresses('approve', {shown});
-  assert.equal(await approval(), 'draft', 'the board changed after it was drawn, so the press approves nothing');
-  await personApproves();
+check('a control to choose holds the page as it was shown (0.2.5 H2)', async () => {
+  const shown = await shownNow();
+  await setPage('<p>Changed while the control was drawn</p>');
+  await personChooses(shown);
+  assert.equal(await choice(), 'needs_look', 'the page changed after it was shown, so the press chooses nothing');
+  await personChooses();
+  assert.equal(await choice(), 'chosen', 'shown again, the next press chooses what is there');
+});
+
+check('a record refuses an agent by name, and only the person reopens it', async () => {
+  const id = (await agent('contract', {}, 'claude-code')).project.project_id;
+  await personPresses('kind-set', {id, kind: 'record'});
+  await sleep(5_200);
+  const refused = await agent('apply', {reason: WHY, base_revision: await rev('claude-code'), ops: [{op: 'html_set', page_id: chosenPage, html: '<p>no</p>'}]}, 'claude-code');
+  assert.deepEqual([refused.status, refused.code], [409, 'record'], JSON.stringify(refused).slice(0, 300));
+  assert.equal((await agent('act', {action: 'kind-reopen', data: {id}}, 'claude-code')).status, 403);
+  assert.equal((await agent('contract', {}, 'claude-code')).project.board_kind, 'record');
+  await personPresses('kind-reopen', {id});
+  assert.equal((await agent('contract', {}, 'claude-code')).project.board_kind, 'draft');
 });
 
 check('off the editor no board is open: a rename on Home stays, and nothing an agent does writes the copy left in memory back', async () => {
-  assert.equal(await approval(), 'approved');
+  assert.equal(await choice(), 'chosen');
   const contract = await agent('contract', {}, 'claude-code');
   const id = contract.project.project_id, name = contract.project.name;
   const page = contract.pages[0].page_id;
-  const stored = () => evaluate(`(() => { const e = JSON.parse(localStorage.getItem('aphrodite-project-library-v1')).entries.find(e => e.project.id === ${JSON.stringify(id)}); return e && {name: e.project.name, approved: e.project.approvedFingerprint ?? null, last: e.project.ledger?.changes.at(-1) ?? null}; })()`);
+  const stored = () => evaluate(`(() => { const e = JSON.parse(localStorage.getItem('aphrodite-project-library-v1')).entries.find(e => e.project.id === ${JSON.stringify(id)}); return e && {name: e.project.name, chosen: e.project.choices?.standing?.page.id ?? null, last: e.project.ledger?.changes.at(-1) ?? null}; })()`);
   await sleep(5_200);
   const refused = await agent('act', {action: 'hub-delete-confirm', data: {id}}, 'claude-code');
   assert.equal(refused.status, 403, `Home's delete is person-only everywhere: ${JSON.stringify(refused)}`);
@@ -567,9 +583,8 @@ check('off the editor no board is open: a rename on Home stays, and nothing an a
   await sleep(400);
   let entry = await stored();
   assert.equal(entry.name, 'Renamed on Home');
-  assert.equal(entry.approved, null, 'renamed, it is a draft');
+  assert.equal(entry.chosen, chosenPage, 'renamed, the choice stays');
   assert.equal(entry.last.source, 'home:rename', 'and the rename is in that board\'s ledger');
-  assert.match(entry.last.reason, /Approval cleared/);
   await sleep(5_200);
   for (const [kind, payload] of [['act', {action: 'page', data: {id: page}}], ['act', {action: 'zoom-fit'}], ['command', {query: 'undo'}], ['apply', {reason: WHY, ops: [{op: 'frame', preset: 'mobile'}]}]]) {
     const r = await agent(kind, payload, 'claude-code');
@@ -578,15 +593,15 @@ check('off the editor no board is open: a rename on Home stays, and nothing an a
   await sleep(300);
   assert.equal(await evaluate('document.querySelector("#modal-root").children.length'), 0, 'no window of the board was opened on Home');
   entry = await stored();
-  assert.deepEqual([entry.name, entry.approved], ['Renamed on Home', null], 'the library holds what the person did');
+  assert.deepEqual([entry.name, entry.chosen], ['Renamed on Home', chosenPage], 'the library holds what the person did');
   await personPresses('hub-rename', {id});
   await sleep(250);
   assert.equal(await personSubmits('#hub-rename-form', {name}), true);
   await sleep(400);
-  assert.equal((await stored()).approved, null, 'the name put back brings no approval back');
+  assert.equal((await stored()).chosen, chosenPage);
   await personPresses('hub-open', {id});
   await waitFor(() => evaluate('document.querySelector("#app").dataset.screen === "editor"'), 'the board open again');
-  assert.equal(await approval(), 'draft');
+  assert.equal(await choice(), 'chosen');
 });
 
 check('disconnecting forgets the name, and the next request asks again', async () => {

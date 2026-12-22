@@ -94,21 +94,6 @@ test('a step that no longer fits throws and leaves the stacks alone', () => {
   assert.equal(h.redo.length, 0);
 });
 
-test('an agent\'s undo or redo cannot give or take back the approval; the person\'s can', () => {
-  const p = initialProject(), h = newHistory();
-  edit(p, h, x => { x.approvedFingerprint = fingerprint(x); });
-  const draft = step(p, 'undo', h, me)!.project;
-  assert.equal(draft.approvedFingerprint, undefined, 'the person took it back with ⌘Z');
-  const seq = draft.ledger!.seq;
-  assert.throws(() => step(draft, 'redo', h, bot), /person's decision/);
-  assert.deepEqual([h.undo.length, h.redo.length, draft.ledger!.seq], [0, 1, seq], 'the stacks and the ledger are as they were');
-  const approved = step(draft, 'redo', h, me)!.project;
-  assert.equal(approved.approvedFingerprint, fingerprint(approved), 'the person\'s own ⌘⇧Z puts it back');
-  assert.throws(() => step(approved, 'undo', h, bot), /person's decision/);
-  assert.deepEqual([h.undo.length, h.redo.length], [1, 0]);
-  edit(approved, h, x => { x.name = 'After approval'; }, {author: bot});
-  assert.equal(step(approved, 'undo', h, bot)!.project.name, p.name, 'an agent still undoes an ordinary edit');
-});
 
 test('an edit made outside commit is still recorded, as untracked, before the next one', () => {
   const p = initialProject(), h = newHistory();
@@ -140,7 +125,7 @@ test('a project is the baseline from the moment it opens, so a change before the
   edit(p, h, x => { x.name = 'First'; });
   assert.deepEqual(p.ledger!.changes.map(c => c.source), ['untracked', 'editor:change']);
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
-  assert.match(main, /function openProject\(next:Project,d\?:Dispatch\)\{editSession\+\+;if\(screen==='editor'\)saveTyping\(\);project=parseProject\(JSON\.stringify\(next\)\);selected='';localLibrary=undefined;ensureSpace\(project\);edits=newHistory\(project\);/, 'main.ts opens every project that way, its frames laid out first');
+  assert.match(main, /function openProject\(next:Project,d\?:Dispatch\)\{editSession\+\+;if\(screen==='editor'\)saveTyping\(\);project=parseProject\(JSON\.stringify\(next\)\);const at=openPages\.get\(project\.id\);if\(at&&at\.seq===\(project\.ledger\?\.seq\?\?0\)&&project\.pages\.some\(p=>p\.id===at\.page\)\)project\.activePageId=at\.page;selected='';localLibrary=undefined;ensureSpace\(project\);edits=newHistory\(project\);/, 'main.ts opens every project that way, its frames laid out first');
 });
 
 test('an untracked change is nobody\'s, not the next editor\'s, and redo does not survive it', () => {
@@ -190,13 +175,11 @@ test('a page and its frame come and go together, so ⌘Z and ⌘⇧Z after addin
   assert.match(main, /\n {2}change\(\);placeNewFrames\(project\);ensureSpace\(project\);\n {2}const recorded=end\(project,before,/, 'commit() lays out frames, new ones beside what the board shows, before it records');
 });
 
-test('switching pages is recorded as view, and undo still takes it back as it always has', () => {
+test('switching pages is looking, not a change: nothing is recorded and there is nothing to take back', () => {
   const p = initialProject(), h = newHistory();
   p.pages.push({id: 'second', name: 'Second', blocks: []});
-  const c = edit(p, h, x => { x.activePageId = 'second'; })!;
-  assert.equal(c.view, true);
-  assert.equal(c.revision, c.baseRevision);
-  assert.equal(step(p, 'undo', h, me)!.project.activePageId, p.pages[0].id);
+  assert.equal(edit(p, h, x => { x.activePageId = 'second'; }), null);
+  assert.deepEqual([p.activePageId, p.ledger?.changes.length ?? 0, step(p, 'undo', h, me)], ['second', 0, null]);
 });
 
 test('pictures are kept for undo and left out of what is saved', () => {
@@ -264,10 +247,10 @@ test('a ledger read from a file is held to what is saved: pictures out, sizes co
 
 test('changes since a sequence number or a revision, view left out unless asked', () => {
   const p = initialProject(), h = newHistory();
-  p.pages.push({id: 'second', name: 'Second', blocks: []});
+  p.space = {frames: {[p.pages[0].id]: {x: 0, y: 0, preset: 'desktop'}}};
   edit(p, h, x => { x.name = 'A'; });
   const mark = agentRevision(p);
-  edit(p, h, x => { x.activePageId = 'second'; });
+  edit(p, h, x => { x.space!.frames[p.pages[0].id].x = 80; });
   edit(p, h, x => { x.name = 'B'; });
   edit(p, h, x => { x.name = 'C'; });
   assert.deepEqual(changesSince(p.ledger, 1).changes.map(c => c.seq), [3, 4]);

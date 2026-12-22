@@ -365,7 +365,18 @@
       "inApp": true
     }
   },
-  "human.approve": {
+  "human.choice": {
+    "grade": "human",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "human.kind": {
     "grade": "human",
     "author": "person-only",
     "personOnly": true,
@@ -585,9 +596,9 @@
       "inApp": false
     }
   },
-  "edit.page-switch": {
-    "grade": "edit",
-    "author": "transport",
+  "chrome.page-switch": {
+    "grade": "chrome",
+    "author": "person-only",
     "personOnly": false,
     "agentPressControls": [
       "page"
@@ -873,6 +884,17 @@
     }
   },
   "outside.vault": {
+    "grade": "outside",
+    "author": "transport",
+    "personOnly": false,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
+  "outside.vault-write": {
     "grade": "outside",
     "author": "transport",
     "personOnly": false,

@@ -35,9 +35,9 @@
 .ui-modal .export-video-option { grid-template-columns: var(--ui-icon-16) minmax(0, 1fr); padding: var(--ui-space-3); }
 .ui-modal .export-video-option .ui-option-radio { margin-top: calc((var(--ui-lh-12) - var(--ui-icon-16)) / 2); }
 .ui-modal .export-actions { flex-wrap: wrap; }
-/* The one choice about what is saved here: whether the board's change history goes too. */
-.ui-modal .export-history, .ui-modal .export-brief { display: grid; justify-items: start; gap: var(--ui-space-1); margin: var(--ui-space-3) 0 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); }
-.ui-modal .export-history > .ui-help, .ui-modal .export-brief > .ui-help { margin: 0; overflow-wrap: anywhere; }
+/* What else goes into the files saved here, a sentence each: only what the board has. */
+.ui-modal .export-also { display: grid; justify-items: start; gap: var(--ui-space-2); margin: var(--ui-space-3) 0 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); }
+.ui-modal .export-also .ui-check-label { overflow-wrap: anywhere; }
 /* A board with no section page: the open page as one HTML file, and the board as one file. */
 /* Two parts of one sheet, parted by a hairline: no box inside the box. */
 .ui-modal .export-choices { display: grid; }

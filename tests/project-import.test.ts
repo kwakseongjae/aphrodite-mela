@@ -1,23 +1,18 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {importedProject, upsertProject, boardToOpen, type Library} from '../src/workspace/library';
-import {initialProject, fingerprint, isApproved, MAX_PROJECT, parseProject} from '../src/model';
+import {initialProject, fingerprint, MAX_PROJECT, parseProject} from '../src/model';
 
-/* 0.3-P3-fix1 #2: no file can make an approval. A project file someone sent comes in as a draft, whether or not its id is one this library has. */
-test('a project file comes in unapproved, with or without an id this library has, and the board here keeps its own approval', () => {
+/* No file can say a board was approved on this Mac, by the old print or by the fact kept of one (src/choice/approved-before.ts). */
+test('a project file says nothing of an approval, with or without an id this library has, and the board here keeps the fact of its own', () => {
   const sent = initialProject();
-  sent.approvedFingerprint = fingerprint(sent);
-  assert.ok(isApproved(sent));
-  const empty: Library = {version: 1, entries: []};
-  const fresh = importedProject(JSON.stringify(sent), empty);
-  assert.equal(fresh.id, sent.id, 'a new id stays');
-  assert.equal(isApproved(fresh), false);
-  assert.equal(fresh.approvedFingerprint, undefined);
-  const mine = upsertProject(empty, sent);
-  const copy = importedProject(JSON.stringify(sent), mine);
-  assert.notEqual(copy.id, sent.id, 'an id this library has becomes a copy');
-  assert.equal(isApproved(copy), false);
-  assert.equal(isApproved(mine.entries[0].project), true, 'the board already here keeps its approval');
+  Object.assign(sent, {approvedFingerprint: fingerprint(sent), approvedBefore: true});
+  const fresh = importedProject(JSON.stringify(sent), {version: 1, entries: []}) as typeof sent & {approvedFingerprint?: string};
+  assert.deepEqual([fresh.approvedFingerprint, fresh.approvedBefore], [undefined, undefined]);
+  const mine = upsertProject({version: 1, entries: []}, sent), copy = importedProject(JSON.stringify(sent), mine);
+  assert.notEqual(copy.id, sent.id);
+  assert.equal(copy.approvedBefore, undefined);
+  assert.equal(mine.entries[0].project.approvedBefore, true);
 });
 
 test('a project file holding half a surrogate pair on its own is refused: this Mac could not save it', () => {

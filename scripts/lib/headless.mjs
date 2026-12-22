@@ -10,7 +10,6 @@ import {spawn} from 'node:child_process';
 import {rmSync, existsSync, readFileSync, statSync, readdirSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {build} from 'esbuild';
 
 const CHROME = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const VITE = new URL('../../node_modules/.bin/vite', import.meta.url).pathname;
@@ -192,13 +191,6 @@ function buildIfStale() {
   if (out.status !== 0) throw new Error('the bundle failed to build, so the gate would have tested a stale one');
 }
 
-/** src/model.ts, for the checks that need the app's own reading of a design. */
-let design;
-async function designModel() {
-  const {outputFiles: [file]} = await build({entryPoints: [new URL('../../src/model.ts', import.meta.url).pathname], bundle: true, write: false, format: 'esm', platform: 'node', logLevel: 'silent'});
-  return import('data:text/javascript;base64,' + Buffer.from(file.contents).toString('base64'));
-}
-
 export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodite-harness-profile'} = {}) {
   buildIfStale();
   blankProfile(profile);
@@ -327,21 +319,6 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
       await waitFor(() => evaluate("document.querySelector('#app').dataset.screen === 'editor'"), 'the new board', 30);
       await sleep(500);
     };
-    /**
-     * The person approving the open board. No screen draws a control for it, so the press names the board it is for the
-     * way the app checks it (shownState in src/main.ts), read from what is saved. Null when the saved board is not the open one yet.
-     */
-    const shownBoard = async () => {
-      design ??= await designModel();
-      const id = (await agent('contract')).project.project_id;
-      const project = await evaluate(`JSON.parse(localStorage.getItem('aphrodite-project-library-v1')).entries.find(e => e.project.id === ${JSON.stringify(id)})?.project`);
-      return `${id}|${design.fingerprint(project)}|${project.activePageId}|${design.isApproved(project)}`;
-    };
-    const personApproves = async () => {
-      const approval = () => evaluate("document.querySelector('#app').dataset.approval");
-      for (let i = 0; i < 5 && await approval() !== 'approved'; i++) { await sleep(400); await personPresses('approve', {shown: await shownBoard()}); }
-      if (await approval() !== 'approved') throw new Error('the person could not approve the open board');
-    };
     const reload = async ({acceptUnload = false, timeoutMs = 60_000} = {}) => {
       const deadline = Date.now() + timeoutMs;
       const stepTimeout = what => {
@@ -380,7 +357,7 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
         off?.();
       }
     };
-    return {pressVisible,chooseQuick,chooseView,seedSectionBoard,openSectionBoard,openNewBoard,shownBoard,personApproves,evaluate, send, on, reload, agent, personClicks, personPresses, personSubmits, personTypes, presses, close};
+    return {pressVisible,chooseQuick,chooseView,seedSectionBoard,openSectionBoard,openNewBoard,evaluate, send, on, reload, agent, personClicks, personPresses, personSubmits, personTypes, presses, close};
   } catch (error) {
     close();
     throw error;

@@ -60,9 +60,9 @@ test('asking to connect is offered, but nothing can open the door by itself',()=
   assert.ok(!tools.some(t=>t.body&&JSON.stringify(t.body({})).includes('connectMode')),'no tool flips the switch directly');
 });
 
-test('no tool can approve a direction',()=>{
+test('no tool can choose a page, say what a board is kept as, or approve',()=>{
   const surface=JSON.stringify(tools.map(t=>[t.name,t.description,t.route]));
-  assert.ok(!tools.some(t=>t.name.includes('approve')));
+  for(const word of ['approve','choose','choice','kind','reopen'])assert.ok(!tools.some(t=>t.name.includes(word)),word);
   assert.ok(!surface.includes('/agent/approve'));
 });
 

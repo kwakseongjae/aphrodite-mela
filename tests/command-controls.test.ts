@@ -69,8 +69,8 @@ test('every data-action the markup emits is some row’s control',()=>{
 
 test('what is emitted but never handled, and handled but never shown, are exactly the known lists',()=>{
   assert.deepEqual([...emitted.keys()].filter(n=>!handled.has(n)).sort(),[]);
-  // No screen draws an approval any more; what answers one stays with the rule that only a person gives it.
-  assert.deepEqual([...handled].filter(n=>!emitted.has(n)).sort(),['approve','approve-export']);
+  // The engine answers these before the screens that offer them are drawn: choosing a page, and what a board is kept as.
+  assert.deepEqual([...handled].filter(n=>!emitted.has(n)).sort(),['choice-forget','choice-forget-all','choice-reason','choice-withdraw','kind-reopen','kind-set']);
 });
 
 test('every command-palette entry is some row’s control',()=>{

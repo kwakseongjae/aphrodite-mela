@@ -3,10 +3,10 @@
  *
  * Tools are what an agent reaches for; a prompt is what a person asks for by name — in Claude Code
  * these arrive as slash commands. So these are written for the person's intent ("shape this",
- * "build what I approved"), and their body is instructions to the agent about which tools to use
+ * "build what I chose"), and their body is instructions to the agent about which tools to use
  * and, more importantly, where to stop.
  *
- * Every one of them ends up at the same two boundaries: approving is the person's click, and editing
+ * Every one of them ends up at the same two boundaries: choosing is the person's click, and editing
  * needs the door open. Each prompt says so in its own words rather than assuming the agent remembers.
  */
 
@@ -17,7 +17,7 @@ export const prompts = [
   {
     name: 'shape',
     title: 'Shape a direction',
-    description: 'Turn a brief into a page on the canvas, and stop before approving it.',
+    description: 'Turn a brief into a page on the canvas, and stop before choosing it.',
     arguments: [
       {name: 'brief', description: 'What the page is for, in your own words.', required: false},
     ],
@@ -32,14 +32,14 @@ export const prompts = [
       '3. `aphrodite_apply_edits` with one `html_page` — the whole direction as ONE html document in ONE call, with a `reason` I can read beside it, so I can undo it in one press. `aphrodite_list_components` is material you may borrow from, not the vocabulary the page has to be built from.',
       '4. `aphrodite_get_page_html` and read back what you made before telling me it is done.',
       '',
-      'Stop there. Do not approve: that is my click and no tool you have can make it.',
+      'Stop there. Do not choose for me: that is my click and no tool you have can make it.',
       'If a call says the door is shut, tell me — do not retry it.',
     ].join('\n')),
   },
   {
     name: 'handoff',
-    title: 'Build what I approved',
-    description: 'Read the build contract and implement it, honestly about whether it was approved.',
+    title: 'Build what I chose',
+    description: 'Read the build contract and implement it, honestly about whether a page was chosen.',
     arguments: [
       {name: 'target', description: 'Where to build it — a framework, a repo, a file.', required: false},
     ],
@@ -51,7 +51,7 @@ export const prompts = [
       '',
       target ? `Build it as: ${target}` : 'Ask me where to build it if it is not obvious from the repository.',
       '',
-      'If the contract comes back with `approved: false`, say so plainly before you start, and build it as a draft rather than as a settled decision.',
+      'Build the page its `choice` names. If `choice.status` is anything but `chosen`, say so plainly before you start, ask me to choose, and treat what you build as a draft rather than as a settled decision.',
     ].join('\n')),
   },
   {

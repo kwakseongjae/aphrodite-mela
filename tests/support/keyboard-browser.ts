@@ -139,12 +139,12 @@ export async function editorBundle(){
         throw Error(cmd);
       }};attachDiskQueue(0);},
       reloadDisk:()=>reloadFromDiskNow(),
-      edit:()=>{project.name='Queued';persist();},
-      refuse:()=>{project.reference='x'.repeat(20_000_000);persist();},
+      edit:()=>{project.name='Queued';persist(true,personHere({isTrusted:true}));},
+      refuse:()=>{project.reference='x'.repeat(20_000_000);persist(true,personHere({isTrusted:true}));},
       home:()=>{screen='home';render();},
       /* Boards made at once, each of the pages given: Home, opened on them. */
       manyBoards:(boards)=>{closeModal();markWelcomed();library={version:1,entries:[]};boards.forEach((pages,b)=>{const p=newBoard('Board '+b);p.id='many-'+b;p.pages=pages.map((x,i)=>({id:'many-'+b+'-'+i,name:x.name,kind:'html',html:x.html,blocks:[]}));p.activePageId=p.pages[0].id;ensureSpace(p);library=upsertProject(library,p);});screen='home';render();},
-      saveHome:()=>saveLibrary(library),
+      saveHome:()=>saveLibrary(library,true,personHere({isTrusted:true})),
       redraw:()=>render(),
       waitForCardNudge,
       /* The board after the card has moved it, fitted between the panel and the card: every page can be pressed. */
@@ -172,9 +172,35 @@ export async function editorBundle(){
         frameHost.put=(...args)=>{writes++;return put(...args);};window.scene.fileWrites=()=>writes;},
       storeLock:(id,on)=>setViewOnly(store,id,on),
       boardJson:()=>JSON.stringify(project,null,2),
-      approved:()=>isApproved(project),
-      /* No screen draws an approval: a control the person can press, naming the board as it is now, to hold the rules behind it. */
-      approveControl:()=>{document.querySelector('#test-approve')?.remove();const b=document.createElement('button');b.id='test-approve';b.dataset.action='approve';b.dataset.shown=shownState();b.textContent='Approve';b.style.cssText='position:fixed;left:0;bottom:0;z-index:9999';document.body.append(b);},
+      entry:()=>library.entries.find(e=>e.project.id===project.id),
+      choice:()=>choiceStatus(project),
+      shown:()=>JSON.stringify(shownPrints(project,project.pages.map(p=>p.id))),
+      /* A control a screen would draw, in front of everything: the person's press on it is a real one. */
+      control:(data)=>{document.querySelector('#test-control')?.remove();const b=document.createElement('button');b.id='test-control';b.textContent='Press';Object.assign(b.dataset,data);b.style.cssText='position:fixed;left:0;top:0;z-index:99999;width:80px;height:40px';app.append(b);},
+      age:(days)=>{library={...library,entries:library.entries.map(e=>{const back=d=>new Date(Date.parse(d)-days*86400000).toISOString();const p=JSON.parse(JSON.stringify(e.project));p.ledger?.changes.forEach(c=>{c.at=back(c.at);});return {...e,project:p,countFrom:e.countFrom&&back(e.countFrom)};})};},
+      sweep:()=>sweepOneOffs(),
+      /* The person's save that finds no room left for any page kept with a choice but the open board's. */
+      noRoom:()=>{const was=library,next=makeRoom(was,{limit:1,unit:'bytes'},project.id),d=personHere({isTrusted:true});saveLibrary(next,true,d);sayLetGo(letGo(was,next));},
+      /* One edit under a row of the table, through commit as every edit goes. */
+      attempt:(row,agent)=>{const d=agent?agentDispatch('claude-code','mcp',{reason:'Try.'}):personHere({isTrusted:true});try{commit(()=>{project.brief+='!';},d,row);return d.outcome?.code??'done';}catch(error){return d.outcome?.code??String(error.message);}},
+      open:()=>JSON.parse(JSON.stringify(project)),
+      /* A control's action asked for past every gate before it, by the person or an agent. */
+      act:(data,agent)=>{const b=document.createElement('button');Object.assign(b.dataset,data);return action(b,agent?agentDispatch('claude-code','mcp',{reason:'Try.'}):personHere({isTrusted:true}),true);},
+      /* An agent's own small change: a section page to type on and two html pages. */
+      seed:()=>{commit(()=>{project.pages=[{id:'s',name:'S',blocks:[{...makeBlock('cta'),id:'b1'}]},{id:'h1',name:'H',kind:'html',html:'<p>h</p>',blocks:[]},{id:'h2',name:'H2',kind:'html',html:'<p>h</p>',blocks:[]}];project.activePageId='s';delete project.starter;delete project.space;},agentDispatch('claude-code','loopback',{reason:'Seed.'}),'edit.apply',{source:'agent:apply'});return app.dataset.saved;},
+      threePages:()=>{while(project.pages.length<3)project.pages.push({id:'more'+project.pages.length,name:'M',kind:'html',html:'<p>m</p>',blocks:[]});},
+      /* A board whose thirty days as a one-off are over. */
+      later:(id)=>{library={...library,entries:library.entries.map(e=>e.project.id===id?{...e,kind:'oneoff',countFrom:'2020-01-01T00:00:00.000Z'}:e)};},
+      /* The person's edit that makes the open board this much longer; whether it was saved. */
+      grow:(n)=>{commit(()=>{project.pages[2].html='<p>'+'d'.repeat(n)+'</p>';},personHere({isTrusted:true}),'edit.text');return app.dataset.saved;},
+      keepAs:(kind)=>decideKind(project.id,kind,personHere({isTrusted:true})),
+      /* The person has let go of the screen, without the wait. */
+      idle:()=>{lease=null;},
+      /* A batch with a file waits here until the test lets it go. */
+      holdFiles:()=>{let go;const wait=new Promise(r=>{go=r;});frameHost.importFile=async()=>{window.scene.waiting=true;await wait;return {sha:'c'.repeat(64),mime:'image/png',bytes:1};};frameHost.mediaUrl=async()=>'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';window.scene.letGo=()=>go();},
+      chosen:()=>choiceStatus(project)==='chosen',
+      /* No screen draws the choice yet: a control the person can press, over the pages as they are now, to hold the rules behind it. */
+      chooseControl:()=>{document.querySelector('#test-choose')?.remove();const b=document.createElement('button');b.id='test-choose';b.dataset.action='choice-make';b.dataset.board=project.id;b.dataset.page=project.activePageId;b.dataset.shown=JSON.stringify(shownPrints(project,project.pages.map(p=>p.id)));b.textContent='Choose';b.style.cssText='position:fixed;left:0;bottom:0;z-index:9999';document.body.append(b);},
       /* 0.3-N4: the card comes with a selection. */
       placeUnderCard:(id,open=false)=>{
         const r=boardSection(id).querySelector('.board-item').getBoundingClientRect(),card=app.querySelector('.ui-frame-card').getBoundingClientRect();
@@ -188,7 +214,7 @@ export async function editorBundle(){
       drift:(name)=>{project.name=name;},
     }});
   `;
-  return build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';import {personOnlyRow} from './agent/commands.mjs';import {sampleProject} from '../tests/support/sample-board';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',
+  return build({stdin:{contents:"import './ui/tokens.css';import './ui/components.css';import {personOnlyRow} from './agent/commands.mjs';import {personAt as personHere} from './agent/dispatch';import {makeBlock} from './model';import {sampleProject} from '../tests/support/sample-board';\n"+main+fixture,resolveDir:resolve('src'),loader:'ts'},bundle:true,write:false,outfile:'editor.js',format:'iife',
     define:{__APP_VERSION__:'"test"',__BOARD_SCHEME__:'"aphrodite"','process.env.NODE_ENV':'"production"'},
     external:['/assets/*','/fonts/*','/brand/*'],plugins:[{name:'raw-text',setup(build){
       build.onLoad({filter:/.*/},async args=>args.suffix==='?raw'?{contents:await readFile(args.path,'utf8'),loader:'text'}:undefined);

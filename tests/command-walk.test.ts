@@ -589,11 +589,11 @@ test('the table-driven walk checks every routed row, control, Home hidden-board 
       }
     }
 
-    // 8. Explicit person-only matrix check: connect, disconnect, Claude Code overwrite confirmation, and approval.
-    for (const action of ['agent-connect', 'agent-connect-toggle', 'ask-allow', 'ask-decline', 'agent-disconnect', 'agent-forget', 'approve', 'approve-export']) {
+    // 8. Explicit person-only matrix check: connect, disconnect, Claude Code overwrite confirmation, choosing a page and a board's kind.
+    for (const action of ['agent-connect', 'agent-connect-toggle', 'ask-allow', 'ask-decline', 'agent-disconnect', 'agent-forget', 'choice-make', 'choice-reason', 'choice-withdraw', 'choice-forget', 'choice-forget-all', 'kind-set', 'kind-reopen']) {
       assert.ok(personOnlyActions.has(action), `person-only matrix must cover ${action}`);
     }
-    for (const rowId of ['human.door', 'human.approve', 'human.tool-ask', 'human.tool-preview', 'human.tool-connect', 'human.tool-repoint', 'human.tool-remove']) {
+    for (const rowId of ['human.door', 'human.choice', 'human.kind', 'human.tool-ask', 'human.tool-preview', 'human.tool-connect', 'human.tool-repoint', 'human.tool-remove']) {
       const row = commandById[rowId];
       assert.ok(row, `${rowId} must exist in the command table`);
       assert.equal(pinnedWalk[rowId].grade, 'human', `${rowId} must be graded human`);

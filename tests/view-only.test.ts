@@ -9,10 +9,10 @@ import {heldRow} from '../src/workspace/view-only';
 import {words} from '../src/ui/words';
 import {keyboardBrowser} from './support/keyboard-browser';
 
-/* 0.3-N4: 보기 전용 holds back the person's own edits, never an agent's, and is never an approval (plan §20.4 rule 3; lead 11/30). */
+/* 0.3-N4: 보기 전용 holds back the person's own edits, never an agent's, and is never a choice (plan §20.4 rule 3; lead 11/30). */
 test('every edit row but going to another page is held back; nothing else is',()=>{
-  for(const row of commands)assert.equal(heldRow(row),row.grade==='edit'&&row.id!=='edit.page-switch',row.id);
-  assert.ok(!commands.some(r=>r.grade==='human'&&heldRow(r)),'approving is not an edit it holds');
+  for(const row of commands)assert.equal(heldRow(row),row.grade==='edit',row.id);
+  assert.ok(!commands.some(r=>r.grade==='human'&&heldRow(r)),'choosing is not an edit it holds');
   assert.equal(commands.find(r=>r.id==='chrome.view-only')?.author,'person-only','only the person switches it');
 });
 test('it is kept per board and says whose edits it stops in one sentence',()=>{
@@ -59,16 +59,16 @@ test('switched on from Quick actions, it shows with its sentence, holds the pers
   assert.notEqual(await board(),unlocked,'with it off, the person edits again');
 });
 
-test('an agent allowed to edit still edits while it is on, and approving is untouched by it',async()=>{
+test('an agent allowed to edit still edits while it is on, and the person may still choose',async()=>{
   const {page}=rig;
   await quick('보기 전용');
   await page.evaluate('scene.mark()');
   const got=await page.evaluate('scene.titleEdit("Set by the agent")') as {ok?:boolean;error?:string};
   assert.ok(got.ok,JSON.stringify(got));
   assert.match(await board(),/Set by the agent/);
-  await page.evaluate('scene.approveControl()');
-  await page.locator('#test-approve').press('Enter');
-  assert.equal(await page.evaluate('scene.approved()'),true);
+  await page.evaluate('scene.chooseControl()');
+  await page.locator('#test-choose').press('Enter');
+  assert.equal(await page.evaluate('scene.chosen()'),true);
 });
 
 const lockKey=(id:string)=>'aphrodite-view-only-v2:'+id;
@@ -353,6 +353,7 @@ test('a failed write switches this window in either direction and the other wind
     assert.equal(await shownLock(other),'false');
 
     await menuLock(other);
+    await savedLock(id,'true');
     await clearReceipts(page);
     const offMessages=await observeReceipts(page,()=>quick('보기 전용'));
     assertOnlyReceipt(offMessages,/저장하지 못해서 이 창을 닫을 때까지만 보기 전용이 꺼져 있어요/);

@@ -60,4 +60,4 @@ The Brand Kit screen (src/design/studio.ts) also shows pictures that are not the
 
 ## Voice
 
-Calm, precise, collaborative. "Review requested", not "perfectly finished". State exactly what changed, what is unknown, and whether a model was called. Never fake approval or progress.
+Calm, precise, collaborative. "Review requested", not "perfectly finished". State exactly what changed, what is unknown, and whether a model was called. Never fake a person's choice or progress.

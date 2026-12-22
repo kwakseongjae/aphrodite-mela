@@ -19,6 +19,8 @@ export type ArchiveHost = {
   showModal: (title: string, subtitle: string, body: string) => void;
   /** Redraw the left panel, when what it lists has changed. */
   refreshPanel: () => void;
+  /** Whether the board is a record, which takes and gives up nothing kept for it (src/workspace/kinds.ts); says so when it is. Asked again after every wait, just before the write. */
+  held: (row: 'outside.keep' | 'outside.unkeep', board: string) => boolean;
   /** Whether the archive tab is the one on screen. */
   onArchiveTab: () => boolean;
 };
@@ -78,10 +80,11 @@ export function createArchive(host: ArchiveHost) {
             if(fail&&next!=='all'&&next!=='project'&&next!=='global'){fail('reference-scope requires data.scope ("all", "project", or "global").',400);break;}
             referenceScope=(next as ReferenceScope)??'all'; host.refreshPanel(); break;
           }
-          case 'reference-add-image': pickFile('image/png,image/jpeg,image/webp',async file=>{
+          case 'reference-add-image': if(el.dataset.scope==='project'&&host.held('outside.keep',host.project().id))break;pickFile('image/png,image/jpeg,image/webp',async file=>{
             if(file.size>16_000_000)throw new Error(host.ui('Pick an image under 16 MB.','16MB 이하 이미지를 골라주세요.'));
             const scope=el.dataset.scope==='project'?host.project().id:undefined;
-            await invoke('references_add',{item:{kind:'image',title:file.name.replace(/\.[^.]+$/,''),poster:await posterFrom(file),addedBy:'human'},project:scope});
+            const poster=await posterFrom(file);if(scope&&host.held('outside.keep',scope))return;
+            await invoke('references_add',{item:{kind:'image',title:file.name.replace(/\.[^.]+$/,''),poster,addedBy:'human'},project:scope});
             await loadReferences(true);host.refreshPanel();
             host.toast(host.ui('Kept in the archive','아카이브에 넣었습니다'));
           });break;
@@ -94,9 +97,11 @@ export function createArchive(host: ArchiveHost) {
             const hit=references.find(r=>r.id===el.dataset.id);
             if(!hit?.url)break;
             const scope=hit.scope==='project'?host.project().id:undefined;
+            if(scope&&host.held('outside.keep',scope))break;
             host.toast(host.ui('Looking it up…','가져오는 중…'));
             try{
               const got=await invoke<{url:string;title:string;poster:string}>('references_fetch',{url:hit.url});
+              if(scope&&host.held('outside.keep',scope))break;
               await invoke('references_add',{item:{kind:hit.kind,url:hit.url,title:got.title||hit.title,note:hit.note,tags:hit.tags,poster:got.poster||undefined,addedBy:hit.addedBy,alive:true},project:scope});
               host.toast(got.poster?host.ui('Got the title and a picture','제목과 그림을 가져왔습니다'):host.ui('Got the title without a picture','그림 없이 제목만 가져왔습니다'));
             }catch(error){
@@ -104,6 +109,7 @@ export function createArchive(host: ArchiveHost) {
                 ? error as keyof typeof lookupMessages : 'unavailable';
               const [en,ko]=lookupMessages[code];
               if(code!=='unavailable'){host.toast(host.ui(en,ko));break;}
+              if(scope&&host.held('outside.keep',scope))break;
               // The card stays: the point of keeping bytes is that a dead link still shows something.
               await invoke('references_add',{item:{kind:hit.kind,url:hit.url,title:hit.title,note:hit.note,tags:hit.tags,addedBy:hit.addedBy,alive:false},project:scope}).catch(()=>{});
               host.toast(host.ui(en,ko));
@@ -123,6 +129,7 @@ export function createArchive(host: ArchiveHost) {
             const id=el.dataset.id;if(!id)break;
             const hit=references.find(r=>r.id===id);
             const scope=hit?.scope==='project'?host.project().id:undefined;
+            if(scope&&host.held('outside.unkeep',scope))break;
             try{await invoke('references_delete',{id,project:scope});}catch(error){host.toast(String(error));break;}
             await loadReferences(true);host.refreshPanel();
             host.toast(host.ui('Removed from the archive','아카이브에서 뺐습니다'));

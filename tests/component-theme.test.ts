@@ -4,8 +4,8 @@ import {initialProject,makeBlock,parseProject,fingerprint} from '../src/model';
 import {componentAccent,componentProject,validComponentTheme,supportsComponentTheme} from '../src/design/component-theme';
 import {sceneManifest} from '../src/components';
 test('per-button theme survives roundtrip and is independent of project colors',()=>{
- const p=initialProject(),b=makeBlock('button');b.provider='shadcn';p.pages[0].blocks=[b];p.approvedFingerprint=fingerprint(p);
- b.theme={mode:'custom',accent:'#2255cc'};const q=parseProject(JSON.stringify(p));assert.deepEqual(q.pages[0].blocks[0].theme,b.theme);assert.notEqual(fingerprint(p),p.approvedFingerprint);
+ const p=initialProject(),b=makeBlock('button');b.provider='shadcn';p.pages[0].blocks=[b];const was=fingerprint(p);
+ b.theme={mode:'custom',accent:'#2255cc'};const q=parseProject(JSON.stringify(p));assert.deepEqual(q.pages[0].blocks[0].theme,b.theme);assert.notEqual(fingerprint(p),was);
  const before=JSON.stringify(p);assert.equal(componentProject(b,p).system.accent,'#2255cc');assert.equal(JSON.stringify(p),before);
  assert.equal(sceneManifest(p).componentThemes[0].resolvedAccent,'#2255cc');assert.deepEqual(sceneManifest(p).pages[0].nodes[0].theme,b.theme);
  p.system.accent='#00aa00';assert.equal(componentAccent(b,p.system.accent),'#2255cc');

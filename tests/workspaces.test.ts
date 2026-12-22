@@ -148,7 +148,7 @@ test('deleting a workspace moves its projects first and waits for that write bef
   const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
   const start = main.indexOf("case 'ws-delete-confirm':");
   const body = main.slice(start, main.indexOf("case '", start + 30));
-  const moved = body.indexOf('saveLibrary(moveEntries(library,id,movedTo));await flushDisk();'), listed = body.indexOf('saveWorkspaces(book)');
+  const moved = body.indexOf('saveLibrary(moveEntries(library,id,movedTo),true,d);await flushDisk();'), listed = body.indexOf('saveWorkspaces(book)');
   assert.ok(moved > 0 && listed > moved, 'the move, waited for, comes before the list');
   assert.ok(body.indexOf('toast(`‘') > listed, 'and only then is it said to be done');
 });

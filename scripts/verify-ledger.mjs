@@ -276,23 +276,18 @@ const onStartPage = async () => {
   assert.equal(contract.active_page_id, startPageId, 'the starting page is still on screen');
   assert.ok(await blockOf('hero'), 'the starting page hero is on screen');
 };
-const restoreStartPage = async seqToUndo => {
-  const cur = await read('state');
-  assert.equal(cur.seq, seqToUndo, 'the page switch is on top of the ledger');
-  const undone = await read('act', {action: 'undo', data: {seq: String(seqToUndo)}, reason: WHY, base_revision: cur.revision});
-  assert.equal(undone.ok, true, JSON.stringify(undone));
-  await sleep(300);
+const restoreStartPage = async () => {
   const fit = await read('act', {action: 'page', data: {id: startPageId, nav: 'fit'}, reason: WHY, base_revision: await revision()});
   assert.equal(fit.ok, true, JSON.stringify(fit));
   await sleep(300);
   await onStartPage();
 };
 
-check('act: the action it runs is recorded as the agent, with the reason given', async () => {
+check('act: going to another page is looking, and records nothing', async () => {
   await onStartPage();
-  const change = await oneChange('act page', async () => read('act', {action: 'page', data: {id: briefing.id}, reason: WHY, base_revision: await revision()}));
-  matches('act page', change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
-  await restoreStartPage(change.seq);
+  await changes('act page', 0, async () => { const went = await read('act', {action: 'page', data: {id: briefing.id}}); assert.equal(went.ok, true, JSON.stringify(went)); return went; });
+  assert.equal((await read('contract', {})).active_page_id, briefing.id, 'and the page is open');
+  await restoreStartPage();
 });
 
 // Retired: "use_interface: an action whose handler waits before it commits is still the agent's" was
@@ -333,9 +328,9 @@ check('command: palette commands are refused 403 for agents and record no change
 for (const surface of AGENT_SURFACES.filter(s => commandById['screen.ui'].surfaces[s])) {
   check(`use_interface on ${surface}: its act is recorded as the agent and its command is refused 403`, async () => {
     await onStartPage();
-    const change = await oneChange(`ui act on ${surface}`, async () => agentOn(surface, 'ui', {action: 'act', name: 'page', data: {id: briefing.id}, reason: WHY, base_revision: await revision()}));
-    matches(`ui act on ${surface}`, change, {row: 'edit.page-switch', author: AGENT, source: 'editor:change', reason: WHY});
-    await restoreStartPage(change.seq);
+    const made = await oneChange(`a name to undo on ${surface}`, async () => read('apply', {reason: WHY, base_revision: await revision(), ops: [{op: 'page', page_id: briefing.id, name: `Briefing ${surface}`}]}));
+    const change = await oneChange(`ui act on ${surface}`, async () => agentOn(surface, 'ui', {action: 'act', name: 'undo', data: {seq: String(made.seq)}, reason: WHY, base_revision: await revision()}));
+    matches(`ui act on ${surface}`, change, {row: 'edit.undo', author: AGENT, source: 'undo', reason: WHY});
     await changes(`ui command on ${surface} refused`, 0, async () => {
       const reply = await agentOn(surface, 'ui', {action: 'command', query: 'Go to page · Briefing', reason: WHY, base_revision: await revision()});
       assert.equal(reply.status, 403, JSON.stringify(reply));
@@ -523,19 +518,21 @@ check('a file reaches a picker the person opened only from the file chooser', as
 
 /** The page seen on its own before Edit in the app, so the row can say it is the one that opened. */
 let viewed = '';
+/** The page that was open before the caption was written on another. */
+let captioned = '';
 /** One control per row; `setup` is not measured, `run` must make exactly one change. */
 const person = {
   'edit.move': {source: 'editor:change', setup: () => select('features'), run: () => pressAt('.inspector [data-action="move-up"]')},
   'edit.duplicate': {source: 'editor:change', setup: () => select('features'), run: () => pressAt('.inspector [data-action="duplicate-block"]')},
   'edit.delete': {source: 'editor:change', setup: () => select('cta'), run: () => pressAt('.inspector [data-action="delete-block"]')},
-  'edit.variant': {source: 'editor:change', setup: () => select('hero'), run: () => typeInto('[data-kit-option="placeholder"]', 'A caption by hand')},
+  // The caption is drawn, and so has a field, only where a hero has no picture: the one on the board's mobile page.
+  'edit.variant': {source: 'editor:change', setup: async () => { captioned = await evaluate(`document.querySelector('.space-frame.active').dataset.pageId`); await personPresses('page', {id: 'fixture-7'}); await sleep(300); await select('hero'); }, run: () => typeInto('.inspector [data-kit-option="placeholder"]', 'A caption by hand'), after: () => personPresses('page', {id: captioned})},
   'edit.layout': {source: 'pointer:move', setup: async () => { await frameInView(); await select(1); await frameInView(); }, run: async () => drag(await at('.space-frame.active .block-wrap.selected'), await at('.space-frame.active .block-wrap[data-block-id]:not(.selected)'), 12)},
   'edit.image': {source: 'collection:image', setup: () => select('products'), run: () => pressAt('.inspector [data-action="collection-image-clear"][data-index="0"]')},
   // An older board's reference picture (the board under test holds one), taken out from the panel.
   'edit.reference': {source: 'editor:change', setup: () => chooseView('assets'), run: () => pressAt('.library [data-action="remove-reference"]'), after: () => chooseView('chat')},
-  'edit.page-switch': {source: 'editor:change', run: async () => personPresses('page', {id: await evaluate(`[...document.querySelectorAll('.space-frame')].find(f => !f.classList.contains('active')).dataset.pageId`)})},
-  // Edit in the app (0.3-P3): a page the board does not have open, seen on its own, then the person's press opens it on the board.
-  'edit.page-view-edit': {source: 'editor:change', setup: async () => { viewed = await evaluate(`[...document.querySelectorAll('.space-frame')].find(f => !f.classList.contains('active')).dataset.pageId`); await personPresses('page-view', {id: viewed}); }, run: () => pressAt('.page-view [data-action="page-view-edit"]'), after: async () => { assert.equal(await evaluate('document.querySelector("#app").dataset.pageView'), '', 'the page view closed'); assert.equal(await evaluate(`document.querySelector('.space-frame.active')?.dataset.pageId`), viewed, 'and the page seen on its own is the one open on the board'); }},
+  // Edit in the app (0.3-P3): a page the board shows, seen on its own, then the person's press opens it on the board: looking, which records nothing. (The hidden page a new board has is put on it, a change: tests/board-page-link.test.ts, verify-workspaces.)
+  'edit.page-view-edit': {source: 'editor:change', looks: true, setup: async () => { viewed = await evaluate(`[...document.querySelectorAll('.space-frame')].find(f => !f.classList.contains('active')).dataset.pageId`); await personPresses('page-view', {id: viewed}); }, run: () => pressAt('.page-view [data-action="page-view-edit"]'), after: async () => { assert.equal(await evaluate('document.querySelector("#app").dataset.pageView'), '', 'the page view closed'); assert.equal(await evaluate(`document.querySelector('.space-frame.active')?.dataset.pageId`), viewed, 'and the page seen on its own is the one open on the board'); }},
   'edit.page-add': {source: 'editor:change', setup: () => personPresses('new-frame'), run: () => submit('#frame-form', 'name', 'Contact')},
   'edit.page-duplicate': {source: 'editor:change', run: () => personPresses('duplicate-page')},
   'edit.page-delete': {source: 'editor:change', run: () => personPresses('delete-page')},
@@ -584,8 +581,8 @@ for (const row of onScreen) {
   check(`${row.id} by the person's own input: one change, the person's, from the row's source`, async () => {
     const recipe = person[row.id];
     if (recipe.setup) { await recipe.setup(); await sleep(250); }
-    const change = await oneChange(`${row.id} by hand`, recipe.run);
-    matches(`${row.id} by hand`, change, {row: row.id, author: PERSON, source: recipe.source, reason: undefined});
+    if (recipe.looks) await changes(`${row.id} by hand`, 0, recipe.run);
+    else matches(`${row.id} by hand`, await oneChange(`${row.id} by hand`, recipe.run), {row: row.id, author: PERSON, source: recipe.source, reason: undefined});
     if (recipe.after) await recipe.after();
     if (await evaluate(`document.querySelector('#modal-root').children.length`)) await closeDialogs();
   });
@@ -626,7 +623,8 @@ check('a component the person drags to another place on the canvas is theirs', a
 });
 
 check('a layer the person drags to a new place is theirs', async () => {
-  await evaluate(`(() => { const b = document.createElement('button'); b.dataset.action = 'tab'; b.dataset.tab = 'layers'; document.querySelector('#app').append(b); b.click(); b.remove(); return true; })()`);
+  // The layers are a view of the left panel, which the person opens from its head.
+  await chooseView('layers');
   await sleep(300);
   // Both rows are measured after one scroll: scrolling to the second could move the first out from under its measure.
   const grips = await evaluate(`(() => { const pair = [...document.querySelectorAll('[data-layer-grip]')].slice(1, 3); pair[0]?.scrollIntoView({block: 'center'}); return pair.map(g => { const r = g.getBoundingClientRect(); return {x: r.x + r.width / 2, y: r.y + r.height / 2, h: r.height}; }); })()`);

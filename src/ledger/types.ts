@@ -33,30 +33,31 @@ export type Change = {
   anchors: {pages: string[]; nodes: string[]; truncated?: true};
   baseRevision: string;
   revision: string;
-  /** Only where the person was looking moved — the page they opened, a frame dragged on the space. */
+  /** Only where things are seen moved: a frame dragged on the space, or the page left open with it. (Going to a page is no change; an older history may hold one.) */
   view: boolean;
   undoes?: number;
   redoes?: number;
+  /** What it did to the page the person chose (src/choice/choice.ts): an act of theirs, or what a change to that page did to the choice. With `undoes` or `redoes`, the act taken back or done again. */
+  choice?: ChoiceNote;
   /** The ops were dropped to keep the ledger within budget; what, who and why remain. */
   compacted?: true;
   /** Size of this entry as saved, in characters of JSON. */
   size: number;
 };
+/** `forgotten`: the person forgot this choice, so its reason and the names of its pages are gone from here too (ledger.ts forgetIn). `forget`: an earlier choice, `count` of them when more than one, gone from the board. `needs_look`: the chosen page's content changed. `page_deleted`: the chosen page is gone, and the choice with it. */
+export type ChoiceNote = {act: 'choose' | 'reason' | 'withdraw' | 'forget' | 'needs_look' | 'page_deleted'; id: string; count?: number; forgotten?: true; page: {id: string; name: string}; over?: {id: string; name: string}[]; reason?: string};
 export type Ledger = {seq: number; changes: Change[]};
 export const MAX_REASON = 500;
-/**
- * The note a change carries when the approval went with it (0.3-R): its content no longer matched the fingerprint, or
- * someone other than the person would have brought an approval the board did not have. Approving is the person's alone.
- */
-export const APPROVAL_CLEARED = 'Approval cleared: only the person brings an approval back.';
-/** The reason a change was given, without that note: no screen shows an approval, so what a person reads does not speak of one. */
+/** What was written on a change that cleared an approval, before a page was chosen instead of a board approved (src/choice/approved-before.ts). Nothing writes it now; old histories hold it. */
+const APPROVAL_CLEARED = 'Approval cleared: only the person brings an approval back.';
+/** The reason a change was given, without that note: nobody is told to approve, or that something was. */
 export function reasonGiven(reason: string | undefined): string {
   if (!reason || reason === APPROVAL_CLEARED) return '';
   const note = ` · ${APPROVAL_CLEARED}`;
   return reason.endsWith(note) ? reason.slice(0, -note.length) : reason;
 }
-/** Who clears an approval the library's edge finds stale, read or saved (0.3-R fix 1 #9): not the person, not an agent. */
-export const SYSTEM: Author = {kind: 'unknown', name: 'system'};
+/** The ops of a change, without one an older app recorded of an approval. */
+export const opsGiven = (ops: readonly PatchOp[]): PatchOp[] => ops.filter(op => (op as {field?: string}).field !== 'approvedFingerprint');
 /** Saved ledger budget per project. Local storage in a browser holds about five million characters for everything. */
 export const LEDGER_BUDGET = 1_200_000;
 /**
@@ -157,6 +158,13 @@ const whole = (v: unknown) => v === undefined || (Number.isInteger(v) && (v as n
 
 const isStr = (v: unknown, max: number) => typeof v === 'string' && v.length <= max;
 
+function choiceNote(raw: unknown): ChoiceNote | undefined {
+  const n = raw as ChoiceNote | undefined, page = (p: unknown): p is {id: string; name: string} => { const q = p as {id?: unknown; name?: unknown} | undefined; return !!q && isStr(q.id, 200) && ID_SHAPE.test(q.id as string) && isStr(q.name, 100); };
+  if (!n || typeof n !== 'object' || !['choose', 'reason', 'withdraw', 'forget', 'needs_look', 'page_deleted'].includes(n.act) || !isStr(n.id, 200) || !page(n.page)) return undefined;
+  if ((n.over !== undefined && (!Array.isArray(n.over) || n.over.length > 100 || !n.over.every(page))) || (n.reason !== undefined && !isStr(n.reason, MAX_REASON))) return undefined;
+  const named = (p: {id: string; name: string}) => ({id: p.id, name: p.name});
+  return {act: n.act, id: n.id, ...(whole(n.count) && n.count ? {count: n.count} : {}), ...(n.forgotten === true ? {forgotten: true as const} : {}), page: named(n.page), ...(n.over ? {over: n.over.map(named)} : {}), ...(n.reason !== undefined ? {reason: n.reason} : {})};
+}
 /**
  * Reads a saved ledger. A ledger that does not hold together is dropped rather than refused: losing
  * the history of a project is bad, being unable to open the project is worse.
@@ -183,12 +191,13 @@ export function readLedger(raw: unknown): Ledger | undefined {
     const id = c.id ?? `legacy-${c.seq}-${shortHash(`${c.at}|${c.baseRevision}|${c.revision}`)}`;
     const parent = c.parent ?? previous;
     previous = id;
+    const choice = choiceNote(c.choice);
     // Only the fields a change has are carried, and its anchors are held to the cap a change recorded now has.
     const kept: Change = {
       id, ...(parent ? {parent} : {}), seq: c.seq, at: c.at, author: {kind: c.author.kind, name: c.author.name, ...(c.author.elsewhere ? {elsewhere: true as const} : {})}, source: c.source,
       ...(c.reason !== undefined ? {reason: c.reason} : {}), ops: slim(forSaving(c.ops)), anchors: capAnchors(c.anchors),
       baseRevision: c.baseRevision, revision: c.revision, view: c.view,
-      ...(c.undoes !== undefined ? {undoes: c.undoes} : {}), ...(c.redoes !== undefined ? {redoes: c.redoes} : {}), ...(c.compacted ? {compacted: true as const} : {}), size: 0,
+      ...(c.undoes !== undefined ? {undoes: c.undoes} : {}), ...(c.redoes !== undefined ? {redoes: c.redoes} : {}), ...(choice ? {choice} : {}), ...(c.compacted ? {compacted: true as const} : {}), size: 0,
     };
     kept.size = sizeOf(kept);
     return kept;

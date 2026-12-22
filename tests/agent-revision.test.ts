@@ -3,12 +3,12 @@
  *
  * Before, base_revision was the design's fingerprint alone: a batch written against board A landed on a copy of A with
  * the same design, and one written before the person resized a frame landed after it. Now the revision is the board's
- * id, the design and every frame's place and size (all a batch can change), and the approval's print is left as it was.
+ * id, the design and every frame's place and size (all a batch can change), and the person's choice is no part of it.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as model from '../src/model.ts';
-import {initialProject, fingerprint, approvalPrint, type Project} from '../src/model.ts';
+import {initialProject, fingerprint, type Project} from '../src/model.ts';
 import {ensureSpace} from '../src/editor/space.ts';
 import {changesSince, record, emptyLedger, readLedger, type Author} from '../src/ledger/ledger.ts';
 import {begin, end, newHistory} from '../src/ledger/session.ts';
@@ -36,17 +36,11 @@ test('a frame resized or moved is another revision (Codex: a batch written befor
 
 test('what a batch cannot change, and key order, leave the revision as it is', () => {
   const a = board();
-  const approved = {...clone(a), approvedFingerprint: approvalPrint(a)};
-  assert.equal(rev(approved), rev(a), 'the approval is not something a batch writes');
+  const chosen = {...clone(a), approvedBefore: true, choices: {earlier: []}, kept: {x: 'y'}} as Project;
+  assert.equal(rev(chosen), rev(a), 'a choice, the pages kept with it and an old approval are not something a batch writes');
   const turned = JSON.parse(JSON.stringify(a, (_k, v) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).reverse()) : v)) as Project;
   assert.equal(rev(turned), rev(a));
   assert.equal(rev(clone(a)), rev(a), 'a read gives the same revision');
-});
-
-test('the approval\'s print is not the revision, and does not move with the board or its frames', () => {
-  const a = board(), copy = {...clone(a), id: 'copy-of-a'};
-  copy.space!.frames[copy.pages[0].id].preset = 'mobile';
-  assert.equal(approvalPrint(copy), approvalPrint(a), 'an approval is of the design');
 });
 
 test('the ledger records the revisions an agent reads: base and result', () => {

@@ -55,7 +55,7 @@ const udp = dgram.createSocket('udp4');
 udp.on('message', message => packets.push(message.length));
 await new Promise(resolve => udp.bind(UDP, '127.0.0.1', resolve));
 
-const {pressVisible, chooseQuick, chooseView, evaluate, send, agent, personClicks, personPresses, personSubmits, presses, close, openSectionBoard, personApproves} = await openApp({port: PORT, cdp: 9383, profile: '/tmp/aphrodite-pages-profile'});
+const {pressVisible, chooseQuick, chooseView, evaluate, send, agent, personClicks, personPresses, personSubmits, presses, close, openSectionBoard} = await openApp({port: PORT, cdp: 9383, profile: '/tmp/aphrodite-pages-profile'});
 // Calls that carry megabytes back over CDP, or wait while a board of large files is read, get a minute of their own, and never less than the bound every other call has: on 2026-12-09 at load 180 they took up to 6.8 s here, where no call in theme, poster, wall or ledger took over 1.2 s, and CI's runner is slower.
 const BIG_REPLY_MS = Math.max(60_000, CDP_TIMEOUT_MS);
 /** Preconnect opens a TCP connection and sends nothing: a listener that counts them. */
@@ -123,6 +123,9 @@ check('the app itself runs under that policy without being refused anything', as
   await personPresses('page-view-close');
   const violations = await evaluate('window.__violations');
   assert.deepEqual(violations, [], JSON.stringify(violations));
+  // The board under test holds a proposal nothing below looks at; the person puts it away, since the checks fill the board to the most pages it takes.
+  await personPresses('proposal-discard', {id: await evaluate(`document.querySelector('.space-frame.proposal').dataset.pageId`)});
+  assert.equal(await evaluate(`document.querySelectorAll('.space-frame').length`), 2, 'the desktop page and the mobile one');
   // The person opens the door, so the agent's pages below are written.
   await personPresses('agent-connect-toggle');
   await sleep(250);
@@ -785,15 +788,14 @@ check('a page opens on its own, framed the way every free page is; inside it the
   assert.equal(await seq(), before, 'nothing was recorded');
 });
 
-check('Edit in the app opens the page on the board, as the person\'s own step', async () => {
+check('Edit in the app opens the page on the board, which is looking and records nothing', async () => {
   await personPresses('page', {id: sampleId}); await sleep(300);
   await personPresses('page-view', {id: viewId}); await sleep(600);
   const before = await seq();
   await personPresses('page-view-edit', {id: viewId}); await sleep(500);
   assert.equal(await pageView(), '');
   assert.equal(await active(), viewId);
-  const {changes} = await agent('changes', {since: before, include_view: true, limit: 5});
-  assert.deepEqual(changes.map(c => [c.author.kind, c.view]), [['person', true]]);
+  assert.equal(await seq(), before);
 });
 
 check('an agent\'s reply carries a link that opens its page on its own; following one edits nothing, and one for a board this Mac lacks changes nothing on screen', async () => {
@@ -1285,11 +1287,16 @@ check('a page sent with its video beside it is a zip of the page and the video, 
   } finally { opened.close(); }
 });
 
-check('a board saved as a board file opens again as a new board, its pages running, its history someone else\'s, and no approval with it', async () => {
+check('a board saved as a board file opens again as a new board, its pages running, its history and its choice someone else\'s', async () => {
   await chooseView('layers');await pressVisible('.pages-list [data-action="page"][data-id="'+viewId+'"]');
-  await personApproves();
   await pressVisible('.ui-cluster-right [data-action="export"]');await sleep(600);
-  assert.equal(await evaluate('document.querySelector("#app").dataset.approval'), 'approved', 'the board sent is approved here');
+  // What a screen showed of an html page is the hash of its html (src/choice/choice.ts printOf).
+  const hash = async id => createHash('sha256').update((await agent('html', {page_id: id})).html).digest('hex');
+  const open = await agent('contract');
+  let other = open.pages.find(p => p.kind === 'html' && p.page_id !== viewId)?.page_id;
+  if (!other) { await sleep(5_200); const made = await agent('apply', {reason: 'verify-pages: a page to choose over.', base_revision: open.revision, ops: [{op: 'html_page', name: 'Beside it', html: '<p>Beside it</p>'}]}); assert.ok(made.ok, JSON.stringify(made).slice(0, 300)); other = made.created_pages[0].page_id; }
+  await personPresses('choice-make', {board: open.project.project_id, page: viewId, compared: `${viewId} ${other}`, shown: JSON.stringify({[viewId]: await hash(viewId), [other]: await hash(other)})}); await sleep(400);
+  assert.equal(await evaluate('document.querySelector("#app").dataset.choice'), 'chosen', 'a page of the board sent is chosen here');
   // The history is left out until the person includes it (0.3-SF); this board goes with it, to see whose it becomes.
   assert.equal(await evaluate(`document.querySelector('[data-export-history]')?.checked`), false, 'the history is left out until the person includes it');
   await pressVisible('#modal-root .ui-check:has([data-export-history])'); await sleep(300);
@@ -1312,7 +1319,8 @@ check('a board saved as a board file opens again as a new board, its pages runni
   const got = await agent('contract', {});
   assert.notEqual(got.project.project_id, sent.project.project_id, 'a new board');
   assert.deepEqual(got.pages.map(p => [p.page_id, p.name, p.kind ?? null]), sent.pages.map(p => [p.page_id, p.name, p.kind ?? null]), 'the same pages');
-  assert.equal(await evaluate('document.querySelector("#app").dataset.approval'), 'draft', 'nothing in it is approved here');
+  assert.equal(await evaluate('document.querySelector("#app").dataset.choice'), 'chosen_elsewhere', 'the choice came with it, and nobody chose it here');
+  assert.equal(got.project.board_kind, 'draft', 'a received board starts as a draft');
   const {changes} = await agent('changes', {limit: 3, include_view: true});
   assert.ok(changes.length && changes.every(c => c.author.elsewhere === true), `every change in it was made elsewhere: ${JSON.stringify(changes.map(c => c.author))}`);
   await personPresses('zoom-fit'); await sleep(500);

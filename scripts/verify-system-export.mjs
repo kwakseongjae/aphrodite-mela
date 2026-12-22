@@ -79,11 +79,12 @@ check('the contract comes back as words an agent can act on', async () => {
   assert.ok(out.tokens.color.primary.$value, 'tokens.json arrives as an object, not a string');
 });
 
-/** Approving is a human click. The contract has to say when it has not happened. */
-check('an unapproved composition is handed over as a draft, and says so', async () => {
+/** Choosing is a human click. The contract has to say when it has not happened. */
+check('a board nobody has chosen a page on says so when it is handed over', async () => {
   const out = await agent('export');
-  assert.equal(out.approved, false);
-  assert.match(out.note, /DRAFT/);
+  assert.equal(out.choice.status, 'none');
+  assert.match(out.choice.note, /No page is chosen/);
+  assert.match(out.prompt, /No page is chosen on this board now/);
 });
 
 await runChecks(checks, close);

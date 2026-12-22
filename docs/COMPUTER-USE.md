@@ -10,15 +10,16 @@ The controls and shortcuts below are for the person using the desktop app or bro
 4. Ask for a second and a third version. They stand side by side on the board; drag a page by its name to move it.
 5. Press **See this page on its own** (P) to see one page without the board around it.
 6. Pick a page to see its name, size and position in the card. **Code** shows the page's own HTML with one button that copies it.
-7. **Export**: one page as an HTML file, or the board as a board file. A board of sections also offers a zip for whoever builds it.
+7. Choosing a page is the person's: say which pages are ready and ask them to choose. A change to the chosen page's content asks for their look again.
+8. **Export**: one page as an HTML file, or the board as a board file. A board of sections also offers a zip for whoever builds it.
 
 An older board made of sections still opens. A person changes a block's words and pictures, moves it up or down, duplicates it or deletes it; adding a block is an agent's operation.
 
 ## Discover what you can do (added 2026-09-10)
 
-- **Command palette**: press **⌘K** (Ctrl-K) in the editor, or press **Quick actions** on the left rail. It opens on at most twelve rows, the ones used on a board; typing in English or Korean finds the rest. Items are ordinary buttons with the same `data-action` hooks as the visible UI.
+- **Command palette**: press **⌘K** (Ctrl-K) in the editor, or press **Quick actions** on the left rail. It opens on at most twelve rows, the ones used on a board; typing in English or Korean finds the rest. Items are ordinary buttons with the same `data-action` hooks as the visible UI. **Choosing a page and what a board is kept as are intentionally not listed**: each is the person's own press.
 - **Status line** (screen reader text, `#editor-state`, `role=status`): `Page · N blocks · Selected <kind> · <design system> · Desktop/Mobile · Saved/Unsaved`. Read it after every action instead of guessing.
-- **Machine-readable state** on `#app` (updated after every render and modal change): `data-screen`, `data-language`, `data-saved`, `data-storage`, `data-project`, `data-page`, `data-page-count`, `data-block-count`, `data-selected-id`, `data-selected-kind`, `data-selected-provider`, `data-system`, `data-accent`, `data-approval`, `data-viewport`, `data-modal` (title of the open dialog or empty), `data-undo`, `data-redo`, `data-page-view` (the id of the page seen on its own, or empty).
+- **Machine-readable state** on `#app` (updated after every render and modal change): `data-screen`, `data-language`, `data-saved`, `data-storage`, `data-project`, `data-page`, `data-page-count`, `data-block-count`, `data-selected-id`, `data-selected-kind`, `data-selected-provider`, `data-system`, `data-accent`, `data-choice` (`none`, `chosen`, `needs_look`, `chosen_elsewhere`), `data-board-kind` (`draft`, `oneoff`, `record`), `data-viewport`, `data-modal` (title of the open dialog or empty), `data-undo`, `data-redo`, `data-page-view` (the id of the page seen on its own, or empty).
 - **Keyboard**: **⌘K** opens Quick actions, **⌘/** opens the Keyboard shortcuts sheet (`shortcuts`), Enter selects and edits the focused block, ⌘Z / ⇧⌘Z undo/redo, ⌥↑ / ⌥↓ reorder a focused layer in the Layers list, Esc closes any dialog, Tab/Shift-Tab wrap inside dialogs. Bare `/` and `?` open nothing on the board; `/` on Home focuses search.
 
 ## Stable state and error signals
@@ -46,7 +47,7 @@ The canvas is an open space. Every page of the project is a **frame** placed in 
 
 ### Proposals as frames
 
-A board from an earlier version can hold proposal pages (`Page.proposal = {fromPageId, label, kind}`; dashed gold outline; label badge `제안 · <name>`). Nothing makes new ones. Each still carries `proposal-accept` (replace the source page's content), `proposal-keep` (becomes a normal page) and `proposal-discard`.
+A board from an earlier version can hold proposal pages (`Page.proposal = {fromPageId, label, kind}`; dashed gold outline; label badge `제안 · <name>`). Nothing makes new ones. Each still carries `proposal-accept` (replace the source page's content), `proposal-keep` (becomes a normal page) and `proposal-discard`. Choosing a page is still a separate act, and only a person's.
 
 ## First run
 
@@ -119,5 +120,5 @@ The editor is one board that fills the window; everything else floats over it. T
 - **Left panel** (`.ui-frame-panel`): three views, always the same three in the same order: 작업 내역 (`panel-view` `chat`: while any agent may change the board, its head says so, by the mark and name of each program that has come or in words when none has, beside the control that manages or ends it (`agent-connect`); then what agents did on this board, one row a change, the latest 200; a row goes to its page; the panel stays folded until an agent has connected or done something), 레이어 (`layers`: the pages and the blocks of this page), 자료 (`assets`: Add a file, the board's pictures and videos, and on a board of sections the picture library and the archive). ⌘\ folds and unfolds it; its pin (`panel-pin`) keeps it beside the board. Folded, or on another view, while an agent may change the board, the panel icon or the 작업 내역 tab wears a dot (`.has-door`) and says it in its name.
 - **Card** (`.ui-frame-card`, right): comes with a selection. 속성 (`card-tab` `props`) names what was picked: for a page its size and position, for a block its words, its pictures and its place. 코드 (`card-tab` `code`) shows the page's own HTML and copies it (`copy-page-html`). Its pin (`card-pin`) keeps it open with nothing picked. When it would cover any of what was picked, the board moves aside at the same zoom.
 - **Board only** (⇧⌘\, `board-only`): everything but the board steps away; one line says how to come back, with 보기 전용 when it is on.
-- **보기 전용** (`view-only`, person-only): holds back the person's own edits on this board; an agent's edits follow its connection setting. It is never an approval.
+- **보기 전용** (`view-only`, person-only): holds back the person's own edits on this board; an agent's edits follow its connection setting. A board kept as a record is another thing: it holds the person and agents alike until the person reopens it.
 - No control carries a native `title`; names show in one tooltip (`data-tip`, keys in `data-keys`, a reason in `data-why`).

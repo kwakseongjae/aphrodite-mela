@@ -1,10 +1,11 @@
 import {after,before,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
-import {approvalPrint,currentPage,type Project} from '../src/model';
+import {currentPage,type Project} from '../src/model';
+import {printOf} from '../src/choice/choice';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
-const approve='#test-approve';
+const choose='#test-choose';
 const title='[data-field="title"]';
 before(async()=>{rig=await keyboardBrowser();rig.page.setDefaultTimeout(15_000);});
 after(async()=>{await rig?.close();});
@@ -45,35 +46,40 @@ async function downOn(selector:string,focused=title,bottomEdge=false){
   return point;
 }
 const board=async():Promise<Project>=>JSON.parse(await rig.page.evaluate<string>('scene.boardJson()'));
-const approved=()=>rig.page.evaluate<boolean>('scene.approved()');
+const chosen=()=>rig.page.evaluate<boolean>('scene.chosen()');
 
-test('an approval names the board it was drawn for: a title typed since is saved first and the press approves nothing, and a control drawn over that board approves it once',async()=>{
+for(const by of ['mouse','keys'])test('one press chooses while a title is being typed, by the '+by+': the words are saved first, as their own change, and the page is chosen with them',async()=>{
   const {page}=rig;
-  await page.evaluate('scene.approveControl()');
-  const edited=await editTitle();
-  await page.locator(approve).click();
-  const draft=await board();
-  assert.equal(currentPage(draft).blocks[0].title,edited);
-  assert.equal(await approved(),false,'the control was drawn before the title was typed');
-  await page.evaluate('scene.approveControl()');
-  await page.locator(approve).click();
-  assert.equal(await approved(),true);
-  const after=await board();
-  assert.equal(after.approvedFingerprint,approvalPrint(draft));
-  const changes=after.ledger!.changes.slice(draft.ledger!.changes.length);
-  assert.equal(changes.length,1);
-  assert.equal(changes[0].author.kind,'person');
+  await page.evaluate('scene.chooseControl()');
+  const was=(await board()).ledger?.changes.length??0,edited=await editTitle();
+  if(by==='mouse')await page.locator(choose).click();else{await page.locator(choose).focus();await page.keyboard.press('Enter');}
+  assert.equal(await chosen(),true);
+  const after=await board(),changes=after.ledger!.changes.slice(was);
+  assert.equal(currentPage(after).blocks[0].title,edited);
+  assert.equal(after.choices!.standing!.page.print,printOf(after,currentPage(after)));
+  assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['person','editor:change'],['person','choice:make']]);
 });
 
-test('an agent edit after an approval control was drawn requires a fresh one',async()=>{
+test('words typed on a page an agent changed since it was shown do not make it the page that was shown',async()=>{
   const {page}=rig;
   await page.evaluate('scene.mark()');
-  await page.evaluate('scene.approveControl()');
+  await page.evaluate('scene.chooseControl()');
+  const made=await page.evaluate<{ok:boolean}>(`(async()=>{const c=await window.aphroditeAgent.run('contract');return window.aphroditeAgent.run('system',{id:'mui',reason:'Another look',base_revision:c.revision},'astra');})()`);
+  assert.equal((made as {error?:string}).error,undefined,JSON.stringify(made));
+  await editTitle();
+  await page.locator(choose).click();
+  assert.equal(await chosen(),false);
+});
+
+test('an agent edit after a control to choose was drawn requires a fresh one',async()=>{
+  const {page}=rig;
+  await page.evaluate('scene.mark()');
+  await page.evaluate('scene.chooseControl()');
   const result=await page.evaluate<{ok:boolean}>('scene.titleEdit("The agent edited this title")');
   assert.ok(result.ok,JSON.stringify(result));
   const changed=await board();
-  await page.locator(approve).click();
-  assert.equal(await approved(),false);
+  await page.locator(choose).click();
+  assert.equal(await chosen(),false);
   assert.deepEqual((await board()).ledger,changed.ledger);
 });
 

@@ -4,7 +4,7 @@ import {readFileSync} from 'node:fs';
 import {personOnlyRow,personRefusal,lookupNotice,commands,grades,surfaceNames,commandById,gradeOfKind,kindsOfGrade,loopbackRoutes,mcpTools,type Row} from '../src/agent/commands.mjs';
 import {tools,toolByName} from '../mcp/aphrodite-mcp/tools.mjs';
 import {parseAgentCommand} from '../src/agent/bridge';
-import {judge,judgeScreenVerb,gateFor,isRead,isWrite,isAsk,readKinds,askKinds,writeKinds,HUMAN_ONLY_KIND,DOOR_KIND,type Authority} from '../src/agent/authority';
+import {judge,judgeScreenVerb,gateFor,isRead,isWrite,isAsk,readKinds,askKinds,writeKinds,BOARD_KIND,HUMAN_ONLY_KIND,DOOR_KIND,type Authority} from '../src/agent/authority';
 
 /**
  * 0.3-2: one command = one row of src/agent/commands.mjs. These tests hold the table to its own rules
@@ -31,10 +31,10 @@ test('every row is well formed',()=>{
   }
 });
 
-test('only an edit (and approving) writes to the ledger, and every edit that is not a screen verb names its source',()=>{
+test('only an edit (and choosing a page) writes to the ledger, and every edit that is not a screen verb names its source',()=>{
   for(const row of commands){
-    // Approving writes the approval into the project: a change in the ledger, the person's alone.
-    if(row.grade==='edit'&&!row.resolves||row.id==='human.approve'){
+    // Choosing a page is a change in the ledger, the person's alone.
+    if(row.grade==='edit'&&!row.resolves||row.id==='human.choice'){
       assert.ok(row.ledger&&row.ledger.sources.length>0,`${row.id} is an edit and names the ledger source it writes`);
       for(const s of row.ledger.sources)assert.match(s,/^[a-z]+(:[a-z-]+)?$/,`${row.id} source ${s}`);
     }else{
@@ -72,7 +72,7 @@ test('what only the person may do is reachable only from the screen, by the pers
     assert.equal(row.route,undefined,`${row.id} has no route`);
     assert.equal(row.mcp,undefined,`${row.id} has no tool`);
   }
-  assert.equal(gradeOfKind(HUMAN_ONLY_KIND),'human','approving is a human row');
+  assert.equal(gradeOfKind(HUMAN_ONLY_KIND),'human','choosing is a human row');
   assert.equal(gradeOfKind(DOOR_KIND),'human','answering for the door is a human row');
   for(const verb of ['ask','preview','connect','repoint','remove']){
     const row=commandById['human.tool-'+verb];
@@ -82,7 +82,8 @@ test('what only the person may do is reachable only from the screen, by the pers
     assert.deepEqual(row.controls,[]);
     assert.equal('command' in parseAgentCommand(row.id,{}),false);
   }
-  for(const name of ['approve','approve-export'])assert.ok(commandById['human.approve'].controls.some(c=>c.kind==='action'&&c.name===name),name);
+  assert.equal(commandById['human.approve'],undefined,'nothing approves any more');
+  for(const [id,names] of Object.entries({'human.choice':['choice-make','choice-reason','choice-withdraw','choice-forget','choice-forget-all'],'human.kind':['kind-set','kind-reopen']}))for(const name of names)assert.ok(commandById[id].controls.some(c=>c.kind==='action'&&c.name===name),name);
   for(const name of ['ask-allow','ask-decline','agent-connect','agent-connect-toggle','agent-disconnect','agent-forget'])assert.ok(commandById['human.door'].controls.some(c=>c.kind==='action'&&c.name===name),name);
 });
 
@@ -113,8 +114,8 @@ test('the interface around the design is offered to no agent surface',()=>{
     assert.deepEqual(row.surfaces,{ui:true,mcp:false,loopback:false,inApp:false},row.id);
     assert.equal(row.author,'person-only');
   }
-  // 0.3-P3-fix1: besides approving, the door and the chrome, four rows are the person's alone: files out and in (with links), Edit in the app, and taking an old board's reference picture out.
-  // 0.3-R fix 1 and fix 2: and reloading the saved copy from disk or restarting the app, either of which can put an approved board back over a draft.
+  // 0.3-P3-fix1: besides choosing, a board's kind, the door and the chrome, four rows are the person's alone: files out and in (with links), Edit in the app, and taking an old board's reference picture out.
+  // 0.3-R fix 1 and fix 2: and reloading the saved copy from disk or restarting the app, either of which can put an older board back over this one.
   assert.deepEqual(commands.filter(r=>r.author==='person-only'&&!['human','chrome'].includes(r.grade)).map(r=>r.id).sort(),['edit.import-html','edit.page-view-edit','edit.reference','outside.copy-diagnostics','outside.disk-reload','outside.export-page','outside.import','outside.project-delete','outside.relaunch','outside.render-failed-backup','outside.workspace-delete']);
 });
 
@@ -127,7 +128,7 @@ test('a screen action only the person does is found by its name, and the chrome 
 test('choosing a file is personal even on a row with agent commands',()=>{
   const pickers={
     'block-image':'edit.image','collection-image':'edit.image','local-import':'outside.image-import',
-    'vault-import':'outside.vault','ws-pick-image':'outside.workspace','reference-add-image':'outside.keep',
+    'vault-import':'outside.vault-write','ws-pick-image':'outside.workspace','reference-add-image':'outside.keep',
     // 0.3-N4: looking a kept link up makes the app fetch an address, so it waits for the person's own press too.
     'reference-lookup':'outside.keep',
   };
@@ -186,7 +187,7 @@ test('each grade meets the permission rule the way the grade says, with nobody a
     else if(row.grade==='human')assert.deepEqual([v.allow,!v.allow&&v.status],[false,403],`${row.id} is refused outright`);
     else assert.fail(`${row.id}: a ${row.grade} row has no gate kind`);
   }
-  assert.deepEqual(kindsOfGrade('human').sort(),[DOOR_KIND,HUMAN_ONLY_KIND].sort());
+  assert.deepEqual(kindsOfGrade('human').sort(),[HUMAN_ONLY_KIND,DOOR_KIND,BOARD_KIND].sort());
 });
 
 test('the permission rule reads its kinds from the table’s grades, not from lists of its own',()=>{

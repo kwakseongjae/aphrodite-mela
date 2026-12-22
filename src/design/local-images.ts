@@ -19,12 +19,14 @@ export function parseLocalRef(value:string):string{
   return ID.test(id)?id:'';
 }
 
-/** Every `local:` reference a project uses, de-duplicated, in a stable order. */
-export function localRefsIn(project:{pages:{blocks:{image?:string;itemImages?:string[]}[]}[];reference?:string}):string[]{
+/** Every `local:` reference a project uses, the pages kept with its choices included, de-duplicated, in a stable order. */
+export function localRefsIn(project:{pages:{blocks:{image?:string;itemImages?:string[]}[]}[];reference?:string;kept?:Record<string,string>}):string[]{
   const ids:string[]=[];
   const add=(value?:string)=>{const id=parseLocalRef(value??'');if(id&&!ids.includes(id))ids.push(id);};
   for(const page of project.pages)for(const block of page.blocks){add(block.image);for(const item of block.itemImages??[])add(item);}
   add(project.reference);
+  // A section page kept with a choice (src/choice/choice.ts contentOf) shows its pictures too.
+  for(const text of Object.values(project.kept??{}))if(text.startsWith('{"blocks":'))for(const m of text.matchAll(/"(local:[0-9a-f]{16})"/g))add(m[1]);
   return ids;
 }
 

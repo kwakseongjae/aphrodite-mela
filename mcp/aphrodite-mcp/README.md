@@ -76,7 +76,7 @@ Open Aphrodite first: the server reads `~/Library/Application Support/studio.aph
 
 ## What it will not do
 
-- **Approve a direction.** That is the person's decision and no tool here can make it.
+- **Choose a page, or say what a board is kept as.** Those are the person's decisions and no tool here can make them. The contract says what they chose, why, over what, and whether a change since then needs their look.
 - **Let itself in.** The open board is readable without asking; searching across boards (`aphrodite_find`), taking a window screenshot (`aphrodite_get_screenshot`), and editing need the person to open the door. An agent may *ask* — `aphrodite_request_connection` puts a dialog in the middle of their app with the agent's name on it (the name the client gave in `initialize` as `clientInfo.name`, else `mcp-client`), and they allow or decline with one click — but nothing here can open it unasked. One request stands at a time and a decline holds for a few minutes, so a prompt cannot become a nag.
 - **Decide anything.** Permission is the app's judgement (`src/agent/authority.ts`), so the same request made with `curl` meets the same answer. Nothing here can be relaxed by a client.
 
@@ -93,13 +93,13 @@ agent reaches for; a prompt is what you ask for by name.
 
 | | What it does | Takes |
 |---|---|---|
-| `shape` | Turns a brief into a page, and stops before approving it | a brief |
+| `shape` | Turns a brief into a page, and stops before choosing it | a brief |
 | `handoff` | Reads the build contract and implements it, saying so when it is still a draft | where to build |
 | `restyle` | Repaints the project with another design system and reports what actually changed | a system |
 | `critique` | Says what is wrong with the open page, against the contract rather than taste | — |
 
-Each one names the tools to use and, more usefully, where to stop: none of them can approve a
-direction, because that is a click only a person makes.
+Each one names the tools to use and, more usefully, where to stop: none of them can choose a
+page, because that is a click only a person makes.
 
 ## Command table
 
@@ -141,7 +141,8 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `outside.project-archive` | `aphrodite_archive_board` · `POST /agent/archive` | outside | ui, loopback, mcp, inApp | `{project_id}` | Archive a board — Move a board to the archive by its `project_id`. |
 | `outside.project-restore` | `aphrodite_restore_board` · `POST /agent/restore` | outside | ui, loopback, mcp, inApp | `{project_id}` | Restore an archived board — Restore an archived board back to the active board list by its `project_id`. |
 | `read.screenshot` | `aphrodite_get_screenshot` · `GET /agent/screenshot` | read (allowed) | loopback, mcp, inApp | `{scale?: 1\|2}` | Screenshot the main app window — A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission. |
-| `human.approve` | screen (person-only) | human | ui | `{}` | Approve the direction |
+| `human.choice` | screen (person-only) | human | ui | `{}` | Choose a page, give the reason, take the choice back, or forget an earlier one |
+| `human.kind` | screen (person-only) | human | ui | `{}` | Keep a board as a draft, a one-off or a record, or reopen a record |
 | `human.door` | screen (person-only) | human | ui | `{}` | Decide who may edit |
 | `human.render-failed` | screen (person-only) | human | ui | `{}` | Draw the screen again, or put away what said it stopped |
 | `human.start-fresh` | screen (person-only) | human | ui | `{}` | Start a fresh workspace when the old folder is gone |
@@ -161,7 +162,7 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `edit.layout` | screen | edit | ui | `{layout?, parent?}` | Move a block to another place or frame |
 | `edit.image` | screen | edit | ui | `{image?, index?}` | Put a picture on a component |
 | `edit.reference` | screen (person-only) | edit | ui | `{}` | Take the reference picture off the board |
-| `edit.page-switch` | screen (agent press: `page`) | edit | ui | `{id, nav?: "fit"}` | Go to a page |
+| `chrome.page-switch` | screen (agent press: `page`) | chrome | ui | `{id, nav?: "fit"}` | Go to a page |
 | `edit.page-view-edit` | screen (person-only) | edit | ui | `{}` | Edit the page seen on its own |
 | `edit.page-add` | screen | edit | ui | `{name?, preset?, width?}` | Add a page or a frame |
 | `edit.page-duplicate` | screen | edit | ui | `{}` | Duplicate the page |
@@ -186,7 +187,8 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `outside.project-delete` | screen (person-only) | outside | ui | `{id}` | Delete a board permanently |
 | `outside.workspace` | screen | outside | ui | `{id?, name?}` | Make or change a workspace |
 | `outside.workspace-delete` | screen (person-only) | outside | ui | `{id}` | Delete a workspace |
-| `outside.vault` | screen | outside | ui | `{name?, text?}` | Open the project’s files, or write a document into them |
+| `outside.vault` | screen | outside | ui | `{}` | Open the project’s files |
+| `outside.vault-write` | screen | outside | ui | `{name?, text?}` | Write a document into the project’s files |
 | `outside.open-elsewhere` | screen | outside | ui | `{id?}` | Open an address or a folder in another app |
 | `outside.update` | screen | outside | ui | `{}` | Install, open or skip an update |
 | `outside.relaunch` | screen (person-only) | outside | ui | `{}` | Restart into the new version |

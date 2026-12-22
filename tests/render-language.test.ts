@@ -77,7 +77,7 @@ test('real export bundles a lighting image used only in an item slot and preserv
   const files=unzipSync(await exportBundle(p));assert.ok(files['assets/lighting-hero.png'].length>0);
   assert.match(strFromU8(files['index.html']),/src="assets\/lighting-hero.png"/);
   assert.deepEqual(JSON.parse(strFromU8(files['SCENE.json'])).pages[0].nodes[0].slots.itemImages,b.itemImages);
-  assert.match(strFromU8(files['PROMPT.md']),/DRAFT/);
+  assert.match(strFromU8(files['PROMPT.md']),/No page is chosen on this board now: ask the person/);
   const capabilities=JSON.parse(strFromU8(files['CAPABILITIES.json']));
   assert.deepEqual(capabilities.pages[0].nodes[0].missingImageSlots,[1]);
   assert.equal(capabilities.referenceConformance.status,'not-assessed');

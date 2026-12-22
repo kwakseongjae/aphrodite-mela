@@ -123,15 +123,15 @@ test('allow dialog focuses the container, ignores stray Enter/Space, tabs Not no
   }
   assert.equal(await page.locator('.connect-switch').count(),0);
 });
-test('Enter on Draw again never redoes an approval on the palette exposed by redraw',async()=>{
+test('Enter on Draw again never redoes a choice on the palette exposed by redraw',async()=>{
   const {page}=rig;
-  // The approval and its Undo are ordinary trusted presses, leaving a real Redo on the palette.
-  await scene('approveControl');await page.locator('#test-approve').press('Enter');
-  assert.equal(await scene('approved'),true);await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);
+  // The choice and its Undo are ordinary trusted presses, leaving a real Redo on the palette.
+  await scene('chooseControl');await page.locator('#test-choose').focus();await page.keyboard.press('Enter');
+  assert.equal(await scene('chosen'),true);await page.keyboard.press('Control+z');assert.equal(await scene('chosen'),false);
   await scene('palette');await page.locator('#command-search').fill('redo');const redo=page.locator('[data-palette][data-action="redo"]').first();await redo.focus();
   await redo.evaluate(el=>el.classList.add('is-active'));await scene('sheet');
   await page.keyboard.down('Enter');await page.keyboard.up('Enter');
-  assert.equal(await page.locator('.fatal-scrim').count(),0);assert.equal(await scene('approved'),false);
+  assert.equal(await page.locator('.fatal-scrim').count(),0);assert.equal(await scene('chosen'),false);
   assert.equal(await page.locator('#command-list').count(),1);
 });
 test('palette navigation leaves a focused toast alone',async()=>{
@@ -857,11 +857,11 @@ test('named edits require reasons, check revisions and leave chrome free of edit
   const added=await agentCall('apply',{reason:'Add Second page for page switch test.',base_revision:start.revision,ops:[{op:'html_page',name:'Second',html:'<p>Second</p>'}]});
   assert.equal(added.ok,true,added.error);
   const secondId=((added as unknown as {created_pages?:Array<{page_id:string}>}).created_pages?.[0]?.page_id)!;
-  for(const [kind,edit,chrome] of [
-    ['act',{action:'page',data:{id:secondId}},{action:'zoom-fit'}],
-    ['ui',{action:'act',name:'page',data:{id:secondId}},{action:'act',name:'zoom-fit'}],
-  ] as const){
-    const before=await agentCall('state'), reason='Switch to the second page';
+  for(const [kind,named] of [['act','action'],['ui','name']] as const){
+    const verb=kind==='ui'?{action:'act'}:{},made=await agentCall('apply',{reason:'A name to take back.',base_revision:(await agentCall('state')).revision,ops:[{op:'page',page_id:secondId,name:'Named by '+kind}]});
+    assert.equal(made.ok,true,made.error);
+    const edit={...verb,[named]:'undo',data:{seq:String(made.seq)}};
+    const before=await agentCall('state'), reason='Take the name back';
     assert.match((await agentCall(kind,edit)).error??'',/reason/);
     const noRev=await agentCall(kind,{...edit,reason});
     assert.equal(noRev.status,400,`${kind} without base_revision must be refused`);
@@ -869,12 +869,12 @@ test('named edits require reasons, check revisions and leave chrome free of edit
     const stale=await agentCall(kind,{...edit,reason,base_revision:'old'});
     assert.equal(stale.status,409);
     assert.equal(stale.revision,before.revision);
-    assert.equal((await agentCall(kind,{...chrome,base_revision:'old'})).ok,true);
+    for(const chrome of [{...verb,[named]:'zoom-fit'},{...verb,[named]:'page',data:{id:secondId}}])assert.equal((await agentCall(kind,{...chrome,base_revision:'old'})).ok,true,'looking takes no reason, and no revision is stale for it');
     assert.equal((await agentCall('state')).seq,before.seq);
     assert.equal((await agentCall(kind,{...edit,reason,base_revision:before.revision})).ok,true);
     const [change]=(await agentCall('changes',{since:before.seq,include_view:true})).changes;
     assert.deepEqual([change.author.name,change.reason],['claude-code',reason]);
-    await agentCall('act',{action:'page',data:{id:pageId},reason:'Return to start page',base_revision:(await agentCall('state')).revision});
+    await agentCall('act',{action:'page',data:{id:pageId}});
   }
   for(const [kind,payload] of [
     ['command',{query:'Go to Second'}],
@@ -947,14 +947,17 @@ test('a named edit preserves the person’s pending words and refuses the result
   const before=await agentCall('state');
   await rig.page.locator('.inspector [data-field="title"]').fill('Still writing this');
   await rig.page.waitForTimeout(5200);
-  const move={action:'page',data:{id:p2},reason:'Switch to second page',base_revision:before.revision};
+  const move={action:'undo',data:{seq:String(before.seq)},reason:'Take the second page back',base_revision:before.revision};
   const stale=await agentCall('act',move);
   assert.equal(stale.status,409);
   const {changes}=await agentCall('changes',{since:before.seq});
   assert.deepEqual(changes.map(c=>[c.author.kind,c.source]),[['person','editor:change']]);
   assert.match(JSON.stringify(changes[0].ops),/Still writing this/);
-  assert.equal((await agentCall('act',{...move,base_revision:stale.revision})).ok,true);
-  await agentCall('act',{action:'page',data:{id:p1},reason:'Back to start page',base_revision:(await agentCall('state')).revision});
+  assert.equal((await agentCall('act',{...move,base_revision:stale.revision})).status,409,'the person\'s words are on top of it now');
+  await rig.page.locator('.inspector [data-field="title"]').fill('And this');await scene('idle');
+  assert.equal((await agentCall('act',{action:'page',data:{id:p2}})).ok,true);
+  assert.match(JSON.stringify((await agentCall('contract')).pages),/And this/,'looking elsewhere saves the words first too');
+  await agentCall('act',{action:'page',data:{id:p1}});
 });
 
 test('named project patches leave open forms untouched and record a single agent edit',async()=>{
@@ -1107,26 +1110,26 @@ test('an unnamed batch is refused, and a named batch lands on its page though an
   assert.equal(after.active_page_id,other.page_id);
 });
 
-test('a named redo cannot restore approval and the person can still redo their approval',async()=>{
-  const {page}=rig;await scene('mark');await scene('approveControl');
-  await page.locator('#test-approve').press('Enter');
-  assert.equal(await scene('approved'),true);
-  const approveSeq=String((await agentCall('state')).seq);
-  await page.keyboard.press('Control+z');assert.equal(await scene('approved'),false);
+test('a named redo cannot restore the choice and the person can still redo their own',async()=>{
+  const {page}=rig;await scene('mark');await scene('chooseControl');
+  await page.locator('#test-choose').focus();await page.keyboard.press('Enter');
+  assert.equal(await scene('chosen'),true);
+  const chooseSeq=String((await agentCall('state')).seq);
+  await page.keyboard.press('Control+z');assert.equal(await scene('chosen'),false);
   const rev=(await agentCall('state')).revision;
   for(const [kind,payload] of [
-    ['act',{action:'redo',data:{seq:approveSeq}}],['ui',{action:'act',name:'redo',data:{seq:approveSeq}}],
+    ['act',{action:'redo',data:{seq:chooseSeq}}],['ui',{action:'act',name:'redo',data:{seq:chooseSeq}}],
   ] as const){
     assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step',base_revision:rev})).status,403);
-    assert.equal(await scene('approved'),false);
+    assert.equal(await scene('chosen'),false);
   }
   for(const [kind,payload] of [
     ['command',{query:'Redo'}],['ui',{action:'command',query:'Redo'}],
   ] as const){
     assert.equal((await agentCall(kind,{...payload,reason:'Restore the recorded step',base_revision:rev})).status,403);
-    assert.equal(await scene('approved'),false);
+    assert.equal(await scene('chosen'),false);
   }
-  await page.keyboard.press('Control+Shift+z');assert.equal(await scene('approved'),true);
+  await page.keyboard.press('Control+Shift+z');assert.equal(await scene('chosen'),true);
 });
 
 /* 0.3-N4: looking a kept link up makes the app fetch an address; an agent with the door open is told it is the person's press. */

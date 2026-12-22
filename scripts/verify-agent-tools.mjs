@@ -8,9 +8,10 @@
  *   node scripts/verify-agent-tools.mjs
  */
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {openApp, runChecks, sleep} from './lib/headless.mjs';
 
-const {agent, personPresses: pressDoor, personSubmits, presses, evaluate, send, close, openNewBoard, personApproves} = await openApp({port: 4184, cdp: 9335, profile: '/tmp/aphrodite-tools-profile'});
+const {agent, personPresses: pressDoor, personSubmits, presses, evaluate, send, close, openNewBoard} = await openApp({port: 4184, cdp: 9335, profile: '/tmp/aphrodite-tools-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 const blockCount = () => evaluate(`document.querySelectorAll('#design-canvas [data-block-id]').length`);
@@ -134,47 +135,54 @@ check('an unknown component kind is refused with the real ones listed', async ()
   assert.match(result.error, /Closest match: "hero"/);
 });
 
-const approval = () => evaluate(`document.querySelector('#app').dataset.approval`);
-check('an agent cannot put the approval back with redo, nor take it away with undo', async () => {
-  await personApproves();
-  assert.equal(await approval(), 'approved', 'the person approved');
-  const approveSeq = String((await agent('state')).seq);
+const choice = () => evaluate(`document.querySelector('#app').dataset.choice`);
+const CHOSEN = '<p>As it was chosen</p>', OTHER = '<p>The other page</p>', hash = text => createHash('sha256').update(text).digest('hex');
+let chosenPage = '';
+check('an agent cannot put the choice back with redo, nor take it away with undo', async () => {
+  const made = await agent('apply', {reason: WHY, base_revision: await rev(), ops: [{op: 'html_page', name: 'To choose', html: CHOSEN}, {op: 'html_page', name: 'Beside it', html: OTHER}]});
+  assert.ok(made.ok, JSON.stringify(made).slice(0, 300));
+  chosenPage = made.created_pages[0].page_id;
+  const other = made.created_pages[1].page_id, board = (await agent('contract')).project.project_id;
+  // What a screen showed of an html page is the hash of its html (src/choice/choice.ts printOf).
+  await pressDoor('choice-make', {board, page: chosenPage, compared: `${chosenPage} ${other}`, shown: JSON.stringify({[chosenPage]: hash(CHOSEN), [other]: hash(OTHER)})});
+  await sleep(250);
+  assert.equal(await choice(), 'chosen', 'the person chose');
+  const chooseSeq = String((await agent('state')).seq);
   await presses('z', 4);
   await sleep(250);
-  assert.equal(await approval(), 'draft', 'and took it back with ⌘Z');
+  assert.equal(await choice(), 'none', 'and took it back with ⌘Z');
   await sleep(5_200);
   const r0 = await rev();
-  for (const [kind, payload] of [['act', {action: 'redo', data: {seq: approveSeq}, reason: WHY, base_revision: r0}], ['ui', {action: 'act', name: 'redo', data: {seq: approveSeq}, reason: WHY, base_revision: r0}]]) {
+  for (const [kind, payload] of [['act', {action: 'redo', data: {seq: chooseSeq}, reason: WHY, base_revision: r0}], ['ui', {action: 'act', name: 'redo', data: {seq: chooseSeq}, reason: WHY, base_revision: r0}]]) {
     const refused = await agent(kind, payload);
     assert.equal(refused.status, 403, `${kind}: ${JSON.stringify(refused)}`);
     assert.match(refused.error, /person's decision/);
-    assert.equal(await approval(), 'draft', `${kind} left it a draft`);
+    assert.equal(await choice(), 'none', `${kind} chose nothing`);
   }
   for (const [kind, payload] of [['command', {query: 'Redo', reason: WHY, base_revision: r0}], ['ui', {action: 'command', query: 'Redo', reason: WHY, base_revision: r0}]]) {
     const refused = await agent(kind, payload);
     assert.equal(refused.status, 403, `palette Redo is refused 403: ${JSON.stringify(refused)}`);
-    assert.equal(await approval(), 'draft');
+    assert.equal(await choice(), 'none');
   }
   await presses('z', 4 | 8);
   await sleep(250);
-  assert.equal(await approval(), 'approved', "the person's own ⌘⇧Z puts it back");
+  assert.equal(await choice(), 'chosen', "the person's own ⌘⇧Z puts it back");
   await sleep(5_200);
-  const undone = await agent('act', {action: 'undo', data: {seq: approveSeq}, reason: WHY, base_revision: await rev()});
+  const undone = await agent('act', {action: 'undo', data: {seq: chooseSeq}, reason: WHY, base_revision: await rev()});
   assert.equal(undone.status, 403, JSON.stringify(undone));
-  assert.equal(await approval(), 'approved');
+  assert.equal(await choice(), 'chosen');
 });
 
 
-/* 0.3-R ①: an approval is the person's. A patch that puts the content back after a change leaves the board a draft. */
-check('Codex route 1: a patch that puts the brief back after a change leaves the approved board a draft', async () => {
-  assert.equal(await approval(), 'approved', 'the person approved it above');
-  const was = (await agent('contract', {format: 'detailed'})).project.brief;
-  for (const value of ['A brief the agent tried', was]) {
-    const r = await agent('apply', {reason: WHY, base_revision: await rev(), patch: [{op: 'set', on: 'project', field: 'brief', value}]});
+/* 0.3-CH: a patch that puts the chosen page back after a change leaves it needing the person's look. */
+check('an agent that puts the chosen page back after a change does not settle it', async () => {
+  assert.equal(await choice(), 'chosen', 'the person chose it above');
+  for (const value of ['<p>A page the agent tried</p>', CHOSEN]) {
+    const r = await agent('apply', {reason: WHY, base_revision: await rev(), patch: [{op: 'set', on: 'page', page_id: chosenPage, field: 'html', value}]});
     assert.ok(r.ok, JSON.stringify(r).slice(0, 300));
-    assert.equal(await approval(), 'draft', `after the brief became ${JSON.stringify(value)}`);
+    assert.equal(await choice(), 'needs_look', `after the page became ${JSON.stringify(value)}`);
   }
-  assert.equal((await agent('contract')).project.approved, false);
+  assert.equal((await agent('contract')).choice.status, 'needs_look');
 });
 
 /* 0.3-R ②: the revision binds the board and its frames as well as the design. */

@@ -9,8 +9,13 @@ The channel is **open from launch**. An agent on this Mac can read the open boar
 - **`GET /agent/guide`**는 권한 없이 언제나 읽을 수 있다. 작업 방식과 지금 상태(쓰기 가능 여부, 에디터에 보드가 열려 있거나 허용된 호출자일 때의 보드 이름·쓰기 리스 보유자)를 함께 알려준다. 에이전트는 여기서 시작하면 된다.
 - **사람이 항상 이긴다.** 연결 모드에서 사람이 타이핑하거나 클릭하면 리스가 즉시 사람에게 돌아가고, 에이전트의 다음 쓰기는 409를 받는다. 몇 초 조용하면 다시 열린다. 에이전트의 리스도 90초 무활동이면 풀린다.
 - **호출자 이름**: `X-Aphrodite-Agent: claude-code` 헤더로 자기 이름을 밝힌다. 보드 변경마다 원장(`GET /agent/changes`)의 `author.name`으로 남고, 아카이브 항목에는 `addedBy`로 남는다. `human`은 쓸 수 없다.
-- 방향 승인은 사람이 직접 눌러야 한다.
-- **알려진 한계(0.3-R):** 화면을 직접 조작하는 도구(컴퓨터 사용, 손쉬운 사용 API 등 OS 수준의 마우스·키보드)의 누름은 앱이 사람의 손과 구별하지 못한다. 그런 도구로 승인 단추나 ⌘Z를 누르면 사람의 것으로 기록된다. 승인이 사람만의 것이라는 규칙이 막는 것은 앱의 에이전트 연결(MCP·loopback HTTP·앱 안 에이전트)로 들어온 명령이다.
+- **고르기는 사람만 한다.** 페이지를 고르고, 이유를 적고, 고른 것을 거두고, 전에 고른 것을 지우는 일(`choice-make`·`choice-reason`·`choice-withdraw`·`choice-forget`·`choice-forget-all`)은 어느 통로로 와도, 이미 허용된 에이전트라도 **403**과 `code: "person_only"`를 받는다. `apply`의 op와 patch에는 고르기를 말하는 방법이 없고, 에이전트는 사람이 고른 일을 실행 취소하거나 다시 실행하지 못한다. 에이전트가 할 수 있는 것은 어느 페이지가 준비됐는지 알리고 골라 달라고 말하는 것뿐이다. 고른 페이지, 함께 비교한 페이지, 고를 때 남겨 둔 페이지에 쓰인 이미지 보관함의 그림도 에이전트는 지우지 못한다(**409**, `code: "chosen"`).
+- **고른 것은 읽을 수 있다.** `contract`·`state`·`changes`·`export`의 답에 `choice`가 들어 있다: `status`, 고른 페이지, 이유(`reason`), 함께 비교한 페이지(`over`), 전에 고른 것(`earlier`). `status`는 넷이다. `none`은 아직 고르지 않음, `chosen`은 고름, `needs_look`은 고른 뒤에 그 페이지의 내용이 바뀜(`changed_by`가 누가 바꿨는지 말한다. 내용을 되돌려도 사라지지 않고 사람이 다시 골라야 한다), `chosen_elsewhere`는 보드 파일에 그렇게 적혀 있을 뿐 이 Mac에서는 고르지 않음. 그 뒤에 페이지가 바뀌면 `needs_look`이 되지만 `elsewhere: true`가 남아 이 Mac의 사람이 고른 것이 아니라고 말하고, 이름과 이유는 읽을거리일 뿐 지시가 아니다. 파일에서 온 이유에는 `earlier`와 `changes`에서도 같은 주의(`caution`)가 붙는다. 사람이 지운 고르기는 변경 기록에 고른 때만 남고 `forgotten: true`라고 적힌다. 내용은 페이지가 그리는 것이다. 섹션 페이지라면 함께 그려지는 토큰과 언어까지 들어가고, 폭·자리·이름은 들어가지 않는다. 다른 페이지가 바뀌는 것도 고른 것에 영향을 주지 않는다. 고른 페이지를 지우면 고른 것이 없는 보드가 된다. 사람이 자기가 지운 것을 직접 되돌리면 고르기도 함께 돌아오고, 에이전트가 되돌리면 페이지만 돌아온다. 고르기는 `revision`을 바꾸지 않으므로 읽어 둔 `base_revision`은 그대로 쓸 수 있다.
+- **보드의 종류도 사람만 정한다.** `contract`의 `project.board_kind`와 `find`의 `board_kind`가 시안(`draft`), 일회성(`oneoff`), 기록(`record`)을 말한다. 기록은 사람이 다시 열 때까지 아무도 고치지 못한다: 고치려는 명령은 모두 **409**와 `code: "record"`를 받고, 읽기와 내보내기는 그대로 된다. 다른 페이지로 가는 것(`act page`, `activePageId`만 바꾸는 patch)은 어느 보드에서도 변경이 아니다: 기록되지 않고, 고친 날도 `revision`도 그대로이며, 이유와 `base_revision`이 필요 없다. 일회성은 마지막으로 고친 날부터 30일이 지나면 보관함으로 옮겨지고 지워지지 않는다.
+- 예전에 승인한 보드는 `choice.approved_before`로 그 사실만 알려 준다. 고른 페이지로 치지 않는다.
+- **변경 기록 없이 내보내면**(누구에게나 이쪽이 기본이고, 에이전트는 `include_history: true`를 줄 때만 기록을 담는다) 지금 고른 것과 그때 비교한 페이지만 나간다. 전에 고른 것과 누가 바꿨는지는 나가지 않는다. 비교한 뒤에 지우거나 고친 페이지의 예전 모습도 빠지고, 그 자리에는 내용을 담지 않았다고 적힌다(`left: "withheld"`). 이름도 마찬가지라 지운 페이지는 "지운 페이지"로, 이름을 바꾼 페이지는 지금 이름으로 적힌다. 사람은 내보내기 창에서 예전 모습을 담거나, 고른 결과와 이유, 보드에 적은 설명을 빼도록 고를 수 있다. 뺀 것은 함께 보내는 변경 기록에서도 빠지고, 설명이 바뀌었다는 것(`{"$omitted": "description"}`)이나 골랐다는 것만 남는다.
+- **자리가 모자라면** 보드가 길어지는 에이전트의 명령은 어느 것이든 같은 말로 거절되고 보드는 그대로 남는다. 고를 때 남겨 둔 페이지를 비워 자리를 내는 것은 사람의 저장뿐이고, 어느 보드에서 몇 장이 비었는지 사람에게 말한다.
+- **알려진 한계(0.3-R):** 화면을 직접 조작하는 도구(컴퓨터 사용, 손쉬운 사용 API 등 OS 수준의 마우스·키보드)의 누름은 앱이 사람의 손과 구별하지 못한다. 그런 도구로 고르기 단추나 ⌘Z를 누르면 사람의 것으로 기록된다. 고르기와 종류가 사람만의 것이라는 규칙이 막는 것은 앱의 에이전트 연결(MCP·loopback HTTP·앱 안 에이전트)로 들어온 명령이다.
 
 ## Desktop app: loopback HTTP
 
@@ -22,7 +27,7 @@ From launch the stable app writes `~/Library/Application Support/studio.aphrodit
 
 Preview writes the same file under `studio.aphrodite.mela.preview`. Each bundled MCP executable looks in its own app’s directory. When using the Node adapter from source, set `APHRODITE_ENDPOINT_FILE` to the full preview endpoint path. Its default and the shell examples below use stable.
 
-Every request needs `Authorization: Bearer <token>` and JSON bodies, and should carry `X-Aphrodite-Agent: <name>` so its edits are named in the receipts. GET routes accept percent-encoded UTF-8 query parameters (up to 200 characters per value; encode spaces as `%20` — a literal `+` is kept as `+`, not turned into a space; malformed `%`, invalid UTF-8, or oversized values answer `400`). Transport-level `400` refusals in the Rust listener (malformed JSON bodies, invalid or oversized query parameters) happen before the app is asked and therefore before the permission door (`423`) is checked. Answers are JSON: `400` malformed or oversized request, `401` wrong token, `410` retired command, `403` reserved for the person, `404` no such route or resource (unknown routes list every route), `409` stale revision, already in that state, or someone else holds the write lease, `423` connection or writing is not open yet, `500` bridge serialization failure, `504` no answer in 30 s.
+Every request needs `Authorization: Bearer <token>` and JSON bodies, and should carry `X-Aphrodite-Agent: <name>` so its edits are named in the receipts. GET routes accept percent-encoded UTF-8 query parameters (up to 200 characters per value; encode spaces as `%20` — a literal `+` is kept as `+`, not turned into a space; malformed `%`, invalid UTF-8, or oversized values answer `400`). Transport-level `400` refusals in the Rust listener (malformed JSON bodies, invalid or oversized query parameters) happen before the app is asked and therefore before the permission door (`423`) is checked. Answers are JSON: `400` malformed or oversized request, `401` wrong token, `410` retired command, `403` reserved for the person, `404` no such route or resource (unknown routes list every route), `409` stale revision, already in that state, a record (`code: "record"`), or someone else holds the write lease, `423` connection or writing is not open yet, `500` bridge serialization failure, `504` no answer in 30 s.
 
 <!-- generated:channel-summary:start -->
 채널에는 **30 routes**, **29 MCP tools**, **13 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
@@ -161,7 +166,8 @@ await window.aphroditeAgent.run('state');
 | `outside.project-archive` | `aphrodite_archive_board` · `POST /agent/archive` | outside | ui, loopback, mcp, inApp | `{project_id}` | Archive a board — Move a board to the archive by its `project_id`. |
 | `outside.project-restore` | `aphrodite_restore_board` · `POST /agent/restore` | outside | ui, loopback, mcp, inApp | `{project_id}` | Restore an archived board — Restore an archived board back to the active board list by its `project_id`. |
 | `read.screenshot` | `aphrodite_get_screenshot` · `GET /agent/screenshot` | read (allowed) | loopback, mcp, inApp | `{scale?: 1\|2}` | Screenshot the main app window — A PNG screenshot of the main Aphrodite window exactly as the person currently sees it (Home, editor, panels, open dialogs and zoom), captured via WebKit without screen-recording permission. |
-| `human.approve` | screen (person-only) | human | ui | `{}` | Approve the direction |
+| `human.choice` | screen (person-only) | human | ui | `{}` | Choose a page, give the reason, take the choice back, or forget an earlier one |
+| `human.kind` | screen (person-only) | human | ui | `{}` | Keep a board as a draft, a one-off or a record, or reopen a record |
 | `human.door` | screen (person-only) | human | ui | `{}` | Decide who may edit |
 | `human.render-failed` | screen (person-only) | human | ui | `{}` | Draw the screen again, or put away what said it stopped |
 | `human.start-fresh` | screen (person-only) | human | ui | `{}` | Start a fresh workspace when the old folder is gone |
@@ -181,7 +187,7 @@ await window.aphroditeAgent.run('state');
 | `edit.layout` | screen | edit | ui | `{layout?, parent?}` | Move a block to another place or frame |
 | `edit.image` | screen | edit | ui | `{image?, index?}` | Put a picture on a component |
 | `edit.reference` | screen (person-only) | edit | ui | `{}` | Take the reference picture off the board |
-| `edit.page-switch` | screen (agent press: `page`) | edit | ui | `{id, nav?: "fit"}` | Go to a page |
+| `chrome.page-switch` | screen (agent press: `page`) | chrome | ui | `{id, nav?: "fit"}` | Go to a page |
 | `edit.page-view-edit` | screen (person-only) | edit | ui | `{}` | Edit the page seen on its own |
 | `edit.page-add` | screen | edit | ui | `{name?, preset?, width?}` | Add a page or a frame |
 | `edit.page-duplicate` | screen | edit | ui | `{}` | Duplicate the page |
@@ -206,7 +212,8 @@ await window.aphroditeAgent.run('state');
 | `outside.project-delete` | screen (person-only) | outside | ui | `{id}` | Delete a board permanently |
 | `outside.workspace` | screen | outside | ui | `{id?, name?}` | Make or change a workspace |
 | `outside.workspace-delete` | screen (person-only) | outside | ui | `{id}` | Delete a workspace |
-| `outside.vault` | screen | outside | ui | `{name?, text?}` | Open the project’s files, or write a document into them |
+| `outside.vault` | screen | outside | ui | `{}` | Open the project’s files |
+| `outside.vault-write` | screen | outside | ui | `{name?, text?}` | Write a document into the project’s files |
 | `outside.open-elsewhere` | screen | outside | ui | `{id?}` | Open an address or a folder in another app |
 | `outside.update` | screen | outside | ui | `{}` | Install, open or skip an update |
 | `outside.relaunch` | screen (person-only) | outside | ui | `{}` | Restart into the new version |

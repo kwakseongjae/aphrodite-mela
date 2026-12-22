@@ -27,11 +27,11 @@ export function editorCalls(starts:string[],screen:Record<string,unknown>){
 }
 
 export function editorBoard(project:Project){
-  const policy={screen:'editor',project,commandById,heldRow,isViewOnly,store:{getItem:()=>null},word,uiLanguage:'en',toast:noop};
+  const policy={screen:'editor',project,commandById,heldRow,isViewOnly,store:{getItem:()=>null},word,uiLanguage:'en',toast:noop,recordRefuses:()=>undefined};
   editorCalls(['function boardLocked(','function heldBack(','function viewOnlyNow('],policy);
   ensureSpace(project);
   return {edits:newHistory(project),begin,end,placeNewFrames,ensureSpace,revealStarter,refusal,sourceFor,
-    persist:noop,countConnectedChange:noop,...policy as typeof policy & {heldBack:Function;viewOnlyNow:Function},changeReceipt:noop,saveTyping:noop,render:noop,app:{},rerenderPreservingScroll:noop,saves:{saved:true}};
+    persist:noop,refreshExport:noop,dropGone:noop,asFound:()=>noop,openPages:new Map(),countConnectedChange:noop,...policy as typeof policy & {heldBack:Function;viewOnlyNow:Function},changeReceipt:noop,saveTyping:noop,render:noop,app:{},rerenderPreservingScroll:noop,saves:{saved:true}};
 }
 
 /** Dependencies shared by the editor action dispatcher before it reaches the chosen control. */

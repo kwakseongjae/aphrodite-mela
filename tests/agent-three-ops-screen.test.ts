@@ -250,7 +250,8 @@ test('on a new board whose first page is hidden, the visible pages are targets a
   const byPerson = await board();
   assert.equal(byPerson.activePageId, y, 'the person\'s delete opens the next page shown');
   await personUndo();
-  assert.deepEqual(design(start, await board(), true), design(start, start, true));
+  assert.deepEqual(design(start, await board()), design(start, start), 'the undo is exact');
+  assert.equal((await board()).activePageId, x, 'and it opens the page it brought back, which is no part of the design');
   const gone = await apply({ops: [{op: 'delete_page', page_id: x}]});
   assert.equal(gone.ok, true, JSON.stringify(gone).slice(0, 400));
   assert.deepEqual(design(start, await board(), true), design(start, byPerson, true), 'the op leaves what the person\'s delete leaves, open page and all');
@@ -468,7 +469,7 @@ test('Use this and Keep as page on a received proposal of itself keep every page
     assert.equal(await seq(), at + 1, `${name}: one change`);
     assert.equal((await lastChange(at)).author.kind, 'person');
     await personUndo();
-    assert.deepEqual(design(start, await board(), true), design(start, start, true), `${name}: the undo is exact`);
+    assert.deepEqual(design(start, await board()), design(start, start), `${name}: the undo is exact`);
   }
 });
 

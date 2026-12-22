@@ -6,12 +6,13 @@
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {initialProject, makeBlock, approvalPrint, isApproved, MAX_PAGES, type Page, type Project} from '../src/model.ts';
+import {initialProject, makeBlock, MAX_PAGES, type Page, type Project} from '../src/model.ts';
 import {parseBatch, opKinds, opControl, type Batch} from '../src/agent/ops.ts';
 import {runBatch} from '../src/agent/apply.ts';
 import {ensureSpace} from '../src/editor/space.ts';
 import {newBoard, placeFrame, shownPage} from '../src/editor/starter.ts';
-import {begin, end, newHistory, step} from '../src/ledger/session.ts';
+import {begin, choose, end, newHistory, step} from '../src/ledger/session.ts';
+import {choiceStatus, shownPrints} from '../src/choice/choice.ts';
 import {designOf} from '../src/ledger/ledger.ts';
 import {agentControlRefusal, commandById} from '../src/agent/commands.mjs';
 import {applyOpSpecs, renderCommandTableMarkdown} from '../src/agent/docs.mjs';
@@ -501,35 +502,30 @@ test('each lands as one change in the ledger, the agent\'s with its reason, and 
   }
 });
 
-test('none of them makes or brings back an approval', () => {
-  const {p, b} = board();
-  p.approvedFingerprint = approvalPrint(p);
-  assert.ok(isApproved(p));
-  for (const ops of [
-    {page_id: b.id, ops: [{op: 'duplicate', block_id: b.blocks[0].id}]},
-    {ops: [{op: 'duplicate_page', page_id: b.id}]},
-    {ops: [{op: 'delete_page', page_id: b.id}]},
-  ]) {
-    const h = newHistory(p), before = begin(p, h);
-    const next: Project = {...landed(p, ops).project};
+test('none of them makes, brings back or takes along the person\'s choice', () => {
+  const chosen = (q: Project, page: string, h = newHistory(q)) => { const done = choose(q, {board: q.id, act: 'choose', page, shown: shownPrints(q, q.pages.map(x => x.id))}, {author: PERSON, person: {id: '', name: ''}, at: '2026-12-22T05:00:00.000Z', id: 'c-' + page}, h, 'choice:make'); assert.ok(done.ok, JSON.stringify(done)); return h; };
+  for (const [ops, status] of [
+    [(b: Page) => ({page_id: b.id, ops: [{op: 'duplicate', block_id: b.blocks[0].id}]}), 'needs_look'],
+    [(b: Page) => ({ops: [{op: 'duplicate_page', page_id: b.id}]}), 'chosen'],
+    [(b: Page) => ({ops: [{op: 'delete_page', page_id: b.id}]}), 'none'],
+  ] as const) {
+    const {p, b} = board(), h = chosen(p, b.id), was = p.choices!.standing!, before = begin(p, h);
+    const next: Project = {...landed(p, ops(b)).project, ...(p.ledger ? {ledger: p.ledger} : {})};
     end(next, before, {author: AGENT, source: 'agent:apply', reason: REASON}, h);
-    assert.equal(isApproved(next), false, JSON.stringify(ops.ops));
-    assert.equal(next.approvedFingerprint, undefined);
+    assert.equal(choiceStatus(next), status, JSON.stringify(ops(b).ops));
+    if (status === 'none') assert.deepEqual([next.choices!.earlier[0].id, next.choices!.earlier[0].ended!.how, next.choices!.earlier[0].ended!.by], [was.id, 'deleted', AGENT]);
+    else assert.deepEqual([next.choices!.standing!.id, next.choices!.standing!.page], [was.id, was.page], 'the copy is not the page that was chosen');
   }
-  // The person approves, then adds a page (the approval goes); the agent deleting that page brings back the approved design, not the approval.
-  const q = board().p;
-  q.approvedFingerprint = approvalPrint(q);
-  const h = newHistory(q);
+  // The person changes the page they chose; the agent putting its content back does not settle it.
+  const {p: q, b} = board(), h = chosen(q, b.id);
   let before = begin(q, h);
-  q.pages.push({id: 'page-d', name: 'Later', blocks: [makeBlock('cta')]});
-  ensureSpace(q);
+  const copy = structuredClone(b.blocks[0]); copy.id = 'later'; b.blocks.push(copy);
   end(q, before, {author: PERSON, source: 'editor:change'}, h);
-  assert.equal(isApproved(q), false);
+  assert.equal(choiceStatus(q), 'needs_look');
   before = begin(q, h);
-  const next: Project = {...landed(q, {ops: [{op: 'delete_page', page_id: 'page-d'}]}).project, ...(q.ledger ? {ledger: q.ledger} : {})};
+  const next: Project = {...landed(q, {page_id: b.id, ops: [{op: 'delete', block_id: 'later'}]}).project, ...(q.ledger ? {ledger: q.ledger} : {})};
   end(next, before, {author: AGENT, source: 'agent:apply', reason: REASON}, h);
-  assert.equal(isApproved(next), false);
-  assert.equal(next.approvedFingerprint, undefined);
+  assert.equal(choiceStatus(next), 'needs_look');
 });
 
 test('the three refusals point at the ops, and the tool and its docs name them', () => {

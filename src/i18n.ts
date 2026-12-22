@@ -11,7 +11,7 @@ export function saveUiLanguage(storage:Pick<Storage,'setItem'>,value:Language){
  if(!isLanguage(value))throw new Error('Unsupported UI language');
  storage.setItem(UI_LANGUAGE_KEY,value);
 }
-/** Preference only: never translate reviewed fields, change IDs or synthesize approval. */
+/** Preference only: never translate reviewed fields, change IDs or make a choice. */
 export function setContentLanguage(project:Project,value:Language){
  if(!isLanguage(value))throw new Error('Unsupported content language');
  project.contentLanguage=value;

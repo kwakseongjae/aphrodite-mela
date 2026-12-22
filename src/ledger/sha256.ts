@@ -51,3 +51,8 @@ export function passageHash(text: string): string {
   for (let i = 0; i < text.length; i++) { const c = text.charCodeAt(i); bytes[i * 2] = c & 0xff; bytes[i * 2 + 1] = c >> 8; }
   return [...sha256(bytes).subarray(0, 16)].map(b => b.toString(16).padStart(2, '0')).join('');
 }
+
+/** The whole SHA-256 of a text's UTF-8 bytes, as 64 hex digits: what a page kept with a choice is named by (src/choice/choice.ts). */
+export function textHash(text: string): string {
+  return [...sha256(new TextEncoder().encode(text))].map(b => b.toString(16).padStart(2, '0')).join('');
+}
