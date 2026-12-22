@@ -132,13 +132,13 @@ test('a board kept as a record says it cannot be edited instead of handing over 
   if(await pop().count()){assert.match(await pop().innerText(),say);assert.equal(await pop().locator('[data-action="ask-copy"]').count(),0);}
   assert.equal(await page.evaluate('window.copied'),'');
 });
-test('on a record the board never says agents may change it; it says why they cannot, and who is let in is still in sight',async()=>{
+test('on a record the board never says agents may change it: it says they may change the others, and who is let in is still in sight',async()=>{
   const {page}=rig,head=page.locator('.ui-frame-chat-agent');
   await page.evaluate('scene.connections()');await page.locator('.modal [data-action="agent-connect-toggle"]').click();await page.keyboard.press('Escape');
   await page.evaluate("scene.view('chat')");assert.match(await head.innerText(),/Agents may change this board/);
   await page.evaluate("scene.keepAs('record')");
-  assert.match(await head.innerText(),/This board is a record, so no agent can change it/);assert.equal(await head.locator('[data-action="agent-connect"]').count(),1,'the way to shut the door stays');
-  await page.locator('.ui-cluster-fold').click();assert.doesNotMatch((await page.locator('.ui-cluster-fold').getAttribute('aria-label'))!,/Agents may change/);
+  assert.match(await head.innerText(),/Agents may change your other boards/);assert.equal(await head.locator('[data-action="agent-connect"]').count(),1,'the way to shut the door stays');
+  await page.locator('.ui-cluster-fold').click();assert.doesNotMatch((await page.locator('.ui-cluster-fold').getAttribute('aria-label'))!,/this board/);
   await page.evaluate("scene.keepAs('draft')");assert.match((await page.locator('.ui-cluster-fold').getAttribute('aria-label'))!,/Agents may change this board/,'reopened, the sign is back');
 });
 test('Home says of a record that it cannot be edited, under its name and in the list, and says nothing new of a draft',async()=>{

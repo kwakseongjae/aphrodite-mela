@@ -34,6 +34,7 @@ const views:Record<string,(page:Page)=>Promise<unknown>>={
   'both pinned':async page=>{await page.locator('[data-action="panel-pin"]').click();await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();await page.waitForTimeout(500);await page.locator('[data-action="card-pin"]').click();},
   'board alone':page=>page.keyboard.press('Meta+Shift+Backslash'),
   'one page alone':page=>page.evaluate('scene.page()'),
+  'one page alone, held from the person':async page=>{await page.evaluate("scene.act({action:'view-only'},false)");await page.evaluate('scene.page()');},
   'one page alone, from the board alone':async page=>{await page.keyboard.press('Meta+Shift+Backslash');await page.evaluate('scene.page()');},
   'Home':page=>page.evaluate('scene.home()'),
 };
@@ -46,11 +47,11 @@ test('nothing can cover the window that this walk does not know: the dialog\'s s
   // The page alone and a dialog's shade are walked below; the others let the board through and take no paint of their own.
   assert.deepEqual(fills.sort(),['.editor-gesture-shield','.editor-guides','.page-view','.ui-pop-layer','.ui-scrim']);
 });
-for(const size of [{width:1440,height:900},{width:1024,height:640}])test(`in every view, and with every dialog over it, the sign is in sight at ${size.width} by ${size.height}`,async()=>{
+for(const size of [{width:1440,height:900},{width:900,height:620}])test(`in every view, and with every dialog over it, the sign is in sight at ${size.width} by ${size.height}, however long the names`,async()=>{
   const {page}=rig,missing:string[]=[];
   for(const [view,go] of Object.entries(views)){
     await page.goto('http://localhost/');await page.evaluate("scene.board('Festival')");await page.evaluate("scene.freePages(['One','Two','Three'])");await page.evaluate("scene.resetDoor(['*'],false)");await page.evaluate("scene.view('chat')");
-    await page.setViewportSize(size);await go(page);await page.waitForTimeout(400);
+    await page.setViewportSize(size);await go(page);await page.evaluate(name=>(window as any).scene.named(name,name),'가나다라마바사아자차'.repeat(20));await page.waitForTimeout(400);
     if(!(await signs(page)).length)missing.push(view);
     for(const [name,open] of Object.entries(dialogs)){
       await open(page);if(!await page.locator('#modal-root .modal').count()){missing.push(`${name} did not open over ${view}`);continue;}
@@ -59,6 +60,58 @@ for(const size of [{width:1440,height:900},{width:1024,height:640}])test(`in eve
     }
   }
   assert.deepEqual(missing,[]);
+});
+/** What is wrong with the sign on this screen, or nothing: it and its control lie whole inside the window, say the sentence whole, and the control is what a press on it reaches. */
+const wrong=(page:Page,says:string)=>page.evaluate(says=>{
+  const seen=[...document.querySelectorAll<HTMLElement>('[data-door-sign],.ui-frame-chat-agent,.has-door,.ui-home-agents')].filter(el=>el.checkVisibility({opacityProperty:true,visibilityProperty:true})&&!(document.querySelector('.page-view')&&!el.closest('.page-view')));
+  if(!seen.length)return 'no sign';
+  // One that stands right is enough: folded, the panel's own head is off the window's edge and its button carries the sign.
+  const each=seen.map(sign=>{const control=sign.querySelector<HTMLElement>('[data-action="agent-connect"],.folio-toggle')??sign,words=sign.querySelector<HTMLElement>('.ui-door-words,small,.ui-frame-chat-open');
+  for(const el of [sign,control,...(words?[words]:[])]){const r=el.getBoundingClientRect();if(r.width<8||r.left<0||r.top<0||r.right>innerWidth||r.bottom>innerHeight)return el.className+' lies at '+[r.left,r.top,r.right,r.bottom].map(Math.round);}
+  const r=control.getBoundingClientRect();if(!control.matches('.folio-toggle *,.folio-toggle')&&(r.width<24||r.height<24))return 'the control is '+r.width+' by '+r.height;
+  for(const x of [r.left+3,r.left+r.width/2,r.right-3]){const hit=document.elementFromPoint(x,r.top+r.height/2);if(!hit||!control.contains(hit))return 'a press at '+Math.round(x)+' reaches '+(hit?.className||hit?.tagName);}
+  if(words&&words.scrollWidth>words.clientWidth+1)return 'the words are cut';
+  return sign.matches('.ui-home-agents')||[sign.textContent,sign.getAttribute('aria-label')].join(' ').includes(says)?'':'it says '+sign.textContent+' '+sign.getAttribute('aria-label');});
+  return each.includes('')?'':each.join('; ');
+},says);
+const says={en:{draft:'Agents may change this board',record:'Agents may change your other boards'},ko:{draft:'에이전트가 이 보드를 고칠 수 있어요',record:'에이전트가 다른 보드를 고칠 수 있어요'}};
+for(const language of ['ko','en'] as const)for(const kind of ['draft','record'] as const)test(`no name moves the sign: on a ${kind}, in ${language}, names of 200 characters, from the smallest window to 1920`,async()=>{
+  const {page}=rig,failed:string[]=[],long=(language==='ko'?'가나다라마바사아자차':'Abcdefghi ').repeat(20),unbroken='M'.repeat(200);
+  await page.evaluate(l=>localStorage.setItem('aphrodite-ui-language',l),language);
+  for(const [view,go] of Object.entries(views)){
+    await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate("scene.board('Festival')");await page.evaluate("scene.freePages(['One','Two','Three'])");await page.evaluate("scene.edit()");await page.evaluate("scene.resetDoor(['*'],false)");await page.evaluate("scene.view('chat')");
+    if(kind==='record')await page.evaluate("scene.keepAs('record')");await go(page);
+    const at:string[]=[];
+    for(const name of ['One',long,unbroken]){
+      await page.evaluate(name=>(window as any).scene.named(name,name),name);
+      for(const [i,size] of [{width:900,height:620},{width:1024,height:640},{width:1100,height:700},{width:1280,height:800},{width:1440,height:900},{width:1920,height:1080}].entries()){
+        await page.setViewportSize(size);await page.waitForTimeout(60);
+        const why=await wrong(page,says[language][kind]);if(why)failed.push(`${view} at ${size.width}, ${name.length} characters: ${why}`);
+        const box=await page.evaluate(()=>{const c=[...document.querySelectorAll<HTMLElement>('[data-action="agent-connect"],.has-door,.folio-toggle')].filter(el=>el.checkVisibility({visibilityProperty:true,opacityProperty:true})&&!el.closest('[data-panel="folded"] .ui-frame-panel')).pop();const r=c?.getBoundingClientRect();return r?[r.left,r.top].map(Math.round).join():'';});
+        if(name==='One')at[i]=box;else if(at[i]!==box)failed.push(`${view} at ${size.width}: a longer name moved the control from ${at[i]} to ${box}`);
+      }
+    }
+    if(/alone|panel$/.test(view)){await page.setViewportSize({width:900,height:620});await page.waitForTimeout(200);await page.locator('[data-action="agent-connect"]:visible').last().click({timeout:3000}).catch(()=>failed.push(view+': the control took no press'));if(!await page.locator('.modal [data-action="agent-connect-toggle"]').count())failed.push(view+': the connections did not open');}
+  }
+  assert.deepEqual(failed,[]);
+});
+test('on a record, agents change the other boards, and every screen says so until the person ends it or opens the record again',async()=>{
+  const {page}=rig;await page.evaluate('scene.edit()');await page.evaluate("scene.keepAs('record')");
+  await page.evaluate('scene.idle()');const made=await page.evaluate("window.aphroditeAgent.run('board',{name:'Made behind the record',reason:'Try.'},'codex')") as any;assert.ok(made.ok,JSON.stringify(made));
+  await page.evaluate('scene.page()');assert.equal(await wrong(page,says.en.record),'');
+  await page.locator('.page-view [data-door-sign]').evaluate(el=>{(el as any).was=true;});await page.evaluate("scene.keepAs('draft')");assert.equal(await wrong(page,says.en.draft),'','reopened, the page alone says it at once');
+  assert.ok(await page.locator('.page-view [data-door-sign]').evaluate(el=>(el as any).was),'and its button is the same one');
+});
+test('a first call by a new name, while the person is pressing, changes no control on any screen that has one',async()=>{
+  const {page}=rig;
+  for(const view of ['work panel','board alone','one page alone']){
+    await page.goto('http://localhost/');await page.evaluate("scene.board('Festival')");await page.evaluate("scene.freePages(['One','Two'])");await page.evaluate("scene.resetDoor(['*'],false)");await page.evaluate("scene.view('chat')");await views[view](page);await page.waitForTimeout(300);
+    const end=page.locator('[data-action="agent-connect"]').last(),box=(await end.boundingBox())!;await end.evaluate(el=>{(el as any).was=true;for(const c of el.querySelectorAll('*'))(c as any).was=true;});
+    await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();
+    await page.evaluate("window.aphroditeAgent.run('state',{},'never-seen-before')");
+    assert.ok(await end.evaluate(el=>(el as any).was&&[...el.querySelectorAll('*')].every(c=>(c as any).was)),view+': the button and what is in it are the ones pressed');assert.deepEqual(await end.boundingBox(),box,view);
+    await page.mouse.up();assert.equal(await page.locator('.modal [data-action="agent-connect-toggle"]').count(),1,view);
+  }
 });
 test('from every view the person ends it there, in two presses, and the sign goes everywhere',async()=>{
   const {page}=rig;

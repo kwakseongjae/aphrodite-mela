@@ -76,7 +76,7 @@ import {syncKeyedChildren} from './workspace/grid-sync';
 const hubCardCache=new Map<string,Element>();
 import {nothingToSee,dockShortcut} from './editor/dock';
 import {settle} from './ui/settle';
-import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,doorSignHtml,foldName,viewName,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
+import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,doorSignHtml,foldName,viewName,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView,type Door} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {archiveDue,followKinds,kindOf,ONEOFF_DAYS,recordHolds,recordRefusal,setArchived,setKind,type BoardKind,type KindRefusal} from './workspace/kinds';
 import {choiceShows,choiceStatus,oldPagesKept,shownPrints,MAX_CHOICE_REASON,type Kept,type Order,type Person} from './choice/choice';
@@ -225,7 +225,7 @@ function openPageView(id:string,hop=false,d?:Dispatch){
   const page=project.pages.find(p=>p.id===id);if(!page||screen!=='editor')return;
   dismissMenus();leavePage();pageView={project:project.id,page:id,key:pageViewKey(page)};pageViewEntered=false;if(!hop){pageViewStopped=false;pageViewHops.reset();}
   const kind=page.kind==='html'?word('pageView.page',uiLanguage):page.media?(page.media.mime.startsWith('video/')?word('pageView.video',uiLanguage):word('pageView.picture',uiLanguage)):word('pageView.section',uiLanguage);
-  const before=pageViewRoot.querySelector<HTMLElement>('.page-view'),seen=before?.dataset.pageView===id?before:null,drawn=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage,{key:shortcutWord('close')})}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="${esc(shortcutKeys('close'))}">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from" data-page-lock>${esc(project.name)}</span>${viewOnlyNow()?pageLockHtml():''}<span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span class="ui-pagebar-push"></span><span class="ui-door-slot" data-door-slot>${agentsMayEdit()?doorSignHtml(uiLanguage):''}</span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
+  const door=doorNow(),before=pageViewRoot.querySelector<HTMLElement>('.page-view'),seen=before?.dataset.pageView===id?before:null,drawn=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage,{key:shortcutWord('close')})}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="${esc(shortcutKeys('close'))}">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from" data-page-lock>${esc(project.name)}</span>${viewOnlyNow()?pageLockHtml():''}<span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span class="ui-pagebar-push"></span><span class="ui-door-slot" data-door-slot>${door?doorSignHtml(uiLanguage,door):''}</span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
   // The page alone drawn again, as an agent changes it: its small controls stay the ones the person is about to press.
   if(seen){const next=drawnFrom(drawn);seen.setAttribute('aria-label',page.name);settle(seen.querySelector('.page-view-bar')!,next.querySelector('.page-view-bar')!);seen.querySelector('[data-page-view-body]')!.replaceWith(next.querySelector('[data-page-view-body]')!);}
   else pageViewRoot.innerHTML=drawn;
@@ -1321,10 +1321,11 @@ function render(d?:Dispatch) {
   if(pageView){const seen=project.pages.find(p=>p.id===pageView!.page);if(pageView.project!==project.id||!seen)closePageView();else if(pageViewKey(seen)!==pageView.key)openPageView(seen.id,false,d);}
   const lockSlot=pageViewRoot.querySelector<HTMLElement>('[data-page-lock]');
   if(lockSlot)paintBoardLock(lockSlot,project.id);
+  paintPageDoor();
   ensureSpace(project);const activeFrame=project.space!.frames[page.id];device=activeFrame.preset==='mobile'?'mobile':'desktop';
   // 0.3-L4b: the untouched starter page is not drawn or listed, and the section tools wait for a section page (src/editor/starter.ts).
   const sections=hasSectionPage(project),shown=visiblePages(project);
-  const fs:FrameState={language:uiLanguage,panelOpen:panelIsOpen(),boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,empty:!shown.length,emptyWhy:nothingToSee(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card,door:agentsMayEdit()};
+  const fs:FrameState={language:uiLanguage,panelOpen:panelIsOpen(),boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,empty:!shown.length,emptyWhy:nothingToSee(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card,door:doorNow()};
   paintApp(`
   <div class="studio" data-keep="studio" data-panel="${bare?'bare':panelIsOpen()?'open':'folded'}" data-panel-pin="${pins.panel}" data-card="${cardState()}" data-card-arriving="${cardArriving}" data-card-pin="${pins.card}">
     <main class="workbench" data-keep="workbench">
@@ -1341,7 +1342,7 @@ function render(d?:Dispatch) {
       <div class="ui-frame-panel-body" id="panel-body" role="tabpanel" aria-labelledby="view-${panelView}" data-view="${panelView}">${panelBodyHtml(shown,page,sections)}</div>
     </aside>
     <aside class="inspector ui-frame-card" aria-label="${esc(word('card.label',uiLanguage))}">${inspectorPanelHtml()}</aside>
-    ${bare?bareHintHtml(uiLanguage,viewOnlyNow(),agentsMayEdit()):''}
+    ${bare?bareHintHtml(uiLanguage,viewOnlyNow(),doorNow()):''}
   </div><span id="editor-state" class="sr-state" role="status" aria-live="polite">${stateLine({page:page.name,blocks:page.blocks.length,selectedKind:page.blocks.find(b=>b.id===selected)?.kind,selectedName:(b=>b&&blockName(b.kind,uiLanguage))(page.blocks.find(b=>b.id===selected)),selectedPage:!page.blocks.some(b=>b.id===selected)&&pagePicked?project.pages.find(p=>p.id===pagePicked)?.name:undefined,system:project.system.name,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage})}</span>`);
   const canvas=app.querySelector('#design-canvas')!;
   if(device==='desktop'&&page.blocks.some(b=>b.variant==='app-shell'))canvas.classList.add('moa-desktop');
@@ -1438,8 +1439,8 @@ function nudgeForCard(d?:Dispatch){
 }
 /** A pin, a pinned panel folding or the window narrowing moves the board's own edge: what is picked is moved clear of the card once the edge has come to rest. */
 function nudgeAfterMove(d?:Dispatch){if(!cardOpen||cardLeaving)return;const board=project.id;clearTimeout(nudgeTimer);nudgeTimer=window.setTimeout(()=>{nudgeTimer=0;if(project.id===board&&!pointerHeld)nudgeForCard(d);},300);}
-/** An agent may edit here now, and what agents have done on this board so far. */
-function agentsMayEdit(){return agentConnected()&&!recordHere();}
+/** What agents let in may do now, as the sign says it on every screen. A record holds still, and the other boards do not: the sign stays. */
+function doorNow():Door|undefined{return !agentConnected()?undefined:screen==='home'?'door.home':recordHere()?'door.elsewhere':'door.open';}
 /** The open board is a record: neither the person nor an agent changes it (src/workspace/kinds.ts). */
 function recordHere(){return screen==='editor'&&kindOf(entryOf(project.id))==='record';}
 function agentConnected(){return connectionMode()==='connected'&&allowedAgents.length>0;}
@@ -1452,17 +1453,22 @@ function noteCame(who:string){if(who==='unknown-agent'||came.has(who)||!mayWrite
 /** Whenever an agent may change the board, the board says so where nothing has to be opened: at the head of 작업 내역, by a sign on what folds or covers it, and in the small controls of the board alone and of one page alone. A call that comes in changes words, never the controls. */
 function doorHeadHtml(){
   if(!agentConnected())return '';
-  const l=uiLanguage,names=connectedPrograms(),shown=names.slice(0,2),record=recordHere(),more=record?word('door.record',l):allowedAgents.includes(ANYONE)?word('door.others',l):'';
-  const who=names.length?`<span class="ui-frame-chat-who"><span>${shown.map(p=>`${callerMarkHtml(p,true)}<strong>${esc(describeCaller(p).name)}</strong>`).join('')}${names.length>2?`<span>+${names.length-2}</span>`:''}<span class="status-dot" aria-hidden="true"></span></span>${more?`<small>${esc(more)}</small>`:''}</span>`:`${record?'':'<span class="status-dot" aria-hidden="true"></span>'}<strong class="ui-frame-chat-open">${esc(word(record?'door.record':'door.open',l))}</strong>`;
+  const l=uiLanguage,names=connectedPrograms(),shown=names.slice(0,2),record=recordHere(),more=record?word('door.elsewhere',l):allowedAgents.includes(ANYONE)?word('door.others',l):'';
+  const who=names.length?`<span class="ui-frame-chat-who"><span>${shown.map(p=>`${callerMarkHtml(p,true)}<strong>${esc(describeCaller(p).name)}</strong>`).join('')}${names.length>2?`<span>+${names.length-2}</span>`:''}<span class="status-dot" aria-hidden="true"></span></span>${more?`<small>${esc(more)}</small>`:''}</span>`:`<span class="status-dot" aria-hidden="true"></span><strong class="ui-frame-chat-open">${esc(word(record?'door.elsewhere':'door.open',l))}</strong>`;
   return `<div class="ui-frame-chat-agent">${who}<button type="button" class="ui-icon-btn" data-action="agent-connect" aria-label="${esc(word('chat.manage',l))}" data-tip="${esc(word('chat.manage',l))}">${icon('unplug','ui-icon ui-icon-sm')}</button></div>`;
+}
+/** The page alone keeps its sign in step with the door and with the board's kind; the button stays the one it is. */
+function paintPageDoor(){
+  const slot=pageViewRoot.querySelector('[data-door-slot]'),door=doorNow(),sign=slot?.firstElementChild;if(!slot)return;
+  if(!door)slot.replaceChildren();else if(sign)settle(sign,drawnFrom(doorSignHtml(uiLanguage,door)));else slot.append(drawnFrom(doorSignHtml(uiLanguage,door)));
 }
 function paintDoor(){
   if(screen!=='editor')return;
-  const l=uiLanguage,door=agentsMayEdit(),open=panelIsOpen(),fold=app.querySelector<HTMLElement>('.ui-cluster-fold'),tab=app.querySelector<HTMLElement>('#view-chat');
-  if(fold){fold.classList.toggle('has-door',door&&!open);const name=foldName(l,open,door);fold.setAttribute('aria-label',name);fold.dataset.tip=name;}
-  if(tab){const at=panelView==='chat',name=viewName(l,'chat',at,door);tab.classList.toggle('has-door',door&&!at);tab.setAttribute('aria-label',name);if(!at)tab.dataset.tip=name;}
+  const l=uiLanguage,door=doorNow(),open=panelIsOpen(),fold=app.querySelector<HTMLElement>('.ui-cluster-fold'),tab=app.querySelector<HTMLElement>('#view-chat');
+  if(fold){fold.classList.toggle('has-door',!!door&&!open);const name=foldName(l,open,door);fold.setAttribute('aria-label',name);fold.dataset.tip=name;}
+  if(tab){const at=panelView==='chat',name=viewName(l,'chat',at,door);tab.classList.toggle('has-door',!!door&&!at);tab.setAttribute('aria-label',name);if(!at)tab.dataset.tip=name;}
   const hint=app.querySelector('.ui-bare-hint');if(hint)settle(hint,drawnFrom(bareHintHtml(l,viewOnlyNow(),door)));
-  const slot=pageViewRoot.querySelector('[data-door-slot]');if(slot&&!!slot.firstChild!==door)slot.replaceChildren(...door?[drawnFrom(doorSignHtml(l))]:[]);
+  paintPageDoor();
   const chat=app.querySelector<HTMLElement>('#panel-body[data-view="chat"]'),head=chat?.querySelector('.ui-frame-chat-agent'),now=head&&doorHeadHtml();
   if(now)settle(head,drawnFrom(now));else if(chat){chat.innerHTML=panelBodyHtml(visiblePages(project),currentPage(project),hasSectionPage(project));hydrateIconsIn(chat);}
   // Not hydrateIcons(): it makes every icon there is again, the one under the pointer too.
@@ -1628,9 +1634,9 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
 /** A dialog wide or tall enough to cover the sign that agents may change the board carries it in its own head, with the way to end it. */
 function signDialog(){
   const dialog=modalRoot.querySelector<HTMLElement>(':scope > :last-child .modal'),head=dialog?.querySelector<HTMLElement>('.modal-heading'),own=head?.querySelector('[data-door-sign]');if(!dialog||!head)return;
-  const d=dialog.getBoundingClientRect(),under=pageView?pageViewRoot:app,seen=[...under.querySelectorAll<HTMLElement>('[data-door-sign],.ui-frame-chat-agent,.has-door,.ui-home-agents')].some(el=>{const r=el.getBoundingClientRect();return el.checkVisibility({opacityProperty:true,visibilityProperty:true})&&r.left>=0&&r.top>=0&&r.bottom<=innerHeight&&(r.right<=d.left||r.left>=d.right||r.bottom<=d.top||r.top>=d.bottom);});
-  const need=(screen==='editor'?agentsMayEdit():agentConnected())&&!seen&&!dialog.querySelector('.connect-switch,.ask-dialog');
-  if(need&&!own)head.querySelector('.ui-modal-heading')!.insertAdjacentElement('afterend',drawnFrom(doorSignHtml(uiLanguage,screen==='home')));else if(!need)own?.remove();
+  const d=dialog.getBoundingClientRect(),under=pageView?pageViewRoot:app,seen=[...under.querySelectorAll<HTMLElement>('[data-door-sign],.ui-frame-chat-agent,.has-door,.ui-home-agents')].some(el=>{const r=el.getBoundingClientRect();return el.checkVisibility({opacityProperty:true,visibilityProperty:true})&&r.left>=0&&r.top>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&(r.right<=d.left||r.left>=d.right||r.bottom<=d.top||r.top>=d.bottom);});
+  const door=doorNow(),need=door&&!seen&&!dialog.querySelector('.connect-switch,.ask-dialog');
+  if(need&&!own)head.querySelector('.ui-modal-heading')!.insertAdjacentElement('afterend',drawnFrom(doorSignHtml(uiLanguage,door)));else if(need&&own)settle(own,drawnFrom(doorSignHtml(uiLanguage,door)));else own?.remove();
 }
 window.addEventListener('resize',signDialog);
 function closeModal() { cancelPaletteRepaint();modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();

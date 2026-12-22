@@ -145,6 +145,8 @@ export async function editorBundle(){
       /* A dialog of one of showModal's sizes, as full as a dialog can be. */
       dialog:(size)=>{showModal('A dialog','What it is for.','<p>'+'words '.repeat(4000)+'</p>',size);},
       close:()=>closeModal(),
+      /* Names as long as they come, longer than any way in lets them be: what a screen does with one. */
+      named:(board,page)=>{project.name=board;project.pages.forEach((p,i)=>{p.name=page+' '+i;});library={...library,entries:library.entries.map(e=>e.project.id===project.id?{...e,project:{...e.project,name:board}}:e)};render();if(pageView)openPageView(pageView.page);},
       link:(href)=>{void followOpenLink(readOpenLink(href));},
       /* Boards made at once, each of the pages given: Home, opened on them. */
       manyBoards:(boards)=>{closeModal();markWelcomed();library={version:1,entries:[]};boards.forEach((pages,b)=>{const p=newBoard('Board '+b);p.id='many-'+b;p.pages=pages.map((x,i)=>({id:'many-'+b+'-'+i,name:x.name,kind:'html',html:x.html,blocks:[]}));p.activePageId=p.pages[0].id;ensureSpace(p);library=upsertProject(library,p);});screen='home';render();},

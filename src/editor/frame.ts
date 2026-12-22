@@ -29,18 +29,20 @@ const t=(k:W,l:Language,fill?:Record<string,string>)=>esc(word(k,l,fill));
 function tipButton(cls:string,ic:string,name:string,attrs:string){return `<button type="button" class="${cls}" aria-label="${name}" data-tip="${name}" ${attrs}>${icon(ic,'ui-icon')}</button>`;}
 
 export type FrameState={language:Language;panelOpen:boolean;boardName:string;saveBadge:string;viewOnly:boolean;marks:string;zoom:number;
-  empty:boolean;emptyWhy:string;view:PanelView;panelPin:boolean;cardPin:boolean;door?:boolean};
+  empty:boolean;emptyWhy:string;view:PanelView;panelPin:boolean;cardPin:boolean;door?:Door};
+/** What agents let in may do, in the words every screen says it with: change this board, or, on one kept as a record, the others; on Home, the boards. */
+export type Door='door.open'|'door.elsewhere'|'door.home';
 export type PanelView='chat'|'layers'|'assets';
 export const panelViews:readonly PanelView[]=['chat','layers','assets'];
 export function isPanelView(value:unknown):value is PanelView{return panelViews.includes(value as PanelView);}
 
 /** The panel icon's name; while the panel is folded and an agent may change the board, it says that too, and wears a small sign (main.ts paintDoor). */
-export function foldName(l:Language,open:boolean,door:boolean){return word(open?'frame.panelClose':'frame.panelOpen',l)+(door&&!open?' · '+word('door.open',l):'');}
+export function foldName(l:Language,open:boolean,door?:Door){return word(open?'frame.panelClose':'frame.panelOpen',l)+(door&&!open?' · '+word(door,l):'');}
 /** A view's name; 작업 내역 says the same while another view is shown over it. */
-export function viewName(l:Language,v:PanelView,shown:boolean,door:boolean){return word(v==='chat'?'view.chat':v==='layers'?'view.layers':'view.assets',l)+(door&&v==='chat'&&!shown?' · '+word('door.open',l):'');}
+export function viewName(l:Language,v:PanelView,shown:boolean,door?:Door){return word(v==='chat'?'view.chat':v==='layers'?'view.layers':'view.assets',l)+(door&&v==='chat'&&!shown?' · '+word(door,l):'');}
 /** Top left: the panel icon (pressed while the panel is open), the boards, the board's name with its menu, saving, and 보기 전용 when on. */
 export function clusterLeftHtml(s:FrameState){
-  const l=s.language,door=!!s.door,fold=esc(foldName(l,s.panelOpen,door));
+  const l=s.language,door=s.door,fold=esc(foldName(l,s.panelOpen,door));
   return `<div class="ui-cluster ui-cluster-left" data-tip-side="bottom">${tipButton('ui-icon-btn ui-cluster-fold'+(door&&!s.panelOpen?' has-door':''),'panel-left',fold,`data-action="panels-all" data-keys="${esc(shortcutKeys('panels-all'))}" aria-pressed="${s.panelOpen}"`)}<a class="ui-cluster-home" href="#" data-action="home" aria-label="${t('frame.home',l)}" data-tip="${t('frame.home',l)}">${appMark}</a><button type="button" class="ui-cluster-name panel-project" data-pop="board" aria-haspopup="menu" aria-expanded="false" aria-label="${t('frame.board',l)} · ${esc(s.boardName)}"><span>${esc(s.boardName)}</span>${icon('chevron-down','ui-icon ui-icon-xs')}</button>${s.saveBadge}${s.viewOnly?`<button type="button" class="ui-btn ui-btn-quiet ui-cluster-lock view-only-mark" data-pop="board" aria-haspopup="menu" aria-expanded="false" data-tip="${t('lock.says',l)}">${icon('lock-keyhole','ui-icon ui-icon-sm')}<span>${t('lock.name',l)}</span></button>`:''}</div>`;
 }
 /** Top right: who is connected and what stopped saving, the zoom and its menu, help, the page on its own, asking an AI, and the one main action. */
@@ -57,7 +59,7 @@ export function railHtml(s:FrameState){
 /** The left panel's head: its views, always the same in number and order, with one highlight that slides; and its pin. */
 export function panelHeadHtml(s:FrameState){
   const l=s.language,at=panelViews.indexOf(s.view);
-  const short:Record<PanelView,W>={chat:'view.chat',layers:'view.layers',assets:'view.assets'},name=(v:PanelView)=>esc(viewName(l,v,v===s.view,!!s.door));
+  const short:Record<PanelView,W>={chat:'view.chat',layers:'view.layers',assets:'view.assets'},name=(v:PanelView)=>esc(viewName(l,v,v===s.view,s.door));
   const viewIcon=(v:PanelView)=>v==='chat'?icon('history','ui-icon ui-icon-sm'):v==='layers'?icon('layers','ui-icon ui-icon-sm'):icon('image','ui-icon ui-icon-sm');
   const pin=t(s.panelPin?'panel.unpin':'panel.pin',l);
   return `<div class="ui-views" role="tablist" aria-label="${t('view.label',l)}" data-at="${at}" style="--at:${at}"><span class="ui-views-hl" aria-hidden="true"></span>${panelViews.map(v=>`<button type="button" class="ui-views-item${s.door&&v==='chat'&&v!==s.view?' has-door':''}" role="tab" id="view-${v}" aria-selected="${v===s.view}" aria-controls="panel-body" data-action="panel-view" data-view="${v}" aria-label="${name(v)}"${v===s.view?'':` data-tip="${name(v)}"`}>${viewIcon(v)}<span class="ui-views-label">${t(short[v],l)}</span></button>`).join('')}</div>${tipButton('ui-icon-btn ui-panel-pin','pin',pin,`data-action="panel-pin" aria-pressed="${s.panelPin}"`)}`;
@@ -68,9 +70,9 @@ export function cardToolsHtml(language:Language,pinned:boolean,more:boolean){
   return `${tipButton('ui-icon-btn ui-card-pin','pin',pin,`data-action="card-pin" aria-pressed="${pinned}"`)}${more?tipButton('ui-icon-btn ui-card-more','ellipsis',t('card.more',language),'data-pop="card-more" aria-haspopup="menu" aria-expanded="false"'):''}`;
 }
 /** Agents may change this board, and the way to end it: in the small controls of any view that takes the panel's place (one page alone, the board alone). */
-export function doorSignHtml(l:Language,home=false){return `<span class="ui-door" data-door-sign><span class="status-dot" aria-hidden="true"></span><span class="ui-door-words">${t(home?'door.home':'door.open',l)}</span>${tipButton('ui-icon-btn','unplug',t('chat.manage',l),'data-action="agent-connect"')}</span>`;}
+export function doorSignHtml(l:Language,door:Door){return `<span class="ui-door" data-door-sign><span class="status-dot" aria-hidden="true"></span><span class="ui-door-words">${t(door,l)}</span>${tipButton('ui-icon-btn','unplug',t('chat.manage',l),'data-action="agent-connect"')}</span>`;}
 /** Board only: the one line that says how to come back, and 보기 전용 when it is on, which is never out of sight (plan §20.4 rule 3). */
-export function bareHintHtml(language:Language,viewOnly=false,door=false){return `<div class="ui-bare-hint" role="status">${door?`${doorSignHtml(language)}<span class="ui-cluster-sep" aria-hidden="true"></span>`:''}${viewOnly?`<span class="ui-bare-lock view-only-mark" data-tip="${t('lock.says',language)}">${icon('lock-keyhole','ui-icon ui-icon-sm')}${t('lock.name',language)}</span><span class="ui-cluster-sep" aria-hidden="true"></span>`:''}<span>${t('bare.hint',language)}</span>${keyCaps(shortcutKeys('board-only'))}</div>`;}
+export function bareHintHtml(language:Language,viewOnly=false,door?:Door){return `<div class="ui-bare-hint" role="status">${door?`${doorSignHtml(language,door)}<span class="ui-cluster-sep" aria-hidden="true"></span>`:''}${viewOnly?`<span class="ui-bare-lock view-only-mark" data-tip="${t('lock.says',language)}">${icon('lock-keyhole','ui-icon ui-icon-sm')}${t('lock.name',language)}</span><span class="ui-cluster-sep" aria-hidden="true"></span>`:''}<span>${t('bare.hint',language)}</span>${keyCaps(shortcutKeys('board-only'))}</div>`;}
 
 /** A row of a menu: icon, name (and optional quiet second line), keys; a check for the current one of a choice; danger in red after a line. */
 export type PopRow={action?:string;data?:Record<string,string>;icon?:string;name:W;desc?:W;keys?:string;check?:boolean;danger?:boolean;sub?:string;why?:W;off?:W}|'sep'|{label:W}|{note:W};

@@ -431,7 +431,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 
 /* A modal's head: a small label, the title, a line under it, and the close button. */
 .ui-modal-head { flex-shrink: 0; display: flex; align-items: flex-start; gap: var(--ui-space-3); padding: var(--ui-space-4) var(--ui-space-3) var(--ui-space-3) var(--ui-space-4); }
-.ui-modal-heading { flex: 1 1 auto; min-width: 0; }
+.ui-modal-heading { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
 .ui-modal-kicker { display: block; margin: 0 0 var(--ui-space-1); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); font-weight: var(--ui-w-medium); color: var(--ui-text-2); }
 .ui-modal-head .ui-modal-title { font-size: var(--ui-text-13); line-height: var(--ui-lh-13); }
 .ui-modal-head .ui-modal-text { margin-top: var(--ui-space-1); }
@@ -532,9 +532,12 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 
 /* The bar over one page shown alone: back, where it came from, its name and size, then its actions. */
 .ui-pagebar { display: flex; align-items: center; gap: var(--ui-space-2); min-height: var(--ui-bar-h); padding: 0 var(--ui-space-3) 0 var(--ui-space-2); background: var(--ui-bg-panel); color: var(--ui-text-1); border-bottom: var(--ui-hairline) solid var(--ui-line); white-space: nowrap; }
+/* What the bar holds keeps its size, and the two names give way: however long one is, no control is pushed off the bar. */
+.ui-pagebar > * { flex-shrink: 0; }
+.ui-pagebar > :is(.ui-pagebar-from, .ui-pagebar-title) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ui-pagebar-from { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-pagebar-slash { color: var(--ui-text-3); }
-.ui-pagebar-title { min-width: 0; margin: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); font-weight: var(--ui-w-medium); }
+.ui-pagebar-title { margin: 0; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); font-weight: var(--ui-w-medium); }
 .ui-pagebar-size { font-family: var(--ui-font-mono); font-size: var(--ui-text-11); color: var(--ui-text-3); }
 .ui-pagebar-push { margin-left: auto; }
 

@@ -9,10 +9,14 @@ export function settle(live:Element,fresh:Element):void{
   for(const {name:a,value} of [...fresh.attributes])if(!HELD.has(a)&&live.getAttribute(a)!==value)live.setAttribute(a,value);
   for(const {name:a} of [...live.attributes])if(!HELD.has(a)&&!fresh.hasAttribute(a))live.removeAttribute(a);
   const want=[...fresh.childNodes];
+  const same=(a:Node|undefined,b:Node)=>a instanceof Element&&b instanceof Element&&name(a)===name(b);
   want.forEach((next,i)=>{
+    // What went from before the next one goes, and what came before the one here is put in: neither takes it off the screen.
+    if(live.childNodes[i]&&!same(live.childNodes[i],next)&&[...live.childNodes].slice(i).some(n=>same(n,next)))while(!same(live.childNodes[i],next))live.childNodes[i].remove();
     const at=live.childNodes[i];
     if(!at)live.append(next);
-    else if(at instanceof Element&&next instanceof Element&&name(at)===name(next))settle(at,next);
+    else if(same(at,next))settle(at as Element,next as Element);
+    else if(want.slice(i+1).some(n=>same(at,n)))live.insertBefore(next,at);
     else if(at.nodeType===3&&next.nodeType===3){if(at.nodeValue!==next.nodeValue)at.nodeValue=next.nodeValue;}
     else at.replaceWith(next);
   });

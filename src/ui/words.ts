@@ -264,7 +264,7 @@ export const words={
   'ask.make':pair('What to make: ','만들 것: '),
   'door.open':pair('Agents may change this board','에이전트가 이 보드를 고칠 수 있어요'),
   'door.home':pair('Agents may change your boards','에이전트가 보드를 고칠 수 있어요'),
-  'door.record':pair('This board is a record, so no agent can change it','기록으로 둔 보드라 에이전트도 고칠 수 없어요'),
+  'door.elsewhere':pair('Agents may change your other boards','에이전트가 다른 보드를 고칠 수 있어요'),
   'door.others':pair('Any other agent may change it too','다른 에이전트도 고칠 수 있어요'),
   'chat.none':pair('No agent is connected yet.','아직 연결된 에이전트가 없어요.'),
   'chat.noneText':pair('Connect Claude Code or Codex, and what it does on this board is kept here.','Claude Code나 Codex를 연결하면 그 에이전트가 이 보드에서 한 일이 여기 남아요.'),
