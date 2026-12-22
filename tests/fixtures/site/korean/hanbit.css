@@ -1,0 +1,5 @@
+@charset "euc-kr";
+body { margin: 0; background: #f5f0e8; color: #3b2f2f; font-family: "Nanum Myeongjo", "±¼¸²", serif; font-size: 14px; }
+#wrap { width: 960px; margin: 0 auto; padding: 0 20px; }
+h1 { font-size: 32px; color: #5a3e2b; }
+.gnb a { color: #8b5a2b; }

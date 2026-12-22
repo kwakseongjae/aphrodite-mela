@@ -62,6 +62,9 @@ const FILE_READS=['board_media_import'];
 const PERSONAL_SKILL_FILES=['skills_install','skills_remove'];
 const GRANTED_FILES=['html_import_pick','html_import_take','html_import_read','html_import_media','html_import_finish',
   'html_project_pick','html_project_describe','html_project_check','html_project_inspect','html_project_publish'];
+// Reading another site (0.3-H4): the person's own, from the main window with the shell credential (src-tauri/src/site.rs),
+// with no row, route, tool or control yet. The screens chunk gives them their row; tests/site-channel.test.ts holds the agent side.
+const SITE_COMMANDS=['site_open','site_style','site_file','site_media','site_stage','site_finish','site_close','references_card_keep','references_card'];
 // Each external tool command has one typed caller. Mutations use the existing human row
 // and main-window credential; connect-camps.test exercises all three agent transports.
 const TOOL_COMMANDS=['connect_selected','connect_reconnect','connect_disconnect','connect_inspect','connect_version','connect_limits'];
@@ -222,8 +225,8 @@ test('a listener that leaves the app without a control is caught, directly or th
 test('every Tauri command the interface invokes is classed as leaving the app or not',()=>{
   const invoked=new Set<string>();
   for(const text of Object.values(tree))for(const m of text.matchAll(/\binvoke(?:<[^\n]*?>)?\('([a-z_]+)'/g))invoked.add(m[1]);
-  for(const name of invoked)assert.ok(EXTERNAL_COMMANDS.includes(name)||INTERNAL_COMMANDS.includes(name)||FILE_READS.includes(name)||GRANTED_FILES.includes(name)||PERSONAL_SKILL_FILES.includes(name)||TOOL_COMMANDS.includes(name),`invoke('${name}') is not classed in this test`);
-  assert.deepEqual([...EXTERNAL_COMMANDS,...INTERNAL_COMMANDS,...FILE_READS,...GRANTED_FILES,...PERSONAL_SKILL_FILES,...TOOL_COMMANDS].filter(n=>!invoked.has(n)),[],'no class names a command nothing invokes');
+  for(const name of invoked)assert.ok(EXTERNAL_COMMANDS.includes(name)||INTERNAL_COMMANDS.includes(name)||FILE_READS.includes(name)||GRANTED_FILES.includes(name)||PERSONAL_SKILL_FILES.includes(name)||TOOL_COMMANDS.includes(name)||SITE_COMMANDS.includes(name),`invoke('${name}') is not classed in this test`);
+  assert.deepEqual([...EXTERNAL_COMMANDS,...INTERNAL_COMMANDS,...FILE_READS,...GRANTED_FILES,...PERSONAL_SKILL_FILES,...TOOL_COMMANDS,...SITE_COMMANDS].filter(n=>!invoked.has(n)),[],'no class names a command nothing invokes');
 });
 
 /* 0.3-P2-fix1 #11: media_add with a path copies a file an agent names on this Mac onto the board, where
@@ -264,6 +267,19 @@ test('granted-file IPC is invoked only from the native import module, including 
   checkOwners(tree);
   const duplicate = {...tree, 'second.ts': "invoke('html_import_read', args)"};
   assert.throws(() => checkOwners(duplicate), /html_import_read/);
+});
+
+test('site reading IPC is invoked only from the site adapter, including a second caller', () => {
+  function checkOwners(files: Record<string, string>) {
+    for (const name of SITE_COMMANDS) {
+      const owners = Object.entries(files).filter(([, source]) =>
+        [...source.matchAll(/\binvoke(?:<[^\n]*?>)?\(\s*['"]([a-z_]+)['"]/g)].some(m => m[1] === name)
+      ).map(([path]) => path);
+      assert.deepEqual(owners, ['site/native.ts'], name);
+    }
+  }
+  checkOwners(tree);
+  assert.throws(() => checkOwners({...tree, 'main.ts': tree['main.ts'] + "\ninvoke('site_open', args)"}), /site_open/);
 });
 
 test('personal skill file commands only originate in the skill book native adapter',()=>{

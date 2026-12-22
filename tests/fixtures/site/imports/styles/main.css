@@ -1,0 +1,3 @@
+@import url("base.css");
+@import "theme/colors.css" screen;
+h1 { font-size: 48px; }

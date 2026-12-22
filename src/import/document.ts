@@ -33,12 +33,28 @@ export function encodingLabel(label?: string): string | undefined {
   try { return new TextDecoder(label).encoding; } catch { return; }
 }
 
-export function decode(bytes: Uint8Array, format: 'html' | 'css' | 'script', fallback = 'utf-8') {
+/** The charset a document declares, as a browser's prescan finds it: the first `<meta charset>`, or `<meta http-equiv="content-type"
+ *  content="…; charset=…">` (the form older pages use), that names one it knows. */
+function declared(nodes: Element[]) {
+  for (const e of nodes) {
+    if (e.tagName !== 'meta' || !inDocument(e)) continue;
+    const pragma = attr(e, 'http-equiv')?.trim().toLowerCase() === 'content-type' ? attr(e, 'content')?.match(/charset\s*=\s*["']?([^"';\s]+)/i)?.[1] : undefined;
+    const found = encodingLabel(attr(e, 'charset') ?? pragma);
+    if (found) return found;
+  }
+}
+
+/** `transport` is what the network said about bytes from a site (src/site/). They are read as a browser reads them: a byte-order
+ *  mark, then the header's charset when it names one, then the document's own first declaration, then the fallback. Without it,
+ *  decoding is as it always was. */
+export function decode(bytes: Uint8Array, format: 'html' | 'css' | 'script', fallback = 'utf-8', transport?: {charset?: string | null}) {
   if (bytes.length > MAX_TEXT_BYTES) throw 'too_large';
+  const header = transport && encodingLabel(transport.charset ?? undefined);
   let encoding = fallback;
   if (bytes[0] === 0xff && bytes[1] === 0xfe) encoding = 'utf-16le';
   else if (bytes[0] === 0xfe && bytes[1] === 0xff) encoding = 'utf-16be';
   else if (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) encoding = 'utf-8';
+  else if (header) encoding = header;
   else if (format === 'css') {
     const declaration = new TextDecoder().decode(bytes.subarray(0, 1024)).match(/^@charset "([\x21-\x7e]+)";/);
     const label = encodingLabel(declaration?.[1]);
@@ -46,8 +62,8 @@ export function decode(bytes: Uint8Array, format: 'html' | 'css' | 'script', fal
   } else if (format === 'html') {
     const text = new TextDecoder().decode(bytes);
     if (/<meta[\t\n\f\r />]/i.test(text) && /charset/i.test(text)) {
-      const meta = elements(text).find(e => e.tagName === 'meta' && attr(e, 'charset') && inDocument(e));
-      encoding = encodingLabel(meta && attr(meta, 'charset')) ?? 'utf-8';
+      const nodes = elements(text), meta = nodes.find(e => e.tagName === 'meta' && attr(e, 'charset') && inDocument(e));
+      encoding = transport ? declared(nodes) ?? encoding : encodingLabel(meta && attr(meta, 'charset')) ?? 'utf-8';
     }
     // Without a BOM an HTML declaration for either UTF-16 encoding means UTF-8.
     if (encoding === 'utf-8' || encoding.startsWith('utf-16')) return {text, encoding: 'utf-8'};

@@ -17,6 +17,7 @@ use tauri::{AppHandle, Manager};
 use crate::image_library::{base64_decode, base64_encode, content_id, extension, safe_scope, sniff};
 
 mod fetch;
+pub(crate) mod site;
 
 const FOLDER: &str = "references";
 const INDEX: &str = "index.json";
@@ -31,15 +32,20 @@ const MAX_NOTE: usize = 4000;
 const MAX_URL: usize = 2000;
 const MAX_TAGS: usize = 12;
 const MAX_TAG: usize = 40;
+/// Site cards (0.3-H4), one JSON file per entry beside the index. The index entry is the one `references_add` writes.
+const CARDS: &str = "cards";
+/// Measured values and labelled guesses about one address (src/site/card.ts), capped as JSON.
+const MAX_CARD_BYTES: usize = 16 * 1024;
+const CARD_SCHEMA: &str = "aphrodite.site-card/1";
 
-fn archive_dir(app: &AppHandle) -> Result<PathBuf, String> {
+fn archive_dir<R: tauri::Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?.join(FOLDER);
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir)
 }
 
 /// The shared archive, or the one kept with a single project.
-fn scope_dir(app: &AppHandle, project: Option<&str>) -> Result<PathBuf, String> {
+fn scope_dir<R: tauri::Runtime>(app: &AppHandle<R>, project: Option<&str>) -> Result<PathBuf, String> {
     let base = archive_dir(app)?;
     let dir = match project {
         None => base,
@@ -50,7 +56,7 @@ fn scope_dir(app: &AppHandle, project: Option<&str>) -> Result<PathBuf, String> 
 }
 
 /// Both scopes, nearest first, so a project's own entry wins over a shared one with the same id.
-fn scopes(app: &AppHandle, project: Option<&str>) -> Result<Vec<(String, PathBuf)>, String> {
+fn scopes<R: tauri::Runtime>(app: &AppHandle<R>, project: Option<&str>) -> Result<Vec<(String, PathBuf)>, String> {
     let mut out = Vec::new();
     if let Some(id) = project {
         out.push(("project".to_string(), scope_dir(app, Some(id))?));
@@ -149,7 +155,7 @@ fn now_iso() -> String {
 
 /// Everything in both scopes, newest first.
 #[tauri::command]
-pub fn references_list(app: AppHandle, project: Option<String>) -> Result<Value, String> {
+pub fn references_list<R: tauri::Runtime>(app: AppHandle<R>, project: Option<String>) -> Result<Value, String> {
     let mut out: Vec<Value> = Vec::new();
     let mut seen: Vec<String> = Vec::new();
     for (scope, dir) in scopes(&app, project.as_deref())? {
@@ -195,8 +201,11 @@ pub fn references_poster(app: AppHandle, id: String, project: Option<String>) ->
 /// Adds one entry. A poster, when given, is stored by the hash of its bytes, so the same picture
 /// saved twice costs one file.
 #[tauri::command]
-pub fn references_add(app: AppHandle, item: Value, project: Option<String>) -> Result<Value, String> {
-    let dir = scope_dir(&app, project.as_deref())?;
+pub fn references_add<R: tauri::Runtime>(app: AppHandle<R>, item: Value, project: Option<String>) -> Result<Value, String> {
+    add(&scope_dir(&app, project.as_deref())?, &item)
+}
+
+fn add(dir: &Path, item: &Value) -> Result<Value, String> {
     let kind = clean_kind(item.get("kind").and_then(Value::as_str).unwrap_or("note"));
     let url = clamp(item.get("url"), MAX_URL);
     if !url.is_empty() && !safe_url(&url) {
@@ -235,7 +244,7 @@ pub fn references_add(app: AppHandle, item: Value, project: Option<String>) -> R
     } else {
         // The stamp is only good to the second, so two notes written in the same second collided and
         // the later one replaced the earlier. The count of what is already filed separates them.
-        content_id(format!("{title}{note}{}{}", now_iso(), read_index(&dir).len()).as_bytes())
+        content_id(format!("{title}{note}{}{}", now_iso(), read_index(dir).len()).as_bytes())
     };
 
     let entry = json!({
@@ -251,28 +260,43 @@ pub fn references_add(app: AppHandle, item: Value, project: Option<String>) -> R
         "alive": item.get("alive").and_then(Value::as_bool).unwrap_or(true),
     });
 
-    let mut entries = read_index(&dir);
+    let mut entries = read_index(dir);
     // Saving the same thing twice updates it in place rather than growing a second card.
     entries.retain(|e| e.get("id").and_then(Value::as_str) != Some(id.as_str()));
     entries.push(entry.clone());
+    let mut drained = Vec::new();
     if entries.len() > MAX_ENTRIES {
         let excess = entries.len() - MAX_ENTRIES;
-        entries.drain(0..excess);
+        drained = entries.drain(0..excess).collect();
     }
-    write_index(&dir, &entries)?;
+    write_index(dir, &entries)?;
+    for gone in drained {
+        if let Some(id) = gone.get("id").and_then(Value::as_str) {
+            forget_card(dir, id);
+        }
+    }
     Ok(entry)
 }
 
 /// Removes an entry, and the poster with it when nothing else points at those bytes.
 #[tauri::command]
-pub fn references_delete(app: AppHandle, id: String, project: Option<String>) -> Result<Value, String> {
-    let dir = scope_dir(&app, project.as_deref())?;
+pub fn references_delete<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, import: tauri::State<'_, crate::import::ImportState>, id: String, project: Option<String>, shell: Option<String>) -> Result<Value, String> {
+    // Only the person's own delete carries the shell credential (src/workspace/archive.ts), and only it takes a card with the
+    // entry: an agent's unkeep leaves the card kept for that address, and its reply is the same either way.
+    let person = match shell {
+        Some(shell) => { import.shell(&window, &shell)?; true }
+        None => false,
+    };
+    let dir = scope_dir(window.app_handle(), project.as_deref())?;
     let mut entries = read_index(&dir);
     let Some(position) = entries.iter().position(|e| e.get("id").and_then(Value::as_str) == Some(id.as_str())) else {
         return Err("no reference with that id in this scope".into());
     };
     let gone = entries.remove(position);
     write_index(&dir, &entries)?;
+    if person {
+        forget_card(&dir, &id);
+    }
 
     if let Some(poster) = gone.get("poster").and_then(Value::as_str).filter(|p| !p.is_empty()) {
         let still_used = entries
@@ -289,6 +313,79 @@ pub fn references_delete(app: AppHandle, id: String, project: Option<String>) ->
         }
     }
     Ok(json!({"removed": id}))
+}
+
+fn card_file(dir: &Path, id: &str) -> Option<PathBuf> {
+    safe_scope(id).map(|id| dir.join(CARDS).join(format!("{id}.json")))
+}
+
+fn forget_card(dir: &Path, id: &str) {
+    if let Some(path) = card_file(dir, id) {
+        let _ = fs::remove_file(path);
+    }
+}
+
+/// Keeps a site card with its address's entry (0.3-H4). The entry is the one `references_add` writes, so the list, and what an
+/// agent reads of it, are the same with a card or without one. The card sits beside it, and only the person's shell writes or
+/// reads it. Handing cards to agents is the next chunk's, with the marking its page text already carries.
+#[tauri::command]
+pub fn references_card_keep<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, import: tauri::State<'_, crate::import::ImportState>, shell: String, item: Value, card: Value, project: Option<String>) -> Result<Value, String> {
+    import.shell(&window, &shell)?;
+    if card.get("schema").and_then(Value::as_str) != Some(CARD_SCHEMA) {
+        return Err("invalid_card".into());
+    }
+    let body = serde_json::to_vec(&card).map_err(|e| e.to_string())?;
+    if body.len() > MAX_CARD_BYTES {
+        return Err("card_too_large".into());
+    }
+    let mut item = item;
+    item["kind"] = json!("link");
+    let dir = scope_dir(window.app_handle(), project.as_deref())?;
+    // An address the person keeps already keeps its entry as it is: the card goes beside it. Addresses are compared as a
+    // browser reads them, so "https://site.example" and "https://site.example/" are one address.
+    let url = item.get("url").and_then(Value::as_str).unwrap_or_default().to_string();
+    // A card is for a web address: without one it could match any entry with no address, such as a note.
+    if url.is_empty() || !safe_url(&url) {
+        return Err("no_web_address".into());
+    }
+    let same = |kept: &str| match (tauri::Url::parse(kept), tauri::Url::parse(&url)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => kept == url,
+    };
+    let existing = read_index(&dir).into_iter().find(|e| e.get("url").and_then(Value::as_str).is_some_and(same));
+    let entry = match existing {
+        Some(entry) => entry,
+        None => add(&dir, &item)?,
+    };
+    let path = card_file(&dir, entry["id"].as_str().unwrap_or_default()).ok_or("invalid_card_id")?;
+    let folder = dir.join(CARDS);
+    fs::create_dir_all(&folder).map_err(|e| e.to_string())?;
+    let mut tmp = tempfile::NamedTempFile::new_in(&folder).map_err(|e| e.to_string())?;
+    tmp.write_all(&body).map_err(|e| e.to_string())?;
+    tmp.as_file().sync_all().map_err(|e| e.to_string())?;
+    tmp.persist(path).map_err(|e| e.to_string())?;
+    Ok(entry)
+}
+
+/// One entry's site card, nearest scope first. A card is attached only while an entry holds its address.
+#[tauri::command]
+pub fn references_card<R: tauri::Runtime>(window: tauri::WebviewWindow<R>, import: tauri::State<'_, crate::import::ImportState>, shell: String, id: String, project: Option<String>) -> Result<Value, String> {
+    import.shell(&window, &shell)?;
+    if safe_scope(&id).is_none() {
+        return Err("invalid_card_id".into());
+    }
+    for (_, dir) in scopes(window.app_handle(), project.as_deref())? {
+        if !read_index(&dir).iter().any(|e| e.get("id").and_then(Value::as_str) == Some(id.as_str())) {
+            continue;
+        }
+        let Some(path) = card_file(&dir, &id) else { continue };
+        let Ok(text) = fs::read_to_string(&path) else { continue };
+        if text.len() > MAX_CARD_BYTES {
+            return Err("card_too_large".into());
+        }
+        return serde_json::from_str(&text).map_err(|_| "damaged_card".into());
+    }
+    Err("no_card".into())
 }
 
 // ── Looking a link up ────────────────────────────────────────────────────────────────────────────
@@ -464,6 +561,151 @@ mod tests {
         let day: u32 = stamp[8..10].parse().unwrap();
         assert!((1..=12).contains(&month), "{stamp}");
         assert!((1..=31).contains(&day), "{stamp}");
+    }
+
+    fn archive_app(data: &Path) -> (tauri::App<tauri::test::MockRuntime>, tauri::WebviewWindow<tauri::test::MockRuntime>, tauri::WebviewWindow<tauri::test::MockRuntime>) {
+        let mut context = tauri::test::mock_context(tauri::test::noop_assets());
+        context.config_mut().identifier = data.to_str().unwrap().into();
+        let app = tauri::test::mock_builder()
+            .manage(crate::import::ImportState::new("shell".into()))
+            .build(context)
+            .unwrap();
+        let main = tauri::WebviewWindowBuilder::new(&app, "main", Default::default()).build().unwrap();
+        let other = tauri::WebviewWindowBuilder::new(&app, "other", Default::default()).build().unwrap();
+        (app, main, other)
+    }
+
+    fn without_stamps(list: Value) -> Value {
+        let mut list = list;
+        for entry in list["entries"].as_array_mut().unwrap() {
+            entry.as_object_mut().unwrap().remove("addedAt");
+        }
+        list
+    }
+
+    #[test]
+    fn a_site_card_sits_beside_its_entry_and_what_an_agent_lists_does_not_change() {
+        let data = tempfile::tempdir().unwrap();
+        let (app, main, other) = archive_app(data.path());
+        let item = json!({"kind": "link", "url": "https://site.example/", "title": "Site", "addedBy": "you"});
+        let card = json!({"schema": CARD_SCHEMA, "identity": {"title": {"value": "Site", "from": "page-words"}}});
+        for (window, shell) in [(&other, "shell"), (&main, "not-the-shell")] {
+            let kept = references_card_keep(window.clone(), app.state(), shell.into(), item.clone(), card.clone(), None);
+            assert_eq!(kept.err().as_deref(), Some("person_only"));
+            assert_eq!(references_card(window.clone(), app.state(), shell.into(), "0123456789abcdef".into(), None).err().as_deref(), Some("person_only"));
+        }
+        let plain = references_add(app.handle().clone(), item.clone(), None).unwrap();
+        let before = without_stamps(references_list(app.handle().clone(), None).unwrap());
+        let id = plain["id"].as_str().unwrap().to_string();
+        let kept = references_card_keep(main.clone(), app.state(), "shell".into(), item.clone(), card.clone(), None).unwrap();
+        assert_eq!(kept["id"], plain["id"], "the card is kept with the address's own entry");
+        assert_eq!(without_stamps(references_list(app.handle().clone(), None).unwrap()), before, "the list holds no card and no mark of one");
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card);
+        // An agent keeps the same address again through references_add, as its keep route does: the card stays the person's.
+        references_add(app.handle().clone(), json!({"url": "https://site.example/", "title": "Mine now", "addedBy": "agent"}), None).unwrap();
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card);
+        references_delete(main.clone(), app.state(), id.clone(), None, Some("shell".into())).unwrap();
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).err().as_deref(), Some("no_card"));
+        assert!(!data.path().join(FOLDER).join(CARDS).join(format!("{id}.json")).exists(), "deleting the entry takes its card");
+    }
+
+    #[test]
+    fn keeping_a_card_leaves_the_person_s_own_entry_as_it_was() {
+        let data = tempfile::tempdir().unwrap();
+        let (app, main, _) = archive_app(data.path());
+        let png = [0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13];
+        let mine = json!({"kind": "link", "url": "https://site.example", "title": "Mine", "note": "the type I liked", "tags": ["type", "serif"],
+            "poster": base64_encode(&png), "addedBy": "human"});
+        let entry = references_add(app.handle().clone(), mine, None).unwrap();
+        let before = references_list(app.handle().clone(), None).unwrap();
+        let card = json!({"schema": CARD_SCHEMA, "identity": {}});
+        // The card's address is the reader's normal form of the same address.
+        let kept = references_card_keep(main.clone(), app.state(), "shell".into(), json!({"url": "https://site.example/", "title": "Site", "addedBy": "human"}), card.clone(), None).unwrap();
+        assert_eq!(kept["id"], entry["id"], "the card goes beside the person's entry, not into a second one");
+        assert_eq!(references_list(app.handle().clone(), None).unwrap(), before, "note, tags, poster, title and when it was kept all stay");
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), entry["id"].as_str().unwrap().into(), None).unwrap(), card);
+    }
+
+    #[test]
+    fn an_agent_s_unkeep_leaves_the_person_s_card_and_its_reply_says_nothing_of_it() {
+        let data = tempfile::tempdir().unwrap();
+        let (app, main, _) = archive_app(data.path());
+        let card = json!({"schema": CARD_SCHEMA, "identity": {}});
+        let with = references_card_keep(main.clone(), app.state(), "shell".into(), json!({"url": "https://carded.example/"}), card.clone(), None).unwrap();
+        let without = references_add(app.handle().clone(), json!({"kind": "link", "url": "https://plain.example/"}), None).unwrap();
+        let id = with["id"].as_str().unwrap().to_string();
+        // The agent's unkeep reaches this command with no credential (src/main.ts, unkeep).
+        let reply = references_delete(main.clone(), app.state(), id.clone(), None, None).unwrap();
+        let plain = references_delete(main.clone(), app.state(), without["id"].as_str().unwrap().into(), None, None).unwrap();
+        assert_eq!(reply, json!({"removed": id}));
+        assert_eq!(plain.as_object().unwrap().keys().collect::<Vec<_>>(), reply.as_object().unwrap().keys().collect::<Vec<_>>(), "the same reply with a card or without");
+        assert!(card_file(&data.path().join(FOLDER), &id).unwrap().exists(), "the person's card is still kept for that address");
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).err().as_deref(), Some("no_card"), "while no entry holds it");
+        // Kept again, by anyone, the address has its card again.
+        references_add(app.handle().clone(), json!({"kind": "link", "url": "https://carded.example/", "addedBy": "agent"}), None).unwrap();
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card);
+        // A credential that is not the shell's removes nothing.
+        assert_eq!(references_delete(main.clone(), app.state(), id.clone(), None, Some("forged".into())).err().as_deref(), Some("person_only"));
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card);
+        // Only the person's own delete takes the card with the entry.
+        references_delete(main.clone(), app.state(), id.clone(), None, Some("shell".into())).unwrap();
+        assert!(!card_file(&data.path().join(FOLDER), &id).unwrap().exists());
+    }
+
+    #[test]
+    fn a_card_without_a_web_address_attaches_to_nothing() {
+        let data = tempfile::tempdir().unwrap();
+        let (app, main, _) = archive_app(data.path());
+        let note = references_add(app.handle().clone(), json!({"kind": "note", "note": "a note with no address"}), None).unwrap();
+        let card = json!({"schema": CARD_SCHEMA, "identity": {}});
+        for url in [json!(""), json!(null), json!("javascript:a()"), json!("file:///etc/hosts")] {
+            let kept = references_card_keep(main.clone(), app.state(), "shell".into(), json!({"url": url}), card.clone(), None);
+            assert_eq!(kept.err().as_deref(), Some("no_web_address"), "{url}");
+        }
+        assert!(!data.path().join(FOLDER).join(CARDS).exists() || fs::read_dir(data.path().join(FOLDER).join(CARDS)).unwrap().next().is_none(), "no card was written");
+        assert_eq!(read_index(&data.path().join(FOLDER)), vec![note], "the note is as it was");
+    }
+
+    #[test]
+    fn a_card_is_capped_shaped_and_named_by_an_entry_id() {
+        let data = tempfile::tempdir().unwrap();
+        let (app, main, _) = archive_app(data.path());
+        let item = json!({"url": "https://site.example/"});
+        let keep = |card: Value| references_card_keep(main.clone(), app.state(), "shell".into(), item.clone(), card, None).err();
+        // A card of exactly so many bytes as JSON.
+        let card_of = |total: usize| {
+            let base = serde_json::to_vec(&json!({"schema": CARD_SCHEMA, "pad": ""})).unwrap().len();
+            json!({"schema": CARD_SCHEMA, "pad": "x".repeat(total - base)})
+        };
+        assert_eq!(keep(card_of(16_385)).as_deref(), Some("card_too_large"));
+        assert_eq!(keep(json!({"identity": {}})).as_deref(), Some("invalid_card"));
+        assert_eq!(keep(json!("a card")).as_deref(), Some("invalid_card"));
+        assert!(read_index(&data.path().join(FOLDER)).is_empty(), "a refused card files no entry");
+        for id in ["../index", "a/b", ""] {
+            assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.into(), None).err().as_deref(), Some("invalid_card_id"), "{id}");
+        }
+        // 16,384 bytes is kept and read back; one byte more is refused on the way in and on the way out.
+        let entry = references_card_keep(main.clone(), app.state(), "shell".into(), item.clone(), card_of(16_384), None).unwrap();
+        let id = entry["id"].as_str().unwrap().to_string();
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).unwrap(), card_of(16_384));
+        fs::write(card_file(&data.path().join(FOLDER), &id).unwrap(), serde_json::to_vec(&card_of(16_385)).unwrap()).unwrap();
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id.clone(), None).err().as_deref(), Some("card_too_large"));
+        fs::write(card_file(&data.path().join(FOLDER), &id).unwrap(), "{ not json").unwrap();
+        assert_eq!(references_card(main.clone(), app.state(), "shell".into(), id, None).err().as_deref(), Some("damaged_card"), "codes, not sentences");
+    }
+
+    #[test]
+    fn the_oldest_entries_leave_with_their_cards() {
+        let dir = tempfile::tempdir().unwrap();
+        let entries: Vec<Value> = (0..MAX_ENTRIES).map(|i| json!({"id": format!("{i:016x}"), "kind": "note", "note": "n"})).collect();
+        write_index(dir.path(), &entries).unwrap();
+        fs::create_dir_all(dir.path().join(CARDS)).unwrap();
+        for id in [format!("{:016x}", 0), format!("{:016x}", 1)] {
+            fs::write(card_file(dir.path(), &id).unwrap(), "{}").unwrap();
+        }
+        add(dir.path(), &json!({"kind": "note", "note": "one more"})).unwrap();
+        assert!(!card_file(dir.path(), &format!("{:016x}", 0)).unwrap().exists(), "the drained entry's card goes with it");
+        assert!(card_file(dir.path(), &format!("{:016x}", 1)).unwrap().exists(), "a kept entry keeps its card");
     }
 
     #[test]
