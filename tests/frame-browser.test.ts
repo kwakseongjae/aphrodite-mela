@@ -182,8 +182,11 @@ for(const language of ['ko','en'] as const)test('pinned, each top piece lies who
     const {page}=isolated;await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');
     await page.evaluate(l=>{localStorage.setItem('aphrodite-ui-language',l);localStorage.setItem('aphrodite-pins-v1',JSON.stringify({panel:true,card:true}));},language);await page.reload();
     await page.evaluate("scene.board('A very long board name that would never fit beside the button and the mark')");await panelOpen(page);await page.keyboard.press('Meta+0');
-    for(const width of [1024,1100,1101,1280,1440,1920]){
+    for(const held of [false,true])for(const width of [1024,1100,1101,1280,1440,1920]){
+      // 보기 전용 and a save that did not land take room beside the name, and the name is still there to press.
+      if(held&&width===1024){await page.evaluate("scene.act({action:'view-only'},false)");await page.evaluate(()=>{const s=document.querySelector<HTMLElement>('.ui-cluster-left [data-save-badge]')!;s.dataset.saveBadge='unsaved';s.lastElementChild!.textContent=document.documentElement.lang==='ko'?'저장 안 됨':'Unsaved';});}
       await page.setViewportSize({width,height:800});await page.waitForTimeout(300);
+      if(held)assert.deepEqual(await page.evaluate(()=>['.ui-cluster-lock','[data-save-badge="unsaved"]','.ui-cluster-name'].map(s=>document.querySelector('.ui-cluster-left '+s)!.getBoundingClientRect().width>=(s==='.ui-cluster-name'?48:16))),[true,true,true],language+' at '+width);
       const at=await page.evaluate(()=>{const [l,r,p,c]=['.ui-cluster-left','.ui-cluster-right','.ui-frame-panel','.ui-frame-card'].map(s=>document.querySelector(s)!.getBoundingClientRect());
         return {left:[l.left-p.left,p.right-l.right],right:[r.left-c.left,c.right-r.right],out:[...document.querySelectorAll('.ui-cluster button,.ui-cluster a')].filter(el=>{const b=el.getBoundingClientRect(),box=el.closest('.ui-cluster-left')?p:c;return b.width>0&&(b.left<box.left||b.right>box.right);}).map(el=>el.getAttribute('aria-label'))};});
       assert.ok([...at.left,...at.right].every(gap=>gap>=8)&&!at.out.length,language+' at '+width+': '+JSON.stringify(at));
