@@ -75,8 +75,8 @@ const before:Record<string,string[]>={
   storage:["copy-storage-path","hub-backup","hub-recovery"],
 };
 
-/** Controls deliberately removed from home (0.3-N7b: the taste row left both help menus). */
-const removed=new Set(['taste']);
+/** Controls deliberately removed from home (0.3-N7b: the taste row left both help menus; 0.3-LG: the brand kit went with the section tools). */
+const removed=new Set(['taste','brand-kit']);
 
 export function dropped(){
   return Object.entries(before).flatMap(([state,was])=>{const now=new Set(reachable(states[state]()));return was.filter(x=>!removed.has(x)&&!now.has(x)).map(x=>state+': '+x);});

@@ -271,7 +271,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-modal.ui-modal-xl { width: var(--ui-modal-w-xl); }
 .ui-modal-body { flex: 1 1 auto; min-height: 0; overflow: auto; padding: var(--ui-space-5); }
 .ui-modal-title { margin: 0; font-size: var(--ui-text-15); line-height: var(--ui-lh-15); font-weight: var(--ui-w-semibold); }
-.ui-modal-text { margin: var(--ui-space-2) 0 0; color: var(--ui-text-2); }
+.ui-modal-text { margin: var(--ui-space-2) 0 0; color: var(--ui-text-2); text-wrap: pretty; }
 .ui-modal-foot { display: flex; justify-content: flex-end; gap: var(--ui-space-2); padding: var(--ui-space-3) var(--ui-space-5); border-top: var(--ui-hairline) solid var(--ui-line); background: var(--ui-bg-panel); }
 
 /* ── Panel header, list rows, cards ────────────────────────────── */
@@ -532,7 +532,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-empty > .ui-icon { width: var(--ui-icon-20); height: var(--ui-icon-20); color: var(--ui-text-2); }
 .ui-empty-art { display: block; width: calc(var(--ui-space-7) * 2 + var(--ui-space-4)); height: auto; }
 .ui-empty-title { margin: 0; font-size: var(--ui-text-15); line-height: var(--ui-lh-15); font-weight: var(--ui-w-semibold); }
-.ui-empty-text { margin: 0; max-width: calc(var(--ui-space-7) * 8); color: var(--ui-text-2); }
+.ui-empty-text { margin: 0; max-width: calc(var(--ui-space-7) * 8); color: var(--ui-text-2); text-wrap: pretty; }
 .ui-empty-actions { display: flex; gap: var(--ui-space-2); margin-top: var(--ui-space-2); }
 
 /* The bar over one page shown alone: back, where it came from, its name and size, then its actions. */
