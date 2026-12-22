@@ -234,6 +234,9 @@ test('whatever the person does with the board ends the board\'s own move at once
     const acts:Record<string,()=>Promise<unknown>>={
       'a wheel':()=>page.mouse.wheel(12,0),
       'a pinch':async()=>{await page.keyboard.down('Control');await page.mouse.wheel(0,-4);await page.keyboard.up('Control');},
+      // A Mac's trackpad pinch comes as gestures, and no key or wheel with them.
+      'a trackpad pinch that starts':()=>page.evaluate(()=>{document.querySelector('#canvas-scroll')!.dispatchEvent(new Event('gesturestart',{bubbles:true,cancelable:true}));}),
+      'a trackpad pinch that goes on':()=>page.evaluate(()=>{document.querySelector('#canvas-scroll')!.dispatchEvent(Object.assign(new Event('gesturechange',{bubbles:true,cancelable:true}),{scale:1.05,clientX:600,clientY:500}));}),
       'a key':()=>page.keyboard.press('Shift'),
       'a press':async()=>{await page.mouse.down({button:'middle'});await page.mouse.up({button:'middle'});},
       'a press that is held':()=>page.mouse.down({button:'middle'}),
