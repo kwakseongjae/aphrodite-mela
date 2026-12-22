@@ -1131,6 +1131,7 @@ function render(d?:Dispatch) {
   document.documentElement.lang=uiLanguage;
   if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();hydrateIcons();syncStateAttributes();return;}
   const page = currentPage(project), approved = isApproved(project);
+  syncPagePick();
   // A board is one project's: what the person had gone into, and the frames kept by page id, stay with it (a copy has the same ids).
   // A page wall that did not answer is asked again when a board is opened (src/free-page.ts WALL_ASKS); one that read back no answers at once.
   if(boardProject!==project.id){boardProject=project.id;enteredPage='';if(pageWallKnown===false)pageWallKnown=undefined;}
@@ -1198,7 +1199,7 @@ let panelView:PanelView=(()=>{try{const v=store.getItem('aphrodite-panel-view-v1
 let pins:{panel:boolean;card:boolean}=(()=>{try{const v=JSON.parse(store.getItem('aphrodite-pins-v1')||'{}');return {panel:v.panel===true,card:v.card===true};}catch{return {panel:false,card:false};}})();
 function savePins(){try{store.setItem('aphrodite-pins-v1',JSON.stringify(pins));}catch{/* holds for this launch */}}
 let bare=false,cardOpen=false,cardLeaving=false,cardTimer=0,cardArriving=false,arriveTimer=0;
-/** 0.3-N5: the page itself selected by its name, apart from the page that is open; while it is, no block is selected and the card starts with the page. */
+/** 0.3-SF: the page the card shows, whichever way the card was opened, and none while a block is selected or the card is put away; the card starts with the page. Written by syncPagePick alone. */
 let pagePicked='';
 /** The page's size beside its name; on the open page it is the button that opens the page width menu. */
 function frameSizeHtml(p:Page,f:FrameLayout,w:number,menu:boolean,item:boolean){const text=`${w} × ${item?f.height??FREE_PAGE_HEIGHT:word('frame.autoHeight',uiLanguage)}`;return menu?`<button type="button" class="ui-frame-size ui-frame-size-btn" data-pop="frame-width" data-frame-preset="${esc(p.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(word('frame.widthMenu',uiLanguage))} · ${esc(text)}" data-tip="${esc(word('frame.widthMenu',uiLanguage))}">${esc(text)}</button>`:`<span class="ui-frame-size">${esc(text)}</span>`;}
@@ -1206,12 +1207,17 @@ function frameSizeHtml(p:Page,f:FrameLayout,w:number,menu:boolean,item:boolean){
 function widthMenuHtml(){const page=currentPage(project),f=project.space?.frames[page.id];if(!f)return '';return `<p class="ui-menu-label">${esc(word('frame.widthMenu',uiLanguage))}</p>${framePresets.map(o=>`<button type="button" class="ui-menu-item ui-checkable" role="menuitemradio" aria-checked="${o.id===f.preset}" data-action="frame-preset" data-id="${esc(page.id)}" data-preset="${o.id}"><span>${esc(uiLanguage==='ko'?o.ko:o.en)}</span>${o.id===f.preset?checkMark():''}</button>`).join('')}`;}
 /** The page's own rows at the top of the card while the page itself is selected: its width and 이 페이지만 보기. */
 function pagePickedHtml(page:Page){const f=project.space?.frames[page.id],preset=framePresets.find(o=>o.id===f?.preset),l=uiLanguage;return `<section class="ui-card-page" aria-label="${esc(word('card.page',l))}"><h4 class="ui-card-page-title">${esc(word('card.page',l))} · ${esc(page.name)}</h4>${page.media||!preset?'':`<div class="ui-card-page-row"><span>${esc(word('card.pageSize',l))}</span><button type="button" class="ui-btn ui-btn-secondary" data-pop="frame-width" data-frame-preset="${esc(page.id)}" aria-haspopup="menu" aria-expanded="false">${esc(l==='ko'?preset.ko:preset.en)}${icon('chevron-down','ui-icon ui-icon-xs')}</button></div>`}<div class="ui-card-page-row"><span>${esc(word('card.pageView',l))}</span><button type="button" class="ui-btn ui-btn-quiet" data-action="page-view" data-id="${esc(page.id)}">${icon('eye','ui-icon ui-icon-sm')}<span>${esc(word('frame.seeThisPageOnItsOwn',l))}</span></button></div></section>`;}
-/** Shows which page is selected by its name, without drawing the board again. */
+/** The page picked now, read off the card and the selection: whether it changed. */
+function syncPagePick(){const page=shownPage(project),next=screen==='editor'&&cardOpen&&!cardLeaving&&!bare&&!isStarterPage(project,page)&&!page.blocks.some(b=>b.id===selected)?page.id:'';if(next===pagePicked)return false;pagePicked=next;paintPagePick();return true;}
+/** Shows which page is picked, without drawing the board again. */
 function paintPagePick(){app.querySelectorAll<HTMLElement>('.space-frame[data-page-id]').forEach(s=>s.classList.toggle('is-picked',s.dataset.pageId===pagePicked));}
 let nudgeTimer=0,pendingNudgeFrames=0;
 /** The card is up while something is picked or it is pinned; it lingers a moment after the pick goes, and never shows on the board alone. */
 function cardState(){return bare?'hidden':pins.card?'shown':cardOpen?(cardLeaving?'leaving':'shown'):'hidden';}
-function paintFrameState(){const studio=app.querySelector<HTMLElement>('.studio');if(!studio)return;studio.dataset.card=cardState();studio.dataset.cardPin=String(pins.card);studio.dataset.cardArriving=String(cardArriving);syncStateAttributes();}
+function paintFrameState(){const studio=app.querySelector<HTMLElement>('.studio');if(!studio)return;studio.dataset.card=cardState();studio.dataset.cardPin=String(pins.card);studio.dataset.cardArriving=String(cardArriving);
+  // A page just picked puts its rows in the card; a field still being typed in is left first, so its edit is saved.
+  if(syncPagePick()&&pagePicked){const typing=document.activeElement;if(typing instanceof HTMLElement&&typing.closest('.inspector'))typing.blur();paintCard();}
+  syncStateAttributes();}
 /** Opens the panel on one of its views (the person's choice, kept for the next launch). */
 function showView(next:PanelView){panelView=next;try{store.setItem('aphrodite-panel-view-v1',next);}catch{/* holds for this launch */}bare=false;if(panels.left!=='open'){panels={left:'open',right:'open'};savePanels();}}
 /** A double press lands its second press where the first was: as the card comes, it takes no pointer and the board holds still until a double press could no longer be under way; any press in that time keeps the board where it is. */
@@ -1304,12 +1310,12 @@ function paintCard(){
   body.replaceWith(next.querySelector('.card-body')!);decorateInspector(shownPage(project));hydrateIconsIn(aside);syncStateAttributes();
 }
 function selectBlock(id:string,d?:Dispatch){
-  if(id)showCard(id!==selected,d);
+  const moved=id!==selected;
   // A press on the canvas does not always take focus from the field (WebKit keeps it), and a field
   // that is removed while focused never sends `change`. Leaving it first saves the edit, onto the
   // block it was typed into, before `selected` moves on.
   const typing=document.activeElement;if(typing instanceof HTMLElement&&typing.closest('.inspector'))typing.blur();
-  selected=id;if(id)pagePicked='';
+  selected=id;if(id)showCard(moved,d);syncPagePick();
   const canvas=app.querySelector<HTMLElement>('#design-canvas'),aside=app.querySelector<HTMLElement>('.inspector');
   if(screen!=='editor'||!canvas||!aside){render(d);return;}
   const page=currentPage(project);
@@ -1893,7 +1899,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'frame-preset': {const id=el.dataset.id,preset=el.dataset.preset;if(!id){fail('frame-preset requires data.id naming a page.',400);break;}if(!isFramePreset(preset)){fail('frame-preset requires a valid data.preset.',400);break;}if(!project.space?.frames[id]){fail(`No page "${id}" on this board.`,404);break;}commit(()=>{const f=project.space!.frames[id];f.preset=preset;if(preset==='custom')f.width=clampWidth(f.width??1200);else delete f.width;},d,'edit.frame');break;}
     case 'page-view-close': closePageView(); break;
     case 'page-view-edit': {if(leaving||refusal(d,'edit.page-view-edit'))break;const id=pageView?.page;if(!id||!project.pages.some(p=>p.id===id))break;closePageView();if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-view-edit');fitFrame(id,d);break;}
-    case 'page': {const id=el.dataset.id,nav=el.dataset.nav;if(!id){fail('page requires data.id naming a page.',400);break;}if(nav!==undefined&&nav!=='fit'){fail('page data.nav may only be "fit".',400);break;}if(!project.pages.some(p=>p.id===id)){fail(`No page "${id}" on this board.`,404);break;}if(d.author.kind==='agent'){if(pageView?.project===project.id){fail('Cannot switch or fit a page while viewing a page on its own.',409);break;}if(id===project.activePageId&&project.starter!==id&&nav!=='fit'){fail(`Page "${id}" is already the active page.`,409);break;}}showCard(id!==project.activePageId,d);if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(nav==='fit'&&!fitFrame(id,d))fail('Cannot fit that page on the canvas right now.',409);if(el.matches('.space-frame .frame-name')&&project.pages.some(p=>p.id===id)){if(selected)selectBlock('',d);pagePicked=id;paintPagePick();paintCard();}break;}
+    case 'page': {const id=el.dataset.id,nav=el.dataset.nav;if(!id){fail('page requires data.id naming a page.',400);break;}if(nav!==undefined&&nav!=='fit'){fail('page data.nav may only be "fit".',400);break;}if(!project.pages.some(p=>p.id===id)){fail(`No page "${id}" on this board.`,404);break;}if(d.author.kind==='agent'){if(pageView?.project===project.id){fail('Cannot switch or fit a page while viewing a page on its own.',409);break;}if(id===project.activePageId&&project.starter!==id&&nav!=='fit'){fail(`Page "${id}" is already the active page.`,409);break;}}const named=el.matches('.space-frame .frame-name');showCard(id!==project.activePageId,d);if(id!==project.activePageId||project.starter===id)commit(() => { revealStarter(project,id); if(id!==project.activePageId){project.activePageId = id; selected = currentPage(project).blocks[0]?.id ?? '';} }, d, 'edit.page-switch');if(nav==='fit'&&!fitFrame(id,d))fail('Cannot fit that page on the canvas right now.',409);if(named&&selected&&project.pages.some(p=>p.id===id))selectBlock('',d);break;}
     case 'select': {const id=el.dataset.id;if(d.author.kind==='agent'){if(pageView?.project===project.id){fail('Cannot select a block while viewing a page on its own.',409);break;}if(!id||!pageOnScreen().blocks.some(x=>x.id===id)){fail(id?`No block "${id}" on the open page.`:'select requires data.id naming a block on the open page.',404);break;}if(currentPage(project).id!==pageOnScreen().id){fail(`The board's first page has not been opened yet; call act page with "${pageOnScreen().id}" to open the page on screen before selecting a block on it.`,409);break;}}else{if(id===undefined){fail('select requires data.id naming a block.',400);break;}if(id&&!pageOnScreen().blocks.some(x=>x.id===id)){fail(`No block "${id}" on the open page.`,404);break;}}selectBlock(id,d); const target=document.querySelector<HTMLElement>(`[data-block-id="${selected}"]`),scroll=app.querySelector<HTMLElement>('#canvas-scroll');if(target&&scroll){const top=target.getBoundingClientRect().top-scroll.getBoundingClientRect().top+scroll.scrollTop;scroll.scrollTop=Math.max(0,top-40);if(d.surface==='ui')scroll.dispatchEvent(new Event('scroll'));} break;}
     case 'dock-hand': dockTool='hand';render(d);break;
     case 'welcome-sample': {markWelcomed();const sample=sampleProject(uiLanguage);await leave(async()=>{saveLibrary(()=>upsertProject(library,sample,undefined,workspaces.activeId));await bounded(flushDisk());openProject(sample,d);});break;}
@@ -3036,7 +3042,7 @@ function mountSpace(d?:Dispatch){
   spaceAbort?.abort();const space=spaceEl();if(!space)return;
   spaceAbort=new AbortController();const signal=spaceAbort.signal;
   // A press on the empty board puts the card away (after a moment); a pinned card stays.
-  space.addEventListener('pointerdown',e=>{const t=e.target as HTMLElement;if(t===space||t.id==='space-world'){if(pagePicked){pagePicked='';paintPagePick();syncStateAttributes();}hideCardSoon();}},{signal});
+  space.addEventListener('pointerdown',e=>{const t=e.target as HTMLElement;if(t===space||t.id==='space-world')hideCardSoon();},{signal});
   if(cameraProjectId!==project.id){cameraProjectId=project.id;({camera,fit:cameraFitPending}=openingCamera(readCamera(store,project.id)));}
   if(spaceHeld)space.classList.add('pan-ready');
   applyCamera(d);

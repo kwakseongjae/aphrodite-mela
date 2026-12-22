@@ -73,6 +73,8 @@ async function marked(id:string,why:string){
   await picked(id).catch(()=>assert.fail(`${why}: no page is marked`));
   assert.deepEqual(await rings(),[id],`${why}: that page and only that page`);
   assert.equal(await rig.page.locator(`.space-frame[data-page-id="${id}"]`).evaluate(el=>getComputedStyle(el).outlineStyle),'solid',`${why}: the ring is drawn`);
+  const seen=await rig.page.locator(`.space-frame[data-page-id="${id}"]`).evaluate(el=>parseFloat(getComputedStyle(el).outlineWidth)*Number(document.querySelector<HTMLElement>('#app')!.dataset.camera!.split(',')[2]));
+  assert.ok(seen>=1.5&&seen<=2.5,`${why}: the ring is ${seen}px on screen, whatever the zoom`);
   assert.equal(await colour(`.space-frame[data-page-id="${id}"] .ui-frame-name`),await token('--ui-select-text'),`${why}: its name is blue`);
   assert.equal(await rig.page.locator('.studio').getAttribute('data-card'),'shown',`${why}: the card is open`);
   assert.equal(await rig.page.locator(`.ui-frame-card .ui-card-page [data-action="page-view"][data-id="${id}"]`).count(),1,`${why}: the card is that page's`);
