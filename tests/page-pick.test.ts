@@ -114,3 +114,28 @@ test('a pinned card stays when nothing is picked, and marks no page then',async(
   assert.equal(await page.locator('.studio').getAttribute('data-card'),'shown','the pinned card stays');
   await shield('free-1');await marked('free-1','picked under a pinned card');
 });
+
+test('a board opened again, or its duplicate, shows no page as picked, a pinned card included',async()=>{
+  const {page}=rig;await page.evaluate("scene.freePages(['One','Two'])");await page.evaluate('scene.saveHome()');const id=(await board()).id;
+  const byName=async()=>{await press('.space-frame[data-page-id="free-1"] .ui-frame-name');await marked('free-1','by its name');};
+  const home=async()=>{await page.locator('.ui-cluster [data-action="home"]').click();await page.locator('#project-grid').waitFor();};
+  const open=async(id:string,why:string,card='hidden')=>{
+    await page.locator(`[data-project-id="${id}"] [data-action="hub-open"]`).first().click();await page.locator('.ui-rail').waitFor();
+    await unmarked(why);assert.equal(await page.locator('.studio').getAttribute('data-card'),card,why);
+  };
+  await byName();await home();await open(id,'the same board opened again');
+  await byName();await home();
+  await page.locator(`[data-project-id="${id}"] .folio-more > summary`).click();await page.locator(`[data-project-id="${id}"] [data-action="hub-duplicate"]`).click();
+  const copy=await page.locator(`#project-grid [data-project-id]:not([data-project-id="${id}"])`).first().getAttribute('data-project-id');
+  await open(copy!,'its duplicate, whose pages have the same ids');
+  await byName();await press('.ui-frame-card [data-action="card-pin"]');await home();await open(copy!,'with the card pinned','shown');
+});
+
+test('the mark is off while the board is shown alone and while the card is on its way out',async()=>{
+  const {page}=rig;await page.evaluate("scene.freePages(['One','Two'])");
+  await shield('free-0');await marked('free-0','by its body');
+  await page.keyboard.press('Meta+Shift+Backslash');await page.locator('.studio[data-panel="bare"]').waitFor();await unmarked('the board alone, with no card beside it');
+  await page.keyboard.press('Meta+Shift+Backslash');await marked('free-0','and back with its card');
+  const leaving=page.waitForFunction(()=>document.querySelector<HTMLElement>('.studio')!.dataset.card==='leaving'&&!document.querySelector('.space-frame.is-picked'),undefined,{timeout:3_000});
+  await page.locator('#canvas-scroll').click({position:{x:720,y:860}});await leaving.catch(()=>assert.fail('the ring stayed on while the card was leaving'));
+});

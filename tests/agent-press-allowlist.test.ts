@@ -83,11 +83,17 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   const applyImg = agentControlRefusal('apply-sample') ?? '';
   assert.doesNotMatch(applyImg, /reference picture/i, `applyImageRefusal must not mention board reference picture: ${applyImg}`);
   assert.match(applyImg, /aphrodite_apply_edits/);
-  for (const action of ['duplicate-block', 'duplicate-page', 'delete-page', 'collection-image-clear']) {
+  for (const action of ['collection-image-clear']) {
     const msg = agentControlRefusal(action) ?? '';
     assert.doesNotMatch(msg, /not available to agents yet|cannot be set by an agent yet/i, `${action} must not claim unavailability while patch exists: ${msg}`);
     assert.doesNotMatch(msg, /\bpatch\b/i, `${action} must not advertise patch: ${msg}`);
     assert.match(msg, /no named op/i, `${action} must say there is no named op yet: ${msg}`);
+  }
+  // 0.3-N1c: these three have a named op now, and their refusals point at it.
+  for (const [action, op] of [['duplicate-block', 'duplicate'], ['duplicate-page', 'duplicate_page'], ['delete-page', 'delete_page']]) {
+    const msg = agentControlRefusal(action) ?? '';
+    assert.doesNotMatch(msg, /\bpatch\b|no named op/i, `${action} must not advertise patch or say there is no op: ${msg}`);
+    assert.match(msg, new RegExp(`aphrodite_apply_edits with \\{"op":"${op}"`), `${action} must point at the ${op} op: ${msg}`);
   }
   const cmdsRefusal = agentControlRefusal('commands') ?? '';
   assert.doesNotMatch(cmdsRefusal, /action "command"/i, `commandsModalRefusal must not point at action "command": ${cmdsRefusal}`);
@@ -135,9 +141,6 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
       assert.ok(line.includes(name), `generated line must name ${name}: ${line}`);
     }
   }
-  const demoDoc = readFileSync(new URL('../docs/DEMO-ASTRA-5MIN.md', import.meta.url), 'utf8');
-  assert.doesNotMatch(demoDoc, /\/agent\/command/, 'DEMO-ASTRA-5MIN.md must use /agent/act instead of /agent/command');
-  assert.match(demoDoc, /\/agent\/act.*zoom-fit/, 'DEMO-ASTRA-5MIN.md calls act zoom-fit');
 
   // Branch-only schema keys added solely for now-refused screen presses are removed.
   const keysOf = (id: string) => Object.keys((commandById[id].input?.properties as Record<string, unknown> | undefined) ?? {});
@@ -154,8 +157,8 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   assert.deepEqual(keysOf('chrome.library'), [], 'chrome.library returns to NOTHING');
   assert.deepEqual(keysOf('chrome.vault'), [], 'chrome.vault returns to NOTHING');
   assert.deepEqual(keysOf('chrome.language'), [], 'chrome.language returns to NOTHING');
-  // outside.export-files keeps without_history for aphrodite_export_files (download-bundle press is refused).
-  assert.deepEqual(keysOf('outside.export-files'), ['without_history']);
+  // outside.export-files keeps include_history for aphrodite_export_files (download-bundle press is refused).
+  assert.deepEqual(keysOf('outside.export-files'), ['include_history']);
   assert.equal(agentMayPress('download-bundle'), false);
 });
 

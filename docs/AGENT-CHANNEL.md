@@ -25,14 +25,14 @@ Preview writes the same file under `studio.aphrodite.mela.preview`. Each bundled
 Every request needs `Authorization: Bearer <token>` and JSON bodies, and should carry `X-Aphrodite-Agent: <name>` so its edits are named in the receipts. GET routes accept percent-encoded UTF-8 query parameters (up to 200 characters per value; encode spaces as `%20` — a literal `+` is kept as `+`, not turned into a space; malformed `%`, invalid UTF-8, or oversized values answer `400`). Transport-level `400` refusals in the Rust listener (malformed JSON bodies, invalid or oversized query parameters) happen before the app is asked and therefore before the permission door (`423`) is checked. Answers are JSON: `400` malformed or oversized request, `401` wrong token, `410` retired command, `403` reserved for the person, `404` no such route or resource (unknown routes list every route), `409` stale revision, already in that state, or someone else holds the write lease, `423` connection or writing is not open yet, `500` bridge serialization failure, `504` no answer in 30 s.
 
 <!-- generated:channel-summary:start -->
-채널에는 **30 routes**, **29 MCP tools**, **10 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
+채널에는 **30 routes**, **29 MCP tools**, **13 apply ops**가 있다. 표에 있는 경로는 인증 후 사용할 수 있다.
 <!-- generated:channel-summary:end -->
 
 <!-- generated:routes:start -->
 | Route | Input | Does | 권한 |
 |---|---|---|---|
 | `GET /agent/state` | `{}` | Read the app state | 읽기 |
-| `GET /agent/contract` | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected). | 읽기 |
+| `GET /agent/contract` | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames (a new board's empty first page, which the board does not show, marked `hidden`; a proposal naming the page it was made from in `from_page_id`, null with `from_page_gone` when that page is gone), the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected). | 읽기 |
 | `GET /agent/html` | `{page_id, start?, end?}` | Read a page's html — The html of one html page, exactly as it is stored: what to read before you change it, and where to copy the passage you send as `find` to html_replace. | 읽기 |
 | `GET /agent/text` | `{page_id}` | Read the words of a page — What an html page says, without how it is built: headings as #, list items as -, table rows as \| a \| b \|, a paragraph per block. | 읽기 |
 | `GET /agent/changes` | `{since?, include_view?, limit?}` | Read what changed — Every change to the project since a point, in order: who made it (a person, which agent, or unknown for an edit caught after the fact), where it came from, the reason when one was given, which pages and components it touched, and the ops themselves. | 읽기 |
@@ -52,7 +52,7 @@ Every request needs `Authorization: Bearer <token>` and JSON bodies, and should 
 | `POST /agent/keep` | `{url?, title?, note?, tags?, scope?: "project"\|"global"}` | Keep something in the reference archive — Files one thing in the archive: an address, a note about why it works, or both, with tags. | 쓰기 |
 | `POST /agent/unkeep` | `{id}` | Take something back out of the reference archive — Removes one entry by its id, which you get from aphrodite_list_references. | 쓰기 |
 | `POST /agent/system` | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. | 쓰기 |
-| `POST /agent/export` | `{format?: "contract"\|"files", without_history?}` | Read the build contract — The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. · Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. | 읽기 / 쓰기 |
+| `POST /agent/export` | `{format?: "contract"\|"files", include_history?}` | Read the build contract — The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. · Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. | 읽기 / 쓰기 |
 | `GET /agent/skills` | `{}` | List board skills — List the skills this person has turned on for the open board, followed by the other installed prompts. | 읽기 |
 | `GET /agent/skill` | `{name, file?, start?, end?}` | Read a skill — Read an installed author’s Markdown for this board. | 읽기 |
 | `GET /agent/find` | `{query?, scope?: "all"\|"boards"\|"pages"\|"text", project_id?, include_archived?, limit?, offset?}` | Find boards, pages and text on pages — Search across boards (name, brief, system), visible pages (name), and text on HTML or section pages, returning bounded matches and each board's project_id and current revision. | 읽기 (허용 필요) |
@@ -80,6 +80,9 @@ Every request needs `Authorization: Bearer <token>` and JSON bodies, and should 
 | `delete` | `block_id` |
 | `frame` | `preset`, `page_id` |
 | `page` | `name`, `preset`, `page_id` |
+| `duplicate` | `block_id` |
+| `duplicate_page` | `page_id` |
+| `delete_page` | `page_id` |
 <!-- generated:apply-ops:end -->
 
 **컴포넌트를 다시 꾸미겠다고 지우고 새로 넣지 않는다.** `update`의 `variant`가 배치를 바꾸면서 쓴 글과 블록 id를 지킨다. 유효한 이름은 그 컴포넌트의 kind가 정하므로, 틀리면 그 kind가 받는 변형을 전부 나열해 돌려준다.
@@ -126,7 +129,7 @@ await window.aphroditeAgent.run('state');
 | Row | Name / Route | Grade | Surfaces | Input | Description |
 |---|---|---|---|---|---|
 | `read.state` | `GET /agent/state` | read | loopback | `{}` | Read the app state |
-| `read.contract` | `aphrodite_get_contract` · `GET /agent/contract` | read | loopback, mcp, inApp | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected). |
+| `read.contract` | `aphrodite_get_contract` · `GET /agent/contract` | read | loopback, mcp, inApp | `{format?: "concise"\|"detailed", page_id?}` | Read the design contract — What is on the canvas, in design terms: pages as frames (a new board's empty first page, which the board does not show, marked `hidden`; a proposal naming the page it was made from in `from_page_id`, null with `from_page_gone` when that page is gone), the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected). |
 | `read.html` | `aphrodite_get_page_html` · `GET /agent/html` | read | loopback, mcp, inApp | `{page_id, start?, end?}` | Read a page's html — The html of one html page, exactly as it is stored: what to read before you change it, and where to copy the passage you send as `find` to html_replace. |
 | `read.text` | `aphrodite_get_page_text` · `GET /agent/text` | read | loopback, mcp, inApp | `{page_id}` | Read the words of a page — What an html page says, without how it is built: headings as #, list items as -, table rows as \| a \| b \|, a paragraph per block. |
 | `read.changes` | `aphrodite_get_changes` · `GET /agent/changes` | read | loopback, mcp, inApp | `{since?, include_view?, limit?}` | Read what changed — Every change to the project since a point, in order: who made it (a person, which agent, or unknown for an edit caught after the fact), where it came from, the reason when one was given, which pages and components it touched, and the ops themselves. |
@@ -149,7 +152,7 @@ await window.aphroditeAgent.run('state');
 | `outside.unkeep` | `aphrodite_forget_reference` · `POST /agent/unkeep` | outside | ui, loopback, mcp | `{id}` | Take something back out of the reference archive — Removes one entry by its id, which you get from aphrodite_list_references. |
 | `edit.system` | `aphrodite_set_design_system` · `POST /agent/system` | edit | loopback, mcp, inApp | `{id?, markdown?, name?, tokens?, reason, base_revision}` | Change the design system — Repaints the whole project from one of the built-in systems (`mui`, `shadcn`, `seed`, `astryx`, `atelier`, `karrot`, `toss`, `mono`), from a DESIGN.md you pass as `markdown`, or from loose `tokens` such as `{"accent": "#344e41"}`. |
 | `read.export-contract` | `aphrodite_export_contract` · `POST /agent/export` | read | loopback, mcp, inApp | `{}` | Read the build contract — The four documents a build needs, as text you can act on: PROMPT.md, DESIGN.md, tokens.json and the SCENE manifest. |
-| `outside.export-files` | `aphrodite_export_files` · `POST /agent/export` | outside | ui, loopback, mcp, inApp | `{without_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
+| `outside.export-files` | `aphrodite_export_files` · `POST /agent/export` | outside | ui, loopback, mcp, inApp | `{include_history?}` | Write the handoff zip to disk — Write the full handoff bundle (PROMPT.md, DESIGN.md, tokens.json, SCENE.json, rendered HTML and project.aphrodite.json) as a zip through the person's save dialog. |
 | `read.skills` | `aphrodite_list_skills` · `GET /agent/skills` | read | loopback, mcp, inApp | `{}` | List board skills — List the skills this person has turned on for the open board, followed by the other installed prompts. |
 | `read.skill` | `aphrodite_read_skill` · `GET /agent/skill` | read | loopback, mcp, inApp | `{name, file?, start?, end?}` | Read a skill — Read an installed author’s Markdown for this board. |
 | `read.find` | `aphrodite_find` · `GET /agent/find` | read (allowed) | loopback, mcp, inApp | `{query?, scope?: "all"\|"boards"\|"pages"\|"text", project_id?, include_archived?, limit?, offset?}` | Find boards, pages and text on pages — Search across boards (name, brief, system), visible pages (name), and text on HTML or section pages, returning bounded matches and each board's project_id and current revision. |
@@ -177,6 +180,7 @@ await window.aphroditeAgent.run('state');
 | `edit.variant` | screen | edit | ui | `{option?, value?}` | Change the caption or the schedule on a hero’s picture |
 | `edit.layout` | screen | edit | ui | `{layout?, parent?}` | Move a block to another place or frame |
 | `edit.image` | screen | edit | ui | `{image?, index?}` | Put a picture on a component |
+| `edit.reference` | screen (person-only) | edit | ui | `{}` | Take the reference picture off the board |
 | `edit.page-switch` | screen (agent press: `page`) | edit | ui | `{id, nav?: "fit"}` | Go to a page |
 | `edit.page-view-edit` | screen (person-only) | edit | ui | `{}` | Edit the page seen on its own |
 | `edit.page-add` | screen | edit | ui | `{name?, preset?, width?}` | Add a page or a frame |

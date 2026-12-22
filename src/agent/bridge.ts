@@ -27,7 +27,7 @@ export type AgentCommand=
   |{kind:'keep';url?:string;title?:string;note?:string;tags?:string[];scope?:'project'|'global'}
   |{kind:'unkeep';id:string}
   |{kind:'system';id?:string;markdown?:string;name?:string;tokens?:Record<string,unknown>;reason:string;baseRevision:string}
-  |{kind:'export';format?:'contract'|'files';withoutHistory?:boolean}
+  |{kind:'export';format?:'contract'|'files';includeHistory?:boolean}
   |{kind:'find';query:string;scope:'all'|'boards'|'pages'|'text';projectId?:string;includeArchived?:boolean;limit?:number;offset?:number}
   |{kind:'board';name:string;workspaceId?:string}
   |{kind:'rename';projectId?:string;name:string;reason:string;baseRevision:string}
@@ -215,10 +215,12 @@ export function parseAgentCommand(kind:unknown,payload:unknown):{command:AgentCo
     case 'export':{
       const format=p.format===undefined?'contract':p.format==='contract'||p.format==='files'?p.format:undefined;
       if(!format)return {error:'export format must be "contract" or "files"'};
-      const rawHistory=p.without_history??p.withoutHistory;
-      if(rawHistory!==undefined&&typeof rawHistory!=='boolean')return {error:'export without_history must be true or false'};
-      if(rawHistory!==undefined&&format!=='files')return {error:'without_history belongs to format "files", not "contract".'};
-      return {command:{kind:'export',format,...(rawHistory?{withoutHistory:true}:{})}};
+      const history=p.include_history??p.includeHistory;
+      if(history!==undefined&&typeof history!=='boolean')return {error:'export include_history must be true or false'};
+      if(history!==undefined&&format!=='files')return {error:'include_history belongs to format "files", not "contract".'};
+      // Its name before this one: leaving the history out is what happens now, and a false there never asked for it to go.
+      if(p.without_history!==undefined&&p.without_history!==true)return {error:'without_history is no longer read: the history stays out unless include_history is true.'};
+      return {command:{kind:'export',format,...(history?{includeHistory:true}:{})}};
     }
     case 'find':{
       const rawQuery=p.query===undefined?'':typeof p.query==='string'&&[...p.query].length<=200?p.query:undefined;

@@ -76,8 +76,8 @@ const before:Record<string,string[]>={
   storage:["copy-storage-path","hub-backup","hub-recovery"],
 };
 
-/** Controls deliberately removed from home (0.3-N7b: the taste row left both help menus; 0.3-LG: the brand kit went with the section tools; 0.3-TN2: the theme, the language and the storage place are in Settings, one press away). */
-const removed=new Set(['taste','brand-kit','details.folio-lang','hub-theme[scheme=dark]','hub-theme[scheme=light]','hub-theme[scheme=system]','set-language[lang=en]','set-language[lang=ko]','storage-info']);
+/** Controls deliberately removed from home (0.3-N7b: the taste row left both help menus; 0.3-TN2: the theme, the language and the storage place are in Settings, one press away). */
+const removed=new Set(['taste','details.folio-lang','hub-theme[scheme=dark]','hub-theme[scheme=light]','hub-theme[scheme=system]','set-language[lang=en]','set-language[lang=ko]','storage-info']);
 
 export function dropped(){
   return Object.entries(before).flatMap(([state,was])=>{const now=new Set(reachable(states[state]()));return was.filter(x=>!removed.has(x)&&!now.has(x)).map(x=>state+': '+x);});

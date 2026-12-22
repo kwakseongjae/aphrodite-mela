@@ -136,6 +136,7 @@
 | 파일 | 색 | 글자 크기 |
 |---|---:|---:|
 | `style.css` | 0 | 4 |
+| `design/studio.css` | 0 | 7 |
 | `editor/pointer-editor.css` | 0 | 2 |
 | `workspace/vault.css` | 0 | 0 |
 

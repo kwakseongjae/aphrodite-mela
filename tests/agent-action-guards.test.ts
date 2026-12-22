@@ -124,8 +124,7 @@ test('the six pressable controls never return ok:true silently when precondition
   await rig.page.evaluate("scene.resetDoor(['claude-code'], false)");
   for (const name of [
     'frame-preset', 'proposal-accept',
-    'brief-preset', 'reference-promote', 'vault-open', 'shortcuts',
-    'font-install', 'update-install', 'panel-view', 'page-view', 'notice-open', 'set-language',
+    'vault-open', 'shortcuts', 'update-install', 'panel-view', 'page-view', 'notice-open', 'set-language',
     'ws-switch', 'download-bundle',
   ]) {
     const res = await run('act', {action: name, data: {}}, 'loopback');

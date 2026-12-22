@@ -1,24 +1,20 @@
-// Replay the five named calls from the presenter’s script, with its live hero ID.
+/**
+ * A person and a connected agent on one board, end to end: the agent asks, the person allows it by name, both edit side by
+ * side, each change is recorded under who made it with the reason given, and the person's disconnect ends the agent's editing.
+ *
+ *   node scripts/verify-computer-use.mjs
+ */
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
 import {openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
 
-const DEMO = new URL('../docs/DEMO-ASTRA-5MIN.md', import.meta.url);
-
-/** Every `curl … "$BASE/agent/<route>" … -d '<json>'` the demo tells a presenter to run. */
-function demoCalls(markdown) {
-  const calls = [];
-  for (const line of markdown.split('\n')) {
-    const route = line.match(/\$BASE\/agent\/([a-z]+)"/);
-    const body = line.match(/-d '(\{.*\})'\s*$/);
-    if (!route || !body) continue;
-    calls.push({route: route[1], payload: JSON.parse(body[1].replaceAll(`'"$HERO"'`, 'HERO_ID').replaceAll(`'"$PAGE"'`, 'PAGE_ID').replaceAll(`'"$REV"'`, 'REV_ID')), line: line.trim()});
-  }
-  return calls;
-}
-
-const calls = demoCalls(readFileSync(DEMO, 'utf8'));
-assert.ok(calls.length >= 5, `the demo should still show channel calls, found ${calls.length}`);
+/** The agent's five calls, by name. HERO_ID, PAGE_ID and REV_ID stand for what the board has when each is sent. */
+const calls = [
+  {route: 'apply', payload: {page_id: 'PAGE_ID', ops: [{op: 'add', component_kind: 'features'}], reason: 'Show what makes the collection distinct.', base_revision: 'REV_ID'}},
+  {route: 'apply', payload: {page_id: 'PAGE_ID', ops: [{op: 'add', component_kind: 'cta'}], reason: 'Give the visitor a next step.', base_revision: 'REV_ID'}},
+  {route: 'act', payload: {action: 'select', data: {id: 'HERO_ID'}}},
+  {route: 'apply', payload: {page_id: 'PAGE_ID', ops: [{op: 'update', block_id: 'HERO_ID', fields: {eyebrow: 'A NEW PERSPECTIVE ON LIGHT'}}], reason: 'Say what the lamps are for.', base_revision: 'REV_ID'}},
+  {route: 'act', payload: {action: 'zoom-fit'}},
+];
 
 const {agent, evaluate, personPresses, presses, send, close, openSectionBoard, chooseView} =
   await openApp({port: 4186, cdp: 9337, profile: '/tmp/aphrodite-demo-profile'});
@@ -32,7 +28,7 @@ async function pressControl(selector) {
   await sleep(200);
 }
 
-check('a presenter opens a board of sections and allows Astra’s request', async () => {
+check('the person opens a board of sections and allows Astra’s request', async () => {
   await openSectionBoard();
   assert.equal(await evaluate(`document.querySelector('#app').dataset.screen`), 'editor');
   assert.equal((await run('connect', {})).status, 'asked');
@@ -45,7 +41,7 @@ check('the activity panel names the allowed agent', async () => {
   assert.match(await evaluate(`document.querySelector('.ui-frame-chat-agent').textContent`), /astra/i);
 });
 
-check('the presenter can edit while Astra is connected', async () => {
+check('the person can edit while Astra is connected', async () => {
   const before = await blocks(), seq = (await run('state')).seq;
   await personPresses('select', {id: await evaluate(`document.querySelector('#design-canvas [data-block-id]').dataset.blockId`)});
   await personPresses('duplicate-block');
@@ -54,8 +50,8 @@ check('the presenter can edit while Astra is connected', async () => {
   await sleep(5_300);
 });
 
-for (const {route, payload, line} of calls) {
-  check(`the demo's ${route} call lands: ${line}`, async () => {
+for (const {route, payload} of calls) {
+  check(`the agent's ${route} call lands: ${payload.reason ?? payload.action}`, async () => {
     if (payload.data?.id === 'HERO_ID' || payload.page_id === 'PAGE_ID' || payload.ops?.some(op => op.block_id === 'HERO_ID')) {
       const contract = await run('contract');
       const heroId = contract.pages.find(p => p.active).blocks.find(b => b.kind === 'hero').block_id;

@@ -44,9 +44,9 @@ The picture is the one the app already has, the hand offering the golden apple. 
 
 The 824 body, the corner radius and the shadow are community values from the Big Sur templates. They are not confirmed by Apple documentation: Apple's HIG (App icons, read 2026-10-28) says to provide a 1024 square and let the system round it, and Apple's Design Resources have no macOS-only icon template at present. That is why both the gridded and the square versions are kept. In the new shape the lower-left corner cuts the picture 32 px (of 1024) more than the old one, around the wrist; the other three corners are paper only.
 
-## Brand pictures
+## Pictures in the Brand Kit
 
-These pictures are not the logo and are not touched by it: the paper-cut statue, the hand with the apple, the dove, and the apple on its orbit. They are for the landing page, the Home screen and empty states, kept as they are. The two the app shows are in public/brand/cutouts; the others, and the sculpture renders, are in brand/, which is not built into the app. The site's are in site/assets/brand.
+The Brand Kit screen (src/design/studio.ts) also shows pictures that are not the logo and are not touched by it: the paper-cut statue, the hand with the apple, the dove, and the apple on its orbit. They are brand pictures for the landing page, the Home screen and empty states, kept as they are. Sizes are in public/brand/cutouts and site/assets/brand.
 
 ## Small sizes
 

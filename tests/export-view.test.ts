@@ -5,14 +5,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {exportBodyHtml, type ExportView} from '../src/editor/export-view.ts';
-import {initialProject,isApproved} from '../src/model';
-import {shownPage} from '../src/editor/starter';
-import {parseBatch} from '../src/agent/ops';
-import {runBatch} from '../src/agent/apply';
-import {personAt,agentDispatch} from '../src/agent/dispatch';
-import {exportPage,pageSource} from '../src/page-export';
-import {buildPrompt,fileName} from '../src/export';
-import {esc} from '../src/html';
+import {editorCalls} from './support/editor-calls';
 import {reachable} from './support/surfaces.ts';
 
 const CARD = '<div class="export-page ui-card" data-export-page><input type="checkbox" data-export-scripts><button data-action="download-page-html">Download this page</button></div>';
@@ -42,6 +35,20 @@ test('the export dialog is in one language: no Korean on the English screen, who
   assert.doesNotMatch(exportBodyHtml(base) + exportBodyHtml({...base, sections: false}), /니다[.<]/, 'one tone in one dialog');
 });
 
+test('the history choice says what is in it, the deleted words too, on every board', () => {
+  for (const sections of [true, false]) {
+    assert.match(exportBodyHtml({...base, sections, history: false}), /누가 언제 무엇을 왜 고쳤는지.*지운 내용도/);
+    assert.match(exportBodyHtml({...base, ko: false, sections, history: false}), /who changed what, when and why.*deleted/);
+  }
+});
+
+test('the history choice stands below both files where there are two, since both follow it, and in the board file\'s card where that is the only one', () => {
+  const two = exportBodyHtml({...base, history: false}), one = exportBodyHtml({...base, sections: false, history: false});
+  assert.match(two, /data-action="download-bundle"[\s\S]*<\/div><\/div><\/div><div class="export-history">[\s\S]*class="export-actions/, 'below the cards, above the answer');
+  assert.match(one, /class="ui-option-why">[^<]*<\/p><div class="export-history">/, 'in the board file\'s card');
+  for (const html of [two, one]) assert.equal(html.split('data-export-history').length, 2, 'one choice');
+});
+
 test('with no page of its own in view, a board without a section page still offers its board file', () => {
   assert.deepEqual(reachable(exportBodyHtml({...base, sections: false})), ['download-board-file']);
 });
@@ -54,3 +61,18 @@ test('everything the export dialog shows of a page is the page it means: the one
   assert.doesNotMatch(dialog, /currentPage\(|project\.pages\[0\]|project\.activePageId/);
 });
 
+test('the export dialog counts only what it offers, by the names on its cards', async () => {
+  for (const sections of [true, false]) for (const ko of [true, false]) {
+    const screen = {frameHost: {}, outgoing: () => ({}), resolveLocalBytes: () => undefined, uiLanguage: ko ? 'ko' : 'en', ui: (en: string, korean: string) => ko ? korean : en, hasSectionPage: () => sections,
+      outgoingCount: async () => ({count: 3, bytes: 2_097_152, locals: 1, held: 0, all: false, pictures: 2})} as Record<string, any>;
+    editorCalls(['async function carriedSummary('], screen);
+    const said = await screen.carriedSummary({id: 'b'});
+    assert.equal(said, ko ? `보드 파일에 그림·영상 4개, 2MB${sections ? ' · 코드로 옮길 때 쓸 파일에 그림 3개' : ''}` : `In the board file: 4 picture(s) and video(s), 2 MB${sections ? ' · In the files to build from: 3 picture(s)' : ''}`);
+  }
+});
+
+test('what an export says it saved names the file as the dialog does, with no direction to approve', async () => {
+  const {readFileSync} = await import('node:fs');
+  const main = readFileSync(new URL('../src/main.ts', import.meta.url), 'utf8');
+  assert.doesNotMatch(main, /핸드오프|Handoff exported|Your direction/);
+});

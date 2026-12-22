@@ -11,10 +11,10 @@
  * readLedger. A received board is always a new board: a new id, and no approval, which no file can give.
  */
 import {Inflate, strFromU8, strToU8, zipSync, type Zippable} from 'fflate';
-import {LEFT_OUT_ALL, MAX_LEFT_OUT, MAX_PROJECT, parseProject, uid, type Project} from './model';
+import {LEFT_OUT_ALL, MAX_LEFT_OUT, MAX_PROJECT, parseProject, uid, withoutBrief, type Project} from './model';
 import {filesNamed, htmlProblem, isFreePage, MAX_PAGE_HTML, mediaExtension, mediaNamed, sniffBoardFile, sniffMedia, type FrameHost} from './free-page';
 import {LEDGER_BUDGET, readLedger} from './ledger/types';
-import {fitSaved} from './ledger/ledger';
+import {designOf, fitSaved} from './ledger/ledger';
 import {MAX_EXPORT_FILE} from './page-export';
 import {savedText, utf8Length} from './workspace/library';
 import {localRefsIn} from './design/local-images';
@@ -384,9 +384,11 @@ export async function readBoardFile(bytes: Uint8Array, host: Pick<FrameHost, 'pu
  * any file is read; the image library's pictures, small, are read first to be measured. Each html page is an entry
  * named by its place in the board (pages/0001.html), never by its id. A file the board names but does not have is
  * left out and said so.
- * Approval does not travel: the person who opens it has not approved anything.
+ * Approval does not travel: the person who opens it has not approved anything. The history does only when `history` asks for
+ * it: the file is made to be handed to someone else. The description written on the board goes along unless `brief` is false.
  */
-export async function writeBoardFile(project: Project, host: Pick<FrameHost, 'stat' | 'read'> & {local?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>}): Promise<{bytes: Uint8Array; left: string[]}> {
+export async function writeBoardFile(whole: Project, host: Pick<FrameHost, 'stat' | 'read'> & {local?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>}, options?: {history?: boolean; brief?: boolean}): Promise<{bytes: Uint8Array; left: string[]}> {
+  const asked = options?.history ? whole : designOf(whole), project = options?.brief === false ? withoutBrief(asked) : asked;
   const board = JSON.parse(JSON.stringify({...project, ledger: undefined, approvedFingerprint: undefined, leftOut: undefined})) as Project & Record<string, unknown>;
   board[FORMAT_KEY] = BOARD_FILE_FORMAT;
   const texts: Record<string, string> = {};

@@ -23,7 +23,7 @@
 .ui-modal .ask-raw { margin: var(--ui-space-2) 0 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-modal .ask-name { font-family: var(--ui-font-mono); color: var(--ui-text-1); word-break: break-all; }
 
-/* The export: where the direction stands, the handoff files to read, this page alone, and the three ways out. */
+/* The export: what can leave the app, one card each, and what goes along with it. */
 .ui-modal .export-carried { margin: 0 0 var(--ui-space-3); }
 .ui-modal .export-code { max-height: calc(var(--ui-control-lg) * 6); margin: var(--ui-space-3) 0 0; padding: var(--ui-space-3) var(--ui-space-4); overflow: auto; border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); color: var(--ui-text-2); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); white-space: pre-wrap; word-break: break-word; }
 .ui-modal .export-page { display: grid; justify-items: start; gap: var(--ui-space-3); margin: var(--ui-space-4) 0 0; padding: var(--ui-space-4); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-1); }
@@ -36,8 +36,8 @@
 .ui-modal .export-video-option .ui-option-radio { margin-top: calc((var(--ui-lh-12) - var(--ui-icon-16)) / 2); }
 .ui-modal .export-actions { flex-wrap: wrap; }
 /* The one choice about what is saved here: whether the board's change history goes too. */
-.ui-modal .export-history { display: grid; justify-items: start; gap: var(--ui-space-1); margin: var(--ui-space-3) 0 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); }
-.ui-modal .export-history > .ui-help { margin: 0; }
+.ui-modal .export-history, .ui-modal .export-brief { display: grid; justify-items: start; gap: var(--ui-space-1); margin: var(--ui-space-3) 0 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); }
+.ui-modal .export-history > .ui-help, .ui-modal .export-brief > .ui-help { margin: 0; overflow-wrap: anywhere; }
 /* A board with no section page: the open page as one HTML file, and the board as one file. */
 /* Two parts of one sheet, parted by a hairline: no box inside the box. */
 .ui-modal .export-choices { display: grid; }
@@ -60,7 +60,7 @@
 .ui-side.library .library-content { min-height: calc(var(--ui-control-lg) * 5); }
 .ui-side.library .library-drop { flex: 1 1 auto; min-width: 0; }
 
-/* Marks (src/ui/notices.ts): how things stand now, beside Preview and Export, and in home's side list. */
+/* Marks (src/ui/notices.ts): how things stand now, at the top right of a board and in home's side list. */
 .ui-notice-marks { display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; margin-right: auto; }
 .ui-notice-marks:empty, .ui-home-marks:empty { display: none; }
 .ui-pagebar > .ui-notice-marks { margin-right: 0; }

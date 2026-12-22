@@ -203,8 +203,9 @@ check('a revision read on one board is refused on a copy with the same design (4
   assert.equal(refused.status, 409, JSON.stringify(refused).slice(0, 300));
   assert.equal((await agent('changes', {limit: 1})).seq, seq, 'nothing changed');
   assert.notEqual((await agent('contract', {format: 'detailed'})).project.brief, 'Meant for the other board');
-  // The copy keeps the history it was made from, so A's revision is in it: the 409 lists what changed since (the rename).
-  assert.ok(refused.changes.some(c => c.source === 'home:rename'), JSON.stringify(refused.changes).slice(0, 300));
+  // The copy starts a history of its own, so A's revision is not in it: the 409 says so and lists no change.
+  assert.match(refused.error, /is not one of this board's/);
+  assert.deepEqual(refused.changes, []);
   const unknown = await agent('changes', {since: 'r2:0:0:0'});
   assert.deepEqual([unknown.unknown_since, unknown.changes.length], [true, 0], 'a revision no history here holds is said to be unknown, with no changes');
 });
@@ -284,6 +285,34 @@ check('an agent\'s text holding half of a surrogate pair is refused on its value
     assert.match(r.error, /half of a surrogate pair/);
   }
   assert.equal((await agent('changes', {limit: 1})).seq, seq, 'nothing changed');
+});
+
+/* 0.3-N1c: the three named ops end to end, by id: a component copied, a page copied, then that copy deleted. One change each,
+   the agent's, and the page open stays open. */
+check('duplicate, duplicate_page and delete_page land by id as one change each, and the page open stays open', async () => {
+  const contract = await agent('contract');
+  const open = contract.active_page_id;
+  const page = contract.pages.find(p => p.page_id === open && !p.kind && p.blocks.length) ?? contract.pages.find(p => !p.kind && p.blocks.length);
+  assert.ok(page, 'a section page with a component to copy');
+  const seq = async () => (await agent('changes', {limit: 1})).seq;
+  const start = await seq();
+  const copied = await agent('apply', {reason: WHY, base_revision: await rev(), page_id: page.page_id, ops: [{op: 'duplicate', block_id: page.blocks[0].block_id}]});
+  assert.equal(copied.ok, true, JSON.stringify(copied));
+  assert.equal(copied.duplicated_blocks?.[0]?.from_block_id, page.blocks[0].block_id, 'the reply names the copy');
+  assert.equal((await agent('contract')).active_page_id, open, 'copying a component does not move the open page');
+  const made = await agent('apply', {reason: WHY, base_revision: await rev(), ops: [{op: 'duplicate_page', page_id: page.page_id}]});
+  assert.equal(made.ok, true, JSON.stringify(made));
+  const copy = made.created_pages[0].page_id;
+  assert.equal((await agent('contract')).active_page_id, open, 'copying a page does not open the copy');
+  const gone = await agent('apply', {reason: WHY, base_revision: await rev(), ops: [{op: 'delete_page', page_id: copy}]});
+  assert.equal(gone.ok, true, JSON.stringify(gone));
+  assert.equal(await seq(), start + 3, 'one change each');
+  const after = await agent('contract');
+  assert.equal(after.active_page_id, open, 'the page open stays open');
+  assert.equal(after.pages.some(p => p.page_id === copy), false, 'the copy is gone');
+  const last = (await agent('changes', {since: start})).changes.at(-1);
+  assert.equal(last.author.kind, 'agent');
+  assert.equal(last.reason, WHY);
 });
 
 check('reading needs no door, writing does', async () => {

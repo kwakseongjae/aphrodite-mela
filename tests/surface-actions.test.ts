@@ -15,8 +15,8 @@ const offers:Record<string,string[]>={
   boardMenu:["home","project","save-project","view-only"],
   zoomMenu:["zoom-100","zoom-fit","zoom-frame","zoom-in","zoom-out"],
   cardMore:["delete-page","download-page-html","duplicate-page","page-menu"],
-  helpEn:["commands","language-settings","link:https://github.com/kwakseongjae/aphrodite-mela/issues","link:https://github.com/kwakseongjae/aphrodite-mela/releases","shortcuts"],
-  helpKo:["commands","language-settings","link:https://github.com/kwakseongjae/aphrodite-mela/issues","link:https://github.com/kwakseongjae/aphrodite-mela/releases","shortcuts"],
+  helpEn:["brand-kit","commands","language-settings","link:https://github.com/kwakseongjae/aphrodite-mela/issues","link:https://github.com/kwakseongjae/aphrodite-mela/releases","shortcuts"],
+  helpKo:["brand-kit","commands","language-settings","link:https://github.com/kwakseongjae/aphrodite-mela/issues","link:https://github.com/kwakseongjae/aphrodite-mela/releases","shortcuts"],
   palette:["agent-connect[palette]","board-only[palette]","duplicate-page[palette]","export[palette]","home[palette]","input#command-search","new-frame[palette]","page-view[palette]","shortcuts[palette]","tidy-frames[palette]","ul#command-list","undo[palette]","zoom-fit[palette]"],
   paletteQuery:["input#command-search","new-frame[palette]","page[id=p2,nav=fit,palette]","tidy-frames[palette]","ul#command-list","zoom-fit[palette]","zoom-frame[palette]"],
   paletteTyped:["card-tab[palette,tab=code]","dock-hand[palette]","export[palette]","input#command-search","tab[palette,tab=archive]","ul#command-list"],
@@ -36,7 +36,7 @@ const offers:Record<string,string[]>={
   languageHome:["field:uiLanguage","form#language-settings-form"],
 };
 /** Taken out with the older idea of the app (pages assembled from sections, a direction to approve, a guided showroom): none is offered anywhere. */
-const removed=new Set(["request-copy","request-focus","approve","approve-export","approval-show","export-tab","copy-prompt","design-md","preview","welcome-sample","welcome-blank","welcome-show","tour-start","tour-next","tour-skip","agent","taste","brand-kit","reference","autofill","component-explorer","systems","choose-system","theme-review","brief","moa-recipe","pointer-lab","add","add-section","add-page","focus-component-search","analyze-reference","reference-promote","font-picker","dev-copy"]);
+const removed=new Set(["request-copy","request-focus","approve","approve-export","approval-show","export-tab","copy-prompt","design-md","preview","welcome-sample","welcome-blank","welcome-show","tour-start","tour-next","tour-skip","agent","taste","reference","autofill","component-explorer","systems","choose-system","theme-review","brief","moa-recipe","pointer-lab","add","add-section","add-page","focus-component-search","analyze-reference","reference-promote","font-picker","dev-copy"]);
 
 test('each surface offers exactly this',()=>{
   assert.deepEqual(Object.fromEntries(Object.entries(states).map(([state,html])=>[state,reachable(html())])),offers);

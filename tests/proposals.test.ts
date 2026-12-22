@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeBlock, initialProject, type Page, type Project} from '../src/model';
+import {designContract} from '../src/agent/contract';
 import {resolveProposal} from '../src/agent/proposals';
 
 /** A row of proposals under a page, as an older app put them on a board. */
@@ -68,6 +69,61 @@ test('resolveProposal keep promotes the chosen page and repairs activePageId whe
   resolveProposal(again,'stay','keep');
   assert.equal(again.activePageId,'stay');
   assert.equal(again.pages.find(p=>p.id==='stay')!.name,`${again.pages[0].name} · Mine`);
+});
+
+/* 0.3-N1c fix 1 (ruling 3): a proposal whose source page is gone cannot replace anything. Keep as page and Use this both make
+   it a page of its own, and say so; what was not chosen stays as it was. */
+test('resolveProposal says what it did, and a proposal whose source page is gone becomes a page of its own either way',()=>{
+  const withSource=initialProject();
+  const from=withSource.pages[0].id;
+  placeProposals(withSource,from,[{page:extraPage('a1','A1','A'),label:'One'},{page:extraPage('a2','A2','B'),label:'Two'}],'agent');
+  assert.equal(resolveProposal(structuredClone(withSource),'a1','replace'),'replaced');
+  assert.equal(resolveProposal(structuredClone(withSource),'a1','keep'),'kept');
+  assert.equal(resolveProposal(structuredClone(withSource),from,'keep'),undefined,'not a proposal: nothing done, and it says nothing was');
+  for(const mode of ['replace','keep'] as const){
+    const project=structuredClone(withSource);
+    project.pages=project.pages.filter(p=>p.id!==from);
+    project.activePageId='a2';
+    const before=structuredClone(project);
+    assert.equal(resolveProposal(project,'a1',mode),'source-gone',mode);
+    const chosen=project.pages.find(p=>p.id==='a1')!;
+    assert.equal(chosen.proposal,undefined,`${mode}: a page of its own`);
+    assert.equal(chosen.name,'A1',`${mode}: its name stays`);
+    assert.deepEqual(chosen.blocks,before.pages.find(p=>p.id==='a1')!.blocks);
+    assert.deepEqual(project.pages.find(p=>p.id==='a2'),before.pages.find(p=>p.id==='a2'),`${mode}: the one not chosen stays as it was`);
+    assert.equal(project.activePageId,'a2');
+  }
+});
+
+/* 0.3-N1c fix 3: a page that is a proposal of itself (a received board can hold one) counts as one whose source is gone, and
+   neither control takes the source out with the proposals made from it. */
+function ownSource(...rest:('page'|'proposal')[]):Project{
+  const project=initialProject(),s=project.pages[0];
+  s.id='s';s.proposal={fromPageId:'s',label:'Own',kind:'agent'};project.activePageId='s';
+  for(const kind of rest)project.pages.push(kind==='page'?extraPage('t','T'):{...extraPage('q','Q','From q'),proposal:{fromPageId:'s',label:'Option',kind:'agent'}});
+  return project;
+}
+test('a proposal of itself is settled as one whose source is gone, and the source always stays',()=>{
+  for(const mode of ['replace','keep'] as const){
+    for(const rest of [[],['page'],['proposal']] as ('page'|'proposal')[][]){
+      const project=ownSource(...rest),ids=project.pages.map(p=>p.id),at=`${mode} on S of [${ids}]`;
+      assert.equal(resolveProposal(project,'s',mode),'source-gone',at);
+      assert.deepEqual(project.pages.map(p=>p.id),ids,`${at}: every page stays`);
+      assert.equal(project.pages[0].proposal,undefined,`${at}: a page of its own`);
+      assert.equal(project.activePageId,'s',at);
+    }
+    const project=ownSource('proposal');
+    assert.equal(resolveProposal(project,'q',mode),mode==='replace'?'replaced':'kept',`${mode} on q of [s,q]`);
+    assert.deepEqual(project.pages.map(p=>p.id),mode==='replace'?['s']:['s','q'],`${mode} on q: the source stays`);
+    assert.equal(project.activePageId,'s');
+    if(mode==='replace')assert.equal(project.pages[0].blocks[0].title,'From q');
+  }
+});
+
+test('the contract says the source of a proposal of itself is gone',()=>{
+  const pages=(designContract(ownSource('proposal'),'') as {pages:{page_id:string;proposal?:unknown}[]}).pages;
+  assert.deepEqual(pages.find(p=>p.page_id==='s')?.proposal,{label:'Own',kind:'agent',from_page_id:null,from_page_gone:true});
+  assert.deepEqual(pages.find(p=>p.page_id==='q')?.proposal,{label:'Option',kind:'agent',from_page_id:'s'});
 });
 
 /* 0.3-P1: a page is sections or html. Choosing a proposal to replace its source takes the proposal's

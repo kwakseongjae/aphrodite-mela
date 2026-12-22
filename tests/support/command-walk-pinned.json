@@ -574,6 +574,17 @@
       "inApp": false
     }
   },
+  "edit.reference": {
+    "grade": "edit",
+    "author": "person-only",
+    "personOnly": true,
+    "surfaces": {
+      "ui": true,
+      "mcp": false,
+      "loopback": false,
+      "inApp": false
+    }
+  },
   "edit.page-switch": {
     "grade": "edit",
     "author": "transport",

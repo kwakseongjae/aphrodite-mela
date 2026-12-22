@@ -81,37 +81,53 @@ test('an oversized DESIGN.md is refused, and told why',()=>{
   assert.doesNotMatch(out.error,/needs a built-in/,'that message would send them round the loop again');
 });
 
-test('export answers with the contract unless files are asked for, and without_history belongs only to files',()=>{
+test('export answers with the contract unless files are asked for, and the history goes only when an agent asks for it by name',()=>{
   const dflt=parseAgentCommand('export',{});
   assert.ok('command' in dflt);
   assert.equal((dflt.command as {format:string}).format,'contract');
   const files=parseAgentCommand('export',{format:'files'});
   assert.ok('command' in files);
-  assert.equal((files.command as {format:string}).format,'files');
-  const clean=parseAgentCommand('export',{format:'files',without_history:true});
-  assert.ok('command' in clean,'error' in clean?clean.error:'');
-  assert.equal((clean.command as {withoutHistory?:boolean}).withoutHistory,true);
-  const wrongRow=parseAgentCommand('export',{format:'contract',without_history:true});
-  assert.ok('error' in wrongRow,'without_history on contract must be refused');
-  assert.match(wrongRow.error,/without_history.*files/i);
-  const implicitContract=parseAgentCommand('export',{without_history:true});
-  assert.ok('error' in implicitContract,'without_history without format=files must be refused');
-  assert.ok('error' in parseAgentCommand('export',{format:'files',without_history:'yes'}));
+  assert.deepEqual(files.command,{kind:'export',format:'files'},'asked for nothing more, the files go without the history');
+  const asked=parseAgentCommand('export',{format:'files',include_history:true});
+  assert.ok('command' in asked,'error' in asked?asked.error:'');
+  assert.equal((asked.command as {includeHistory?:boolean}).includeHistory,true);
+  const declined=parseAgentCommand('export',{format:'files',include_history:false});
+  assert.deepEqual('command' in declined&&declined.command,{kind:'export',format:'files'});
+  for(const wrong of [{format:'contract',include_history:true},{include_history:true}]){
+    const refused=parseAgentCommand('export',wrong);
+    assert.ok('error' in refused,'include_history belongs to the files');
+    assert.match(refused.error,/include_history.*files/i);
+  }
+  assert.ok('error' in parseAgentCommand('export',{format:'files',include_history:'yes'}));
+  // The name it had before: asking for less is what happens anyway, and its "false" never means the history may go.
+  const old=parseAgentCommand('export',{format:'files',without_history:true});
+  assert.deepEqual('command' in old&&old.command,{kind:'export',format:'files'});
+  const oldFalse=parseAgentCommand('export',{format:'files',without_history:false});
+  assert.ok('error' in oldFalse);
+  assert.match(oldFalse.error,/include_history/);
   assert.ok('error' in parseAgentCommand('export',{format:'pdf'}));
 });
 
-test('exportBundle omits the ledger only when withoutHistory is set',async()=>{
+test('the row an agent reads says the history stays out, what it holds, and the one name that asks for it',()=>{
+  const row=commandById['outside.export-files'],input=row.input as {properties:Record<string,{description:string}>};
+  assert.deepEqual(Object.keys(input.properties),['include_history']);
+  for(const text of [input.properties.include_history.description,row.mcp!.description]){assert.match(text,/deleted/);assert.match(text,/who changed what/);}
+  const body=row.mcp!.body as (args:Record<string,unknown>)=>Record<string,unknown>;
+  assert.deepEqual(body({include_history:true}),{format:'files',include_history:true},'what the tool is given reaches the route');
+});
+
+test('exportBundle leaves the history out unless it is asked to include it',async()=>{
   const p={...initialProject(),pages:[{id:'p1',name:'Home',blocks:[]}],activePageId:'p1'};
   const h=newHistory(p),before=begin(p,h);
   p.brief='Edited once for history';
   end(p,before,{author:{kind:'person',name:'you'},source:'editor:change'},h);
   assert.ok((p.ledger?.changes.length??0)>=1,'the board has history');
-  const withHistory=unzipSync(await exportBundle(p));
-  const fullProject=JSON.parse(strFromU8(withHistory['project.aphrodite.json']));
-  assert.ok(fullProject.ledger?.changes.length>=1,'default bundle keeps history');
-  const stripped=unzipSync(await (exportBundle as Function)(p,undefined,undefined,{withoutHistory:true}));
-  const cleanProject=JSON.parse(strFromU8(stripped['project.aphrodite.json']));
-  assert.equal(cleanProject.ledger,undefined,'withoutHistory omits the ledger from project.aphrodite.json');
-  assert.equal(cleanProject.brief,'Edited once for history','design content stays intact');
+  for(const options of [undefined,{},{history:false}]){
+    const cleanProject=JSON.parse(strFromU8(unzipSync(await exportBundle(p,undefined,undefined,options))['project.aphrodite.json']));
+    assert.equal(cleanProject.ledger,undefined,`${JSON.stringify(options)} leaves the ledger out of project.aphrodite.json`);
+    assert.equal(cleanProject.brief,'Edited once for history','design content stays intact');
+  }
+  const fullProject=JSON.parse(strFromU8(unzipSync(await exportBundle(p,undefined,undefined,{history:true}))['project.aphrodite.json']));
+  assert.ok(fullProject.ledger?.changes.length>=1,'asked for, it is inside');
   assert.ok((p.ledger?.changes.length??0)>=1,'the live board still has its history');
 });

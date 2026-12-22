@@ -21,7 +21,7 @@ import {isKept,wordsIn} from './support/vocabulary';
 export const surfaces=['src/editor/command-palette.ts','src/ui/tooltip.ts','src/ui/keys.ts','src/ui/popover.ts','src/editor/frame.ts','src/editor/help-menu.ts','src/editor/shortcuts.ts','src/editor/state-line.ts','src/editor/save-badge.ts','src/connect/index.ts'];
 
 test('every catalogue entry has both languages, including the shared frame notation',()=>{
-  const same=new Set(['frame.autoHeight','frame.blockLabel','qa.autofill']);
+  const same=new Set(['frame.autoHeight','frame.blockLabel']);
   for(const [key,w] of Object.entries(words)){
     assert.ok(w.en.trim(),key+' has English');assert.ok(w.ko.trim(),key+' has Korean');
     if(same.has(key))assert.equal(w.en,w.ko,key);

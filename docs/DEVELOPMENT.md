@@ -31,14 +31,14 @@ npm install
 
 ```
 src/main.ts            render loop, action dispatcher (data-action → case), Space wiring, modes, agent gate
-src/editor/            dock.ts · command-palette.ts · space.ts (camera/frames math) · pointer-editor.ts · dev-panel.ts
+src/editor/            dock.ts · command-palette.ts · space.ts (camera/frames math) · pointer-editor.ts · page-code.ts
 src/agent/             authority.ts · proposals.ts · bridge.ts (channel parser) · run.ts (receipts)
-src/design/            studio.ts (brand kit) · catalog-view.ts · menu-select.ts · icon.ts
+src/design/            studio.ts (brand kit) · tokens.ts · fonts.ts · menu-select.ts · icon.ts
 src/workspace/         home.ts · library.ts · vault.ts · onboarding.ts
 src/vendor/            coverage.ts (single source of truth for adapters) · runtime.tsx · mui/ astryx/ seed/ shadcn/
 src/model.ts           Project/Page/Block types, parseProject validation, initialProject
 src/export.ts          exportBundle: DESIGN.md · PROMPT.md · tokens.json · SCENE.json · HTML · assets/uploads
-src-tauri/src/         main.rs · workspace.rs (disk library) · vault.rs · reference.rs (Vision OCR) · agent.rs (loopback bridge)
+src-tauri/src/         main.rs · workspace.rs (disk library) · vault.rs · image_library.rs · agent.rs (loopback bridge)
 site/                  landing page; script.js pins the download VERSION
 tests/                 one file per module; fixtures build projects with initialProject()
 docs/                  contracts, release notes, roadmap checkpoints, validation evidence
@@ -64,9 +64,9 @@ npx vite preview --port 4173 --strictPort --host 127.0.0.1 &
 # then a small Node script: fetch http://127.0.0.1:9333/json, open the WebSocket, Runtime.evaluate / Input.dispatch*
 ```
 
-`#app[data-*]` attributes (`mode`, `page`, `frame`, `camera`, `selected-kind`, `saved`, `onboarding`, `tour`…) are the assertions; `window.aphroditeAgent.run(kind, payload)` exercises the agent executor. Fresh state: `localStorage.clear()` and set `aphrodite-onboarding-v1` to skip the welcome sheet.
+`#app[data-*]` attributes (`page`, `frame`, `camera`, `selected-kind`, `saved`, `onboarding`…) are the assertions; `window.aphroditeAgent.run(kind, payload)` exercises the agent executor. Fresh state: `localStorage.clear()` and set `aphrodite-onboarding-v1` to skip the welcome sheet.
 
-**Free pages and the network.** A free page reaches nothing outside its frame because of the frame's sandbox and policy and, on the desktop, three WebKit settings the app puts in every webview: peer connections, preconnect, and the media devices, since wry grants every request for the camera or the microphone (`src-tauri/src/page_wall.rs`, checked by `npm run verify:wall` in an off-screen WKWebView). The browser build has no such settings, so a page there can still reach out over WebRTC and preconnect: it is for development and checks only, and `npm run verify:pages` measures this as a named known limit. Where the desktop cannot confirm all three, no free page is put in any frame: the board and Preview show a placeholder and a render is refused (`?page-wall=off` shows that look in the browser build).
+**Free pages and the network.** A free page reaches nothing outside its frame because of the frame's sandbox and policy and, on the desktop, three WebKit settings the app puts in every webview: peer connections, preconnect, and the media devices, since wry grants every request for the camera or the microphone (`src-tauri/src/page_wall.rs`, checked by `npm run verify:wall` in an off-screen WKWebView). The browser build has no such settings, so a page there can still reach out over WebRTC and preconnect: it is for development and checks only, and `npm run verify:pages` measures this as a named known limit. Where the desktop cannot confirm all three, no free page is put in any frame: the board and a page seen on its own show a placeholder and a render is refused (`?page-wall=off` shows that look in the browser build).
 
 **Sending a page or a board.** A page exported as one HTML file opens in someone else's browser, where no wall is: by default it goes without its scripts, its handlers and every link that would reach out, read tag by tag (`src/page-export.ts`), under a policy that runs nothing; with its scripts it is the page as stored. A board goes as a board file (`src/board-file.ts`; its extension, MIME type and macOS type are named once, in `src-tauri/board-file.json`), without the change history unless the person includes it in the export dialog (the handoff zip follows the same choice), and is read as someone else's: names off a list, sizes held before and while it unpacks, every page, file and change checked, no approval, always a new board. `aphrodite://open?board=<id>&page=<id>` opens a board and shows a page on its own and edits nothing; macOS hands both to `src-tauri/src/opened.rs`. `npm run verify:pages` sends and opens both in the browser build.
 

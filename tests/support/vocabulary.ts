@@ -15,12 +15,12 @@ export const retired={
 };
 
 const SCREEN='화면 / screen is the screen itself (the window, the display or what it shows), not a page';
-const CHOOSE='선택 is choosing a file, an option or a design system from a list, not selecting on the board; a control for it is named 선택, since 고르기 names choosing a page';
+const CHOOSE='선택 is choosing a file or an option from a list, not selecting on the board; a control for it is named 선택, since 고르기 names choosing a page';
 const TEXT='selecting text with the pointer to copy it';
 const OPTIONAL='선택 here means optional';
 const FRAME_BLOCK='the Frame block (Layout frame), a container block from the library, not a page';
 const CONTRACT='the design contract\'s own term (DESIGN.md sections, contract component ids), not a block on the board';
-const LIST='pick is choosing one item from a list (a picture, a font, a direction), where it reads naturally';
+const LIST='pick is choosing one item from a list (a picture), where it reads naturally';
 const SECTION_PAGE='the section page, a kind of page, which keeps its name';
 const NOW_PAGE='지금 페이지 is the page open now, not the old name of ⇧2';
 const AGENT='written for a coding agent (handoff and capability text); agent-facing English is a later chunk';
@@ -47,11 +47,9 @@ export const kept:Record<string,string>={
   "Without its scripts it also goes without its forms' addresses, frames inside it, formulas written in MathML, and links to its other pages.":'frames inside an HTML file (iframes), not pages',
   'The file is removed from the folder. Any block still using it shows a gap until you pick another.':LIST,
   'Keep the board as a file and pick it up again any time.':'"pick it up again" is resuming work, not selecting',
-  // i18n.ts
-  '디자인 시스템 선택':CHOOSE,
   // other modules
-  'A screen-first Latin sans with a tall x-height for dense UI.':SCREEN+' (a typeface made for screens)',
-  '화면용 라틴 산스. 높은 x-height로 밀집한 UI를 또렷하게 한다.':SCREEN+' (a typeface made for screens)',
+  'Newspaper collage pieces. Use them large on paper, one per screen, never as icons.':SCREEN,
+  '신문 콜라주 조각들. 종이 위에 크게, 한 화면에 하나만, 아이콘으로는 쓰지 않습니다.':SCREEN,
   '프레임 안으로':FRAME_BLOCK,
   'Layout frame':FRAME_BLOCK+' (its library name)',
   '프레임 중첩이 올바르지 않습니다 (순환/누락/깊이 초과).':FRAME_BLOCK,
@@ -81,10 +79,9 @@ export const kept:Record<string,string>={
 export const unread:Record<string,string>={
   'src/agent/':'agent-facing tool text and refusals (a later chunk)',
   'src/vendor/':'vendored preview adapters','src/generated/':'generated data','src/skills/':'the skill catalogue data',
-  'src/moa.ts':'sample board content','src/moa-specs.ts':'sample board content','src/moa-runtime.ts':'sample board content','src/moa-render.ts':'sample board content',
+  'src/moa-specs.ts':'sample board content','src/moa-runtime.ts':'sample board content','src/moa-render.ts':'sample board content',
   'src/patterns.ts':'sample board content','src/design/decoration-copy.ts':'sample board content','src/design/sample-images.ts':'sample picture names',
-  'src/design/vibe-ko.ts':'sample copy Get Vibe writes onto the board','src/design/vibe.ts':'sample copy Get Vibe writes onto the board','src/editor/pointer-lab.ts':'the pointer lab sample page',
-  'src/ui/tokens.ts':'notes of the contrast table, rendered nowhere','src/design/contract.ts':'the DESIGN.md text, written in that format\'s own words','src/design/catalog-filter.ts':'search aliases, matched and never shown',
+  'src/ui/tokens.ts':'notes of the contrast table, rendered nowhere','src/design/contract.ts':'the DESIGN.md text, written in that format\'s own words',
   'src/export.ts':'the handoff text written for a coding agent','src/design/capability-report.ts':'a report written for a coding agent',
 };
 const isUnread=(f:string)=>Object.keys(unread).some(p=>p.endsWith('/')?f.startsWith(p):f===p);

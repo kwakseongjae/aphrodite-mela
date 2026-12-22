@@ -1,10 +1,9 @@
 /**
  * 0.3-L4b: what a board shows of its pages. Every project is made with a section page, and the model keeps it (a project
  * always has a page). A new board marks that page (`Project.starter`, 0.3-L4-3 fix 1): while the mark holds it is not
- * drawn, not listed, and takes no place on the board, so a new board looks empty; the section tools show only once the
- * board has a section page to use them on. The mark is not design: the fingerprint, the revision, the ledger and undo
- * leave it out, as they leave out `leftOut`. A board without it (an older one, one received without it, the sample)
- * hides nothing.
+ * drawn, not listed, and takes no place on the board, so a new board looks empty. The mark is not design: the fingerprint,
+ * the revision, the ledger and undo leave it out, as they leave out `leftOut`. A board without it (an older one, one
+ * received without it) hides nothing.
  */
 import {currentPage, initialProject, MAX_PAGES, type Page, type Project} from '../model';
 import {clip} from '../text';
@@ -25,11 +24,11 @@ export function isStarterPage(project: Pick<Project, 'starter'>, page: Page): bo
 export function visiblePages(project: Pick<Project, 'pages' | 'starter'>): Page[] {
   return project.pages.filter(p => !isStarterPage(project, p));
 }
-/** The one condition the section tools are shown on: a section page the person can see. */
+/** Whether the board has a page of sections the person can see: the picture library and the files to build from are offered only there. */
 export function hasSectionPage(project: Pick<Project, 'pages' | 'starter'>): boolean {
   return visiblePages(project).some(p => p.kind === undefined);
 }
-/** What the screen means by "this page" (preview, export): the open page when it shows, else the first that does. The board's open page is left as it is. */
+/** What the screen means by "this page" (seeing it on its own, export): the open page when it shows, else the first that does. The board's open page is left as it is. */
 export function shownPage(project: Pick<Project, 'pages' | 'starter' | 'activePageId'>): Page {
   const open = currentPage(project as Project);
   return isStarterPage(project, open) ? visiblePages(project)[0] ?? open : open;

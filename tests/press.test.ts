@@ -177,12 +177,13 @@ test('a late dialog keeps the edit request focused until the person answers',asy
   const {page}=rig;await scene('request');
   assert.equal(await focusedAskModal(),true);
   await page.locator('#app .ui-frame-panel [data-action="new-frame"], #app [data-action="export"]').first().evaluate(el=>(el as HTMLElement).click());
-  const search=page.locator('#modal-root [data-action="download-board-file"]');
-  await search.waitFor({state:'attached'});
+  // The first field of the export dialog under it: whether the description written on the board goes along.
+  const first=page.locator('#modal-root [data-export-brief]');
+  await first.waitFor({state:'attached'});
   assert.equal(await focusedAskModal(),true);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.ask-dialog').count(),0);
-  assert.ok(await search.evaluate(el=>el===document.activeElement));
+  assert.ok(await first.evaluate(el=>el===document.activeElement));
 });
 test('Escape released on a sheet leaves the next request a fresh Escape',async()=>{
   const {page}=rig;await scene('sheet');await page.keyboard.down('Escape');
@@ -912,19 +913,21 @@ test('named edits require reasons, check revisions and leave chrome free of edit
   }
 });
 
-test('the demo performs its five documented actions and records its three apply edits',async()=>{
-  const {readFileSync}=await import('node:fs');
-  const demo=readFileSync(new URL('../docs/DEMO-ASTRA-5MIN.md',import.meta.url),'utf8');
+test('a connected agent adds two components, selects one, rewrites it and fits the board, and its three edits are recorded',async()=>{
   await scene('mark');
   const before=await agentCall('contract');
-  const pageId=before.active_page_id;
+  const page_id=before.active_page_id;
   const hero=before.pages.find(p=>p.active)!.blocks.find(b=>b.kind==='hero')!.block_id;
-  const lines=[...demo.matchAll(/^curl -s -X POST "\$BASE\/agent\/(\w+)".* -d '(.*)'$/gm)];
-  assert.equal(lines.length,5);
-  for(const [,kind,raw] of lines){
+  const calls:[string,Record<string,unknown>][]=[
+    ['apply',{page_id,ops:[{op:'add',component_kind:'features'}],reason:'Show what makes the collection distinct.'}],
+    ['apply',{page_id,ops:[{op:'add',component_kind:'cta'}],reason:'Give the visitor a next step.'}],
+    ['act',{action:'select',data:{id:hero}}],
+    ['apply',{page_id,ops:[{op:'update',block_id:hero,fields:{eyebrow:'A NEW PERSPECTIVE ON LIGHT'}}],reason:'Say what the lamps are for.'}],
+    ['act',{action:'zoom-fit'}],
+  ];
+  for(const [kind,payload] of calls){
     const rev=(await agentCall('state')).revision;
-    const payload=JSON.parse(raw.replace(`'"$PAGE"'`,pageId).replace(`'"$HERO"'`,hero).replace(`'"$REV"'`,rev));
-    const reply=await agentCall(kind,payload);
+    const reply=await agentCall(kind,kind==='apply'?{...payload,base_revision:rev}:payload);
     assert.equal(reply.ok,true,reply.error);
     if(payload.action==='select')assert.equal((await agentCall('contract')).selection.block_id,hero);
   }

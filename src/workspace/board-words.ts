@@ -1,3 +1,4 @@
+import type {Language} from '../i18n';
 /**
  * Sentences the app shares with agents and saved files still say "project": the library's and the board reader's errors, the
  * desktop's, a design system's description. Agents read them word for word, so they stay; a person reads "board", so they are
@@ -30,11 +31,37 @@ const said:readonly [string,string][]=[
   [' 프로젝트를 되돌리지 못했습니다. ',' 보드를 되돌리지 못했습니다. '],
   ['프로젝트 저장 실패','보드 저장 실패'],
 ];
+/** The sentences above and beside them that are thrown in Korean only, as an English screen says them: agents still read them as thrown (0.3-SF). One that holds another comes before it. */
+const english:readonly [string,string][]=[
+  ['보드는 20MB 이하여야 합니다.','A board can be at most 20 MB.'],
+  ['지원하지 않는 보드 형식입니다.','This is not a board this app can read.'],
+  ['디자인 토큰 형식이 올바르지 않습니다.','Its design tokens are not in a form this app can read.'],
+  ['페이지 제안 형식이 올바르지 않습니다.','A page proposal in it is not in a form this app can read.'],
+  ['페이지 형식이 올바르지 않습니다','A page in it is not in a form this app can read'],
+  ['Get Vibe 기록이 올바르지 않습니다.','Its Get Vibe record is not in a form this app can read.'],
+  ['레퍼런스 분석 기록이 올바르지 않습니다.','Its reference analysis is not in a form this app can read.'],
+  ['블록 형식이 올바르지 않습니다.','A block in it is not in a form this app can read.'],
+  ['블록 변형이 올바르지 않습니다.','A variant or option of a block in it is not one this app knows.'],
+  ['라이브러리 또는 레이아웃 설정이 올바르지 않습니다.','A library or layout setting in it is not one this app knows.'],
+  ['프레임 중첩이 올바르지 않습니다 (순환/누락/깊이 초과).','Its layout is nested in a way this app cannot draw.'],
+  ['보드 참조가 올바르지 않습니다.','It names a page it does not have.'],
+  ['DESIGN.md는 200KB 이하여야 합니다.','DESIGN.md can be at most 200 KB.'],
+  ['primary: #RRGGBB 같은 명시적인 색상 토큰을 찾지 못했습니다. 원본 형식을 확인해주세요.','No colour written out, such as primary: #RRGGBB, was found. Check the original file.'],
+  ['보드 메타데이터가 올바르지 않습니다.','The details kept about a board are not in a form this app can read.'],
+  ['보드 보관함이 너무 큽니다. 원본은 보존됩니다.','The library is too large to open. The saved file is left as it is.'],
+  ['보드 보관함이 너무 큽니다. 보드를 파일로 내보내주세요.','The library is too large to save. Save some boards as files.'],
+  ['보드 보관함 형식을 읽지 못했습니다.','The library is not in a form this app can read.'],
+  ['중복 보드 ID가 있습니다.','Two boards have the same id.'],
+  ['최대 200개 보드를 지원합니다.','The library holds 200 boards at most.'],
+  ['보드를 찾지 못했습니다.','This board could not be found.'],
+  ['보드 저장 실패','The board could not be saved.'],
+];
 /** The desktop's short errors, said as board only when one is the whole message: a name a person typed can hold the same words (0.3-L5 fix 2). */
 const whole:ReadonlyMap<string,string>=new Map([['Save a project first','Save a board first'],['Unknown project','Unknown board']]);
-/** A shared sentence as a person reads it. */
-export function boardWords(text:string):string{
+/** A shared sentence as a person reads it, on a screen in `language`. */
+export function boardWords(text:string,language:Language='ko'):string{
   if(whole.has(text))return whole.get(text)!;
   for(const [shared,person] of said)text=text.split(shared).join(person);
+  if(language==='en')for(const [korean,person] of english)text=text.split(korean).join(person);
   return text;
 }

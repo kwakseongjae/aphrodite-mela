@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFileSync} from 'node:fs';
+import {readdirSync,readFileSync} from 'node:fs';
 import {words} from '../src/ui/words';
 import {controlText} from '../src/i18n';
 
@@ -24,6 +24,13 @@ test('controlText maps representative editor chrome labels to Korean and leaves 
   assert.equal(controlText('Page options','ko'),'페이지 옵션');
   assert.equal(controlText('Export','ko'),'내보내기');
   assert.equal(controlText('Export','en'),'Export');
+});
+
+test('a control label is kept only while something draws it',()=>{
+  const files=readdirSync(new URL('../src/',import.meta.url),{recursive:true,encoding:'utf8'}).filter(f=>/\.ts$/.test(f)&&f!=='i18n.ts'),src=files.map(f=>readFileSync(new URL('../src/'+f,import.meta.url),'utf8')).join('\n');
+  const labels=[...i18n.slice(i18n.indexOf('const controls')).matchAll(/'([^']+)':'/g)].map(m=>m[1]);
+  assert.ok(labels.length>=15);
+  assert.deepEqual(labels.filter(label=>!src.includes(`'${label}'`)),[]);
 });
 
 test('editor chrome strings are wrapped in ui/control or listed in controls, not bare template text',()=>{
