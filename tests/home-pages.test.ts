@@ -75,6 +75,20 @@ test('a page too heavy to draw at once shows its name, and Home answers while it
   // Reading and drawing these held the window for four seconds and more; a loaded machine is given room.
   assert.ok(await page.evaluate('worst')as number<1500,'the longest the window did not answer: '+await page.evaluate('worst'));
 });
+test('weighing a page takes one pass, whatever it leaves open: twice the page takes about twice the time, and the most Home reads takes a moment',()=>{
+  const shapes:Record<string,string>={'a style never closed':'<style ','a style never closed, with rules':'<style>x{','styles that close':'<style>x{}</style>','a comment never closed':'<!--','tags never closed':'<b ','elements left open':'<b><i><p>','quotes left open':'<a title="','embedded files':'data:aaaa '};
+  const time=(html:string)=>{let best=Infinity;for(let i=0;i<3;i++){const at=performance.now();pageWeight(html);best=Math.min(best,performance.now()-at);}return best;};
+  for(const [name,piece] of Object.entries(shapes)){
+    const most=piece.repeat(Math.floor(HOME_WEIGHT.text/piece.length)),took=time(most);assert.ok(took<250,`${name}: ${Math.round(took)} ms for ${most.length} characters`);
+    assert.ok(time(piece.repeat(Math.floor(2_000_000/piece.length)))<250,name+', as long as a page may be');
+  }
+});
+test('a page that costs an engine the square of its elements is named, and an ordinary page with the same things in it is drawn',async()=>{
+  const {page}=rig,list=(n:number)=>'<ul>'+'<li><p>A line of words</p></li>'.repeat(n)+'</ul>';
+  const heavy=[['Left open','<b><i>words'.repeat(4000)],['Nested','<div>'.repeat(4000)+'words'],['Looks along','<style>p:has(~ i){color:red}</style>'+'<p>word</p>'.repeat(12000)],['Many selectors in one rule','<style>'+Array.from({length:3000},(_,i)=>'.c'+i+' p').join()+'{color:red}</style>'+list(3000)]],plain=[['Ordinary','<style>'+Array.from({length:12},(_,i)=>'.c'+i+':has(p){color:red}').join('')+'li:nth-of-type(2n){color:red}</style>'+list(400)+'<svg><path d="M0 0"/><path d="M1 1"/></svg>']];
+  await page.evaluate(p=>(window as any).scene.manyBoards(p),[...heavy,...plain].map(([name,html])=>[{name,html}]));await settled();
+  assert.deepEqual((await page.locator('.ui-home-name').allInnerTexts()).sort(),heavy.map(([name])=>name).sort());assert.equal(await frames(),1);
+});
 test('a poster of a few large words is drawn though it has a script',async()=>{
   const {page}=rig;await page.evaluate(()=>(window as any).scene.manyBoards([[{name:'Poster',html:'<style>body{background:#f3c}</style><h1>봄 축제</h1><script>1</script>'},{name:'Loading',html:'<div id="root">Loading</div><script>1</script>'}]]));await settled();
   assert.equal(await frames(),1);assert.deepEqual(await page.locator('.ui-home-name').allInnerTexts(),['Loading']);
