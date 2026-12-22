@@ -778,8 +778,8 @@ async function duplicateBoard(id:string,d:Dispatch){
   duplicating.add(id);paintDuplicating();
   try{
     const copied=await copyOwnPictures(id,copy.id);
-    // It goes beside the board, in the workspace that one is in by now.
-    try{const late=noRoomFor(copy);if(late)throw new Unmissable(late);saveLibrary(()=>upsertProject(library,copy,undefined,library.entries.find(e=>e.project.id===id)?.workspaceId??workspaces.activeId));}
+    // It goes beside the board, in the workspace that one is in by now; the one that is open, only if the board is gone.
+    try{const late=noRoomFor(copy),beside=library.entries.find(e=>e.project.id===id);if(late)throw new Unmissable(late);saveLibrary(()=>upsertProject(library,copy,undefined,beside?beside.workspaceId??DEFAULT_WORKSPACE_ID:workspaces.activeId));}
     catch(error){await dropPictures(copy.id,copied);throw error;}
   }finally{clearTimeout(slow);duplicating.delete(id);paintDuplicating();}
   if(screen==='home'){hubRefresh(d);const fresh=document.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(copy.id)}"]`);fresh?.classList.add('folio-card-enter');fresh?.scrollIntoView({block:'nearest'});}
