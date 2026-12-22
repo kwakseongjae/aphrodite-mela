@@ -11,7 +11,7 @@ import { loadLibraryRuntime } from './library-render';
 import { sceneManifest } from './components';
 import {designMarkdown} from './design/contract';
 import {choiceLine} from './choice/told';
-import {withoutHistory} from './choice/choice';
+import {withoutHistory,withoutOldPages} from './choice/choice';
 import {tokensJson} from './design/tokens';
 export {designMarkdown};
 import { patternSpecs } from './patterns';
@@ -89,8 +89,8 @@ export async function exportBundle(p: Project, resolveLocal?: (id: string) => Pr
   // placeholder into the handoff.
   await loadLibraryRuntime();
   const entry = handoffEntry(p);
-  // Without its history a board goes with the choice that stands and nothing of the ones before it, their pictures included.
-  const sent = options?.withoutHistory || !p.ledger ? withoutHistory(p) : p;
+  // Without its history a board goes with the choice that stands and nothing of the ones before it, their pictures included; asked for without, it keeps back how deleted and edited pages looked too.
+  const sent = options?.withoutHistory ? withoutOldPages(withoutHistory(p)) : p.ledger ? p : withoutHistory(p);
   const files: Record<string, Uint8Array> = {
     'DESIGN.md': strToU8(designMarkdown(p)),
     'PROMPT.md': strToU8(buildPrompt(p)),

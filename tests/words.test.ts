@@ -113,7 +113,6 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'connect.prompt':{path:'/Applications/Aphrodite.app/Contents/MacOS/aphrodite-mcp'},
     'choice.made':{page:'Home'},
     'choice.no.reason':{n:'200'},
-    'export.keptPages':{n:'2'},
     'choice.forgotten':{n:'2'},
     'choice.full':{mb:'4.2'},
     'choice.letGo':{boards:'‘Home’ (2)'},

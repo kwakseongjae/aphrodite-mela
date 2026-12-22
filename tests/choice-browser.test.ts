@@ -5,6 +5,8 @@
 import {after, before, beforeEach, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
+import {strFromU8, unzipSync} from 'fflate';
 import {keyboardBrowser} from './support/keyboard-browser';
 import {commands} from '../src/agent/commands.mjs';
 
@@ -96,12 +98,28 @@ test('the person\'s edit past what the store takes is saved: pages kept for an e
   assert.deepEqual([p.choices.earlier[0].over[0].left, p.choices.standing.over[0].left, Object.keys(p.kept).length], ['room', undefined, 2]);
 });
 
-test('the export says how many deleted pages go out with the choice, and says nothing of them when there are none', async () => {
-  const said = async () => { await scene('waitForCardNudge()'); await rig.page.evaluate(() => { document.querySelector('#test-control')?.remove(); (document.querySelector('[data-action="close-modal"]') as HTMLElement | null)?.click(); }); await rig.page.locator('.ui-cluster [data-action="export"]').click(); await rig.page.locator('[data-export-carried]').waitFor({state: 'attached'}); await rig.page.waitForTimeout(100); return rig.page.locator('[data-export-carried]').textContent(); };
-  await pick('free-0', {compared: 'free-0 free-1'});
-  assert.equal(await said(), '');
-  assert.ok((await agent('apply', {reason: 'Fewer pages.', base_revision: (await agent('state')).revision, patch: [{op: 'remove_page', page_id: 'free-1'}, {op: 'remove_page', page_id: 'free-2'}]})).ok);
-  assert.match((await said())!, /지운 페이지 1개도/);
+test('the export counts pages that were deleted or edited since, leaves how they looked out until the person includes them, and says which', async () => {
+  const {page} = rig, old = page.locator('[data-export-old]'), why = page.locator('#export-old-why');
+  const open = async () => { await scene('waitForCardNudge()'); await page.evaluate(() => { document.querySelector('#test-control')?.remove(); (document.querySelector('[data-action="close-modal"]') as HTMLElement | null)?.click(); }); await page.locator('.ui-cluster [data-action="export"]').click(); await page.locator('#modal-root [data-action="download-board-file"]').waitFor(); };
+  const saved = async () => { const [file] = await Promise.all([page.waitForEvent('download', {timeout: 20_000}), page.locator('#modal-root [data-action="download-board-file"]').click()]); const files = unzipSync(new Uint8Array(await readFile(await file.path()))); return Object.keys(files).filter(n => /json|html/.test(n)).map(n => strFromU8(files[n])).join(); };
+  const tick = (what: string) => page.locator(`#modal-root .ui-check:has([${what}])`).click();
+  const rev = async () => (await agent('state')).revision;
+  assert.ok((await agent('apply', {reason: 'Prices.', base_revision: await rev(), ops: [{op: 'html_set', page_id: 'free-1', html: '<p>SECRET 9900</p>'}, {op: 'html_set', page_id: 'free-2', html: '<p>SECRET-GONE</p>'}]})).ok);
+  await pick('free-0');
+  await open(); assert.equal(await old.count(), 0, 'nothing old, nothing asked');
+  assert.ok((await agent('apply', {reason: 'Public.', base_revision: await rev(), ops: [{op: 'html_set', page_id: 'free-1', html: '<p>public</p>'}], patch: [{op: 'remove_page', page_id: 'free-2'}]})).ok);
+  await open();
+  assert.equal(await old.isChecked(), false);
+  assert.match(await why.innerText(), /지우거나 고친 페이지 2장의 예전 모습은 담지 않아요\. 고른 것과 이유는 그대로 나가요\./);
+  assert.doesNotMatch(await saved(), /SECRET/);
+  await tick('data-export-old');
+  assert.match(await why.innerText(), /지우거나 고친 페이지 2장의 예전 모습이 함께 나가요\./);
+  assert.match(await saved(), /SECRET 9900/);
+  await tick('data-export-old'); await tick('data-export-history');
+  assert.deepEqual([await old.isChecked(), await old.isDisabled()], [true, true], 'the history holds the words anyway, and the dialog says they go');
+  assert.match(await why.innerText(), /함께 나가요/);
+  assert.match(await saved(), /SECRET 9900/);
+  await open(); assert.equal(await old.isChecked(), false, 'each time it opens they are left out again');
 });
 
 test('the person forgets an earlier choice, or all of them, and ⌘Z brings each back', async () => {

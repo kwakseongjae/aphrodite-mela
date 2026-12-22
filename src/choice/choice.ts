@@ -24,8 +24,10 @@ import {clip, wholeText} from '../text';
 
 /** Who chose. Both may be empty: this app does not ask the person's name yet, and a team's server fills them. */
 export type Person = {id: string; name: string};
-/** A page as it was. `print` names its content in `Project.kept`; `left` says why it is not there: no room, or a file that came without it. `width` is its frame's, to show it at, and no part of its content. */
-export type KeptPage = {id: string; name: string; kind: 'html' | 'media' | 'sections'; print: string; width?: number; left?: 'room' | 'missing'};
+/** Why a kept page is not there: no room for it, a file that came without it, or one it was left out of by whoever sent it (withoutOldPages). */
+export type Left = 'room' | 'missing' | 'withheld';
+/** A page as it was. `print` names its content in `Project.kept`; `left` says why it is not there. `width` is its frame's, to show it at, and no part of its content. */
+export type KeptPage = {id: string; name: string; kind: 'html' | 'media' | 'sections'; print: string; width?: number; left?: Left};
 /** The page's content changed after it was chosen: when last, and everyone who changed it, neither said in a file sent without its history (withoutHistory). Only a new choice is without it. */
 export type Look = {at?: string; by: Author[]};
 export type Ended = {at: string; how: 'replaced' | 'withdrawn' | 'deleted'; by: Author};
@@ -316,14 +318,33 @@ export function withoutHistory(board: Project): Project {
   hold(out, fit.choices, fit.kept);
   return out;
 }
-/** How many pages that are no longer on the board go out with it, kept by the choices it carries: an export says so before it is made. */
-export function deletedPagesKept(board: Pick<Project, 'pages' | 'choices' | 'kept'>): number {
-  const on = new Set(board.pages.map(p => p.id)), gone = new Set<string>();
-  for (const c of everyChoice(board.choices)) for (const p of [c.page, ...c.over]) if (!on.has(p.id) && board.kept?.[p.print] !== undefined) gone.add(p.id);
-  return gone.size;
+/** The kept texts, by print, that no page on the board shows now: as a page was before it was deleted or edited. */
+function oldPrints(board: Project): Set<string> {
+  const now = new Map(board.pages.map(p => [p.id, p])), prints = new Map<string, string>(), old = new Set<string>(), shown = new Set<string>();
+  for (const c of everyChoice(board.choices)) for (const p of [c.page, ...c.over]) {
+    if (board.kept?.[p.print] === undefined) continue;
+    const page = now.get(p.id);
+    if (page && !prints.has(p.id)) prints.set(p.id, printOf(board, page));
+    (page && kindOf(page) === p.kind && prints.get(p.id) === p.print ? shown : old).add(p.print);
+  }
+  return new Set([...old].filter(print => !shown.has(print)));
+}
+/** How many pages go out with the board as they were before they were deleted or edited, kept by the choices it carries: an export says so. */
+export function oldPagesKept(board: Project): number {
+  const old = oldPrints(board);
+  return new Set(everyChoice(board.choices).flatMap(c => [c.page, ...c.over]).filter(p => old.has(p.print)).map(p => p.id)).size;
+}
+/** The board with none of them: whoever corrected a page does not expect its old words to leave. The choices stay, their reasons too, and each such page says it was left out. */
+export function withoutOldPages(board: Project): Project {
+  const old = oldPrints(board);
+  if (!old.size) return board;
+  const bare = (p: KeptPage): KeptPage => old.has(p.print) ? {...p, left: 'withheld'} : p, all = (c: Choice): Choice => ({...c, page: bare(c.page), over: c.over.map(bare)});
+  const {standing, earlier} = board.choices!, out = {...board}, texts = Object.fromEntries(Object.entries(board.kept!).filter(([print]) => !old.has(print)));
+  hold(out, {...(standing ? {standing: all(standing)} : {}), earlier: earlier.map(all)}, Object.keys(texts).length ? texts : undefined);
+  return out;
 }
 /** A page as it was when it was chosen or passed over, on a board of its own to draw it on, or why it cannot be shown. */
-export function openKept(board: Project, page: KeptPage): {board: Project; page: Page} | {left: 'room' | 'missing'} {
+export function openKept(board: Project, page: KeptPage): {board: Project; page: Page} | {left: Left} {
   const text = board.kept?.[page.print];
   if (text === undefined) return {left: page.left ?? 'missing'};
   // Shown only as what it says it is: a text that is no longer its hash is not the page as it was.
@@ -365,7 +386,7 @@ function readAuthor(v: unknown): Author | undefined {
 function readPage(v: unknown): KeptPage | undefined {
   const p = v as KeptPage | undefined;
   if (!p || typeof p !== 'object' || !text(p.id, 200) || !ID.test(p.id) || !text(p.name, 100) || !['html', 'media', 'sections'].includes(p.kind) || !text(p.print, 64) || !PRINT.test(p.print)) return undefined;
-  return {id: p.id, name: p.name, kind: p.kind, print: p.print, ...(Number.isInteger(p.width) && p.width! >= 240 && p.width! <= 3200 ? {width: p.width} : {}), ...(p.left === 'room' || p.left === 'missing' ? {left: p.left} : {})};
+  return {id: p.id, name: p.name, kind: p.kind, print: p.print, ...(Number.isInteger(p.width) && p.width! >= 240 && p.width! <= 3200 ? {width: p.width} : {}), ...(p.left === 'room' || p.left === 'missing' || p.left === 'withheld' ? {left: p.left} : {})};
 }
 function readChoice(v: unknown): Choice | undefined {
   const c = v as Choice | undefined;
