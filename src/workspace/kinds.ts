@@ -77,6 +77,22 @@ export function archiveDue(library: Library, now: string, open?: string): {libra
   return entries.some((e, i) => e !== library.entries[i]) ? {library: {version: 1, entries}, moved} : {library, moved};
 }
 
+/**
+ * This window's library with what another window made of its boards' kinds, as the store now says: a board that is a record
+ * there is the record itself here, whatever this window had of it, and any other takes the kind alone. The same library when nothing differs.
+ */
+export function followKinds(library: Library, stored: Library): Library {
+  const theirs = new Map(stored.entries.map(e => [e.project.id, e])), of = (e: ProjectEntry) => JSON.stringify([e.kind, e.kindAt, e.kindBy, e.countFrom]);
+  const entries = library.entries.map(e => {
+    const other = theirs.get(e.project.id);
+    if (!other || (of(other) === of(e) && (kindOf(other) !== 'record' || JSON.stringify(other.project) === JSON.stringify(e.project)))) return e;
+    if (kindOf(other) === 'record') return other;
+    const {kind: _kind, kindAt: _at, kindBy: _by, countFrom: _from, ...rest} = e, {kind, kindAt, kindBy, countFrom} = other;
+    return {...rest, ...(kind ? {kind} : {}), ...(kindAt ? {kindAt} : {}), ...(kindBy ? {kindBy} : {}), ...(countFrom ? {countFrom} : {})};
+  });
+  return entries.some((e, i) => e !== library.entries[i]) ? {version: 1, entries} : library;
+}
+
 const date = (v: unknown): v is string => typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v));
 /** The kind fields of a saved entry: one that does not hold together goes, and never makes the library unreadable. (`clearedApproval` is what an older version noted of an approval.) */
 export function readKind(raw: ProjectEntry): ProjectEntry {

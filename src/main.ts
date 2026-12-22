@@ -95,7 +95,7 @@ const hubCardCache=new Map<string,Element>();
 import {nothingToPreview,dockShortcut} from './editor/dock';
 import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
-import {archiveDue,kindOf,ONEOFF_DAYS,recordHolds,recordRefusal,setArchived,setKind,type BoardKind,type KindRefusal} from './workspace/kinds';
+import {archiveDue,followKinds,kindOf,ONEOFF_DAYS,recordHolds,recordRefusal,setArchived,setKind,type BoardKind,type KindRefusal} from './workspace/kinds';
 import {choiceShows,choiceStatus,deletedPagesKept,shownPrints,withoutHistory,MAX_CHOICE_REASON,type Order,type Person} from './choice/choice';
 import {toldOfChoice} from './choice/told';
 import {helpMenuItems,themeRows} from './editor/help-menu';
@@ -136,8 +136,10 @@ import {WindowSaves} from './workspace/save-state';
 import {bringIn} from './workspace/bring-in';
 import {windowCloser,closeRequests,SAVE_LIMIT,StillSaving,WindowRefused,type CloseAnswer} from './workspace/closing';
 let storagePath='Browser local storage';
-const saves=new WindowSaves(text=>writeLibraryText(store,text),saveChanged,
-  (revision,boards)=>writeBreadcrumb(store,crumbFor(storagePath,revision,boards,new Date())));
+/* What the store held when this window last read it or wrote it, for the sweep nobody starts (sweepOneOffs): the disk's revision, or the browser's own text. */
+let diskRevision=0,storeText:string|null=null;try{storeText=store.getItem(LIBRARY_KEY);}catch{/* an unreadable store is said elsewhere */}
+const saves=new WindowSaves(text=>{writeLibraryText(store,text);storeText=text;},saveChanged,
+  (revision,boards)=>{diskRevision=revision;writeBreadcrumb(store,crumbFor(storagePath,revision,boards,new Date()));});
 const nativeDesktop=isTauri();
 document.documentElement.classList.toggle('native-desktop',nativeDesktop);
 /** Free pages and media on the board: how frames get their documents here (src/free-page.ts decides), and the board layer that keeps them (src/editor/board.ts). */
@@ -664,12 +666,19 @@ function decideKind(id:string,kind:BoardKind,d:Dispatch,receipt:'kind.reopened'|
   toast(word(receipt??`kind.${kind}`,uiLanguage,kind==='oneoff'?{n:String(ONEOFF_DAYS)}:{}));
 }
 /** One-offs whose days are over go to the archive while the app is open: at the start, on the way Home, and once an hour. The board on screen waits. Nothing moves while the store is missing or unread. */
-function sweepOneOffs(){
-  if(saves.unread||saves.missing||leaving)return;
-  const due=archiveDue(library,new Date().toISOString(),screen==='editor'?project.id:undefined);
-  if(due.library===library||!queueLibrary(due.library)||!due.moved.length)return;
+async function sweepOneOffs(){
+  const look=()=>saves.unread||saves.missing||leaving?undefined:archiveDue(library,new Date().toISOString(),screen==='editor'?project.id:undefined);
+  // Nobody asked for this save, so it is never the one that finds the store moved on by another window, or writes over what that window did.
+  if((look()?.library??library)===library||await behindStore())return;
+  const due=look();
+  if(!due||due.library===library||!queueLibrary(due.library)||!due.moved.length)return;
   if(screen==='home')hubRefresh();
   toast(word('kind.moved',uiLanguage,{n:String(due.moved.length)}));
+}
+/** Whether the store holds what this window has not read: another window saved to it since. One that cannot be read now is taken to. */
+async function behindStore(){
+  if(!saves.native)try{return store.getItem(LIBRARY_KEY)!==storeText;}catch{return true;}
+  try{if(saves.writing)await flushDisk();const stored=await invoke<{revision:number}>('workspace_read');return stored.revision!==diskRevision;}catch{return true;}
 }
 /** How a refusal is said: one the person must not miss as a notice, any other as a toast (0.3-R fix 5 #4, fix 6 #3). */
 const channel=(error:unknown)=>error instanceof Unmissable?notice:toast;
@@ -991,6 +1000,14 @@ window.addEventListener('storage',e=>{
   followStoredLock(store,e);
   if(screen==='editor'&&lockStorageChanged(e.key,project.id))render();
   if(screen==='home')paintHomeLocks(e.key);
+});
+// The browser build's windows share one store: what another made a record is one here at once, as it stands there (src/workspace/kinds.ts followKinds). The desktop's store refuses a window left behind.
+window.addEventListener('storage',e=>{
+  if(nativeDesktop||!e.isTrusted||e.storageArea!==store||e.key!==LIBRARY_KEY)return;
+  let next:Library;try{const raw=store.getItem(LIBRARY_KEY);next=raw===null?library:followKinds(library,readLibrary({getItem:k=>k===LIBRARY_KEY?raw:null,setItem:()=>{}}));}catch{return;}
+  if(next===library)return;
+  const was=entryOf(project.id);library=next;const now=entryOf(project.id);
+  if(screen==='editor'&&now&&now!==was&&kindOf(now)==='record')openProject(now.project);else render();
 });
 window.addEventListener('storage',e=>{if(e.key!==themeKey&&e.key!==null)return;const next=readTheme({getItem:k=>store.getItem(k)});if(next!==theme)showTheme(next);});
 
@@ -3240,6 +3257,7 @@ installMenuSelects(document);
 /** The left panel's line on where the board is saved (src/editor/save-badge.ts). */
 function saveBadge(state:SaveState){return saveBadgeHtml(state,{native:nativeDesktop,ko:uiLanguage==='ko',title:control(state==='saved'?(nativeDesktop?'Saved to disk':'Saved locally'):state==='saving'?'Saving to disk…':'Unsaved')});}
 function attachDiskQueue(revision:number){
+  diskRevision=revision;
   saves.attach(revision,(data,expected)=>invoke<number>('workspace_write',{data,expected}));
 }
 function saveChanged(){
