@@ -42,6 +42,13 @@ test('the history choice says what is in it, the deleted words too, on every boa
   }
 });
 
+test('the history choice stands below both files where there are two, since both follow it, and in the board file\'s card where that is the only one', () => {
+  const two = exportBodyHtml({...base, history: false}), one = exportBodyHtml({...base, sections: false, history: false});
+  assert.match(two, /data-action="download-bundle"[\s\S]*<\/div><\/div><\/div><div class="export-history">[\s\S]*class="export-actions/, 'below the cards, above the answer');
+  assert.match(one, /class="ui-option-why">[^<]*<\/p><div class="export-history">/, 'in the board file\'s card');
+  for (const html of [two, one]) assert.equal(html.split('data-export-history').length, 2, 'one choice');
+});
+
 test('with no page of its own in view, a board without a section page still offers its board file', () => {
   assert.deepEqual(reachable(exportBodyHtml({...base, sections: false})), ['download-board-file']);
 });
