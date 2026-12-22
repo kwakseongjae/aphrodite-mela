@@ -1319,7 +1319,7 @@ function render(d?:Dispatch) {
   ensureSpace(project);const activeFrame=project.space!.frames[page.id];device=activeFrame.preset==='mobile'?'mobile':'desktop';
   // 0.3-L4b: the untouched starter page is not drawn or listed, and the section tools wait for a section page (src/editor/starter.ts).
   const sections=hasSectionPage(project),shown=visiblePages(project);
-  const fs:FrameState={language:uiLanguage,panelOpen:panelIsOpen(),boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,empty:!shown.length,emptyWhy:nothingToSee(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card,door:agentConnected()};
+  const fs:FrameState={language:uiLanguage,panelOpen:panelIsOpen(),boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,empty:!shown.length,emptyWhy:nothingToSee(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card,door:agentsMayEdit()};
   paintApp(`
   <div class="studio" data-keep="studio" data-panel="${bare?'bare':panelIsOpen()?'open':'folded'}" data-panel-pin="${pins.panel}" data-card="${cardState()}" data-card-arriving="${cardArriving}" data-card-pin="${pins.card}">
     <main class="workbench" data-keep="workbench">
@@ -1336,7 +1336,7 @@ function render(d?:Dispatch) {
       <div class="ui-frame-panel-body" id="panel-body" role="tabpanel" aria-labelledby="view-${panelView}" data-view="${panelView}">${panelBodyHtml(shown,page,sections)}</div>
     </aside>
     <aside class="inspector ui-frame-card" aria-label="${esc(word('card.label',uiLanguage))}">${inspectorPanelHtml()}</aside>
-    ${bare?bareHintHtml(uiLanguage,viewOnlyNow(),agentConnected()):''}
+    ${bare?bareHintHtml(uiLanguage,viewOnlyNow(),agentsMayEdit()):''}
   </div><span id="editor-state" class="sr-state" role="status" aria-live="polite">${stateLine({page:page.name,blocks:page.blocks.length,selectedKind:page.blocks.find(b=>b.id===selected)?.kind,selectedName:(b=>b&&blockName(b.kind,uiLanguage))(page.blocks.find(b=>b.id===selected)),selectedPage:!page.blocks.some(b=>b.id===selected)&&pagePicked?project.pages.find(p=>p.id===pagePicked)?.name:undefined,system:project.system.name,viewport:device==='mobile'?'mobile':'desktop',saved:saves.saved,language:uiLanguage})}</span>`);
   const canvas=app.querySelector('#design-canvas')!;
   if(device==='desktop'&&page.blocks.some(b=>b.variant==='app-shell'))canvas.classList.add('moa-desktop');
@@ -1433,6 +1433,9 @@ function nudgeForCard(d?:Dispatch){
 /** A pin, a pinned panel folding or the window narrowing moves the board's own edge: what is picked is moved clear of the card once the edge has come to rest. */
 function nudgeAfterMove(d?:Dispatch){if(!cardOpen||cardLeaving)return;const board=project.id;clearTimeout(nudgeTimer);nudgeTimer=window.setTimeout(()=>{nudgeTimer=0;if(project.id===board)nudgeForCard(d);},300);}
 /** An agent may edit here now, and what agents have done on this board so far. */
+function agentsMayEdit(){return agentConnected()&&!recordHere();}
+/** The open board is a record: neither the person nor an agent changes it (src/workspace/kinds.ts). */
+function recordHere(){return screen==='editor'&&kindOf(entryOf(project.id))==='record';}
 function agentConnected(){return connectionMode()==='connected'&&allowedAgents.length>0;}
 /** The programs that have come: those let in by name, or, while the door is open to any, each that has called since the app opened, the last to change the board first. None is said to be connected before it comes. */
 let came=new Set<string>();
@@ -1441,13 +1444,13 @@ function noteCame(who:string){if(who==='unknown-agent'||came.has(who)||!mayWrite
 /** Whenever an agent may change the board, the board says so where nothing has to be opened: at the head of 작업 내역, by a sign on what folds or covers it, and beside the board-only hint. */
 function doorHeadHtml(){
   if(!agentConnected())return '';
-  const l=uiLanguage,names=connectedPrograms(),shown=names.slice(0,2),anyone=allowedAgents.includes(ANYONE);
-  const who=names.length?`<span class="ui-frame-chat-who"><span>${shown.map(p=>`${callerMarkHtml(p,true)}<strong>${esc(describeCaller(p).name)}</strong>`).join('')}${names.length>2?`<span>+${names.length-2}</span>`:''}<span class="status-dot" aria-hidden="true"></span></span>${anyone?`<small>${esc(word('door.others',l))}</small>`:''}</span>`:`<span class="status-dot" aria-hidden="true"></span><strong class="ui-frame-chat-open">${esc(word('door.open',l))}</strong>`;
+  const l=uiLanguage,names=connectedPrograms(),shown=names.slice(0,2),record=recordHere(),more=record?word('door.record',l):allowedAgents.includes(ANYONE)?word('door.others',l):'';
+  const who=names.length?`<span class="ui-frame-chat-who"><span>${shown.map(p=>`${callerMarkHtml(p,true)}<strong>${esc(describeCaller(p).name)}</strong>`).join('')}${names.length>2?`<span>+${names.length-2}</span>`:''}<span class="status-dot" aria-hidden="true"></span></span>${more?`<small>${esc(more)}</small>`:''}</span>`:`${record?'':'<span class="status-dot" aria-hidden="true"></span>'}<strong class="ui-frame-chat-open">${esc(word(record?'door.record':'door.open',l))}</strong>`;
   return `<div class="ui-frame-chat-agent">${who}<button type="button" class="ui-icon-btn" data-action="agent-connect" aria-label="${esc(word('chat.manage',l))}" data-tip="${esc(word('chat.manage',l))}">${icon('unplug','ui-icon ui-icon-sm')}</button></div>`;
 }
 function paintDoor(){
   if(screen!=='editor')return;
-  const l=uiLanguage,door=agentConnected(),open=panelIsOpen(),fold=app.querySelector<HTMLElement>('.ui-cluster-fold'),tab=app.querySelector<HTMLElement>('#view-chat');
+  const l=uiLanguage,door=agentsMayEdit(),open=panelIsOpen(),fold=app.querySelector<HTMLElement>('.ui-cluster-fold'),tab=app.querySelector<HTMLElement>('#view-chat');
   if(fold){fold.classList.toggle('has-door',door&&!open);const name=foldName(l,open,door);fold.setAttribute('aria-label',name);fold.dataset.tip=name;}
   if(tab){const at=panelView==='chat',name=viewName(l,'chat',at,door);tab.classList.toggle('has-door',door&&!at);tab.setAttribute('aria-label',name);if(!at)tab.dataset.tip=name;}
   const hint=app.querySelector('.ui-bare-hint');if(hint)hint.outerHTML=bareHintHtml(l,viewOnlyNow(),door);
@@ -1816,7 +1819,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'card-tab': {const next=el.dataset.tab;if(!isCardTab(next))break;if(next==='code'&&shownPage(project).media){toast(word('card.codeOffMedia',uiLanguage));break;}if(bare){bare=false;render(d);}if(next!==cardTab){cardTab=next;try{store.setItem('aphrodite-card-tab-v1',next);}catch{/* the tab holds for this launch */}paintCard();}showCard(false,d);break;}
     case 'dock-select': dockTool='select';selected='';render(d);break;
     case 'ask-pick': {if(!isAskTool(el.dataset.tool))break;askTool=el.dataset.tool;askFailed='';repaintAsk();break;}
-    case 'ask-copy': {if(syncAsk())break;const page=askFor?.page?project.pages.find(p=>p.id===askFor!.page):undefined,text=askText({language:uiLanguage,tool:askTool,board:project.name,page:page?.name,id:page?.id,kind:page&&askKind(page),html:page&&!page.media?pageCode(project,page):undefined});try{await navigator.clipboard.writeText(text);closePops(0,true);toast(page?word('ask.copiedPage',uiLanguage,{page:askedName(page.name),tool:askNames[askTool]}):word('ask.copied',uiLanguage,{tool:askNames[askTool]}));}catch{askFailed=text;repaintAsk();const box=document.querySelector<HTMLTextAreaElement>('.ui-pop #ask-text');box?.focus({preventScroll:true});box?.select();}break;}
+    case 'ask-copy': {if(syncAsk()||recordHere())break;const page=askFor?.page?project.pages.find(p=>p.id===askFor!.page):undefined,text=askText({language:uiLanguage,tool:askTool,board:project.name,page:page?.name,id:page?.id,kind:page&&askKind(page),html:page&&!page.media?pageCode(project,page):undefined});try{await navigator.clipboard.writeText(text);closePops(0,true);toast(page?word('ask.copiedPage',uiLanguage,{page:askedName(page.name),tool:askNames[askTool]}):word('ask.copied',uiLanguage,{tool:askNames[askTool]}));}catch{askFailed=text;repaintAsk();const box=document.querySelector<HTMLTextAreaElement>('.ui-pop #ask-text');box?.focus({preventScroll:true});box?.select();}break;}
     case 'copy-page-html': {const page=shownPage(project);if(isStarterPage(project,page)||page.media)break;try{await navigator.clipboard.writeText(pageCode(project,page));toast(word('code.copied',uiLanguage));}catch{toast(word('code.copyFailed',uiLanguage));}break;}
     case 'home-sidebar': toggleHomeSidebar(d);break;
     case 'ws-switch': {const id=el.dataset.id;if(!id){fail('ws-switch requires data.id naming a workspace.',400);break;}if(!workspaces.workspaces.some(w=>w.id===id)){fail(`No workspace "${id}".`,404);break;}if(id===workspaces.activeId)break;saveWorkspaces(setActiveWorkspace(workspaces,id),d.author.kind==='agent');hubCardCache.clear();hubQuery='';render(d);break;}
@@ -2699,11 +2702,11 @@ let askFor:{board:string;page?:string;as:string}|undefined,askNote='',askFailed=
 function askPage():Page|undefined{const page=shownPage(project);return !isStarterPage(project,page)&&(cardState()==='shown'||pagePicked===page.id||page.blocks.some(b=>b.id===selected))?page:undefined;}
 function askKind(page:Page){return page.media?page.media.mime.startsWith('video/')?'video' as const:'picture' as const:'page' as const;}
 /** A page as the request takes it: another name, source or file makes it a changed one. */
-function askAs(page?:Page){return page?JSON.stringify([page.name,page.html??page.media?.src??page.blocks]):project.name;}
+function askAs(page?:Page){return JSON.stringify([recordHere(),page?[page.name,page.html??page.media?.src??page.blocks]:'']);}
 function holdAsk(page?:Page){askFor={board:project.id,page:page?.id,as:askAs(page)};}
 function askMenu(){
   const page=askFor?.page?project.pages.find(p=>p.id===askFor!.page):undefined,came=connectedPrograms().map(p=>describeCaller(p).name);
-  return askMenuHtml({language:uiLanguage,page:page?.name,number:page&&pageNo(page.id),kind:page&&askKind(page),lost:!!page&&!page.media&&losesFiles(pageCode(project,page)),tool:askTool,mark:tool=>tool==='gemini'?`<span class="caller-mark caller-mark-sm" aria-hidden="true">${icon('message-square','ui-icon')}</span>`:callerMarkHtml(tool,true),connected:askTools.filter(tool=>came.includes(askNames[tool])),note:askFailed?word('ask.notCopied',uiLanguage):askNote,text:askFailed||undefined});
+  return askMenuHtml({language:uiLanguage,held:recordHere()?word('ask.record',uiLanguage):undefined,page:page?.name,number:page&&pageNo(page.id),kind:page&&askKind(page),lost:!!page&&!page.media&&losesFiles(pageCode(project,page)),tool:askTool,mark:tool=>tool==='gemini'?`<span class="caller-mark caller-mark-sm" aria-hidden="true">${icon('message-square','ui-icon')}</span>`:callerMarkHtml(tool,true),connected:askTools.filter(tool=>came.includes(askNames[tool])),note:askFailed?word('ask.notCopied',uiLanguage):askNote,text:askFailed||undefined});
 }
 registerPop('ask',()=>{holdAsk(askPage());askNote='';askFailed='';return askMenu();});
 function repaintAsk(){
@@ -2716,11 +2719,10 @@ function repaintAsk(){
 /** An agent may change or take away the page while the request is open: it is drawn again and says so, and nothing is copied by that press. */
 function syncAsk():boolean{
   if(!askFor||!openPops().includes('ask'))return false;
-  if(!askFor.page&&askFor.board===project.id&&screen==='editor')return false;
   if(screen!=='editor'||askFor.board!==project.id){closePops(0,true);return true;}
   const page=askFor.page?project.pages.find(p=>p.id===askFor!.page):undefined,gone=!!askFor.page&&!page;
   if(!gone&&askFor.as===askAs(page))return false;
-  askNote=word(gone?'ask.gone':'ask.changed',uiLanguage);askFailed='';holdAsk(page);repaintAsk();return true;
+  askNote=gone?word('ask.gone',uiLanguage):page?word('ask.changed',uiLanguage):'';askFailed='';holdAsk(page);repaintAsk();return true;
 }
 /** The panel's one highlight sits under its view; set from the tab drawn, so a change of view slides it there. */
 function placeViewHighlight(){const views=app.querySelector<HTMLElement>('.ui-views'),on=views?.querySelector<HTMLElement>('[aria-selected="true"]');if(!views||!on)return;views.style.setProperty('--ui-views-x',`${on.offsetLeft}px`);views.style.setProperty('--ui-views-w',`${on.offsetWidth}px`);}

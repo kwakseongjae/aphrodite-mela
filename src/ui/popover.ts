@@ -69,7 +69,8 @@ export function openPop(trigger:HTMLElement,byKey=false,level=0){
   const selector=scope+`[data-${level?'sub':'pop'}="${CSS.escape(id)}"]`+[...trigger.classList].map(cls=>'.'+CSS.escape(cls)).join('');
   open.push({id,box,trigger,level,selector});
   requestAnimationFrame(()=>box.classList.add('is-open'));
-  if(byKey)rows(box)[0]?.focus({preventScroll:true});
+  // A menu with nothing to press still says why: its one line takes the focus.
+  if(byKey)(rows(box)[0]??box.querySelector<HTMLElement>('[role=menuitem]'))?.focus({preventScroll:true});
 }
 function move(box:HTMLElement,by:number|'first'|'last'){
   const list=rows(box);if(!list.length)return;

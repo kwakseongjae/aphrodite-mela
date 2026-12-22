@@ -3,6 +3,7 @@ import {esc} from '../html';
 import {contentKey} from '../free-page';
 import {visiblePages} from '../editor/starter';
 import {visibleEntries,workspaceCounts,type Library,type LibraryFilter,type ProjectEntry} from './library';
+import {kindOf} from './kinds';
 import {workspaceSwitcherHtml} from './workspace-ui';
 import type {WorkspaceBook} from './workspaces';
 import {DEFAULT_WORKSPACE_ID} from './workspaces';
@@ -47,8 +48,8 @@ const SHOWN_PAGES=4;
 /** The board's own pages, side by side on the board's grey: a place for each, drawn by main.ts (drawHomePage) when the card comes near. The key keeps a drawn one until its page changes. */
 function pagesPreview(e:ProjectEntry){const pages=visiblePages(e.project).slice(0,SHOWN_PAGES);return `<span class="ui-home-pages" data-n="${pages.length}" aria-hidden="true">${pages.map(p=>`<span data-home-page="${esc(p.id)}:${contentKey(p.html??JSON.stringify(p.media??p.blocks))}" data-page-id="${esc(p.id)}"></span>`).join('')}</span>`;}
 function pagesLabel(e:ProjectEntry,t:Copy,language:Language){const count=visiblePages(e.project).length;return count?`${count} ${language==='en'&&count===1?'page':t.pages}`:t.noPages;}
-/** The one quiet line under a board's name: how many pages, and the day it last changed. */
-function about(e:ProjectEntry,t:Copy,language:Language){const day=new Date(e.updatedAt);return `${pagesLabel(e,t,language)} · ${Number.isNaN(day.getTime())?esc(e.updatedAt.slice(0,10)):esc(day.toLocaleDateString(language==='ko'?'ko-KR':'en-US',{month:'long',day:'numeric',...(day.getFullYear()===new Date().getFullYear()?{}:{year:'numeric'})}))}`;}
+/** The one quiet line under a board's name: that nobody can edit it when it is a record, how many pages, and the day it last changed. */
+function about(e:ProjectEntry,t:Copy,language:Language){const day=new Date(e.updatedAt);return `${kindOf(e)==='record'?esc(word('kind.onCard',language))+' · ':''}${pagesLabel(e,t,language)} · ${Number.isNaN(day.getTime())?esc(e.updatedAt.slice(0,10)):esc(day.toLocaleDateString(language==='ko'?'ko-KR':'en-US',{month:'long',day:'numeric',...(day.getFullYear()===new Date().getFullYear()?{}:{year:'numeric'})}))}`;}
 function card(e:ProjectEntry,t:Copy,language:Language,book?:WorkspaceBook){
   const p=e.project;
   return `<article class="folio-card ui-board-card${e.pinned?' is-pinned':''}" data-project-id="${esc(p.id)}"><a href="#" class="folio-open ui-board-card-thumb" data-action="hub-open" data-id="${esc(p.id)}" aria-label="${t.open} ${esc(p.name)}">${pagesPreview(e)}</a><div class="ui-board-card-actions${e.pinned?' is-pinned':''}">${pinButton(e,t)}${moreMenu(e,t,book)}</div><div class="ui-board-card-head"><h3 class="ui-board-card-name">${esc(p.name)}</h3></div><div class="ui-board-card-by">${about(e,t,language)}</div></article>`;
