@@ -79,7 +79,7 @@ check('the selection shows on the section, in the inspector, and to an agent', a
   assert.notEqual(title, null, 'the inspector shows the selected section\'s fields');
   assert.doesNotMatch(await evaluate(`document.querySelector('#editor-state').textContent`), /고른 것 없음|No selection/, 'the status line says what is selected');
   assert.equal(await evaluate(`!document.querySelector('.editor-selection').hidden`), true, 'the selection outline is up');
-  assert.equal(await evaluate(`!!document.querySelector('.editor-selection [data-handle="se"]')`), true, 'with its handles');
+  assert.equal(await evaluate(`document.querySelectorAll('.editor-selection button').length`), 1, 'with nothing on it to resize by');
 });
 
 check('another click moves the selection, still in place', async () => {
@@ -163,29 +163,17 @@ check('a field still focused when another section is selected is saved onto its 
   assert.equal(JSON.stringify(changes[0].ops).includes(first), true, 'onto the block it was typed into');
 });
 
-check('a press that wobbles on the section next to the selected one does not resize anything', async () => {
+check('a press that wobbles on the section next to the selected one changes nothing', async () => {
   const [first, second] = await blocks();
   await click(await inside(first));
   assert.equal(await selectedId(), first);
   const before = await ledgerSeq();
-  // The selected block's bottom handle straddles its edge, so its lower half lies over the next section.
   const p = await evaluate(`(() => { const a = document.querySelector('[data-block-id="${first}"]').parentElement.getBoundingClientRect(); const b = document.querySelector('[data-block-id="${second}"]').getBoundingClientRect(); return {x: a.left + a.width / 2, y: b.top + 6}; })()`);
-  result.wobbleTarget = await evaluate(`document.elementFromPoint(${p.x}, ${p.y})?.dataset.handle ?? 'section'`);
   await drag(p, {x: p.x, y: p.y + 6}, 3);
   const {changes} = await agent('changes', {since: before, limit: 50});
-  result.wobble = {pressedOn: result.wobbleTarget, changes: changes.map(c => c.source), selected: await selectedId()};
-  assert.deepEqual(changes.map(c => c.source), [], 'a 6px wobble is a click, not a resize');
+  result.wobble = {changes: changes.map(c => c.source), selected: await selectedId()};
+  assert.deepEqual(changes.map(c => c.source), [], 'a 6px wobble is a click, not a move');
   assert.equal(await selectedId(), second, 'and the click selects the section it landed on');
-});
-
-check('a deliberate drag on a handle still resizes', async () => {
-  const [, second] = await blocks();
-  assert.equal(await selectedId(), second);
-  const before = await ledgerSeq();
-  const p = await evaluate(`(() => { const r = document.querySelector('.editor-selection [data-handle="s"]').getBoundingClientRect(); return {x: r.left + r.width / 2, y: r.top + r.height / 2}; })()`);
-  await drag(p, {x: p.x, y: p.y + 40}, 8);
-  const {changes} = await agent('changes', {since: before, limit: 50});
-  assert.deepEqual(changes.map(c => c.source), ['pointer:resize']);
 });
 
 /* 0.3-N7b: the assembly bar and pin-frame are removed; verify selection switching between a layout frame and a section

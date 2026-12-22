@@ -2,7 +2,7 @@ import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {keyboardBrowser} from './support/keyboard-browser';
 
-/* 0.3-N5 (owner 12/02): a selection is a plain focus, as in Figma and pen: an outline, four corners and the size under it, nothing above. */
+/* 0.3-N5 (owner 12/02): a selection is a plain focus, as in Figma and pen: an outline and the size under it, nothing above. 0.3-LG: nothing on it resizes a section. */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});
@@ -22,11 +22,12 @@ async function pickBlock(i:number){
 const centre=(b:Box)=>({x:b.x+b.width/2,y:b.y+Math.min(b.height/2,60)});
 async function drag(from:{x:number;y:number},to:{x:number;y:number}){const {page}=rig;await page.mouse.move(from.x,from.y);await page.mouse.down();for(let i=1;i<=12;i++)await page.mouse.move(from.x+(to.x-from.x)*i/12,from.y+(to.y-from.y)*i/12);await page.waitForTimeout(80);await page.mouse.up();await page.waitForTimeout(300);}
 
-test('a selected block shows its outline, four corners and its size under it, and nothing above it',async()=>{
+test('a selected block shows its outline and its size under it, with nothing to resize it by and nothing above it',async()=>{
   const {page}=rig;await pickBlock(1);
-  const shown=await page.evaluate(()=>[...document.querySelectorAll<HTMLElement>('.editor-selection .editor-handle')].filter(h=>getComputedStyle(h,'::after').visibility!=='hidden'&&getComputedStyle(h).display!=='none').map(h=>h.dataset.handle).sort());
-  assert.deepEqual(shown,['ne','nw','se','sw'],'four corners are drawn');
-  assert.equal(await page.locator('.editor-selection [data-handle="s"]').count(),1,'the edges still resize');
+  assert.equal(await page.locator('.editor-selection button').count(),1,'only the name it is moved by, which takes no press');
+  const before=await board(),b=await box('.editor-selection');
+  await drag({x:b.x+b.width-1,y:b.y+b.height/2},{x:b.x+b.width-120,y:b.y+b.height/2});
+  assert.deepEqual((await board()).pages.map((p:{blocks:{layout?:unknown}[]})=>p.blocks.map(x=>x.layout)),before.pages.map((p:{blocks:{layout?:unknown}[]})=>p.blocks.map(x=>x.layout)),'a drag on its edge changes no size');
   const move=page.locator('.editor-selection .editor-move');
   assert.equal(await move.textContent(),'','the move handle shows no words');
   assert.match(await move.getAttribute('aria-label')??'',/^Move /,'its name stays for a screen reader');
@@ -50,7 +51,7 @@ test('dragging anywhere inside the selected block moves it, and a press without 
   await page.mouse.click(inside.x,inside.y);await page.waitForTimeout(300);
   assert.equal(await page.locator('#app').getAttribute('data-selected-id'),ids[2]);
   assert.deepEqual(await order(),ids,'a press moved nothing');
-  // A drag from inside the block (well away from any handle) moves it before the first section.
+  // A drag from inside the block moves it before the first section.
   const to=centre(await box('.space-frame.active .block-wrap[data-block-id="'+ids[0]+'"]'));
   await drag({x:inside.x-40,y:inside.y},to);
   const now=await order();
@@ -61,12 +62,11 @@ test('dragging anywhere inside the selected block moves it, and a press without 
   await page.waitForFunction(id=>document.querySelector('#app')?.getAttribute('data-selected-id')===id,ids[1]);
 });
 
-test('in 보기 전용 a selected block has its outline and size, no handles, and a drag moves nothing',async()=>{
+test('in 보기 전용 a selected block has its outline and size, and a drag moves nothing',async()=>{
   const {page}=rig;
   const id=(await board()).id;await page.evaluate(id=>{(window as any).scene.storeLock(id,true);(window as any).scene.redraw();},id);
   assert.equal(await page.locator('#app').getAttribute('data-view-only'),'true');
   const ids=await order();await pickBlock(2);
-  assert.equal(await page.evaluate(()=>[...document.querySelectorAll<HTMLElement>('.editor-selection .editor-handle')].filter(h=>h.getClientRects().length&&getComputedStyle(h).visibility!=='hidden').length),0,'no handles');
   assert.equal(await page.locator('.ui-sel-size').isVisible(),true,'the size stays');
   const from=centre(await box('.space-frame.active .block-wrap[data-block-id="'+ids[2]+'"]'));
   await drag({x:from.x-40,y:from.y},centre(await box('.space-frame.active .block-wrap[data-block-id="'+ids[0]+'"]')));

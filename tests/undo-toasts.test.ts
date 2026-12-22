@@ -62,11 +62,11 @@ test('changing the layer order offers Undo for that move',async()=>{
   await oneStep(s,q=>currentPage(q).blocks.map(b=>b.id),()=>commandDone('The layer order was changed.',layerCommit(command,{isTrusted:true})));
 });
 
-test('moving or resizing on the canvas offers Undo for that gesture',async()=>{
+test('moving on the canvas offers Undo for that gesture',async()=>{
   const p=board(),s=editor(p,['function layoutCommit(','function commandDone('],{applyEditorCommand});
-  const b=hero(p),layoutCommit=s.layoutCommit as (c:unknown,e:unknown)=>unknown,commandDone=s.commandDone as (m:string,c?:unknown)=>void;
-  await oneStep(s,q=>hero(q).layout,()=>commandDone('The size was changed to 640 × 420 px.',layoutCommit({type:'resize',id:b.id,layout:{...b.layout,widthPx:640,height:420}},{isTrusted:true})));
-  commandDone('No change.',layoutCommit({type:'resize',id:b.id,layout:{widthPx:1}},{isTrusted:true}));
+  const b=hero(p),first=currentPage(p).blocks[0],layoutCommit=s.layoutCommit as (c:unknown,e:unknown)=>unknown,commandDone=s.commandDone as (m:string,c?:unknown)=>void;
+  await oneStep(s,q=>currentPage(q).blocks.map(x=>x.id),()=>commandDone('The block was moved.',layoutCommit({type:'move',id:b.id,beforeId:first.id},{isTrusted:true})));
+  commandDone('No change.',layoutCommit({type:'move',id:b.id,beforeId:b.id},{isTrusted:true}));
   assert.equal(shown(s).undo,false,'a gesture that changed nothing says so, with no Undo');
 });
 

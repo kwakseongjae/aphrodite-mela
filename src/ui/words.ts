@@ -152,7 +152,7 @@ export const words={
   'qa.zoom-100':pair('Zoom to 100%','100%로 보기',['줌','확대','축소']),
   'qa.zoom-in':pair('Zoom in','확대',['줌']),
   'qa.zoom-out':pair('Zoom out','축소',['줌']),
-  'qa.tool-select':pair('Select tool','고르기 도구',['선택 도구']),
+  'qa.tool-select':pair('Select tool','선택 도구',['고르기 도구']),
   'qa.tool-hand':pair('Hand tool','손 도구',['Hand tool · drag the board','손 도구 · 끌어서 보드 옮기기','Hand tool · drag to pan','손 도구 · 드래그로 이동']),
   'sub.tool-hand':pair('Drag the board','끌어서 보드 옮기기'),
   'qa.panels-all':pair('Hide or show the panel','패널 접기와 펴기',['Hide or show both panels','양쪽 패널 접기와 펴기','Toggle the library panel','라이브러리 패널 접기/펼치기','library','inspector','라이브러리','인스펙터','패널','사이드바','접기','펴기']),

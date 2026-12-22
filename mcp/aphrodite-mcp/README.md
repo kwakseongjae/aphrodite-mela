@@ -158,7 +158,7 @@ Generated from `src/agent/commands.mjs` (`node scripts/generate-agent-docs.mjs`)
 | `edit.duplicate` | screen | edit | ui | `{}` | Duplicate a component |
 | `edit.delete` | screen | edit | ui | `{}` | Delete a component |
 | `edit.variant` | screen | edit | ui | `{option?, value?}` | Change the caption or the schedule on a hero’s picture |
-| `edit.layout` | screen | edit | ui | `{layout?, parent?}` | Change a component’s size, place or frame |
+| `edit.layout` | screen | edit | ui | `{layout?, parent?}` | Move a block to another place or frame |
 | `edit.image` | screen | edit | ui | `{image?, index?}` | Put a picture on a component |
 | `edit.page-switch` | screen (agent press: `page`) | edit | ui | `{id, nav?: "fit"}` | Go to a page |
 | `edit.page-view-edit` | screen (person-only) | edit | ui | `{}` | Edit the page seen on its own |

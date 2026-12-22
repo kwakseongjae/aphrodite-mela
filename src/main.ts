@@ -1143,7 +1143,7 @@ function render(d?:Dispatch) {
 function mountPointer(canvas:HTMLElement,page:Page){disposePointerEditor?.();disposePointerEditor=mountPointerEditor({canvas,onPosition:fn=>{pointerPosition=fn;},blocks:page.blocks,selected,select:id=>{if(selected!==id)selectBlock(id);},commit:layoutCommit,announce:commandDone,ko:uiLanguage==='ko'});}
 /** A layer dragged to a new place in the list, as whoever moved it: the change recorded, or null when it changed nothing. */
 function layerCommit(command:EditorCommand,e:Event){const d=who(e);if(!d||heldBack(d,'edit.move'))return null;let changed=false;const moved=commit(()=>{changed=applyEditorCommand(currentPage(project).blocks,command);if(changed)selected=command.id;},d,'edit.move',{source:'layer:move'});app.querySelector<HTMLElement>(`[data-layer-id="${selected}"]`)?.focus();return changed?moved:null;}
-/** A component moved or resized by its handles on the canvas, as whoever moved it: the change recorded, or null when it changed nothing. */
+/** A block dragged to another place on the canvas, as whoever moved it: the change recorded, or null when it changed nothing. */
 function layoutCommit(command:EditorCommand,e:Event){const d=who(e);if(!d||heldBack(d,'edit.layout'))return null;let changed=false;const moved=commit(()=>{changed=applyEditorCommand(currentPage(project).blocks,command);},d,'edit.layout',{source:`pointer:${command.type}`});return changed?moved:null;}
 /** What a move in the layer list or on the canvas says: with Undo for the change it made, or the reason nothing changed. */
 function commandDone(message:string,moved?:Change|null){if(moved)undoable(message,moved);else toast(message);}
@@ -1152,7 +1152,7 @@ function inspectorPanelHtml(){const page=shownPage(project),media=page.kind==='m
 /**
  * Selecting is not editing, so it does not draw the page again. A full render() replaced the whole
  * canvas on every click — the page flashed and every picture reloaded. Only what shows the selection
- * changes: the outline and its handles, the marks on the section and its layer, and the inspector.
+ * changes: the outline, the marks on the section and its layer, and the inspector.
  * A field being edited in the inspector has already been saved by its own `change` as focus left it.
  */
 
@@ -1834,7 +1834,6 @@ function paintEditedBlock(b:Block,layoutOnly=false){
   }
   pointerPosition?.();
   const move=document.querySelector<HTMLElement>('.editor-move');if(move)move.setAttribute('aria-label',`Move ${b.title}`);
-  document.querySelectorAll<HTMLElement>('.editor-handle').forEach(h=>h.setAttribute('aria-label',`Resize ${b.title} ${h.dataset.handle}`));
   app.querySelector('[data-action="undo"]')?.toggleAttribute('disabled',!edits.undo.length);
   app.querySelector('[data-action="redo"]')?.toggleAttribute('disabled',!edits.redo.length);
   syncStateAttributes();
