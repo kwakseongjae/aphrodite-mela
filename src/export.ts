@@ -11,6 +11,7 @@ import { loadLibraryRuntime } from './library-render';
 import { sceneManifest } from './components';
 import {designMarkdown} from './design/contract';
 import {choiceLine} from './choice/told';
+import {withoutHistory} from './choice/choice';
 import {tokensJson} from './design/tokens';
 export {designMarkdown};
 import { patternSpecs } from './patterns';
@@ -88,11 +89,12 @@ export async function exportBundle(p: Project, resolveLocal?: (id: string) => Pr
   // placeholder into the handoff.
   await loadLibraryRuntime();
   const entry = handoffEntry(p);
-  const boardJson = options?.withoutHistory ? (({ledger: _ledger, ...rest}) => rest)(p) : p;
+  // Without its history a board goes with the choice that stands and nothing of the ones before it, their pictures included.
+  const sent = options?.withoutHistory || !p.ledger ? withoutHistory(p) : p;
   const files: Record<string, Uint8Array> = {
     'DESIGN.md': strToU8(designMarkdown(p)),
     'PROMPT.md': strToU8(buildPrompt(p)),
-    'project.aphrodite.json': strToU8(JSON.stringify(boardJson, null, 2)),
+    'project.aphrodite.json': strToU8(JSON.stringify(sent, null, 2)),
     'SCENE.json': strToU8(JSON.stringify(sceneManifest(p), null, 2)),
     'CAPABILITIES.json': strToU8(JSON.stringify(capabilityReport(p), null, 2)),
     'PATTERNS.json': strToU8(JSON.stringify(patternSpecs, null, 2)),
@@ -112,7 +114,7 @@ export async function exportBundle(p: Project, resolveLocal?: (id: string) => Pr
   const uploads=collectUploads(p);
   // Pictures from the local library are referenced by hash; the handoff carries the bytes instead.
   const localFiles: {ref: string; name: string}[] = [];
-  for(const id of localRefsIn(p)){
+  for(const id of localRefsIn(sent)){
     const got=await resolveLocal?.(id);
     if(!got)continue;
     const name=`assets/uploads/local-${id}.${extensionFor(got.mime)}`;

@@ -390,6 +390,7 @@ export const words={
   'choice.no.none':pair('That choice was changed since you saw it. Look at the board again.','보신 뒤에 고른 것이 바뀌었어요. 보드를 다시 확인해 주세요.'),
   'choice.no.not_yours':pair('Only the person who chose writes the reason. Choose the page again to give yours.','이유는 고른 사람만 적을 수 있어요. 직접 다시 고르면 내 이유를 적을 수 있어요.'),
   'choice.no.used_id':pair('Nothing was chosen. Try again.','고르지 못했어요. 다시 눌러 주세요.'),
+  'export.keptPages':pair('It also carries {n} page(s) deleted since you compared them, kept with the choice.','고를 때 비교하고 나중에 지운 페이지 {n}개도 고른 기록에 남아 함께 담겨요.'),
   'kind.draft':pair('This board is a draft now.','이 보드를 시안으로 바꿨어요.'),
   'kind.oneoff':pair('This board is a one-off now. It moves to the archive {n} days after its last change.','이 보드를 일회성으로 바꿨어요. 마지막으로 고친 날부터 {n}일이 지나면 보관함으로 옮겨요.'),
   'kind.record':pair('This board is a record now. Nobody changes it until you reopen it.','이 보드를 기록으로 바꿨어요. 다시 열기 전까지 나도 에이전트도 고치지 못해요.'),

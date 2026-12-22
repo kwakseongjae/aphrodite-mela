@@ -74,6 +74,14 @@ test('in a store almost full, the reason, taking back, undo and redo of a choice
   for (const key of ['Meta+z', 'Meta+z', 'Meta+Shift+z', 'Meta+Shift+z']) { await rig.page.keyboard.press(key); await saved(key); }
 });
 
+test('the export says how many deleted pages go out with the choice, and says nothing of them when there are none', async () => {
+  const said = async () => { await scene('waitForCardNudge()'); await rig.page.evaluate(() => { document.querySelector('#test-control')?.remove(); (document.querySelector('[data-action="close-modal"]') as HTMLElement | null)?.click(); }); await rig.page.locator('.ui-cluster [data-action="export"]').click(); await rig.page.locator('[data-export-carried]').waitFor({state: 'attached'}); await rig.page.waitForTimeout(100); return rig.page.locator('[data-export-carried]').textContent(); };
+  await pick('free-0', {compared: 'free-0 free-1'});
+  assert.equal(await said(), '');
+  assert.ok((await agent('apply', {reason: 'Fewer pages.', base_revision: (await agent('state')).revision, patch: [{op: 'remove_page', page_id: 'free-1'}, {op: 'remove_page', page_id: 'free-2'}]})).ok);
+  assert.match((await said())!, /지운 페이지 1개도/);
+});
+
 test('a page that changed after the screen showed it is not chosen, and the person is told to look again', async () => {
   const shown = await scene<string>('shown()'), c = await agent('contract');
   assert.ok((await agent('apply', {reason: 'New words.', base_revision: c.revision, ops: [{op: 'html_set', page_id: 'free-0', html: '<p>new</p>'}]})).ok);

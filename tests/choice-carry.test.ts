@@ -8,7 +8,9 @@ import {createHash} from 'node:crypto';
 import {initialProject, MAX_PROJECT, parseProject, type Page, type Project} from '../src/model.ts';
 import {designOf, LEDGER_RESERVE} from '../src/ledger/ledger.ts';
 import {begin, choose, end, newHistory} from '../src/ledger/session.ts';
-import {choiceStatus, KEPT_BUDGET, keptSize, openKept, shownPrints} from '../src/choice/choice.ts';
+import {strFromU8, unzipSync} from 'fflate';
+import {exportBundle} from '../src/export.ts';
+import {choiceStatus, deletedPagesKept, KEPT_BUDGET, keptSize, openKept, shownPrints, withoutHistory} from '../src/choice/choice.ts';
 import {duplicateProject, importedProject, LIBRARY_KEY, readLibrary, readTidied, savedText, upsertProject, type Library} from '../src/workspace/library.ts';
 import {filesNamed, readBoardFile, writeBoardFile} from '../src/board-file.ts';
 import {localRefsIn} from '../src/design/local-images.ts';
@@ -55,6 +57,38 @@ for (const history of [true, false]) test(`a board file ${history ? 'with' : 'wi
   const back = openKept(got, got.choices!.standing!.over[0]);
   assert.ok('page' in back && back.page.html!.includes(SHA));
   assert.equal(!!got.ledger, history);
+});
+
+test('a file sent without its history carries the standing choice and its pages alone: no earlier choice, no page only they keep, and no word of who changed what', async () => {
+  const pages = [html('a', 'FIRST-A'), html('b', `B<img src="media:${SHA}">`), html('c', 'ONLY-C')], {p, h, edit} = chosen(pages, 'a', 'Why A');
+  const agent = begin(p, h); p.pages[0].html = '<p>SECOND-A</p>'; end(p, agent, {author: {kind: 'agent', name: 'claude-code'}, source: 'agent:apply'}, h);
+  assert.ok(choose(p, {board: p.id, act: 'choose', page: 'b', compared: ['b', 'c'], reason: 'Why B', shown: shownPrints(p, ['b', 'c'])}, {author: ME, person: {id: 'u1', name: '지수'}, at: AT, id: `carry-${++n}`}, h, 'choice:make').ok);
+  edit(x => { x.pages = x.pages.filter(y => y.id === 'b'); x.activePageId = 'b'; });
+  const later = begin(p, h); p.pages[0].html += '!'; end(p, later, {author: {kind: 'agent', name: 'claude-code'}, source: 'agent:apply'}, h);
+  p.approvedBefore = true;
+  assert.equal(deletedPagesKept(p), 2, 'with its history, two deleted pages go along');
+  assert.equal(deletedPagesKept(withoutHistory(p)), 1, 'and without it, the one the standing choice was made over');
+  // A page is cleaned in the app's window; here each html page goes as one saying it could not be, and the board's own file is what is read.
+  (globalThis as {window?: unknown}).window ??= {};
+  const words = async (project: Project, options?: {withoutHistory: boolean}) => { const file = unzipSync((await writeBoardFile(project, host())).bytes), zip = unzipSync(await exportBundle(project, undefined, host(), options)); return {board: strFromU8(file['board.json']), zip: strFromU8(zip['project.aphrodite.json']), files: Object.keys(file)}; };
+  const bare = await words(designOf(p)), asked = await words(p, {withoutHistory: true}), all = await words(p);
+  for (const [name, text] of Object.entries({board: bare.board, zip: bare.zip, agent: asked.zip})) {
+    const sent = JSON.parse(text) as Project;
+    assert.doesNotMatch(text, /FIRST-A|SECOND-A|Why A|claude-code|approvedBefore/, name);
+    assert.deepEqual([sent.ledger, sent.choices!.earlier, sent.choices!.standing!.reason, sent.choices!.standing!.at, sent.choices!.standing!.by, sent.choices!.standing!.look], [undefined, [], 'Why B', AT, {id: 'u1', name: '지수'}, {by: []}], name);
+    assert.match(text, /ONLY-C/, `${name}: the page it was chosen over goes, deleted since`);
+  }
+  for (const [name, text] of Object.entries({board: all.board, zip: all.zip})) assert.match(text, /FIRST-A.*Why A|Why A.*FIRST-A/s, `${name} with its history: all of it`);
+  const got = (await readBoardFile((await writeBoardFile(designOf(p), host())).bytes, host())).project;
+  assert.deepEqual([choiceStatus(got), got.choices!.standing!.elsewhere, got.choices!.standing!.look], ['needs_look', true, {by: []}], 'that it changed since is still said');
+});
+
+test('a picture only an earlier choice keeps goes with the history and not without it', async () => {
+  const {p, h, edit} = chosen([html('a', `<img src="media:${SHA}">`), html('b'), html('c')]);
+  edit(x => { x.pages = x.pages.slice(1); x.activePageId = 'b'; });
+  assert.ok(choose(p, {board: p.id, act: 'choose', page: 'b', shown: shownPrints(p, ['b', 'c'])}, {author: ME, person: {id: '', name: ''}, at: AT, id: `carry-${++n}`}, h, 'choice:make').ok);
+  const names = async (project: Project) => Object.keys(unzipSync((await writeBoardFile(project, host())).bytes)).filter(x => x.startsWith('media/'));
+  assert.deepEqual([(await names(p)).length, await names(designOf(p))], [1, []]);
 });
 
 test('a board file whose kept page is not what its hash says opens, with that page said to be missing', async () => {
