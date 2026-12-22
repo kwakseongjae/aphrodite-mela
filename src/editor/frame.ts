@@ -76,12 +76,12 @@ export function popRowsHtml(rows:readonly PopRow[],language:Language){
     const role=r.check!==undefined?`menuitemcheckbox" aria-checked="${r.check}`:'menuitem';
     const lead=r.icon?icon(r.icon,'ui-icon ui-icon-sm'):'',checkable=r.check!==undefined;
     const text=r.desc?`<span class="ui-menu-text"><span class="ui-menu-name">${t(r.name,language)}</span><span class="ui-menu-sub">${t(r.desc,language)}</span></span>`:`<span>${t(r.name,language)}</span>`;
-    return `<button type="button" class="ui-menu-item${checkable?' ui-checkable':''}${r.danger?' is-danger':''}" role="${role}"${r.action?` data-action="${esc(r.action)}"`:''}${r.sub?` data-sub="${esc(r.sub)}" aria-haspopup="menu"`:''}${data}${r.off?` aria-disabled="true" data-why="${t(r.off,language)}"`:''}>${lead}${text}${r.keys?keyCaps(r.keys):''}${r.sub?icon('chevron-right','ui-icon ui-icon-sm'):''}${r.check?checkMark():''}</button>${r.why?`<p class="ui-menu-note">${t(r.why,language)}</p>`:''}`;
+    return `<button type="button" class="ui-menu-item${checkable?' ui-checkable':''}${r.danger?' is-danger':''}" role="${role}"${r.action?` data-action="${esc(r.action)}"`:''}${r.sub?` data-sub="${esc(r.sub)}" aria-haspopup="menu"`:''}${data}${r.off?` aria-disabled="true" data-why="${t(r.off,language)}" aria-description="${t(r.off,language)}"`:''}>${lead}${text}${r.keys?keyCaps(r.keys):''}${r.sub?icon('chevron-right','ui-icon ui-icon-sm'):''}${r.check?checkMark():''}</button>${r.why?`<p class="ui-menu-note">${t(r.why,language)}</p>`:''}`;
   }).join('');
 }
 
 /** Every menu of the frame, by the id its trigger names (data-pop); each row runs what a button with its data-action runs. */
-export type MenuState={language:Language;panelOpen:boolean;viewOnly:boolean;media:boolean;onlyPage?:boolean;section?:boolean;theme:string;pageId?:string};
+export type MenuState={language:Language;panelOpen:boolean;viewOnly:boolean;media:boolean;onlyPage?:boolean;onlyPlainPage?:boolean;section?:boolean;theme:string;pageId?:string};
 export function frameMenus(s:MenuState,themeRowsHtml:string):Record<string,string>{
   const rows=(list:PopRow[])=>popRowsHtml(list,s.language);
   return {
@@ -92,6 +92,6 @@ export function frameMenus(s:MenuState,themeRowsHtml:string):Record<string,strin
     theme:`<div data-theme-menu data-pop-stay>${themeRowsHtml}</div>`,
     board:rows([{icon:'pencil',name:'pop.rename',action:'project'},{check:s.viewOnly,icon:'lock-keyhole',name:'lock.name',action:'view-only',why:'lock.says'},'sep',{icon:'download',name:'qa.save',action:'save-project'},{icon:'house',name:'qa.home',action:'home'}]),
     zoom:rows([{icon:'zoom-in',name:'qa.zoom-in',action:'zoom-in',keys:shortcutKeys('zoom-in')},{icon:'zoom-out',name:'qa.zoom-out',action:'zoom-out',keys:shortcutKeys('zoom-out')},{icon:'scan',name:'qa.zoom-fit',action:'zoom-fit',keys:shortcutKeys('zoom-fit')},{icon:'frame',name:'qa.zoom-frame',action:'zoom-frame',keys:shortcutKeys('zoom-frame')},{icon:'search',name:'qa.zoom-100',action:'zoom-100',keys:shortcutKeys('zoom-100')}]),
-    'card-more':rows([...(s.pageId?[{icon:'eye',name:'frame.seeThisPageOnItsOwn',action:'page-view',data:{id:s.pageId}} as PopRow,'sep' as const]:[]),{icon:'pencil',name:'pop.pageMenu',action:'page-menu'},{icon:'copy',name:'pop.duplicate',action:'duplicate-page'},{icon:'play',name:'frame.preview',action:'preview',keys:shortcutKeys('preview')},...(s.media?[]:[{icon:'file-code-2',name:'pop.pageHtml',action:'download-page-html',off:s.section?'why.sectionHtml':undefined} as PopRow]),'sep',{icon:'trash-2',name:'pop.deletePage',action:'delete-page',danger:true,off:s.onlyPage?'why.onlyPage':undefined}]),
+    'card-more':rows([...(s.pageId?[{icon:'eye',name:'frame.seeThisPageOnItsOwn',action:'page-view',data:{id:s.pageId}} as PopRow,'sep' as const]:[]),{icon:'pencil',name:'pop.pageMenu',action:'page-menu'},{icon:'copy',name:'pop.duplicate',action:'duplicate-page'},{icon:'play',name:'frame.preview',action:'preview',keys:shortcutKeys('preview')},...(s.media?[]:[{icon:'file-code-2',name:'pop.pageHtml',action:'download-page-html',off:s.section?'why.sectionHtml':undefined} as PopRow]),'sep',{icon:'trash-2',name:'pop.deletePage',action:'delete-page',danger:true,off:s.onlyPage?(s.onlyPlainPage?'why.onlyPlainPage':'why.onlyPage'):undefined}]),
   };
 }

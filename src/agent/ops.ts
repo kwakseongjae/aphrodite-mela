@@ -21,7 +21,7 @@ import {MAX_PAGE_NAME, PAGE_KEYS, BLOCK_KEYS} from '../model';
 /** The first key of `value` that `known` does not name, or undefined. */
 const unknownKeys = (value: Record<string, unknown>, known: ReadonlySet<string>) => Object.keys(value).find(k => !known.has(k));
 
-export type OpKind = 'add' | 'update' | 'move' | 'delete' | 'frame' | 'page' | 'html_page' | 'html_set' | 'html_replace' | 'media_add';
+export type OpKind = 'add' | 'update' | 'move' | 'delete' | 'frame' | 'page' | 'html_page' | 'html_set' | 'html_replace' | 'media_add' | 'duplicate' | 'duplicate_page' | 'delete_page';
 export type Op =
   | {op: 'add'; component_kind: string; variant?: string; before_block_id?: string; content?: Partial<Record<EditableField, string>>}
   | {op: 'update'; block_id: string; fields: Partial<Record<EditableField, string>>; variant?: string; image?: string}
@@ -32,12 +32,17 @@ export type Op =
   | {op: 'html_page'; name: string; html: string; width?: number; height?: number}
   | {op: 'html_set'; page_id: string; html: string}
   | {op: 'html_replace'; page_id: string; find: string; replace: string; all?: boolean}
-  | {op: 'media_add'; path?: string; library_id?: string; name?: string};
+  | {op: 'media_add'; path?: string; library_id?: string; name?: string}
+  | {op: 'duplicate'; block_id: string}
+  | {op: 'duplicate_page'; page_id: string}
+  | {op: 'delete_page'; page_id: string};
 
 export const MAX_OPS = 100;
 export const MAX_TEXT = 4_000;
 const LITERAL_SELECTION = 'selection';
-export const opKinds: readonly OpKind[] = ['add', 'update', 'move', 'delete', 'frame', 'page', 'html_page', 'html_set', 'html_replace', 'media_add'];
+/** A patch op's name sent in ops (it is what aphrodite_get_changes shows): the op that does the same. */
+const PATCH_TWIN: ReadonlyMap<string, OpKind> = new Map([['remove_page', 'delete_page'], ['remove_block', 'delete'], ['move_block', 'move'], ['insert_block', 'add']]);
+export const opKinds: readonly OpKind[] = ['add', 'update', 'move', 'delete', 'frame', 'page', 'html_page', 'html_set', 'html_replace', 'media_add', 'duplicate', 'duplicate_page', 'delete_page'];
 
 /**
  * The control a person would reach for to do the same thing as each op — a button with a data-action,
@@ -64,6 +69,9 @@ export const opControl: Record<OpKind, OpControl> = {
   html_replace: HAND_EDITING,
   // A person puts a picture or a video on the board by dropping it there (edit.media).
   media_add: {kind: 'gesture', name: 'media-drop'},
+  duplicate: {kind: 'action', name: 'duplicate-block'},
+  duplicate_page: {kind: 'action', name: 'duplicate-page'},
+  delete_page: {kind: 'action', name: 'delete-page'},
 };
 
 const str = (value: unknown, max = MAX_TEXT): string | undefined =>
@@ -101,7 +109,8 @@ function parseOne(raw: unknown, index: number): {op: Op} | {error: string} {
   const o = raw as Record<string, unknown>;
   const kind = str(o.op, 20);
   if (!kind || !(opKinds as readonly string[]).includes(kind)) {
-    return {error: unknownValue(`${where}.op`, String(o.op ?? ''), opKinds)};
+    // Every op is named: an agent that guessed a name learns the one there is (0.3-N1c fix 1), and a patch op's name points at its op (fix 2).
+    return {error: unknownValue(`${where}.op`, String(o.op ?? ''), opKinds, undefined, opKinds.length, PATCH_TWIN.get(String(o.op ?? '')))};
   }
   switch (kind as OpKind) {
     /* A free page: made with its whole document, replaced whole, or changed one exact passage at a time.
@@ -204,6 +213,20 @@ function parseOne(raw: unknown, index: number): {op: Op} | {error: string} {
       const target = blockId(o.block_id, where);
       if ('error' in target) return target;
       return {op: {op: 'delete', block_id: target.id}};
+    }
+    /* Three presses of the person's with a name of their own (0.3-N1c): a component copied on its page, a page copied, a
+       page deleted. Each by id, as the person's press leaves it (src/agent/apply.ts). */
+    case 'duplicate': {
+      const target = blockId(o.block_id, where);
+      if ('error' in target) return target;
+      return {op: {op: 'duplicate', block_id: target.id}};
+    }
+    case 'duplicate_page':
+    case 'delete_page': {
+      const page = str(o.page_id, 200);
+      if (page === LITERAL_SELECTION) return {error: words['agent.selectionRefused'].en};
+      if (!page || !ID.test(page)) return {error: missingField(`${where}.page_id`, '"page_id": "<a page id from aphrodite_get_contract>"')};
+      return {op: {op: kind === 'delete_page' ? 'delete_page' : 'duplicate_page', page_id: page}};
     }
     /* Making a page had no operation at all, so an agent wanting a mobile frame had to run the
        palette's sample-page command and empty it out — thirty-three turns, and a page left named
@@ -391,7 +414,7 @@ function leansOnView(ops: Op[], pageId: string | undefined): string | undefined 
   let made = false;
   for (const [i, op] of ops.entries()) {
     if (op.op === 'page' && op.page_id === undefined) { made = true; continue; }
-    if (!pageId && !made && (['add', 'update', 'move', 'delete'].includes(op.op) || (op.op === 'frame' && op.page_id === undefined))) return `ops[${i}] works on the page open, which can change without the revision changing. Name the page: add "page_id" from aphrodite_get_contract.`;
+    if (!pageId && !made && (['add', 'update', 'move', 'delete', 'duplicate'].includes(op.op) || (op.op === 'frame' && op.page_id === undefined))) return `ops[${i}] works on the page open, which can change without the revision changing. Name the page: add "page_id" from aphrodite_get_contract.`;
   }
   return undefined;
 }
