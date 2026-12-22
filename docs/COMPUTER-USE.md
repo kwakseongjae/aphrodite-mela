@@ -56,7 +56,7 @@ A board from an earlier version can hold proposal pages (`Page.proposal = {fromP
 
 Home is scoped to one workspace at a time. The sidebar switcher is `details.folio-ws`: its summary shows the active workspace's avatar, name and project count; the menu lists every workspace (`data-action="ws-switch" data-id=…`) plus **New workspace** (`ws-new`) and **Workspace settings** (`ws-settings`). Both open `#workspace-form` (name, colour swatches `ws-pick-color`, emoji field, `ws-pick-image` / `ws-clear-image`); submitting creates or updates. `ws-delete` → `ws-delete-confirm` removes a workspace and moves its projects to the one you land in; the last workspace cannot be deleted.
 
-Projects carry `workspaceId` in the library (absent means `personal`). New, imported and duplicated projects are filed under the active workspace, and the project grid, the filter chips and their counts only ever show that workspace. An agent that cannot find a project should check which workspace is active before concluding it is gone.
+Projects carry `workspaceId` in the library (absent means `personal`). New and imported projects are filed under the active workspace and a duplicate beside the board it was made from, and the project grid, the filter chips and their counts only ever show that workspace. An agent that cannot find a project should check which workspace is active before concluding it is gone.
 
 Right-clicking a project card opens that card's `details.folio-more` menu at the pointer; clicking the `···` button anchors the same menu under it. Both render as fixed layers, so the menu is never clipped by the card or the grid.
 
