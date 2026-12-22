@@ -2586,6 +2586,8 @@ function mountSpace(d?:Dispatch){
     };
     space.addEventListener('pointermove',onMove,{signal});space.addEventListener('pointerup',onUp,{signal});space.addEventListener('pointercancel',onUp,{signal});
   },{capture:true,signal});
+  // The browser drags no picture of a design by itself: it took the press from the section under it, and let go it put a copy on the board.
+  space.addEventListener('dragstart',e=>e.preventDefault(),{signal});
   // Files from the Finder, dropped where they should land.
   space.addEventListener('dragover',e=>{if(e.dataTransfer?.types.includes('Files')){e.preventDefault();e.dataTransfer.dropEffect='copy';}},{signal});
   space.addEventListener('drop',e=>{const all=[...(e.dataTransfer?.files??[])];if(!all.length)return;e.preventDefault();const d=who(e);if(!d)return;
