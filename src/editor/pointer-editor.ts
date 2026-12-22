@@ -102,7 +102,7 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
         const t=o.blocks.find(b=>b.id===target?.dataset.blockId),pid=t?.kind==='frame'?t.id:t?.parentId;
         if(o.blocks.find(b=>b.id===pid)?.layout?.mode==='free'){const s=snap(moveLeft,moveTop,rect.width,rect.height,pid);moveLeft+=s.x;moveTop+=s.y;}else guides.replaceChildren();
         Object.assign(overlay.style,{left:`${moveLeft}px`,top:`${moveTop}px`,clipPath:'none'});placeSize({left:moveLeft,bottom:moveTop+rect.height,width:rect.width},el.offsetWidth,el.offsetHeight,false);
-        say(`이동 · ${target?.dataset.kind==='frame'?'프레임 안으로':'앞에 삽입'} · ${target?.getAttribute('aria-label')??'Page root'} · ${shortcutLabel('drag-unsnap')} 스냅 해제 · ${shortcutWord('drag-cancel')} 취소`);
+        {const inside=target?.dataset.kind==='frame',at=target?.getAttribute('aria-label')??'Page root';say(o.ko?`이동 · ${inside?'프레임 안으로':'앞에 삽입'} · ${at} · ${shortcutLabel('drag-unsnap')} 스냅 해제 · ${shortcutWord('drag-cancel')} 취소`:`Move · ${inside?'inside':'before'} · ${at} · ${shortcutLabel('drag-unsnap')} no snapping · ${shortcutWord('drag-cancel')} cancel`);}
       }
       if(schedule)frame=requestAnimationFrame(()=>paint());
     }
@@ -119,14 +119,14 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
       if(!active)return;active=false;cancelAnimationFrame(frame);gesture.abort();shield.remove();restoreStyle();restore=undefined;
       if(overlay.hasPointerCapture(e.pointerId))overlay.releasePointerCapture(e.pointerId);
       if(cancel||!moved||!ev){
-        position();if(cancel)say('취소됨 · 변경 사항 없음',true);else hud.hidden=true;
+        position();if(cancel)say(o.ko?'취소됨 · 변경 사항 없음':'Cancelled · nothing changed',true);else hud.hidden=true;
         // The press was a click, and it lands on whatever section is under it.
         const under=cancel?undefined:document.elementsFromPoint(last.x,last.y).map(hit=>hit.closest<HTMLElement>('[data-block-id]')).find(w=>!!w&&canvas.contains(w));
         if(under&&under.dataset.blockId!==block!.id)o.select(under.dataset.blockId!);
         return;
       }
       const r=canvas.getBoundingClientRect();
-      if(last.x<r.left||last.x>r.right||last.y<r.top||last.y>r.bottom){position();say('캔버스 밖입니다 · 이동 취소',true);return;}
+      if(last.x<r.left||last.x>r.right||last.y<r.top||last.y>r.bottom){position();say(o.ko?'캔버스 밖입니다 · 이동 취소':'Outside the board · not moved',true);return;}
       const t=o.blocks.find(b=>b.id===target?.dataset.blockId),parentId=t?.kind==='frame'?t.id:t?.parentId;
       const parent=o.blocks.find(b=>b.id===parentId);
       let x:number|undefined,y:number|undefined;
@@ -135,7 +135,7 @@ export function mountPointerEditor<C>(o:Options<C>):()=>void {
         x=clamp(Math.round((moveLeft-pr.left)/scale),0,1500);y=clamp(Math.round((moveTop-pr.top)/scale),0,1500);
       }
       const done=commitKeepingViewport({type:'move',id:block!.id,parentId,beforeId:t?.kind==='frame'?undefined:t?.id,x,y},ev);
-      if(done)o.announce(o.ko?'블록을 옮겼어요.':'The block was moved.',done);else o.announce('이동할 수 없습니다 · 기존 위치 유지');
+      if(done)o.announce(o.ko?'블록을 옮겼어요.':'The block was moved.',done);else o.announce(o.ko?'이동할 수 없습니다 · 기존 위치 유지':'It cannot go there · it stays where it was');
     }
     overlay.addEventListener('pointermove',ev=>{if(ev.pointerId===e.pointerId){last={x:ev.clientX,y:ev.clientY};alt=ev.altKey;}},{signal:gs});
     overlay.addEventListener('pointerup',ev=>{if(ev.pointerId!==e.pointerId)return;last={x:ev.clientX,y:ev.clientY};alt=ev.altKey;paint(false);finish(false,ev);},{signal:gs});

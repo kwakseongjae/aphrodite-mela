@@ -163,11 +163,11 @@ test('the header holds the icon, the field and the esc cap, and nothing between 
   assert.match(head,/^<i data-lucide="search"[^>]*><\/i><input [^>]*id="command-search"[^>]*><span class="ui-keys"><kbd class="ui-kbd">esc<\/kbd><\/span>$/);
 });
 
-test('the Archive is found by typing and waits out of the first view',()=>{
+test('the Archive is found first by typing and waits out of the first view',()=>{
   const row='data-action="tab" data-tab="archive"',table=commandTable(ctx);
   for(const language of both){
-    assert.ok(!commandPaletteHtml(table,'',language).includes(row));
-    for(const query of ['Archive','아카이브'])assert.ok(commandPaletteHtml(table,query,language).includes(row),query+' in '+language);
+    assert.ok(!commandPaletteHtml(table,'',language).includes(row),'the Archive is not in the first view');
+    for(const query of ['Archive','아카이브'])assert.match(commandPaletteHtml(table,query,language),new RegExp(`^(?:(?!data-palette).)*data-palette ${row}`,'s'),`${query} finds it first in ${language}`);
   }
   assert.ok(commandPaletteHtml(table,'','ko',['tab tab=archive']).includes('data-tab="archive"'),'one just run is among the recent ones');
 });

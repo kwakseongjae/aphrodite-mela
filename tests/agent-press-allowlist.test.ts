@@ -160,8 +160,8 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
   assert.deepEqual(keysOf('chrome.library'), [], 'chrome.library returns to NOTHING');
   assert.deepEqual(keysOf('chrome.vault'), [], 'chrome.vault returns to NOTHING');
   assert.deepEqual(keysOf('chrome.language'), [], 'chrome.language returns to NOTHING');
-  // outside.export-files keeps without_history for aphrodite_export_files (download-bundle press is refused).
-  assert.deepEqual(keysOf('outside.export-files'), ['without_history']);
+  // outside.export-files keeps include_history for aphrodite_export_files (download-bundle press is refused).
+  assert.deepEqual(keysOf('outside.export-files'), ['include_history']);
   assert.equal(agentMayPress('download-bundle'), false);
 });
 

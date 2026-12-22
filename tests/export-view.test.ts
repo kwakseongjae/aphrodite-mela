@@ -5,14 +5,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {exportBodyHtml, type ExportView} from '../src/editor/export-view.ts';
-import {initialProject,isApproved} from '../src/model';
-import {shownPage} from '../src/editor/starter';
-import {parseBatch} from '../src/agent/ops';
-import {runBatch} from '../src/agent/apply';
-import {personAt,agentDispatch} from '../src/agent/dispatch';
-import {exportPage,pageSource} from '../src/page-export';
-import {buildPrompt,fileName} from '../src/export';
-import {esc} from '../src/html';
 import {reachable} from './support/surfaces.ts';
 
 const CARD = '<div class="export-page ui-card" data-export-page><input type="checkbox" data-export-scripts><button data-action="download-page-html">Download this page</button></div>';
@@ -40,6 +32,13 @@ test('the export dialog is in one language: no Korean on the English screen, who
   const ko = exportBodyHtml(base);
   assert.match(ko, /인터넷이 없어도 열려요\./);
   assert.doesNotMatch(exportBodyHtml(base) + exportBodyHtml({...base, sections: false}), /니다[.<]/, 'one tone in one dialog');
+});
+
+test('the history choice says what is in it, the deleted words too, on every board', () => {
+  for (const sections of [true, false]) {
+    assert.match(exportBodyHtml({...base, sections, history: false}), /누가 언제 무엇을 왜 고쳤는지.*지운 내용도/);
+    assert.match(exportBodyHtml({...base, ko: false, sections, history: false}), /who changed what, when and why.*deleted/);
+  }
 });
 
 test('with no page of its own in view, a board without a section page still offers its board file', () => {

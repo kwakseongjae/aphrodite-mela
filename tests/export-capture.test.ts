@@ -36,7 +36,8 @@ test('an export names, reads and saves the board open when Save was pressed, nev
   for (const name of ['download-page-html', 'download-board-file', 'download-bundle']) {
     const body = action(name), after = body.slice(body.indexOf('await '));
     assert.doesNotMatch(after, /\bproject\b|currentPage\(/, `${name}: after its first wait it names only what it held`);
-    assert.match(body, /const board=(?:project|boardToSend\(\))[,;]/, `${name}: it holds the board Save was pressed on`);
+    assert.match(body, /const board=project[,;]/, `${name}: it holds the board Save was pressed on`);
+    if (name !== 'download-page-html') assert.match(body.slice(0, body.indexOf('await ')), /[ ,]history=exportHistory[,;]/, `${name}: and whether the history goes with it, as it was chosen then`);
     assert.doesNotMatch(body, /\b(?:exportRun|recordRun|receipt)\(/, `${name}: carries no run receipts`);
     assert.doesNotMatch(after, /local:resolveLocalBytes|,resolveLocalBytes,/, `${name}: its pictures come from that board's library`);
     if (name !== 'download-page-html') assert.match(body, /resolveLocalBytes\(id,board\.id\)/, `${name}: the library of the board held, by its id`);

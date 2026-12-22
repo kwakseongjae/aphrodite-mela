@@ -11,6 +11,7 @@ import { loadLibraryRuntime } from './library-render';
 import { sceneManifest } from './components';
 import {designMarkdown} from './design/contract';
 import {tokensJson} from './design/tokens';
+import {designOf} from './ledger/ledger';
 export {designMarkdown};
 import { patternSpecs } from './patterns';
 import { sourceFiles } from './source-export';
@@ -80,18 +81,22 @@ function uploadsMarkdown(p: Project, uploads: { name: string; dataUrl: string }[
     return `${u.name} → ${used.join(', ')}`;
   }).join('\n');
 }
-/** `media` gives an html page's and a media item's files; without it, what they name is left as named. */
-export async function exportBundle(p: Project, resolveLocal?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>, media?: Pick<FrameHost, 'stat' | 'read'>, options?: {withoutHistory?: boolean}): Promise<Uint8Array> {
+/**
+ * `media` gives an html page's and a media item's files; without it, what they name is left as named. A handoff is made to be
+ * handed to someone, so the board's history (who changed what and why, and the words of deleted pages) stays out of it whoever
+ * asks for the handoff, unless `history` is asked for.
+ */
+export async function exportBundle(board: Project, resolveLocal?: (id: string) => Promise<{bytes: Uint8Array; mime: string} | undefined>, media?: Pick<FrameHost, 'stat' | 'read'>, options?: {history?: boolean}): Promise<Uint8Array> {
+  const p = options?.history ? board : designOf(board);
   // The exported HTML has to stand alone on someone else's machine, so the vendor runtime must be
   // here before a single page is rendered — a lazy chunk that has not arrived would ship a
   // placeholder into the handoff.
   await loadLibraryRuntime();
   const entry = handoffEntry(p);
-  const boardJson = options?.withoutHistory ? (({ledger: _ledger, ...rest}) => rest)(p) : p;
   const files: Record<string, Uint8Array> = {
     'DESIGN.md': strToU8(designMarkdown(p)),
     'PROMPT.md': strToU8(buildPrompt(p)),
-    'project.aphrodite.json': strToU8(JSON.stringify(boardJson, null, 2)),
+    'project.aphrodite.json': strToU8(JSON.stringify(p, null, 2)),
     'SCENE.json': strToU8(JSON.stringify(sceneManifest(p), null, 2)),
     'CAPABILITIES.json': strToU8(JSON.stringify(capabilityReport(p), null, 2)),
     'PATTERNS.json': strToU8(JSON.stringify(patternSpecs, null, 2)),

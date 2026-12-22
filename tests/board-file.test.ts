@@ -5,7 +5,6 @@ import {createHash} from 'node:crypto';
 import {zipSync, strToU8, type Zippable} from 'fflate';
 import {boardFileBytes, readBoardFile, writeBoardFile, readZip, readOpenLink, openLink, checkEntries, contentId, BoardFileError, MAX_BOARD_FILE, BOARD_FILE} from '../src/board-file';
 import {sizeOf} from '../src/ledger/types';
-import {designOf} from '../src/ledger/ledger';
 import {upsertProject} from '../src/workspace/library';
 import {ensureSpace} from '../src/editor/space';
 import {existsSync, readdirSync, statSync} from 'node:fs';
@@ -51,13 +50,14 @@ function board(): Project {
   p.approvedFingerprint = fingerprint(p);
   return p;
 }
-const written = async (p = board()) => { const s = store(); await s.host.put(new Blob([PNG], {type: 'image/png'})); return (await writeBoardFile(p, s.host)).bytes; };
+/** A board file with its history in it, as the person can choose to send one: what the reader is held to. */
+const written = async (p = board()) => { const s = store(); await s.host.put(new Blob([PNG], {type: 'image/png'})); return (await writeBoardFile(p, s.host, {history: true})).bytes; };
 
-test('a board sent without its history carries nothing of it: no change, no name, no reason, and no file only the history names', async () => {
+test('a board file carries nothing of the history unless it is asked for: no change, no name, no reason, and no file only the history names', async () => {
   const p = board(), s = store(), OLD = new Uint8Array([...PNG, 7]);
   await s.host.put(new Blob([PNG], {type: 'image/png'})); await s.host.put(new Blob([OLD], {type: 'image/png'}));
   p.ledger!.changes[1].reason = `Took out media:${sha(OLD)} because the client disliked it.`;
-  const {bytes, left} = await writeBoardFile(designOf(p), s.host), zip = readZip(bytes, s.host.maxBytes);
+  const {bytes, left} = await writeBoardFile(p, s.host), zip = readZip(bytes, s.host.maxBytes);
   assert.deepEqual(zip.names.filter(n => n.startsWith('ledger/') || n.includes(sha(OLD))), []);
   const words = zip.names.filter(n => /\.(json|html)$/.test(n)).map(n => new TextDecoder().decode(zip.read(n))).join('\n');
   for (const said of ['claude-code', 'the client disliked it', 'agent:apply', 'approvedFingerprint']) assert.ok(!words.includes(said), said);
@@ -68,6 +68,8 @@ test('a board sent without its history carries nothing of it: no change, no name
   assert.deepEqual(got.project.space, p.space);
   assert.equal(isApproved(got.project), false);
   assert.ok(p.ledger, 'the board sent keeps its own history');
+  const asked = readZip((await writeBoardFile(p, s.host, {history: true})).bytes, s.host.maxBytes);
+  assert.match(new TextDecoder().decode(asked.read('ledger/changes.json')), /the client disliked it/, 'asked for, it is inside');
 });
 
 test('a board goes out and comes back as a new board: its pages, its files and its history, with no approval', async () => {
@@ -197,7 +199,7 @@ const twoFiles = (p = board()) => {
   p.pages[1].html += `<img src="media:${PIC2}">`;
   return p;
 };
-const files = async (p: Project, extra: Uint8Array[] = []) => { const s = store(); await s.host.put(new Blob([PNG], {type: 'image/png'})); for (const e of extra) await s.host.put(new Blob([e as Uint8Array<ArrayBuffer>], {type: 'image/png'})); return (await writeBoardFile(p, s.host)).bytes; };
+const files = async (p: Project, extra: Uint8Array[] = []) => { const s = store(); await s.host.put(new Blob([PNG], {type: 'image/png'})); for (const e of extra) await s.host.put(new Blob([e as Uint8Array<ArrayBuffer>], {type: 'image/png'})); return (await writeBoardFile(p, s.host, {history: true})).bytes; };
 
 test('a file that does not hold together refuses before anything is placed, however far in its fault is', async () => {
   const bytes = await files(twoFiles(), [new Uint8Array([...PNG, 7, 7])]);
@@ -285,7 +287,7 @@ test('half a surrogate pair on its own is refused by the writer, saying where, a
   await assert.rejects(writeBoardFile(p, store().host), /the page "Free", its html holds half of a surrogate pair/);
   const q = board();
   q.ledger!.changes[1].reason = 'because \udc00';
-  await assert.rejects(writeBoardFile(q, store().host), /ledger.*half of a surrogate pair/);
+  await assert.rejects(writeBoardFile(q, store().host, {history: true}), /ledger.*half of a surrogate pair/);
   const clean = await written();
   for (const [entry, change] of [['board.json', (j: Record<string, unknown>) => { j.name = 'a \ud800 b'; }], ['ledger/changes.json', (j: {changes: {reason?: string}[]}) => { j.changes[1].reason = 'x \udbff'; }]] as const) {
     const zip = readZip(clean, 500 * 1024 * 1024), files: Zippable = {};
