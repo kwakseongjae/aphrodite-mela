@@ -50,6 +50,8 @@ const english:readonly [string,string][]=[
   ['페이지 형식이 올바르지 않습니다','A page in it is not in a form this app can read'],
   ['Get Vibe 기록이 올바르지 않습니다.','Its Get Vibe record is not in a form this app can read.'],
   ['레퍼런스 분석 기록이 올바르지 않습니다.','Its reference analysis is not in a form this app can read.'],
+  ['블록 형식이 올바르지 않습니다.','A block in it is not in a form this app can read.'],
+  ['블록 변형이 올바르지 않습니다.','A variant or option of a block in it is not one this app knows.'],
   ['라이브러리 또는 레이아웃 설정이 올바르지 않습니다.','A library or layout setting in it is not one this app knows.'],
   ['프레임 중첩이 올바르지 않습니다 (순환/누락/깊이 초과).','Its layout is nested in a way this app cannot draw.'],
   ['보드 참조가 올바르지 않습니다.','It names a page it does not have.'],
