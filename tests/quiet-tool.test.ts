@@ -27,6 +27,7 @@ test('what a person presses is at least 24 by 24: on the board, in the layers, o
   await page.evaluate("scene.view('layers')");assert.deepEqual(await small(),[],'layers');
   await page.evaluate("scene.view('assets')");assert.deepEqual(await small(),[],'pictures and archive');
   await page.evaluate('scene.connections()');assert.deepEqual(await small(),[],'the connection dialog');await page.keyboard.press('Escape');
+  await page.evaluate("scene.keepAs('oneoff')");assert.equal(await page.locator('.ui-toast').count(),1);assert.deepEqual(await small(),[],'a notice');
   await page.evaluate('scene.mark()');await page.evaluate("window.aphroditeAgent.run('connect',{},'gemini')");
   await page.evaluate("scene.home()");assert.deepEqual(await small(),[],'Home');
 });
