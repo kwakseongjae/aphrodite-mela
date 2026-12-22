@@ -172,7 +172,7 @@ test('a toast offers Undo only for the change it reports, and checks it again af
   const {editorCalls}=await import('./support/editor-calls');
   const pushed:{undo?:string}[]=[];
   const screen:Record<string,unknown>={askOpen:()=>false,toasts:[],expireToasts:(l:unknown[])=>l,pushToast:(l:unknown[],m:string,at:number,id:number,o:{undo?:string})=>{pushed.push(o);return l;},
-    boardWords:(s:string)=>s,toastId:0,paintToasts:()=>{},screen:'editor',editSession:3,project:{id:'b'},edits:{undo:[{seq:7}]}};
+    boardWords:(s:string)=>s,uiLanguage:'en',toastId:0,paintToasts:()=>{},screen:'editor',editSession:3,project:{id:'b'},edits:{undo:[{seq:7}]}};
   editorCalls(['function undoToken(','function undoable('],screen);
   const undoable=screen.undoable as (m:string,c:{seq:number;author:{kind:string}}|null)=>void,token=screen.undoToken as ()=>string,you={kind:'person'};
   undoable('Moved.',{seq:7,author:you});

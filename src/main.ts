@@ -547,12 +547,12 @@ function paintToasts(){
 /** Toasts sit above dialogs, so none is shown while a request to edit is waiting: it would cover Not now or Allow. */
 function toast(message:string){if(askOpen())return;notice(message);}
 /** A line shown even over the request to edit: what the person must not miss, a window that could not save before closing. */
-function notice(message:string){toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message),Date.now(),++toastId);paintToasts();}
+function notice(message:string){toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message,uiLanguage),Date.now(),++toastId);paintToasts();}
 /** The change on top of the undo stack, as a toast names it: a toast for that change offers Undo, one for any earlier change does not. */
 function undoToken(){const top=screen==='editor'?edits.undo.at(-1):undefined;return top?`${editSession}:${edits.generation}:${project.id}:${top.seq}`:'';}
 /** A finished change the shortcut can take back: the toast carries Undo for the change it reports, the one recorded for it, while that is still the last (data-action="undo").
  *  An agent's change, pressed through the screen or not, is reported without one: the person did not make it. */
-function undoable(message:string,change:Change|null){if(askOpen())return;const own=change?.author.kind==='person'?`${editSession}:${edits.generation}:${project.id}:${change.seq}`:'';toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message),Date.now(),++toastId,{undo:own&&own===undoToken()?own:undefined});paintToasts();}
+function undoable(message:string,change:Change|null){if(askOpen())return;const own=change?.author.kind==='person'?`${editSession}:${edits.generation}:${project.id}:${change.seq}`:'';toasts=pushToast(expireToasts(toasts,Date.now()),boardWords(message,uiLanguage),Date.now(),++toastId,{undo:own&&own===undoToken()?own:undefined});paintToasts();}
 function saveLibrary(next:Library|(()=>Library),edit=true){
   let prepared:Library;
   saves.save(()=>{
@@ -1020,10 +1020,10 @@ function connectMarkNow(menu=false){
 /** What stopped saving, read off the state the store already keeps: the folder gone, the store unread, a save refused. */
 /* Unsaved work comes first, so its backup choices are always one press away; the folder that went missing is kept apart from the last write. */
 function troubleNow():Trouble|undefined{
-  if(saves.native&&saves.error&&!saves.unread)return {kind:troubleKind(saves.error),detail:boardWords(saves.error),retries:saves.retries};
+  if(saves.native&&saves.error&&!saves.unread)return {kind:troubleKind(saves.error),detail:boardWords(saves.error,uiLanguage),retries:saves.retries};
   if(saves.noCopy)return {kind:'empty',path:storagePath};
   if(saves.missing)return {kind:'vanished',path:saves.missing.path,boards:saves.missing.entries,replaced:saves.replaced};
-  if(saves.unread)return {kind:'unread',detail:boardWords(saves.unread)};
+  if(saves.unread)return {kind:'unread',detail:boardWords(saves.unread,uiLanguage)};
 }
 let troubleSeen='';
 function troubleKey(t:Trouble){return t.kind+':'+(t.kind==='vanished'||t.kind==='empty'?t.path:t.detail);}
@@ -1415,7 +1415,7 @@ function decorateInspector(page:Page){
     const l=b.layout??{};
     const layout=`<h3>${ui('Layout & nesting','레이아웃·중첩')}</h3><label class="edit-field">${ui('Parent frame','상위 프레임')}<select id="parent-frame" aria-label="Parent frame"><option value="">${ui('Page root','페이지 최상위')}</option>${page.blocks.filter(x=>x.kind==='frame'&&canParent(page.blocks,b.id,x.id)).map(x=>`<option value="${x.id}" ${b.parentId===x.id?'selected':''}>${esc(x.title)}</option>`).join('')}</select></label>${numeric('width',ui('Width percent','너비 비율'),l.width??100,10,100)}${numeric('widthPx',ui('Fixed width px','고정 너비 px'),l.widthPx??defaultBlockWidthPx,64,2000)}${numeric('height',ui('Height px','높이 px'),l.height??240,100,2000)}${b.kind==='frame'?`${select('layout-mode',ui('Frame layout','프레임 레이아웃'),['flow','free'],l.mode??'flow')}${numeric('columns',ui('Frame columns','프레임 열'),l.columns??1,1,4)}${numeric('gap',ui('Frame gap','프레임 간격'),l.gap??16,0,96)}${numeric('padding',ui('Frame padding','프레임 여백'),l.padding??24,0,96)}`:b.parentId?`${numeric('x',ui('Position X','위치 X'),l.x??0,0,1500)}${numeric('y',ui('Position Y','위치 Y'),l.y??0,0,1500)}`:''}<p class="panel-description">${esc(word('msg.nesting',uiLanguage))}</p>`;
     app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',library+layout);
-    if(b.kind==='frame')app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',select('variant',ui('Frame recipe','프레임 레시피'),patternVariants('frame'),b.variant??'default')+'<p class="panel-description">app-* 레시피는 열·간격 규칙을 고정합니다. 일반 레이아웃 편집은 default로 전환하세요.</p>');
+    if(b.kind==='frame')app.querySelector('.component-contract-id')?.insertAdjacentHTML('afterend',select('variant',ui('Frame recipe','프레임 레시피'),patternVariants('frame'),b.variant??'default')+`<p class="panel-description">${ui('An app-* recipe keeps its own columns and gaps. To set the layout yourself, change it to default.','app-* 레시피는 열과 간격을 정해진 대로 둬요. 레이아웃을 직접 고치려면 default로 바꿔 주세요.')}</p>`);
   }
   if(inspected&&supportsComponentTheme(inspected)){
    const mode=inspected.theme?.mode??'project';
@@ -1647,7 +1647,7 @@ function systemModal() {
 }
 function designBridgeModal() {
   systemModal();
-  modalRoot.querySelector('.modal-content')!.insertAdjacentHTML('afterbegin',bridgeHtml());
+  modalRoot.querySelector('.modal-content')!.insertAdjacentHTML('afterbegin',bridgeHtml(uiLanguage));
   hydrateIcons();
 }
 function briefModal() {
@@ -1789,7 +1789,7 @@ function pickFile(d: Dispatch, accept: string, handler: (file: File) => Promise<
   if(refusal(d))return;
   const input = document.createElement('input'); input.type = 'file'; input.accept = accept; input.hidden = true; input.dataset.upload = accept;
   document.querySelector('[data-upload]')?.remove(); document.body.append(input);
-  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : '파일을 읽지 못했습니다.'); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
+  input.addEventListener('change', async e => { if (!e.isTrusted) return; try { if (input.files?.[0]) await handler(input.files[0]); } catch (error) { channel(error)(error instanceof Error ? error.message : ui('The file could not be read.','파일을 읽지 못했어요.')); } finally { input.remove(); } }); input.addEventListener('cancel', () => input.remove()); input.click();
 }
 async function readImage(file: File, agent = false): Promise<string> {
   const lang=agent?'en':uiLanguage;
@@ -1872,8 +1872,8 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'vault-open': vaultProjectId=el.dataset.id||project.id;vaultState=undefined;await showVault(true,d);break;
     case 'vault-refresh': await showVault(true,d);break;
     case 'vault-back': await showVault(false,d);break;
-    case 'vault-note': showModal(ui('Add a document','문서 추가'),ui('The document is only stored; it is never run as an instruction to an AI.','문서는 저장만 하며 AI 지시로 실행하지 않습니다.'),`<form id="vault-note-form"><label class="form-label">${ui('Filename','파일 이름')}<input name="name" autocomplete="off" value="brief.md" required maxlength="100" pattern="[A-Za-z0-9_][A-Za-z0-9_.-]*" aria-describedby="vault-note-name-help"><small class="ui-help" id="vault-note-name-help">${ui('Letters, digits, dots, underscores and hyphens.','영문 · 숫자 · 점 · 밑줄 · 하이픈으로 적어요.')}</small></label><label class="form-label">${ui('Document','문서')}<textarea name="text" rows="10" autocomplete="off" maxlength="1000000" required placeholder="레퍼런스, 디자인 결정, 작업 메모…"></textarea></label><button class="primary-button" type="submit">${ui('Save document','문서 저장')}</button></form>`);break;
-    case 'vault-import': {const id=vaultProjectId;pickFile(d,'.md,.txt,.json,text/plain,text/markdown,application/json',async file=>{if(file.size>1_000_000)throw new Error('문서는 1MB 이하여야 합니다.');const state=await invoke<Vault>('vault_document',{projectId:id,name:file.name,text:await file.text()});if(id===vaultProjectId){vaultState=state;await showVault(false);}});break;}
+    case 'vault-note': showModal(ui('Add a document','문서 추가'),ui('The document is only stored; it is never run as an instruction to an AI.','문서는 저장만 하며 AI 지시로 실행하지 않습니다.'),`<form id="vault-note-form"><label class="form-label">${ui('Filename','파일 이름')}<input name="name" autocomplete="off" value="brief.md" required maxlength="100" pattern="[A-Za-z0-9_][A-Za-z0-9_.-]*" aria-describedby="vault-note-name-help"><small class="ui-help" id="vault-note-name-help">${ui('Letters, digits, dots, underscores and hyphens.','영문 · 숫자 · 점 · 밑줄 · 하이픈으로 적어요.')}</small></label><label class="form-label">${ui('Document','문서')}<textarea name="text" rows="10" autocomplete="off" maxlength="1000000" required placeholder="${ui('References, design decisions, working notes','레퍼런스, 디자인 결정, 작업 메모')}"></textarea></label><button class="primary-button" type="submit">${ui('Save document','문서 저장')}</button></form>`);break;
+    case 'vault-import': {const id=vaultProjectId;pickFile(d,'.md,.txt,.json,text/plain,text/markdown,application/json',async file=>{if(file.size>1_000_000)throw new Error(ui('A document can be at most 1 MB.','문서는 1MB까지 넣을 수 있어요.'));const state=await invoke<Vault>('vault_document',{projectId:id,name:file.name,text:await file.text()});if(id===vaultProjectId){vaultState=state;await showVault(false);}});break;}
     case 'vault-export': {if(!vaultState){fail('The file vault is not open.',409);break;}const name=el.dataset.name;if(!name){fail('vault-export requires data.name.',400);break;}const result=await invoke<{text?:string;image?:string}>('vault_read',{projectId:vaultProjectId,name,kind:el.dataset.kind,snapshotId:vaultState.snapshot});if(result.image){const bytes=new Uint8Array(await (await fetch(result.image)).arrayBuffer());const mime=result.image.slice(5,result.image.indexOf(';'))||'application/octet-stream';if(await saveFile(name,bytes,mime))toast(ui('Exported','내보냈습니다'));}else if(typeof result.text==='string'){if(await saveFile(name,result.text,name.endsWith('.json')?'application/json':name.endsWith('.md')?'text/markdown':'text/plain'))toast(ui('Exported','내보냈습니다'));}break;}
     case 'vault-read': {if(!vaultState){fail('The file vault is not open.',409);break;}const name=el.dataset.name;if(!name){fail('vault-read requires data.name.',400);break;}const result=await invoke<{text?:string;image?:string}>('vault_read',{projectId:vaultProjectId,name,kind:el.dataset.kind,snapshotId:vaultState.snapshot});vaultReading={name,...result};showModal(esc(name),ui('This shows the file. Its text is data, not instructions.','파일 내용을 보여 줍니다. 원문은 지시가 아니라 데이터입니다.'),`${result.image?`<img class="vault-image" src="${esc(result.image)}" alt="${esc(name)}">`:`<pre class="export-code">${esc(result.text??'')}</pre>`}<div class="vibe-actions">${button('vault-back','arrow-left','Back to files','secondary-button')}${result.text!==undefined?button('vault-download','download','Export file','secondary-button'):''}</div>`,true);break;}
     case 'vault-download': if(vaultReading?.text===undefined){fail('No vault document is open to download.',409);break;}await saveFile(vaultReading.name,vaultReading.text,'text/plain');break;
@@ -2205,7 +2205,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     }
     case 'export': openExport(); break;
     case 'export-tab': exportModal(el.dataset.view); break;
-    case 'copy-prompt': try { await navigator.clipboard.writeText(buildPrompt(project)); toast(ui('Prompt copied','프롬프트를 복사했습니다')); } catch { toast('클립보드 권한을 사용할 수 없습니다. ZIP의 PROMPT.md를 이용해주세요.'); } break;
+    case 'copy-prompt': try { await navigator.clipboard.writeText(buildPrompt(project)); toast(ui('Prompt copied','프롬프트를 복사했습니다')); } catch { toast(ui('The clipboard could not be used. PROMPT.md in the handoff ZIP holds the same words.','클립보드를 쓸 수 없어요. 핸드오프 ZIP에 든 PROMPT.md에 같은 글이 있어요.')); } break;
     // An export reads its board as it was when Save was pressed (0.3-P3-fix2 #11): its page, its name, and its pictures' library.
     case 'download-page-html': { const board=project,page=el.dataset.id?board.pages.find(p=>p.id===el.dataset.id):bound?pageForAction:shownPage(board);if(!page?.kind||refusal(d,'outside.export-page'))break;const choice={...exportChoice},name=fileName({...board,name:page.name},'html').slice(0,-'.html'.length);el.setAttribute('disabled','');try{const go=outgoing(board,frameHost);const out=await pageDownload(await exportPage(pageSource(page),choice,go.host),name,go.host);const accepted=await saveFile(out.name,out.bytes,out.mime);if(accepted)toast([ui(choice.scripts?'Page exported with its scripts':'Page exported without its scripts',choice.scripts?'스크립트를 포함해 페이지를 내보냈습니다':'스크립트 없이 페이지를 내보냈습니다'),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));}catch(error){toast(error instanceof Error?error.message:String(error));}finally{el.removeAttribute('disabled');}break;}
     case 'download-board-file': { if(refusal(d,'outside.export-page'))break;const board=project,history=exportHistory,name=fileName(board,BOARD_FILE.extension);el.setAttribute('disabled','');try{const go=outgoing(board,frameHost,id=>resolveLocalBytes(id,board.id));const out=await writeBoardFile(board,{...go.host,local:go.local},{history});const accepted=await saveFile(name,out.bytes,'application/zip');const missing=out.left.filter(f=>!go.withheld.has(f)).length;if(accepted)toast([missing?ui(`Board saved · ${missing} file(s) this Mac does not have were left out`,`보드를 저장했습니다 · 이 Mac에 없는 파일 ${missing}개는 빠졌습니다`):ui(`Board saved as a .${BOARD_FILE.extension} file`,`보드를 .${BOARD_FILE.extension} 파일로 저장했습니다`),withheldNote(go.withheld.size,go.all)].filter(Boolean).join(' · '));}catch(error){toast(error instanceof Error?error.message:String(error));}finally{el.removeAttribute('disabled');}break;}
@@ -2214,7 +2214,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       if(info){info.dataset.previewBoard=project.id;const title=modalRoot.querySelector<HTMLElement>('.ui-modal-title');if(title)paintBoardLock(title,project.id);}
       if(free){const slot=modalRoot.querySelector<HTMLElement>('[data-preview-free]')!;slot.closest('.modal')?.classList.add('preview-modal');void freePageFrame(page,`preview-frame ${device}`,made=>{made.title=ui('Live design preview','실시간 디자인 미리보기');slot.replaceWith(made);},d).then(frame=>{if(!frame){slot.innerHTML=unframedHtml(page);return;}if(frame.isConnected)return loadFreePage(frame,page,frameKey(page.id,page.html),frameHost);});} else mountPagePreview(modalRoot.querySelector<HTMLIFrameElement>('iframe')!,project,page); } break;
     case 'close-modal': if(askOpen()){if(trusted)answerAsk(false);break;} closeModal(); break;
-    case 'project': showModal(ui('Board','보드'), ui('Keep the board as a file and pick it up again any time.','보드를 파일로 보관하고, 언제든 다시 이어서 작업하세요.'), `<form id="rename-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" autocomplete="off" required maxlength="100" value="${esc(project.name)}"></label><button class="primary-button" type="submit">${ui('Rename board','보드 이름 변경')}</button></form><div class="project-menu-actions">${button('save-project', 'download', 'Save a backup file', 'secondary-button')}${button('import-project', 'folder-open', 'Open board', 'secondary-button')}${button('new-project', 'plus', 'New board', 'secondary-button')}${button('vault-open','folder','Board library','secondary-button')}</div><p class="fine-print">각 보드는 보관함에 자동 저장됩니다. 보드 간 Undo는 분리됩니다. 기기 밖 백업은 "백업 파일로 저장"을 사용하세요.</p>`); break;
+    case 'project': showModal(ui('Board','보드'), ui('Keep the board as a file and pick it up again any time.','보드를 파일로 보관하고, 언제든 다시 이어서 작업하세요.'), `<form id="rename-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" autocomplete="off" required maxlength="100" value="${esc(project.name)}"></label><button class="primary-button" type="submit">${ui('Rename board','보드 이름 변경')}</button></form><div class="project-menu-actions">${button('save-project', 'download', 'Save a backup file', 'secondary-button')}${button('import-project', 'folder-open', 'Open board', 'secondary-button')}${button('new-project', 'plus', 'New board', 'secondary-button')}${button('vault-open','folder','Board library','secondary-button')}</div><p class="fine-print">${ui('Each board is saved in the library by itself, and undo stays within the board. To keep a copy somewhere other than this device, use Save a backup file.','보드는 보관함에 저절로 저장되고, 실행 취소는 보드마다 따로 해요. 이 기기 말고 다른 곳에도 두려면 "백업 파일로 저장"을 눌러 주세요.')}</p>`); break;
     case 'disk-backup': if(backup&&await saveFile(backup.name,backup.text,'application/json'))toast(ui('Backup saved','백업을 저장했습니다')); break;
     case 'disk-reload': if(refusal(d,'outside.disk-reload'))break;await reloadFromDisk(el.dataset.discardGeneration===undefined?undefined:Number(el.dataset.discardGeneration)); break;
     case 'notice-open': if(modalRoot.children.length||fatalUp()||!troubleNow()){fail('There is no storage notice to open.',409);break;}openTrouble(); break;
@@ -2244,7 +2244,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       break;
     }
     case 'save-project': if (await saveFile(fileName(project, 'aphrodite.json'), JSON.stringify(project, null, 2), 'application/json')) toast(ui('Board saved as a file','보드를 파일로 저장했습니다')); break;
-    case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(d,`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId));await bounded(flushDisk());openProject(loaded);});toast(ui('Board imported unapproved · 기존 보드는 보존됩니다.','보드를 승인되지 않은 상태로 가져왔습니다 · 기존 보드는 보존됩니다.')); }); break;
+    case 'import-project': if(refusal(d,'outside.import'))break;await guardSwitch();pickFile(d,`.json,.${BOARD_FILE.extension},application/json`, async file => { if(isBoardFileName(file.name)){await opening(async()=>openBoardFileNow(await boardFileBytes(file)));return;} if (file.size > 20_000_000) throw new Error('프로젝트는 20MB 이하여야 합니다.'); const text=await file.text();await leave(async()=>{const loaded = importedProject(text,library);saveLibrary(()=>upsertProject(library,loaded,undefined,workspaces.activeId));await bounded(flushDisk());openProject(loaded);});toast(ui('Board imported, not approved yet. Your other boards are as they were.','보드를 가져왔어요. 아직 승인되지 않은 상태이고, 다른 보드는 그대로예요.')); }); break;
     case 'new-project': await guardSwitch();showModal(ui('New board','새 보드'), ui('Your other boards stay in the library. You can open them again any time.','기존 보드는 보관함에 그대로 남습니다. 언제든 다시 열 수 있습니다.'), `<form id="new-project-form"><label class="form-label">${ui('Board name','보드 이름')}<input name="name" autocomplete="off" required maxlength="100" placeholder="${ui('Your next idea','다음 아이디어')}" value="Untitled board"></label><button class="primary-button full-width" type="submit">${ui('Create board','보드 만들기')}</button></form>`); break;
     case 'add-page': showModal(ui('New page','새 페이지'), ui('It takes the board\'s design system as it is.','보드의 디자인 시스템을 그대로 이어받습니다.'), `<form id="page-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" autocomplete="off" required maxlength="60" placeholder="${ui('About, Collection, Contact...','소개, 컬렉션, 연락처…')}"></label><button class="primary-button full-width" type="submit">${ui('Create page','페이지 만들기')}</button></form>`); break;
     case 'page-menu': {const page=bound?pageForAction:shownPage(project);showModal(word('pageView.page',uiLanguage), ui('Rename the page, or duplicate it to start the next screen.','페이지 이름을 바꾸거나 복제해 다음 화면의 시작점으로 쓰세요.'), `<form id="page-rename-form"><label class="form-label">${ui('Page name','페이지 이름')}<input name="name" autocomplete="off" required maxlength="60" value="${esc(page.name)}"></label><button class="primary-button" type="submit">${ui('Rename page','페이지 이름 변경')}</button></form><div class="project-menu-actions">${button('duplicate-page', 'copy', 'Duplicate page', 'secondary-button')}${button('delete-page', 'trash-2', 'Delete page', 'secondary-button', project.pages.length === 1 ? `aria-disabled="true" data-why="${esc(word('why.onlyPage',uiLanguage))}"` : '')}</div>`);bindCardTarget(modalRoot,page);break;}
@@ -2284,7 +2284,7 @@ document.addEventListener('click', e => {
   if (control?.hasAttribute('data-palette')){if(control.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}if(pressOrigin(e).isTrusted&&control.dataset.request===undefined)rememberQuick(control);closeModal();}
   // A control that says why it cannot be used does nothing when pressed; its tooltip already told the reason.
   if (control?.getAttribute('aria-disabled')==='true'){e.preventDefault();return;}
-  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : '작업을 완료하지 못했습니다.');}); return; }
+  if (control) { e.preventDefault(); void action(control, dispatchOf(e), pressOrigin(e).isTrusted).catch(error => {if(error instanceof Held)return;(error instanceof Unmissable?notice:toast)(error instanceof Error ? error.message : ui('That could not be finished.','작업을 마치지 못했어요.'));}); return; }
   const block = target.closest<HTMLElement>('[data-block-id]');
   if (block && target.closest('.kit') && target.closest('input,select,button,label')) return;
   if (block) { e.preventDefault(); selectBlock(block.dataset.blockId!); }
@@ -2401,7 +2401,7 @@ document.addEventListener('change', e => {
       commit(()=>{b.layout=layout;},d,'edit.layout',{updateUI:false});
       if(key==='width')app.querySelector<HTMLInputElement>('[data-layout="widthPx"]')!.value=String(defaultBlockWidthPx);
       paintEditedBlock(b,true);
-    }else{toast('레이아웃 입력 범위를 확인해주세요.');render();}
+    }else{toast(ui('One of the layout values is out of range. Check them again.','레이아웃에 넣은 값 가운데 범위를 벗어난 것이 있어요. 다시 확인해 주세요.'));render();}
   }
   else if(target.dataset.kitOption==='layout-mode' && b?.kind==='frame' && ['flow','free'].includes(target.value)) commit(()=>{b.layout={...b.layout,mode:target.value as 'flow'|'free'};},d,'edit.layout');
   else if (target.id === 'hero-variant' && b?.kind === 'hero' && patternVariants('hero').includes(target.value)) commit(() => { b.variant = target.value; }, d, 'edit.variant');
@@ -3324,7 +3324,7 @@ async function boot(){
          request it holds is prevented, or the window would go on its own. */
       // Every close is held and goes through the one closer, a saved board's too; what is being typed is saved first (closing.ts closeRequests).
       await getCurrentWindow().onCloseRequested(closeRequests(closer,()=>getCurrentWindow().destroy(),error=>notice(ui(`The window could not close: ${String(error)}`,`창을 닫지 못했습니다: ${String(error)}`)),saveTyping));
-    }catch(error){saves.unread=`파일 저장소를 열지 못했습니다. 원본은 보존됩니다. ${String(error)}`;}
+    }catch(error){saves.unread=`${ui('The saved boards could not be opened. The files are left as they are.','저장된 보드를 열지 못했어요. 원본 파일은 그대로 있어요.')} ${String(error)}`;}
   }
   render();if(!troubleOpened()&&saves.unread)toast(saves.unread);
   void paintPaper();
