@@ -225,7 +225,7 @@ function openPageView(id:string,hop=false,d?:Dispatch){
   const page=project.pages.find(p=>p.id===id);if(!page||screen!=='editor')return;
   dismissMenus();leavePage();pageView={project:project.id,page:id,key:pageViewKey(page)};pageViewEntered=false;if(!hop){pageViewStopped=false;pageViewHops.reset();}
   const kind=page.kind==='html'?word('pageView.page',uiLanguage):page.media?(page.media.mime.startsWith('video/')?word('pageView.video',uiLanguage):word('pageView.picture',uiLanguage)):word('pageView.section',uiLanguage);
-  const seen=pageViewRoot.querySelector<HTMLElement>(`.page-view[data-page-view="${CSS.escape(id)}"]`),drawn=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage,{key:shortcutWord('close')})}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="${esc(shortcutKeys('close'))}">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from" data-page-lock>${esc(project.name)}</span>${viewOnlyNow()?pageLockHtml():''}<span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span class="ui-pagebar-push"></span><span class="ui-door-slot" data-door-slot>${agentsMayEdit()?doorSignHtml(uiLanguage):''}</span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
+  const before=pageViewRoot.querySelector<HTMLElement>('.page-view'),seen=before?.dataset.pageView===id?before:null,drawn=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage,{key:shortcutWord('close')})}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="${esc(shortcutKeys('close'))}">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from" data-page-lock>${esc(project.name)}</span>${viewOnlyNow()?pageLockHtml():''}<span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span class="ui-pagebar-push"></span><span class="ui-door-slot" data-door-slot>${agentsMayEdit()?doorSignHtml(uiLanguage):''}</span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
   // The page alone drawn again, as an agent changes it: its small controls stay the ones the person is about to press.
   if(seen){const next=drawnFrom(drawn);seen.setAttribute('aria-label',page.name);settle(seen.querySelector('.page-view-bar')!,next.querySelector('.page-view-bar')!);seen.querySelector('[data-page-view-body]')!.replaceWith(next.querySelector('[data-page-view-body]')!);}
   else pageViewRoot.innerHTML=drawn;
@@ -1699,8 +1699,8 @@ function answerAsk(allow:boolean){
   toast(allow?`${callerText(by)} ${ui('may now edit alongside you.','이(가) 함께 편집할 수 있습니다.')}`:ui('Declined. They can ask again later.','거절했습니다. 나중에 다시 요청할 수 있습니다.'));
 }
 document.addEventListener('pointerdown',()=>{pointerHeld=true;},true);
-// Whatever the person does with the board, a key or the pointer ends the board's own move where it is.
-for(const type of ['pointerdown','wheel','gesturestart','gesturechange','keydown'])window.addEventListener(type,endNudge,{capture:true,passive:true});
+// Whatever the person does with the board ends the board's own move where it is: a pinch here, a key, a press and a wheel where their input is taken below.
+window.addEventListener('gesturestart',endNudge,true);window.addEventListener('gesturechange',endNudge,true);
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{pointerHeld=false;setTimeout(offerAsk,0);},true);
 /** How the person last chose to send a page as one file: by default without its scripts, its videos beside it (0.3-P3). */
 let exportChoice:ExportChoice={scripts:false,videos:'beside'};
@@ -2775,6 +2775,7 @@ installPress({
 /* A person's input takes priority over an active connected writer. */
 for(const type of ['pointerdown','pointerup','mousedown','mouseup','click','dblclick','contextmenu','wheel','touchstart','keydown','keyup','keypress','beforeinput','paste','drop','dragstart'] as const){
   window.addEventListener(type,e=>{
+    if(type==='pointerdown'||type==='wheel'||type==='keydown')endNudge();
     if(e.isTrusted&&connectMode&&lease&&lease.label!==HUMAN){lease={label:HUMAN,since:Date.now()};}
   },{capture:true,passive:false});
 }

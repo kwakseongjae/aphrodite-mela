@@ -72,7 +72,7 @@ test('opening a dialog focuses its first field, primary action or keep answer an
   let message:(e:object)=>void=noop;
   const screen={dismissMenus:noop,modalRoot,app:{},document:{activeElement:null,querySelectorAll:()=>[frame]},window:{},rememberFocus:noop,focusOnSurface:(el:{focus():void})=>el.focus(),comparisonObserver:null,fatalUp:()=>false,
     addEventListener:(_name:string,fn:typeof message)=>{message=fn;},ui:(en:string)=>en,linkOut,esc,leavePage:noop,
-    askOpen:()=>markup.includes('class="ask-dialog"'),control:(s:string)=>s,icon:()=>'',hydrateIcons:noop,hydrateNativeLibraries:noop,syncStateAttributes:noop,paintToasts:noop,
+    askOpen:()=>markup.includes('class="ask-dialog"'),control:(s:string)=>s,icon:()=>'',hydrateIcons:noop,hydrateNativeLibraries:noop,syncStateAttributes:noop,signDialog:noop,paintToasts:noop,
     setTimeout:(fn:()=>void)=>{later=fn;}};
   editorCalls(['function showModal(','function focusModal(','function offerLink(',"addEventListener('message'"],screen);
   const {showModal}=screen as typeof screen & {showModal:Function};

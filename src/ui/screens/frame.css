@@ -60,9 +60,8 @@
 .ui-cluster-fold.has-door::after, .ui-views-item.has-door::after { content: ""; position: absolute; top: var(--ui-space-1); right: var(--ui-space-1); width: var(--ui-dot); height: var(--ui-dot); border-radius: var(--ui-radius-pill); background: var(--ui-ok-text); box-shadow: 0 0 0 var(--ui-hairline) var(--ui-bg-panel); forced-color-adjust: none; }
 .ui-door { display: inline-flex; flex-shrink: 0; align-items: center; gap: var(--ui-space-2); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); white-space: nowrap; }
 .ui-door-slot { display: contents; }
-.ui-bare-hint .ui-door > .ui-icon-btn { margin-right: calc(var(--ui-space-1) * -1); color: inherit; }
-.ui-bare-hint .ui-door > .ui-icon-btn:is(:hover, :active) { background: var(--ui-text-inverse); color: var(--ui-bg-inverse); }
-.ui-bare-hint .ui-door > .ui-icon-btn:focus-visible { outline: var(--ui-ring) solid var(--ui-focus-inverse); outline-offset: calc(var(--ui-ring) * -1); box-shadow: none; }
+.ui-modal-head > .ui-door { margin-top: calc(var(--ui-space-1) * -1); }
+.ui-bare-hint .ui-icon-btn:not(:hover):not(:active) { background: var(--ui-bg-raised); color: var(--ui-text-1); }
 .ui-frame-chat-agent .caller-mark { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--ui-icon-16); height: var(--ui-icon-16); }
 .ui-frame-chat-agent .caller-logo { display: block; width: var(--ui-icon-16); height: var(--ui-icon-16); }
 .ui-frame-chat-agent .caller-logo.caller-logo-blossom { width: calc(var(--ui-icon-16) * 1.75); height: calc(var(--ui-icon-16) * 1.75); max-width: none; filter: var(--ui-logo-ink); }
