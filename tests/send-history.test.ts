@@ -1,0 +1,51 @@
+import {before,after,beforeEach,test} from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {strFromU8,unzipSync} from 'fflate';
+import {keyboardBrowser} from './support/keyboard-browser';
+import {LIBRARY_KEY} from '../src/workspace/library';
+
+/* 0.3-SF: a file is mostly made to be handed to someone else, so what the export dialog saves goes without the board's history until the person says so; a duplicate starts with none. */
+let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
+before(async()=>{rig=await keyboardBrowser();});
+after(async()=>{await rig?.close();});
+beforeEach(async()=>{const {page}=rig;if(page.url()!=='about:blank')await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.board()');});
+const board=async()=>JSON.parse(await rig.page.evaluate('scene.boardJson()') as string);
+const choice='[data-export-history]';
+/** An agent changes a title, so the board has a history that names it and why. */
+async function changed(){await rig.page.evaluate('scene.mark()');const done=await rig.page.evaluate("scene.titleEdit('Changed by an agent')") as {ok?:boolean};assert.equal(done.ok,true,JSON.stringify(done));assert.equal((await board()).ledger.changes.length,1);}
+async function saved(action:string){const [file]=await Promise.all([rig.page.waitForEvent('download',{timeout:20_000}),rig.page.locator(`#modal-root [data-action="${action}"]`).click()]);const files=unzipSync(new Uint8Array(await readFile(await file.path())));return {names:Object.keys(files),text:(name:string)=>strFromU8(files[name])};}
+const openExport=async()=>{await rig.page.evaluate(()=>{(document.querySelector('[data-action="close-modal"]') as HTMLElement|null)?.click();});await rig.page.locator('.ui-cluster [data-action="export"]').click();await rig.page.locator('#modal-root [data-action="download-board-file"]').waitFor();};
+
+test('the board file and the handoff leave the history out, and carry it once the person includes it',async()=>{
+  const {page}=rig;await changed();await openExport();
+  assert.equal(await page.locator(choice).count(),1,'one choice');assert.equal(await page.locator(choice).isChecked(),false,'left out to begin with');
+  let file=await saved('download-board-file');
+  assert.deepEqual(file.names.filter(n=>n.startsWith('ledger/')),[]);assert.doesNotMatch(file.names.filter(n=>/json|html/.test(n)).map(file.text).join(),/Set the block title/);
+  let handoff=await saved('download-bundle');assert.equal(JSON.parse(handoff.text('project.aphrodite.json')).ledger,undefined,'the handoff follows the same choice');
+  await page.locator('#modal-root .ui-check:has([data-export-history])').click();assert.equal(await page.locator(choice).isChecked(),true);
+  file=await saved('download-board-file');assert.match(file.text('ledger/changes.json'),/Set the block title/);
+  handoff=await saved('download-bundle');assert.equal(JSON.parse(handoff.text('project.aphrodite.json')).ledger.changes.length,1);
+  assert.equal((await board()).ledger.changes.length,1,'the board keeps its own either way');
+  await openExport();assert.equal(await page.locator(choice).isChecked(),false,'each time the dialog opens it is left out again');
+});
+
+test('a board nothing has changed on is asked nothing about a history',async()=>{
+  await openExport();assert.equal(await rig.page.locator(choice).count(),0);
+});
+
+test('a duplicate starts with no history, undoes its own changes, and leaves the first board its own',async()=>{
+  const {page}=rig;await changed();const id=(await board()).id;
+  await page.evaluate('scene.home()');
+  const entries=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)!).entries.map((e:any)=>e.project),LIBRARY_KEY);
+  await page.locator(`[data-project-id="${id}"] .folio-more > summary`).click();
+  await page.locator(`[data-project-id="${id}"] [data-action="hub-duplicate"]`).click();
+  await page.waitForFunction(key=>JSON.parse(localStorage.getItem(key)!).entries.length===2,LIBRARY_KEY);
+  const all=await entries(),copy=all.find((p:any)=>p.id!==id),first=all.find((p:any)=>p.id===id);
+  assert.equal(copy.ledger,undefined);assert.equal(copy.approvedFingerprint,undefined);assert.equal(first.ledger.changes.length,1);
+  assert.equal(copy.pages[0].blocks[0].title,'Changed by an agent','the design is the one that was duplicated');
+  await page.locator(`[data-project-id="${copy.id}"] [data-action="hub-open"]`).first().click();await page.locator('.ui-rail').waitFor();
+  await page.evaluate("scene.titleEdit('Changed on the copy')");assert.equal((await board()).pages[0].blocks[0].title,'Changed on the copy');
+  await page.keyboard.press('Meta+z');
+  await page.waitForFunction(()=>JSON.parse((window as any).scene.boardJson()).pages[0].blocks[0].title==='Changed by an agent');
+});

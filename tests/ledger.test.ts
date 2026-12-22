@@ -5,7 +5,7 @@ import {initialProject, parseProject, fingerprint, agentRevision, makeBlock, typ
 import {applyPatch} from '../src/ledger/patch.ts';
 import {changesSince, compact, designOf, emptyLedger, hasOmitted, LEDGER_BUDGET, readLedger, record, slim, UNDO_LIMIT, type Author, type Ledger} from '../src/ledger/ledger.ts';
 import {begin, end, newHistory, step} from '../src/ledger/session.ts';
-import {cloneProject} from '../src/workspace/library.ts';
+import {cloneProject, duplicateProject} from '../src/workspace/library.ts';
 import {ensureSpace} from '../src/editor/space.ts';
 
 const me: Author = {kind: 'person', name: 'Designer'};
@@ -290,12 +290,16 @@ test('the ledger travels with the project and a broken one never blocks opening 
   assert.equal(opened.name, 'Saved');
 });
 
-test('a copied project keeps its history: the ids it names are the copy\'s ids too', () => {
+test('an imported copy keeps its history, whose ids are the copy\'s ids too; a duplicate the person makes starts with none', () => {
   const p = initialProject(), h = newHistory();
   edit(p, h, x => { x.pages[0].blocks[1].title = 'Before the copy'; });
   const copy = cloneProject(p);
   assert.notEqual(copy.id, p.id);
   assert.deepEqual(copy.ledger, p.ledger);
+  const duplicate = duplicateProject(p);
+  assert.equal(duplicate.ledger, undefined);
+  assert.deepEqual(duplicate.pages, p.pages);
+  assert.notEqual(duplicate.id, p.id);
   const named = new Set(copy.ledger!.changes.flatMap(c => c.anchors.nodes));
   const present = new Set(copy.pages.flatMap(page => page.blocks.map(b => b.id)));
   assert.ok([...named].every(id => present.has(id)), 'every node the history names exists in the copy');
