@@ -14,12 +14,14 @@
  */
 import {agentRevision, MAX_PROJECT, type Project} from '../model';
 import {anchorsOf, diffProject, isViewOnly, type PatchOp} from './patch';
-import {capAnchors, compact, forSaving, MAX_REASON, sizeOf, slim, type Author, type Change, type Ledger} from './types';
+import {capAnchors, compact, forSaving, MAX_REASON, sizeOf, slim, type Author, type Change, type ChoiceNote, type Ledger} from './types';
+import type {Act} from '../choice/choice';
 import {clip, wholeText} from '../text';
 export {readLedger, compact, slim, forSaving, capAnchors, MAX_ANCHORS, LEDGER_BUDGET, LEDGER_RESERVE, MAX_REASON, UNKNOWN, type Author, type Change, type Ledger} from './types';
 
 /** `cleared`: the change cleared the approval as the system does (src/ledger/session.ts), and wrote none of its own. */
-export type UndoEntry = {seq: number; ops: PatchOp[]; inverse: PatchOp[]; cleared?: true};
+/** `choice`: the person's act on the choice, which no op says; its step is theirs alone. */
+export type UndoEntry = {seq: number; ops: PatchOp[]; inverse: PatchOp[]; cleared?: true; choice?: Act};
 
 export const UNDO_LIMIT = 200;
 
@@ -40,14 +42,14 @@ function anchored(ops: PatchOp[]): Change['anchors'] {
   return capAnchors(anchorsOf(ops));
 }
 
-export type ChangeMeta = {author: Author; source: string; reason?: string; undoes?: number; redoes?: number; at?: string; id?: string};
+export type ChangeMeta = {author: Author; source: string; reason?: string; undoes?: number; redoes?: number; at?: string; id?: string; choice?: ChoiceNote};
 
 /**
  * Records the step from `before` to `after` in the ledger and returns the undo entry for it, or null
- * when the design did not change. `ops`, when given, must be `diffProject(before, after)`.
+ * when the design did not change and nothing is noted of the choice. `ops`, when given, must be `diffProject(before, after)`.
  */
 export function record(ledger: Ledger, before: Project, after: Project, meta: ChangeMeta, ops = diffProject(before, after)): {change: Change; undo: UndoEntry} | null {
-  if (!ops.length) return null;
+  if (!ops.length && !meta.choice) return null;
   const seq = ledger.seq + 1;
   // Cut on whole characters and mended: what is recorded is saved, and the save takes no half of a pair (src/text.ts).
   const reason = meta.reason === undefined ? undefined : clip(wholeText(meta.reason.trim()), MAX_REASON);
@@ -66,6 +68,7 @@ export function record(ledger: Ledger, before: Project, after: Project, meta: Ch
     view: isViewOnly(ops, before, after),
     ...(meta.undoes !== undefined ? {undoes: meta.undoes} : {}),
     ...(meta.redoes !== undefined ? {redoes: meta.redoes} : {}),
+    ...(meta.choice ? {choice: meta.choice} : {}),
     size: 0,
   };
   change.size = sizeOf(change);

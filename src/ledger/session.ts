@@ -15,7 +15,8 @@ import {clip, mendHalfPairs} from '../text';
 import {HUMAN_ONLY_ERROR} from '../agent/authority';
 import {applyPatch, diffProject, type PatchOp} from './patch';
 import {designOf, emptyLedger, record, MAX_REASON, UNDO_LIMIT, UNKNOWN, type Author, type Change, type UndoEntry} from './ledger';
-import {APPROVAL_CLEARED} from './types';
+import {APPROVAL_CLEARED, type ChoiceNote} from './types';
+import {decide, fitKept, hold, keptSize, noteFacts, settle, stepAct, type Actor, type Choice, type Choices, type Facts, type Kept, type Order, type Refused} from '../choice/choice';
 import {placeRevealed,settleStarter} from '../editor/starter';
 
 export {APPROVAL_CLEARED} from './types';
@@ -42,24 +43,52 @@ function noted(reason: string | undefined): string {
 }
 /** Mends half pairs (src/text.ts) in the board itself, the design and not its ledger, which records what was mended. */
 function mendDesign(project: Project): void {
-  const ledger = project.ledger;
-  delete project.ledger;
-  try { mendHalfPairs(project); } finally { if (ledger) project.ledger = ledger; }
+  const {ledger, choices, kept} = project;
+  delete project.ledger; delete project.choices; delete project.kept;
+  try { mendHalfPairs(project); } finally { if (ledger) project.ledger = ledger; if (choices) project.choices = choices; if (kept) project.kept = kept; }
 }
 const writesApproval = (ops: PatchOp[]) => ops.some(op => op.op === 'set' && op.on === 'project' && op.field === 'approvedFingerprint');
 
-export type History = {generation: number; undo: UndoEntry[]; redo: UndoEntry[]; last?: Project; shownStarter?: {id: string; through: number}};
+export type History = {generation: number; undo: UndoEntry[]; redo: UndoEntry[]; last?: Project; shownStarter?: {id: string; through: number}; kept: Map<string, string>; facts: Facts};
 
 /** Given the project as it opens, takes it as the baseline: what changes outside `commit()` from then on is recorded. */
 export function newHistory(project?: Project): History {
-  return project ? {generation: 0, undo: [], redo: [], last: clone(project)} : {generation: 0, undo: [], redo: []};
+  const history: History = {generation: 0, undo: [], redo: [], kept: new Map(), facts: new Map()};
+  if (project) history.last = seen(project, history);
+  return history;
 }
 
-const clone = (p: Project): Project => JSON.parse(JSON.stringify(designOf(p))) as Project;
+/** The design and its choices, without the kept texts: those are many, never change, and stay in `history.kept`. */
+const clone = (p: Project): Project => JSON.parse(JSON.stringify({...designOf(p), kept: undefined})) as Project;
+/** The state last seen, and what is remembered of its choices for as long as the board is open: every kept text and every fact an undo may not take back. */
+function seen(project: Project, history: History): Project {
+  for (const [print, text] of Object.entries(project.kept ?? {})) history.kept.set(print, text);
+  noteFacts(history.facts, project.choices);
+  return clone(project);
+}
 
 function ledgerOf(project: Project) {
   if (!project.ledger) project.ledger = emptyLedger();
   return project.ledger;
+}
+
+const nowIso = () => new Date().toISOString();
+const noteOf = (act: ChoiceNote['act'], c: Choice, reason = c.reason): ChoiceNote => ({act, id: c.id, page: {id: c.page.id, name: c.page.name}, ...(act === 'choose' && c.over.length ? {over: c.over.map(p => ({id: p.id, name: p.name}))} : {}), ...((act === 'choose' || act === 'reason') && reason !== undefined ? {reason} : {})});
+/**
+ * The choices after a change, on the board itself: the ones the board had in `before`, whatever the change wrote, moved only
+ * by what it did to the chosen page (src/choice/choice.ts settle). Returns what the change's record says of it.
+ */
+function settleChoice(project: Project, before: Project, author: Author, at: string, kept: Kept | undefined): ChoiceNote | undefined {
+  const had = before.choices, choices = settle(had, before, project, author, at);
+  hold(project, choices, kept);
+  if (choices === had || !had?.standing) return undefined;
+  return noteOf(choices?.standing ? 'needs_look' : 'page_deleted', had.standing);
+}
+/** The texts the board keeps now: those its choices name, from what the session has seen. */
+function keptOf(choices: Choices | undefined, history: History): Kept | undefined {
+  const kept: Kept = {};
+  for (const c of choices ? [...(choices.standing ? [choices.standing] : []), ...choices.earlier] : []) for (const p of [c.page, ...c.over]) { const text = p.left ? undefined : history.kept.get(p.print); if (text !== undefined) kept[p.print] = text; }
+  return Object.keys(kept).length ? kept : undefined;
 }
 
 /**
@@ -70,15 +99,16 @@ function reconcile(project: Project, history: History): Project {
   if (history.last) {
     // Nobody can say whose the drift was, so it brings no approval: the clearing is part of the drift recorded.
     mendDesign(project);
-    const cleared = settleApproval(project, history.last, UNKNOWN);
+    const cleared = settleApproval(project, history.last, UNKNOWN), at = nowIso();
+    const choice = settleChoice(project, history.last, UNKNOWN, at, keptOf(history.last.choices, history));
     const drift = diffProject(history.last, designOf(project));
     if (drift.length) {
-      record(ledgerOf(project), history.last, designOf(project), {author: UNKNOWN, source: 'untracked', ...(cleared ? {reason: noted(undefined)} : {})}, drift);
-      history.last = clone(project);
+      record(ledgerOf(project), history.last, designOf(project), {author: UNKNOWN, source: 'untracked', at, ...(choice ? {choice} : {}), ...(cleared ? {reason: noted(undefined)} : {})}, drift);
+      history.last = seen(project, history);
       history.generation++;
       history.redo = [];
     }
-  } else history.last = clone(project);
+  } else history.last = seen(project, history);
   return history.last;
 }
 
@@ -88,24 +118,47 @@ export function begin(project: Project, history: History): Project {
 }
 
 /** Call after an edit. Records it and makes it the next thing undo takes back; null when nothing changed. */
-export function end(project: Project, before: Project, meta: {author: Author; source: string; reason?: string}, history: History): Change | null {
+export function end(project: Project, before: Project, meta: {author: Author; source: string; reason?: string; at?: string}, history: History): Change | null {
+  const at = meta.at ?? nowIso();
   // Half a pair on its own (the person's typing, a cut) is mended before it is recorded or saved (src/text.ts).
   mendDesign(project);
   // A change that reaches a new board's hidden page shows it, beside the frames, as part of this change (src/editor/starter.ts).
   const revealed = settleStarter(before, project);
-  const cleared = settleApproval(project, before, meta.author);
-  const done = record(ledgerOf(project), before, designOf(project), cleared ? {...meta, reason: noted(meta.reason)} : meta);
+  const cleared = settleApproval(project, before, meta.author), choice = settleChoice(project, before, meta.author, at, keptOf(before.choices, history));
+  const done = record(ledgerOf(project), before, designOf(project), {...meta, at, ...(choice ? {choice} : {}), ...(cleared ? {reason: noted(meta.reason)} : {})});
   if (revealed) history.shownStarter = {id: before.starter!, through: project.ledger!.seq};
   // A page shown with nothing to record (the person going to it) is shown in the state the next change is read against too.
-  if (!done) { if (revealed) history.last = clone(project); return null; }
+  if (!done) { if (revealed) history.last = seen(project, history); return null; }
   // A clearing is the system's, not a write of the approval: undoing this change is content, for anyone (step).
   if (cleared) done.undo.cleared = true;
   history.generation++;
   history.undo.push(done.undo);
   if (history.undo.length > UNDO_LIMIT) history.undo.shift();
   history.redo = [];
-  history.last = clone(project);
+  history.last = seen(project, history);
   return done.change;
+}
+
+/**
+ * The person chooses a page, gives the reason or takes the choice back (src/choice/choice.ts decide, which refuses anyone
+ * else): one change with no op, one undo step. `fits` asks whether the board can be saved with the pages kept beside it; when
+ * it cannot, the choice is made all the same and says which pages were not kept.
+ */
+export function choose(project: Project, order: Order, actor: Actor, history: History, source: string, fits: (board: Project) => boolean = () => true): {ok: true; change: Change} | Refused {
+  const before = begin(project, history), done = decide(project, order, actor);
+  if (!done.ok) return done;
+  for (const [print, text] of Object.entries(done.texts)) history.kept.set(print, text);
+  let next = fitKept(done.choices, print => history.kept.get(print));
+  // No more than was kept already, so the board grows by the choice alone.
+  if (order.act === 'choose' && !fits({...project, choices: next.choices, kept: next.kept})) next = fitKept(done.choices, print => history.kept.get(print), keptSize(project.kept));
+  hold(project, next.choices, next.kept);
+  const {change, undo} = record(ledgerOf(project), before, designOf(project), {author: actor.author, source, at: actor.at, choice: noteOf(done.act.act, done.act.choice)}, [])!;
+  history.generation++;
+  history.undo.push({...undo, choice: done.act});
+  if (history.undo.length > UNDO_LIMIT) history.undo.shift();
+  history.redo = [];
+  history.last = seen(project, history);
+  return {ok: true, change};
 }
 
 /**
@@ -113,11 +166,11 @@ export function end(project: Project, before: Project, meta: {author: Author; so
  * that board's own ledger. It has no undo here; the editor's history starts when the board is opened. Null when nothing changed.
  */
 export function changeAside(project: Project, change: (project: Project) => void, meta: {author: Author; source: string; reason?: string}): Change | null {
-  const before = clone(project);
+  const before = clone(project), kept = project.kept, at = nowIso();
   change(project);
   mendDesign(project);
-  const cleared = settleApproval(project, before, meta.author);
-  return record(ledgerOf(project), before, designOf(project), cleared ? {...meta, reason: noted(meta.reason)} : meta)?.change ?? null;
+  const cleared = settleApproval(project, before, meta.author), choice = settleChoice(project, before, meta.author, at, kept);
+  return record(ledgerOf(project), before, designOf(project), {...meta, at, ...(choice ? {choice} : {}), ...(cleared ? {reason: noted(meta.reason)} : {})})?.change ?? null;
 }
 
 /**
@@ -137,7 +190,7 @@ export function stepForScreen(project: Project, direction: 'undo' | 'redo', hist
   // save's to fit (src/workspace/library.ts upsertProject), so a header this step adds never decides.
   let shown: Project | undefined;
   const done = step(project, direction, history, author, design => { shown = parseProject(JSON.stringify(design)); }, reason);
-  return done && {project: {...shown!, ...(done.project.ledger ? {ledger: done.project.ledger} : {})}, change: done.change};
+  return done && {project: {...shown!, ...(done.project.choices ? {choices: done.project.choices} : {}), ...(done.project.kept ? {kept: done.project.kept} : {}), ...(done.project.ledger ? {ledger: done.project.ledger} : {})}, change: done.change};
 }
 
 /** A step whose design could not be saved: nothing moved, the stacks, history and ledger as they were. */
@@ -161,7 +214,9 @@ export function step(project: Project, direction: 'undo' | 'redo', history: Hist
   // The person's approve, taken back or given again, is theirs. A clearing the system made with an edit is not (`end`):
   // that step goes on, and the rule below keeps whatever it would bring of an approval from anyone but the person.
   if (author.kind !== 'person' && !entry.cleared && writesApproval(ops)) throw new HumanOnlyStep();
-  const current = designOf(project);
+  // The person's choosing, its reason and its taking back are theirs to undo and redo, and nobody else's.
+  if (author.kind !== 'person' && entry.choice) throw new HumanOnlyStep();
+  const {choices: had, kept: _kept, ...current} = designOf(project) as Project, at = nowIso();
   const next = applyPatch(current, ops);
   mendDesign(next);
   settleStarter(current, next);
@@ -171,13 +226,20 @@ export function step(project: Project, direction: 'undo' | 'redo', history: Hist
     try { check(next); }
     catch (error) { throw new StepDoesNotFit(error instanceof Error ? error.message : String(error)); }
   }
+  // Content that comes back never takes a mark away and never brings a choice back; only the person's own act steps the choices themselves.
+  let choice = settleChoice(next, {...current, choices: had}, author, at, keptOf(had, history));
+  if (entry.choice) {
+    const stepped = fitKept(stepAct(next.choices, entry.choice, direction, next, history.facts, author, at), print => history.kept.get(print));
+    hold(next, stepped.choices, stepped.kept);
+    choice = noteOf(entry.choice.act, entry.choice.choice, entry.choice.act === 'reason' ? (direction === 'undo' ? entry.choice.before : entry.choice.after) : undefined);
+  }
   const ledger = ledgerOf(project);
-  const done = record(ledger, current, next, {author, source: direction, reason: cleared ? noted(reason) : reason, ...(direction === 'undo' ? {undoes: entry.seq} : {redoes: entry.seq})});
+  const done = record(ledger, current, next, {author, source: direction, at, ...(choice ? {choice} : {}), reason: cleared ? noted(reason) : reason, ...(direction === 'undo' ? {undoes: entry.seq} : {redoes: entry.seq})});
   history.generation++;
   from.pop();
   (direction === 'undo' ? history.redo : history.undo).push(entry);
   next.ledger = ledger;
-  history.last = clone(next);
+  history.last = seen(next, history);
   // A step that changes nothing (its effect was already gone) still moves the stacks, and records nothing.
   return {project: next, change: done ? done.change : null};
 }

@@ -11,6 +11,9 @@ import { validLayout, validateTree, type Layout } from './layout';
 import {ownSystems} from './design/presets';
 import {readLedger,type Ledger} from './ledger/types';
 import {pageShapeProblem,type PageKind,type PageMedia} from './free-page';
+import {canonicalJson} from './canonical';
+import {readChoices,type Choices,type Kept} from './choice/choice';
+export {canonicalJson};
 export type BlockKind = 'frame' | 'navigation' | 'hero' | 'features' | 'products' | 'testimonial' | 'cta' | 'footer' | PatternKind;
 export type HeroVariant = 'split' | 'image-left' | 'stacked';
 export type Block = { id: string; kind: BlockKind; title: string; text: string; label: string; image: string; filled: boolean; variant?: string; eyebrow?: string; description?:string; itemImages?:string[]; options?: PatternOptions; provider?: Provider; theme?:ComponentTheme; parentId?: string; layout?: Layout };
@@ -29,9 +32,10 @@ export type Page = { id: string; name: string; blocks: Block[]; referenceEvidenc
 /**
  * `ledger` is the record of every change (src/ledger). It is not design: fingerprints and diffs leave it out. Nor is
  * `leftOut` (0.3-R ④): the files, by hash or `local:` id, a received board named and did not carry, which no export sends.
+ * Nor are `choices` and `kept` (src/choice/choice.ts): the page the person chose, and what the pages compared held then.
  * Nor is `starter` (0.3-L4-3 fix 1): the id of the empty page a new board is made with, not drawn until something reaches it (src/editor/starter.ts).
  */
-export type Project = { version: 1; id: string; name: string; brief: string; system: DesignSystem; pages: Page[]; activePageId: string; reference?: string; approvedFingerprint?: string; contentLanguage?:'en'|'ko'; shelf?:ShelfChoice[]; space?:Space; ledger?:Ledger; leftOut?:string[]; starter?:string };
+export type Project = { version: 1; id: string; name: string; brief: string; system: DesignSystem; pages: Page[]; activePageId: string; reference?: string; approvedFingerprint?: string; contentLanguage?:'en'|'ko'; shelf?:ShelfChoice[]; space?:Space; ledger?:Ledger; leftOut?:string[]; starter?:string; choices?:Choices; kept?:Kept };
 export const uid = () => crypto.randomUUID();
 /** How many pages (and media items) a project holds, and how long a page's name may be. */
 export const MAX_PAGES = 30;
@@ -96,10 +100,6 @@ function hashOf(value: string): string {
 const designFields = (p: Project) => ({ name: p.name, brief: p.brief, system: p.system, pages: p.pages, reference: p.reference, contentLanguage:p.contentLanguage });
 /** The design's revision as it has always been read: the JSON as the keys happen to fall. Approvals made before 0.3-R hold this. */
 export function fingerprint(p: Project): string { return hashOf(JSON.stringify(designFields(p))); }
-/** JSON with every object's keys in order: the same design reads the same, whichever order its keys were made in. */
-export function canonicalJson(value: unknown): string {
-  return JSON.stringify(value, (_key, v: unknown) => v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.keys(v).sort().map(k => [k, (v as Record<string, unknown>)[k]])) : v);
-}
 /**
  * What an approval holds (0.3-R): the design, read so that key order does not count. A store that sorts keys, or an undo
  * that puts a field back after the others, gives back the design the person approved, and the approval holds for it.
@@ -197,10 +197,11 @@ export function parseProject(raw: string, lang: 'ko' | 'en' = 'ko'): Project {
   }
   // A saved ledger that does not hold together is dropped, never a reason to refuse the project.
   const ledger = p.ledger === undefined ? undefined : readLedger(p.ledger);
+  const chosen = readChoices(p.choices, p.kept);
   // The mark of a new board's empty page (src/editor/starter.ts) is kept while it names an empty section page, and dropped, to the side of showing, otherwise.
   const starter = typeof p.starter === 'string' ? p.pages.find(page => page.id === p.starter && page.kind === undefined && !page.blocks.length) : undefined;
   if (!p.pages.some(page => page.id === p.activePageId) || (p.reference !== undefined && (!str(p.reference, 4_000_000) || !safeImage(p.reference)))) throw err('프로젝트 참조가 올바르지 않습니다.', 'Invalid activePageId or project reference.');
-  const read: Project = { version: 1, id: p.id, name: p.name, brief: p.brief, system: { ...s }, pages: p.pages, activePageId: p.activePageId, reference: p.reference, approvedFingerprint: undefined as string | undefined, ...(p.contentLanguage?{contentLanguage:p.contentLanguage}:{}), ...(p.shelf?{shelf:p.shelf}:{}) ,...(p.space?{space:p.space}:{}),...(ledger?{ledger}:{}),...(p.leftOut?.length?{leftOut:[...new Set(p.leftOut)]}:{}),...(starter?{starter:starter.id}:{})};
+  const read: Project = { version: 1, id: p.id, name: p.name, brief: p.brief, system: { ...s }, pages: p.pages, activePageId: p.activePageId, reference: p.reference, approvedFingerprint: undefined as string | undefined, ...(p.contentLanguage?{contentLanguage:p.contentLanguage}:{}), ...(p.shelf?{shelf:p.shelf}:{}) ,...(p.space?{space:p.space}:{}),...(ledger?{ledger}:{}),...(p.leftOut?.length?{leftOut:[...new Set(p.leftOut)]}:{}),...(starter?{starter:starter.id}:{}),...chosen};
   // A fingerprint written before 0.3-R was checked by the reader after it tidied the design (a type role's keys, say):
   // it is checked against the design as read too, so what an older reader showed as approved stays approved (fix 1 #8).
   const held = typeof p.approvedFingerprint === 'string' ? p.approvedFingerprint : undefined;

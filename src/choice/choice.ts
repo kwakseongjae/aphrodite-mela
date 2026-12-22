@@ -1,0 +1,320 @@
+/**
+ * The page the person chose on a board, why, and over what (0.3-CH).
+ *
+ * A board has at most one standing choice and keeps the earlier ones. Only a person makes, changes, gives a reason to or
+ * withdraws one: every act here asks who is acting and refuses anyone else, whatever let the call that far. The state is
+ * not in the patch vocabulary (src/ledger/patch.ts), so no op, patch or batch can say one, and a change recorded for
+ * anyone keeps the choices the board had (src/ledger/session.ts).
+ *
+ * What the chosen page and the pages it was chosen over held is kept beside the choices, each text once under its hash,
+ * so they open after the page is edited or deleted. Pictures and videos stay named as the page names them.
+ *
+ * Nothing here reads the clock, makes an id, touches the screen, supposes one person or reads a change's number: a server
+ * holds a team's boards to the same rules with the same code.
+ */
+import {parseProject, type DesignSystem, type Page, type Project} from '../model';
+import type {Author} from '../ledger/types';
+import {canonicalJson} from '../canonical';
+import {textHash} from '../ledger/sha256';
+import {isStarterPage, visiblePages} from '../editor/starter';
+import {htmlProblem} from '../free-page';
+import {clip, wholeText} from '../text';
+
+/** Who chose. Both may be empty: this app does not ask the person's name yet, and a team's server fills them. */
+export type Person = {id: string; name: string};
+/** A page as it was. `print` names its content in `Project.kept`; `left` says why it is not there: no room, or a file that came without it. */
+export type KeptPage = {id: string; name: string; kind: 'html' | 'media' | 'sections'; print: string; left?: 'room' | 'missing'};
+/** The page's content changed after it was chosen: when last, and everyone who changed it. Only a new choice is without it. */
+export type Look = {at: string; by: Author[]};
+export type Ended = {at: string; how: 'replaced' | 'withdrawn' | 'deleted'; by: Author};
+/** `over` is every page it was chosen over, itself left out: none on a board of one page. `elsewhere`: a file said so, nobody here chose it. */
+export type Choice = {id: string; at: string; by: Person; page: KeptPage; over: KeptPage[]; reason?: string; look?: Look; elsewhere?: true; ended?: Ended};
+/** `earlier` is newest first. */
+export type Choices = {standing?: Choice; earlier: Choice[]};
+export type Kept = Record<string, string>;
+
+export const MAX_CHOICE_REASON = 200;
+/** How many earlier choices a board keeps; the oldest goes when one more comes. The history still says it was made. */
+export const MAX_EARLIER = 20;
+/**
+ * What the kept pages of one board take at most, in characters as saved. Measured on 147 pages an AI made for review
+ * (2026-12-22): half are under 9,000 characters, 95 in 100 under 285,000, the longest 3.3 million.
+ */
+export const KEPT_BUDGET = 4_000_000;
+const MAX_CHANGERS = 10;
+const UNKNOWN: Author = {kind: 'unknown', name: 'unknown'};
+
+export type RefusalCode = 'person_only' | 'no_page' | 'changed' | 'compared' | 'reason' | 'none' | 'not_yours' | 'used_id';
+export type Refused = {ok: false; code: RefusalCode; error: string};
+export const CHOICE_ERROR = "choosing a page, giving the reason and taking a choice back are the person's decision, and no agent command can make them. Tell them which pages are ready to compare and ask them to choose.";
+const refused = (code: RefusalCode, error: string): Refused => ({ok: false, code, error});
+
+/* ---------- a page's content ---------- */
+
+/** The part of a design system a section page is painted with. Its names, its source and what it only carries are not. */
+function painted(system: DesignSystem): Record<string, unknown> {
+  const {id: _id, name: _name, description: _description, source: _source, originalMarkdown: _markdown, carried: _carried, ...look} = system;
+  return look;
+}
+type Board = Pick<Project, 'pages' | 'system' | 'contentLanguage'>;
+const kindOf = (page: Page): KeptPage['kind'] => page.kind === 'html' ? 'html' : page.kind === 'media' ? 'media' : 'sections';
+/**
+ * What the page shows, as one text: an html page its html, a picture or a video its file, a section page its sections and
+ * the design system and language they are painted with, in the shape a read keeps. Its name, its place and its size are not content.
+ */
+export function contentOf(board: Board, page: Page): string {
+  if (page.kind === 'html') return page.html ?? '';
+  if (page.kind === 'media') return canonicalJson(page.media ?? null);
+  let blocks = page.blocks, system = board.system;
+  try {
+    const read = parseProject(JSON.stringify({version: 1, id: 'page', name: 'page', brief: '', system, pages: [{id: page.id, name: page.name, blocks}], activePageId: page.id}), 'en');
+    blocks = read.pages[0].blocks; system = read.system;
+  } catch { /* judged as it is */ }
+  return canonicalJson({blocks, system: painted(system), language: board.contentLanguage ?? null});
+}
+export const printOf = (board: Board, page: Page): string => textHash(contentOf(board, page));
+const asChosen = (board: Board, page: Page, kept: KeptPage): boolean => kindOf(page) === kept.kind && printOf(board, page) === kept.print;
+/** The prints of the pages a screen shows, taken as it is drawn: a choice made on it is refused once one of them changed (choose). */
+export function shownPrints(board: Board, ids: readonly string[]): Record<string, string> {
+  return Object.fromEntries(board.pages.filter(p => ids.includes(p.id)).map(p => [p.id, printOf(board, p)]));
+}
+function sameContent(before: Board, was: Page, after: Board, now: Page): boolean {
+  if (kindOf(was) !== kindOf(now)) return false;
+  return now.kind === 'html' ? was.html === now.html : contentOf(before, was) === contentOf(after, now);
+}
+
+/* ---------- the person's acts ---------- */
+
+export type Order =
+  /** `compared` is every page put side by side, the chosen one among them; left out, it is every page the board shows. `shown` is shownPrints of the screen. */
+  | {act: 'choose'; page: string; compared?: readonly string[]; shown: Readonly<Record<string, string>>; reason?: string}
+  /** Both name the choice the screen showed, so one made since is never the one changed. */
+  | {act: 'reason'; choice: string; reason?: string}
+  | {act: 'withdraw'; choice: string};
+export type Actor = {author: Author; person: Person; at: string; id: string};
+/** What an act did, for the undo that takes it back. */
+export type Act =
+  | {act: 'choose'; choice: Choice; over?: Choice}
+  | {act: 'reason'; choice: Choice; before?: string; after?: string}
+  | {act: 'withdraw'; choice: Choice; at: string; by: Author};
+export type Decided = {ok: true; choices: Choices; texts: Kept; act: Act};
+
+/** One line of at most MAX_CHOICE_REASON characters, undefined when there is none, or why not. */
+function oneLine(raw: string | undefined): {reason?: string} | Refused {
+  const reason = wholeText(raw ?? '').replace(/\s+/g, ' ').trim(), length = [...reason].length;
+  if (length > MAX_CHOICE_REASON) return refused('reason', `the reason is ${length} characters; it holds at most ${MAX_CHOICE_REASON}.`);
+  return reason ? {reason} : {};
+}
+const without = <T extends object, K extends keyof T>(value: T, ...keys: K[]): Omit<T, K> => { const copy = {...value}; for (const key of keys) delete copy[key]; return copy; };
+const ended = (choice: Choice, how: Ended['how'], by: Author, at: string): Choice => ({...choice, ended: {at, how, by}});
+const capped = (choices: Choices): Choices => ({...choices, earlier: choices.earlier.slice(0, MAX_EARLIER)});
+const everyChoice = (choices: Choices | undefined): Choice[] => choices ? [...(choices.standing ? [choices.standing] : []), ...choices.earlier] : [];
+
+export function decide(board: Project, order: Order, actor: Actor): Decided | Refused {
+  if (actor.author.kind !== 'person' || actor.author.elsewhere) return refused('person_only', CHOICE_ERROR);
+  const now: Choices = board.choices ?? {earlier: []}, by: Person = {id: actor.person.id, name: clip(wholeText(actor.person.name), 100)};
+  if (order.act === 'choose') {
+    const line = oneLine(order.reason);
+    if ('ok' in line) return line;
+    if (everyChoice(now).some(c => c.id === actor.id)) return refused('used_id', 'a choice has an id of its own, never one used before.');
+    const on = visiblePages(board), page = on.find(p => p.id === order.page);
+    if (!page) return refused('no_page', 'the page to choose is not on the board.');
+    const asked = order.compared ? [...new Set(order.compared)] : on.map(p => p.id);
+    if (asked.some(id => !on.some(p => p.id === id))) return refused('no_page', 'a page that was compared is not on the board.');
+    if (!asked.includes(page.id) || (asked.length < 2 && on.length > 1)) return refused('compared', 'a choice is made among two or more pages, the chosen one with them.');
+    const texts: Kept = {}, keep = (p: Page): KeptPage => { const text = contentOf(board, p), print = textHash(text); texts[print] = text; return {id: p.id, name: wholeText(p.name), kind: kindOf(p), print}; };
+    const kept = keep(page), over = on.filter(p => p.id !== page.id && asked.includes(p.id)).map(keep);
+    for (const p of [kept, ...over]) { const shown = order.shown[p.id]; if (shown === undefined ? p === kept || !!order.compared : shown !== p.print) return refused('changed', 'the pages changed since they were shown. Look at them again, then choose.'); }
+    const choice: Choice = {id: actor.id, at: actor.at, by, page: kept, over, ...line};
+    return {ok: true, texts, choices: capped({standing: choice, earlier: [...(now.standing ? [ended(now.standing, 'replaced', actor.author, actor.at)] : []), ...now.earlier]}), act: {act: 'choose', choice, ...(now.standing ? {over: now.standing} : {})}};
+  }
+  const standing = now.standing;
+  if (!standing || standing.id !== order.choice) return refused('none', 'that is not the choice this board has now.');
+  if (order.act === 'withdraw') return {ok: true, texts: {}, choices: capped({earlier: [ended(standing, 'withdrawn', actor.author, actor.at), ...now.earlier]}), act: {act: 'withdraw', choice: standing, at: actor.at, by: actor.author}};
+  // The reason stands under the name of who chose, so only they write it, and nobody here writes one a file brought.
+  if (standing.elsewhere || standing.by.id !== by.id || standing.by.name !== by.name) return refused('not_yours', 'only the person who chose writes the reason. Choose the page again to give your own.');
+  const line = oneLine(order.reason);
+  if ('ok' in line) return line;
+  const next: Choice = {...without(standing, 'reason'), ...line};
+  return {ok: true, texts: {}, choices: {...now, standing: next}, act: {act: 'reason', choice: next, ...(standing.reason !== undefined ? {before: standing.reason} : {}), ...(line.reason !== undefined ? {after: line.reason} : {})}};
+}
+
+/* ---------- what everything else does to a choice ---------- */
+
+const sameAuthor = (a: Author, b: Author) => a.kind === b.kind && a.name === b.name && !!a.elsewhere === !!b.elsewhere;
+function looked(choice: Choice, by: Author, at: string): Choice {
+  const list = (choice.look?.by ?? []).filter(a => !sameAuthor(a, by));
+  return {...choice, look: {at, by: [...list, by].slice(-MAX_CHANGERS)}};
+}
+/**
+ * Where a change by `author` leaves the choices `before` had, whatever the change wrote there: a chosen page whose content
+ * is another needs another look, and says who changed it; one that is gone leaves no standing choice. Nothing else moves
+ * them, and nothing here ever takes a mark away or puts a choice back. The same object when nothing moved.
+ */
+export function settle(choices: Choices | undefined, before: Board, after: Board, author: Author, at: string): Choices | undefined {
+  const standing = choices?.standing;
+  if (!choices || !standing) return choices;
+  const now = after.pages.find(p => p.id === standing.page.id), was = before.pages.find(p => p.id === standing.page.id);
+  if (!now) return capped({earlier: [ended(standing, 'deleted', author, at), ...choices.earlier]});
+  if (was && sameContent(before, was, after, now)) return choices;
+  return {...choices, standing: looked(standing, author, at)};
+}
+
+/** What is true of a choice for good, by its id: who changed its page, and that its page was deleted. An undo never takes these back. */
+export type Facts = Map<string, {look?: Look; gone?: Ended}>;
+export function noteFacts(facts: Facts, choices: Choices | undefined): void {
+  for (const c of everyChoice(choices)) if (c.look || c.ended?.how === 'deleted') facts.set(c.id, {...facts.get(c.id), ...(c.look ? {look: c.look} : {}), ...(c.ended?.how === 'deleted' ? {gone: c.ended} : {})});
+}
+/** The choices with `choice` standing again, as far as what happened to its page since allows. */
+function standAgain(choice: Choice, earlier: Choice[], board: Board, facts: Facts, author: Author, at: string): Choices {
+  const fact = facts.get(choice.id), page = board.pages.find(p => p.id === choice.page.id);
+  let back: Choice = {...without(choice, 'ended'), ...(fact?.look ? {look: fact.look} : {})};
+  if (fact?.gone || !page) return capped({earlier: [{...back, ended: fact?.gone ?? {at, how: 'deleted', by: author}}, ...earlier]});
+  if (!back.look && !asChosen(board, page, back.page)) back = looked(back, UNKNOWN, at);
+  return {standing: back, earlier};
+}
+/** The person's own act taken back or done again (src/ledger/session.ts step asks who it is). */
+export function stepAct(choices: Choices | undefined, act: Act, direction: 'undo' | 'redo', board: Board, facts: Facts, author: Author, at: string): Choices {
+  const now: Choices = choices ?? {earlier: []}, id = act.choice.id, others = now.earlier.filter(c => c.id !== id);
+  const held = everyChoice(now).find(c => c.id === id);
+  if (act.act === 'reason') {
+    const reason = direction === 'undo' ? act.before : act.after;
+    const put = (c: Choice): Choice => c.id === id ? {...without(c, 'reason'), ...(reason !== undefined ? {reason} : {})} : c;
+    return {...(now.standing ? {standing: put(now.standing)} : {}), earlier: now.earlier.map(put)};
+  }
+  const standing = now.standing && now.standing.id !== id ? now.standing : undefined;
+  if (act.act === 'withdraw') {
+    if (direction === 'redo') return {...(standing ? {standing} : {}), earlier: held && !held.ended ? [ended(held, 'withdrawn', act.by, act.at), ...others] : now.earlier};
+    return held?.ended?.how === 'withdrawn' && !standing ? standAgain(held, others, board, facts, author, at) : now;
+  }
+  if (direction === 'redo') return standAgain(act.choice, [...(standing ? [ended(standing, 'replaced', author, act.choice.at)] : []), ...others], board, facts, author, at);
+  const over = act.over, was = over && others.find(c => c.id === over.id);
+  if (!over || standing || (was && was.ended?.how !== 'replaced')) return {...(standing ? {standing} : {}), earlier: others};
+  return standAgain(was ?? over, others.filter(c => c.id !== over.id), board, facts, author, at);
+}
+
+/* ---------- the kept texts ---------- */
+
+/** What a text takes in the saved board, with its name. */
+const roomOf = (print: string, text: string) => print.length + 6 + JSON.stringify(text).length;
+export const keptSize = (kept: Kept | undefined): number => kept ? Object.entries(kept).reduce((n, [print, text]) => n + roomOf(print, text), 0) : 0;
+/**
+ * The choices with as much of their pages as `room` takes, each text once: the standing choice's page first, then what it
+ * was chosen over, then the earlier choices, newest first. A page with no room says so in the choice (`left`); its name
+ * and the choice stay. A text there is room for again, still in `texts`, comes back.
+ */
+export function fitKept(choices: Choices, texts: (print: string) => string | undefined, room = KEPT_BUDGET): {choices: Choices; kept?: Kept} {
+  const kept: Kept = {}, no = new Set<string>();
+  let used = 0;
+  const fit = (page: KeptPage): KeptPage => {
+    const bare = without(page, 'left') as KeptPage;
+    if (page.print in kept) return bare;
+    if (no.has(page.print)) return {...bare, left: 'room'};
+    const text = texts(page.print);
+    if (text === undefined) return {...bare, left: page.left ?? 'missing'};
+    const takes = roomOf(page.print, text);
+    if (used + takes > Math.min(room, KEPT_BUDGET)) { no.add(page.print); return {...bare, left: 'room'}; }
+    used += takes; kept[page.print] = text;
+    return bare;
+  };
+  const all = (c: Choice): Choice => ({...c, page: fit(c.page), over: c.over.map(fit)});
+  const standing = choices.standing && all(choices.standing), earlier = choices.earlier.map(all);
+  return {choices: {...(standing ? {standing} : {}), earlier}, ...(Object.keys(kept).length ? {kept} : {})};
+}
+/** Puts choices and their texts on a board, in place, leaving no empty field. */
+export function hold(board: Project, choices: Choices | undefined, kept: Kept | undefined): void {
+  if (choices && (choices.standing || choices.earlier.length)) board.choices = choices; else delete board.choices;
+  if (board.choices && kept) board.kept = kept; else delete board.kept;
+}
+/** A page as it was when it was chosen or passed over, on a board of its own to draw it on, or why it cannot be shown. */
+export function openKept(board: Project, page: KeptPage): {board: Project; page: Page} | {left: 'room' | 'missing'} {
+  const text = board.kept?.[page.print];
+  if (text === undefined) return {left: page.left ?? 'missing'};
+  const shown = readKept(page, text);
+  if (!shown) return {left: 'missing'};
+  const {choices: _choices, kept: _kept, ledger: _ledger, space: _space, starter: _starter, ...rest} = board;
+  return {page: shown.page, board: {...rest, ...(shown.system ? {system: {...board.system, ...shown.system}} : {}), ...(shown.language ? {contentLanguage: shown.language} : {}), pages: [shown.page], activePageId: shown.page.id}};
+}
+function readKept(kept: KeptPage, text: string): {page: Page; system?: Partial<DesignSystem>; language?: 'ko' | 'en'} | undefined {
+  try {
+    const base = {id: kept.id, name: kept.name, blocks: []};
+    if (kept.kind === 'html') return htmlProblem(text) ? undefined : {page: {...base, kind: 'html', html: text}};
+    const value = JSON.parse(text) as {blocks?: Page['blocks']; system?: DesignSystem; language?: 'ko' | 'en' | null};
+    const page: Page = kept.kind === 'media' ? {...base, kind: 'media', media: value as unknown as Page['media']} : {...base, blocks: value.blocks!};
+    const system = {id: 'kept', name: 'kept', description: '', source: '', accent: '#000000', background: '#ffffff', foreground: '#000000', radius: 0, font: 'sans', ...value.system};
+    // Held to what a board's own page must be, in the shape a read keeps.
+    const read = parseProject(JSON.stringify({version: 1, id: 'kept', name: 'kept', brief: '', system, pages: [page], activePageId: page.id, ...(kept.kind === 'sections' && value.language ? {contentLanguage: value.language} : {})}), 'en');
+    return kept.kind === 'media' ? {page: read.pages[0]} : {page: read.pages[0], system: painted(read.system) as Partial<DesignSystem>, ...(read.contentLanguage ? {language: read.contentLanguage} : {})};
+  } catch { return undefined; }
+}
+/** The kept texts as they name files: read for `media:` and `local:` names, so what a kept page shows travels with the board. */
+export const keptTexts = (board: Pick<Project, 'kept'>): string[] => Object.values(board.kept ?? {});
+
+/* ---------- reading ---------- */
+
+const text = (v: unknown, max: number): v is string => typeof v === 'string' && v.length <= max;
+const ID = /^[a-zA-Z0-9_-]{1,200}$/, PRINT = /^[0-9a-f]{64}$/;
+const when = (v: unknown): v is string => text(v, 40) && Number.isFinite(Date.parse(v));
+function readAuthor(v: unknown): Author | undefined {
+  const a = v as Author | undefined;
+  return a && ['person', 'agent', 'unknown'].includes(a.kind) && text(a.name, 100) ? {kind: a.kind, name: a.name, ...(a.elsewhere === true ? {elsewhere: true as const} : {})} : undefined;
+}
+function readPage(v: unknown): KeptPage | undefined {
+  const p = v as KeptPage | undefined;
+  if (!p || typeof p !== 'object' || !text(p.id, 200) || !ID.test(p.id) || !text(p.name, 100) || !['html', 'media', 'sections'].includes(p.kind) || !text(p.print, 64) || !PRINT.test(p.print)) return undefined;
+  return {id: p.id, name: p.name, kind: p.kind, print: p.print, ...(p.left === 'room' || p.left === 'missing' ? {left: p.left} : {})};
+}
+function readChoice(v: unknown): Choice | undefined {
+  const c = v as Choice | undefined;
+  if (!c || typeof c !== 'object' || !text(c.id, 200) || !ID.test(c.id) || !when(c.at) || !c.by || !text(c.by.id, 200) || !text(c.by.name, 100) || !Array.isArray(c.over) || c.over.length > 100) return undefined;
+  const page = readPage(c.page), over = c.over.map(readPage);
+  if (!page || over.some(p => !p)) return undefined;
+  const line = c.reason === undefined ? {} : typeof c.reason === 'string' ? oneLine(c.reason) : undefined;
+  if (!line || 'ok' in line) return undefined;
+  let look: Look | undefined, end: Ended | undefined;
+  if (c.look !== undefined) { const by = Array.isArray(c.look?.by) ? c.look.by.map(readAuthor) : []; if (!when(c.look?.at) || !by.length || by.length > MAX_CHANGERS || by.some(a => !a)) return undefined; look = {at: c.look.at, by: by as Author[]}; }
+  if (c.ended !== undefined) { const by = readAuthor(c.ended?.by); if (!by || !when(c.ended.at) || !['replaced', 'withdrawn', 'deleted'].includes(c.ended.how)) return undefined; end = {at: c.ended.at, how: c.ended.how, by}; }
+  return {id: c.id, at: c.at, by: {id: c.by.id, name: c.by.name}, page, over: over as KeptPage[], ...line, ...(look ? {look} : {}), ...(c.elsewhere === true ? {elsewhere: true as const} : {}), ...(end ? {ended: end} : {})};
+}
+/**
+ * Reads saved choices. One that does not hold together is dropped, never a reason to refuse the board, and a text nothing
+ * names goes. Whether the texts and the chosen page are what the choice says is asked where a board comes in (vouch).
+ */
+export function readChoices(rawChoices: unknown, rawKept: unknown): {choices?: Choices; kept?: Kept} {
+  const raw = rawChoices as {standing?: unknown; earlier?: unknown} | undefined;
+  if (!raw || typeof raw !== 'object') return {};
+  const seen = new Set<string>(), once = (c: Choice | undefined): c is Choice => !!c && !seen.has(c.id) && !!seen.add(c.id);
+  const first = readChoice(raw.standing), standing = first && !first.ended && once(first) ? first : undefined;
+  const earlier = (Array.isArray(raw.earlier) ? raw.earlier.slice(0, MAX_EARLIER) : []).map(readChoice).filter(once).filter(c => c.ended);
+  if (!standing && !earlier.length) return {};
+  const texts = (rawKept && typeof rawKept === 'object' ? rawKept : {}) as Record<string, unknown>;
+  return fitKept({...(standing ? {standing} : {}), earlier}, print => Object.hasOwn(texts, print) && typeof texts[print] === 'string' ? texts[print] as string : undefined);
+}
+/**
+ * Holds a board's choices to the board as it comes in, in place: a chosen page that is gone or is not what was chosen says
+ * so. From a file, every choice is marked as another copy's, whoever it names (nobody here chose it), and each kept text
+ * must be what its hash and its kind say or is left out.
+ */
+export function vouch(board: Project, at: string, from: 'library' | 'file' = 'library'): void {
+  if (!board.choices) return;
+  let choices = board.choices, kept = board.kept;
+  if (from === 'file') {
+    const away = (a: Author): Author => ({...a, elsewhere: true}), good = new Set<string>();
+    for (const c of everyChoice(choices)) for (const p of [c.page, ...c.over]) { const t = kept?.[p.print]; if (t !== undefined && !good.has(p.print) && textHash(t) === p.print && readKept(p, t)) good.add(p.print); }
+    const mark = (c: Choice): Choice => ({...c, elsewhere: true, ...(c.look ? {look: {at: c.look.at, by: c.look.by.map(away)}} : {}), ...(c.ended ? {ended: {...c.ended, by: away(c.ended.by)}} : {})});
+    const texts = kept;
+    ({choices, kept} = fitKept({...(choices.standing ? {standing: mark(choices.standing)} : {}), earlier: choices.earlier.map(mark)}, print => good.has(print) ? texts![print] : undefined));
+  }
+  const standing = choices.standing, page = standing && board.pages.find(p => p.id === standing.page.id);
+  if (standing && !page) choices = capped({earlier: [ended(standing, 'deleted', UNKNOWN, at), ...choices.earlier]});
+  else if (standing && page && !standing.look && (isStarterPage(board, page) || !asChosen(board, page, standing.page))) choices = {...choices, standing: looked(standing, UNKNOWN, at)};
+  hold(board, choices, kept);
+}
+
+/* ---------- what is said of it ---------- */
+
+export type ChoiceStatus = 'none' | 'chosen' | 'needs_look' | 'chosen_elsewhere';
+export function choiceStatus(board: Pick<Project, 'choices'>): ChoiceStatus {
+  const c = board.choices?.standing;
+  return !c ? 'none' : c.look ? 'needs_look' : c.elsewhere ? 'chosen_elsewhere' : 'chosen';
+}
