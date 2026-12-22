@@ -556,12 +556,11 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-input.ui-input-sunken { background: var(--ui-bg-sunken); border-color: transparent; }
 .ui-input:has(> input:disabled) { background: var(--ui-bg-sunken); color: var(--ui-text-3); }
 .ui-menu-label { margin: 0; padding: var(--ui-space-2) var(--ui-space-2) var(--ui-space-1); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); font-weight: var(--ui-w-semibold); color: var(--ui-text-2); }
-/* A card that points at something on the screen (the editor tour): title, text, step count and its buttons. */
+/* A card that points at something on the screen : title, text and its buttons. */
 .ui-popover { display: flex; flex-direction: column; gap: var(--ui-space-2); width: calc(var(--ui-control-lg) * 7); padding: var(--ui-space-4); background: var(--ui-bg-raised); color: var(--ui-text-1); border: var(--ui-hairline) solid var(--ui-line); border-radius: var(--ui-radius-2); box-shadow: var(--ui-shadow-window); }
 .ui-popover-title { margin: 0; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); font-weight: var(--ui-w-semibold); }
 .ui-popover-text { margin: 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-popover-foot { display: flex; align-items: center; gap: var(--ui-space-2); margin-top: var(--ui-space-1); }
-.ui-popover-step { margin-right: auto; font-size: var(--ui-text-11); line-height: var(--ui-lh-11); font-variant-numeric: tabular-nums; color: var(--ui-text-3); }
 /* A screen's heading row (the home): a large title, its gold count, then the actions, over a rule. */
 .ui-heading { display: flex; align-items: center; gap: var(--ui-space-2); padding-bottom: var(--ui-space-5); border-bottom: var(--ui-hairline) solid var(--ui-line); color: var(--ui-text-1); }
 .ui-heading-title { margin: 0 var(--ui-space-2) 0 0; font-size: var(--ui-text-28); line-height: var(--ui-lh-28); letter-spacing: var(--ui-track-28); font-weight: var(--ui-w-semibold); }

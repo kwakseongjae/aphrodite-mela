@@ -100,7 +100,7 @@ export function referencesPanelHtml(
   if (!desktop) {
     return `<p class="panel-description">${t(
       'The archive lives in a folder on your Mac, so it is in the desktop app only.',
-      '아카이브는 Mac의 폴더에 있어서 데스크톱 앱에서만 열립니다.',
+      '아카이브는 Mac의 폴더에 있어서 데스크톱 앱에서만 열려요.',
     )}</p>`;
   }
   const chips = ([
@@ -116,7 +116,7 @@ export function referencesPanelHtml(
     ? `<div class="reference-cards">${shown.map(entry => cardHtml(entry, ko)).join('')}</div>`
     : `<p class="panel-description">${t(
         'Nothing kept yet. Add what you looked at — a picture, an address, or a line about why it works.',
-        '아직 아무것도 없습니다. 본 것을 넣어두세요 — 사진, 주소, 또는 왜 좋았는지 한 줄.',
+        '아직 아무것도 없어요. 사진이나 주소, 왜 좋았는지 적은 한 줄을 넣어 두세요.',
       )}</p>`;
   return `<div class="section-label">${t('ARCHIVE', '아카이브')}</div>
     <p class="panel-description">${t('What you looked at, kept.', '본 것을 모아 둬요.')}</p>

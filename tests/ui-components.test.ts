@@ -161,7 +161,7 @@ const forScreens=['ui-side','ui-side-head','ui-side-foot','ui-list-head','ui-lis
   'ui-floor','ui-frame','ui-frame-head','ui-frame-sheet','ui-selection','ui-handle','ui-toolbar-float','ui-fab',
   'ui-menu','ui-menu-item','ui-menu-key','ui-menu-sep','ui-menu-label','ui-strip','ui-toast-error','ui-modal-head','ui-modal-kicker',
   'ui-option','ui-check','ui-ws','ui-avatar-accent','ui-board-card','ui-empty','ui-pagebar','ui-swatch','ui-range',
-  // Inventory rows 4 (tour card), 5 (home title and search field), 26 (palette groups) and 29 (update card).
+  // Inventory rows 4 (the card that points at something), 5 (home title and search field), 26 (palette groups) and 29 (update card).
   'ui-popover','ui-heading','ui-heading-count','ui-progress','ui-progress-bar'];
 test('every part the screens to move need is in the sheet',()=>{
   const drawn=new Set(rules(system).flatMap(r=>[...r.selector.matchAll(/\.(ui-[\w-]+)/g)].map(m=>m[1])));

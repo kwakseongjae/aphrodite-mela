@@ -27,7 +27,7 @@ import {namedColours,declarations,canvasSheets,sheetKind} from './support/css';
  */
 const pins:Record<string,{sizes:number,set:string}>={
   'editor/pointer-editor.css':{sizes:2,set:'83ba3aab'},
-  'style.css':{sizes:10,set:'f004ffff'},
+  'style.css':{sizes:9,set:'aa078900'},
   'workspace/vault.css':{sizes:0,set:'0e7d07ee'},
 };
 

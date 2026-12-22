@@ -20,7 +20,7 @@
 import {boardScheme} from '../board-scheme.mjs';
 
 /**
- * §11.3's five grades, plus `chrome`: zoom, panels, tour, dialogs — the interface around the design,
+ * §11.3's five grades, plus `chrome`: zoom, panels, dialogs — the interface around the design,
  * which neither reads nor changes it. A deliberate extension of §11.3.
  */
 export const grades = ['read', 'edit', 'outside', 'choose', 'human', 'chrome'];

@@ -8,7 +8,7 @@ const main=readFileSync(new URL('../src/main.ts',import.meta.url),'utf8');
 const i18n=readFileSync(new URL('../src/i18n.ts',import.meta.url),'utf8');
 
 const chrome=[
-  'Export','Keyboard shortcuts','Quick actions','Agent connection','Click to edit · Drag to move the page',
+  'Export','Keyboard shortcuts','Quick actions','Agent connection','Click to select · Drag to move the page',
   'Page options','Board library','New page','Size',
 ];
 

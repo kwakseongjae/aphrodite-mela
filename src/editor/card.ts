@@ -1,6 +1,7 @@
 import type {Block, BlockKind, Page} from '../model';
 import type {Language} from '../i18n';
 import {collectionRows} from '../design/collection';
+import {decorationCopy} from '../design/decoration-copy';
 import {defaultPlanningText} from '../pattern-render';
 import {isFreePage} from '../free-page';
 import {framePresets, frameWidth, type FrameLayout} from './space';
@@ -26,23 +27,23 @@ export function pageCardHtml(page: Page, frame: FrameLayout | undefined, height:
   return `<div class="ui-props ui-card-page">${group(`<h2 class="ui-props-name">${esc(page.name)}</h2><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="page-view" data-id="${esc(page.id)}">${icon('eye', 'ui-icon ui-icon-sm')}<span>${t('frame.seeThisPageOnItsOwn')}</span></button>`)}${group(place, t('item.sizePlace'))}${file}<p class="ui-help">${t(media ? 'item.mediaWhy' : isFreePage(page) ? 'item.freeWhy' : 'msg.pickToEdit')}</p></div>`;
 }
 
-/** 속성 of a block on an old section page: its words, its pictures, and its place among the others. */
-export function blockCardHtml(b: Block, page: Page, l: Language): string {
-  const t = (key: WordKey) => esc(word(key, l)), brand = b.kind === 'navigation' || b.kind === 'footer';
+/** 속성 of a block on an old section page: its words, its pictures, and its place among the others. `content` is the page's own language: what the page writes where a block says nothing. */
+export function blockCardHtml(b: Block, page: Page, l: Language, content: Language = 'en'): string {
+  const t = (key: WordKey) => esc(word(key, l)), brand = b.kind === 'navigation' || b.kind === 'footer', own = decorationCopy[content], calendar = b.options?.media === 'calendar';
   const tool = (attrs: string, name: string, key: WordKey, off = false) => `<button type="button" class="ui-icon-btn" ${attrs} aria-label="${t(key)}" data-tip="${t(key)}"${off ? ' disabled' : ''}>${icon(name, 'ui-icon ui-icon-sm')}</button>`;
   const area = (name: WordKey, attrs: string, value: string, rows: number) => `<label class="ui-label">${t(name)}<textarea class="ui-textarea" ${attrs} rows="${rows}" autocomplete="off">${esc(value)}</textarea></label>`;
   const line = (name: WordKey, attrs: string, value: string) => `<label class="ui-label">${t(name)}<input class="ui-input" ${attrs} autocomplete="off" value="${esc(value)}"></label>`;
   const words = [
-    b.kind === 'hero' ? line('block.field.eyebrow', 'data-field="eyebrow" maxlength="200"', b.eyebrow ?? '') : '',
+    b.kind === 'hero' ? line('block.field.eyebrow', `data-field="eyebrow" maxlength="200" placeholder="${b.eyebrow === undefined ? esc(own.eyebrow) : ''}"`, b.eyebrow ?? '') : '',
     area(brand ? 'block.field.brand' : 'block.field.title', 'data-field="title"', b.title, 2),
     b.kind === 'products' ? area('block.field.description', 'data-field="description" maxlength="2000"', b.description ?? '', 2) : '',
     b.kind === 'frame' ? '' : area('block.field.text', 'data-field="text"', b.text, b.text.includes('\n') ? 5 : 3) + (b.text.includes('|') ? `<p class="ui-help">${t('block.rows')}</p>` : '') + line('block.field.label', 'data-field="label"', b.label),
-    b.kind === 'hero' && b.options?.media === 'calendar' ? area('block.field.schedule', 'data-kit-option="mediaText"', b.options.mediaText ?? defaultPlanningText, 5) : '',
-    b.kind === 'hero' ? line('block.field.caption', 'data-kit-option="placeholder" maxlength="200"', b.options?.placeholder ?? '') : '',
+    b.kind === 'hero' && calendar ? area('block.field.schedule', 'data-kit-option="mediaText"', b.options!.mediaText ?? defaultPlanningText, 5) : '',
+    b.kind === 'hero' && (calendar || !b.image) ? line('block.field.caption', `data-kit-option="placeholder" maxlength="200" placeholder="${b.options?.placeholder === undefined ? esc(calendar ? own.calendar : own.image) : ''}"`, b.options?.placeholder ?? '') : '',
   ].join('');
   const picture = (src: string, name: string, actions: string) => `<div class="ui-props-picture">${src ? `<img src="${esc(src)}" alt="">` : `<span aria-hidden="true">${icon('image', 'ui-icon ui-icon-sm')}</span>`}${name ? `<span class="ui-row-name">${esc(name)}</span>` : ''}${actions}</div>`;
   const change = (attrs: string) => `<button type="button" class="ui-btn ui-btn-secondary" ${attrs}>${t('block.changePicture')}</button>`;
-  const pictures = b.kind === 'hero' && b.options?.media !== 'calendar' ? picture(b.image, '', change('data-action="block-image"'))
+  const pictures = b.kind === 'hero' && !calendar ? picture(b.image, '', change('data-action="block-image"'))
     : b.kind === 'products' ? collectionRows(b).slice(0, 30).map(r => picture(r.image, r.title, change(`data-action="collection-image" data-index="${r.index}"`) + (r.image ? `<button type="button" class="ui-icon-btn" data-action="collection-image-clear" data-index="${r.index}" aria-label="${t('block.clearPicture')} ${esc(r.title)}" data-tip="${t('block.clearPicture')}">${icon('x', 'ui-icon ui-icon-sm')}</button>` : ''))).join('') : '';
   return `<div class="ui-props"><div class="ui-props-head"><h2 class="ui-props-name">${esc(blockName(b.kind, l))}</h2>${tool('data-action="move-up"', 'arrow-up', 'block.up', page.blocks[0]?.id === b.id)}${tool('data-action="move-down"', 'arrow-down', 'block.down', page.blocks.at(-1)?.id === b.id)}${tool('data-action="duplicate-block"', 'copy', 'block.duplicate')}${tool('data-action="delete-block"', 'trash-2', 'block.delete')}</div>${group(words)}${pictures ? group(pictures, t('block.pictures')) : ''}</div>`;
 }

@@ -77,13 +77,13 @@ test('an agent edit after an approval control was drawn requires a fresh one',as
   assert.deepEqual((await board()).ledger,changed.ledger);
 });
 
-test('the hero media label is committed by the first press on Code',async()=>{
-  const {page}=rig,field='[data-kit-option="placeholder"]';
+test('the small line above a hero heading is committed by the first press on Code',async()=>{
+  const {page}=rig,field='[data-field="eyebrow"]';
   const hero=currentPage(await board()).blocks.find(b=>b.kind==='hero')!;
   await page.locator(`[data-layer-id="${hero.id}"]`).click();
-  await page.locator(field).fill('Product photograph');
+  await page.locator(field).fill('New this season');
   await downOn('.card-tabs [data-tab="code"]',field);
-  assert.equal(currentPage(await board()).blocks.find(b=>b.id===hero.id)!.options?.placeholder,'Product photograph');
+  assert.equal(currentPage(await board()).blocks.find(b=>b.id===hero.id)!.eyebrow,'New this season');
   await page.mouse.up();
   assert.equal(await page.locator('.card-tabs [data-tab="code"]').getAttribute('aria-selected'),'true');
 });

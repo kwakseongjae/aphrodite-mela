@@ -36,31 +36,30 @@ button{transition:background .15s,color .15s}
 .primary-button,.secondary-button{padding:11px 17px;border-radius:6px;white-space:nowrap;font-size:11px;font-weight:500;min-height:38px}
 .primary-button{background:var(--ui-accent);color:var(--ui-on-accent);box-shadow:0 2px 3px color-mix(in srgb, var(--ui-text-1) 3%, transparent)}
 .secondary-button{border:1px solid var(--ui-line-strong);background:var(--ui-bg-raised)}
-.section-label{font-size:9px;letter-spacing:1.1px;color:var(--ui-text-2);display:flex;justify-content:space-between;align-items:center;padding:0 20px;margin:7px 0 12px}
+.section-label{font-size:var(--ui-text-11);letter-spacing:.4px;color:var(--ui-text-2);display:flex;justify-content:space-between;align-items:center;padding:0 20px;margin:7px 0 12px}
 .tiny-button{width:22px;height:22px;color:var(--ui-text-2)}
 .tiny-button svg{width:13px}
 .library-content{overflow:auto;flex:1;min-height:0;padding:17px 15px;scrollbar-width:thin;scrollbar-color:var(--ui-line-strong) transparent}
 .workbench{display:flex;flex-direction:column;min-width:0;padding:28px 29px 20px;min-height:0;background:var(--ui-bg-canvas);overflow:auto}
-.kicker{font-size:8px;letter-spacing:1.8px;color:var(--ui-text-2)}
 .canvas-scroll{background-color:var(--ui-bg-canvas);background-size:12px 12px;overflow:auto;flex:1;border:1px solid var(--ui-line);border-top:0;padding:23px 22px 35px;min-height:220px;scrollbar-width:thin;scrollbar-color:var(--ui-line-strong) transparent}
 .block-wrap{position:relative;outline:1px solid transparent;outline-offset:-1px;cursor:pointer}
 .block-wrap:hover{outline:1px solid var(--ui-select);z-index:1}
 .block-wrap.selected{outline:1.5px solid var(--ui-select);z-index:2}
-.block-selection-label{display:none;position:absolute;top:-19px;left:0;background:var(--ui-select);color:var(--ui-on-select);height:19px;padding:0 6px;align-items:center;gap:4px;font-family:var(--ui-font-sans);font-size:8px;z-index:5;white-space:nowrap;border-radius:3px 3px 0 0}
+.block-selection-label{display:none;position:absolute;top:-19px;left:0;background:var(--ui-select);color:var(--ui-on-select);height:19px;padding:0 6px;align-items:center;gap:4px;font-family:var(--ui-font-sans);font-size:var(--ui-text-11);z-index:5;white-space:nowrap;border-radius:3px 3px 0 0}
 .block-selection-label svg{height:10px;width:10px}
 .block-selection-label>span{font-size:7px;margin-left:12px;opacity:.7}
 .block-wrap a{pointer-events:none}
 .block-wrap.drop-before:before{content:'';position:absolute;top:-2px;left:0;right:0;height:4px;background:var(--ui-select);z-index:9}
 /* The review glyph changes when a focused edit makes the board a draft. Its button owns the hit. */
 .status-divider{margin:0 5px;color:var(--ui-text-2)}
-.panel-description{font-size:10px;line-height:1.9;color:var(--ui-text-2);margin:8px 0 18px}
+.panel-description{font-size:var(--ui-text-12);line-height:var(--ui-lh-12);color:var(--ui-text-2);margin:8px 0 16px}
 .layers-blocks{padding:0 15px 17px}.layers-blocks>.panel-description{margin-top:0}
 .empty-state{font-size:11px;color:var(--ui-text-2);grid-column:1/-1;padding:18px 0}
-.layer{display:flex;width:100%;justify-content:start;padding:12px 6px;gap:6px;font-size:10px;border-radius:5px}
+.layer{display:flex;width:100%;justify-content:start;padding:8px 6px;gap:6px;font-size:var(--ui-text-12);border-radius:5px}
 .layer>svg{width:12px;color:var(--ui-text-3)}
 .layer.selected{background:var(--ui-select-soft)}
 .full-width{width:100%}
-.fine-print{color:var(--ui-text-2);font-size:9px;line-height:1.8;margin-top:13px;text-align:center}
+.fine-print{color:var(--ui-text-2);font-size:var(--ui-text-11);line-height:var(--ui-lh-12);margin-top:13px;text-align:center}
 .form-label{font-size:11px;color:var(--ui-text-2);display:block;margin-bottom:18px}
 .form-label>input,.form-label>textarea{display:block;width:100%;margin-top:8px;line-height:1.6;padding:12px;background:var(--ui-bg-raised)}
 .project-menu-actions{display:flex;gap:8px;flex-wrap:wrap;border-top:1px solid var(--ui-line);padding-top:20px;margin-top:22px}
@@ -92,7 +91,6 @@ button{transition:background .15s,color .15s}
   .canvas-scroll{padding:23px 10px}
   .inspector{display:block}
 }
-.panel-description{color:var(--ui-text-2)}
 .form-label{color:var(--ui-text-2)}
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
@@ -214,7 +212,7 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 .asset-del svg{width:13px;height:13px}
 .asset-tile:hover .asset-del,.asset-del:focus-visible{opacity:1}
 .asset-del:hover{background:var(--ui-danger);border-color:var(--ui-danger);color:var(--ui-on-danger)}
-.asset-scope{position:absolute;top:5px;left:5px;font-style:normal;font-size:9.5px;letter-spacing:.03em;padding:2px 6px;border-radius:5px;background:color-mix(in srgb, var(--ui-bg-inverse) 62%, transparent);color:var(--ui-text-inverse);opacity:0;transition:opacity .12s}
+.asset-scope{position:absolute;top:5px;left:5px;font-style:normal;font-size:var(--ui-text-11);letter-spacing:.03em;padding:2px 6px;border-radius:5px;background:color-mix(in srgb, var(--ui-bg-inverse) 62%, transparent);color:var(--ui-text-inverse);opacity:0;transition:opacity .12s}
 .asset-tile:hover .asset-scope{opacity:1}
 /* Update notice — a quiet card in the bottom-left corner, under modals. */
 
@@ -233,13 +231,13 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
    full-bleed thumbnail did. */
 .reference-poster{position:relative;height:104px;border-radius:7px;overflow:hidden;background:var(--ui-bg-sunken);display:grid;place-items:center}
 .reference-poster img{width:100%;height:100%;object-fit:cover;display:block;background:var(--ui-bg-paper)}
-.reference-blank{font-size:10px;letter-spacing:1.2px;text-transform:uppercase;color:var(--ui-text-3)}
+.reference-blank{font-size:var(--ui-text-11);letter-spacing:1.2px;text-transform:uppercase;color:var(--ui-text-3)}
 .reference-poster-missing::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,var(--ui-bg-sunken) 0 6px,var(--ui-bg-panel) 6px 12px)}
-.reference-source{position:absolute;left:6px;bottom:6px;padding:2px 6px;border-radius:4px;background:color-mix(in srgb, var(--ui-bg-page) 91%, transparent);font-size:9.5px;color:var(--ui-text-2)}
+.reference-source{position:absolute;left:6px;bottom:6px;padding:2px 6px;border-radius:4px;background:color-mix(in srgb, var(--ui-bg-page) 91%, transparent);font-size:var(--ui-text-11);color:var(--ui-text-2)}
 .reference-note{margin:0;font-size:11.5px;line-height:1.5;color:var(--ui-text-2);overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .reference-tags{display:flex;flex-wrap:wrap;gap:4px}
-.reference-tag{padding:1px 7px;border-radius:99px;background:var(--ui-bg-sunken);font-size:10px;color:var(--ui-text-2)}
-.reference-meta{font-size:10px;color:var(--ui-text-3)}
+.reference-tag{padding:1px 7px;border-radius:99px;background:var(--ui-bg-sunken);font-size:var(--ui-text-11);color:var(--ui-text-2)}
+.reference-meta{font-size:var(--ui-text-11);color:var(--ui-text-3)}
 .reference-actions{display:flex;align-items:center;gap:6px;margin-top:2px}
 .reference-actions .secondary-button{height:26px;padding:0 10px;font-size:11px}
 .reference-actions .icon-button{width:26px;height:26px;font-size:13px;line-height:1}
