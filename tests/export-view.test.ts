@@ -33,6 +33,13 @@ test('a board without one offers the board file first and the open page as one H
   for (const gone of ['approve-export', 'export-tab', 'copy-prompt', 'download-bundle', 'export-code', 'PROMPT.md']) assert.ok(!html.includes(gone), gone);
 });
 
+test('the export dialog is in one language: no Korean on the English screen, whole Korean sentences on the Korean one', () => {
+  for (const sections of [true, false]) for (const approved of [true, false]) assert.doesNotMatch(exportBodyHtml({...base, ko: false, sections, approved}), /[ㄱ-ㅎ가-힣]/);
+  const ko = exportBodyHtml(base);
+  assert.match(ko, /초안으로 내보내요\. 아직 디자인 방향을 승인하지 않았어요\./);
+  assert.doesNotMatch(exportBodyHtml(base) + exportBodyHtml({...base, sections: false}), /니다[.<]/, 'one tone in one dialog');
+});
+
 test('with no page of its own in view, a board without a section page still offers its board file', () => {
   assert.deepEqual(reachable(exportBodyHtml({...base, sections: false})), ['download-board-file']);
 });
