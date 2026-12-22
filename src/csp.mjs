@@ -7,9 +7,13 @@
  * desktop loads free pages from the asset protocol and nothing else into frames; the browser build
  * draws them with srcdoc, which frame-src does not govern, so it allows no address at all.
  *
+ * Home draws a free page still with srcdoc on the desktop too, so a font written into a page (data:) has to be allowed here as
+ * the page's own policy allows it; it is never fetched from anywhere.
+ *
  * They differ in one more place, on purpose. A srcdoc frame runs under the policy of the document
  * that holds it as well as its own, so the browser build has to allow inline scripts for a free page's
- * scripts to run at all. The desktop does not draw free pages with srcdoc and keeps `script-src 'self'`.
+ * scripts to run at all. The desktop uses srcdoc only for the still pages of Home, whose scripts
+ * are not to run, and keeps `script-src 'self'`.
  */
 const ASSET = 'asset: http://asset.localhost';
 
@@ -20,6 +24,7 @@ export function appPolicy(target) {
     "default-src 'self'",
     `img-src 'self' ${ASSET} data: blob:`,
     `media-src 'self' ${ASSET} data: blob:`,
+    "font-src 'self' data:",
     "style-src 'self' 'unsafe-inline'",
     desktop ? "script-src 'self'" : "script-src 'self' 'unsafe-inline'",
     desktop ? `frame-src ${ASSET}` : "frame-src 'none'",

@@ -38,7 +38,7 @@ export function closePops(level=0,focusBack=false){
 }
 export function dismissMenus(){
   closePops(0,!!document.activeElement?.closest('.ui-pop'));
-  const openMenus=document.querySelectorAll<HTMLDetailsElement>('details[open]:is(.menu-select,.folio-ws,.folio-more,.folio-lang,.folio-theme,.folio-help,.top-lang)');
+  const openMenus=document.querySelectorAll<HTMLDetailsElement>('details[open]:is(.menu-select,.folio-ws,.folio-more,.folio-help)');
   for(const menu of openMenus){
     const inside=menu.contains(document.activeElement);
     menu.open=false;
@@ -69,7 +69,8 @@ export function openPop(trigger:HTMLElement,byKey=false,level=0){
   const selector=scope+`[data-${level?'sub':'pop'}="${CSS.escape(id)}"]`+[...trigger.classList].map(cls=>'.'+CSS.escape(cls)).join('');
   open.push({id,box,trigger,level,selector});
   requestAnimationFrame(()=>box.classList.add('is-open'));
-  if(byKey)rows(box)[0]?.focus({preventScroll:true});
+  // A menu with nothing to press still says why: its one line takes the focus.
+  if(byKey)(rows(box)[0]??box.querySelector<HTMLElement>('[role=menuitem]'))?.focus({preventScroll:true});
 }
 function move(box:HTMLElement,by:number|'first'|'last'){
   const list=rows(box);if(!list.length)return;
@@ -99,7 +100,7 @@ export function installPops(hydrateIcons:(el:HTMLElement)=>void){
   document.addEventListener('pointerdown',e=>{const t=e.target as Element;if(open.length&&!t.closest?.('.ui-pop')&&!t.closest?.('[data-pop]'))closePops(0);},true);
   document.addEventListener('keydown',e=>{
     if(!e.isTrusted||e.isComposing||e.repeat)return;
-    const box=(document.activeElement as Element|null)?.closest?.<HTMLElement>('.ui-pop');if(!box)return;
+    const box=(document.activeElement as Element|null)?.closest?.<HTMLElement>('.ui-pop');if(!box||document.activeElement!.matches('textarea'))return;
     const here=open.find(p=>p.box===box);if(!here)return;
     if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();move(box,e.key==='ArrowDown'?1:-1);}
     else if(e.key==='Home'||e.key==='End'){e.preventDefault();move(box,e.key==='Home'?'first':'last');}

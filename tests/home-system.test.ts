@@ -30,5 +30,5 @@ test('the hero is gone, and its words with it',()=>{
   assert.doesNotMatch(html,/folio-hero|folio-art|folio-handwritten/);
   for(const key of ['eyebrow','headline','headlineEm','intro','handwritten','artAlt','artCaption','space','credit','footer','collection'])
     for(const language of ['en','ko'] as const)assert.ok(!(key in homeCopy[language]),language+'.'+key+' is gone');
-  assert.equal((html.match(/\/brand\/cutouts\//g)||[]).length,1,'one picture from the brand kit, small, in one place');
+  assert.doesNotMatch(html,/<img/,'no picture but the boards\' own pages');
 });

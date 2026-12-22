@@ -36,7 +36,6 @@ const pressOn = async selector => {
   for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased']) await send('Input.dispatchMouseEvent', {type, x: p.x, y: p.y, button: 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: 1});
   await sleep(250);
 };
-const openDetails = selector => evaluate(`(() => { const d = document.querySelector(${JSON.stringify(selector)}); if (!d) return false; d.open = true; return true; })()`);
 const checked = selector => evaluate(`[...document.querySelectorAll(${JSON.stringify(selector + ' [data-scheme]')})].filter(b => b.getAttribute('aria-checked') === 'true').map(b => b.dataset.scheme)`);
 
 check('the app follows the Mac until the person picks', async () => {
@@ -56,12 +55,13 @@ check('the script that picks the theme before the first paint is in the built pa
 });
 
 check('a picked theme holds over the Mac and over a reload', async () => {
-  // Home's theme menu, pressed by the person, once the first-launch sheet is out of the way
+  // Home's settings, pressed by the person, once the first-launch sheet is out of the way
   await personClicks('welcome-dismiss'); await sleep(300); await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(300);
-  assert.ok(await openDetails('details.folio-theme'), 'home has a theme menu');
-  await pressOn('details.folio-theme [data-scheme="dark"]'); await sleep(150);
-  assert.equal(await root(), 'dark', 'home\'s menu picks dark');
-  assert.deepEqual(await checked('details.folio-theme'), ['dark'], 'and marks it');
+  await pressOn('.ui-home-foot [data-action="settings"]'); await sleep(200);
+  await pressOn('.ui-settings [data-scheme="dark"]'); await sleep(150);
+  assert.equal(await root(), 'dark', 'Settings picks dark');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('.ui-settings [data-scheme][aria-pressed="true"]')].map(b => b.dataset.scheme)`), ['dark'], 'and marks it');
+  await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(150);
   const metas = () => evaluate(`[...document.querySelectorAll('meta[name="theme-color"]')].map(m => m.content.toLowerCase())`);
   assert.deepEqual(await metas(), [DARK, DARK], 'the browser bar takes the picked paper');
   assert.equal(await root(), 'dark');

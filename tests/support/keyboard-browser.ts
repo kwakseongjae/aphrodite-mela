@@ -2,7 +2,7 @@ import {build} from 'esbuild';
 import {readFile} from 'node:fs/promises';
 import {existsSync} from 'node:fs';
 import {resolve} from 'node:path';
-import {chromium,type Browser,type BrowserContext,type LaunchOptions} from 'playwright-core';
+import {chromium,type Browser,type BrowserContext,type LaunchOptions,type Page} from 'playwright-core';
 
 export type CloseTimeouts={
   unrouteMs?:number;
@@ -142,6 +142,16 @@ export async function editorBundle(){
       edit:()=>{project.name='Queued';persist(true,personHere({isTrusted:true}));},
       refuse:()=>{project.reference='x'.repeat(20_000_000);persist(true,personHere({isTrusted:true}));},
       home:()=>{screen='home';render();},
+      /* A dialog of one of showModal's sizes, as full as a dialog can be. */
+      dialog:(size)=>{showModal('A dialog','What it is for.','<p>'+'words '.repeat(4000)+'</p>',size);},
+      close:()=>closeModal(),
+      /* What the app says in passing, a line each; the last with a way to a board, which stays. */
+      notices:(lines)=>{lines.forEach((line,i)=>notice(line,i===lines.length-1?{board:project.id}:{}));},
+      /* Names as long as they come, longer than any way in lets them be: what a screen does with one. */
+      named:(board,page)=>{project.name=board;project.pages.forEach((p,i)=>{p.name=page+' '+i;});library={...library,entries:library.entries.map(e=>e.project.id===project.id?{...e,project:{...e.project,name:board}}:e)};render();if(pageView)openPageView(pageView.page);},
+      link:(href)=>{void followOpenLink(readOpenLink(href));},
+      /* Boards made at once, each of the pages given: Home, opened on them. */
+      manyBoards:(boards)=>{closeModal();markWelcomed();library={version:1,entries:[]};boards.forEach((pages,b)=>{const p=newBoard('Board '+b);p.id='many-'+b;p.pages=pages.map((x,i)=>({id:'many-'+b+'-'+i,name:x.name,kind:'html',html:x.html,blocks:[]}));p.activePageId=p.pages[0].id;ensureSpace(p);library=upsertProject(library,p);});screen='home';render();},
       saveHome:()=>saveLibrary(library,true,personHere({isTrusted:true})),
       redraw:()=>render(),
       waitForCardNudge,
@@ -295,13 +305,15 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
     })();
     return closing;
   };
+  // CPU_RATE=6 runs a browser test as a machine six times slower would: what falls then falls by its speed.
+  const rate=Number(process.env.CPU_RATE)||1,slowed=async(p:Page)=>{if(rate>1)await (await p.context().newCDPSession(p)).send('Emulation.setCPUThrottlingRate',{rate});return p;};
   try{
-    const serve=(ctx:BrowserContext)=>serveEditor(ctx,output);
+    const serve=async(ctx:BrowserContext)=>{await serveEditor(ctx,output);if(rate>1)ctx.on('page',p=>{void slowed(p).catch(()=>{});});};
     const openPage=async(timeoutMs=3_000)=>{
       const ctx=await browser.newContext();
       try{
         await serve(ctx);
-        const isolatedPage=await ctx.newPage();
+        const isolatedPage=await slowed(await ctx.newPage());
         return {page:isolatedPage,close:async()=>{
           await bounded(ctx.unrouteAll({behavior:'ignoreErrors'}),timeoutMs);
           await bounded(ctx.close(),timeoutMs);
@@ -309,7 +321,7 @@ export async function keyboardBrowser(launch:Pick<LaunchOptions,'args'|'ignoreDe
       }catch(error){await bounded(ctx.close(),timeoutMs);throw error;}
     };
     const context=await browser.newContext();
-    const page=await context.newPage();
+    const page=await slowed(await context.newPage());
     await serve(context);
     return {page,browser,openPage,close};
   }catch(error){await close();throw error;}

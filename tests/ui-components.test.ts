@@ -171,7 +171,7 @@ test('every part the screens to move need is in the sheet',()=>{
 test('a field box can hold an icon or a swatch beside its own input, and draws focus and disabled from it',()=>{
   const all=rules(system);
   assert.equal(value(all,[el(['ui-input'],['focus-within'])],'border-color')??value(all,[el(['ui-input'],['focus-within'])],'border'),'var(--ui-focus)');
-  assert.equal(value(all,[el(['ui-input'],[hasFlag('> input:disabled')])],'background'),'var(--ui-bg-sunken)');
+  assert.equal(value(all,[el(['ui-input'],[hasFlag('> input:disabled')])],'color'),'var(--ui-text-3)');
 });
 
 test('every focusable part is in the sheet',()=>{

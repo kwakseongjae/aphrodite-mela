@@ -8,8 +8,8 @@
 use tauri::{AppHandle, Manager, WebviewWindow};
 
 /// --ui-bg-app in each theme (src/ui/tokens.ts; tests/app-theme.test.ts holds the two to it).
-pub const LIGHT_PAPER: (u8, u8, u8) = (247, 245, 239);
-pub const DARK_PAPER: (u8, u8, u8) = (27, 26, 22);
+pub const LIGHT_PAPER: (u8, u8, u8) = (250, 250, 250);
+pub const DARK_PAPER: (u8, u8, u8) = (31, 31, 31);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Look {

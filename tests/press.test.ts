@@ -217,7 +217,7 @@ for(const focusInside of [false,true]){
   });
 }
 
-for(const menu of ['connected mark','rail menu','editor help','folio-ws','folio-lang','folio-theme','folio-help','folio-more']){
+for(const menu of ['connected mark','rail menu','editor help','folio-ws','folio-help','folio-more']){
   test('opening a dialog dismisses the unfocused '+menu+' and Escape restores the outside focus',async()=>{
     const {page}=rig,mark=menu==='connected mark',home=mark||menu.startsWith('folio-');
     if(home){await scene('edit');await scene('home');}
@@ -653,7 +653,7 @@ test('a connected writer leaves composing keys with the person',async()=>{
 });
 
 const connectedMark=(page=rig.page)=>page.evaluate<{allowed?:string;count?:string;logo:string|null}>('scene.homeMark()');
-test('forgetting the agent who wrote clears its logo beside the other allowed agent',async()=>{
+test('forgetting the agent who wrote leaves the mark to the other allowed agent, by its own logo and name',async()=>{
   const {page}=rig;
   for(const caller of ['claude-code','codex']){
     await page.evaluate(`window.aphroditeAgent.run('connect',{},${JSON.stringify(caller)})`);
@@ -664,15 +664,15 @@ test('forgetting the agent who wrote clears its logo beside the other allowed ag
   assert.deepEqual(await connectedMark(),{allowed:'Claude Code, Codex',count:'1',logo:'/brand/agents/claude-spark-clay.svg'});
   await scene('connections');
   await page.locator('[data-action="agent-forget"][data-name="claude-code"]').click();
-  assert.deepEqual(await connectedMark(),{allowed:'Codex',count:'1',logo:null});
+  assert.deepEqual(await connectedMark(),{allowed:'Codex',count:'1',logo:'/brand/agents/openai-blossom-black.svg'});
 });
 
-test('setting the current title leaves the connected mark at zero with no writer',async()=>{
+test('setting the current title leaves the connected mark at zero: it has come, and changed nothing',async()=>{
   await scene('mark');
   const reply=await rig.page.evaluate<{ok:boolean;seq:number}>('scene.titleEdit()');
   assert.equal(reply.ok,true);
   assert.equal(reply.seq,0);
-  assert.deepEqual(await connectedMark(),{allowed:'any agent',count:'0',logo:null});
+  assert.deepEqual(await connectedMark(),{allowed:'Claude Code',count:'0',logo:'/brand/agents/claude-spark-clay.svg'});
 });
 
 test('batches, system changes and undo count once per recorded change',async()=>{
@@ -692,7 +692,7 @@ test('batches, system changes and undo count once per recorded change',async()=>
   },'claude-code')`);
   assert.equal(refused.status,400);
   assert.match(refused.error,/base_revision/);
-  assert.deepEqual(await connectedMark(),{allowed:'any agent',count:'0',logo:null});
+  assert.deepEqual(await connectedMark(),{allowed:'Claude Code',count:'0',logo:'/brand/agents/claude-spark-clay.svg'});
   const batch={page_id:pageId,ops:[{op:'add',component_kind:'cta'}],reason:'Add a call to action'};
   await run('apply',batch,1);
   await run('system',{id:'mono',reason:'Use the mono system'},2);
@@ -781,7 +781,7 @@ test('the connection keeps its count and writer across board changes and disk re
   const {page}=rig;
   await scene('mark');
   assert.equal(await page.evaluate("scene.titleEdit('First board change').then(r=>r.ok)"),true);
-  const mark={allowed:'any agent',count:'1',logo:'/brand/agents/claude-spark-clay.svg'};
+  const mark={allowed:'Claude Code',count:'1',logo:'/brand/agents/claude-spark-clay.svg'};
   await page.evaluate("scene.disk(localStorage.getItem('aphrodite-project-library-v1'))");
   await page.evaluate("scene.board('Second board')");
   assert.equal(await page.locator('#app').getAttribute('data-project'),'Second board');
@@ -1085,7 +1085,7 @@ test('the person edits beside an allowed agent and disconnects it from the same 
   await status.locator('[data-action="agent-connect"]').click();
   await page.locator('.connect-allowed [data-action="agent-forget"]').click();await page.keyboard.press('Escape');
   assert.equal((await agentCall('apply',add)).status,423);
-  assert.doesNotMatch(await status.innerText(),/Claude Code/i);
+  assert.equal(await status.count(),0,'nobody is connected, and the panel names nobody');
 });
 
 test('an unnamed batch is refused, and a named batch lands on its page though another page is picked before it answers',async()=>{

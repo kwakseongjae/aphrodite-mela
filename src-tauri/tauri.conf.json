@@ -19,7 +19,7 @@
         "minHeight": 620,
         "dragDropEnabled": false,
         "visible": false,
-        "backgroundColor": "#F7F5EF"
+        "backgroundColor": "#FAFAFA"
       }
     ],
     "security": {
@@ -37,7 +37,7 @@
           "$APPDATA/free-pages/**"
         ]
       },
-      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob:; media-src 'self' asset: http://asset.localhost data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost"
+      "csp": "default-src 'self'; img-src 'self' asset: http://asset.localhost data: blob:; media-src 'self' asset: http://asset.localhost data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self'; frame-src asset: http://asset.localhost; connect-src 'self' ipc: http://ipc.localhost"
     }
   },
   "bundle": {

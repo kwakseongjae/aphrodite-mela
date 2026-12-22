@@ -40,6 +40,7 @@ export const shortcuts=[
   define('card-hide',{scope:'editor',key:'Escape'}),
   define('commands',{scope:'editor',mod:true,key:'K'}),
   define('shortcuts',{scope:'editor',mod:true,key:'/'}),
+  define('settings',{scope:'editor',mod:true,key:','}),
   define('menu-up',{scope:'menu',key:'ArrowUp'}),
   define('menu-down',{scope:'menu',key:'ArrowDown'}),
   define('menu-run',{scope:'menu',key:'Enter'}),
@@ -91,6 +92,7 @@ export const shortcutGroups:readonly SheetGroup[]=[
   {id:'window',title:'keys.group.window',column:0,rows:[
     {label:'help.quick',items:[['commands']]},
     {label:'help.shortcuts',items:[['shortcuts']]},
+    {label:'settings.name',items:[['settings']]},
     {label:'keys.menuRun',items:[['menu-up','menu-down'],['menu-run']],itemWords:['quick.move','quick.run'],join:'seq'},
     {label:'keys.close',items:[['close']]},
   ]},

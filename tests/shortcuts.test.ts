@@ -2377,7 +2377,7 @@ test('the shortcuts sheet renders ⌘/ for itself, 4 groups in both languages, n
     assert.doesNotMatch(html, /<input\b/i, 'the sheet has no search field');
     assert.doesNotMatch(html, /\btitle="/i, 'no browser-default tooltip attribute');
     assert.equal((html.match(/<section class="ui-keys-group">/g) ?? []).length, 4, 'four groups');
-    assert.equal((html.match(/<div class="ui-keys-row">/g) ?? []).length, 22, 'twenty-two rows');
+    assert.equal((html.match(/<div class="ui-keys-row">/g) ?? []).length, 23, 'twenty-three rows');
     assert.match(html, lang === 'ko'
       ? /키보드 단축키<\/dt><dd>[\s\S]*?<kbd class="ui-kbd">⌘<\/kbd><kbd class="ui-kbd">\/<\/kbd>/
       : /Keyboard shortcuts<\/dt><dd>[\s\S]*?<kbd class="ui-kbd">⌘<\/kbd><kbd class="ui-kbd">\/<\/kbd>/,

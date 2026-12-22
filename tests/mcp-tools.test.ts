@@ -73,7 +73,7 @@ test('the manifest carries no plumbing a client should not see',()=>{
   }
 });
 
-/* 0.3-1b owner review: every MCP client reached the app as `claude-code`, so a request from Codex said
+/* 0.3-1b review: every MCP client reached the app as `claude-code`, so a request from Codex said
    Claude. The name now comes from the client's own `initialize`, cleaned the way the app cleans it. */
 test('the agent name is the one the client gave at initialize',()=>{
   assert.equal(callerName({name:'claude-code',version:'2.1.0'}),'claude-code');

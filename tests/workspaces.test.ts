@@ -17,7 +17,7 @@ test('default book is one Personal / 개인 workspace',()=>{
   const en=defaultBook('en'),ko=defaultBook('ko');
   assert.equal(en.version,1);assert.equal(en.workspaces.length,1);assert.equal(en.activeId,DEFAULT_WORKSPACE_ID);
   assert.equal(en.workspaces[0].id,DEFAULT_WORKSPACE_ID);assert.equal(en.workspaces[0].name,'Personal workspace');
-  assert.deepEqual(en.workspaces[0].avatar,{kind:'color',value:'#3a4531'});
+  assert.deepEqual(en.workspaces[0].avatar,{kind:'color',value:'#4a4a4a'});
   assert.ok(Number.isFinite(Date.parse(en.workspaces[0].createdAt)));
   assert.equal(ko.workspaces[0].name,'개인 작업 공간');assert.equal(ko.activeId,DEFAULT_WORKSPACE_ID);
   assert.equal(WORKSPACE_COLORS.length,6);
@@ -165,4 +165,8 @@ test('deleting a workspace keeps what changed while it waited, and says whether 
   assert.doesNotMatch(body, /saveLibrary\(kept\)|library=kept/, 'no library taken before the wait is written back');
   assert.match(body, /const back=await putBack\(\);/);
   assert.match(body, /could not be put back|되돌리지 못했습니다/);
+});
+test('a workspace that kept the old default colour is drawn in the new one, and what is stored stays',()=>{
+  const ws={id:'a',name:'Personal',avatar:{kind:'color' as const,value:'#3a4531'},createdAt:''};
+  assert.match(avatarStyle(ws),/^background:#4a4a4a;/);assert.equal(ws.avatar.value,'#3a4531');assert.match(avatarStyle({...ws,avatar:{kind:'color',value:'#1f7a53'}}),/#1f7a53/);
 });

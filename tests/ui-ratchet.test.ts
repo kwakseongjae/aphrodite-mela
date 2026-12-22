@@ -26,9 +26,9 @@ import {namedColours,declarations,canvasSheets,sheetKind} from './support/css';
  * screen to src/ui never lowers them, and what a design may look like is not this system's to pin.
  */
 const pins:Record<string,{sizes:number,set:string}>={
-  'design/studio.css':{sizes:10,set:'b36eb14f'},
+  'design/studio.css':{sizes:7,set:'d100bec7'},
   'editor/pointer-editor.css':{sizes:2,set:'83ba3aab'},
-  'style.css':{sizes:9,set:'aa078900'},
+  'style.css':{sizes:4,set:'5a2a4747'},
   'workspace/vault.css':{sizes:0,set:'0e7d07ee'},
 };
 
@@ -171,7 +171,7 @@ const holdsColours:Record<string,{why:string,colours:Record<string,number>}>={
   'library-render.ts':{why:'a design system\'s components as the person\'s page draws them',colours:{'#191919':1,'#344e41':1,'#d4d4d8':1,'#dc2626':2,'#f4f4f5':1,'#ffffff':1}},
   'model.ts':{why:'the design systems a board can use',colours:{'#18181b':2,'#191919':1,'#191f28':1,'#1976d2':1,'#1b1b1f':1,'#202020':1,'#212124':2,'#282828':2,'#292d27':1,'#3182f6':1,'#344e41':1,'#faf8f3':1,'#ff6f0f':2,'#ffffff':7}},
   'page-export.ts':{why:'the white ground of an exported picture or video page',colours:{'#fff':1}},
-  'workspace/workspaces.ts':{why:'the colours a person can pick for a workspace avatar',colours:{'#3a4531':2,'#3f5348':1,'#44515c':1,'#5a4e3c':1,'#5c4a3a':1,'#6b4548':1}},
+  'workspace/workspaces.ts':{why:'the colours a person can pick for a workspace avatar, and the old default that is drawn in the new',colours:{'#1f7a53':1,'#2f5fd0':1,'#3a4531':1,'#4a4a4a':2,'#7a4fc0':1,'#a05a00':1,'#b4472f':1}},
 };
 /** Every raw colour written in code, with how many times: hex of three, four, six or eight digits, a colour function, and a named colour anywhere in a colour property's value. */
 export function codeColours(text:string){

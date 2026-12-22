@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
-/* 0.3-L5: the app's own screens are light, dark or the Mac's (owner 11/23), set once on the document root before the first paint. */
+/* 0.3-L5: the app's own screens are light, dark or the Mac's, set once on the document root before the first paint. */
 test('the app document sets no theme of its own, and a same-origin script picks the person\'s before the sheets load',()=>{
   const app=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   assert.doesNotMatch(app,/<html\b[^>]*data-theme=/,'no theme written into index.html: with none the tokens follow the Mac');
@@ -137,15 +137,14 @@ test('a pick kept by another tab is shown, and not written again',()=>{
   assert.doesNotMatch(listener![1],/saveTheme|setTheme/,'and writes nothing back');
 });
 
-/* 0.3-L5: the one switch is offered in three places with one action: home's theme menu, the editor's help menu and the command palette. */
-test('home, the help menu and the palette offer the same three looks, with the one in use marked',async()=>{
-  const {workspaceHome}=await import('../src/workspace/home.ts');
+/* 0.3-L5: the one switch is offered in three places with one action: Settings, the editor's help menu and the command palette. */
+test('Settings, the help menu and the palette offer the same three looks, with the one in use marked',async()=>{
+  const {settingsHtml}=await import('../src/workspace/settings.ts');
   const {helpMenuHtml}=await import('../src/editor/help-menu.ts');
   const {commandTable}=await import('../src/editor/command-palette.ts');
   const rows=(html:string)=>[...html.matchAll(/<button[^>]*role="menuitemradio" aria-checked="(true|false)" data-action="hub-theme" data-scheme="(\w+)"/g)].map(m=>m[2]+':'+m[1]);
-  const home=workspaceHome({version:1,entries:[]},'recent','','','dark','ko');
-  assert.deepEqual(rows(home),['system:false','light:false','dark:true'],'home');
-  assert.match(home,/<details class="folio-theme"><summary class="ui-icon-btn" aria-label="테마" data-tip="테마 · 어둡게">/);
+  const home=settingsHtml('ko','dark');
+  assert.deepEqual([...home.matchAll(/data-action="hub-theme" data-scheme="(\w+)" aria-pressed="(true|false)"/g)].map(m=>m[1]+':'+m[2]),['system:false','light:false','dark:true'],'Settings');
   assert.deepEqual(rows(helpMenuHtml('en',undefined,undefined,'system')),['system:true','light:false','dark:false'],'the help menu');
   assert.deepEqual(rows(helpMenuHtml('en')),[],'a menu given no theme has none');
   const looks=commandTable({hasSelection:false,canUndo:false,canRedo:false,viewport:'desktop',theme:'light'}).filter(c=>c.action==='hub-theme');
@@ -153,13 +152,10 @@ test('home, the help menu and the palette offer the same three looks, with the o
   assert.ok(!/data-theme=/.test(home+helpMenuHtml('ko',undefined,undefined,'dark')),'no control carries data-theme, which would paint itself in that theme');
 });
 
-/* 0.3-L5: what is not the app's own look keeps its ground in both themes: the page white, the catalog's and the wordmark's paper, and the cutouts meet the dark theme without being multiplied into it. */
-test('the page and the paper are the same in both themes, and the cutouts are multiplied only into the light one',async()=>{
-  const {resolve,themes}=await import('../src/ui/tokens.ts');
+/* 0.3-L5: what is not the app's own look keeps its ground in both themes: the page white, and the paper a reference sits on. */
+test('the page and the paper are the same in both themes',async()=>{
+  const {resolve}=await import('../src/ui/tokens.ts');
   for(const role of ['bg-page','bg-paper','bg-media'])assert.equal(resolve('dark',role),resolve('light',role),role);
-  assert.equal(themes.light['art-blend'],'multiply');
-  assert.equal(themes.dark['art-blend'],'normal');
-  for(const sheet of ['src/ui/screens/surfaces.css','src/design/studio.css'])assert.doesNotMatch(readFileSync(new URL('../'+sheet,import.meta.url),'utf8'),/mix-blend-mode:\s*multiply/,sheet+' blends through the token');
 });
 
 /* 0.3-L5 fix 1 #5: the browser bar is on the picked paper from the first script, not after the app has started. */

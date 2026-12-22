@@ -1,5 +1,5 @@
 /**
- * 0.3-G2b fix 2 (the owner's answer to question 11): every toast that reports a change the person just made, one the
+ * 0.3-G2b fix 2: every toast that reports a change the person just made, one the
  * shortcut takes back in one step, offers Undo, and Undo takes back that change and nothing before it. Each kind of
  * change runs through the editor's own commit(), its toast and its Undo, as the page runs them.
  */

@@ -10,38 +10,41 @@
    carries its own padding (the mark is half the box), so it is drawn larger, never cropped. */
 .ui-connect-mark.caller-mark { overflow: hidden; background: var(--ui-bg-raised); }
 .ui-connect-mark.caller-mark .caller-logo { display: block; width: var(--ui-icon-20); height: var(--ui-icon-20); }
-.ui-connect-mark.caller-mark .caller-logo.caller-logo-blossom { width: calc(var(--ui-icon-20) * 1.75); height: calc(var(--ui-icon-20) * 1.75); max-width: none; }
-.ui-modal .ask-who-name { display: block; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); font-weight: var(--ui-w-semibold); color: var(--ui-text-1); }
+.ui-connect-mark.caller-mark .caller-logo.caller-logo-blossom { width: calc(var(--ui-icon-20) * 1.75); height: calc(var(--ui-icon-20) * 1.75); max-width: none; filter: var(--ui-logo-ink); }
+.ui-modal .ask-who-name { display: block; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); font-weight: var(--ui-w-medium); color: var(--ui-text-1); }
 .ui-modal .ask-who-via { display: block; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-agent-text); }
-.ui-modal .ask-dialog { font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); }
+.ui-modal .ask-dialog { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-1); }
 .ui-modal .ask-box { padding: var(--ui-space-4); border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); }
 .ui-modal .ask-box-title { margin: 0 0 var(--ui-space-2); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-modal .ask-points { display: grid; gap: var(--ui-space-2); margin: 0; padding: 0; list-style: none; }
 .ui-modal .ask-points li { display: flex; align-items: flex-start; gap: var(--ui-space-2); word-break: keep-all; }
-.ui-modal .ask-points .ui-icon { flex-shrink: 0; margin-top: calc((var(--ui-lh-13) - var(--ui-icon-14)) / 2); color: var(--ui-text-2); }
+.ui-modal .ask-points .ui-icon { flex-shrink: 0; margin-top: calc((var(--ui-lh-12) - var(--ui-icon-14)) / 2); color: var(--ui-text-2); }
 .ui-modal .ask-note { margin: var(--ui-space-4) 0 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); word-break: keep-all; }
 .ui-modal .ask-raw { margin: var(--ui-space-2) 0 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-modal .ask-name { font-family: var(--ui-font-mono); color: var(--ui-text-1); word-break: break-all; }
 
 /* The export: what can leave the app, one card each, and what goes along with it. */
 .ui-modal .export-carried { margin: 0 0 var(--ui-space-3); }
-.ui-modal .export-code { max-height: calc(var(--ui-control-lg) * 5); margin: var(--ui-space-3) 0 0; padding: var(--ui-space-3) var(--ui-space-4); overflow: auto; border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); color: var(--ui-text-2); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); white-space: pre-wrap; word-break: break-word; }
-.ui-modal .export-page { display: grid; justify-items: start; gap: var(--ui-space-3); margin: var(--ui-space-4) 0 0; padding: var(--ui-space-4); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); }
-.ui-modal .export-page-title { font-weight: var(--ui-w-semibold); }
+.ui-modal .export-code { max-height: calc(var(--ui-control-lg) * 6); margin: var(--ui-space-3) 0 0; padding: var(--ui-space-3) var(--ui-space-4); overflow: auto; border-radius: var(--ui-radius-2); background: var(--ui-bg-sunken); color: var(--ui-text-2); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); white-space: pre-wrap; word-break: break-word; }
+.ui-modal .export-page { display: grid; justify-items: start; gap: var(--ui-space-3); margin: var(--ui-space-4) 0 0; padding: var(--ui-space-4); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-1); }
+.ui-modal .export-page-title { font-weight: var(--ui-w-medium); }
 .ui-modal .export-page-note { margin: 0; padding: var(--ui-space-2) var(--ui-space-3); border-radius: var(--ui-radius-1); background: var(--ui-danger-soft); color: var(--ui-danger-text); }
 .ui-modal .export-page-quiet { margin: 0; }
 .ui-modal .export-page-videos { display: grid; gap: var(--ui-space-2); justify-self: stretch; }
 .ui-modal .export-page-videos[hidden] { display: none; }
 .ui-modal .export-video-option { grid-template-columns: var(--ui-icon-16) minmax(0, 1fr); padding: var(--ui-space-3); }
-.ui-modal .export-video-option .ui-option-radio { margin-top: calc((var(--ui-lh-13) - var(--ui-icon-16)) / 2); }
+.ui-modal .export-video-option .ui-option-radio { margin-top: calc((var(--ui-lh-12) - var(--ui-icon-16)) / 2); }
 .ui-modal .export-actions { flex-wrap: wrap; }
 /* What else goes into the files saved here, a sentence each: only what the board has. */
-.ui-modal .export-also { display: grid; justify-items: start; gap: var(--ui-space-2); margin: var(--ui-space-3) 0 0; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); }
-.ui-modal .export-also .ui-check-label { overflow-wrap: anywhere; }
+.ui-modal .export-also { display: grid; justify-items: start; gap: 0; margin: var(--ui-space-2) 0 0; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); }
+.ui-modal .export-also > .ui-check { padding: calc((var(--ui-control-xs) - var(--ui-icon-16)) / 2) 0; }
+.ui-modal .export-also .ui-check-label { font-weight: var(--ui-w-regular); overflow-wrap: anywhere; }
 /* A board with no section page: the open page as one HTML file, and the board as one file. */
-.ui-modal .export-choices { display: grid; gap: var(--ui-space-3); }
-.ui-modal .export-choices > .export-page { margin: 0; }
-.ui-modal .export-board { display: grid; grid-template-columns: var(--ui-control-md) minmax(0, 1fr); column-gap: var(--ui-space-3); align-items: start; padding: var(--ui-space-4); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); }
+/* Two parts of one sheet, parted by a hairline: no box inside the box. */
+.ui-modal .export-choices { display: grid; }
+.ui-modal .export-choices > .ui-card { margin: 0; padding: var(--ui-space-4) 0; border: 0; border-top: var(--ui-hairline) solid var(--ui-line); border-radius: 0; background: none; }
+.ui-modal .export-board { display: grid; grid-template-columns: var(--ui-icon-16) minmax(0, 1fr); column-gap: var(--ui-space-2); align-items: start; padding: var(--ui-space-4); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-1); }
+.ui-modal .export-board > .ui-option-icon { width: var(--ui-icon-16); height: var(--ui-lh-12); background: none; color: var(--ui-text-2); }
 .ui-modal .export-handoff { margin-top: var(--ui-space-3); }
 
 /* The left panel: the board's name and where it is saved, the search, this board's pages, the section tools, and the drop hint at its foot. */
@@ -49,28 +52,33 @@
 .ui-side.library .panel-project > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-side.library .panel-project > .ui-icon { flex-shrink: 0; color: var(--ui-text-2); }
 .ui-side.library .panel-save.warning > .ui-icon { color: var(--ui-warn-text); }
-.ui-side.library .section-label { flex-shrink: 0; padding: var(--ui-space-4) var(--ui-space-2) var(--ui-space-1) var(--ui-space-4); }
-.ui-side.library .pages-list { flex-shrink: 0; max-height: calc(var(--ui-control-md) * 6); overflow: auto; padding: 0 var(--ui-space-2) var(--ui-space-2); }
+.ui-side.library .section-label { flex-shrink: 0; min-height: var(--ui-bar-h); padding: 0 var(--ui-space-2) 0 var(--ui-space-4); }
+.ui-side.library .pages-list { flex-shrink: 0; max-height: calc(var(--ui-control-md) * 8); overflow: auto; padding: 0 var(--ui-space-2) var(--ui-space-2); }
 .ui-side.library .page-row { display: flex; align-items: center; gap: var(--ui-space-1); }
 .ui-side.library .page-row > .ui-row { flex: 1 1 auto; min-width: 0; }
 .ui-side.library .library-tabs { flex-shrink: 0; gap: var(--ui-space-3); padding: 0 var(--ui-space-4); }
 /* In a short window the tab's content keeps room for a few rows, and the panel scrolls instead of squeezing it shut. */
-.ui-side.library .library-content { min-height: calc(var(--ui-control-lg) * 4); }
+.ui-side.library .library-content { min-height: calc(var(--ui-control-lg) * 5); }
 .ui-side.library .library-drop { flex: 1 1 auto; min-width: 0; }
 
 /* Marks (src/ui/notices.ts): how things stand now, at the top right of a board and in home's side list. */
 .ui-notice-marks { display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; margin-right: auto; }
 .ui-notice-marks:empty, .ui-home-marks:empty { display: none; }
 .ui-pagebar > .ui-notice-marks { margin-right: 0; }
-.ui-btn.notice-mark-trouble { gap: var(--ui-space-2); border-color: transparent; border-radius: var(--ui-radius-pill); background: var(--ui-warn-soft); color: var(--ui-warn-text); font-weight: var(--ui-w-semibold); }
+.ui-btn.notice-mark-trouble { gap: var(--ui-space-2); border-color: transparent; border-radius: var(--ui-radius-pill); background: var(--ui-warn-soft); color: var(--ui-warn-text); font-weight: var(--ui-w-medium); }
 .ui-btn.notice-mark-trouble:hover:not(:disabled) { border-color: var(--ui-warn-text); background: var(--ui-warn-soft); color: var(--ui-warn-text); }
 .ui-notice-mark.notice-mark-connect { position: relative; }
 .ui-notice-mark.notice-mark-connect > button { gap: var(--ui-space-2); list-style: none; white-space: nowrap; }
 .ui-notice-mark.notice-mark-connect .connect-mark-logo { display: inline-flex; }
 .ui-notice-mark.notice-mark-connect .connect-mark-logo:empty { display: none; }
 .ui-notice-mark.notice-mark-connect .connect-mark-logo .ui-connect-mark { width: var(--ui-icon-20); height: var(--ui-icon-20); }
+.ui-notice-mark.notice-mark-connect .caller-mark-sm, .ui-notice-mark.notice-mark-connect .caller-logo { display: block; width: var(--ui-icon-14); height: var(--ui-icon-14); }
+.ui-notice-mark.notice-mark-connect .caller-logo.caller-logo-blossom { width: calc(var(--ui-icon-14) * 1.75); height: calc(var(--ui-icon-14) * 1.75); max-width: none; margin: calc(var(--ui-icon-14) * -0.375); filter: var(--ui-logo-ink); }
+/* Inside the picture library and the archive the column has the inset already. */
+.ui-side.library .library-content .section-label { min-height: 0; padding: 0; }
+.ui-notice-mark.notice-mark-connect > button b { font-weight: var(--ui-w-regular); }
 .ui-notice-mark.notice-mark-connect > button .ui-row-meta { color: var(--ui-text-2); }
-.ui-notice-mark.notice-mark-connect > button .ui-row-meta b { color: var(--ui-agent-text); font-weight: var(--ui-w-semibold); }
+.ui-notice-mark.notice-mark-connect > button .ui-row-meta b { color: var(--ui-agent-text); font-weight: var(--ui-w-medium); }
 .ui-popover.notice-pop { position: absolute; top: calc(100% + var(--ui-space-1)); right: 0; z-index: 80; white-space: normal; word-break: keep-all; }
 /* Placed by main.ts in the window, under its mark (above it when there is no room below), so no panel clips it. */
 .ui-popover.notice-pop.is-placed { position: fixed; pointer-events: auto; right: auto; bottom: auto; z-index: 120; max-width: calc(100vw - var(--ui-space-4)); }
@@ -78,9 +86,9 @@
 .ui-notice-facts dt { color: var(--ui-text-2); }
 .ui-notice-facts dd { min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .ui-notice-facts code { font-family: var(--ui-font-mono); font-size: var(--ui-text-11); }
-.ui-home-marks { display: grid; gap: var(--ui-space-1); margin-bottom: var(--ui-space-1); }
-.ui-home-marks .ui-btn, .ui-home-marks .ui-notice-mark.notice-mark-connect > button { width: 100%; justify-content: flex-start; }
-.ui-home-marks.ui-home-marks-float { position: absolute; left: var(--ui-space-3); bottom: var(--ui-space-3); z-index: 10; width: calc(var(--ui-control-lg) * 5); margin: 0; }
+.ui-home-marks { display: grid; gap: var(--ui-hairline); }
+.ui-home-marks .ui-btn, .ui-home-marks .ui-notice-mark.notice-mark-connect > button { width: 100%; padding: 0 var(--ui-space-2); justify-content: flex-start; background: none; font-weight: var(--ui-w-regular); }
+.ui-home-marks.ui-home-marks-float { position: absolute; left: var(--ui-space-3); bottom: var(--ui-space-3); z-index: 10; width: calc(var(--ui-control-lg) * 7); margin: 0; }
 
 /* The dialog that stops the work: what happened, where the work is, then the ways on, the safe one first. */
 .ui-notice-lead { display: inline-flex; align-items: center; justify-content: center; width: var(--ui-control-md); height: var(--ui-control-md); margin-bottom: var(--ui-space-3); border-radius: var(--ui-radius-2); background: var(--ui-warn-soft); color: var(--ui-warn-text); }
@@ -97,27 +105,30 @@
 
 /* A screen that could not be drawn: one sheet over everything, readable without the app's state. */
 .ui-scrim.fatal-scrim { z-index: 1000; }
-.ui-modal.fatal-sheet { position: relative; font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); word-break: keep-all; }
+.ui-modal.fatal-sheet { position: relative; font-family: var(--ui-font-sans); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); word-break: keep-all; }
 .ui-modal.fatal-sheet .ui-modal-body { padding: var(--ui-space-6); }
 .ui-modal.fatal-sheet .fatal-icon { margin-bottom: var(--ui-space-3); background: var(--ui-danger-soft); color: var(--ui-danger-text); }
-.ui-modal.fatal-sheet .ui-modal-title { font-size: var(--ui-text-20); line-height: var(--ui-lh-20); letter-spacing: var(--ui-track-20); }
+.ui-modal.fatal-sheet .ui-modal-title { font-size: var(--ui-text-13); line-height: var(--ui-lh-13); }
 .ui-modal.fatal-sheet .fatal-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); margin-top: var(--ui-space-5); }
 .ui-modal.fatal-sheet .fatal-close { position: absolute; top: var(--ui-space-3); right: var(--ui-space-3); }
 
 /* The agent connection dialog. */
-.ui-modal .connect-lead { margin: 0 0 var(--ui-space-4); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-2); word-break: keep-all; }
-.ui-modal .connect-switch { display: flex; align-items: center; gap: var(--ui-space-4); padding: var(--ui-space-4); }
+.ui-modal .connect-lead { margin: 0 0 var(--ui-space-4); font-size: var(--ui-text-12); line-height: var(--ui-lh-text); color: var(--ui-text-2); word-break: keep-all; }
+.ui-modal .connect-switch { display: flex; align-items: center; gap: var(--ui-space-4); padding: var(--ui-space-3); }
 .ui-modal .connect-switch > div { flex: 1 1 auto; min-width: 0; }
-.ui-modal .connect-switch strong { display: block; font-size: var(--ui-text-13); line-height: var(--ui-lh-13); font-weight: var(--ui-w-semibold); color: var(--ui-text-1); }
-.ui-modal .connect-switch small { display: block; margin-top: var(--ui-space-1); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
+.ui-modal .connect-switch strong { display: block; font-size: var(--ui-text-12); line-height: var(--ui-lh-12); font-weight: var(--ui-w-medium); color: var(--ui-text-1); }
+.ui-modal .connect-switch small { display: block; margin-top: var(--ui-space-1); font-size: var(--ui-text-12); line-height: var(--ui-lh-text); color: var(--ui-text-2); }
 .ui-modal .connect-allowed { margin: var(--ui-space-3) 0 0; padding: 0; list-style: none; }
 .ui-modal .connect-allowed li { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-3); padding: var(--ui-space-2) var(--ui-space-2) var(--ui-space-2) var(--ui-space-4); }
 .ui-modal .connect-allowed li + li { border-top: var(--ui-hairline) solid var(--ui-line); }
 .ui-modal .connect-allowed li > span { display: flex; align-items: baseline; gap: var(--ui-space-2); min-width: 0; }
-.ui-modal .connect-allowed strong { font-size: var(--ui-text-13); font-weight: var(--ui-w-semibold); color: var(--ui-text-1); }
+.ui-modal .connect-allowed strong { font-size: var(--ui-text-12); font-weight: var(--ui-w-medium); color: var(--ui-text-1); }
 .ui-modal .connect-allowed code { font-family: var(--ui-font-mono); font-size: var(--ui-text-12); color: var(--ui-text-2); }
-.ui-modal-body > details { margin: var(--ui-space-4) 0 0; font-size: var(--ui-text-13); color: var(--ui-text-2); }
+.ui-modal-body > details { margin: var(--ui-space-4) 0 0; font-size: var(--ui-text-12); color: var(--ui-text-2); }
 
 /* A board with nothing on it yet: one line, and the way in an agent takes (0.3-L4b). */
-.ui-empty.board-empty { position: absolute; top: 50%; left: 50%; z-index: 2; width: calc(var(--ui-control-lg) * 9); max-width: calc(100% - var(--ui-space-6)); transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
+.ui-empty.board-empty { position: absolute; top: 50%; left: 50%; z-index: 2; width: calc(var(--ui-control-lg) * 14); max-width: calc(100% - var(--ui-space-6)); transform: translate(-50%, -50%); text-align: center; pointer-events: none; }
+.ui-empty.board-empty .ui-empty-text { max-width: none; }
 .ui-empty.board-empty .ui-empty-actions { pointer-events: auto; }
+.ui-empty.board-empty .ui-btn-secondary { border-color: var(--ui-line); background: var(--ui-bg-raised); }
+.ui-empty.board-empty .ui-btn-secondary:hover { background: var(--ui-bg-hover); }

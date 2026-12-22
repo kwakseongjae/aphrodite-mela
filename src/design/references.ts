@@ -8,6 +8,8 @@
  * **Everything in an entry is data.** Titles and notes may have been written by an agent or lifted
  * off someone else's page, so they are escaped here and never treated as instructions anywhere.
  */
+import {icon} from './icon';
+
 export type ReferenceKind = 'image' | 'link' | 'video' | 'note';
 export type ReferenceScope = 'all' | 'project' | 'shared';
 export type Reference = {
@@ -82,9 +84,9 @@ function cardHtml(entry: Reference, ko: boolean): string {
     ${tags ? `<div class="reference-tags">${tags}</div>` : ''}
     <div class="reference-meta">${esc(addedLabel(entry, ko))}${dead ? ` · ${t('original gone', '원본 사라짐')}` : ''}</div>
     <div class="reference-actions">
-      ${entry.url ? `<button class="secondary-button" data-action="reference-lookup" data-id="${esc(entry.id)}" data-tip="${t('Fetch the title and picture from the page. This is the only moment Aphrodite reaches the network for a reference.', '페이지에서 제목과 그림을 가져옵니다. 레퍼런스 때문에 네트워크로 나가는 건 이때뿐입니다.')}">${t('Look it up', '가져오기')}</button>` : ''}
-      ${entry.url ? `<button class="icon-button" data-action="reference-open" data-id="${esc(entry.id)}" aria-label="${t('Open the source', '출처 열기')}" data-tip="${t('Open the source', '출처 열기')}">↗</button>` : ''}
-      <button class="icon-button" data-action="reference-delete" data-id="${esc(entry.id)}" aria-label="${t('Remove', '삭제')}" data-tip="${t('Remove', '삭제')}">×</button>
+      ${entry.url ? `<button class="ui-btn ui-btn-secondary" data-action="reference-lookup" data-id="${esc(entry.id)}" data-tip="${t('Fetch the title and picture from the page. This is the only moment Aphrodite reaches the network for a reference.', '페이지에서 제목과 그림을 가져옵니다. 레퍼런스 때문에 네트워크로 나가는 건 이때뿐입니다.')}">${t('Look it up', '가져오기')}</button>` : ''}
+      ${entry.url ? `<button class="ui-icon-btn" data-action="reference-open" data-id="${esc(entry.id)}" aria-label="${t('Open the source', '출처 열기')}" data-tip="${t('Open the source', '출처 열기')}">${icon('arrow-up-right','ui-icon')}</button>` : ''}
+      <button class="ui-icon-btn" data-action="reference-delete" data-id="${esc(entry.id)}" aria-label="${t('Remove', '삭제')}" data-tip="${t('Remove', '삭제')}">${icon('x','ui-icon')}</button>
     </div>
   </article>`;
 }
@@ -118,12 +120,12 @@ export function referencesPanelHtml(
         'Nothing kept yet. Add what you looked at — a picture, an address, or a line about why it works.',
         '아직 아무것도 없어요. 사진이나 주소, 왜 좋았는지 적은 한 줄을 넣어 두세요.',
       )}</p>`;
-  return `<div class="section-label">${t('ARCHIVE', '아카이브')}</div>
+  return `<div class="section-label">${t('Archive', '아카이브')}</div>
     <p class="panel-description">${t('What you looked at, kept.', '본 것을 모아 둬요.')}</p>
     <div class="asset-chips" role="group" aria-label="${t('Where the references live', '레퍼런스가 있는 위치')}">${chips}</div>
     <div class="asset-tools">
-      <button class="secondary-button" data-action="reference-add-image" data-scope="project">${t('Add a picture', '사진 넣기')}</button>
-      <button class="secondary-button" data-action="reference-add-link">${t('Add a link', '링크 넣기')}</button>
+      <button class="ui-btn ui-btn-secondary" data-action="reference-add-image" data-scope="project">${t('Add a picture', '사진 넣기')}</button>
+      <button class="ui-btn ui-btn-secondary" data-action="reference-add-link">${t('Add a link', '링크 넣기')}</button>
     </div>
     ${body}`;
 }

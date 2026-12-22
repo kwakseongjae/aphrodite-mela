@@ -46,7 +46,7 @@ test('state line summarises page, selection, system, viewport and save state',()
 test('groups come in the decided order',()=>{
   const html=commandPaletteHtml(commandTable(ctx),'','en');
   const idx=(label:string)=>html.indexOf(`<p class="ui-quick-label" aria-hidden="true">${label}</p>`);
-  const order=['Board and pages','View','Chat and agents','Export and share','Settings and help'].map(idx);
+  const order=['Board and pages','View','Activity and agents','Export and share','Settings and help'].map(idx);
   assert.ok(order.every(i=>i>=0),'every group is shown');
   assert.deepEqual([...order].sort((a,b)=>a-b),order);
 });
@@ -97,7 +97,7 @@ test('"dark" and "light" run their themes first even beside a frame named with t
   assert.match(/<button[^>]*data-palette[^>]*>/.exec(commandPaletteHtml(table,'','en'))![0],/data-action="new-frame"/,'with nothing typed and nothing recent, the groups keep their order');
 });
 
-/* 0.3-N4: 빠른 실행 replaces the 명령 dialog (owner 11/30: "명령이 뭐지 싶어"; name decided 15:30). */
+/* 0.3-N4: 빠른 실행 replaces the 명령 dialog. */
 const both=['en','ko'] as const;
 test('the window is named 빠른 실행 and nowhere says 명령 or Commands; the field is its header',()=>{
   for(const language of both)for(const query of ['','frame','zzzz']){

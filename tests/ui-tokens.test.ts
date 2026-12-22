@@ -51,8 +51,8 @@ function written(css:string){
 }
 
 test('green means success and nothing else: no green or green-tinted value but the ok- colours',()=>{
-  // 0.3-L3, the owner's pick of direction A (11/23): the accent is ink, the neutrals are warm paper. A colour
-  // leaning green (OKLCH hue 115–180; the warm paper and ink sit at 70–105) by more than a trace of chroma may only be one of the ok- primitives.
+  // The accent is blue and the neutrals have no hue. A colour leaning green (OKLCH hue 115–180) by more than a trace of
+  // chroma may only be one of the ok- primitives.
   const found=written(tokensCss());
   assert.ok(found.length>60,'the reader finds the colours');
   const green=found.filter(([name,,c])=>c.h>=115&&c.h<=180&&c.C>=0.003&&!/^--ui-ok-/.test(name)).map(([name,value,c])=>`${name} ${value} (hue ${c.h.toFixed(0)}, chroma ${c.C.toFixed(3)})`);

@@ -2,7 +2,7 @@
 import {dispatchOf,send} from '../agent/dispatch';
 
 const controls='button,input:not([type="hidden"]),textarea,select,a[href],summary,[tabindex],[contenteditable="true"]';
-const popovers='details[open]:is(.menu-select,.folio-ws,.folio-more,.folio-lang,.folio-theme,.folio-help,.top-lang),.ui-pop';
+const popovers='details[open]:is(.menu-select,.folio-ws,.folio-more,.folio-help),.ui-pop';
 type Kind='sheet'|'dialog'|'ask'|'palette'|'popover'|'toast'|'page'|'editor';
 type Surface={kind:Kind;root:HTMLElement};
 type Origin={root:HTMLElement;focus:Element|null;control:HTMLElement|null;cancelled?:boolean};
@@ -145,7 +145,6 @@ type Actions={
   escape:(surface:Surface,e:KeyboardEvent)=>void;
   paletteArrow:(key:'ArrowDown'|'ArrowUp',e:KeyboardEvent)=>void;
   releaseSpace:()=>void;
-  flushPaletteQuery:()=>void;
 };
 
 /** Observe releases on window before routing a fresh press at document capture. */
@@ -193,7 +192,6 @@ export function installPress(actions:Actions){
     const key=keyName(e),down=e.type==='keydown',surface=topSurface(key==='Escape'&&fresh.has(e));
     const inside=surface.root.contains(document.activeElement);
     if(key==='Enter'||key===' '){
-      if(key==='Enter'&&surface.kind==='palette'&&document.activeElement?.id==='command-search')actions.flushPaletteQuery();
       const control=buttonFor(surface,key);
       const origin=down?held.get(e.code||e.key):releases.get(e);
       const stale=!down&&(!origin||origin.cancelled||origin.root!==surface.root||origin.focus!==document.activeElement);

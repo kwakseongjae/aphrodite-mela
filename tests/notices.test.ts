@@ -460,6 +460,7 @@ test('every connected mark shows the logo of the agent whose change it counted, 
   const screen:Record<string,unknown>={connectionMode:()=>'connected',agentEndpoint:undefined,nativeDesktop:false,ui:(en:string)=>en,HUMAN:'human',lease:null,connectWrites:0,connectWriter:'',
     callerMarkHtml:(who:string)=>'<logo '+who+'>',allowedText:()=>'any agent',uiLanguage:'en',connectMarkHtml:(s:{holderMark:string})=>'mark['+s.holderMark+']',
     document:{querySelectorAll:(q:string)=>q==='[data-connect-writes]'?[{}]:q==='[data-connect-mark]'?[{set innerHTML(v:string){painted.push(v);}}]:[]},hydrateIconsIn:noop,render:noop,String};
+  screen.connectedPrograms=()=>screen.connectWriter?[screen.connectWriter]:[];screen.callerText=(who:string)=>who;
   editorCalls(['function bumpConnect(','function connectMarkNow('],screen);
   const mark=screen.connectMarkNow as ()=>string;
   assert.equal(mark(),'mark[]','nothing counted yet: no logo');

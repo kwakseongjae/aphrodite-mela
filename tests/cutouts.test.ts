@@ -14,11 +14,14 @@ test('six cutouts contain actual transparent and near-opaque pixels, not painted
  }
 });
 test('the app carries only the cut-out pictures a screen shows; the sculpture renders are kept in brand/, which is not built into it',()=>{
- const shown=['src/main.ts','src/workspace/home.ts','src/design/studio.ts'].map(f=>readFileSync(f,'utf8')).join(''),files=readdirSync('public/brand/cutouts').filter(f=>f!=='manifest.json');
+ const shown=['src/main.ts','src/workspace/home.ts','src/design/studio.ts'].map(f=>readFileSync(f,'utf8')).join(''),dir='public/brand/cutouts',files=existsSync(dir)?readdirSync(dir).filter(f=>f!=='manifest.json'):[]; // git keeps no empty folder, so a checkout may have none
  for(const file of files)assert.ok(shown.includes(file),`${file} is in the app and no screen shows it`);
- assert.deepEqual(JSON.parse(readFileSync('public/brand/cutouts/manifest.json','utf8')).assets.map((a:{file:string})=>a.file).sort(),files.sort());
+ if(files.length)assert.deepEqual(JSON.parse(readFileSync('public/brand/cutouts/manifest.json','utf8')).assets.map((a:{file:string})=>a.file).sort(),files.sort());
  assert.ok(!existsSync('public/brand/sculpture-v2')&&existsSync('brand/sculpture-v2/manifest.json'));
 });
+test('outside the Brand Kit the Venus is shown once, in the first-run window',()=>{
+ const main=readFileSync('src/main.ts','utf8'),home=readFileSync('src/workspace/home.ts','utf8');
+ assert.equal(main.split('cutouts/').length-1,1);assert.match(main,/function welcomeModal\(\)\{[^\n]*\/brand\/cutouts\/aphrodite\.png/);assert.doesNotMatch(home,/cutouts/);});
 test('custom logo is font-independent vector artwork',()=>{
  const lockup=readFileSync('brand/lockup.svg','utf8');
  assert.match(lockup,/fill-rule="evenodd"/);assert.match(lockup,/fill="#B48A32"/);

@@ -174,11 +174,11 @@ test('with a page seen on its own: it stays in view until it is the page deleted
   await press('page-view', {id: p2});
   assert.equal((await shown()).pageView, p2);
   // Ruling 6: the person stays on the page; when the page itself changes, it is drawn again with the change.
-  await rig.page.evaluate(() => { (document.querySelector('.page-view') as HTMLElement).dataset.n1c = 'before'; });
+  await rig.page.evaluate(() => { (document.querySelector('.page-view-body') as HTMLElement).dataset.n1c = 'before'; });
   const twin = await apply({page_id: p2, ops: [{op: 'duplicate', block_id: 'n1c-hero'}]});
   assert.equal(twin.ok, true, JSON.stringify(twin).slice(0, 400));
   assert.equal((await shown()).pageView, p2, 'still the same page, seen on its own');
-  assert.equal(await rig.page.evaluate(() => document.querySelectorAll('.page-view[data-n1c="before"]').length), 0, 'drawn again with the change');
+  assert.equal(await rig.page.evaluate(() => document.querySelectorAll('.page-view-body[data-n1c="before"]').length), 0, 'drawn again with the change');
   assert.equal(await rig.page.evaluate((id) => document.querySelectorAll(`.page-view[data-page-view="${id}"]`).length, p2), 1);
   let copy = '';
   for (const payload of [

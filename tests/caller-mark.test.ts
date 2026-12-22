@@ -1,6 +1,6 @@
 /**
- * 0.3-L4 ③: a program asking to edit is shown by its maker's own mark, the official file used as it was received
- * (owner, 2026-11-19): Claude's spark for Claude, OpenAI's blossom for Codex and ChatGPT, and a plain mark for any other.
+ * 0.3-L4 ③: a program asking to edit is shown by its maker's own mark, the official file used as it was received:
+ * Claude's spark for Claude, OpenAI's blossom for Codex and ChatGPT, and a plain mark for any other.
  */
 import {test} from 'node:test';
 import assert from 'node:assert/strict';

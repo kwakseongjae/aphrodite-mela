@@ -16,15 +16,16 @@ const group = (body: string, title = '') => `<section class="ui-props-group">${t
 const row = (name: string, value: string) => `<div class="ui-props-row"><span>${name}</span>${value}</div>`;
 
 /**
- * 속성 of a page, whatever kind it is: its name, 이 페이지만 보기, its size and position, a file's format, and one
- * sentence on how it is changed. `height` is the drawn height of a page that has one of its own.
+ * 속성 of a page, whatever kind it is: its name, 이 페이지만 보기, its size and position, a file's format, and, for
+ * a file or a page of blocks, one sentence on how it is changed (an html page is changed by asking an AI, the button at the top right). `height` is the drawn height of a page that has one of its own.
  */
 export function pageCardHtml(page: Page, frame: FrameLayout | undefined, height: number, l: Language): string {
   const t = (key: WordKey) => esc(word(key, l)), media = page.media, preset = framePresets.find(o => o.id === frame?.preset), size = (n: string) => `<strong>${n}</strong>`;
-  const wide = media || !preset || !frame ? size(String(media?.width ?? (frame ? frameWidth(frame) : ''))) : `<button type="button" class="ui-btn ui-btn-secondary" data-pop="frame-width" data-frame-preset="${esc(page.id)}" aria-haspopup="menu" aria-expanded="false">${esc(l === 'ko' ? preset.ko : preset.en)}${icon('chevron-down', 'ui-icon ui-icon-xs')}</button>`;
-  const place = row(t('item.width'), wide) + row(t('item.height'), size(media ? String(media.height) : isFreePage(page) ? String(height) : t('item.fits'))) + (frame ? row(t('item.position'), size(`${Math.round(frame.x)}, ${Math.round(frame.y)}`)) : '');
+  const wide = media || !preset || !frame ? size(String(media?.width ?? (frame ? frameWidth(frame) : ''))) : `<button type="button" class="ui-btn ui-btn-secondary" data-pop="frame-width" data-frame-preset="${esc(page.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${t('item.width')} · ${esc(l === 'ko' ? preset.ko : preset.en)}" data-tip="${esc(l === 'ko' ? preset.ko : preset.en)}"><span data-tip="${t('item.width')}">W</span><strong>${frameWidth(frame)}</strong>${icon('chevron-down', 'ui-icon ui-icon-xs ui-props-caret')}</button>`;
+  const letter = (mark: string, name: string, value: string) => `<div class="ui-props-row"><span data-tip="${name}" aria-label="${name}">${mark}</span>${value}</div>`, pair = (a: string, b: string) => `<div class="ui-props-pair">${a}${b}</div>`;
+  const place = (frame ? pair(letter('X', 'X', size(String(Math.round(frame.x)))), letter('Y', 'Y', size(String(Math.round(frame.y))))) : '') + pair(media || !preset || !frame ? letter('W', t('item.width'), wide) : wide, letter('H', t('item.height'), size(media ? String(media.height) : isFreePage(page) ? String(height) : t('item.fits'))));
   const file = media ? group(row(t('item.format'), size(esc((media.mime.split('/')[1] ?? '').toUpperCase()))) + (media.duration ? row(t('item.length'), size(`${Math.floor(media.duration / 60)}:${String(Math.round(media.duration % 60)).padStart(2, '0')}`)) : ''), t('item.file')) : '';
-  return `<div class="ui-props ui-card-page">${group(`<h2 class="ui-props-name">${esc(page.name)}</h2><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="page-view" data-id="${esc(page.id)}">${icon('eye', 'ui-icon ui-icon-sm')}<span>${t('frame.seeThisPageOnItsOwn')}</span></button>`)}${group(place, t('item.sizePlace'))}${file}<p class="ui-help">${t(media ? 'item.mediaWhy' : isFreePage(page) ? 'item.freeWhy' : 'msg.pickToEdit')}</p></div>`;
+  return `<div class="ui-props ui-card-page">${group(`<h2 class="ui-props-name">${esc(page.name)}</h2><button type="button" class="ui-btn ui-btn-secondary" data-action="page-view" data-id="${esc(page.id)}"><span>${t('frame.seeThisPageOnItsOwn')}</span></button>`)}${group(place, t('item.sizePlace'))}${file}${isFreePage(page) ? '' : `<p class="ui-help">${t(media ? 'item.mediaWhy' : 'msg.pickToEdit')}</p>`}</div>`;
 }
 
 /** 속성 of a block on an old section page: its words, its pictures, and its place among the others. `content` is the page's own language: what the page writes where a block says nothing. */
