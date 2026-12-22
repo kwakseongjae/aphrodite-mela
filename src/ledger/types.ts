@@ -49,6 +49,12 @@ export const MAX_REASON = 500;
  * someone other than the person would have brought an approval the board did not have. Approving is the person's alone.
  */
 export const APPROVAL_CLEARED = 'Approval cleared: only the person brings an approval back.';
+/** The reason a change was given, without that note: no screen shows an approval, so what a person reads does not speak of one. */
+export function reasonGiven(reason: string | undefined): string {
+  if (!reason || reason === APPROVAL_CLEARED) return '';
+  const note = ` · ${APPROVAL_CLEARED}`;
+  return reason.endsWith(note) ? reason.slice(0, -note.length) : reason;
+}
 /** Who clears an approval the library's edge finds stale, read or saved (0.3-R fix 1 #9): not the person, not an agent. */
 export const SYSTEM: Author = {kind: 'unknown', name: 'system'};
 /** Saved ledger budget per project. Local storage in a browser holds about five million characters for everything. */
