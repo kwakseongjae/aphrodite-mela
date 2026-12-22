@@ -6,11 +6,11 @@ import {railHtml,frameMenus,clusterRightHtml,type FrameState} from '../src/edito
 const base:FrameState={language:'en' as const,panelOpen:true,boardName:'Board',saveBadge:'',viewOnly:false,marks:'',zoom:100,empty:false,emptyWhy:'',view:'chat' as const,panelPin:false,cardPin:false};
 const menuState={language:'en' as const,panelOpen:true,viewOnly:false,media:false,theme:'system'};
 
-test('the rail holds the tools that add, each opening its menu, then 빠른 실행, and a separate "…"; no mode switch (0.3-N4: the Dev view is the card\'s 코드 tab)',()=>{
+test('the rail holds the tools that add, each opening its menu, then 빠른 실행, and "…"; no mode switch (0.3-N4: the Dev view is the card\'s 코드 tab)',()=>{
   for(const language of ['en','ko'] as const){
     const html=railHtml({...base,language});
     assert.deepEqual([...html.matchAll(/data-pop="([^"]+)"/g)].map(m=>m[1]),['rail-new','rail-file','rail-more']);
-    assert.match(html,/class="ui-rail-pill"[\s\S]*data-action="commands"[\s\S]*<\/div><button[^>]*class="ui-rail-btn ui-rail-more"/,'"…" sits outside the pill');
+    assert.match(html,/class="ui-rail-pill"[\s\S]*data-action="commands"[\s\S]*<button[^>]*class="ui-rail-btn ui-rail-more"[\s\S]*<\/div><\/nav>$/,'one box holds them all, "…" last');
     assert.doesNotMatch(html,/개발|모드|[Mm]ode\b|data-action="editor-mode"/);
     for(const m of html.matchAll(/<button[^>]*>/g))assert.match(m[0],/aria-label="[^"]+" data-tip="[^"]+"/,'an icon-only control says its name');
     // 0.3-N5: icons only; the tooltip names the tool and the round background shows the open menu.

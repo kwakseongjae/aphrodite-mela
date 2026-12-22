@@ -11,21 +11,21 @@
 /* The command palette, inside the dialog frame (src/editor/command-palette.ts). */
 
 /* The toast stack (#toast in index.html, src/design/toasts.ts): low in the middle, on the board and on Home. */
-.ui-toast-stack { position: fixed; left: 50%; bottom: var(--ui-space-5); transform: translateX(-50%); z-index: 100; display: grid; justify-items: center; gap: var(--ui-space-2); max-width: calc(var(--ui-control-lg) * 13); pointer-events: none; font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); word-break: keep-all; }.ui-toast-stack > .ui-toast { appearance: none; margin: 0; border: 0; font: inherit; text-align: left; cursor: default; pointer-events: auto; max-width: 100%; height: auto; min-height: var(--ui-control-lg); padding: var(--ui-space-2) var(--ui-space-4); animation: ui-toast-in var(--ui-dur) var(--ui-ease); }
+.ui-toast-stack { position: fixed; left: 50%; bottom: var(--ui-space-5); transform: translateX(-50%); z-index: 100; display: grid; justify-items: center; gap: var(--ui-space-2); max-width: calc(var(--ui-control-lg) * 13); pointer-events: none; font-family: var(--ui-font-sans); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); word-break: keep-all; }.ui-toast-stack > .ui-toast { appearance: none; margin: 0; border: 0; font: inherit; text-align: left; cursor: default; pointer-events: auto; max-width: 100%; height: auto; min-height: var(--ui-control-lg); padding: var(--ui-space-2) var(--ui-space-4); animation: ui-toast-in var(--ui-dur) var(--ui-ease); }
 .ui-toast-stack > .ui-toast.ui-toast-undo { padding-right: var(--ui-space-2); }
 .ui-toast-text { min-width: 0; }
 .ui-toast > .ui-toast-text { appearance: none; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }
 .ui-toast > .ui-toast-text:focus-visible { outline: var(--ui-ring) solid var(--ui-focus); outline-offset: var(--ui-ring); }
-.ui-toast > .toast-undo { flex-shrink: 0; height: var(--ui-control-sm); font-weight: var(--ui-w-semibold); }
+.ui-toast > .toast-undo { flex-shrink: 0; height: var(--ui-control-sm); font-weight: var(--ui-w-medium); }
 .ui-toast-count { font-family: var(--ui-font-mono); font-size: var(--ui-text-11); opacity: 0.7; }
 @keyframes ui-toast-in { from { opacity: 0; transform: translateY(var(--ui-space-2)); } }
 
 /* The update card, bottom left (src/update-notice.ts, src/editor/updates.ts). */
-.ui-update-layer { position: fixed; left: var(--ui-space-4); bottom: var(--ui-space-4); z-index: 45; max-width: calc(100vw - var(--ui-space-6)); font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); word-break: keep-all; }
+.ui-update-layer { position: fixed; left: var(--ui-space-4); bottom: var(--ui-space-4); z-index: 45; max-width: calc(100vw - var(--ui-space-6)); font-family: var(--ui-font-sans); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-1); word-break: keep-all; }
 /* The card (src/ui/notices.ts noticeCardHtml): one, in the lower left, until the person decides. The new version is the one it tells. */
 .ui-card.ui-notice-card { position: relative; width: calc(var(--ui-control-lg) * 7 + var(--ui-space-4)); max-width: 100%; padding: var(--ui-space-4); box-shadow: var(--ui-shadow-window); }
 .ui-update > .update-close { position: absolute; top: var(--ui-space-2); right: var(--ui-space-2); }
-.ui-update-version { display: block; margin-top: var(--ui-space-1); font-size: var(--ui-text-28); line-height: var(--ui-lh-28); letter-spacing: var(--ui-track-28); font-weight: var(--ui-w-semibold); font-variant-numeric: tabular-nums; }
+.ui-update-version { display: block; margin-top: var(--ui-space-1); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); font-weight: var(--ui-w-medium); font-variant-numeric: tabular-nums; }
 .ui-update-line { margin: var(--ui-space-2) 0 var(--ui-space-3); color: var(--ui-text-2); }
 .ui-update[data-state="failed"] .ui-update-line { color: var(--ui-danger-text); }
 .ui-update > .ui-progress { margin: 0 0 var(--ui-space-3); }
@@ -40,17 +40,16 @@
 
 /* The first-run sheet (src/workspace/onboarding.ts). */
 .ui-welcome { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-4); font-family: var(--ui-font-sans); }
-.ui-welcome-art { display: block; margin: 0 0 var(--ui-space-3); mix-blend-mode: var(--ui-art-blend); }
 
 /* The files dialog's body (src/workspace/vault.ts). */
-.ui-vault { display: flex; flex-direction: column; gap: var(--ui-space-3); font-family: var(--ui-font-sans); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); color: var(--ui-text-1); word-break: keep-all; }
+.ui-vault { display: flex; flex-direction: column; gap: var(--ui-space-3); font-family: var(--ui-font-sans); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-1); word-break: keep-all; }
 .ui-vault > .ui-help { margin: 0; }
 .ui-vault-actions { display: flex; flex-wrap: wrap; gap: var(--ui-space-2); }
 .ui-vault-files { display: flex; flex-direction: column; gap: var(--ui-space-2); }
 .ui-vault-file { display: flex; align-items: center; gap: var(--ui-space-3); padding: var(--ui-space-3) var(--ui-space-3) var(--ui-space-3) var(--ui-space-4); border: var(--ui-hairline) solid var(--ui-line); border-radius: var(--ui-radius-2); background: var(--ui-bg-panel); }
 .ui-vault-file > .ui-icon { color: var(--ui-text-2); }
 .ui-vault-file-text { flex: 1 1 auto; min-width: 0; }
-.ui-vault-file-text > strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ui-w-semibold); }
+.ui-vault-file-text > strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--ui-w-medium); }
 .ui-vault-file-text > small { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-vault-file-actions { display: inline-flex; gap: var(--ui-space-1); }
 
@@ -63,11 +62,11 @@
 .ui-modal.ui-keys-modal.has-more::after { opacity: 1; }
 .ui-keys-sheet { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-space-1) var(--ui-space-6); font-family: var(--ui-font-sans); word-break: keep-all; }
 .ui-keys-col { display: flex; flex-direction: column; gap: var(--ui-space-4); min-width: 0; }
-.ui-keys-h { margin: 0 0 var(--ui-space-1); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); font-weight: var(--ui-w-semibold); color: var(--ui-text-2); }
+.ui-keys-h { margin: 0 0 var(--ui-space-1); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); font-weight: var(--ui-w-medium); color: var(--ui-text-2); }
 .ui-keys-list { margin: 0; }
 .ui-keys-row { display: flex; align-items: center; justify-content: space-between; gap: var(--ui-space-3); min-height: calc(var(--ui-control-md) - var(--ui-ring)); border-bottom: var(--ui-hairline) solid var(--ui-line); }
 .ui-keys-row:last-child { border-bottom: 0; }
-.ui-keys-row dt { min-width: 0; font-size: var(--ui-text-13); line-height: calc(var(--ui-lh-13) - var(--ui-ring)); color: var(--ui-text-1); }
+.ui-keys-row dt { min-width: 0; font-size: var(--ui-text-12); line-height: calc(var(--ui-lh-12) - var(--ui-ring)); color: var(--ui-text-1); }
 .ui-keys-row dd { margin: 0; display: flex; align-items: center; gap: calc(var(--ui-space-1) + var(--ui-ring)); flex-shrink: 0; }
 .ui-keys-row dd.ui-keys-seq { gap: calc(var(--ui-space-1) + var(--ui-ring)); }
 .ui-keys-alt { display: inline-flex; align-items: center; gap: var(--ui-space-1); }

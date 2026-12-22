@@ -107,7 +107,7 @@ export const words={
   'connection.changes':pair("changes","변경"),
   'connection.anAgent':pair("An agent","에이전트"),
   'frame.addPage':pair("Add page","페이지 추가"),
-  'frame.emptyHint':pair("Drop pictures or videos here, or let an agent put pages on it.","그림이나 영상을 여기에 끌어다 놓거나, 에이전트가 페이지를 올리게 하세요."),
+  'frame.emptyHint':pair("Drop pictures or videos here, or ask an agent to put pages on this board.","그림이나 영상을 끌어다 놓거나, 에이전트에게 페이지를 부탁해 주세요."),
   'frame.emptyTitle':pair("This board is empty.","아직 빈 보드예요."),
   'frame.discard':pair("Discard","버리기"),
   'frame.keepAsPage':pair("Keep as page","페이지로 유지"),

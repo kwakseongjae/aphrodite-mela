@@ -340,6 +340,27 @@ document.addEventListener('paste',e=>{
   const space=spaceEl();if(!space)return;
   void putMedia(files,screenToWorld(camera,{x:space.clientWidth/3,y:space.clientHeight/3}),d,'media:paste');
 });
+/**
+ * Home's cards show the boards' own pages, small and still: each is drawn when its card comes near the window, in a frame that
+ * runs no script and takes no input, at its size on the board and scaled into its place.
+ */
+let homeSight:IntersectionObserver|undefined;
+function mountHomePages(){
+  homeSight?.disconnect();
+  homeSight=new IntersectionObserver(seen=>{for(const s of seen)if(s.isIntersecting){homeSight?.unobserve(s.target);void drawHomePage(s.target as HTMLElement).catch(()=>{});}},{rootMargin:'200px'});
+  for(const slot of app.querySelectorAll<HTMLElement>('[data-home-page]:not([data-drawn])'))homeSight.observe(slot);
+}
+async function drawHomePage(slot:HTMLElement){
+  const p=library.entries.find(e=>e.project.id===slot.closest<HTMLElement>('[data-project-id]')?.dataset.projectId)?.project,page=p?.pages.find(x=>x.id===slot.dataset.pageId);
+  if(!p||!page||slot.dataset.drawn)return;
+  slot.dataset.drawn='1';
+  const f=p.space?.frames[page.id],w=page.media?.width??(f?frameWidth(f):1440),h=page.media?.height??f?.height??FREE_PAGE_HEIGHT,sheet=document.createElement('span'),fit=()=>{const s=Math.min(slot.clientWidth/w,slot.clientHeight/h)||0;sheet.style.cssText=`width:${w}px;height:${h}px;transform:translate(-50%,-50%) scale(${s})`;};
+  sheet.className='ui-home-sheet';sheet.inert=true;slot.replaceChildren(sheet);fit();new ResizeObserver(fit).observe(slot);
+  if(page.media){const url=page.media.mime.startsWith('video/')?undefined:await frameHost.mediaUrl(page.media.src.slice('media:'.length));if(url)sheet.innerHTML=`<img src="${esc(url)}" alt="">`;return;}
+  if(isBlankPage(page))return;
+  if(isFreePage(page)){const frame=await freePageFrame(page,'ui-home-frame',made=>{made.setAttribute('sandbox','');made.tabIndex=-1;});if(!frame||!sheet.isConnected)return;await loadFreePage(frame,page,frameKey(page.id,page.html),frameHost);sheet.append(frame);return;}
+  const frame=document.createElement('iframe');frame.className='ui-home-frame';frame.title=page.name;frame.tabIndex=-1;frame.setAttribute('sandbox','');sheet.append(frame);mountPagePreview(frame,p,page);
+}
 function mountPagePreview(frame:HTMLIFrameElement,p:Project,page:Page){const html=pageHtml(p,page);if(nativeDesktop)mountNativePreview(frame,html);else frame.srcdoc=html;}
 let uiLanguage:Language='en';try{uiLanguage=readUiLanguage(store,detectUiLanguage(navigator.language));}catch{}
 let workspaces:WorkspaceBook=readWorkspaces(store,uiLanguage);
@@ -1077,12 +1098,12 @@ function hubRefresh(d?:Dispatch){
   if(hubView==='list')grid.setAttribute('role','list');else grid.removeAttribute('role');
   const title=document.querySelector('#folio-project-title');
   const ws=workspaces.activeId;
-  if(title)title.innerHTML=`${esc(t.titles[hubFilter==='recent'?0:hubFilter==='pinned'?1:2])}<span> / ${visibleEntries(library,hubFilter,'',ws).length.toString().padStart(2,'0')}</span>`;
+  if(title)title.innerHTML=`${esc(t.titles[hubFilter==='recent'?0:hubFilter==='pinned'?1:2])}<span>${visibleEntries(library,hubFilter,'',ws).length}</span>`;
   const scoped=library.entries.filter(e=>(e.workspaceId??DEFAULT_WORKSPACE_ID)===ws);
   const counts={recent:scoped.filter(e=>!e.archived).length,pinned:scoped.filter(e=>!e.archived&&e.pinned).length,archived:scoped.filter(e=>e.archived).length};
   document.querySelectorAll<HTMLElement>('[data-action="hub-filter"]').forEach(b=>{const small=b.querySelector('small');const key=b.dataset.filter as keyof typeof counts;if(small&&key in counts)small.textContent=String(counts[key]);});
   syncKeyedChildren(grid,projectCards(library,hubFilter,hubQuery,uiLanguage,hubView,ws,workspaces),'data-project-id',hubCardCache);
-  paintHomeLocks();hydrateIcons();syncStateAttributes();
+  paintHomeLocks();hydrateIcons();mountHomePages();syncStateAttributes();
 }
 function render(d?:Dispatch) {
   // Only onto the block the inspector was drawn for: the field's change saves onto the selection.
@@ -1093,7 +1114,7 @@ function render(d?:Dispatch) {
      check is cheap and self-limiting: once it is here, `libraryRuntimeReady` is true for good. */
   if(!libraryRuntimeReady()&&needsLibraryRuntime(project))void loadLibraryRuntime().then(()=>render(d));
   document.documentElement.lang=uiLanguage;
-  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(true),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();hydrateIcons();syncStateAttributes();return;}
+  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(true),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();hydrateIcons();mountHomePages();syncStateAttributes();return;}
   const page = currentPage(project);
   syncPagePick();
   // A board is one project's: what the person had gone into, and the frames kept by page id, stay with it (a copy has the same ids).
@@ -1104,7 +1125,6 @@ function render(d?:Dispatch) {
   const lockSlot=pageViewRoot.querySelector<HTMLElement>('[data-page-lock]');
   if(lockSlot)paintBoardLock(lockSlot,project.id);
   ensureSpace(project);const activeFrame=project.space!.frames[page.id];device=activeFrame.preset==='mobile'?'mobile':'desktop';
-  const presetIcon:Record<FramePreset,string>={desktop:icon('monitor'),tablet:icon('tablet'),mobile:icon('smartphone'),custom:icon('monitor')};
   // 0.3-L4b: the untouched starter page is not drawn or listed, and the section tools wait for a section page (src/editor/starter.ts).
   const sections=hasSectionPage(project),shown=visiblePages(project);
   const fs:FrameState={language:uiLanguage,panelOpen:panelIsOpen(),boardName:project.name,saveBadge:saveBadge(saves.badge),viewOnly:viewOnlyNow(),marks:marksHtml(),zoom,empty:!shown.length,emptyWhy:nothingToSee(uiLanguage==='ko'),view:panelView,panelPin:pins.panel,cardPin:pins.card};
@@ -1112,10 +1132,11 @@ function render(d?:Dispatch) {
   <div class="studio" data-keep="studio" data-panel="${bare?'bare':panelIsOpen()?'open':'folded'}" data-panel-pin="${pins.panel}" data-card="${cardState()}" data-card-arriving="${cardArriving}" data-card-pin="${pins.card}">
     <main class="workbench" data-keep="workbench">
 
-      <div class="canvas-scroll space ui-floor" id="canvas-scroll" data-keep="space" data-tool="${dockTool}"><div class="space-world" id="space-world" data-keep="world">${project.pages.map(p=>{const f=project.space!.frames[p.id];const active=p.id===page.id;const w=frameWidth(f);const free=isFreePage(p),media=p.kind==='media'?p.media:undefined,item=free||!!media;return `<section class="space-frame ui-board-page ${active?'active':''} ${pagePicked===p.id?'is-picked':''} ${p.proposal?'proposal':''} ${enteredPage===p.id?'entered':''}" data-page-id="${esc(p.id)}"${isStarterPage(project,p)?' hidden':''} data-keep="frame:${esc(p.id)}" style="left:${f.x}px;top:${f.y}px;width:${w}px"><header class="frame-head ui-frame-head"><button type="button" class="frame-name" data-action="page" data-id="${esc(p.id)}" data-frame-handle="${esc(p.id)}" data-tip="${word('frame.handleHint',uiLanguage)}">${media?icon(media.mime.startsWith('video/')?'play':'image'):free?icon('file-code-2'):presetIcon[f.preset]}<span class="ui-frame-name">${esc(p.name)}</span>${p.proposal?`<em class="frame-proposal ui-pill ui-pill-agent">${word('frame.proposal',uiLanguage)} · ${esc(p.proposal.label)}</em>`:''}</button><span class="frame-meta">${frameSizeHtml(p,f,w,active&&!media,item)}</span>${p.proposal?`<span class="frame-proposal-actions"><button type="button" class="ui-btn ui-btn-primary" data-action="proposal-accept" data-id="${esc(p.id)}">${word('frame.useThis',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="proposal-keep" data-id="${esc(p.id)}">${word('frame.keepAsPage',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-quiet" data-action="proposal-discard" data-id="${esc(p.id)}">${word('frame.discard',uiLanguage)}</button></span>`:''}</header>${free?freePageItem(p,f):media?mediaItem(p,media,f):''}${active?`<div class="design-page" id="design-canvas" style="${esc(themeVars(project))}"${item?' hidden':''}></div>`:item?'':`<div class="design-page design-page-inert" style="${esc(themeVars(project))}">${renderTree(p.blocks,project)}</div>`}</section>`;}).join('')}</div></div>
+      <div class="canvas-scroll space ui-floor" id="canvas-scroll" data-keep="space" data-tool="${dockTool}"><div class="space-world" id="space-world" data-keep="world">${project.pages.map(p=>{const f=project.space!.frames[p.id];const active=p.id===page.id;const w=frameWidth(f);const free=isFreePage(p),media=p.kind==='media'?p.media:undefined,item=free||!!media;return `<section class="space-frame ui-board-page ${active?'active':''} ${pagePicked===p.id?'is-picked':''} ${p.proposal?'proposal':''} ${enteredPage===p.id?'entered':''}" data-page-id="${esc(p.id)}"${isStarterPage(project,p)?' hidden':''} data-keep="frame:${esc(p.id)}" style="left:${f.x}px;top:${f.y}px;width:${w}px"><header class="frame-head ui-frame-head"><button type="button" class="frame-name" data-action="page" data-id="${esc(p.id)}" data-frame-handle="${esc(p.id)}" data-tip="${word('frame.handleHint',uiLanguage)}">${pageNoHtml(p.id)}<span class="ui-frame-name">${esc(p.name)}</span>${p.proposal?`<em class="frame-proposal ui-pill ui-pill-agent">${word('frame.proposal',uiLanguage)} · ${esc(p.proposal.label)}</em>`:''}</button><span class="frame-meta">${frameSizeHtml(p,f,w,active&&!media,item)}</span>${p.proposal?`<span class="frame-proposal-actions"><button type="button" class="ui-btn ui-btn-primary" data-action="proposal-accept" data-id="${esc(p.id)}">${word('frame.useThis',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="proposal-keep" data-id="${esc(p.id)}">${word('frame.keepAsPage',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-quiet" data-action="proposal-discard" data-id="${esc(p.id)}">${word('frame.discard',uiLanguage)}</button></span>`:''}</header>${free?freePageItem(p,f):media?mediaItem(p,media,f):''}${active?`<div class="design-page" id="design-canvas" style="${esc(themeVars(project))}"${item?' hidden':''}></div>`:item?'':`<div class="design-page design-page-inert" style="${esc(themeVars(project))}">${renderTree(p.blocks,project)}</div>`}</section>`;}).join('')}</div></div>
 
-      ${shown.length?'':`<div class="board-empty ui-empty" role="note">${icon('upload','ui-icon ui-icon-lg')}<p class="ui-empty-title">${word('frame.emptyTitle',uiLanguage)}</p><p class="ui-empty-text">${word('frame.emptyHint',uiLanguage)}</p></div>`}
+      ${shown.length?'':`<div class="board-empty ui-empty" role="note"><p class="ui-empty-text">${word('frame.emptyHint',uiLanguage)}</p><div class="ui-empty-actions"><button type="button" class="ui-btn ui-btn-secondary" data-pop="rail-file" aria-haspopup="menu" aria-expanded="false">${word('rail.file',uiLanguage)}</button><button type="button" class="ui-btn ui-btn-secondary" data-action="agent-connect">${word('chat.connect',uiLanguage)}</button></div></div>`}
     </main>
+    <div class="ui-topbar" aria-hidden="true"></div>
     ${clusterLeftHtml(fs)}
     ${clusterRightHtml(fs)}
     ${railHtml(fs)}
@@ -1169,6 +1190,9 @@ let pagePicked='';
 function frameSizeHtml(p:Page,f:FrameLayout,w:number,menu:boolean,item:boolean){const text=`${w} × ${item?f.height??FREE_PAGE_HEIGHT:word('frame.autoHeight',uiLanguage)}`;return menu?`<button type="button" class="ui-frame-size ui-frame-size-btn" data-pop="frame-width" data-frame-preset="${esc(p.id)}" aria-haspopup="menu" aria-expanded="false" aria-label="${esc(word('frame.widthMenu',uiLanguage))} · ${esc(text)}" data-tip="${esc(word('frame.widthMenu',uiLanguage))}">${esc(text)}</button>`:`<span class="ui-frame-size">${esc(text)}</span>`;}
 /** The page width menu: the widths a page can take, the current one checked. */
 function widthMenuHtml(){const page=currentPage(project),f=project.space?.frames[page.id];if(!f)return '';return `<p class="ui-menu-label">${esc(word('frame.widthMenu',uiLanguage))}</p>${framePresets.map(o=>`<button type="button" class="ui-menu-item ui-checkable" role="menuitemradio" aria-checked="${o.id===f.preset}" data-action="frame-preset" data-id="${esc(page.id)}" data-preset="${o.id}"><span>${esc(uiLanguage==='ko'?o.ko:o.en)}</span>${o.id===f.preset?checkMark():''}</button>`).join('')}`;}
+/** A page's number on this board, the same in its label, the list, what agents did and the request: how people name one of several ("the second one"). A page alone has none. */
+function pageNo(id:string){const all=visiblePages(project),at=all.findIndex(p=>p.id===id);return all.length>1&&at>=0?at+1:undefined;}
+function pageNoHtml(id:string){const n=pageNo(id);return n?`<b class="ui-frame-no">${n}</b>`:'';}
 /** Reads the picked page off the card and the selection. */
 function syncPagePick(){const page=shownPage(project),next=screen==='editor'&&cardOpen&&!cardLeaving&&!bare&&!isStarterPage(project,page)&&!page.blocks.some(b=>b.id===selected)?page.id:'';if(next!==pagePicked){pagePicked=next;paintPagePick();}}
 /** Shows which page is picked, without drawing the board again. */
@@ -1218,15 +1242,16 @@ function panelBodyHtml(shown:Page[],page:Page,sections:boolean){
   const l=uiLanguage;
   if(panelView==='chat'){
     const connected=agentConnected(),done=agentWork().slice(-30).reverse();
-    if(!connected&&!done.length)return `<div class="ui-empty ui-frame-chat-none">${icon('message-square','ui-icon ui-icon-lg')}<p class="ui-empty-title">${esc(word('chat.none',l))}</p><p class="ui-empty-text">${esc(word('chat.noneText',l))}</p><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect">${icon('unplug','ui-icon ui-icon-sm')}<span>${esc(word('chat.connect',l))}</span></button></div>`;
-    const time=(at:string)=>{const d=new Date(at);return Number.isNaN(d.getTime())?'':d.toLocaleTimeString(l==='ko'?'ko-KR':'en-US',{hour:'2-digit',minute:'2-digit'});};
-    const where=(c:Change)=>{const p=project.pages.find(x=>x.id===c.anchors.pages[0]);return p?`<span class="ui-chip">${esc(p.name)}</span>`:'';};
-    return `<div class="ui-frame-chat"><div class="ui-frame-chat-agent">${connected?`<span class="status-dot" aria-hidden="true"></span><strong>${esc(allowedText())}</strong><span class="ui-frame-chat-meta">${esc(word('chat.terminal',l))}</span>`:`<span class="ui-frame-chat-meta">${esc(word('chat.none',l))}</span>`}${connected?`<button type="button" class="ui-icon-btn" data-action="agent-connect" aria-label="${esc(word('chat.manage',l))}" data-tip="${esc(word('chat.manage',l))}">${icon('unplug','ui-icon ui-icon-sm')}</button>`:`<button type="button" class="ui-btn ui-btn-secondary" data-action="agent-connect">${esc(word('chat.connect',l))}</button>`}</div><p class="ui-caps">${esc(word('chat.done',l))}</p>${done.length?`<ol class="ui-frame-chat-list">${done.map(c=>`<li>${icon('check','ui-icon ui-icon-sm')}<div><strong>${esc(c.reason||c.source)}</strong><span>${esc(describeCaller(c.author.name).name)}</span><span class="ui-frame-chat-meta">${where(c)}<time>${esc(time(c.at))}</time></span></div></li>`).join('')}</ol>`:`<p class="ui-empty-text">${esc(word('chat.nothing',l))}</p>`}</div>`;
+    if(!connected&&!done.length)return `<div class="ui-empty ui-frame-chat-none"><p class="ui-empty-title">${esc(word('chat.none',l))}</p><p class="ui-empty-text">${esc(word('chat.noneText',l))}</p><button type="button" class="ui-btn ui-btn-secondary ui-btn-md" data-action="agent-connect"><span>${esc(word('chat.connect',l))}</span></button></div>`;
+    const time=(at:string)=>{const d=new Date(at),lang=l==='ko'?'ko-KR':'en-US';return Number.isNaN(d.getTime())?'':d.toDateString()===new Date().toDateString()?d.toLocaleTimeString(lang,{hour:'numeric',minute:'2-digit'}):d.toLocaleDateString(lang,{month:'long',day:'numeric'});};
+    // One row a change: what was done, then the page by its number and name, who and when. A row whose page is still here goes to it.
+    const rowOf=(c:Change)=>{const p=shown.find(x=>x.id===c.anchors.pages[0]),body=`<strong>${esc(c.reason||c.source)}</strong><span class="ui-frame-chat-meta">${p?`<span class="ui-frame-chat-page">${pageNoHtml(p.id)}${esc(p.name)}</span>`:''}<span>${esc(describeCaller(c.author.name).name)}</span><time>${esc(time(c.at))}</time></span>`;return p?`<button type="button" class="ui-row" data-action="page" data-nav="fit" data-id="${esc(p.id)}">${body}</button>`:`<div class="ui-row">${body}</div>`;};
+    return `<div class="ui-frame-chat"><div class="ui-frame-chat-agent">${connected?`<span class="status-dot" aria-hidden="true"></span><strong>${esc(allowedText())}</strong><span class="ui-frame-chat-meta">${esc(word('chat.terminal',l))}</span>`:`<span class="ui-frame-chat-meta">${esc(word('chat.none',l))}</span>`}${connected?`<button type="button" class="ui-icon-btn" data-action="agent-connect" aria-label="${esc(word('chat.manage',l))}" data-tip="${esc(word('chat.manage',l))}">${icon('unplug','ui-icon ui-icon-sm')}</button>`:`<button type="button" class="ui-btn ui-btn-secondary" data-action="agent-connect">${esc(word('chat.connect',l))}</button>`}</div>${done.length?`<ol class="ui-frame-chat-list" aria-label="${esc(word('chat.done',l))}">${done.map(c=>`<li>${rowOf(c)}</li>`).join('')}</ol>`:`<p class="ui-empty-text">${esc(word('chat.nothing',l))}</p>`}</div>`;
   }
   if(panelView==='layers'){
     const blocks=page.blocks.length&&!isFreePage(page)&&!page.media?`<div class="section-label ui-list-head"><span class="ui-list-title">${esc(word('layers.blocks',l))}</span></div><div class="layers-blocks">${libraryHtml('layers')}</div>`:'';
     return `<div class="section-label ui-list-head"><span class="ui-list-title">${esc(word('layers.title',l))}</span><span class="ui-list-count">${shown.length}</span><button class="tiny-button ui-icon-btn" data-action="new-frame" aria-label="${word('frame.addPage',uiLanguage)}" data-tip="${word('frame.addPage',uiLanguage)}">${icon('plus','ui-icon ui-icon-sm')}</button></div>
-      <div class="pages-list">${shown.map(p => `<div class="page-row ${p.id === page.id ? 'active' : ''}"><button class="ui-row ui-row-md" data-action="page" data-nav="fit" data-id="${esc(p.id)}" aria-current="${p.id === page.id}">${p.media?icon(p.media.mime.startsWith('video/')?'play':'image','ui-icon ui-icon-sm'):p.kind==='html'?icon('file-code-2','ui-icon ui-icon-sm'):icon('file','ui-icon ui-icon-sm')}<span class="ui-row-name">${esc(p.name)}</span><span class="ui-row-meta ui-mono">${pageKindTag(p)}</span></button>${p.id === page.id ? `<button class="ui-icon-btn" data-action="page-menu" aria-label="${control('Page options')}" data-tip="${control('Page options')}">${icon('ellipsis','ui-icon ui-icon-sm')}</button>` : ''}</div>`).join('')}</div>${blocks}`;
+      <div class="pages-list">${shown.map(p => `<div class="page-row ${p.id === page.id ? 'active' : ''}"><button class="ui-row ui-row-md" data-action="page" data-nav="fit" data-id="${esc(p.id)}" aria-current="${p.id === page.id}">${pageNoHtml(p.id)||icon(p.media?p.media.mime.startsWith('video/')?'play':'image':'file-code-2','ui-icon')}<span class="ui-row-name">${esc(p.name)}</span><span class="ui-row-meta ui-mono">${pageKindTag(p)}</span></button>${p.id === page.id ? `<button class="ui-icon-btn" data-action="page-menu" aria-label="${control('Page options')}" data-tip="${control('Page options')}">${icon('ellipsis','ui-icon ui-icon-sm')}</button>` : ''}</div>`).join('')}</div>${blocks}`;
   }
   const media=project.pages.filter(p=>p.media&&!isStarterPage(project,p));
   const subTab=assetsTab();
@@ -1905,7 +1930,7 @@ function highlightQuick(row:HTMLElement){
 // The pointer carries the highlight: one row is lit at a time, and a row that cannot run is not.
 document.addEventListener('pointermove',e=>{const row=(e.target as HTMLElement).closest?.<HTMLElement>('#command-list [data-palette]');if(row&&!row.classList.contains('is-active')&&row.getAttribute('aria-disabled')!=='true')highlightQuick(row);});
 
-function welcomeModal(){showModal(word('welcome.title',uiLanguage),word('welcome.what',uiLanguage),welcomeHtml(uiLanguage),false,`<img class="ui-welcome-art" src="/brand/cutouts/aphrodite.png" alt="" width="120" height="120">`);}
+function welcomeModal(){showModal(word('welcome.title',uiLanguage),word('welcome.what',uiLanguage),welcomeHtml(uiLanguage));}
 function markWelcomed(){onboarding={...onboarding,welcomed:true};writeOnboarding(store,onboarding);syncStateAttributes();}
 window.addEventListener('resize',()=>syncKeysFade());
 document.addEventListener('toggle',e=>{
@@ -2430,7 +2455,7 @@ function applyCamera(d?:Dispatch){
 }
 function frameBoxes(){return [...document.querySelectorAll<HTMLElement>('.space-frame:not([hidden])')].map(el=>{const f=project.space?.frames[el.dataset.pageId!];return {x:f?.x??0,y:f?.y??0,width:el.offsetWidth,height:Math.max(200,el.offsetHeight),id:el.dataset.pageId!};});}
 /** What of the board the floating frame leaves open: a fit puts the pages there, not under the panel, the rail, the top or the card when it is showing. */
-function viewInsets(){const s=app.querySelector<HTMLElement>('.studio'),w=(sel:string)=>app.querySelector<HTMLElement>(sel)?.getBoundingClientRect().width??0;const open=s?.dataset.panel==='open',panel=open&&s.dataset.panelPin!=='true'?w('.ui-frame-panel')+12:0,bareOnly=s?.dataset.panel==='bare';return bareOnly?{left:0,top:0,right:0,bottom:0}:{left:panel+w('.ui-rail')+12,top:64,right:(s?.dataset.card==='shown'||s?.dataset.card==='leaving')&&s.dataset.cardPin!=='true'?w('.ui-frame-card')+12:0,bottom:16};}
+function viewInsets(){const s=app.querySelector<HTMLElement>('.studio'),w=(sel:string)=>app.querySelector<HTMLElement>(sel)?.getBoundingClientRect().width??0;const open=s?.dataset.panel==='open',panel=open&&s.dataset.panelPin!=='true'?w('.ui-frame-panel')+12:0,bareOnly=s?.dataset.panel==='bare';return bareOnly?{left:0,top:0,right:0,bottom:0}:{left:panel+w('.ui-rail')+12,top:48,right:(s?.dataset.card==='shown'||s?.dataset.card==='leaving')&&s.dataset.cardPin!=='true'?w('.ui-frame-card')+12:0,bottom:16};}
 function fitInto(box:{x:number;y:number;width:number;height:number},space:HTMLElement,pad:number){const i=viewInsets(),c=fitCamera(box,{width:Math.max(200,space.clientWidth-i.left-i.right),height:Math.max(160,space.clientHeight-i.top-i.bottom)},pad);return {...c,x:c.x+i.left,y:c.y+i.top};}
 function fitAll(d?:Dispatch){const space=spaceEl();if(!space)return false;const box=unionBox(frameBoxes());if(!box)return false;camera=fitInto(box,space,60);applyCamera(d);return true;}
 function fitFrame(pageId:string,d?:Dispatch){const space=spaceEl();if(!space)return false;const box=frameBoxes().find(b=>b.id===pageId);if(!box)return false;camera=fitInto(box,space,48);applyCamera(d);return true;}

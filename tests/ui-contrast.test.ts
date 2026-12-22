@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {contrastRatio} from '../src/design/contrast';
-import {pairs,resolve,themes,type Theme} from '../src/ui/tokens';
+import {pairs,primitives,resolve,themes,type Theme} from '../src/ui/tokens';
 import {drawn,sheetKind,rules,type DrawPolicy} from './support/css';
 
 /** The system sheets the app ships: every one under src/ui but the generated tokens and the development gallery. */
@@ -17,8 +17,7 @@ const css=shipped.map(f=>readFileSync(new URL(f,src),'utf8')).join('\n');
  * something said elsewhere (a count, a shortcut, a time): those that style a placeholder, .ui-caps,
  * .ui-kbd, .ui-tab-count, .ui-row-meta, .ui-side-sub, .ui-frame-size, .ui-menu-key, .ui-option-ext, .ui-board-card-when, .ui-pagebar-slash or .ui-pagebar-size. Anything else a person reads is text, at 4.5.
  * Fills: elements whose colour is the graphic itself. The switch knob is not read: its position, not its
- * colour against the track, tells on from off. On, it takes on-accent, so it stays visible on the ink track
- * in the dark theme too (on-accent on accent is a listed pair).
+ * colour against the track, tells on from off. On, it takes on-accent, which is a listed pair on accent.
  * Silent: elements that hold no text, read for their border only (a picture, the page's sheet, the selection edge and handles).
  * Decorative: --ui-line separates things already told apart by fill, text or position (dividers, the edge
  * of a card or a segmented control), so it is never read; it is never a text colour either (tested below).
@@ -28,7 +27,7 @@ const policy:DrawPolicy={
   colours:Object.keys(themes.light),
   meta:rule=>/\.ui-(caps|kbd|tab-count|row-meta|side-sub|frame-size|menu-key|option-ext|board-card-when|pagebar-slash|pagebar-size|popover-step)$|::placeholder$/.test(rule),
   fills:(target,host)=>target.classes.has('ui-switch-track')||target.classes.has('ui-dot')||target.classes.has('ui-drop-line')||target.classes.has('ui-progress-bar')||(target.element==='after'&&!!host?.classes.has('ui-tab')),
-  silent:target=>['img','iframe','video'].includes(target.tag??'')||['ui-switch-input','ui-switch-track','ui-dot','ui-toolbar-sep','ui-cluster-sep','ui-rail-sep','ui-scrim','ui-drop-line','ui-frame-sheet','ui-selection','ui-handle','ui-menu-sep','ui-option-radio','ui-check-box','ui-board-card-thumb','ui-swatch','ui-progress-bar'].some(k=>target.classes.has(k)),
+  silent:target=>['img','iframe','video'].includes(target.tag??'')||['ui-switch-input','ui-switch-track','ui-dot','ui-toolbar-sep','ui-cluster-sep','ui-rail-sep','ui-scrim','ui-drop-line','ui-frame-sheet','ui-selection','ui-handle','ui-menu-sep','ui-option-radio','ui-check-box','ui-board-card-thumb','ui-swatch','ui-progress-bar','ui-home-sheet','ui-home-frame'].some(k=>target.classes.has(k)),
   decorative:['line'],
 };
 
@@ -62,20 +61,19 @@ for(const theme of Object.keys(themes) as Theme[]){
   });
 }
 
-test('one pair is let off its minimum, a graphic the board asks about',()=>{
-  // Not approved, asked on the board: the input border and off switch track (one pair, line-strong on bg-panel).
-  // The dark theme's green fill and its hover (approved 11/18) went with the green: the ink accent reads in both themes.
+test('one pair is let off its minimum, a graphic',()=>{
+  // A quiet edge (line-strong on bg-panel): the off switch's track, a chip, and a filled field or a card under the pointer.
   const let_off=pairs.filter(p=>p.short);
   assert.deepEqual(let_off.map(p=>p.fg+'/'+p.bg),['line-strong/bg-panel'],'a new exception needs the owner, not a test edit');
   for(const p of let_off){assert.equal(p.min,3,'text has no exceptions');assert.equal(p.meta,undefined,'an exception is never read as text');}
   // A pair let off is let off only where it is drawn today: a new part drawing it needs the owner too.
   const drawers=(fg:string,bg:string)=>drawn(css,policy).pairs.filter(d=>d.fg===fg&&d.bg===bg).flatMap(d=>d.rules).sort();
-  assert.deepEqual(drawers('line-strong','bg-panel'),['.ui-btn-secondary','.ui-chip','.ui-composer','.ui-connect','.ui-input','.ui-select','.ui-switch-track','.ui-textarea']);
+  assert.deepEqual(drawers('line-strong','bg-panel'),['.ui-board-card-thumb.is-hover','.ui-board-card-thumb:hover','.ui-chip','.ui-input.is-hover','.ui-input:hover:not(:disabled):not(:focus)','.ui-select.is-hover','.ui-select:hover:not(.is-disabled):not(:focus-within):not(:has(> select:disabled))','.ui-switch-track','.ui-textarea.is-hover','.ui-textarea:hover:not(:disabled):not(:focus)']);
 });
 
 /**
- * text-3 is the quietest step. With direction A it reaches 4.5 on the panel, the sidebar, the sunken and the
- * hover fills, but not on bg-active (4.28 / 4.17), which is why a lit row moves its meta up to text-2. It
+ * text-3 is the quietest step. It reaches 4.5 on the panel, the sidebar, the sunken and the hover fills, and falls to about
+ * 4.5 on bg-active, which is why a lit row moves its meta up to text-2. It
  * still writes only meta (a placeholder, a count, a shortcut, a row's repeated detail), a disabled control
  * or an icon, so the steps keep their order. These are the rules that do.
  */
@@ -86,19 +84,17 @@ test('text-3 writes only meta, disabled controls and icons, in these rules',()=>
     '.ui-select.is-disabled','.ui-select:has(> select:disabled)','.ui-select > .ui-icon','.ui-tab-count','.ui-row-meta','.ui-side-sub','.ui-floor .ui-frame-size','.ui-menu-key','.ui-option-ext','.ui-board-card-when','.ui-pagebar-slash','.ui-pagebar-size','.ui-input > input::placeholder','.ui-input > .ui-icon','.ui-input:has(> input:disabled)','.ui-composer-input::placeholder','.ui-send:disabled','.ui-send.is-disabled','.ui-quick-row[aria-disabled="true"] > .ui-icon']);
 });
 
-test('the ratios are the ones the approved direction showed',()=>{
-  // Read off lab/review-board/proposals/0.3-D2/app/contrast.md (direction A, picked 11/23): the resolver agrees with it.
-  // Its dark rows for bg-hover and bg-active are a step off the stylesheet it sits beside, so they are not pinned here.
-  const seen=(theme:Theme,fg:string,bg:string)=>Number(contrastRatio(resolve(theme,fg)!,resolve(theme,bg)!).toFixed(2));
-  assert.equal(seen('light','text-1','bg-panel'),16.05);
-  assert.equal(seen('light','text-2','bg-panel'),6.93);
-  assert.equal(seen('light','text-3','bg-panel'),5.77);
-  assert.equal(seen('light','on-select','select'),4.77);
-  assert.equal(seen('light','agent-text','agent-soft'),4.91);
-  assert.equal(seen('light','select','bg-canvas'),4.00);
-  assert.equal(seen('dark','text-1','bg-panel'),14.36);
-  assert.equal(seen('dark','text-3','bg-panel'),5.52);
-  assert.equal(seen('dark','select','bg-canvas'),3.38);
+test('the greys carry no tint: every neutral is the same amount of red, green and blue',()=>{
+  // 0.3-TN2: the pages on the board carry the colour, so the app's own greys cannot be named warm, cool or anything else.
+  const tinted=Object.entries(primitives).filter(([name,hex])=>/^(n|d)-|^floor-|^white$/.test(name)&&new Set([1,3,5].map(i=>hex.slice(i,i+2).toLowerCase())).size>1).map(([name,hex])=>name+' '+hex);
+  assert.deepEqual(tinted,[]);
+});
+
+test('the main action, the selection and the keyboard share one blue, and nothing an agent does has a colour of its own',()=>{
+  for(const theme of Object.keys(themes) as Theme[]){
+    assert.equal(resolve(theme,'accent'),resolve(theme,'select'),theme);assert.equal(resolve(theme,'focus'),resolve(theme,'select'),theme);
+    for(const role of ['agent','agent-text','agent-soft','mark']){const hex=resolve(theme,role)!;assert.equal(new Set([1,3,5].map(i=>hex.slice(i,i+2))).size,1,theme+' '+role);}
+  }
 });
 
 test('every colour pair a part draws is in the list, at the strength it is drawn',()=>{

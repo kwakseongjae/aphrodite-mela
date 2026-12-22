@@ -140,7 +140,7 @@ test('Properties opens from the bare board and a picture has no enabled Code row
 test('a free frame shows its height and both zero coordinates',async()=>{
   const {page}=rig;await page.evaluate('scene.item("html")');await quick('card-tab');
   const facts=await page.locator('.ui-props-row').allInnerTexts();
-  assert.ok(facts.some(f=>/Height\s*456/.test(f))&&facts.some(f=>/Position\s*0, 0/.test(f)),JSON.stringify(facts));
+  for(const fact of [/^X\s*0$/,/^Y\s*0$/,/^H\s*456$/])assert.ok(facts.some(f=>fact.test(f)),fact+' in '+JSON.stringify(facts));
 });
 
 test('a block removed by a writer leaves usable page controls for the page still shown',async()=>{

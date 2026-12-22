@@ -47,10 +47,10 @@ test('the board menu\'s 보기 전용 keeps its lock in front and its check at t
   assert.doesNotMatch(popRowsHtml([{check:false,name:'lock.name'}],'en'),/ui-menu-check/);
 });
 
-test('one rule draws the check: 16px, the strong stroke, the success colour, with room kept at the right',()=>{
+test('one rule draws the check: 16px, in the colour of the text, with room kept at the right',()=>{
   const css=readFileSync('src/ui/components.css','utf8');
   const rule=(sel:string)=>css.match(new RegExp('(?:^|\\n)'+sel.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+' \\{([^}]*)\\}'))?.[1]??'';
   assert.match(rule('.ui-checkable'),/position: relative;[\s\S]*padding-right: /);
   const mark=rule('.ui-checkable > .ui-check-mark');
-  for(const want of ['position: absolute','width: var(--ui-icon-16)','height: var(--ui-icon-16)','color: var(--ui-ok-text)','stroke-width: var(--ui-icon-stroke-strong)'])assert.ok(mark.includes(want),want);
+  for(const want of ['position: absolute','width: var(--ui-icon-16)','height: var(--ui-icon-16)','color: var(--ui-text-1)'])assert.ok(mark.includes(want),want);
 });

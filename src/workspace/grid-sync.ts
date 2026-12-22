@@ -74,6 +74,8 @@ export function syncKeyedChildren(container:Element,html:string,keyAttr='data-pr
 
 /** Copies attributes, and the subtree only when it really differs, so untouched images stay loaded. */
 function mergeElement(node:Element,next:Element):void{
+  // A page drawn on a card stays until the page itself changes: its frame would load again for nothing.
+  const page=node.getAttribute('data-home-page');if(page&&page===next.getAttribute('data-home-page'))return;
   for(const attr of Array.from(next.attributes))if(node.getAttribute(attr.name)!==attr.value)node.setAttribute(attr.name,attr.value);
   for(const attr of Array.from(node.attributes))if(!next.hasAttribute(attr.name)&&attr.name!=='class')node.removeAttribute(attr.name);
   if(node.innerHTML!==next.innerHTML)mergeChildren(node,next);

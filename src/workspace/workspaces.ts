@@ -11,7 +11,7 @@ export const WORKSPACES_KEY='aphrodite-workspaces-v1';
 export const MAX_WORKSPACES=20;
 export const DEFAULT_WORKSPACE_ID='personal';
 /** Muted olive / umber / slate / brick / pine / taupe — studio brand, not project tokens. */
-export const WORKSPACE_COLORS=['#3a4531','#5c4a3a','#44515c','#6b4548','#3f5348','#5a4e3c'] as const;
+export const WORKSPACE_COLORS=['#4a4a4a','#2f5fd0','#1f7a53','#b4472f','#7a4fc0','#a05a00'] as const;
 
 const ID=/^[a-zA-Z0-9_-]{1,60}$/;
 const COLOR=/^#[0-9a-fA-F]{6}$/;
@@ -47,7 +47,7 @@ function resolveAvatar(avatar:Partial<WorkspaceAvatar>|WorkspaceAvatar|undefined
 
 export function defaultBook(language:'en'|'ko'):WorkspaceBook{
   const id=DEFAULT_WORKSPACE_ID;
-  return {version:1,workspaces:[{id,name:language==='ko'?'개인 작업 공간':'Personal workspace',avatar:{kind:'color',value:'#3a4531'},createdAt:new Date().toISOString()}],activeId:id};
+  return {version:1,workspaces:[{id,name:language==='ko'?'개인 작업 공간':'Personal workspace',avatar:{kind:'color',value:'#4a4a4a'},createdAt:new Date().toISOString()}],activeId:id};
 }
 export function validWorkspace(v:unknown):v is Workspace{
   if(!isRecord(v)||typeof v.id!=='string'||!ID.test(v.id)||typeof v.name!=='string'||typeof v.createdAt!=='string')return false;

@@ -280,7 +280,7 @@ test('stored assembly runs in localStorage are never read (by getItem, key, Obje
   }
 });
 
-test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens the sheet; the sheet fits and scrolls in 1280×720 and 1024×640 windows', async () => {
+test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens the sheet; the sheet fits in a 1280×720 window and scrolls in a 1024×440 one', async () => {
   const {page} = rig;
   await page.keyboard.press('Meta+k');
   const search = page.locator('#command-search');
@@ -326,8 +326,8 @@ test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens th
     assert.deepEqual(fit1280, {inWindow: true, noHorizOverflow: true, noVertScroll: true, hasMore: false, fadeOpacity: 0}, `${lang} sheet at 1280×720 does not scroll and shows no fade`);
     await page.keyboard.press('Escape');
 
-    // 1024×640: scrolls, shows bottom fade (computed ::after opacity > 0 after transition) at top, opacity 0 at the end.
-    await page.setViewportSize({width: 1024, height: 640});
+    // 1024×440: scrolls, shows bottom fade (computed ::after opacity > 0 after transition) at top, opacity 0 at the end.
+    await page.setViewportSize({width: 1024, height: 440});
     await page.keyboard.press('Meta+Slash');
     await modal.waitFor();
     await page.waitForFunction(() => {
@@ -347,7 +347,7 @@ test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens th
       const lastNote = m.querySelectorAll<HTMLElement>('.ui-keys-note');
       const lr = lastNote[lastNote.length - 1].getBoundingClientRect();
       return {
-        inWindow: mr.left >= 0 && mr.top >= 0 && mr.right <= 1024.5 && mr.bottom <= 640.5,
+        inWindow: mr.left >= 0 && mr.top >= 0 && mr.right <= 1024.5 && mr.bottom <= 440.5,
         noHorizOverflow: body.scrollWidth <= body.clientWidth + 1,
         scrolls: body.scrollHeight > body.clientHeight + 1,
         topHasMore,
@@ -362,8 +362,8 @@ test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens th
       return !!m && Number(getComputedStyle(m, '::after').opacity) === 0;
     }, undefined, {timeout: 2000});
     const bottomOpacity = await page.evaluate(() => Number(getComputedStyle(document.querySelector<HTMLElement>('#modal-root .ui-keys-modal')!, '::after').opacity));
-    assert.ok(topState.topOpacity > 0, `${lang} sheet at 1024×640 ::after computed opacity is above 0 when more content lies below (got ${topState.topOpacity})`);
-    assert.equal(bottomOpacity, 0, `${lang} sheet at 1024×640 ::after computed opacity drops to 0 at the bottom`);
+    assert.ok(topState.topOpacity > 0, `${lang} sheet at 1024×440 ::after computed opacity is above 0 when more content lies below (got ${topState.topOpacity})`);
+    assert.equal(bottomOpacity, 0, `${lang} sheet at 1024×440 ::after computed opacity drops to 0 at the bottom`);
     assert.deepEqual({
       inWindow: topState.inWindow,
       noHorizOverflow: topState.noHorizOverflow,
@@ -380,7 +380,7 @@ test('Quick actions finds Keyboard shortcuts by 단축키/shortcuts and opens th
       hasGradient: true,
       bottomHasMore: false,
       bottomNoteVisibleAfterScroll: true,
-    }, `${lang} sheet at 1024×640 shows bottom fade at top and hides it at the end`);
+    }, `${lang} sheet at 1024×440 shows bottom fade at top and hides it at the end`);
     await page.keyboard.press('Escape');
   }
 });

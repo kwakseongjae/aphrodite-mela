@@ -17,7 +17,7 @@ test('default book is one Personal / 개인 workspace',()=>{
   const en=defaultBook('en'),ko=defaultBook('ko');
   assert.equal(en.version,1);assert.equal(en.workspaces.length,1);assert.equal(en.activeId,DEFAULT_WORKSPACE_ID);
   assert.equal(en.workspaces[0].id,DEFAULT_WORKSPACE_ID);assert.equal(en.workspaces[0].name,'Personal workspace');
-  assert.deepEqual(en.workspaces[0].avatar,{kind:'color',value:'#3a4531'});
+  assert.deepEqual(en.workspaces[0].avatar,{kind:'color',value:'#4a4a4a'});
   assert.ok(Number.isFinite(Date.parse(en.workspaces[0].createdAt)));
   assert.equal(ko.workspaces[0].name,'개인 작업 공간');assert.equal(ko.activeId,DEFAULT_WORKSPACE_ID);
   assert.equal(WORKSPACE_COLORS.length,6);

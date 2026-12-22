@@ -153,10 +153,10 @@ test('the card lingers a moment after the pick goes, Esc puts it away, and its p
   }finally{await isolated.close();}
 });
 
-test('the open panel reaches the foot of the board, pinned or not',async()=>{
+test('the open panel is attached to the window and reaches its foot, pinned or not',async()=>{
   const {page}=rig;await panelOpen();await page.waitForTimeout(250);
   const foot=()=>page.locator('.ui-frame-panel').evaluate(el=>innerHeight-el.getBoundingClientRect().bottom);
-  assert.equal(await foot(),12);
+  assert.equal(await foot(),0);
   await page.locator('[data-action="panel-pin"]').click();await page.waitForTimeout(250);
   assert.equal(await foot(),0);
   await page.locator('[data-action="panel-pin"]').click();
