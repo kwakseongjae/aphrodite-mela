@@ -26,7 +26,7 @@ type Screen=Record<string,unknown>&{project:Project;toasts:Toast[];edits:{undo:u
 const person=()=>personAt({isTrusted:true})!;
 function editor(project:Project,starts:string[]=[],extra:Record<string,unknown>={}):Screen{
   const screen:Record<string,unknown>={...editorActions(project),toasts:[],toastId:0,editSession:1,askOpen:()=>false,boardWords:(s:string)=>s,paintToasts:noop,pushToast,expireToasts,
-    ui:(en:string)=>en,uiLanguage:'en',stepForScreen,HumanOnlyStep,StepDoesNotFit,stepRefusals:new Map(),closeModal:noop,fitAll:noop,fitFrame:noop,who:()=>person(),...extra};
+    ui:(en:string)=>en,uiLanguage:'en',stepForScreen,HumanOnlyStep,StepDoesNotFit,stepRefusals:new Map(),hasRoom:()=>true,closeModal:noop,fitAll:noop,fitFrame:noop,who:()=>person(),...extra};
   editorCalls(['function commit(','function toast(','function notice(','function undoToken(','function undoable(','function history(','async function action(',...starts],screen);
   return screen as Screen;
 }

@@ -86,7 +86,7 @@ check('the contract comes back as words an agent can act on', async () => {
 check('a board nobody has chosen a page on says so when it is handed over', async () => {
   const out = await agent('export');
   assert.equal(out.choice.status, 'none');
-  assert.match(out.choice.note, /has not chosen/);
+  assert.match(out.choice.note, /No page is chosen/);
   assert.match(out.prompt, /No page is chosen on this board now/);
 });
 

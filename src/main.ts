@@ -580,7 +580,7 @@ function saveLibrary(next:Library|(()=>Library),edit=true){
 /** The window's boards as they are now: the open board as it is on screen, though the disk or the check before it refused it. */
 function liveLibrary():Library{if(screen!=='editor')return library;const at=library.entries.findIndex(e=>e.project.id===project.id),now=new Date().toISOString();
   return {...library,entries:at>=0?library.entries.map((e,i)=>i===at?{...e,project}:e):[{project,createdAt:now,updatedAt:now,pinned:false,archived:false,workspaceId:workspaces.activeId},...library.entries]};}
-function persist(edit=true) { if(screen!=='editor')return;openPages.set(project.id,project.activePageId);
+function persist(edit=true) { if(screen!=='editor')return;
   if(toasts.some(t=>t.undo)){toasts=settleUndo(toasts,undoToken());paintToasts();}
   try{saveLibrary(library,edit);}
   catch{if(!saves.unread&&saves.native&&troubleOpened())return;
@@ -813,7 +813,7 @@ function showReadBoard(read:ReadBoard,notes:string[]){
 }
 /** Counts boards opened: a handler that waited writes only within the opening it began in (0.3-R fix 2 #5), not the same board opened again. */
 let editSession=0;
-function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));const at=openPages.get(project.id);if(at&&project.pages.some(p=>p.id===at))project.activePageId=at;selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';screen='editor';closeModal();render(d);}
+function openProject(next:Project,d?:Dispatch){editSession++;if(screen==='editor')saveTyping();project=parseProject(JSON.stringify(next));const at=openPages.get(project.id);if(at&&at.seq===(project.ledger?.seq??0)&&project.pages.some(p=>p.id===at.page))project.activePageId=at.page;selected='';localLibrary=undefined;ensureSpace(project);edits=newHistory(project);localLibraryGen++;themeDraft=null;referenceAnalysis=null;referenceDraft=null;candidatePages=[];analysisGeneration++;vibePending=null;vibeImage='';vibeFormDraft=null;pagePicked='';screen='editor';closeModal();render(d);}
 /**
  * Every edit passes through here. What changed is read off the project before and after (see
  * src/ledger/patch.ts), recorded in the ledger under `d` — who made it, through what, and why — and
@@ -845,10 +845,10 @@ function commit(change: () => void, d: Dispatch, row: string, {source, updateUI 
 /** Goes to a page. Looking is not a change: nothing is recorded, saved or dated by it, on a record or any board (src/ledger/session.ts lookAt). */
 function goToPage(id:string,d:Dispatch){
   if(screen!=='editor'||id===project.activePageId)return;
-  saveTyping();lookAt(project,id,edits);openPages.set(project.id,id);selected=currentPage(project).blocks[0]?.id??'';render(d);
+  saveTyping();lookAt(project,id,edits);openPages.set(project.id,{page:id,seq:project.ledger?.seq??0});selected=currentPage(project).blocks[0]?.id??'';render(d);
 }
-/** The page each board was last on in this window, for when it is opened again: a save carries it only along with a change. */
-const openPages=new Map<string,string>();
+/** The page each board was last on in this window, for when it is opened again: a save carries it only along with a change, so one made since is the later word. */
+const openPages=new Map<string,{page:string;seq:number}>();
 /**
  * A field the person typed into and has not left is saved, as their own change, before anything draws
  * the editor over it. A field removed while focused sends no `change` in WebKit, and in Chrome sends it

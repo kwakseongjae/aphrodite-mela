@@ -2,7 +2,8 @@ import {runInNewContext} from 'node:vm';
 import {crumbFor,readBreadcrumb,storeVanished,writeBreadcrumb} from '../../src/workspace/breadcrumb';
 import assert from 'node:assert/strict';
 import {currentPage,initialProject} from '../../src/model';
-import {libraryText,upsertProject,readLibrary,rememberSaved,LIBRARY_KEY} from '../../src/workspace/library';
+import {word} from '../../src/ui/words';
+import {BROWSER_LIBRARY_ESTIMATE,keptTooMuch,LIBRARY_LIMIT_BYTES,libraryText,makeRoom,upsertProject,readLibrary,rememberSaved,LIBRARY_KEY} from '../../src/workspace/library';
 import {WindowSaves} from '../../src/workspace/save-state';
 import {troubleKind,backupFormat,reloadConfirm} from '../../src/ui/notices';
 import {personAt} from '../../src/agent/dispatch';
@@ -22,7 +23,7 @@ export function windowWithDisk(state:'ordinary'|'missing'|'browser-full'='ordina
   const writes:{text:string;done:ReturnType<typeof deferred<number>>}[]=[];
   const reads:ReturnType<typeof deferred<{revision:number;data:string|null;path:string}>>[]=[];
   const said:string[]=[],questions:string[]=[],files:string[]=[];
-  const s:Record<string,any>={...editorActions(board),library,libraryText,upsertProject,readLibrary,rememberSaved,LIBRARY_KEY,
+  const s:Record<string,any>={...editorActions(board),library,libraryText,upsertProject,makeRoom,keptTooMuch,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,word,diskRevision:0,storeText:null,readLibrary,rememberSaved,LIBRARY_KEY,
     nativeDesktop:true,workspaces:{activeId:'default'},storagePath:missing.path,
     toasts:[],failImportWrite:false,troubleSeen:'',heldWrites:undefined,
     invoke:(op:string,args:{data:string})=>{if(op==='workspace_read'){const read=deferred<{revision:number;data:string|null;path:string}>();reads.push(read);return read.promise;}
@@ -34,7 +35,7 @@ export function windowWithDisk(state:'ordinary'|'missing'|'browser-full'='ordina
     SAVE_LIMIT:1000,within:async(p:Promise<unknown>)=>{await p.catch(noop);return true;},nativeClose:()=>({ready:Promise.resolve(true),release:noop}),readImage:(v:unknown)=>v,
     selected:currentPage(board).blocks.find(b=>b.kind==='hero')!.id,undoable:noop,pickFile:(_d:unknown,_accept:string,fn:Function)=>{s.finishImage=fn;},openProject:noop,newHistory:noop,
     confirm:(m:string)=>{questions.push(m);return true;},saveFile:async(_name:string,text:string)=>{files.push(text);return true;},fileName:()=>'board.json'};
-  editorCalls(['function persist(','function saveLibrary(','function queueLibrary(','async function flushDisk(','function saveChanged(','function refreshBackupFormat(','function attachDiskQueue(','function backupLibrary(','function everyBoardLabel(','function liveLibrary(',
+  editorCalls(['function persist(','function saveLibrary(','function queueLibrary(','async function flushDisk(','function saveChanged(','function refreshBackupFormat(','function attachDiskQueue(','function backupLibrary(','function everyBoardLabel(','function liveLibrary(','function storeLimit(','function keptWhy(',
     'function troubleNow(','function askReload(','async function reloadFromDisk(','async function reloadFromDiskNow(','function closeWindow(','async function action(','function commit('],s);
   editorCalls(['const saves=new WindowSaves'],s);
   s.saves=runInNewContext('saves',s);
