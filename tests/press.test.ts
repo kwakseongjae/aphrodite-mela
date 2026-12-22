@@ -177,12 +177,13 @@ test('a late dialog keeps the edit request focused until the person answers',asy
   const {page}=rig;await scene('request');
   assert.equal(await focusedAskModal(),true);
   await page.locator('#app .ui-frame-panel [data-action="new-frame"], #app [data-action="export"]').first().evaluate(el=>(el as HTMLElement).click());
-  const search=page.locator('#modal-root [data-action="download-board-file"]');
-  await search.waitFor({state:'attached'});
+  // The first field of the export dialog under it: whether the description written on the board goes along.
+  const first=page.locator('#modal-root [data-export-brief]');
+  await first.waitFor({state:'attached'});
   assert.equal(await focusedAskModal(),true);
   await page.keyboard.press('Escape');
   assert.equal(await page.locator('.ask-dialog').count(),0);
-  assert.ok(await search.evaluate(el=>el===document.activeElement));
+  assert.ok(await first.evaluate(el=>el===document.activeElement));
 });
 test('Escape released on a sheet leaves the next request a fresh Escape',async()=>{
   const {page}=rig;await scene('sheet');await page.keyboard.down('Escape');
