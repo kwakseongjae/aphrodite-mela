@@ -145,6 +145,8 @@ export async function editorBundle(){
       /* A dialog of one of showModal's sizes, as full as a dialog can be. */
       dialog:(size)=>{showModal('A dialog','What it is for.','<p>'+'words '.repeat(4000)+'</p>',size);},
       close:()=>closeModal(),
+      /* What the app says in passing, a line each; the last with a way to a board, which stays. */
+      notices:(lines)=>{lines.forEach((line,i)=>notice(line,i===lines.length-1?{board:project.id}:{}));},
       /* Names as long as they come, longer than any way in lets them be: what a screen does with one. */
       named:(board,page)=>{project.name=board;project.pages.forEach((p,i)=>{p.name=page+' '+i;});library={...library,entries:library.entries.map(e=>e.project.id===project.id?{...e,project:{...e.project,name:board}}:e)};render();if(pageView)openPageView(pageView.page);},
       link:(href)=>{void followOpenLink(readOpenLink(href));},

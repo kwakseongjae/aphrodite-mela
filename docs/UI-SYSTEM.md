@@ -322,6 +322,7 @@
 | `--ui-dur-thumb` | `180ms` |
 | `--ui-dur-move` | `220ms` |
 | `--ui-key` | `18px` |
+| `--ui-notice-room` | `76px` |
 | `--ui-quick-w` | `560px` |
 | `--ui-quick-top` | `104px` |
 | `--ui-quick-list-h` | `440px` |

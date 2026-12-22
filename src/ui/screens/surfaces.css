@@ -11,7 +11,11 @@
 /* The command palette, inside the dialog frame (src/editor/command-palette.ts). */
 
 /* The toast stack (#toast in index.html, src/design/toasts.ts): low in the middle, on the board and on Home. */
-.ui-toast-stack { position: fixed; left: 50%; bottom: var(--ui-space-5); transform: translateX(-50%); z-index: 100; display: grid; justify-items: center; gap: var(--ui-space-2); max-width: calc(var(--ui-control-lg) * 13); pointer-events: none; font-family: var(--ui-font-sans); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); word-break: keep-all; }.ui-toast-stack > .ui-toast { appearance: none; margin: 0; border: 0; font: inherit; text-align: left; cursor: default; pointer-events: auto; max-width: 100%; height: auto; min-height: var(--ui-control-md); padding: 0 var(--ui-space-3); animation: ui-toast-in var(--ui-dur) var(--ui-ease); }
+.ui-toast-stack { position: fixed; left: 50%; bottom: var(--ui-space-5); transform: translateX(-50%); z-index: 70; display: grid; justify-items: center; gap: var(--ui-space-2); max-width: calc(var(--ui-control-lg) * 13); pointer-events: none; font-family: var(--ui-font-sans); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); word-break: keep-all; }.ui-toast-stack > .ui-toast { appearance: none; margin: 0; border: 0; font: inherit; text-align: left; cursor: default; pointer-events: auto; max-width: 100%; height: auto; min-height: var(--ui-control-md); padding: 0 var(--ui-space-3); animation: ui-toast-in var(--ui-dur) var(--ui-ease); }
+/* Over an open dialog there is room under it for one notice (--ui-notice-room), the newest, two lines at most: none lies on a control or takes a press meant for one. An open menu lies over a notice. */
+body:has(#modal-root .modal) .ui-toast-stack { max-width: calc(100vw - var(--ui-space-6) * 2); }
+body:has(#modal-root .modal) .ui-toast-stack > .ui-toast:not(:last-child) { display: none; }
+body:has(#modal-root .modal) .ui-toast-stack .ui-toast-text { max-height: calc(var(--ui-lh-12) * 2); overflow: hidden; box-sizing: content-box; }
 .ui-toast-stack > .ui-toast.ui-toast-undo { padding-right: var(--ui-space-2); }
 .ui-toast-text { min-width: 0; }
 .ui-toast > .ui-toast-text { appearance: none; display: inline-flex; align-items: center; align-self: stretch; margin: 0; padding: calc(var(--ui-space-1) + var(--ui-ring)) 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: default; }

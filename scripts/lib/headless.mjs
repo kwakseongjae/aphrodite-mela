@@ -310,7 +310,13 @@ export async function openApp({port = 4183, cdp = 9334, profile = '/tmp/aphrodit
       await pressVisible('.ui-rail [data-action="commands"]');
       await waitFor(() => evaluate("document.activeElement?.id === 'command-search'"), 'the field of quick actions', 20);
       await send('Input.insertText', {text: /data-action="([\w-]+)"/.exec(selector)[1]});
+      // What the press reaches, going down and as a click: said when nothing comes of it.
+      await evaluate(`(() => { const said = e => { const el = e.target; window.__pressed.push(e.type + ' on ' + el.localName + (el.id ? '#' + el.id : '') + ' in ' + (el.closest('[data-action],[data-toast],[id]')?.outerHTML ?? '').slice(0, 160) + ' at ' + Math.round(e.clientX) + ',' + Math.round(e.clientY)); };
+        window.__pressed = []; window.__quick = document.querySelector('.ui-quick'); for (const type of ['pointerdown', 'pointerup', 'click']) window.addEventListener(type, said, {capture: true, once: true}); return true; })()`);
       await pressVisible('#command-list ' + selector);
+      await waitFor(() => evaluate('!window.__quick.isConnected'), 'the row to run', 20).catch(async error => {
+        throw new Error(`${error.message}: quick actions is still open after the press on ${selector}. The press: ${JSON.stringify(await evaluate('window.__pressed'))}; the rows: ${await evaluate(`[...document.querySelectorAll('#command-list [data-palette]')].map(e => e.dataset.action).join()`)}`);
+      });
     };
     const chooseView = async view => {
       if (await evaluate("document.querySelector('.studio')?.dataset.panel === 'folded'")) await pressVisible('.ui-cluster-left [data-action="panels-all"]');

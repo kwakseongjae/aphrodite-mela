@@ -145,7 +145,6 @@ type Actions={
   escape:(surface:Surface,e:KeyboardEvent)=>void;
   paletteArrow:(key:'ArrowDown'|'ArrowUp',e:KeyboardEvent)=>void;
   releaseSpace:()=>void;
-  flushPaletteQuery:()=>void;
 };
 
 /** Observe releases on window before routing a fresh press at document capture. */
@@ -193,7 +192,6 @@ export function installPress(actions:Actions){
     const key=keyName(e),down=e.type==='keydown',surface=topSurface(key==='Escape'&&fresh.has(e));
     const inside=surface.root.contains(document.activeElement);
     if(key==='Enter'||key===' '){
-      if(key==='Enter'&&surface.kind==='palette'&&document.activeElement?.id==='command-search')actions.flushPaletteQuery();
       const control=buttonFor(surface,key);
       const origin=down?held.get(e.code||e.key):releases.get(e);
       const stale=!down&&(!origin||origin.cancelled||origin.root!==surface.root||origin.focus!==document.activeElement);

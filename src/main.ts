@@ -450,7 +450,7 @@ let dockTool='select';
 /** The card's tab, 속성 or 코드 (0.3-N4: what the Dev mode showed lives in 코드): the person's last choice on this Mac. */
 let cardTab:CardTab=(()=>{try{const v=store.getItem('aphrodite-card-tab-v1');return isCardTab(v)?v:'props';}catch{return 'props';}})();
 let suppressClickUntil=0;let camera:Camera={x:0,y:0,zoom:1};
-let agentEndpoint:{port:number;token:string;file:string}|undefined;let paletteDebounce=0;
+let agentEndpoint:{port:number;token:string;file:string}|undefined;
 /* Connected mode: the person keeps the screen and the agents they let in may edit alongside them.
    Who is let in is remembered by name (ALLOWED_KEY, no expiry) until the person disconnects them;
    `*` is the switch, open to any agent. connectMode is only "anyone is let in". */
@@ -1052,14 +1052,7 @@ function paletteContext(){const page=shownPage(project);return {media:!!page.med
 const QUICK_RECENT='aphrodite-quick-recent-v1';
 function quickRecent():string[]{try{const v=JSON.parse(store.getItem(QUICK_RECENT)||'[]');return Array.isArray(v)?v.filter((k):k is string=>typeof k==='string').slice(0,3):[];}catch{return [];}}
 function rememberQuick(el:HTMLElement){const key=quickKey(el.dataset.action??'',{...el.dataset});try{store.setItem(QUICK_RECENT,JSON.stringify([key,...quickRecent().filter(k=>k!==key)].slice(0,3)));}catch{/* the list is a convenience */}}
-function cancelPaletteRepaint(){clearTimeout(paletteDebounce);paletteDebounce=0;}
-function flushPaletteQuery(){
-  if(!paletteDebounce)return;
-  cancelPaletteRepaint();
-  const field=modalRoot.querySelector<HTMLInputElement>('#command-search');if(field)renderPaletteList(field.value);
-}
 function commandsModal(query=''){
-  cancelPaletteRepaint();
   if(screen!=='editor')return;
   showModal(word('quick.name',uiLanguage),'',commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage,quickRecent()),'quick');
   const input=modalRoot.querySelector<HTMLInputElement>('#command-search');focusOnSurface(input);input?.setSelectionRange(input.value.length,input.value.length);
@@ -1639,7 +1632,7 @@ function signDialog(){
   if(need&&!own)head.querySelector('.ui-modal-heading')!.insertAdjacentElement('afterend',drawnFrom(doorSignHtml(uiLanguage,door)));else if(need&&own)settle(own,drawnFrom(doorSignHtml(uiLanguage,door)));else own?.remove();
 }
 window.addEventListener('resize',signDialog);
-function closeModal() { cancelPaletteRepaint();modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
+function closeModal() { modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
   // A request closed by anything but the person's answer (answerAsk) is still waiting: it comes back.
   offerAsk();
   offerTrouble();
@@ -2092,7 +2085,7 @@ document.addEventListener('contextmenu',e=>{
 });
 document.addEventListener('input', e => {
   if((e.target as HTMLElement).closest?.('#workspace-form')){const t=e.target as HTMLInputElement;if(t.name==='emoji'){modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.emoji===t.value)));if(t.value)(modalRoot.querySelector<HTMLFormElement>('#workspace-form')!.elements.namedItem('image') as HTMLInputElement).value='';}if(t.name==='color'){const f=modalRoot.querySelector<HTMLFormElement>('#workspace-form')!;(f.elements.namedItem('emoji') as HTMLInputElement).value='';(f.elements.namedItem('image') as HTMLInputElement).value='';wsAvatarDraft={kind:'color',value:t.value};modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-color"]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.color?.toLowerCase()===t.value.toLowerCase())));modalRoot.querySelectorAll<HTMLElement>('[data-action="ws-pick-emoji"]').forEach(b=>b.setAttribute('aria-pressed','false'));}wsPreview();}
-  if((e.target as HTMLElement).id==='command-search'){const value=(e.target as HTMLInputElement).value;clearTimeout(paletteDebounce);paletteDebounce=window.setTimeout(flushPaletteQuery,value?90:0);return;}
+  if((e.target as HTMLElement).id==='command-search'){renderPaletteList((e.target as HTMLInputElement).value);return;}
   const target = e.target as HTMLInputElement;
   if(target.id==='project-search'){hubQuery=target.value;hubSearch();return;}
 });
@@ -2765,7 +2758,7 @@ function mountPeek(){
 }
 
 installPress({
-  paletteArrow:paletteNavigate,flushPaletteQuery,
+  paletteArrow:paletteNavigate,
   releaseSpace:()=>{if(spaceHeld){spaceHeld=false;document.getElementById('canvas-scroll')?.classList.remove('pan-ready');}},
   escape:({kind,root})=>{
     if(kind==='sheet')dismissSheet(root);

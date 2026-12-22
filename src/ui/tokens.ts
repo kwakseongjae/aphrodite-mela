@@ -49,7 +49,7 @@ export const scale={
   'disabled-opacity':'0.4','danger-hover':'brightness(0.92)','danger-press':'brightness(0.84)',
   ease:'cubic-bezier(.2, 0, 0, 1)','dur-fast':'120ms',dur:'200ms',
   'dur-tip':'100ms','dur-pop':'140ms','dur-thumb':'180ms','dur-move':'220ms',
-  'key':'18px','quick-w':'560px','quick-top':'104px','quick-list-h':'440px','pop-w':'200px','pop-max-w':'320px','tip-max-w':'280px',
+  'key':'18px','notice-room':'76px','quick-w':'560px','quick-top':'104px','quick-list-h':'440px','pop-w':'200px','pop-max-w':'320px','tip-max-w':'280px',
 } as const;
 
 /**

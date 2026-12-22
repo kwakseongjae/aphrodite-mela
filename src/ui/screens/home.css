@@ -37,10 +37,10 @@
 .ui-home-tools { display: flex; align-items: center; }
 .ui-home-tools > .ui-row { flex: 1 1 auto; min-width: 0; }
 .ui-home-tools > details { position: relative; }
-.ui-home-tools .ui-menu { position: absolute; bottom: calc(100% + var(--ui-space-1)); left: 0; z-index: 40; }
+.ui-home-tools .ui-menu { position: absolute; bottom: calc(100% + var(--ui-space-1)); left: 0; z-index: 75; }
 
 /* Menus main.ts places by the pointer or under their button (placeCardMenu, placeWorkspaceMenu). */
-.ui-home .folio-ws > .ui-menu, .ui-home .folio-more > .ui-menu { position: fixed; z-index: 40; }
+.ui-home .folio-ws > .ui-menu, .ui-home .folio-more > .ui-menu { position: fixed; z-index: 75; }
 .ui-home .ws-menu-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ui-home-menu-group { display: flex; flex-direction: column; }
 
