@@ -43,6 +43,7 @@ const controls:Record<string,string>={
  'Export current workspace':'현재 작업 공간 내보내기','Export disk recovery files':'디스크 복구 파일 내보내기',
  'Back to files':'파일 목록으로','Export file':'파일 내보내기','Download issue proposal':'이슈 제안 내려받기',
  'Move component up':'컴포넌트 위로','Move component down':'컴포넌트 아래로','Duplicate component':'컴포넌트 복제','Delete component':'컴포넌트 삭제',
+ 'Archive':'아카이브',
  'Language / 언어':'Language / 언어',
 };
 export function controlText(label:string,language:Language){return language==='ko'?(controls[label]??label):label;}

@@ -231,7 +231,7 @@ export const words={
   'qa.theme-review':pair('Compare colour and font drafts','색·글꼴 초안 견주기',['Compare color & font drafts','색상·폰트 초안 비교']),
   'qa.explorer':pair('Add a block','블록 넣기',['Compare components across design systems (catalog)','DS별 컴포넌트 비교 (카탈로그)','ds','design system','디자인 시스템','디자인시스템','토큰']),
   'qa.reference':pair('Three directions from a reference','레퍼런스로 3안 만들기',['Reference image · analyze · 3 directions','레퍼런스 이미지 · 분석 · 3안 비교','레퍼런스','참고','이미지','3안']),
-  'qa.archive':pair('Open the Archive','Archive 열기',['Open the Archive (saved references)','Archive 열기 (모아 둔 레퍼런스)','archive','아카이브','레퍼런스','참고']),
+  'qa.archive':pair('Open the Archive','아카이브 열기',['Open the Archive (saved references)','Archive 열기','Archive 열기 (모아 둔 레퍼런스)','archive','아카이브','레퍼런스','참고']),
   'qa.add':pair('Add {name}','{name} 추가'),
   // 빠른 실행: why a row cannot run now
   'why.undo':pair('There is nothing to undo yet.','아직 되돌릴 것이 없어요.'),
@@ -318,7 +318,7 @@ export const words={
   'item.mediaWhy':pair('A picture or a video is kept as it is. Drop a new file to put another beside it.','그림이나 영상은 그대로 보관돼요. 다른 파일은 보드에 새로 놓아 옆에 둬요.'),
   'assets.mine':pair('Pictures and videos on this board','이 보드의 그림과 영상'),
   'assets.none':pair('No picture or video is on this board yet.','아직 이 보드에 놓인 그림이나 영상이 없어요.'),
-  'assets.archive':pair('Saved references (Archive)','모아 둔 레퍼런스 (Archive)'),
+  'assets.archive':pair('Saved references (Archive)','모아 둔 레퍼런스 (아카이브)'),
   'layers.title':pair('This board','이 보드'),
   'layers.blocks':pair('Blocks of this page','이 페이지의 블록'),
   'msg.unread':pair('We could not read the saved data, so saving has stopped. Download the original data to recover it.','저장 데이터를 읽지 못해 쓰기를 중지했습니다. 원본 데이터를 내려받아 복구해주세요.'),
