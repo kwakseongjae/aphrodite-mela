@@ -7,14 +7,29 @@ import {appPolicy} from '../src/csp.mjs';
 import {framedDocument} from '../src/free-page';
 import {contrastRatio} from '../src/design/contrast';
 import {keyboardBrowser} from './support/keyboard-browser';
+import {atRest,best,knownWork} from './support/pace';
 
 /* 0.3-TN2 fix 1: Home shows real pages and stays quick: frames only near the view, taken away when far, never more than the ceiling, and none drawn again by typing. */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});
-beforeEach(async()=>{const {page}=rig;if(page.url()!=='about:blank')await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.mark()');});
+beforeEach(async()=>{const {page}=rig;if(page.url()!=='about:blank')await page.evaluate(()=>localStorage.clear());await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.mark()');
+  await page.evaluate(()=>document.addEventListener('load',e=>{if((e.target as Element).matches?.('iframe'))(e.target as any).drawn=true;},true));});
 const frames=()=>rig.page.locator('.ui-home-frame').count();
-const settled=async()=>{let was=-1,same=0;for(let i=0;i<90&&same<5;i++){await rig.page.waitForTimeout(200);const now=await frames();same=now===was?same+1:0;was=now;}return was;};
+/** Home has nothing left to draw, however long that takes here: every page in view shows itself, loaded, or its name; one near the view does too, unless the ceiling is reached; one far from it holds nothing. Then how many frames there are. */
+const settled=async()=>{
+  await rig.page.waitForFunction(ceiling=>{
+    const list=document.querySelector('.ui-home-main')!.getBoundingClientRect(),places=[...document.querySelectorAll<HTMLElement>('[data-home-page]')].filter(el=>!el.closest('[hidden]')),full=document.querySelectorAll('.ui-home-frame').length>=ceiling;
+    const done=places.length>0&&places.every(el=>{
+      const r=el.getBoundingClientRect(),far=Math.max(0,list.top-r.bottom,r.top-list.bottom),frame=el.querySelector('iframe'),shows=frame?!!(frame as any).drawn:!!el.querySelector('.ui-home-name,img');
+      return far>242?!el.firstChild:far>238||far>0&&full||shows;
+    });
+    // Held for a moment, since a card that has just come or gone is acted on a little later.
+    const w=window as any,state=done?String(document.querySelectorAll('.ui-home-frame').length):'';if(state!==w.homeState){w.homeState=state;w.homeSince=performance.now();}
+    return done&&performance.now()-w.homeSince>400;
+  },HOME_FRAMES,{timeout:180_000,polling:50});
+  await rig.page.evaluate(()=>{(window as any).homeState=undefined;});return frames();
+};
 /** Boards of four pages, made as the app keeps them, and Home opened on them. */
 async function boards(n:number,html=(b:number,p:number)=>`<style>body{background:hsl(${b*7} 60% 80%)}</style><h1>Board ${b} page ${p} with some words on it</h1>`){
   const pages=Array.from({length:n},(_,b)=>Array.from({length:4},(_,p)=>({name:`Page ${b}-${p}`,html:html(b,p)})));
@@ -35,13 +50,13 @@ test('only cards in view or near it hold a live page: a far one gives its frames
 });
 test('past the ceiling a page is its name, not an empty sheet',async()=>{
   const {page}=rig;await page.setViewportSize({width:2560,height:1800});await boards(80);
-  const n=await settled();assert.ok(n<=HOME_FRAMES);assert.ok(await page.locator('.ui-home-name').count()>0,n+' frames');
+  assert.equal(await settled(),HOME_FRAMES,'as many as there may be');assert.ok(await page.locator('.ui-home-name').count()>0,'and names past them');
 });
 test('typing in the search draws no page again: the cards it leaves keep the very frames they had, and so do the ones that come back',async()=>{
   const {page}=rig;await boards(12);await settled();
   await page.evaluate(()=>{(window as any).loads=0;for(const f of document.querySelectorAll('.ui-home-frame'))(f as any).was=true;document.addEventListener('load',e=>{if((e.target as Element).matches?.('iframe'))(window as any).loads++;},true);});
   const kept=()=>page.evaluate(()=>[...document.querySelectorAll<HTMLElement>('.folio-card:not([hidden]) .ui-home-frame')].every(f=>(f as any).was));
-  for(const text of ['B','Bo','Board 1','Board 11','Board 1','']){await page.locator('#project-search').fill(text);await page.waitForTimeout(150);assert.ok(await kept(),JSON.stringify(text));}
+  for(const text of ['B','Bo','Board 1','Board 11','Board 1','']){await page.locator('#project-search').fill(text);await settled();assert.ok(await kept(),JSON.stringify(text));}
   assert.equal(await page.locator('.folio-card:not([hidden])').count(),12);assert.equal(await page.evaluate(()=>(window as any).loads),0);
   await page.locator('#project-search').fill('nothing like it');assert.equal(await page.locator('.folio-card:not([hidden])').count(),0);assert.ok(await page.locator('.folio-empty').isVisible());
   await page.locator('#project-search').fill('');assert.equal(await page.locator('.folio-empty').count(),0);
@@ -69,18 +84,21 @@ test('a page too heavy to draw at once shows its name, and Home answers while it
   const {page}=rig,rules=(n:number)=>'<style>'+Array.from({length:n},(_,i)=>`body div:not(.z${i}) p:nth-child(odd) span{opacity:1}`).join('')+'</style>',rows=(n:number)=>'<div><p><span>word</span></p></div>'.repeat(n);
   const pages=[['Many rules',rules(3000)+rows(2000)+'<script>1</script>'],['Many rules, no script',rules(3000)+rows(2000)],['Rules a script page is read by',rules(400)+rows(1000)+'<script>1</script>'],['Long',rows(12000)],['A picture inside','<h1>These words stand beside a large picture</h1><img src="data:image/png;base64,'+'A'.repeat(1_500_000)+'">']];
   for(const [name,html] of pages.slice(0,2))assert.ok(pageWeight(html).pairs>HOME_WEIGHT.draw,name);assert.ok(pageWeight(pages[3][1]).text>HOME_WEIGHT.text);assert.ok(pageWeight(pages[4][1]).text<200);
-  await page.evaluate(()=>{(window as any).worst=0;let last=performance.now();setInterval(()=>{const now=performance.now();(window as any).worst=Math.max((window as any).worst,now-last);last=now;},10);});
-  await page.evaluate(p=>(window as any).scene.manyBoards(p),pages.map(([name,html])=>[{name,html}]));await settled();
+  const unit=await knownWork(page);
+  // From the moment the boards are there: what Home does with their pages, not the making of the boards.
+  await page.evaluate(p=>{const w=window as any;w.scene.manyBoards(p);w.worst=0;let last=performance.now();setInterval(()=>{const now=performance.now();w.worst=Math.max(w.worst,now-last);last=now;},10);},pages.map(([name,html])=>[{name,html}]));await settled();
+  // It is about 15 times the known work, on a fast machine and a slow one; without the weights, 240 and more.
+  const worst=await page.evaluate('worst')as number,known=Math.max(unit,await knownWork(page));
+  assert.ok(worst<known*75,`the window did not answer for ${Math.round(worst)} ms, where the known work takes ${Math.round(known)}`);
   assert.deepEqual((await page.locator('.ui-home-name').allInnerTexts()).sort(),['Long','Many rules','Many rules, no script','Rules a script page is read by']);assert.equal(await frames(),1);
-  // Reading and drawing these held the window for four seconds and more; a loaded machine is given room.
-  assert.ok(await page.evaluate('worst')as number<1500,'the longest the window did not answer: '+await page.evaluate('worst'));
 });
 test('weighing a page takes one pass, whatever it leaves open: twice the page takes about twice the time, and the most Home reads takes a moment',()=>{
   const shapes:Record<string,string>={'a style never closed':'<style ','a style never closed, with rules':'<style>x{','styles that close':'<style>x{}</style>','a comment never closed':'<!--','tags never closed':'<b ','elements left open':'<b><i><p>','quotes left open':'<a title="','embedded files':'data:aaaa '};
-  const time=(html:string)=>{let best=Infinity;for(let i=0;i<3;i++){const at=performance.now();pageWeight(html);best=Math.min(best,performance.now()-at);}return best;};
+  // Against ten plain walks over as many characters, on this machine: one pass is a few of those, and the square of the page is thousands.
+  const whole='x'.repeat(HOME_WEIGHT.text);let seen=0;const walk=best(()=>{for(let n=0;n<10;n++)for(let i=0;i<whole.length;i++)seen+=whole.charCodeAt(i);});assert.ok(seen);
   for(const [name,piece] of Object.entries(shapes)){
-    const most=piece.repeat(Math.floor(HOME_WEIGHT.text/piece.length)),took=time(most);assert.ok(took<250,`${name}: ${Math.round(took)} ms for ${most.length} characters`);
-    assert.ok(time(piece.repeat(Math.floor(2_000_000/piece.length)))<250,name+', as long as a page may be');
+    const most=piece.repeat(Math.floor(HOME_WEIGHT.text/piece.length)),took=best(()=>{pageWeight(most);});assert.ok(took<walk*40,`${name}: ${Math.round(took)} ms for ${most.length} characters, where ten walks take ${walk.toFixed(1)}`);
+    const longest=piece.repeat(Math.floor(2_000_000/piece.length)),long=best(()=>{pageWeight(longest);});assert.ok(long<walk*40*5,`${name}, as long as a page may be: ${Math.round(long)} ms`);
   }
 });
 test('a page that costs an engine the square of its elements is named, and an ordinary page with the same things in it is drawn',async()=>{
@@ -96,7 +114,7 @@ test('a poster of a few large words is drawn though it has a script',async()=>{
 test('what a card\'s menu says when there is nowhere to move a board reads at 4.5 in both themes, in the colour it is drawn',async()=>{
   const {page}=rig,hex=(c:string)=>'#'+(c.match(/\d+/g)??[]).slice(0,3).map(n=>(+n).toString(16).padStart(2,'0')).join('');await boards(1);
   for(const theme of ['light','dark']){
-    await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);await page.locator('.folio-card').first().hover();await page.locator('.folio-card .folio-more').first().evaluate((el:HTMLDetailsElement)=>{el.open=true;});await page.waitForTimeout(250);
+    await page.evaluate(theme=>{document.documentElement.dataset.theme=theme;},theme);await page.locator('.folio-card').first().hover();await page.locator('.folio-card .folio-more').first().evaluate((el:HTMLDetailsElement)=>{el.open=true;});await atRest(page);
     const [fg,bg,seen]=await page.locator('.folio-menu-empty').first().evaluate(el=>{let seen=1,ground='';for(let at:Element|null=el;at;at=at.parentElement){const s=getComputedStyle(at);if(!ground&&!/rgba\(0, 0, 0, 0\)|transparent/.test(s.backgroundColor))ground=s.backgroundColor;if(!ground||at===el)seen*=+s.opacity;}return [getComputedStyle(el).color,ground,seen] as [string,string,number];}).then(([a,b,seen])=>[hex(a),hex(b),seen] as const);
     assert.equal(seen,1,theme+': nothing thins it');assert.ok(contrastRatio(fg,bg)>=4.5,`${theme}: ${fg} on ${bg} is ${contrastRatio(fg,bg).toFixed(2)}`);
   }
@@ -108,7 +126,9 @@ test('a font written into a page is its own on Home in the desktop app too: the 
     const refused:string[]=[];page.on('console',m=>{if(/font/i.test(m.text())&&/Content Security Policy|refused/i.test(m.text()))refused.push(m.text());});
     for(const [policy,lets] of [[appPolicy('desktop'),true],[appPolicy('desktop').replace(/font-src[^;]*; /,''),false]] as const){
       refused.length=0;await page.route('**/still',route=>route.fulfill({contentType:'text/html',headers:{'content-security-policy':policy},body:'<!doctype html><iframe sandbox="" style="width:600px;height:200px" srcdoc="'+doc.replace(/&/g,'&amp;').replace(/"/g,'&quot;')+'"></iframe>'}));
-      await page.goto('http://localhost/still');await page.waitForTimeout(500);assert.equal(refused.length===0,lets,refused.join());await page.unroute('**/still');
+      await page.goto('http://localhost/still');
+      const status=await page.frames()[1].evaluate(async()=>{await document.fonts.load('40px Mine').catch(()=>{});return [...document.fonts].map(f=>f.status);});
+      assert.deepEqual(status,[lets?'loaded':'error']);assert.equal(refused.length===0,lets,refused.join());await page.unroute('**/still');
     }
   }finally{await isolated.close();}
 });

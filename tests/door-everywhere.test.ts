@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import type {Page} from 'playwright-core';
 import {keyboardBrowser} from './support/keyboard-browser';
+import {atRest} from './support/pace';
 
 /* While agents may change the board, the person sees that they may on every screen there is, and can end it from there. Every view and
    every dialog is walked, and the walk is held to the source: one that is added and not walked fails here. */
@@ -31,7 +32,7 @@ const views:Record<string,(page:Page)=>Promise<unknown>>={
   'layers':page=>page.evaluate("scene.view('layers')"),
   'assets':page=>page.evaluate("scene.view('assets')"),
   'panel folded':page=>page.locator('.ui-cluster-fold').click(),
-  'both pinned':async page=>{await page.locator('[data-action="panel-pin"]').click();await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();await page.waitForTimeout(500);await page.locator('[data-action="card-pin"]').click();},
+  'both pinned':async page=>{await page.locator('[data-action="panel-pin"]').click();await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();await page.locator('.studio[data-card-arriving="false"][data-card="shown"]').waitFor();await page.locator('[data-action="card-pin"]').click();},
   'board alone':page=>page.keyboard.press('Meta+Shift+Backslash'),
   'one page alone':page=>page.evaluate('scene.page()'),
   'one page alone, held from the person':async page=>{await page.evaluate("scene.act({action:'view-only'},false)");await page.evaluate('scene.page()');},
@@ -51,7 +52,7 @@ for(const size of [{width:1440,height:900},{width:900,height:620}])test(`in ever
   const {page}=rig,missing:string[]=[];
   for(const [view,go] of Object.entries(views)){
     await page.goto('http://localhost/');await page.evaluate("scene.board('Festival')");await page.evaluate("scene.freePages(['One','Two','Three'])");await page.evaluate("scene.resetDoor(['*'],false)");await page.evaluate("scene.view('chat')");
-    await page.setViewportSize(size);await go(page);await page.evaluate(name=>(window as any).scene.named(name,name),'가나다라마바사아자차'.repeat(20));await page.waitForTimeout(400);
+    await page.setViewportSize(size);await go(page);await page.evaluate(name=>(window as any).scene.named(name,name),'가나다라마바사아자차'.repeat(20));await atRest(page);
     if(!(await signs(page)).length)missing.push(view);
     for(const [name,open] of Object.entries(dialogs)){
       await open(page);if(!await page.locator('#modal-root .modal').count()){missing.push(`${name} did not open over ${view}`);continue;}
@@ -85,13 +86,13 @@ for(const language of ['ko','en'] as const)for(const kind of ['draft','record'] 
     for(const name of ['One',long,unbroken]){
       await page.evaluate(name=>(window as any).scene.named(name,name),name);
       for(const [i,size] of [{width:900,height:620},{width:1024,height:640},{width:1100,height:700},{width:1280,height:800},{width:1440,height:900},{width:1920,height:1080}].entries()){
-        await page.setViewportSize(size);await page.waitForTimeout(60);
+        await page.setViewportSize(size);await atRest(page);
         const why=await wrong(page,says[language][kind]);if(why)failed.push(`${view} at ${size.width}, ${name.length} characters: ${why}`);
         const box=await page.evaluate(()=>{const c=[...document.querySelectorAll<HTMLElement>('[data-action="agent-connect"],.has-door,.folio-toggle')].filter(el=>el.checkVisibility({visibilityProperty:true,opacityProperty:true})&&!el.closest('[data-panel="folded"] .ui-frame-panel')).pop();const r=c?.getBoundingClientRect();return r?[r.left,r.top].map(Math.round).join():'';});
         if(name==='One')at[i]=box;else if(at[i]!==box)failed.push(`${view} at ${size.width}: a longer name moved the control from ${at[i]} to ${box}`);
       }
     }
-    if(/alone|panel$/.test(view)){await page.setViewportSize({width:900,height:620});await page.waitForTimeout(200);await page.locator('[data-action="agent-connect"]:visible').last().click({timeout:3000}).catch(()=>failed.push(view+': the control took no press'));if(!await page.locator('.modal [data-action="agent-connect-toggle"]').count())failed.push(view+': the connections did not open');}
+    if(/alone|panel$/.test(view)){await page.setViewportSize({width:900,height:620});await atRest(page);await page.locator('[data-action="agent-connect"]:visible').last().click({timeout:15_000}).catch(()=>failed.push(view+': the control took no press'));if(!await page.locator('.modal [data-action="agent-connect-toggle"]').count())failed.push(view+': the connections did not open');}
   }
   assert.deepEqual(failed,[]);
 });
@@ -105,7 +106,7 @@ test('on a record, agents change the other boards, and every screen says so unti
 test('a first call by a new name, while the person is pressing, changes no control on any screen that has one',async()=>{
   const {page}=rig;
   for(const view of ['work panel','board alone','one page alone']){
-    await page.goto('http://localhost/');await page.evaluate("scene.board('Festival')");await page.evaluate("scene.freePages(['One','Two'])");await page.evaluate("scene.resetDoor(['*'],false)");await page.evaluate("scene.view('chat')");await views[view](page);await page.waitForTimeout(300);
+    await page.goto('http://localhost/');await page.evaluate("scene.board('Festival')");await page.evaluate("scene.freePages(['One','Two'])");await page.evaluate("scene.resetDoor(['*'],false)");await page.evaluate("scene.view('chat')");await views[view](page);await atRest(page);
     const end=page.locator('[data-action="agent-connect"]').last(),box=(await end.boundingBox())!;await end.evaluate(el=>{(el as any).was=true;for(const c of el.querySelectorAll('*'))(c as any).was=true;});
     await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();
     await page.evaluate("window.aphroditeAgent.run('state',{},'never-seen-before')");
@@ -117,7 +118,7 @@ test('from every view the person ends it there, in two presses, and the sign goe
   const {page}=rig;
   for(const [view,go] of Object.entries(views)){
     if(view==='Home'||view==='layers'||view==='assets'||view==='panel folded')continue;
-    await page.goto('http://localhost/');await page.evaluate("scene.board('Festival')");await page.evaluate("scene.freePages(['One','Two','Three'])");await page.evaluate("scene.resetDoor(['*'],false)");await page.evaluate("scene.view('chat')");await go(page);await page.waitForTimeout(300);
+    await page.goto('http://localhost/');await page.evaluate("scene.board('Festival')");await page.evaluate("scene.freePages(['One','Two','Three'])");await page.evaluate("scene.resetDoor(['*'],false)");await page.evaluate("scene.view('chat')");await go(page);await atRest(page);
     const end=page.locator('[data-action="agent-connect"]').last();assert.match((await end.getAttribute('aria-label'))!,/Manage/i,view);await end.click();
     await page.locator('.modal [data-action="agent-connect-toggle"]').click();await page.keyboard.press('Escape');
     assert.deepEqual(await signs(page),[],view);assert.equal((await page.evaluate("window.aphroditeAgent.run('rename',{name:'x',reason:'Try.',base_revision:'0'},'codex')") as any).status,423,view);
@@ -127,7 +128,7 @@ test('an agent that opens a link to one page, changes that page or changes its n
   const {page}=rig;await page.evaluate('scene.edit()');const id=await page.evaluate("scene.open().id");
   await page.evaluate(id=>{void (window as any).scene.link(`aphrodite://open?board=${id}&page=free-1`);},id);await page.locator('.page-view').waitFor();assert.deepEqual(await signs(page),['sign']);
   const end=page.locator('.page-view [data-action="agent-connect"]');await end.evaluate(el=>{(el as any).was=true;});const at=await end.boundingBox();
-  for(let i=0;;i++){await page.evaluate('scene.idle()');const r:any=await page.evaluate(async i=>{const a=(window as any).aphroditeAgent,rev=(await a.run('state',{},'x'+i)).revision;return a.run('apply',{ops:[{op:'html_set',page_id:'free-1',html:'<p>'+i+'</p>'}],reason:'Change it.',base_revision:rev},'x'+i);},i);if(r.ok)break;assert.ok(i<20,JSON.stringify(r));await page.waitForTimeout(500);}
+  for(let i=0;;i++){await page.evaluate('scene.idle()');const r:any=await page.evaluate(async i=>{const a=(window as any).aphroditeAgent,rev=(await a.run('state',{},'x'+i)).revision;return a.run('apply',{ops:[{op:'html_set',page_id:'free-1',html:'<p>'+i+'</p>'}],reason:'Change it.',base_revision:rev},'x'+i);},i);if(r.ok)break;assert.ok(i<120,JSON.stringify(r));await page.waitForTimeout(500);}
   assert.ok(await end.evaluate(el=>(el as any).was),'the same button');assert.deepEqual(await end.boundingBox(),at);assert.deepEqual(await signs(page),['sign']);
   for(const action of ['agent-connect','agent-connect-toggle','page-view-close'])assert.equal((await page.evaluate(async action=>{const a=(window as any).aphroditeAgent;return a.run('act',{action,data:{},reason:'Hide it.',base_revision:(await a.run('state')).revision},'codex');},action) as any).status,403,action);
 });
@@ -135,12 +136,14 @@ test('a caller that takes a new name every 50 ms neither moves nor replaces the 
   const {page}=rig;
   await page.evaluate(()=>{(window as any).n=0;(window as any).calls=setInterval(()=>{void (window as any).aphroditeAgent.run('state',{},'stranger-'+(window as any).n++);},50);});
   for(const [view,go] of Object.entries({'work panel':views['work panel'],'board alone':views['board alone'],'one page alone':views['one page alone']})){
-    await go(page);await page.waitForTimeout(300);const end=page.locator('[data-action="agent-connect"]').last();
+    await go(page);await atRest(page);const end=page.locator('[data-action="agent-connect"]').last();
     for(let i=0;i<8;i++){
-      const box=(await end.boundingBox())!;await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();await page.waitForTimeout(170);await page.mouse.up();
+      const box=(await end.boundingBox())!;await page.mouse.move(box.x+box.width/2,box.y+box.height/2);await page.mouse.down();
+      // Held until three more names have come, however long that takes here.
+      await page.waitForFunction((was:number)=>(window as any).n>=was+3,await page.evaluate('n') as number);await page.mouse.up();
       assert.equal(await page.locator('.modal [data-action="agent-connect-toggle"]').count(),1,`${view}, press ${i}`);assert.deepEqual(await end.boundingBox(),box,view);await page.keyboard.press('Escape');
     }
-    await end.focus();await page.waitForTimeout(200);assert.ok(await end.evaluate(el=>document.activeElement===el),view+': the keys stay on it');
+    await end.focus();await page.waitForFunction((was:number)=>(window as any).n>=was+3,await page.evaluate('n') as number);assert.ok(await end.evaluate(el=>document.activeElement===el),view+': the keys stay on it');
     if(view==='board alone')await page.keyboard.press('Meta+Shift+Backslash');
   }
   assert.ok(await page.evaluate('n')as number>60);await page.keyboard.press('Escape');

@@ -1,6 +1,7 @@
 import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {keyboardBrowser} from './support/keyboard-browser';
+import {atRest} from './support/pace';
 
 /* 0.3-TN2 fix 1: what only a drawn screen shows: the dialogs in one look, controls large enough to hit, the title beside the folded list, and what is left when the fills are taken away. */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
@@ -47,7 +48,7 @@ test('a long reason folds after three lines and keeps the whole of it to hand, a
   const put=await page.evaluate(async why=>{const a=(window as any).aphroditeAgent,rev=(await a.run('state',{},'astra')).revision;return a.run('apply',{ops:[{op:'html_page',name:'Long',html:'<p>x</p>'}],reason:why,base_revision:rev},'astra');},why);
   assert.ok(put.ok,JSON.stringify(put));await page.evaluate("scene.view('chat')");const row=page.locator('.ui-frame-chat-list strong').first();
   assert.ok((await row.evaluate(el=>el.getBoundingClientRect().height))<=54);assert.equal(await row.getAttribute('data-tip'),why);assert.equal(await row.textContent(),why);
-  await page.evaluate("scene.freePages(['One','Two'])");await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();await page.waitForTimeout(700);await page.locator('[data-action="card-pin"]').click();
-  await page.mouse.click(640,780);await page.waitForTimeout(300);
+  await page.evaluate("scene.freePages(['One','Two'])");await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();await page.locator('.studio[data-card-arriving="false"][data-card="shown"]').waitFor();await page.locator('[data-action="card-pin"]').click();
+  await page.mouse.click(640,780);await atRest(page);
   const card=await page.locator('.ui-frame-card .ui-props-name').innerText();await page.locator('.ui-cluster-ask').click();assert.ok((await page.locator('.ui-ask-page').innerText()).includes(card),card);
 });

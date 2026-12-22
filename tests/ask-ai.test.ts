@@ -2,6 +2,7 @@ import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {ASKED_NAME,askMarks,askText,askedName,losesFiles} from '../src/editor/ask';
 import {keyboardBrowser} from './support/keyboard-browser';
+import {atRest} from './support/pace';
 
 /* 0.3-TN2: asking an AI about a page: one small button, the page it is about, the program, and one button that copies what to paste. */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
@@ -176,9 +177,10 @@ test('a picked page the card would cover even in part is moved clear of it, and 
   const {page}=rig;const edge=(sel:string)=>page.locator(sel).evaluate(el=>{const r=el.getBoundingClientRect();return {l:r.left,r:r.right,w:r.width};});
   await page.evaluate("scene.freePages(['One','Two'])");
   // The card is as tall as what it holds, so the pages are brought up beside it.
-  const top=await page.locator('.space-frame[data-page-id="free-1"]').evaluate(el=>el.getBoundingClientRect().top);await page.mouse.move(700,450);await page.mouse.wheel(0,top-110);await page.waitForTimeout(300);
+  const top=await page.locator('.space-frame[data-page-id="free-1"]').evaluate(el=>el.getBoundingClientRect().top);await page.mouse.move(700,450);await page.mouse.wheel(0,top-110);await page.waitForFunction(top=>document.querySelector('.space-frame[data-page-id="free-1"]')!.getBoundingClientRect().top!==top,top);await atRest(page);
   const was=await edge('.space-frame[data-page-id="free-1"]');
-  await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();await page.waitForTimeout(900);
+  await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();
+  await page.waitForFunction(was=>document.querySelector('.space-frame[data-page-id="free-1"]')!.getBoundingClientRect().right<was,was.r).catch(()=>{});await atRest(page);
   const card=await edge('.ui-frame-card'),now=await edge('.space-frame[data-page-id="free-1"]');
   assert.ok(was.r>card.l&&was.l+was.w/2<card.l,'the card would cover its edge, not its middle');
   assert.ok(now.r<=card.l,JSON.stringify({now,card}));assert.equal(Math.round(now.w),Math.round(was.w),'at the same zoom');
