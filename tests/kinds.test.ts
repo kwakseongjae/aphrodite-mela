@@ -144,22 +144,35 @@ test('the archive date and the kind survive a save, a rename beside the editor a
   assert.deepEqual([kind, kindAt, archived, archivedAt], ['record', day(1), true, day(2)]);
 });
 
-test('over random kinds, edits, agents\' calls, archiving, saving and time, a record holds still, only a person says a kind, and nothing is ever deleted', () => {
+test('over random kinds, edits, agents\' calls, archiving, saving and a clock that jumps both ways, a record holds still, only a person says a kind, no one-off is moved early or kept past its days, and nothing is ever deleted', () => {
   const BOT: Author = {kind: 'agent', name: 'claude-code'}, seen = new Set<string>();
   for (let seed = 1; seed <= 200; seed++) {
-    let s = seed * 7919, clock = 0;
+    let s = seed * 7919, clock = 0, off = 0; // how wrong the clock on this Mac is now
     const next = (n: number) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor(s / 65536) % n; }, any = <T>(list: readonly T[]) => list[next(list.length)];
     const boards = [initialProject(), initialProject()].map((p, i) => ({...p, id: 'board-' + i}));
     let l: Library = boards.reduce((lib, p) => upsertProject(lib, p, day(0)), {version: 1, entries: []} as Library);
     for (let i = 0; i < 40; i++) {
       clock += next(4) * 86_400_000 * next(5);
-      const now = day(0, clock), id = any(boards).id, was = l, before = l.entries.find(e => e.project.id === id)!, author = any([ME.author as Author, BOT]), what = any(['kind', 'kind', 'edit', 'edit', 'slip', 'archive', 'time', 'time', 'read', 'open'] as const);
+      if (next(12) === 0) off = off ? 0 : (next(2) ? 1 : -1) * next(4000) * 86_400_000;
+      const now = day(0, clock + off), id = any(boards).id, was = l, before = l.entries.find(e => e.project.id === id)!, author = any([ME.author as Author, BOT]), what = any(['kind', 'kind', 'edit', 'edit', 'edit unsaid', 'slip', 'archive', 'time', 'time', 'read', 'open', 'look'] as const);
       const p = JSON.parse(JSON.stringify(before.project)) as Project;
       if (what === 'kind') { const kind = any(boardKinds), r = setKind(l, id, kind, {...ME, author} as typeof ME, now); assert.equal('library' in r, author.kind === 'person'); if ('library' in r) { l = r.library; assert.equal(kindOf(l.entries.find(e => e.project.id === id)), kind); } }
       else if (what === 'edit') { const h = newHistory(p), b = begin(p, h); p.brief = 'b' + i; end(p, b, {author, source: 'editor:change', at: now}, h); l = upsertProject(l, p, now); }
+      else if (what === 'edit unsaid') { p.brief = 'u' + i; delete p.ledger; l = upsertProject(l, p, now); }
+      else if (what === 'look') { p.activePageId = any(p.pages).id; l = upsertProject(l, p, now); assert.equal(l, was); }
       else if (what === 'slip') { p.pages.push({id: 'slip' + i, name: 'S', blocks: []}); l = upsertProject(l, p, now); }
       else if (what === 'archive') l = setArchived(l, id, !before.archived, now);
-      else if (what === 'time') { const due = archiveDue(l, now, any([undefined, id])); for (const e of was.entries) { const moved = due.moved.includes(e.project.id); assert.equal(moved && kindOf(e) !== 'oneoff', false); if (moved) assert.ok(Date.parse(now) - Date.parse(e.countFrom!) >= ONEOFF_DAYS * 86_400_000); } l = due.library; }
+      else if (what === 'time') {
+        const open = any([undefined, id]), due = archiveDue(l, now, open); l = due.library;
+        for (const e of was.entries) {
+          const moved = due.moved.includes(e.project.id), one = kindOf(e) === 'oneoff' && !e.archived;
+          assert.ok(!moved || one);
+          if (moved) assert.ok(Date.parse(now) - Date.parse(e.countFrom!) >= ONEOFF_DAYS * 86_400_000);
+          else if (one && e.project.id !== open) assert.ok(movesAt(l.entries.find(x => x.project.id === e.project.id)!, now)! > Date.parse(now), `seed ${seed}, step ${i}: one whose days are over stayed`);
+          // With the clock right, a one-off never waits longer than its days, however wrong the clock was when it was last touched.
+          if (!off && one) assert.ok(movesAt(l.entries.find(x => x.project.id === e.project.id)!, now) === undefined || movesAt(l.entries.find(x => x.project.id === e.project.id)!, now)! <= Date.parse(now) + ONEOFF_DAYS * 86_400_000, `seed ${seed}, step ${i}: a day still to come was believed`);
+        }
+      }
       else if (what === 'read') l = readLibrary(store(l));
       else l = markOpened(l, id, now);
       seen.add(what);
@@ -169,9 +182,9 @@ test('over random kinds, edits, agents\' calls, archiving, saving and time, a re
         const old = was.entries.find(x => x.project.id === e.project.id)!;
         if (!(what === 'kind' && author.kind === 'person')) assert.equal(kindOf(e), kindOf(old), `${at}: a kind changed by itself`);
         if (kindOf(old) === 'record' && kindOf(e) === 'record') assert.deepEqual(JSON.parse(JSON.stringify(e.project)), JSON.parse(JSON.stringify(old.project)), `${at}: a record moved`);
-        if (what === 'open' || what === 'read') assert.equal(movesAt(e, day(20000)), movesAt(old, day(20000)), `${at}: opening moved the day`);
+        if (what === 'open' || what === 'read') assert.equal(movesAt(e, now), movesAt(old, now), `${at}: opening moved the day`);
       }
     }
   }
-  assert.equal(seen.size, 7);
+  assert.equal(seen.size, 9);
 });
