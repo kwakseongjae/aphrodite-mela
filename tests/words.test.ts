@@ -7,7 +7,6 @@ import {fileURLToPath} from 'node:url';
 import vm from 'node:vm';
 import {build} from 'esbuild';
 import {words,word,type WordKey} from '../src/ui/words';
-import {tourSteps} from '../src/workspace/onboarding';
 import {connectionMenuHtml} from '../src/ui/notices';
 import {commandTable,commandPaletteHtml} from '../src/editor/command-palette';
 import {shortcutsBodyHtml,shortcutLabel,shortcutWord} from '../src/editor/shortcuts';
@@ -75,11 +74,6 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
   const check=(out:string,label:string)=>assert.doesNotMatch(out,/\{\w+\}/,label+' left an unfilled placeholder: '+out);
 
   for(const lang of ['en','ko'] as const){
-    for(const sections of [true,false]){
-      for(const step of tourSteps(lang,sections))check(step.body,`tourSteps(${lang},${sections}).${step.id}`);
-    }
-    for(const k of ['tour.agentBody','tour.frameBody','tour.searchPages','tour.searchSections','tour.searchKey','tour.boardKeys','tour.sectionKeys'] as const)covered.add(k);
-
     check(connectionMenuHtml({writes:1,allowed:'Claude Code',channel:'127.0.0.1:4410'},lang==='ko'),`connectionMenuHtml(${lang})`);
     covered.add('connection.undoHelp');
 
@@ -180,7 +174,7 @@ function written(file:string,src:string){
 test('the surface modules write no sentence of their own: no Korean letter outside the catalogue',()=>{
   const sections:Record<string,string[]>={
     'src/main.ts':['render','panelBodyHtml','requestBarHtml','itemFactsHtml','connectMarkNow','pageLockHtml','openPageView','freePageItem','unframedHtml','mediaItem','pageKindTag','inspectorPanelHtml'],
-    'src/workspace/onboarding.ts':['welcomeHtml','tourSteps','tourCardHtml'],
+    'src/workspace/onboarding.ts':['welcomeHtml'],
     'src/ui/notices.ts':['connectMarkHtml','connectionMenuHtml','troubleMarkHtml'],
   };
   for(const [file,names] of Object.entries(sections)){

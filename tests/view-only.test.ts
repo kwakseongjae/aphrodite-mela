@@ -26,7 +26,7 @@ test('it is kept per board and says whose edits it stops in one sentence',()=>{
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});
-beforeEach(async()=>{await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');await rig.page.evaluate(()=>{localStorage.clear();localStorage.setItem('aphrodite-ui-language','ko');});await rig.page.goto('http://localhost/');await rig.page.locator('[data-action="welcome-sample"]').click();await rig.page.locator('.space-frame.active').waitFor();await rig.page.evaluate('scene.board()');});
+beforeEach(async()=>{await rig.page.setViewportSize({width:1440,height:900});await rig.page.goto('http://localhost/');await rig.page.evaluate(()=>{localStorage.clear();localStorage.setItem('aphrodite-ui-language','ko');});await rig.page.goto('http://localhost/');await rig.page.evaluate('scene.sample()');await rig.page.locator('.space-frame.active').waitFor();await rig.page.evaluate('scene.board()');});
 const quick=async(text:string,page=rig.page)=>{await page.keyboard.press('Meta+k');await page.locator('#command-search').waitFor();await page.keyboard.type(text);
   await page.waitForFunction(t=>document.querySelector('#command-list .is-active')?.textContent?.includes(t),text);await page.keyboard.press('Enter');};
 const board=(page=rig.page)=>page.evaluate('scene.boardJson()') as Promise<string>;
@@ -270,7 +270,7 @@ test('wholly refused storage opens editable and both personal switches work unti
     await page.addInitScript(()=>Object.defineProperty(window,'localStorage',{get(){throw new DOMException('Refused','SecurityError');}}));
     await page.goto('http://localhost/');
     await page.locator('.ui-welcome [data-action="set-language"][data-lang="en"]').click();
-    await page.locator('[data-action="welcome-sample"]').click();
+    await page.evaluate('scene.sample()');
     await page.evaluate('scene.board()');
     assert.equal(await shownLock(page),'false');
     assert.ok(!(await receipts(page)).some(text=>text.includes('View only')));
@@ -426,11 +426,11 @@ test('the shelf and Home rename check the stored lock on their target board',asy
   assert.equal(JSON.parse(await board()).name,pinned.name);
 });
 
-test('Preview and the Home grid and list show the lock on the board they display',async()=>{
+test('A page on its own and the Home grid and list show the lock on the board they display',async()=>{
   const {page}=rig,id=JSON.parse(await board()).id;
   await quick('보기 전용');
-  await page.locator('.ui-cluster [data-action="preview"]').click();
-  assert.ok(await page.locator('#modal-root .view-only-mark').isVisible(),'Preview');
+  await page.locator('.ui-cluster [data-action="page-view"]').click();
+  assert.ok(await page.locator('.page-view .view-only-mark').isVisible(),'the page on its own');
   await page.keyboard.press('Escape');await page.locator('.ui-cluster [data-action="home"]').click();
   const mark=page.locator('[data-project-id="'+id+'"] .view-only-mark');
   assert.ok(await mark.isVisible(),'grid');

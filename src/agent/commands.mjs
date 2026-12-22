@@ -80,7 +80,6 @@ const pageRenameRefusal = 'Agents cannot press page-menu; call aphrodite_apply_e
 const vibeControlRefusal = 'Get Vibe is the person\'s control; write words and pictures directly with aphrodite_apply_edits update ops.';
 const directionControlRefusal = 'Reference analysis and direction comparison are the person\'s controls.';
 const exportDialogRefusal = 'Agents cannot press export; call aphrodite_export_contract or aphrodite_export_files instead.';
-const previewControlRefusal = 'Agents cannot press preview; call aphrodite_get_render with page_id instead.';
 const zoomFrameRefusal = 'Agents cannot press zoom-frame; call act page with the page\'s id and nav: "fit" (with reason and base_revision) to show one page, or act zoom-fit for the whole board.';
 const devCopyRefusal = 'Agents cannot press dev-copy; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
 const cardTabRefusal = 'Agents cannot press card-tab; read the design with aphrodite_get_contract, aphrodite_get_tokens, or aphrodite_get_page_html instead.';
@@ -1653,14 +1652,14 @@ const commandsForScheme = scheme => {
     controls: [action('import-project'), listener('opened'), listener('board-drop')],
   },
   {
-    /* Screen controls that open another board, open the sample, or make/duplicate a board from the screen (O6). */
+    /* Screen controls that open another board, or make/duplicate a board from the screen (O6). */
     id: 'outside.project-open',
-    label: {en: 'Open a board, open the sample, or make or duplicate a board from the screen', ko: '보드 열기·샘플 열기·화면에서 보드 만들기·복제'},
+    label: {en: 'Open a board, or make or duplicate a board from the screen', ko: '보드 열기·화면에서 보드 만들기·복제'},
     grade: 'outside',
     input: {type: 'object', properties: {id: {type: 'string'}}, required: ['id'], additionalProperties: false},
     ...plain,
     surfaces: UI,
-    controls: [action('new-project'), form('new-project-form'), screenShortcut('hub-duplicate', hubDuplicateRefusal), action('welcome-sample'), action('welcome-blank'), agentAction('hub-open')],
+    controls: [action('new-project'), form('new-project-form'), screenShortcut('hub-duplicate', hubDuplicateRefusal), agentAction('hub-open')],
   },
   {
     id: 'outside.project-manage',
@@ -1802,7 +1801,7 @@ const commandsForScheme = scheme => {
   ]),
   chrome('chrome.dialogs', 'Open or close a dialog', '창 열기·닫기', [
     screenShortcut('commands', commandsModalRefusal), field('command-search'), action('close-modal'), action('brand-kit'), action('storage-info'),
-    action('project'), action('omd-issue'), screenShortcut('preview', previewControlRefusal), action('notice-open'),
+    action('project'), action('omd-issue'), action('notice-open'),
   ]),
   chrome('chrome.shortcuts', 'Show keyboard shortcuts', '키보드 단축키 보기', [
     action('shortcuts'),
@@ -1827,8 +1826,8 @@ const commandsForScheme = scheme => {
   chrome('chrome.language', 'Change the interface language', '인터페이스 언어 바꾸기', [
     action('set-language'), action('language-settings'), form('language-settings-form'),
   ]),
-  chrome('chrome.onboarding', 'The welcome sheet and the tour', '환영 화면과 둘러보기', [
-    action('welcome-show'), action('welcome-dismiss'), action('tour-start'), action('tour-next'), action('tour-skip'),
+  chrome('chrome.onboarding', 'Put the first-run sheet away', '첫 실행 화면 닫기', [
+    action('welcome-dismiss'),
   ]),
   ];
   // Project the explicit `agentPress: true` controls directly into aphrodite_use_interface and the screen.act/screen.command lines.

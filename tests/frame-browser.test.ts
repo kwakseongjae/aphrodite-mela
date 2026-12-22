@@ -20,7 +20,7 @@ test('in a narrow window the top actions keep only their icons, the panel and th
   assert.equal(await page.locator('.ui-cluster-right .ui-cluster-label').first().evaluate(el=>getComputedStyle(el).display),'none','Preview and Export keep their icons');
   assert.ok(await width('.ui-frame-panel')<wide.panel,'the panel narrows');
   assert.equal(await zoom(),wide.zoom,'the board keeps its zoom');
-  for(const sel of ['[data-action="preview"]','[data-action="export"]'])assert.match(await page.locator('.ui-cluster-right '+sel).getAttribute('aria-label')??await page.locator('.ui-cluster-right '+sel).innerText(),/\S/,'and still have a name');
+  for(const sel of ['[data-action="page-view"]','[data-action="export"]'])assert.match(await page.locator('.ui-cluster-right '+sel).getAttribute('aria-label')??await page.locator('.ui-cluster-right '+sel).innerText(),/\S/,'and still have a name');
 });
 
 test('a fit fills the window, and a pick the card would cover is moved out from under it, at the same zoom',async()=>{
@@ -242,4 +242,21 @@ test('the connection and save trouble marks can both be pressed on each board su
   await page.evaluate('scene.page()');await reachable('.page-view');
   await page.locator('.page-view [data-action="page-view-close"]').click();
   await page.locator('.ui-cluster [data-action="home"]').click();await reachable('#app');
+});
+
+test('P sees the page on its own whatever kind it is, a mobile page at its own width, and Esc goes back to the board',async()=>{
+  const {page}=rig;
+  await page.evaluate('scene.sample()');
+  await page.keyboard.press('p');
+  await page.locator('.page-view-frame').waitFor();
+  assert.equal(Math.round(await width('.page-view-frame')),1440,'a desktop page fills the window');
+  assert.equal(await page.locator('#modal-root .modal').count(),0,'no second kind of preview');
+  await page.keyboard.press('Escape');assert.equal(await page.locator('.page-view').count(),0);
+  await page.locator('.space-frame:not(.active) .frame-name').click();
+  await page.locator('.ui-cluster-right [data-action="page-view"]').click();
+  assert.equal(Math.round(await width('.page-view-frame')),390,'a mobile page keeps its width');
+  await page.keyboard.press('Escape');
+  await page.evaluate("scene.item('html')");await page.evaluate(()=>(document.activeElement as HTMLElement|null)?.blur());
+  await page.keyboard.press('p');await page.locator('iframe.page-view-frame').waitFor();
+  await page.keyboard.press('Escape');
 });

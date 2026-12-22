@@ -30,7 +30,7 @@ test('a theme draft is cleared when switching boards; proposal-export downloads 
   await page.goto('http://localhost/');
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'en'); });
   await page.goto('http://localhost/');
-  await page.locator('[data-action="welcome-sample"]').click();
+  await page.evaluate('scene.sample()');
   await page.locator('.space-frame.active').waitFor();
   // Use a clean board with one plain CTA block (no /assets/* images) so hasSectionPage() is true and exportBundle completes inside keyboardBrowser (positive control).
   await page.evaluate("scene.board('Board A'); scene.resetDoor(['claude-code'], false)");
@@ -260,7 +260,7 @@ test('errors through leave, guardSwitch, bounded, and saveWorkspaces reach agent
   await page.goto('http://localhost/');
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'ko'); });
   await page.goto('http://localhost/');
-  await page.locator('[data-action="welcome-sample"]').click();
+  await page.evaluate('scene.sample()');
   await page.locator('.space-frame.active').waitFor();
   await page.evaluate("scene.resetDoor(['claude-code'], false)");
   assert.equal((await runAgent(page, 'state')).state.language, 'ko');
@@ -350,7 +350,7 @@ test('board 200-limit, system bad radius/markdown, and invalid-project patch err
   await page.goto('http://localhost/');
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('aphrodite-ui-language', 'ko'); });
   await page.goto('http://localhost/');
-  await page.locator('[data-action="welcome-sample"]').click();
+  await page.evaluate('scene.sample()');
   await page.locator('.space-frame.active').waitFor();
   await page.evaluate("scene.board(); scene.resetDoor(['claude-code'], false)");
 

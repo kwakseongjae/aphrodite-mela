@@ -12,7 +12,6 @@ import {commandTable, filterCommands} from '../src/editor/command-palette';
 import {frameMenus} from '../src/editor/frame';
 import {shortcuts, shortcutGroups, shortcutKeys, shortcutLabel, shortcutsBodyHtml, type KeyBinding, type ShortcutEntry} from '../src/editor/shortcuts';
 import {words, word} from '../src/ui/words';
-import {tourSteps} from '../src/workspace/onboarding';
 import {connectionMenuHtml} from '../src/ui/notices';
 import {editorCalls, noop} from './support/editor-calls';
 
@@ -2294,14 +2293,6 @@ test('D4: no catalogue or person-visible src string spells a keyboard shortcut i
 
   // Rendered outputs still carry the real keys from shortcuts.ts.
   for (const lang of ['en', 'ko'] as const) {
-    const steps = tourSteps(lang, true);
-    assert.ok(steps.find(s => s.id === 'dock')!.body.includes('V'), `${lang} dock tour includes V`);
-    assert.ok(steps.find(s => s.id === 'search')!.body.includes('⌘K'), `${lang} search tour includes ⌘K`);
-    assert.ok(steps.find(s => s.id === 'search')!.body.includes('Enter'), `${lang} search tour includes Enter`);
-    assert.ok(steps.find(s => s.id === 'frame')!.body.includes('Space'), `${lang} frame tour includes Space`);
-    assert.ok(steps.find(s => s.id === 'frame')!.body.includes('⇧1'), `${lang} frame tour includes ⇧1`);
-    assert.ok(steps.find(s => s.id === 'frame')!.body.includes('⇧2'), `${lang} frame tour includes ⇧2`);
-    assert.ok(steps.find(s => s.id === 'agent')!.body.includes('⌘Z'), `${lang} agent tour includes ⌘Z`);
     const conn = connectionMenuHtml({writes: 0, allowed: 'Claude Code', channel: '127.0.0.1:4410'}, lang === 'ko');
     assert.ok(conn.includes('⌘Z'), `${lang} connection menu includes ⌘Z`);
   }

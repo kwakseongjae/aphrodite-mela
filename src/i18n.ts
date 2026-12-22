@@ -25,7 +25,7 @@ export function languageSettingsHtml(ui:Language,content?:Language){
 
 // Only use at known application-control creation sites, never on document HTML.
 const controls:Record<string,string>={
- 'Undo':'실행 취소','Redo':'다시 실행','Preview':'미리보기','Export':'내보내기',
+ 'Undo':'실행 취소','Redo':'다시 실행','Export':'내보내기',
  'Reference':'레퍼런스','Manage board':'보드 관리','Page options':'페이지 옵션',
  'Desktop viewport':'데스크탑 보기','Mobile viewport':'모바일 보기',
  'Close':'닫기','Start from a brief':'브리프로 시작','All boards':'전체 보드',

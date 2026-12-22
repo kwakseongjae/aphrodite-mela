@@ -34,7 +34,7 @@ export const shortcuts=[
   define('zoom-100',{scope:'editor',mod:true,key:'0'}),
   define('zoom-fit',{scope:'editor',shift:true,key:'1'}),
   define('zoom-frame',{scope:'editor',shift:true,key:'2'}),
-  define('preview',{scope:'editor',key:'P'}),
+  define('page-view',{scope:'editor',key:'P'}),
   define('panels-all',{scope:'editor',mod:true,key:'\\'}),
   define('board-only',{scope:'editor',mod:true,shift:true,key:'\\'}),
   define('card-hide',{scope:'editor',key:'Escape'}),
@@ -89,7 +89,7 @@ export const shortcutGroups:readonly SheetGroup[]=[
     {label:'qa.zoom-frame',items:[['zoom-frame']]},
   ]},
   {id:'view',title:'keys.group.view',column:0,rows:[
-    {label:'qa.preview',items:[['preview']]},
+    {label:'qa.page-view',items:[['page-view']]},
     {label:'qa.panels-all',items:[['panels-all']]},
     {label:'qa.board-only',items:[['board-only']]},
     {label:'keys.cardHide',items:[['card-hide']]},

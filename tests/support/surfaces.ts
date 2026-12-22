@@ -3,7 +3,7 @@ import {helpMenuHtml} from '../../src/editor/help-menu';
 import {commandPaletteHtml,commandTable} from '../../src/editor/command-palette';
 import {toastHtml} from '../../src/design/toasts';
 import {updateNoticeHtml,type UpdateInfo} from '../../src/update-notice';
-import {welcomeHtml,tourCardHtml,tourSteps} from '../../src/workspace/onboarding';
+import {welcomeHtml} from '../../src/workspace/onboarding';
 import {vaultHtml} from '../../src/workspace/vault';
 import {troubleDialog} from '../../src/ui/notices';
 import {languageSettingsHtml} from '../../src/i18n';
@@ -68,8 +68,6 @@ export const states:Record<string,()=>string>={
   updateFailed:()=>updateNoticeHtml(info,'failed','en','No network'),
   welcomeEn:()=>welcomeHtml('en'),
   welcomeKo:()=>welcomeHtml('ko'),
-  tourFirst:()=>tourCardHtml(tourSteps('en')[0],0,tourSteps('en').length,'en'),
-  tourLast:()=>{const s=tourSteps('ko');return tourCardHtml(s[s.length-1],s.length-1,s.length,'ko');},
   vault:()=>vaultHtml({path:'/Users/someone/Aphrodite/project-vault-v1/p1',snapshot:'DESIGN.md',files:[{name:'DESIGN.md',kind:'snapshot',bytes:2048},{name:'notes.md',kind:'document',bytes:900,source:'import'},{name:'hero.png',kind:'image',bytes:40000}],externalReferences:[1]},'ko'),
   vanished:()=>troubleDialog({kind:'vanished',path:'/Users/someone/Aphrodite',boards:2},'home',false).body,
   languageEditor:()=>languageSettingsHtml('en','ko'),

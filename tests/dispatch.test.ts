@@ -165,11 +165,10 @@ test('all app DOM event senders and automatic camera scrolls have an identified 
     'main.ts mountSpace applyCamera(d)',
     'main.ts mountSpace fitAll(d)',
     'main.ts nudgeForCard applyCamera()',
-    // The first tour starts on its timer. The free page asks for another frame by message.
-    'main.ts syncTour startTour()',
+    // The free page asks for another frame by message.
     'main.ts (module) fitFrame(m.id)',
   ];
-  const cameraDispatch=new Map([['mountSpace',0],['applyCamera',0],['fitAll',0],['fitFrame',1],['zoomCenter',1],['startTour',0]]);
+  const cameraDispatch=new Map([['mountSpace',0],['applyCamera',0],['fitAll',0],['fitFrame',1],['zoomCenter',1]]);
   const root=new URL('../src/',import.meta.url);
   const found:string[]=[];
   const files=readdirSync(root,{recursive:true,encoding:'utf8'}).filter(file=>/\.[cm]?[jt]sx?$/.test(file)&&!file.startsWith('generated/'));

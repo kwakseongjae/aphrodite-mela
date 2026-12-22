@@ -76,7 +76,7 @@ test('the first-run sheet and home draw every focus inside the control and nothi
 test('the board, its panels and its lists draw every focus inside the control and nothing is cut',async()=>{
   const {page}=rig;
   await page.goto('http://localhost/');
-  await page.locator('[data-action="welcome-sample"]').click();
+  await page.evaluate('scene.sample()');
   await page.locator('.space-frame.active').waitFor();
   await page.evaluate('scene.board()');
   const board=await measure('#app');
@@ -130,11 +130,11 @@ test('a menu draws the focus of each row inside the row',async()=>{
   assert.deepEqual(menu.cuts,[],report(menu.cuts));
 });
 
-for(const action of ['project','language-settings','export','agent-connect','shortcuts','new-frame','preview']){
+for(const action of ['project','language-settings','export','agent-connect','shortcuts','new-frame']){
   test('the '+action+' dialog draws every focus inside the control',async()=>{
     const {page}=rig;
     await page.goto('http://localhost/');
-    await page.locator('[data-action="welcome-sample"]').click();
+    await page.evaluate('scene.sample()');
     await page.locator('.space-frame.active').waitFor();
     await page.evaluate('scene.board()');
     await page.evaluate((a)=>{const b=document.createElement('button');b.dataset.action=a;b.id='open-it';b.style.cssText='position:fixed;left:0;top:0;width:20px;height:20px;z-index:2147483647';document.body.append(b);},action);

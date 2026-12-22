@@ -11,7 +11,7 @@ test('the palette lists every addable kind plus navigation/design/review/file co
   assert.ok(cmds.some(c=>c.action==='add'&&c.data?.kind==='hero'));
   assert.ok(cmds.some(c=>c.action==='add'&&c.data?.kind==='button'));
   assert.ok(!cmds.some(c=>c.action==='add'&&c.data?.kind?.startsWith('moa')));
-  for(const a of ['autofill','systems','theme-review','component-explorer','export','preview','undo','redo','move-up','move-down'])assert.ok(cmds.some(c=>c.action===a),a);
+  for(const a of ['autofill','systems','theme-review','component-explorer','export','page-view','undo','redo','move-up','move-down'])assert.ok(cmds.some(c=>c.action===a),a);
   assert.ok(!cmds.some(c=>c.action==='agent'),'assembly console is removed from quick actions');
   assert.ok(!cmds.some(c=>c.action==='approve'));
   const noSel=commandTable({...ctx,hasSelection:false});
@@ -128,7 +128,7 @@ test('each row has its icon, its name and one cap per key',()=>{
 });
 test('recent rows come first on an empty window, newest first, at most three, and not while typing',()=>{
   const table=commandTable(ctx);
-  const recent=[quickKey('export'),quickKey('hub-theme',{scheme:'dark'}),quickKey('zoom-fit'),quickKey('preview')];
+  const recent=[quickKey('export'),quickKey('hub-theme',{scheme:'dark'}),quickKey('zoom-fit'),quickKey('page-view')];
   const html=commandPaletteHtml(table,'','ko',recent);
   assert.ok(html.indexOf('>최근<')>=0&&html.indexOf('>최근<')<html.indexOf('>보드와 페이지<'));
   const head=html.slice(html.indexOf('>최근<'),html.indexOf('>보드와 페이지<'));
@@ -147,7 +147,7 @@ test('a row that cannot run now is greyed with its reason, never lit, and comes 
   const html=commandPaletteHtml(table,'','en');
   const undo=/<button[^>]*data-action="undo"[^>]*>[\s\S]*?<\/button>/.exec(html)![0];
   assert.match(undo,/aria-disabled="true"/);assert.match(undo,/There is nothing to undo yet\./);assert.doesNotMatch(undo,/is-active/);
-  for(const action of ['duplicate-page','download-page-html','preview','zoom-frame'])assert.match(buttonFor(html,action),/aria-disabled="true"/,action);
+  for(const action of ['duplicate-page','download-page-html','page-view','zoom-frame'])assert.match(buttonFor(html,action),/aria-disabled="true"/,action);
   assert.equal((html.match(/is-active/g)??[]).length,1,'one row is lit');
   assert.match(/<button[^>]*is-active[^>]*>/.exec(html)![0],/data-action="new-frame"/);
   const found=filterCommands(table,'re','en');
@@ -157,7 +157,7 @@ test('a row that cannot run now is greyed with its reason, never lit, and comes 
 });
 test('nothing found says so in a sentence, in both languages',()=>{
   assert.match(commandPaletteHtml(commandTable(ctx),'회전','ko'),/빠른 실행에서 “회전”에 맞는 것을 찾지 못했어요\./);
-  assert.match(commandPaletteHtml(commandTable(ctx),'spin','en'),/Quick actions found nothing for “spin”\./);
+  assert.match(commandPaletteHtml(commandTable(ctx),'quokka','en'),/Quick actions found nothing for “quokka”\./);
 });
 test('section-only rows appear only on a board with a section page',()=>{
   const without=commandPaletteHtml(commandTable({...ctx,sections:false}),'','en'),withSections=commandPaletteHtml(commandTable({...ctx,sections:true}),'','en');

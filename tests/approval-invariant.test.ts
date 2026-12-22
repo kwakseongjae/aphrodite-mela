@@ -10,7 +10,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as model from '../src/model.ts';
 import {initialProject, parseProject, fingerprint, isApproved, type Project} from '../src/model.ts';
-import {sampleProject} from '../src/workspace/onboarding.ts';
+import {sampleProject} from './support/sample-board.ts';
 import * as omd from '../src/design/omd.ts';
 import {ensureSpace} from '../src/editor/space.ts';
 

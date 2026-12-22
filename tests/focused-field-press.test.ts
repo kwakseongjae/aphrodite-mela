@@ -13,7 +13,7 @@ beforeEach(async()=>{
   await page.goto('http://localhost/');
   await page.evaluate(()=>localStorage.clear());
   await page.reload();
-  await page.locator('[data-action="welcome-sample"]').click();
+  await page.evaluate('scene.sample()');
   await page.evaluate('scene.board()');
   if(await page.locator('.studio').getAttribute('data-panel')==='folded')await page.locator('[data-action="panels-all"]').click();
   await page.locator('#view-layers').click();
