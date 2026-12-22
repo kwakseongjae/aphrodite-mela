@@ -4,23 +4,24 @@ import {join} from 'node:path';
 
 /**
  * 0.3-N7c (owner 2026-12-09, review 2026-12-10): a page is 페이지 / page and a block is 블록 / block everywhere a person
- * reads, and selecting on the board is 고르다 in Korean, select / selected / selection in English. These are the old or
+ * reads, and selecting on the board is 고르다 in Korean, select / selected / selection in English. A sentence says 고르다;
+ * the tool is 선택 도구, and no control is named 고르기 but the one that chooses a page (이걸로 고르기). These are the old or
  * other names for those things. A sentence may still hold one only when it names a different thing, written in `kept`
  * with what that thing is.
  */
 export const retired={
-  ko:[/프레임/,/컴포넌트/,/요소/,/선택/,/섹션(?! ?페이지)/,/화면/,/지금 (?:페이지|프레임)/],
+  ko:[/프레임/,/컴포넌트/,/요소/,/선택(?! ?도구)/,/(?<!이걸로 )고르기(?= ?도구| ·|…|\.\.\.|$)/,/섹션(?! ?페이지)/,/화면/,/지금 (?:페이지|프레임)/],
   en:[/\bframes?\b/i,/\bcomponents?\b/i,/\belements?\b/i,/\bsections?\b(?! pages?)/i,/\bscreens?\b/i,/\bpick(?:s|ed|ing)?\b/i,/shows everything/i],
 };
 
 const SCREEN='화면 / screen is the screen itself (the window, the display or what it shows), not a page';
-const CHOOSE='선택 is choosing a file, an option or a design system from a list, not selecting on the board; the owner is deciding 고르다 or 선택 for these (N7c fix 1 brief, item 4)';
+const CHOOSE='선택 is choosing a file, an option or a design system from a list, not selecting on the board; a control for it is named 선택, since 고르기 names choosing a page';
 const TEXT='selecting text with the pointer to copy it';
 const OPTIONAL='선택 here means optional';
 const FRAME_BLOCK='the Frame block (Layout frame), a container block from the library, not a page';
 const CONTRACT='the design contract\'s own term (DESIGN.md sections, contract component ids), not a block on the board';
 const LIST='pick is choosing one item from a list (a picture, a font, a direction), where it reads naturally';
-const SECTION_PAGE='the section page, a kind of page; whether it keeps that name is the owner\'s call (review, brief note 2)';
+const SECTION_PAGE='the section page, a kind of page, which keeps its name';
 const NOW_PAGE='지금 페이지 is the page open now, not the old name of ⇧2';
 const AGENT='written for a coding agent (handoff and capability text); agent-facing English is a later chunk';
 
@@ -90,7 +91,7 @@ export const kept:Record<string,string>={
   '화면에 열린 그대로의 보드를 .json 파일 하나로 받아요.':SCREEN,
   'The screen stopped drawing.':SCREEN,'화면을 그리다가 멈췄어요.':SCREEN,'화면을 다시 그려 보세요. 또 멈추면 보드를 먼저 파일로 받아 두세요.':SCREEN,
   'Workspace sections':'the parts of the home screen, not blocks',
-  'Pick your own':LIST+' (a colour)',
+  'Pick your own':LIST+' (a colour)','직접 선택':CHOOSE+' (a colour)','색상 직접 선택':CHOOSE+' (a colour)',
   '이 Mac의 에이전트는 열린 보드의 페이지·블록·토큰을 읽을 수 있습니다. 다른 보드 검색, 창 스크린샷, 편집은 이 스위치를 켜기 전까지 막혀 있습니다. 화면은 내내 사용자 것입니다. 사용자의 입력이 우선하고, 에이전트의 편집도 {undo}로 되돌립니다.':SCREEN+' ("창 스크린샷" and "화면은 내내 사용자 것")',
   'An agent on this Mac can read the open board — its pages, blocks and tokens. Searching across boards, taking a window screenshot, and editing stay off until you turn this on. You keep the screen the whole time: your own typing takes priority, and {undo} undoes an agent edit like any other.':SCREEN,
   '기존 스냅샷은 유지됩니다. 이 화면은 모델 실행이나 문서 지시 자동 실행을 하지 않습니다.':SCREEN,

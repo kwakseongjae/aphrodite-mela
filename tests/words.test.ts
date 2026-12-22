@@ -217,7 +217,7 @@ test('one vocabulary: no catalogue sentence uses a retired word for a page, a bl
 
 test('the vocabulary check fails on an old word for a page, a block or selecting, in either language',()=>{
   for(const s of ['The frame was made.','Add components','Pages are frames on the board','⇧1 shows everything','Add a section','Check the screens','What you picked','Nested elements'])assert.ok(wordsIn(s).length,s);
-  for(const s of ['프레임을 만들었어요.','컴포넌트 추가','{select}로 선택하고','지금 프레임을','화면 순서대로 쌓이는 구성 요소입니다.','섹션 추가','구성요소'])assert.ok(wordsIn(s).length,s);
+  for(const s of ['프레임을 만들었어요.','컴포넌트 추가','{select}로 선택하고','지금 프레임을','화면 순서대로 쌓이는 구성 요소입니다.','섹션 추가','구성요소','고르기 도구','{select} 고르기 · {hand} 손','블록 고르기…','디자인 시스템 고르기'])assert.ok(wordsIn(s).length,s);
   for(const s of ['The page was made.','Add a block','Select tool','Section page','What you selected'])assert.deepEqual(wordsIn(s),[],s);
-  for(const s of ['페이지를 만들었어요.','블록 넣기','고르기 도구','고른 페이지 맞춤','섹션 페이지'])assert.deepEqual(wordsIn(s),[],s);
+  for(const s of ['페이지를 만들었어요.','블록 넣기','선택 도구','이걸로 고르기','하나를 고르기 전에','고른 페이지 맞춤','섹션 페이지'])assert.deepEqual(wordsIn(s),[],s);
 });

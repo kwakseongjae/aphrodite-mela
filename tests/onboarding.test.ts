@@ -98,7 +98,7 @@ test('the tour calls pages, blocks and the zoom keys by the names the shortcuts 
     assert.ok(rail.body.includes(name('qa.explorer')),language+' A is '+name('qa.explorer'));
     assert.ok(rail.body.includes(name('qa.new-frame')),language+' F is '+name('qa.new-frame'));
     for(const sections of [true,false])for(const step of tourSteps(language,sections))
-      assert.doesNotMatch(step.title+' '+step.body,/\bframes?\b|\bcomponents?\b|everything;|프레임|컴포넌트|선택/i,language+' '+step.id);
+      assert.doesNotMatch(step.title+' '+step.body,/\bframes?\b|\bcomponents?\b|everything;|프레임|컴포넌트|선택(?! 도구)/i,language+' '+step.id);
   }
 });
 
