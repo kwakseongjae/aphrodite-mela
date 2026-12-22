@@ -58,13 +58,16 @@
 /* An agent may change the board and the line that says so is folded away or covered: a dot at the control's corner, the words in its name. */
 .ui-cluster-fold.has-door, .ui-views-item.has-door { position: relative; }
 .ui-cluster-fold.has-door::after, .ui-views-item.has-door::after { content: ""; position: absolute; top: var(--ui-space-1); right: var(--ui-space-1); width: var(--ui-dot); height: var(--ui-dot); border-radius: var(--ui-radius-pill); background: var(--ui-ok-text); box-shadow: 0 0 0 var(--ui-hairline) var(--ui-bg-panel); forced-color-adjust: none; }
-.ui-bare-door { display: inline-flex; align-items: center; gap: var(--ui-space-2); }.ui-frame-chat-agent > .caller-mark { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--ui-icon-16); height: var(--ui-icon-16); }
+.ui-bare-door { display: inline-flex; align-items: center; gap: var(--ui-space-2); }
+.ui-frame-chat-agent .caller-mark { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; width: var(--ui-icon-16); height: var(--ui-icon-16); }
 .ui-frame-chat-agent .caller-logo { display: block; width: var(--ui-icon-16); height: var(--ui-icon-16); }
 .ui-frame-chat-agent .caller-logo.caller-logo-blossom { width: calc(var(--ui-icon-16) * 1.75); height: calc(var(--ui-icon-16) * 1.75); max-width: none; filter: var(--ui-logo-ink); }
 /* What agents did: one row a change, the newest first. */
 .ui-frame-chat-list { display: flex; flex-direction: column; margin: 0; padding: var(--ui-space-1) var(--ui-space-2) var(--ui-space-3); list-style: none; }
 .ui-frame-chat-list .ui-row { flex-direction: column; align-items: stretch; gap: calc(var(--ui-space-1) / 2); padding: calc(var(--ui-space-1) + var(--ui-ring)) var(--ui-space-2); }
-.ui-frame-chat-list strong { font-weight: var(--ui-w-regular); line-height: var(--ui-lh-text); }
+/* A long reason folds after three lines; the whole of it is in its tooltip and is read out. */
+.ui-frame-chat-list strong { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; overflow-wrap: anywhere; font-weight: var(--ui-w-regular); line-height: var(--ui-lh-text); }
+.ui-frame-chat-rest { margin: 0; padding: 0 var(--ui-space-4) var(--ui-space-3); }
 .ui-frame-chat-meta { display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; color: var(--ui-text-2); white-space: nowrap; }
 .ui-frame-chat-list .ui-frame-chat-meta { font-size: var(--ui-text-11); line-height: var(--ui-lh-11); }
 .ui-frame-chat-meta > time { margin-left: auto; }
@@ -141,7 +144,7 @@
 .ui-props-caret { margin-left: auto; color: var(--ui-text-2); }
 .ui-props-row > span:first-child { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
 .ui-props-row > strong { font-weight: var(--ui-w-regular); font-variant-numeric: tabular-nums; }
-.ui-props-head { display: flex; align-items: center; gap: var(--ui-space-1); }
+.ui-props-head { display: flex; align-items: center; gap: var(--ui-space-1); padding: var(--ui-space-2) var(--ui-space-2) var(--ui-space-2) var(--ui-space-3); }
 .ui-props-head > .ui-props-name { flex: 1 1 auto; min-width: 0; }
 .ui-props-group > .ui-label { margin: 0; }
 .ui-props .ui-label > .ui-input, .ui-props .ui-label > .ui-textarea { margin-top: var(--ui-space-1); font-weight: var(--ui-w-regular); }

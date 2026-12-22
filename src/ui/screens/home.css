@@ -10,7 +10,7 @@
 /* The sidebar: brand, workspace, sections, and the switch, storage and settings at the foot. */
 .ui-home-side { min-height: 0; background: var(--ui-bg-app); }
 .ui-home-brand { display: flex; flex-shrink: 0; align-items: center; gap: var(--ui-space-2); height: var(--ui-bar-h); padding: 0 var(--ui-space-2) 0 var(--ui-space-4); }
-.ui-home-brand > a { display: inline-flex; align-items: center; gap: var(--ui-space-2); margin-right: auto; color: var(--ui-text-1); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); font-weight: var(--ui-w-medium); text-decoration: none; }
+.ui-home-brand > a { display: inline-flex; align-items: center; height: var(--ui-control-sm); gap: var(--ui-space-2); margin-right: auto; color: var(--ui-text-1); font-size: var(--ui-text-13); line-height: var(--ui-lh-13); font-weight: var(--ui-w-medium); text-decoration: none; }
 .ui-home-brand > a > svg { width: var(--ui-icon-16); height: var(--ui-icon-16); }
 .ui-home-brand > .ui-icon-btn { opacity: 0; }
 .ui-home-side:hover .ui-home-brand > .ui-icon-btn, .ui-home-brand > .ui-icon-btn:focus-visible { opacity: 1; }
@@ -26,6 +26,7 @@
 .ui-home-agents > .ui-home-marks { display: contents; }
 .ui-home-agents .notice-mark-trouble { flex: 1 0 100%; }
 .ui-home-agents .connect-mark { flex: 1 1 0; min-width: 0; }
+.ui-home .folio-menu-empty { opacity: 1; color: var(--ui-text-2); }
 .ui-home-agents .connect-mark > button > :is(.ui-dot, .ui-row-meta) { display: none; }
 .ui-switch.ui-home-agent { flex: 1 1 0; flex-direction: row-reverse; justify-content: space-between; min-height: var(--ui-control-sm); padding: 0 var(--ui-space-2); }
 .ui-home-agents:has(.connect-mark) > .ui-home-agent { flex: 0 0 auto; }
@@ -45,7 +46,7 @@
 
 /* The side tab: main.ts makes it with only its old name when the sidebar folds, so it carries its whole look here. */
 .ui-home > .folio-side-tab {
-  position: absolute; top: var(--ui-space-3); left: var(--ui-space-3); z-index: 10;
+  position: absolute; top: calc((var(--ui-bar-h) - var(--ui-control-sm)) / 2); left: var(--ui-space-3); z-index: 10;
   appearance: none; display: inline-flex; align-items: center; justify-content: center; width: var(--ui-control-sm); height: var(--ui-control-sm); padding: 0;
   border: var(--ui-hairline) solid var(--ui-line); border-radius: var(--ui-radius-1); background: var(--ui-bg-raised); color: var(--ui-text-2);
 }
@@ -56,6 +57,8 @@
 .ui-home-main { min-width: 0; min-height: 0; overflow-y: auto; background: var(--ui-bg-panel); }
 .ui-home-col { display: flex; flex-direction: column; }
 .ui-home .ui-heading { position: sticky; top: 0; z-index: 5; padding: 0 var(--ui-space-3) 0 var(--ui-space-5); background: var(--ui-bg-panel); }
+/* The side list folded, its button stands at the start of the heading row, and the title after it. */
+.ui-home[data-sidebar="collapsed"] .ui-heading { padding-left: calc(var(--ui-space-3) + var(--ui-control-sm) + var(--ui-space-2)); }
 .ui-home .ui-heading-title > span { margin-left: calc(var(--ui-space-1) + var(--ui-ring)); font-size: var(--ui-text-12); font-weight: var(--ui-w-regular); font-variant-numeric: tabular-nums; color: var(--ui-mark); }
 /* The search gives way first when the row is narrow (1100 wide, English), down to three controls wide. */
 .ui-home .ui-heading > .folio-search { flex: 0 1 auto; min-width: calc(var(--ui-control-lg) * 3); margin-left: auto; }

@@ -167,6 +167,7 @@
   --ui-danger-line: var(--ui-danger-600);
   --ui-on-danger: var(--ui-white);
   --ui-focus: var(--ui-blue-500);
+  --ui-focus-inverse: var(--ui-blue-300);
   --ui-knob: var(--ui-n-0);
   --ui-scrim: rgb(0 0 0 / 0.2);
   --ui-shadow-panel: 0 1px 2px rgb(0 0 0 / 0.04), 0 2px 8px rgb(0 0 0 / 0.06);
@@ -225,7 +226,8 @@
   --ui-danger-text: var(--ui-danger-300);
   --ui-danger-line: var(--ui-danger-300);
   --ui-on-danger: var(--ui-white);
-  --ui-focus: var(--ui-blue-500);
+  --ui-focus: var(--ui-blue-300);
+  --ui-focus-inverse: var(--ui-blue-500);
   --ui-knob: var(--ui-white);
   --ui-scrim: rgb(0 0 0 / 0.5);
   --ui-shadow-panel: 0 2px 8px rgb(0 0 0 / 0.24);
@@ -285,7 +287,8 @@
     --ui-danger-text: var(--ui-danger-300);
     --ui-danger-line: var(--ui-danger-300);
     --ui-on-danger: var(--ui-white);
-    --ui-focus: var(--ui-blue-500);
+    --ui-focus: var(--ui-blue-300);
+    --ui-focus-inverse: var(--ui-blue-500);
     --ui-knob: var(--ui-white);
     --ui-scrim: rgb(0 0 0 / 0.5);
     --ui-shadow-panel: 0 2px 8px rgb(0 0 0 / 0.24);

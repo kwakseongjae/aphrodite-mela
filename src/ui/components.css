@@ -103,7 +103,7 @@
 .ui-icon-btn {
   appearance: none; cursor: default; padding: 0; border: 0; background: none;
   display: inline-flex; align-items: center; justify-content: center;
-  width: var(--ui-control-sm); height: var(--ui-control-sm); border-radius: var(--ui-radius-2); color: var(--ui-text-2);
+  flex-shrink: 0; width: var(--ui-control-sm); height: var(--ui-control-sm); border-radius: var(--ui-radius-2); color: var(--ui-text-2);
 }
 /* A menu's own button can be its <summary>: no disclosure triangle. */
 summary.ui-icon-btn, summary.ui-btn, summary.ui-ws, summary.ui-fab { list-style: none; }
@@ -125,7 +125,7 @@ summary.ui-icon-btn, summary.ui-btn, summary.ui-ws, summary.ui-fab { list-style:
 .ui-input, .ui-textarea, .ui-select {
   display: flex; align-items: center; gap: var(--ui-space-2); width: 100%;
   padding: 0 var(--ui-space-2); font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-1);
-  background: var(--ui-bg-field); border: var(--ui-hairline) solid transparent; border-radius: var(--ui-radius-2);
+  background: var(--ui-bg-field); border: var(--ui-hairline) solid var(--ui-edge-control); border-radius: var(--ui-radius-2);
   transition: border-color var(--ui-dur-fast) var(--ui-ease);
 }
 .ui-input { appearance: none; height: var(--ui-control-md); }
@@ -133,7 +133,7 @@ summary.ui-icon-btn, summary.ui-btn, summary.ui-ws, summary.ui-fab { list-style:
 .ui-textarea { appearance: none; display: block; min-height: calc(var(--ui-control-md) * 2 + var(--ui-space-2)); padding: calc(var(--ui-space-1) + var(--ui-hairline)) var(--ui-space-2); line-height: var(--ui-lh-text); resize: vertical; }
 .ui-input::placeholder, .ui-textarea::placeholder { color: var(--ui-text-3); opacity: 1; }
 .ui-input:hover:not(:disabled):not(:focus), .ui-input.is-hover, .ui-textarea:hover:not(:disabled):not(:focus), .ui-textarea.is-hover,
-.ui-select:hover:not(.is-disabled):not(:focus-within):not(:has(> select:disabled)), .ui-select.is-hover { border-color: var(--ui-line-strong); }
+.ui-select:hover:not(.is-disabled):not(:focus-within):not(:has(> select:disabled)), .ui-select.is-hover { border-color: var(--ui-text-3); }
 .ui-input.is-error, .ui-input[aria-invalid="true"], .ui-textarea.is-error, .ui-textarea[aria-invalid="true"], .ui-select.is-error { border-color: var(--ui-danger-line); }
 .ui-input:disabled, .ui-input.is-disabled, .ui-textarea:disabled, .ui-textarea.is-disabled, .ui-select.is-disabled, .ui-select:has(> select:disabled) { background: var(--ui-bg-sunken); color: var(--ui-text-3); }
 /* A native <select> inside a box, so the box can draw the chevron and the focus edge. */
@@ -149,19 +149,20 @@ summary.ui-icon-btn, summary.ui-btn, summary.ui-ws, summary.ui-fab { list-style:
 .ui-help { margin-top: var(--ui-space-1); font-size: var(--ui-text-12); line-height: var(--ui-lh-text); color: var(--ui-text-2); }
 .ui-help.is-error { color: var(--ui-danger-text); }
 
-/* Switch: a real checkbox under a drawn track. */
+/* Switch: a real checkbox under a drawn track. The transparent outlines here, on a chosen segment and on a chosen row are drawn by a Mac or a browser that takes the fills away (forced colours). */
 .ui-switch { position: relative; display: inline-flex; align-items: center; gap: var(--ui-space-2); cursor: default; }
 /* A switch can also be one button (role="switch", aria-checked) when the press must be answered before it flips. */
 button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; }
 .ui-switch-input { position: absolute; opacity: 0; width: var(--ui-switch-w); height: var(--ui-switch-h); margin: 0; }
 .ui-switch-track {
   position: relative; width: var(--ui-switch-w); height: var(--ui-switch-h); flex-shrink: 0;
-  border-radius: var(--ui-radius-pill); background: var(--ui-line-strong); transition: background var(--ui-dur) var(--ui-ease);
+  border-radius: var(--ui-radius-pill); background: var(--ui-edge-control); transition: background var(--ui-dur) var(--ui-ease);
+  outline: var(--ui-hairline) solid transparent; outline-offset: calc(var(--ui-hairline) * -1);
 }
 .ui-switch-track::after {
   content: ""; position: absolute; top: calc((var(--ui-switch-h) - var(--ui-switch-knob)) / 2); left: calc((var(--ui-switch-h) - var(--ui-switch-knob)) / 2);
   width: var(--ui-switch-knob); height: var(--ui-switch-knob); border-radius: var(--ui-radius-pill); background: var(--ui-knob);
-  box-shadow: var(--ui-shadow-knob); transition: transform var(--ui-dur) var(--ui-ease);
+  outline: var(--ui-ring) solid transparent; outline-offset: calc(var(--ui-ring) * -1); box-shadow: var(--ui-shadow-knob); transition: transform var(--ui-dur) var(--ui-ease);
 }
 .ui-switch:hover .ui-switch-input:not(:disabled) + .ui-switch-track, .ui-switch.is-hover .ui-switch-track, .ui-switch[role="switch"]:hover:not(:disabled) > .ui-switch-track { background: var(--ui-text-3); }
 .ui-switch-input:checked + .ui-switch-track, .ui-switch.is-on .ui-switch-track, .ui-switch[aria-checked="true"] > .ui-switch-track { background: var(--ui-accent); }
@@ -182,6 +183,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-seg-item:hover:not(:disabled), .ui-seg-item.is-hover { color: var(--ui-text-1); }
 .ui-seg-item:active:not(:disabled), .ui-seg-item.is-pressed { background: var(--ui-bg-hover); }
 .ui-seg-item.is-on, .ui-seg-item[aria-pressed="true"], .ui-seg-item[aria-checked="true"] { background: var(--ui-bg-thumb); color: var(--ui-text-1); box-shadow: var(--ui-shadow-seg); }
+.ui-seg-item.is-on:not(:focus-visible):not(.is-focus), .ui-seg-item[aria-pressed="true"]:not(:focus-visible):not(.is-focus), .ui-seg-item[aria-checked="true"]:not(:focus-visible):not(.is-focus) { outline: var(--ui-hairline) solid transparent; outline-offset: calc(var(--ui-hairline) * -1); }
 .ui-seg-item:disabled, .ui-seg-item.is-disabled { opacity: var(--ui-disabled-opacity); }
 .ui-seg.ui-seg-block { display: flex; } .ui-seg.ui-seg-block > .ui-seg-item { flex: 1; }
 .ui-seg.ui-seg-md > .ui-seg-item { height: calc(var(--ui-control-md) - var(--ui-space-1)); }
@@ -190,7 +192,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-tabs { display: flex; align-items: stretch; gap: var(--ui-space-4); height: var(--ui-control-lg); padding: 0 var(--ui-space-4); border-bottom: var(--ui-hairline) solid var(--ui-line); }
 .ui-tab {
   appearance: none; cursor: default; border: 0; background: none; margin: 0; padding: 0; font-family: inherit; border-radius: var(--ui-radius-1);
-  display: inline-flex; align-items: center; gap: var(--ui-space-1); position: relative; white-space: nowrap;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--ui-space-1); min-width: var(--ui-control-xs); position: relative; white-space: nowrap;
   font-size: var(--ui-text-12); font-weight: var(--ui-w-medium); color: var(--ui-text-2);
 }
 .ui-tab:hover:not(:disabled), .ui-tab.is-hover { color: var(--ui-text-1); }
@@ -204,7 +206,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-chip {
   appearance: none; cursor: default; margin: 0;
   display: inline-flex; align-items: center; gap: var(--ui-space-2); height: var(--ui-control-md); padding: 0 var(--ui-space-3);
-  border-radius: var(--ui-radius-pill); border: var(--ui-hairline) solid var(--ui-line-strong); background: var(--ui-bg-panel);
+  border-radius: var(--ui-radius-pill); border: var(--ui-hairline) solid var(--ui-edge-control); background: var(--ui-bg-panel);
   font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-1); white-space: nowrap;
 }
 .ui-chip > .ui-icon { color: var(--ui-text-2); }
@@ -255,7 +257,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-banner.ui-banner-danger { background: var(--ui-danger-soft); } .ui-banner.ui-banner-danger > .ui-icon { color: var(--ui-danger-text); }
 .ui-banner.ui-banner-agent { background: var(--ui-agent-soft); } .ui-banner.ui-banner-agent > .ui-icon { color: var(--ui-agent-text); }
 
-.ui-toast { display: inline-flex; align-items: center; gap: var(--ui-space-3); padding: 0 var(--ui-space-2) 0 var(--ui-space-4); height: var(--ui-control-lg); border-radius: var(--ui-radius-2); background: var(--ui-bg-inverse); color: var(--ui-text-inverse); box-shadow: var(--ui-shadow-panel); }
+.ui-toast { display: inline-flex; align-items: center; gap: var(--ui-space-3); padding: 0 var(--ui-hairline) 0 var(--ui-space-3); height: var(--ui-control-md); border-radius: var(--ui-radius-2); background: var(--ui-bg-inverse); color: var(--ui-text-inverse); box-shadow: var(--ui-shadow-panel); }
 .ui-toast .ui-btn { color: var(--ui-text-inverse); }
 .ui-toast .ui-btn:hover:not(:disabled), .ui-toast .ui-btn.is-hover { background: color-mix(in srgb, var(--ui-text-inverse) 14%, transparent); color: var(--ui-text-inverse); }
 
@@ -282,7 +284,8 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 /* :where() keeps these at the weight of .ui-row:hover, so the current, selected and agent fills below still win. */
 .ui-row:hover:where(:not(:disabled):not(.is-disabled)), .ui-row.is-hover { background: var(--ui-bg-hover); }
 .ui-row:active:where(:not(:disabled):not(.is-disabled)), .ui-row.is-pressed { background: var(--ui-bg-active); }
-.ui-row.is-on, .ui-row[aria-current="true"], .ui-row[aria-current="page"], .ui-row[aria-pressed="true"] { background: var(--ui-bg-active); }
+.ui-row.is-on, .ui-row[aria-current="true"], .ui-row[aria-current="page"], .ui-row[aria-pressed="true"] { background: var(--ui-bg-active); font-weight: var(--ui-w-medium); }
+.ui-row.is-on:not(:focus-visible):not(.is-focus), .ui-row[aria-current="true"]:not(:focus-visible):not(.is-focus), .ui-row[aria-current="page"]:not(:focus-visible):not(.is-focus), .ui-row[aria-pressed="true"]:not(:focus-visible):not(.is-focus) { outline: var(--ui-hairline) solid transparent; outline-offset: calc(var(--ui-hairline) * -1); }
 .ui-row.is-on > .ui-icon, .ui-row[aria-current="true"] > .ui-icon, .ui-row[aria-current="page"] > .ui-icon, .ui-row[aria-pressed="true"] > .ui-icon { color: var(--ui-text-1); }
 .ui-row.is-selected, .ui-row[aria-selected="true"] { background: var(--ui-select-soft); }
 .ui-row.is-agent { background: var(--ui-agent-soft); }
@@ -501,7 +504,7 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
   transition: border-color var(--ui-dur-fast) var(--ui-ease);
 }
 .ui-board-card-thumb > img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top left; }
-.ui-board-card-thumb:hover, .ui-board-card-thumb.is-hover { border-color: var(--ui-line-strong); }
+.ui-board-card-thumb:hover, .ui-board-card-thumb.is-hover { border-color: var(--ui-edge-control); }
 .ui-board-card-thumb > .ui-pill { position: absolute; left: var(--ui-space-2); top: var(--ui-space-2); }
 .ui-board-card-actions { position: absolute; top: var(--ui-space-2); right: var(--ui-space-2); display: flex; gap: var(--ui-space-1); opacity: 0; transition: opacity var(--ui-dur-fast) var(--ui-ease); }
 .ui-board-card:hover .ui-board-card-actions, .ui-board-card:focus-within .ui-board-card-actions, .ui-board-card.is-hover .ui-board-card-actions, .ui-board-card-actions.is-pinned { opacity: 1; }
@@ -610,19 +613,19 @@ button.ui-switch { appearance: none; margin: 0; padding: 0; border: 0; backgroun
 .ui-modal.ui-quick:focus, .ui-modal.ui-quick:focus-visible { outline: none; box-shadow: inset 0 0 0 var(--ui-hairline) var(--ui-line), var(--ui-shadow-window); }
 .ui-quick-head { flex-shrink: 0; display: flex; align-items: center; gap: var(--ui-space-2); height: calc(var(--ui-control-lg) + var(--ui-space-3)); padding: 0 var(--ui-space-4) 0 calc(var(--ui-space-4) + var(--ui-space-1)); border-bottom: var(--ui-hairline) solid var(--ui-line); }
 .ui-quick-head > .ui-icon { flex-shrink: 0; color: var(--ui-text-2); }
-.ui-quick-field { appearance: none; flex: 1 1 auto; min-width: 0; height: var(--ui-control-lg); margin: 0; padding: 0; border: 0; outline: none; background: none; font: inherit; font-size: var(--ui-text-13); color: var(--ui-text-1); caret-color: var(--ui-text-1); }
+.ui-quick-field { appearance: none; flex: 1 1 auto; min-width: 0; height: var(--ui-control-md); margin: 0; padding: 0; border: 0; outline: none; background: none; font: inherit; font-size: var(--ui-text-13); color: var(--ui-text-1); caret-color: var(--ui-text-1); }
 .ui-quick-field:focus, .ui-quick-field:focus-visible { outline: none; box-shadow: none; }
 .ui-quick-field::placeholder { color: var(--ui-text-2); }
 .ui-quick-field::-webkit-search-cancel-button { display: none; }
 .ui-quick-list { flex: 1 1 auto; min-height: 0; max-height: var(--ui-quick-list-h); margin: 0; padding: var(--ui-space-1) 0 var(--ui-space-2) var(--ui-space-2); overflow: auto; scrollbar-gutter: stable; list-style: none; }
 .ui-quick-list ul { margin: 0; padding: 0; list-style: none; }
 .ui-quick-label { margin: 0; padding: var(--ui-space-3) var(--ui-space-3) var(--ui-space-1); font-size: var(--ui-text-11); line-height: var(--ui-lh-11); font-weight: var(--ui-w-medium); color: var(--ui-text-2); }
-.ui-quick-row { appearance: none; display: flex; align-items: center; gap: var(--ui-space-2); width: 100%; min-height: var(--ui-control-lg); margin: 0; padding: 0 var(--ui-space-3); border: 0; border-radius: var(--ui-radius-2); background: none; font: inherit; color: var(--ui-text-1); text-align: left; cursor: default; }
+.ui-quick-row { appearance: none; display: flex; align-items: center; gap: var(--ui-space-2); width: 100%; min-height: var(--ui-control-md); margin: 0; padding: 0 var(--ui-space-3); border: 0; border-radius: var(--ui-radius-2); background: none; font: inherit; color: var(--ui-text-1); text-align: left; cursor: default; }
 .ui-quick-row > .ui-icon { flex-shrink: 0; color: var(--ui-text-2); }
 .ui-quick-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; padding: var(--ui-space-1) 0; }
 .ui-quick-name { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .ui-quick-why, .ui-quick-sub { font-size: var(--ui-text-12); line-height: var(--ui-lh-12); color: var(--ui-text-2); }
-.ui-quick-row.is-active { background: var(--ui-bg-active); }
+.ui-quick-row.is-active { background: var(--ui-bg-active); outline: var(--ui-hairline) solid transparent; outline-offset: calc(var(--ui-hairline) * -1); }
 .ui-quick-row.is-active > .ui-icon { color: var(--ui-text-1); }
 .ui-quick-row[aria-disabled="true"] .ui-quick-name { color: var(--ui-text-2); }
 .ui-quick-row[aria-disabled="true"] > .ui-icon { color: var(--ui-text-3); }

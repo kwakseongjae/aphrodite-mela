@@ -61,14 +61,27 @@ for(const theme of Object.keys(themes) as Theme[]){
   });
 }
 
-test('one pair is let off its minimum, a graphic',()=>{
-  // A quiet edge (line-strong on bg-panel): the off switch's track, a chip, and a filled field or a card under the pointer.
+test('two soft fills are let off their minimum, and each says what it is a second way',()=>{
   const let_off=pairs.filter(p=>p.short);
-  assert.deepEqual(let_off.map(p=>p.fg+'/'+p.bg),['line-strong/bg-panel'],'a new exception needs the owner, not a test edit');
+  assert.deepEqual(let_off.map(p=>p.fg+'/'+p.bg),['bg-field/bg-panel','bg-active/bg-app'],'a new exception needs the owner, not a test edit');
   for(const p of let_off){assert.equal(p.min,3,'text has no exceptions');assert.equal(p.meta,undefined,'an exception is never read as text');}
-  // A pair let off is let off only where it is drawn today: a new part drawing it needs the owner too.
-  const drawers=(fg:string,bg:string)=>drawn(css,policy).pairs.filter(d=>d.fg===fg&&d.bg===bg).flatMap(d=>d.rules).sort();
-  assert.deepEqual(drawers('line-strong','bg-panel'),['.ui-board-card-thumb.is-hover','.ui-board-card-thumb:hover','.ui-chip','.ui-input.is-hover','.ui-input:hover:not(:disabled):not(:focus)','.ui-select.is-hover','.ui-select:hover:not(.is-disabled):not(:focus-within):not(:has(> select:disabled))','.ui-switch-track','.ui-textarea.is-hover','.ui-textarea:hover:not(:disabled):not(:focus)']);
+  // The chosen row by its weight; the property card's number by its letter and its arrow, which src/editor/card.ts writes.
+  for(const state of ['.is-on','[aria-current="true"]','[aria-current="page"]','[aria-pressed="true"]'])assert.equal(rules(css).find(r=>r.selector==='.ui-row'+state&&r.decls['font-weight'])?.decls['font-weight'].value,'var(--ui-w-medium)',state);
+  assert.match(readFileSync(new URL('editor/card.ts',src),'utf8'),/data-pop="frame-width"[^\n]*>W<\/span>[^\n]*ui-props-caret/);
+});
+
+test('a field a person types into, the off switch and a chip have a line or a fill that reaches 3:1',()=>{
+  const edge=(selector:string,prop:string)=>rules(css).filter(r=>r.selector===selector&&r.decls[prop]).map(r=>r.decls[prop].value).join(' ');
+  for(const field of ['.ui-input','.ui-textarea','.ui-select','.ui-chip'])assert.match(edge(field,'border'),/var\(--ui-edge-control\)/,field);
+  assert.match(edge('.ui-switch-track','background'),/var\(--ui-edge-control\)/);
+  const old=readFileSync(new URL('style.css',src),'utf8');assert.match(old,/select:not\(:where\(\.design-page \*\)\)\{[^}]*border-color:var\(--ui-edge-control\)/);assert.match(old,/\.menu-select summary\{[^}]*border:1px solid var\(--ui-edge-control\)/);
+  for(const theme of Object.keys(themes) as Theme[])for(const bg of ['bg-app','bg-panel','bg-raised','bg-sunken','bg-field'])assert.ok(contrastRatio(resolve(theme,'edge-control')!,resolve(theme,bg)!)>=3,theme+' '+bg);
+});
+
+test('the keyboard ring reaches 3:1 on every fill it can lie on, in both themes',()=>{
+  const fills=Object.keys(themes.light).filter(r=>/^bg-|-soft$/.test(r)&&!['bg-inverse','bg-page','bg-paper','bg-media','accent-soft'].includes(r));
+  assert.ok(fills.length>=13);
+  for(const theme of Object.keys(themes) as Theme[]){for(const bg of fills)assert.ok(contrastRatio(resolve(theme,'focus')!,resolve(theme,bg)!)>=3,theme+' '+bg);assert.ok(contrastRatio(resolve(theme,'focus-inverse')!,resolve(theme,'bg-inverse')!)>=3,theme);}
 });
 
 /**
@@ -92,7 +105,7 @@ test('the greys carry no tint: every neutral is the same amount of red, green an
 
 test('the main action, the selection and the keyboard share one blue, and nothing an agent does has a colour of its own',()=>{
   for(const theme of Object.keys(themes) as Theme[]){
-    assert.equal(resolve(theme,'accent'),resolve(theme,'select'),theme);assert.equal(resolve(theme,'focus'),resolve(theme,'select'),theme);
+    assert.equal(resolve(theme,'accent'),resolve(theme,'select'),theme);assert.equal(resolve(theme,'focus'),resolve(theme,theme==='dark'?'select-text':'select'),theme+': on dark the ring takes the lighter step of the same blue');
     for(const role of ['agent','agent-text','agent-soft','mark']){const hex=resolve(theme,role)!;assert.equal(new Set([1,3,5].map(i=>hex.slice(i,i+2))).size,1,theme+' '+role);}
   }
 });
