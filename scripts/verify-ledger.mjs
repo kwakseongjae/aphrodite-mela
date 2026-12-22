@@ -29,7 +29,7 @@ const HTML_FILE = join(filesDir, 'page.html');
 writeFileSync(HTML_FILE, '<!doctype html><html><head><title>Brought in</title></head><body><h1>Brought in by hand</h1><img src="missing.png"><img src="https://example.invalid/picture.png"></body></html>');
 const removeFiles = () => { try { unlinkSync(PICTURE); unlinkSync(HTML_FILE); rmdirSync(filesDir); } catch {} };
 
-const {pressVisible, chooseView, evaluate, send, personClicks, personPresses, presses, close} = await openApp({port: 4207, cdp: 9367, profile: '/tmp/aphrodite-ledger-profile'});
+const {pressVisible, chooseView, evaluate, send, personClicks, personPresses, presses, close, agent, openSectionBoard} = await openApp({port: 4207, cdp: 9367, profile: '/tmp/aphrodite-ledger-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 
@@ -147,20 +147,16 @@ const frameInView = async () => { await personClicks('zoom-frame'); await sleep(
 const closeDialogs = async () => { await presses('Escape'); await sleep(200); };
 const blockOf = kind => evaluate(`document.querySelector('.space-frame.active .block-wrap[data-kind=${kind}]')?.dataset.blockId ?? null`);
 
-check('a sample project is open and the door is open to agents', async () => {
+check('a board of sections is open and the door is open to agents', async () => {
   // Wide enough that the inspector and the layer list are on screen to be pressed.
   await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
-  await personClicks('welcome-sample');
-  await waitFor(() => evaluate('!!document.querySelector(".space-frame.active [data-block-id]")'), 'the sample canvas');
+  await openSectionBoard();
+  await waitFor(() => evaluate('!!document.querySelector(".space-frame.active [data-block-id]")'), 'the section canvas');
   await personPresses('agent-connect');
   await personPresses('agent-connect-toggle');
   await sleep(250);
   await closeDialogs();
-  await waitFor(() => evaluate(`document.querySelector('.tour-card [data-action="tour-skip"]')?.checkVisibility()`), 'the visible tour Skip button');
-  await personClicks('tour-skip');
-  assert.equal(await evaluate(`document.querySelector('.tour-card') === null`), true, 'Skip removed the tour card');
-  assert.equal(await evaluate(`document.querySelector('#app').dataset.onboarding`), 'done', 'Skip finished onboarding');
-  assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), true, 'agents may edit alongside the person');
+  assert.equal((await agent('state')).state.writes, 'on', 'agents may edit alongside the person');
   await sleep(5_200); // the person's press holds the screen for five seconds
 });
 

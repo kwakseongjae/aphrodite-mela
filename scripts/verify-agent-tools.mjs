@@ -10,20 +10,17 @@
 import assert from 'node:assert/strict';
 import {openApp, runChecks, sleep} from './lib/headless.mjs';
 
-const {pressVisible, chooseQuick, agent, personClicks, personPresses: pressDoor, personSubmits, presses, evaluate, send, close} = await openApp({port: 4184, cdp: 9335, profile: '/tmp/aphrodite-tools-profile'});
+const {agent, personPresses: pressDoor, personSubmits, presses, evaluate, send, close, openNewBoard, personApproves} = await openApp({port: 4184, cdp: 9335, profile: '/tmp/aphrodite-tools-profile'});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
 const blockCount = () => evaluate(`document.querySelectorAll('#design-canvas [data-block-id]').length`);
 
-check('a blank project opens and the door is opened by the person', async () => {
-  await personClicks('welcome-blank');
-  await sleep(400);
-  assert.equal(await personSubmits('#new-project-form', {name: 'Harness'}), true, 'the new-project dialog was filled in');
-  await sleep(600);
+check('a new board opens and the door is opened by the person', async () => {
+  await openNewBoard('Harness');
   assert.equal(await evaluate(`document.querySelector('#app').dataset.screen`), 'editor', 'the editor is open');
   await pressDoor('agent-connect-toggle');
   await sleep(250);
-  assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), true);
+  assert.equal((await agent('state')).state.writes, 'on');
   // Flipping the switch leaves its dialog open, as it does for a person; they close it to carry on.
   await presses('Escape');
   await sleep(250);
@@ -139,9 +136,7 @@ check('an unknown component kind is refused with the real ones listed', async ()
 
 const approval = () => evaluate(`document.querySelector('#app').dataset.approval`);
 check('an agent cannot put the approval back with redo, nor take it away with undo', async () => {
-  await chooseQuick('[data-action="approval-show"]');
-  await pressVisible('.review-card [data-action=approve]');
-  await sleep(250);
+  await personApproves();
   assert.equal(await approval(), 'approved', 'the person approved');
   const approveSeq = String((await agent('state')).seq);
   await presses('z', 4);

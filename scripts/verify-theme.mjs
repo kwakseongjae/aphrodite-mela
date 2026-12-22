@@ -15,7 +15,7 @@ import {sameInBothThemes} from './lib/theme-compare.mjs';
 import {openApp, runChecks, sleep, waitFor} from './lib/headless.mjs';
 import {resolve} from '../src/ui/tokens.ts';
 
-const {evaluate, send, agent, personClicks, personPresses, presses, close} = await openApp({port: 4243, cdp: 9403, profile: '/tmp/aphrodite-theme-profile'});
+const {evaluate, send, agent, personClicks, personPresses, presses, close, openSectionBoard} = await openApp({port: 4243, cdp: 9403, profile: '/tmp/aphrodite-theme-profile'});
 await send('Emulation.setDeviceMetricsOverride', {width: 1440, height: 900, deviceScaleFactor: 1, mobile: false});
 const checks = [];
 const check = (name, fn) => checks.push([name, fn]);
@@ -100,7 +100,7 @@ check('a pick kept by another tab is shown here, and following the Mac again too
 
 /** The colours the design is drawn in: every element of the section page that is the design's, and the frames' pixels. */
 const DESIGN = `(() => { const out = []; for (const page of document.querySelectorAll('.design-page')) for (const el of [page, ...page.querySelectorAll('*')]) {
-  if (el.closest('.block-selection-label, .block-tools, .canvas-add, .editor-frame-name, .marquee, [class*="handle"], [class*="pointer-"]')) continue;
+  if (el.closest('.block-selection-label, .editor-frame-name, .marquee, [class*="handle"], [class*="pointer-"]')) continue;
   const s = getComputedStyle(el); out.push([el.tagName, s.color, s.backgroundColor, s.borderTopColor, s.colorScheme, s.fill].join(' ')); } return out; })()`;
 const frames = async () => {
   const rects = await evaluate(`[...document.querySelectorAll('.board-item iframe')].map(f => { const r = f.getBoundingClientRect(); return {x: r.left + 2, y: r.top + 2, width: Math.max(1, Math.min(r.width, innerWidth - r.left) - 4), height: Math.max(1, Math.min(r.height, innerHeight - r.top) - 4)}; }).filter(r => r.x >= 0 && r.y >= 0 && r.width > 8 && r.height > 8)`);
@@ -109,11 +109,11 @@ const frames = async () => {
   return shots;
 };
 
-check('a section page, a free page and the preview look the same in either theme', async () => {
-  await personClicks('welcome-sample');
-  await waitFor(() => evaluate('!!document.querySelector(".design-page [data-block-id]")'), 'the sample\'s section page');
+check('a section page, a free page and a page on its own look the same in either theme', async () => {
+  await openSectionBoard();
+  await waitFor(() => evaluate('!!document.querySelector(".design-page [data-block-id]")'), 'the section page');
   await sleep(1200);
-  await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`);
+  const section = await evaluate("document.querySelector('.space-frame.active').dataset.pageId");
   await personPresses('agent-connect-toggle'); await sleep(250); await presses('Escape'); await sleep(5_200);
   const revision = async () => (await agent('changes', {limit: 1})).revision;
   for (const [name, html] of [
@@ -145,26 +145,18 @@ check('a section page, a free page and the preview look the same in either theme
     assert.equal(await root(), theme, 'picked ' + theme + ' by the person');
     assert.equal(await evaluate(`document.querySelector('.board-item iframe')?.dataset.l5 ?? null`), 'kept', 'the board was not drawn again: its frames are the same');
     await sleep(600);
-    await personClicks('preview'); await sleep(1200);
-    const preview = await evaluate(`document.querySelector('#modal-root iframe')?.getAttribute('srcdoc') ?? null`);
-    await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(400);
-    await personClicks('export'); await sleep(900);
-    await evaluate(`document.querySelector('#modal-root [data-action="export-tab"][data-view="html"]')?.click(), true`); await sleep(600);
-    const code = await evaluate(`document.querySelector('#modal-root .export-code')?.textContent ?? null`);
-    await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(400);
-    await personClicks('component-explorer'); await sleep(1200);
-    await evaluate(`document.querySelector('#modal-root [data-action="explorer-kind-pick"][data-kind="hero"]')?.click(), true`); await sleep(2500);
-    // The image placeholder's 1px diagonal hatch rasterises a pixel or two differently from shot to shot in this Chrome (at 34d87e2 too), so only for these shots it is painted flat in its own lighter stripe colour.
-    assert.ok(await evaluate(`(() => { const n = document.querySelectorAll('#modal-root .explorer-preview .media-placeholder').length; const s = document.createElement('style'); s.dataset.themeCheck = 'flat-hatch'; s.textContent = '#modal-root .explorer-preview .media-placeholder, #modal-root .explorer-preview .hero-media::after { background: #eeece5 !important; }'; document.head.append(s); return n; })()`) > 0, 'the catalog shows an image placeholder, flattened for the shots');
-    const catalog = [];
-    for (const clip of await evaluate(`[...document.querySelectorAll('#modal-root .explorer-preview')].slice(0, 2).map(e => { const r = e.getBoundingClientRect(); return {x: r.left + 2, y: r.top + 2, width: r.width - 4, height: r.height - 4}; }).filter(r => r.width > 8 && r.height > 8 && r.y + r.height < innerHeight)`))
-      catalog.push((await send('Page.captureScreenshot', {format: 'png', clip: {...clip, scale: 1}})).result.data);
-    await evaluate(`document.querySelector('style[data-theme-check="flat-hatch"]')?.remove(), true`);
-    await evaluate(`document.querySelector('[data-action="close-modal"]')?.click(), true`); await sleep(400);
-    seen[theme] = {design: await evaluate(DESIGN), frames: await frames(), preview, code, catalog, paper: await paper()};
+    await personPresses('page-view', {id: section}); await sleep(1200);
+    const alone = await evaluate(`document.querySelector('#page-view-root iframe')?.getAttribute('srcdoc') ?? null`);
+    await personPresses('page-view-close'); await sleep(400);
+    await personPresses('page', {id: section}); await sleep(300);
+    await personPresses('card-tab', {tab: 'code'}); await sleep(400);
+    const code = await evaluate(`document.querySelector('.ui-page-code code')?.textContent ?? null`);
+    await personPresses('card-tab', {tab: 'props'}); await sleep(200);
+    await presses('Escape'); await sleep(300);
+    seen[theme] = {design: await evaluate(DESIGN), frames: await frames(), alone, code, paper: await paper()};
   }
   await pick('system'); await mac('light');
-  result.design = {elements: seen.light.design.length, frames: seen.light.frames.length, preview: seen.light.preview?.length ?? 0};
+  result.design = {elements: seen.light.design.length, frames: seen.light.frames.length, alone: seen.light.alone?.length ?? 0};
   sameInBothThemes(seen);
 });
 
