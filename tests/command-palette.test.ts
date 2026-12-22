@@ -181,7 +181,7 @@ test('the Moa recipe, the pointer lab and the Archive are found by typing and wa
     const table=commandTable({...ctx,sections}),first=commandPaletteHtml(table,'',language);
     for(const [row,en,ko] of rows){
       assert.ok(!first.includes(row),row+' is not in the first view');
-      for(const query of row.includes('moa')?[en]:[en,ko])assert.ok(commandPaletteHtml(table,query,language).includes(row),`${query} finds ${row} in ${language}`);
+      for(const query of [en,ko])assert.match(commandPaletteHtml(table,query,language),new RegExp(`^(?:(?!data-palette).)*data-palette ${row}`,'s'),`${query} finds ${row} first in ${language}`);
     }
   }
   const table=commandTable(ctx);

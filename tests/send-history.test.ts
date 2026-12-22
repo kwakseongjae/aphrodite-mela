@@ -70,6 +70,14 @@ test('an agent\'s handoff leaves the history out, and carries it only when the a
   }finally{await desk.close();}
 });
 
+test('approving in the export dialog keeps what the person had chosen there',async()=>{
+  const {page}=rig;await changed();await openExport();
+  await page.locator('#modal-root .ui-check:has([data-export-history])').click();
+  await page.locator('#modal-root [data-action="approve-export"]').click();await page.locator('#modal-root .export-status.approved').waitFor();
+  assert.equal(await page.locator(choice).isChecked(),true,'the history goes with it as it was going to');
+  await openExport();assert.equal(await page.locator(choice).isChecked(),false);
+});
+
 test('a board nothing has changed on is asked nothing about a history',async()=>{
   await openExport();assert.equal(await rig.page.locator(choice).count(),0);
 });

@@ -40,6 +40,13 @@ test('the export dialog is in one language: no Korean on the English screen, who
   assert.doesNotMatch(exportBodyHtml(base) + exportBodyHtml({...base, sections: false}), /니다[.<]/, 'one tone in one dialog');
 });
 
+test('the history choice says what is in it, the deleted words too, on every board', () => {
+  for (const sections of [true, false]) {
+    assert.match(exportBodyHtml({...base, sections, history: false}), /누가 언제 무엇을 왜 고쳤는지.*지운 내용도/);
+    assert.match(exportBodyHtml({...base, ko: false, sections, history: false}), /who changed what, when and why.*deleted/);
+  }
+});
+
 test('with no page of its own in view, a board without a section page still offers its board file', () => {
   assert.deepEqual(reachable(exportBodyHtml({...base, sections: false})), ['download-board-file']);
 });
