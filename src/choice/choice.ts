@@ -371,8 +371,6 @@ function readKept(kept: KeptPage, text: string): {page: Page; painted?: ReturnTy
     return kept.kind === 'media' ? {page: read.pages[0]} : {page: read.pages[0], painted: splitSystem(read.system).painted, ...(read.contentLanguage ? {language: read.contentLanguage} : {})};
   } catch { return undefined; }
 }
-/** The kept texts as they name files: read for `media:` and `local:` names, so what a kept page shows travels with the board. */
-export const keptTexts = (board: Pick<Project, 'kept'>): string[] => Object.values(board.kept ?? {});
 
 /* ---------- reading ---------- */
 
