@@ -52,7 +52,7 @@ import {vibeLanguageFormHtml as vibeFormHtml,localizedVibePreviewHtml as vibePre
 import {readUiLanguage,detectUiLanguage,saveUiLanguage,isLanguage,setContentLanguage,languageSettingsHtml,controlText,type Language} from './i18n';
 import {verifyReference,referenceIssue,referenceSources} from './design/bridge';
 import './design/studio.css';
-import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,type LibraryLimit} from './workspace/library';
+import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_BOARDS,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,type LibraryLimit} from './workspace/library';
 import {clip,halfPairIn,wholeText} from './text';
 import {readWorkspaces,writeWorkspaces,createWorkspace,renameWorkspace,setWorkspaceAvatar,setActiveWorkspace,deleteWorkspace,avatarStyle,avatarContent,DEFAULT_WORKSPACE_ID,WORKSPACE_COLORS,type Workspace,type WorkspaceAvatar,type WorkspaceBook} from './workspace/workspaces';
 import {workspaceFormHtml} from './workspace/workspace-ui';
@@ -731,15 +731,59 @@ async function placeReadBoard(read:ReadBoard):Promise<string[]>{
   else missing=read.pictures.length;
   return [read.left.length?ui(`${read.left.length} file(s) in it were left out: ${read.left[0].why}`,`파일 ${read.left.length}개는 뺐습니다: ${read.left[0].why}`):'',missing?ui(`${missing} picture(s) from its image library could not be put in this board's library and show as missing`,`이미지 라이브러리 그림 ${missing}개는 이 보드의 라이브러리에 넣지 못해 없는 것으로 보입니다`):'',coming?ui(`${coming} picture(s) from its image library are still coming in`,`이미지 라이브러리 그림 ${coming}개는 아직 들어오는 중입니다`):''].filter(Boolean);
 }
-/** A board's own pictures are kept in a folder with its id (src-tauri/src/image_library.rs), and a duplicate has an id of its own: they are put in its folder too, before it is drawn. What could not be is said. */
-async function copyOwnPictures(from:string,to:string):Promise<string>{
-  if(!nativeDesktop)return '';
-  const missing=(n:number)=>ui(`${n} picture(s) of its own could not be copied and show as missing on the duplicate`,`이 보드의 그림 ${n}개를 복사하지 못해서 복제본에는 없는 그림으로 보여요`);
-  let own:LocalImage[];
-  try{own=(await invoke<LocalLibrary>('image_library_list',{project:from})).images.filter(i=>i.scope===from);}catch{return ui('Its own pictures could not be read, so any it has show as missing on the duplicate','이 보드의 그림을 읽지 못해서 복제본에는 없는 그림으로 보일 수 있어요');}
-  const brought=bringIn(own,async i=>{const got=await invoke<{base64:string}>('image_library_read',{id:i.id,project:from});await invoke('image_library_import',{name:i.name.replace(new RegExp(`(-${i.id})?\\.[a-z]+$`,'i'),''),base64:got.base64,project:to});},SAVE_LIMIT),now=await brought.now;
-  if(now.waiting)void brought.rest.then(failed=>{forgetLocal();if(screen==='editor'&&project.id===to)render();if(failed>now.failed)notice(missing(failed-now.failed));});
-  return [now.failed?missing(now.failed):'',now.waiting?ui(`${now.waiting} picture(s) are still being copied`,`그림 ${now.waiting}개는 아직 복사하고 있어요`):''].filter(Boolean).join(' · ');
+/** Why a duplicate would not fit in the library, or nothing: asked before a picture is copied, and again before the board is put in. */
+function noRoomFor(copy:Project):string|undefined{
+  if(library.entries.length>=LIBRARY_BOARDS)return ui(`The library is full. It holds ${LIBRARY_BOARDS} boards at most, so delete one you no longer need, then duplicate this one again.`,`보관함이 가득 찼어요. 보드는 ${LIBRARY_BOARDS}개까지 둘 수 있으니, 쓰지 않는 보드를 지우고 다시 복제해 주세요.`);
+  return libraryRefusal(library,undefined,copy,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'})&&ui('There is not enough room left in the library for another copy of this board. Delete a board you no longer need, then duplicate this one again.','보관함에 남은 자리가 모자라서 이 보드를 복제하지 못했어요. 쓰지 않는 보드를 지우고 다시 복제해 주세요.');
+}
+/** The boards whose duplicate is on its way: until it is there, or is given up, Duplicate on the card is busy, however often Home is drawn meanwhile, and a second press makes nothing. */
+const duplicating=new Set<string>();
+function paintDuplicating(){
+  for(const b of app.querySelectorAll<HTMLElement>('[data-action="hub-duplicate"]')){
+    const on=duplicating.has(b.dataset.id!),label=b.querySelector('span');
+    if(on){b.setAttribute('aria-disabled','true');b.setAttribute('aria-busy','true');}else{b.removeAttribute('aria-disabled');b.removeAttribute('aria-busy');}
+    b.classList.toggle('is-disabled',on);if(label)label.textContent=homeCopy[uiLanguage][on?'duplicating':'duplicate'];
+  }
+}
+/** How long one step of copying a board's pictures may take before the copy is given up. */
+const PICTURE_LIMIT=60_000;
+/**
+ * A board's own pictures are kept in a folder with its id (src-tauri/src/image_library.rs), and a duplicate has an id of its own: they are
+ * put in its folder too, all of them or none. Gives back the ids put there, for the caller to take back should the board not come.
+ */
+async function copyOwnPictures(from:string,to:string):Promise<string[]>{
+  if(!nativeDesktop)return [];
+  const copied:string[]=[],step=<T,>(wait:Promise<T>)=>bounded(wait,PICTURE_LIMIT,()=>new Error(ui('it did not finish','끝나지 않았어요')));
+  try{
+    for(const i of (await step(invoke<LocalLibrary>('image_library_list',{project:from}))).images.filter(i=>i.scope===from)){
+      const got=await step(invoke<{base64:string}>('image_library_read',{id:i.id,project:from}));
+      const put=invoke('image_library_import',{name:i.name.replace(new RegExp(`(-${i.id})?\\.[a-z]+$`,'i'),''),base64:got.base64,project:to});
+      try{await step(put);copied.push(i.id);}
+      // One that lands after it was given up is taken back when it does.
+      catch(error){void put.then(()=>dropPictures(to,[i.id]),()=>{});throw error;}
+    }
+    return copied;
+  }catch(error){
+    await dropPictures(to,copied);const why=error instanceof Error?error.message:String(error);
+    throw new Unmissable(ui(`This board was not duplicated, because its pictures could not be copied: ${why}`,`이 보드의 그림을 복사하지 못해서 복제하지 않았어요: ${why}`));
+  }
+}
+/** Takes back pictures that were put in a board's folder. Only ids known to be there: a delete that misses there goes on to the shared folder, whose pictures are the person's. */
+async function dropPictures(board:string,ids:string[]){for(const id of ids)await within(invoke('image_library_delete',{id,project:board}),PICTURE_LIMIT);}
+/** A board duplicated from its card on Home: its pictures first and the board last, so whatever stops it leaves neither. */
+async function duplicateBoard(id:string,d:Dispatch){
+  const entry=library.entries.find(e=>e.project.id===id);if(!entry||duplicating.has(id))return;
+  const copy=duplicateProject(entry.project),full=noRoomFor(copy);if(full)throw new Error(full);
+  const slow=window.setTimeout(()=>toast(ui('Copying the pictures on this board. The duplicate appears when they are all there.','이 보드의 그림을 복사하고 있어요. 다 되면 복제본이 나타나요.')),1_000);
+  duplicating.add(id);paintDuplicating();
+  try{
+    const copied=await copyOwnPictures(id,copy.id);
+    // It goes beside the board, in the workspace that one is in by now.
+    try{const late=noRoomFor(copy);if(late)throw new Unmissable(late);saveLibrary(()=>upsertProject(library,copy,undefined,library.entries.find(e=>e.project.id===id)?.workspaceId??workspaces.activeId));}
+    catch(error){await dropPictures(copy.id,copied);throw error;}
+  }finally{clearTimeout(slow);duplicating.delete(id);paintDuplicating();}
+  if(screen==='home'){hubRefresh(d);const fresh=document.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(copy.id)}"]`);fresh?.classList.add('folio-card-enter');fresh?.scrollIntoView({block:'nearest'});}
+  toast(`${homeCopy[uiLanguage].duplicated} ‘${copy.name}’`);
 }
 /** The board on screen, and what did not come with it said. */
 function showReadBoard(read:ReadBoard,notes:string[]){
@@ -1128,7 +1172,7 @@ function hubRefresh(d?:Dispatch){
   const counts={recent:scoped.filter(e=>!e.archived).length,pinned:scoped.filter(e=>!e.archived&&e.pinned).length,archived:scoped.filter(e=>e.archived).length};
   document.querySelectorAll<HTMLElement>('[data-action="hub-filter"]').forEach(b=>{const small=b.querySelector('small');const key=b.dataset.filter as keyof typeof counts;if(small&&key in counts)small.textContent=String(counts[key]);});
   syncKeyedChildren(grid,projectCards(library,hubFilter,hubQuery,uiLanguage,hubView,ws,workspaces),'data-project-id',hubCardCache);
-  paintHomeLocks();hydrateIcons();syncStateAttributes();
+  paintHomeLocks();paintDuplicating();hydrateIcons();syncStateAttributes();
 }
 function render(d?:Dispatch) {
   // Only onto the block the inspector was drawn for: the field's change saves onto the selection.
@@ -1139,7 +1183,7 @@ function render(d?:Dispatch) {
      check is cheap and self-limiting: once it is here, `libraryRuntimeReady` is true for good. */
   if(!libraryRuntimeReady()&&needsLibraryRuntime(project))void loadLibraryRuntime().then(()=>render(d));
   document.documentElement.lang=uiLanguage;
-  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();hydrateIcons();syncStateAttributes();return;}
+  if(screen==='home'){closePops();closePageView();app.innerHTML=`${workspaceHome(library,hubFilter,hubQuery,marksHtml(),theme,uiLanguage,hubView,saves,workspaces,homeSidebar,connectMode,allowedText())}`;paintHomeLocks();paintDuplicating();hydrateIcons();syncStateAttributes();return;}
   const page = currentPage(project), approved = isApproved(project);
   syncPagePick();
   // A board is one project's: what the person had gone into, and the frames kept by page id, stay with it (a copy has the same ids).
@@ -1896,7 +1940,7 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
       break;
     }
     case 'hub-archive': {const id=el.dataset.id!;const entry=library.entries.find(e=>e.project.id===id);if(!entry)break;const card=el.closest<HTMLElement>('[data-project-id]');if(card&&!reducedMotion()){card.classList.add('folio-card-leave');await new Promise(r=>setTimeout(r,210));}saveLibrary({...library,entries:library.entries.map(e=>e.project.id===id?{...e,archived:!e.archived}:e)});hubRefresh(d);toast(`‘${entry.project.name}’ · ${entry.archived?homeCopy[uiLanguage].restoredToast:homeCopy[uiLanguage].archivedToast}`);break;}
-    case 'hub-duplicate': {const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry){const copy=duplicateProject(entry.project),note=await copyOwnPictures(entry.project.id,copy.id);saveLibrary(()=>upsertProject(library,copy,undefined,entry.workspaceId??workspaces.activeId));hubRefresh(d);const fresh=document.querySelector<HTMLElement>(`[data-project-id="${CSS.escape(copy.id)}"]`);fresh?.classList.add('folio-card-enter');fresh?.scrollIntoView({block:'nearest'});toast([`${homeCopy[uiLanguage].duplicated} ‘${copy.name}’`,note].filter(Boolean).join(' · '));}break;}
+    case 'hub-duplicate': await duplicateBoard(el.dataset.id!,d);break;
     case 'hub-rename': {if(heldBack(d,'edit.project-rename',el.dataset.id))break;const entry=library.entries.find(e=>e.project.id===el.dataset.id);if(entry)showModal(ui('Rename','이름 바꾸기'),ui('The board\'s contents stay as they are.','보드 내용은 그대로 보존됩니다.'),renameDialogHtml(uiLanguage,entry.project));break;}
     case 'storage-info': showModal(ui('Storage','저장 위치'),ui('Everything stays on this Mac. No account, no cloud.','모든 것이 이 Mac에만 저장됩니다. 계정도, 클라우드도 없습니다.'),storageDialogHtml(uiLanguage,storagePath));break;
     case 'hub-backup': await backupLibrary();break;

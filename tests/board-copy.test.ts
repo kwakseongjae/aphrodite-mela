@@ -35,7 +35,7 @@ function desktop({data,own,ids}:{data:string;own:string;ids:Record<string,string
     if(cmd==='agent_bridge_start')return {port:0,token:'t',file:'/tmp/e'};if(cmd==='opened_take')return {links:[],files:[]};if(cmd==='plugin:event|listen')return 1;
     return {};
   };
-  w.isTauri=true;w.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebview:{label:'main',windowLabel:'main'}},transformCallback:()=>1,invoke:async(cmd:string,args:any)=>{if(/^image_library/.test(cmd)&&(cmd!=='image_library_list'||args?.project))lib.calls.push(cmd);if(lib.wait[cmd])await lib.wait[cmd];return answer(cmd,args);}};
+  w.isTauri=true;w.__TAURI_INTERNALS__={metadata:{currentWindow:{label:'main'},currentWebview:{label:'main',windowLabel:'main'}},transformCallback:()=>1,invoke:async(cmd:string,args:any)=>{if(/^image_library/.test(cmd)&&(cmd!=='image_library_list'||args?.project))lib.calls.push(cmd);await lib.wait[cmd];return answer(cmd,args);}};
 }
 const shelf=(boards:number)=>{const first=initialProject();first.name='First';first.pages[0].blocks[1].image=`local:${OWN}`;first.reference=`local:${SHARED}`;
   let library:Library={version:1,entries:[]};for(let i=1;i<boards;i++)library=upsertProject(library,newBoard(`Board ${i}`),`2026-12-01T00:00:00.${String(i).padStart(3,'0')}Z`,DEFAULT_WORKSPACE_ID);
