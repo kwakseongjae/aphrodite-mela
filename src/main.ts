@@ -2783,7 +2783,7 @@ async function runAgentCommand(kind:unknown,payload:unknown,caller:string|undefi
   if(c.kind==='screenshot')return takeWindowScreenshot(c.scale,{nativeDesktop,hidden:document.hidden,invoke:(cmd,args)=>invoke<{png:string;width:number;height:number;scale:number}>(cmd,args)});
   if(c.kind==='guide'){
     const mode=callerMode(who),canWrite=mode!=='design',onEditor=screen==='editor';
-    return {ok:true,guide:guideFor({mode,holder:(onEditor||canWrite)&&lease&&lease.label!==HUMAN?lease.label:null,projectName:onEditor||canWrite?project.name:'',pageCount:onEditor?project.pages.length:0,choice:onEditor?choiceStatus(project):'none',...(onEditor?{kind:kindOf(entryOf(project.id))}:{}),canWrite,askedRecently:!!askState&&(askState.answered==='pending'||Date.now()-askState.at<ASK_COOLDOWN_MS&&askState.answered!=='allowed'),screen:onEditor?'editor':'home'})};
+    return {ok:true,guide:guideFor({mode,holder:(onEditor||canWrite)&&lease&&lease.label!==HUMAN?lease.label:null,projectName:onEditor||canWrite?project.name:'',pageCount:onEditor?project.pages.length:0,choice:onEditor?choiceStatus(project):'none',...(onEditor&&project.choices?.standing?.elsewhere?{elsewhere:true}:{}),...(onEditor?{kind:kindOf(entryOf(project.id))}:{}),canWrite,askedRecently:!!askState&&(askState.answered==='pending'||Date.now()-askState.at<ASK_COOLDOWN_MS&&askState.answered!=='allowed'),screen:onEditor?'editor':'home'})};
   }
   if(c.kind==='find')return findInLibrary(liveLibrary(),{query:c.query,scope:c.scope,projectId:c.projectId,includeArchived:c.includeArchived,limit:c.limit,offset:c.offset,openProjectId:screen==='editor'?project.id:undefined});
   if(c.kind==='connect'){

@@ -22,7 +22,7 @@ test('the playbook says the things an agent gets wrong without being told',()=>{
 test('the guide says what is true right now and what to do about it',()=>{
   const closed=guideFor(status());
   assert.match(closed,/Mode: design/);
-  assert.match(closed,/빛공방 · 2 pages · no page chosen yet/);
+  assert.match(closed,/빛공방 · 2 pages · no page chosen now/);
 
   const rightNow=(text:string)=>text.slice(text.indexOf('## Right now'));
   assert.match(rightNow(closed),/aphrodite_request_connection/,'the live part points at the way in');

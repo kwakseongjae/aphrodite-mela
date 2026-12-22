@@ -150,7 +150,7 @@ const commandsForScheme = scheme => {
         '',
         'Call this first, and again after someone else may have changed the project. Every other tool takes ids from here.',
         'If the window is on Home, the reply says screen "home" and visible false, and does not describe any pages (an allowed caller also receives last_project). Open a project before treating anything as the canvas.',
-        '`choice` is the page the person chose: its `status` (none, chosen, needs_look after its content changed, chosen_elsewhere when only the file it came from says so), why, over what, and earlier choices. `project.board_kind` is what the person keeps the board as; a record is changed by nobody until they reopen it. Both are theirs alone: ask them.',
+        '`choice` is the page the person chose: its `status` (none, chosen, needs_look after its content changed, chosen_elsewhere when only the file it came from says so; `elsewhere` marks that one whatever its status), why, over what, and earlier choices. `project.board_kind` is what the person keeps the board as; a record is changed by nobody until they reopen it. Both are theirs alone: ask them.',
         'It never returns image bytes — a picture is described (`local:<id>`, or `inline:image/png:24000`) so the reply stays small.',
         'Do not call it in a loop to watch for changes; it is a snapshot, not a subscription.',
         '',

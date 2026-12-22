@@ -87,7 +87,7 @@ check('a board nobody has chosen a page on says so when it is handed over', asyn
   const out = await agent('export');
   assert.equal(out.choice.status, 'none');
   assert.match(out.choice.note, /has not chosen/);
-  assert.match(out.prompt, /No page has been chosen yet/);
+  assert.match(out.prompt, /No page is chosen on this board now/);
 });
 
 await runChecks(checks, close);
