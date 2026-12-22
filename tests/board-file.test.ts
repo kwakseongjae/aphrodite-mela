@@ -506,7 +506,7 @@ test('an approval in a received history cannot be sent back: the patch that woul
   assert.ok('error' in replay && /the person's decision/.test(replay.error), JSON.stringify(replay));
 });
 
-/* The board file's name is the owner's to change in one line: its extension, MIME type and macOS type are in
+/* The board file's name changes in one line: its extension, MIME type and macOS type are in
    src-tauri/board-file.json, and nothing else in the repository spells the extension out. */
 test('the board file is named in one place, and nothing else spells its extension', () => {
   const named = JSON.parse(readFileSync(new URL('../src-tauri/board-file.json', import.meta.url), 'utf8'));

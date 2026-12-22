@@ -93,7 +93,7 @@ test('a version number takes the particle its last digit calls for',()=>{
   }
 });
 
-/* The owner asked for the update everyone else ships: fetch it, put it in place, come back on the
+/* An update works as it does elsewhere: fetch it, put it in place, come back on the
    new version. The card leads with that and keeps the disk image for when the plugin cannot run —
    an older release that published no manifest, or an app that cannot write over itself. */
 test('the card leads with installing in place and keeps the disk image behind it',()=>{

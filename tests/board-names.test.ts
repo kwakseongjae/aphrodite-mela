@@ -6,7 +6,7 @@ import {commandTable,filterCommands} from '../src/editor/command-palette';
 
 const read=(f:string)=>readFileSync(new URL('../'+f,import.meta.url),'utf8');
 
-/* 0.3-L5 fix 1, the owner's two names: the window of a board's kept files is the Board library (보드 자료함), and the button that keeps a board as one .aphrodite.json file is Save a backup file (백업 파일로 저장). */
+/* 0.3-L5 fix 1, two names: the window of a board's kept files is the Board library (보드 자료함), and the button that keeps a board as one .aphrodite.json file is Save a backup file (백업 파일로 저장). */
 test('the screen calls a board\'s kept files the Board library and its .aphrodite.json button Save a backup file',()=>{
   assert.equal(controlText('Board library','ko'),'보드 자료함');
   assert.equal(controlText('Save a backup file','ko'),'백업 파일로 저장');

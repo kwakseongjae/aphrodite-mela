@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {describeCaller} from '../src/agent/callers';
 
-/* 0.3-1b owner review: the request said "claude-review" and nobody could tell what that was. The
+/* 0.3-1b review: the request said "claude-review" and nobody could tell what that was. The
    stored name stays the raw one the program sent; what the person reads is this. */
 test('known programs are named the way a person knows them, with where they run',()=>{
   assert.deepEqual(describeCaller('claude-code'),{name:'Claude Code',source:'terminal',known:true,raw:'claude-code'});

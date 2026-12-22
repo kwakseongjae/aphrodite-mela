@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {runInNewContext} from 'node:vm';
 
-/* 0.3-L5: the app's own screens are light, dark or the Mac's (owner 11/23), set once on the document root before the first paint. */
+/* 0.3-L5: the app's own screens are light, dark or the Mac's, set once on the document root before the first paint. */
 test('the app document sets no theme of its own, and a same-origin script picks the person\'s before the sheets load',()=>{
   const app=readFileSync(new URL('../index.html',import.meta.url),'utf8');
   assert.doesNotMatch(app,/<html\b[^>]*data-theme=/,'no theme written into index.html: with none the tokens follow the Mac');

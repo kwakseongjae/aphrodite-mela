@@ -10,7 +10,7 @@ import {commandTable,commandPaletteHtml} from '../src/editor/command-palette';
 
 /** Each row that can mark a current choice, and whether it is the current one. */
 const rows=(html:string,match:RegExp)=>[...html.matchAll(/<button[^>]*>[\s\S]*?<\/button>/g)].map(m=>m[0]).filter(r=>match.test(r));
-/** 0.3-N5 (owner 12/02): a current choice is a green check at the row's right edge; every row of the group keeps that room, so its words never move. */
+/** 0.3-N5: a current choice is a green check at the row's right edge; every row of the group keeps that room, so its words never move. */
 function checksAtTheEnd(html:string,match:RegExp,label:string,isOn=(r:string)=>/aria-checked="true"/.test(r)){
   const found=rows(html,match);assert.ok(found.length>=2,label+': the rows');
   for(const r of found){

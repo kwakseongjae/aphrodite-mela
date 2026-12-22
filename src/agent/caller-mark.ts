@@ -3,7 +3,7 @@ import {describeCaller} from './callers';
 
 /**
  * The mark beside a program's name (0.3-L4 ③): its maker's official logo, the file as it was received from their press
- * kit (public/brand/agents, owner 2026-11-19), never redrawn. Claude's spark for Claude programs, OpenAI's blossom for
+ * kit (public/brand/agents), never redrawn. Claude's spark for Claude programs, OpenAI's blossom for
  * Codex and ChatGPT, a plain terminal mark for anything else, which is only what that program says about itself.
  */
 const logos: [test: (name: string) => boolean, src: string, blossom: boolean][] = [

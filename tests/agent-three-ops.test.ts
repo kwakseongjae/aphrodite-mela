@@ -1,5 +1,5 @@
 /**
- * 0.3-N1c: three things a person does with one press have a named op of their own (owner, 2026-12-09):
+ * 0.3-N1c: three things a person does with one press have a named op of their own:
  * duplicate a component, duplicate a page, delete a page. By id only, with a reason and a revision, one
  * change for the person to undo, and the end state the person's own press leaves on the same target.
  * The person's presses themselves are driven beside these ops in tests/agent-three-ops-screen.test.ts.

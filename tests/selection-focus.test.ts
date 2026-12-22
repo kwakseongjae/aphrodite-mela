@@ -2,7 +2,7 @@ import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {keyboardBrowser} from './support/keyboard-browser';
 
-/* 0.3-N5 (owner 12/02): a selection is a plain focus, as in Figma and pen: an outline and the size under it, nothing above. 0.3-LG: nothing on it resizes a section. */
+/* 0.3-N5: a selection is a plain focus, as in Figma and pen: an outline and the size under it, nothing above. 0.3-LG: nothing on it resizes a section. */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});

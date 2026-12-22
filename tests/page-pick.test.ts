@@ -2,7 +2,7 @@ import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {keyboardBrowser} from './support/keyboard-browser';
 
-/* 0.3-N5 (owner 12/02): a page is selected by its name, apart from being the open page; its size is the width menu; 이 페이지만 보기 lives in the card, its "…" and 빠른 실행. */
+/* 0.3-N5: a page is selected by its name, apart from being the open page; its size is the width menu; 이 페이지만 보기 lives in the card, its "…" and 빠른 실행. */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});

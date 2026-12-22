@@ -63,7 +63,7 @@ for(const theme of Object.keys(themes) as Theme[]){
 
 test('two soft fills are let off their minimum, and each says what it is a second way',()=>{
   const let_off=pairs.filter(p=>p.short);
-  assert.deepEqual(let_off.map(p=>p.fg+'/'+p.bg),['bg-field/bg-panel','bg-active/bg-app'],'a new exception needs the owner, not a test edit');
+  assert.deepEqual(let_off.map(p=>p.fg+'/'+p.bg),['bg-field/bg-panel','bg-active/bg-app'],'a new exception is a decision about the look, not a test edit');
   for(const p of let_off){assert.equal(p.min,3,'text has no exceptions');assert.equal(p.meta,undefined,'an exception is never read as text');}
   // The chosen row by its weight; the property card's number by its letter and its arrow, which src/editor/card.ts writes.
   for(const state of ['.is-on','[aria-current="true"]','[aria-current="page"]','[aria-pressed="true"]'])assert.equal(rules(css).find(r=>r.selector==='.ui-row'+state&&r.decls['font-weight'])?.decls['font-weight'].value,'var(--ui-w-medium)',state);

@@ -2,7 +2,7 @@ import {before,after,beforeEach,test} from 'node:test';
 import assert from 'node:assert/strict';
 import {keyboardBrowser} from './support/keyboard-browser';
 
-/* 0.3-N4: one popover for every menu (owner 11/30: "눌렀을 때 나오는 옵션 모달"): placement and closing rules, focus back to the trigger. */
+/* 0.3-N4: one popover for every menu: placement and closing rules, focus back to the trigger. */
 let rig:Awaited<ReturnType<typeof keyboardBrowser>>;
 before(async()=>{rig=await keyboardBrowser();});
 after(async()=>{await rig?.close();});

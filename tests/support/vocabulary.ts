@@ -3,7 +3,7 @@ import {readdirSync,readFileSync,statSync} from 'node:fs';
 import {join} from 'node:path';
 
 /**
- * 0.3-N7c (owner 2026-12-09, review 2026-12-10): a page is 페이지 / page and a block is 블록 / block everywhere a person
+ * 0.3-N7c: a page is 페이지 / page and a block is 블록 / block everywhere a person
  * reads, and selecting on the board is 고르다 in Korean, select / selected / selection in English. A sentence says 고르다;
  * the tool is 선택 도구, and no control is named 고르기 but the one that chooses a page (이걸로 고르기). These are the old or
  * other names for those things. A sentence may still hold one only when it names a different thing, written in `kept`

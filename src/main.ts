@@ -1073,7 +1073,7 @@ function shortcutsModal(){
 }
 function renderPaletteList(query:string){const list=modalRoot.querySelector('#command-list');if(!list)return;const html=commandPaletteHtml(commandTable(paletteContext()),query,uiLanguage,quickRecent());const doc=new DOMParser().parseFromString(html,'text/html'),next=doc.querySelector('#command-list'),field=modalRoot.querySelector('#command-search'),hl=doc.querySelector('#command-search')?.getAttribute('aria-activedescendant');if(next){list.replaceWith(next);hydrateIconsIn(next as HTMLElement);}if(field){if(hl)field.setAttribute('aria-activedescendant',hl);else field.removeAttribute('aria-activedescendant');}}
 const systemDark=()=>typeof matchMedia==='function'&&matchMedia('(prefers-color-scheme: dark)').matches;
-/** Light, dark or the Mac's, for the whole app (owner 11/23): the root's attribute, then the window's title bar and paper. Home is drawn again for its button; the editor redraws only the rows that show the choice, never the board. */
+/** Light, dark or the Mac's, for the whole app: the root's attribute, then the window's title bar and paper. Home is drawn again for its button; the editor redraws only the rows that show the choice, never the board. */
 function setTheme(next:ThemeChoice){
   try{saveTheme(store,next);}catch{/* the choice holds for this launch */}
   showTheme(next);

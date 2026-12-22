@@ -97,7 +97,7 @@ test('"dark" and "light" run their themes first even beside a frame named with t
   assert.match(/<button[^>]*data-palette[^>]*>/.exec(commandPaletteHtml(table,'','en'))![0],/data-action="new-frame"/,'with nothing typed and nothing recent, the groups keep their order');
 });
 
-/* 0.3-N4: 빠른 실행 replaces the 명령 dialog (owner 11/30: "명령이 뭐지 싶어"; name decided 15:30). */
+/* 0.3-N4: 빠른 실행 replaces the 명령 dialog. */
 const both=['en','ko'] as const;
 test('the window is named 빠른 실행 and nowhere says 명령 or Commands; the field is its header',()=>{
   for(const language of both)for(const query of ['','frame','zzzz']){

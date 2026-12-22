@@ -1,5 +1,5 @@
 /**
- * The app's own look: light, dark, or whichever the Mac is in (owner 11/23). It is set once, on the
+ * The app's own look: light, dark, or whichever the Mac is in. It is set once, on the
  * document root, and nothing below it sets another: src/ui/tokens.css answers `data-theme` there and,
  * with none, the Mac's prefers-color-scheme. The person's design is not the app's look and never
  * follows it (the page sheet, the frames and what is exported keep the design's own colours).

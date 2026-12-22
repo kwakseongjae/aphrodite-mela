@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {keyboardBrowser} from './support/keyboard-browser';
 
 /*
- * 0.3-N4: one tooltip for every icon-only control, never the browser's title balloon (owner 11/30: "호버했을때 커스텀 툴팁").
+ * 0.3-N4: one tooltip for every icon-only control, never the browser's title balloon.
  * Name and key caps, a first delay and none among neighbours, hidden on press, shown on keyboard focus, a reason on a
  * control that cannot be used, placed by its edge.
  */
