@@ -124,6 +124,12 @@ test('a record refuses the person and agents on every path, reads as before, and
   assert.ok((await agent('act', {action: 'page', data: {id: 'free-1'}, reason, base_revision})).ok, 'going to a page is no change');
   assert.equal((await scene<any>('entry()')).project.activePageId, 'free-1');
   assert.equal((await agent('act', {action: 'kind-reopen', data: {id: boardId}})).code, 'person_only');
+  // On Home no board is open: an edit with no board named is not answered for the one left in memory.
+  await scene('home()');
+  assert.equal((await agent('rename', {reason, base_revision, name: 'x'})).code, undefined);
+  await refused('rename', {reason, base_revision, name: 'x', project_id: boardId});
+  await refused('archive', {project_id: boardId});
+  await scene('board()');
   await press({action: 'kind-reopen', id: boardId});
   assert.equal((await scene<any>('entry()')).kind, undefined);
   assert.ok((await agent('apply', {reason, base_revision, ops: [{op: 'page', page_id: 'free-0', name: 'x'}]})).ok);

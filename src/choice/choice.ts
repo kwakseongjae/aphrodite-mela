@@ -230,6 +230,8 @@ export function hold(board: Project, choices: Choices | undefined, kept: Kept | 
 export function openKept(board: Project, page: KeptPage): {board: Project; page: Page} | {left: 'room' | 'missing'} {
   const text = board.kept?.[page.print];
   if (text === undefined) return {left: page.left ?? 'missing'};
+  // Shown only as what it says it is: a text that is no longer its hash is not the page as it was.
+  if (textHash(text) !== page.print) return {left: 'missing'};
   const shown = readKept(page, text);
   if (!shown) return {left: 'missing'};
   const {choices: _choices, kept: _kept, ledger: _ledger, space: _space, starter: _starter, ...rest} = board;

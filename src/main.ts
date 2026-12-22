@@ -640,10 +640,10 @@ function decideChoice(order:Order,d:Dispatch){
   if(heldBack(d,'human.choice'))return;
   saveTyping();
   const limit:LibraryLimit=saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'};
-  const done=choose(project,order,{author:d.author,person:HERE,at:new Date().toISOString(),id:uid()},edits,sourceFor('human.choice',order.act==='choose'?'choice:make':order.act==='reason'?'choice:reason':'choice:withdraw'),next=>!libraryRefusal(library,project,next,limit));
-  if(!done.ok){toast(word(`choice.no.${done.code}`,uiLanguage,done.code==='reason'?{n:String(MAX_CHOICE_REASON)}:{}));return;}
-  persist();render(d);
-  undoable(order.act==='choose'?word('choice.made',uiLanguage,{page:done.change.choice!.page.name}):word(order.act==='reason'?'choice.reasonSaved':'choice.withdrawn',uiLanguage),done.change);
+  const made=choose(project,order,{author:d.author,person:HERE,at:new Date().toISOString(),id:uid()},edits,sourceFor('human.choice',order.act==='choose'?'choice:make':order.act==='reason'?'choice:reason':'choice:withdraw'),next=>!libraryRefusal(library,project,next,limit));
+  if(!made.ok){toast(word(`choice.no.${made.code}`,uiLanguage,made.code==='reason'?{n:String(MAX_CHOICE_REASON)}:{}));return;}
+  const done=made.change;persist();render(d);
+  undoable(order.act==='choose'?word('choice.made',uiLanguage,{page:done.choice!.page.name}):word(order.act==='reason'?'choice.reasonSaved':'choice.withdrawn',uiLanguage),done);
 }
 /** What the person keeps a board as. The board on screen is saved first, so a record holds what they saw. */
 function decideKind(id:string,kind:BoardKind,d:Dispatch,receipt:'kind.reopened'|undefined=undefined){
@@ -2642,7 +2642,7 @@ async function applyBatch(batch:Batch,d:Dispatch,surface:AgentSurface,stillAllow
 function recordAnswers(c:AgentCommand):KindRefusal|undefined{
   switch(c.kind){
     case 'apply':case 'edit':case 'system': return screen==='editor'?recordRefuses(c.kind==='edit'?'edit.text':`edit.${c.kind}`):undefined;
-    case 'rename': return recordRefuses('edit.project-rename',c.projectId??project.id);
+    case 'rename': return recordRefuses('edit.project-rename',c.projectId??(screen==='editor'?project.id:''));
     case 'archive':case 'restore': return kindOf(entryOf(c.projectId))==='record'?recordRefusal():undefined;
     case 'keep': return c.scope==='global'?undefined:recordRefuses('outside.keep');
     case 'library': return c.action==='import'&&c.scope==='project'?recordRefuses('outside.image-import'):c.action==='delete'&&recordShows(c.id)?recordRefusal():undefined;

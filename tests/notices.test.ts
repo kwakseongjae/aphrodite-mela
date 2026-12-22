@@ -75,7 +75,7 @@ test('a dialog says only what the code knows about the files it offers, and offe
   const ko=troubleDialog(full,'editor',true).body;
   assert.match(ko,/별도 파일이라 들어 있지 않아요/,'what a backup leaves out is said');
   assert.doesNotMatch(ko,/가져오기로 다시 열 수/,'re-import is promised only when the file is one the importer takes');
-  assert.match(troubleDialog(full,'editor',true,{reimport:true}).body,/보드 가져오기가 읽는 형식의 파일이에요\(승인은 다시 해야 해요\)/);
+  assert.match(troubleDialog(full,'editor',true,{reimport:true}).body,/보드 가져오기가 읽는 형식의 파일이에요\. 고른 페이지는 이 Mac에서 고른 것으로 치지 않아요/);
   assert.match(ko,/보드 가져오기로 여는 파일은 아니에요/,'every board as one file is a file to keep, not one Import board opens');
   assert.ok(!actionsOf(troubleDialog(unread,'home',false,{native:false}).body).includes('disk-reload'),'the browser build reads no disk, so it offers no reload');
   assert.match(troubleDialog(vanished,'home',true).subtitle,/^앱은 아무것도 지우지 않았어요/,'it says what the app knows: it deleted nothing');

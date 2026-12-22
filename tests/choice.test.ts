@@ -102,6 +102,8 @@ test('the kept pages open as they were after the board lost them, each text kept
   assert.equal(open(2).page.blocks[0].kind, 'hero');
   assert.equal(open(3).page.media!.src, 'media:' + 'a'.repeat(64));
   assert.equal(open(0).board.pages.length, 1);
+  read.kept![standing!.page.print] = '<p>swapped</p>';
+  assert.deepEqual(openKept(read, standing!.page), {left: 'missing'}, 'a text that is not what its hash says is not shown as the page');
 });
 
 test('what does not fit is said in the choice: the standing choice\'s page is kept before any other', () => {

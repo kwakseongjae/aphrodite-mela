@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {parseAgentCommand, REMOVED_COMMAND} from '../src/agent/bridge';
 import {isAgentSurface, agentDispatch} from '../src/agent/dispatch';
 import {screenRefuses} from '../src/editor/screens';
-import {normalizeCaller, gateFor, judge, judgeScreenVerb, screenVerbCall, isWrite} from '../src/agent/authority';
+import {normalizeCaller, gateFor, judge, judgeScreenVerb, screenVerbCall, isWrite, humanOnlyError, isHumanOnlyAction} from '../src/agent/authority';
 import {gradeOfKind, personalSkillRow, personOnlyRow, personRefusal, commandById} from '../src/agent/commands.mjs';
 import {playbook} from '../src/agent/guide';
 import {initialProject} from '../src/model';
@@ -44,7 +44,7 @@ test('aphrodite_get_taste always returns consent off on every transport and leav
             isAgentSurface, agentDispatch, halfPairIn: () => null, parseAgentCommand, REMOVED_COMMAND, normalizeCaller,
             uiLanguage: 'en',
             gateFor, judge, judgeScreenVerb, screenVerbCall, gradeOfKind, currentAuthority: () => ({mode: 'design', holder: null, now: Date.now(), allowed: []}),
-            closer: {busy: () => false}, isWrite, personalSkillRow, personOnlyRow, personRefusal, askShown: () => false,
+            closer: {busy: () => false}, isWrite, isHumanOnlyAction, humanOnlyError, recordAnswers: () => undefined, personalSkillRow, personOnlyRow, personRefusal, askShown: () => false,
             connectionMode: () => 'design', screenRefuses,
             lease: null, nativeDesktop, screen: 'editor', project,
             connectedCommands: new WeakSet(),
