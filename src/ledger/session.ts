@@ -181,10 +181,10 @@ export function changeAside(project: Project, change: (project: Project) => void
 
 /**
  * A picture of the image library is gone, by `meta.author`: nothing on the board says another thing, and a choice that shows
- * it needs another look (src/choice/choice.ts pictureGone). Not a step to undo, as the picture does not come back. True when a choice was marked.
+ * it, on a page kept or let go of (`gone`), needs another look (src/choice/choice.ts pictureGone). Not a step to undo, as the picture does not come back. True when a choice was marked.
  */
-export function pictureDeleted(project: Project, id: string, meta: {author: Author; source: string}, history?: History): boolean {
-  const before = history ? begin(project, history) : clone(project), at = nowIso(), had = project.choices, choices = pictureGone(project, id, meta.author, at);
+export function pictureDeleted(project: Project, id: string, meta: {author: Author; source: string}, history?: History, gone?: Kept): boolean {
+  const before = history ? begin(project, history) : clone(project), at = nowIso(), had = project.choices, choices = pictureGone(project, id, meta.author, at, gone);
   if (choices === had) return false;
   hold(project, choices, project.kept);
   if (choices?.standing && choices.standing !== had?.standing) record(ledgerOf(project), before, designOf(project), {...meta, at, choice: noteOf('needs_look', choices.standing)}, []);

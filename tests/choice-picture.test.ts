@@ -47,6 +47,48 @@ test('a choice on another board that shows the picture needs another look too, a
   } finally { await d.close(); }
 });
 
+test('a picture only a page let go of to make room shows is still the person\'s to delete, and the choice then needs another look when an undo brings the page back', async () => {
+  for (const [picture, page] of [[PICTURE.everywhere, 'shared']] as const) for (const deletes of [false, true]) {
+    const d = await desk(rig);
+    try {
+      await withPictures(d); await choose(d, 'free-0', 'free-0 ' + page);
+      assert.ok((await d.agent('apply', {reason: 'Gone.', base_revision: (await d.agent('state')).revision, ops: [{op: 'delete_page', page_id: page}]})).ok);
+      const id = await d.id(), there = async () => await d.page.evaluate(b => JSON.parse((window as any).disk().data).entries.find((e: any) => e.project.id === b).project, id) as any;
+      await d.scene("board('다른 보드')"); await d.scene("freePages(['하나','둘','셋'])"); await d.scene('edit()'); await d.scene('grow(10)');
+      await d.scene('noRoom()');
+      assert.equal((await there()).choices.standing.over[0].left, 'room');
+      const refused = await d.agent('library', {action: 'delete', id: picture});
+      assert.deepEqual([refused.status, refused.code], [409, 'chosen'], JSON.stringify(refused));
+      if (deletes) { await d.press({action: 'local-refresh'}); await d.press({action: 'local-delete-confirm', id: picture}); assert.equal((await pictures(d)).includes(picture), false); }
+      await d.scene('grow(20)'); await d.page.keyboard.press('Meta+z'); await d.page.waitForTimeout(100);
+      const back = (await there()).choices.standing;
+      assert.deepEqual([back.over[0].left, !!back.look], [undefined, deletes]);
+    } finally { await d.close(); }
+  }
+});
+
+test('the export counts the pictures of what is to go: one only an old look shows is counted once the person includes it', async () => {
+  const d = await desk(rig);
+  try {
+    await withPictures(d); await choose(d, 'free-0', 'free-0 own');
+    assert.ok((await d.agent('apply', {reason: 'Gone.', base_revision: (await d.agent('state')).revision, ops: [{op: 'delete_page', page_id: 'own'}, {op: 'delete_page', page_id: 'shared'}]})).ok);
+    await d.scene('waitForCardNudge()'); await d.page.locator('.ui-cluster [data-action="export"]').click();
+    const count = d.page.locator('[data-export-carried]'); await d.page.waitForTimeout(200);
+    assert.equal(await count.isVisible(), false, 'nothing that goes shows a picture');
+    await d.page.locator('#modal-root .ui-check:has([data-export-old])').click(); await count.waitFor({state: 'visible'});
+    assert.match(await count.innerText(), /그림·영상 1개/);
+  } finally { await d.close(); }
+});
+
+test('forgetting says that copies saved earlier on this Mac hold the words until they are saved over', async () => {
+  const d = await desk(rig);
+  try {
+    for (const page of ['free-0', 'free-1']) await choose(d, page, 'free-0 free-1');
+    await d.press({action: 'choice-forget-all', board: await d.id()});
+    assert.match(await d.page.locator('#toast').innerText(), /전에 고른 것 1개를.*변경 기록에는 골랐던 때만 남아요\. 이 Mac에 전에 저장해 둔 사본에는 새로 저장될 때까지 남아 있어요\./);
+  } finally { await d.close(); }
+});
+
 test('the person can, is told before, and the choice needs another look whoever undoes what', async () => {
   const d = await desk(rig);
   try {

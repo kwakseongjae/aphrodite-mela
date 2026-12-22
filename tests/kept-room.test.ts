@@ -146,6 +146,43 @@ test('a save that does not fit names what the person can do: forget earlier choi
   } finally { await d.close(); }
 });
 
+test('an agent\'s undo refused for want of room leaves the board, its history and the undo as they were', async () => {
+  const d = await full(1_300_000);
+  try {
+    assert.equal(await d.scene('grow(180000)'), 'true');
+    const short = await d.agent('apply', {reason: 'Shorter.', base_revision: (await d.agent('state')).revision, ops: [{op: 'html_set', page_id: 'h2', html: '<p>short</p>'}]});
+    assert.ok(short.ok, JSON.stringify(short));
+    const was = JSON.stringify(await d.scene('open()')), {seq, revision} = await d.agent('state');
+    const refused = await d.agent('act', {action: 'undo', data: {seq: String(seq)}, reason: 'Back.', base_revision: revision});
+    assert.equal(refused.status, 400, JSON.stringify(refused).slice(0, 300)); assert.match(refused.error, /past the/);
+    assert.equal(JSON.stringify(await d.scene('open()')), was); assert.equal((await d.agent('state')).seq, seq);
+    await d.page.keyboard.press('Meta+z');
+    assert.equal((await d.scene<any>('open()')).pages[2].html.length > 180_000, true, 'and the person can still take it');
+  } finally { await d.close(); }
+});
+
+test('a duplicate there is no room for says when the pages kept with choices are why, and what makes room', async () => {
+  const d = await full(1_150_000);
+  try {
+    await d.scene('home()'); await d.press({action: 'hub-duplicate', id: d.other});
+    assert.match(await notes(d), /이 보드를 복제하지 못했어요.*‘다른 보드’에서 전에 고른 것을 지우면 자리가 생겨요/s);
+  } finally { await d.close(); }
+});
+
+test('the line with a way to a board goes when that board is deleted, and an agent cannot take that way', async () => {
+  const d = await full(1_100_000, 700_000);
+  try {
+    for (const n of [1_300_000, 1_700_000]) assert.equal(await d.scene(`grow(${n})`), 'true');
+    const way = d.page.locator('#toast [data-action="board-open"]');
+    assert.equal(await way.count(), 1);
+    await d.scene(`act({action:'board-open',id:'${d.other}'},true)`); await d.page.waitForTimeout(300);
+    assert.equal((await d.scene<any>('open()')).id, d.open, 'asked for by an agent past the gate, the board on screen stays');
+    await d.scene('home()'); await d.press({action: 'hub-delete-confirm', id: d.other});
+    assert.equal((await d.stored()).entries.some(e => e.project.id === d.other), false);
+    assert.equal(await way.count(), 0, 'no way to a board that is gone');
+  } finally { await d.close(); }
+});
+
 test('the cleanup nobody asked for lets nothing go: with no room for it, it waits', async () => {
   const d = await full(30);
   try {

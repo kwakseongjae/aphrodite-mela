@@ -33,7 +33,7 @@ import {brandHtml} from './design/studio';
 import './design/studio.css';
 import {changeReceipt} from './agent/run';
 import {readUiLanguage,detectUiLanguage,saveUiLanguage,isLanguage,setContentLanguage,languageSettingsHtml,controlText,type Language} from './i18n';
-import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_BOARDS,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,makeRoom,withoutEarlierPages,keptTooMuch,saveRefusal,letGo,bringBack,NoRoom,type LetGo,type LibraryLimit} from './workspace/library';
+import {readLibrary,upsertProject,duplicateProject,importedProject,visibleEntries,moveEntries,moveEntry,workspaceCounts,LIBRARY_KEY,LEGACY_KEY,type Library,type LibraryFilter,markOpened,libraryRefusal,rememberSaved,writeLibraryText,LIBRARY_BOARDS,LIBRARY_LIMIT_BYTES,BROWSER_LIBRARY_ESTIMATE,boardToOpen,readTidied,libraryText,makeRoom,withoutEarlierPages,keptTooMuch,couldTake,saveRefusal,letGo,bringBack,NoRoom,type LetGo,type LibraryLimit} from './workspace/library';
 import {clip,halfPairIn,wholeText} from './text';
 import {readWorkspaces,writeWorkspaces,createWorkspace,renameWorkspace,setWorkspaceAvatar,setActiveWorkspace,deleteWorkspace,avatarStyle,avatarContent,DEFAULT_WORKSPACE_ID,WORKSPACE_COLORS,type Workspace,type WorkspaceAvatar,type WorkspaceBook} from './workspace/workspaces';
 import {workspaceFormHtml} from './workspace/workspace-ui';
@@ -554,8 +554,13 @@ function saveLibrary(next:Library|(()=>Library),edit=true,by?:Dispatch){
     rememberSaved(prepared,text.length);
     return {text,boards:prepared.entries.length};
   },edit);
-  library=prepared!;
+  library=prepared!;dropGone();
   if(gave.length)sayLetGo(gave);
+}
+/** A board that is gone takes with it the line that shows the way to it, and what it let go of. */
+function dropGone(){
+  for(const id of letGone.keys())if(!entryOf(id))letGone.delete(id);
+  if(toasts.some(t=>t.board&&!entryOf(t.board))){toasts=toasts.filter(t=>!t.board||entryOf(t.board));paintToasts();}
 }
 /** The kept pages each board let go of since this window opened: an undo of what took their room puts them back (history), and so does choosing on that board again. */
 const letGone=new Map<string,Kept>();
@@ -585,6 +590,7 @@ function persist(edit=true,by?:Dispatch) { if(screen!=='editor')return;
   try{saveLibrary(library,edit,by);}
   catch(error){if(error instanceof NoRoom&&by?.author.kind==='agent')throw error;if(!saves.unread&&saves.native&&troubleOpened())return;
     toast(ui('Could not save on this device. Keep the board with Save a backup file; the screen stays as it is.','로컬 저장 실패. "백업 파일로 저장"으로 보드를 파일로 남겨 주세요. 현재 화면은 유지됩니다.')+keptWhy());}
+  refreshExport();
 }
 function queueLibrary(next:Library,edit=true,by?:Dispatch):boolean{
   try{saveLibrary(next,edit,by);return true;}
@@ -643,7 +649,7 @@ const HAND:Dispatch={author:PERSON,surface:'ui'};
 /** What the store takes, in the unit it counts. */
 function storeLimit():LibraryLimit{return saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'};}
 /** What a save that did not fit says when the pages kept with choices are why, with what makes room (src/workspace/library.ts makeRoom lets go of all it may first). */
-function keptWhy(of=liveLibrary()):string{const why=keptTooMuch(of,storeLimit());return why?' '+word(why.way==='forget'?'choice.full':'choice.fullStanding',uiLanguage,{mb:(why.kept/1_000_000).toLocaleString(uiLanguage,{maximumFractionDigits:1}),board:why.board}):'';}
+function keptWhy(of=liveLibrary(),size?:number):string{const why=keptTooMuch(of,storeLimit(),size);return why?' '+word(why.way==='forget'?'choice.full':'choice.fullStanding',uiLanguage,{mb:(why.kept/1_000_000).toLocaleString(uiLanguage,{maximumFractionDigits:1}),board:why.board}):'';}
 /** Whether the open board can be saved as `next`: asked before pages are kept beside a choice, an undo's and a redo's too. */
 const hasRoom=(next:Project)=>!libraryRefusal(library,project,next,storeLimit())||!libraryRefusal(withoutEarlierPages(library,project.id),project,next,storeLimit());
 /** The person's act on the choice (src/choice/choice.ts), one change and one undo step. A record holds it; 보기 전용 does not, as it is no edit. */
@@ -655,7 +661,7 @@ function decideChoice(order:Order,d:Dispatch){
   const made=choose(project,order,{author:d.author,person:HERE,at:new Date().toISOString(),id:uid()},edits,sourceFor('human.choice',order.act==='choose'?'choice:make':`choice:${order.act}`),hasRoom);
   if(!made.ok){toast(word(`choice.no.${made.code}`,uiLanguage,made.code==='reason'?{n:String(MAX_CHOICE_REASON)}:{}));return;}
   const done=made.change;persist(true,d);render(d);
-  undoable(order.act==='choose'?word('choice.made',uiLanguage,{page:done.choice!.page.name}):order.act==='forget'?word('choice.forgotten',uiLanguage,{n:String(done.choice!.count??1)}):word(order.act==='reason'?'choice.reasonSaved':'choice.withdrawn',uiLanguage),done);
+  undoable(order.act==='choose'?word('choice.made',uiLanguage,{page:done.choice!.page.name}):order.act==='forget'?word('choice.forgotten',uiLanguage,{n:String(done.choice!.count??1)})+(nativeDesktop?' '+word('choice.forgottenCopies',uiLanguage):''):word(order.act==='reason'?'choice.reasonSaved':'choice.withdrawn',uiLanguage),done);
 }
 /** What the person keeps a board as. The board on screen is saved first, so a record holds what they saw. */
 function decideKind(id:string,kind:BoardKind,d:Dispatch,receipt:'kind.reopened'|undefined=undefined){
@@ -793,7 +799,7 @@ async function placeReadBoard(read:ReadBoard):Promise<string[]>{
 /** Why a duplicate would not fit in the library, or nothing: asked before a picture is copied, and again before the board is put in. */
 function noRoomFor(copy:Project):string|undefined{
   if(library.entries.length>=LIBRARY_BOARDS)return ui(`The library is full. It holds ${LIBRARY_BOARDS} boards at most, so delete one you no longer need, then duplicate this one again.`,`보관함이 가득 찼어요. 보드는 ${LIBRARY_BOARDS}개까지 둘 수 있으니, 쓰지 않는 보드를 지우고 다시 복제해 주세요.`);
-  return libraryRefusal(library,undefined,copy,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'})&&ui('There is not enough room left in the library for another copy of this board. Delete a board you no longer need, then duplicate this one again.','보관함에 남은 자리가 모자라서 이 보드를 복제하지 못했어요. 쓰지 않는 보드를 지우고 다시 복제해 주세요.')+keptWhy(upsertProject(library,copy,undefined,workspaces.activeId));
+  return libraryRefusal(library,undefined,copy,saves.native?{limit:LIBRARY_LIMIT_BYTES,unit:'bytes'}:{limit:BROWSER_LIBRARY_ESTIMATE,unit:'chars'})&&ui('There is not enough room left in the library for another copy of this board. Delete a board you no longer need, then duplicate this one again.','보관함에 남은 자리가 모자라서 이 보드를 복제하지 못했어요. 쓰지 않는 보드를 지우고 다시 복제해 주세요.')+(full=>keptWhy(full,couldTake(full,storeLimit().unit)))(upsertProject(library,copy,undefined,workspaces.activeId));
 }
 /** The boards whose duplicate is on its way: until it is there, or is given up, Duplicate on the card is busy, however often Home is drawn meanwhile, and a second press makes nothing. */
 const duplicating=new Set<string>();
@@ -1633,6 +1639,13 @@ function exportModal() {
   const videos = modalRoot.querySelector<HTMLElement>('[data-export-videos]');
   if (own && videos) void Promise.all(mediaNamed(pageSource(page)).map(sha => frameHost.stat(sha))).then(files => { if (videos.isConnected && files.some(f => f?.mime.startsWith('video/'))) videos.hidden = false; });
 }
+/** The export dialog says what the files will hold: left open while an agent changes the board, it is drawn again with the person's answers, their keys where they were. */
+function refreshExport() {
+  if (!modalRoot.querySelector('[data-export-carried]')) return;
+  const at = document.activeElement as HTMLElement | null, name = modalRoot.contains(at) ? at!.getAttributeNames().find(n => n.startsWith('data-export-')) ?? 'data-action' : '', value = name && at!.getAttribute(name);
+  exportModal();
+  if (name) modalRoot.querySelector<HTMLElement>(value ? `[${name}="${CSS.escape(value)}"]` : `[${name}]`)?.focus();
+}
 modalRoot.addEventListener('change', e => { const input = e.target as HTMLInputElement; const also = ['data-export-brief', 'data-export-choice', 'data-export-history', 'data-export-old'].find(name => input.hasAttribute?.(name)); if (also) { if (also === 'data-export-brief') exportBrief = input.checked; else if (also === 'data-export-choice') exportChosen = input.checked; else if (also === 'data-export-history') exportHistory = input.checked; else exportOld = input.checked; exportModal(); modalRoot.querySelector<HTMLElement>(`[${also}]`)?.focus(); return; } if (!input.matches?.('[data-export-scripts],[name="export-videos"]')) return; exportChoice = input.matches('[data-export-scripts]') ? {...exportChoice, scripts: input.checked} : {...exportChoice, videos: input.value === 'out' ? 'out' : 'beside'}; exportModal(); });
 function pageOnScreen():Page{return screenPage(project,pageView?.project===project.id?pageView.page:undefined);}
 /** A new page: an empty HTML page of the chosen width, for an agent to fill. */
@@ -2126,8 +2139,8 @@ function agentState(who=''){return {ok:true,...(screen==='editor'?{...revisionIn
 async function actViaButton(actionName:string,data:Record<string,string>,d:Dispatch){const btn=document.createElement('button');for(const [k,v] of Object.entries(data))btn.dataset[k]=v;btn.dataset.action=actionName;/* last, so the action the gate judged is the one that runs */await action(btn,d,false);}
 /** Where a change stands for an agent: the revision to send back as base_revision (the board, its design and its frames: agentRevision), and the ledger's last number. */
 function revisionInfo(){return {revision:agentRevision(project),seq:project.ledger?.seq??0};}
-/** A change as an agent reads it from aphrodite_get_changes. */
-function publicChange(c:Change){return {id:c.id,...(c.parent?{parent:c.parent}:{}),seq:c.seq,at:c.at,author:c.author,source:c.source,...(reasonGiven(c.reason)?{reason:reasonGiven(c.reason)}:{}),view:c.view,...(c.undoes!==undefined?{undoes:c.undoes}:{}),...(c.redoes!==undefined?{redoes:c.redoes}:{}),anchors:c.anchors,base_revision:c.baseRevision,revision:c.revision,...(c.choice?{choice:c.choice}:{}),...(c.author.elsewhere&&(c.reason!==undefined||c.choice?.reason!==undefined)?{caution:FROM_A_FILE}:{}),...(c.compacted?{compacted:true}:{}),size:c.size,ops:c.ops};}
+/** A change as an agent reads it from aphrodite_get_changes, without what an older app recorded of an approval. */
+function publicChange(c:Change){return {id:c.id,...(c.parent?{parent:c.parent}:{}),seq:c.seq,at:c.at,author:c.author,source:c.source,...(reasonGiven(c.reason)?{reason:reasonGiven(c.reason)}:{}),view:c.view,...(c.undoes!==undefined?{undoes:c.undoes}:{}),...(c.redoes!==undefined?{redoes:c.redoes}:{}),anchors:c.anchors,base_revision:c.baseRevision,revision:c.revision,...(c.choice?{choice:c.choice}:{}),...(c.author.elsewhere&&(c.reason!==undefined||c.choice?.reason!==undefined)?{caution:FROM_A_FILE}:{}),...(c.compacted?{compacted:true}:{}),size:c.size,ops:c.ops.filter(op=>(op as {field?:string}).field!=='approvedFingerprint')};}
 /**
  * The 409 for a change an agent wrote against a revision the person has since changed: what changed
  * in between, and the revision to send next, so the agent reads before it writes over. Undefined when
@@ -2234,13 +2247,13 @@ function recordAnswers(c:AgentCommand):KindRefusal|undefined{
 }
 /** Whether a record shows this picture of the image library: deleting it would change the record. */
 function recordShows(id:string|undefined){return !!id&&library.entries.some(e=>kindOf(e)==='record'&&localRefsIn(e.project).includes(id));}
-/** Whether a page the person chose, one they chose it over or one kept with a choice shows this picture, on any board here. */
-function chosenPicture(id:string){return liveLibrary().entries.some(e=>choiceShows(e.project,id));}
+/** Whether a page the person chose, one they chose it over or one kept with a choice shows this picture, on any board here; one let go of to make room too, as an undo brings it back. */
+function chosenPicture(id:string){return liveLibrary().entries.some(e=>choiceShows(e.project,id,letGone.get(e.project.id)));}
 /** The person deleted a picture: every choice that shows it, on any board that no longer finds it, needs another look (src/ledger/session.ts pictureDeleted). */
 function markPictureGone(id:string,own:boolean,d:Dispatch){
   const meta={author:d.author,source:'library:image-delete'};let next=library;
-  if(screen==='editor')pictureDeleted(project,id,meta,edits);
-  if(!own)for(const e of library.entries){if(e.project.id===project.id&&screen==='editor')continue;const copy=parseProject(JSON.stringify(e.project));if(pictureDeleted(copy,id,meta))next=upsertProject(next,copy);}
+  if(screen==='editor')pictureDeleted(project,id,meta,edits,letGone.get(project.id));
+  if(!own)for(const e of library.entries){if(e.project.id===project.id&&screen==='editor')continue;const copy=parseProject(JSON.stringify(e.project));if(pictureDeleted(copy,id,meta,undefined,letGone.get(e.project.id)))next=upsertProject(next,copy);}
   saveLibrary(next,true,d);
 }
 /**
@@ -2848,7 +2861,7 @@ async function boot(){
       const stored=await invoke<{revision:number;data:string|null;path:string}>('workspace_read');
       storagePath=stored.path;
       // Disk is authoritative. Only migrate the legacy browser store on first launch.
-      if(stored.data!==null){library=readLibrary({getItem:k=>k===LIBRARY_KEY?stored.data:null,setItem:()=>{}});saves.unread='';}
+      if(stored.data!==null){library=readLibrary({getItem:k=>k===LIBRARY_KEY?stored.data:null,setItem:()=>{}});saves.unread='';dropGone();}
       attachDiskQueue(stored.revision);
       /* An empty store is usually a first launch and sometimes a folder that moved. The breadcrumb
          is the only thing that can tell them apart, because `workspace_read` answers both the same

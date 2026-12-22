@@ -177,9 +177,13 @@ export async function editorBundle(){
       control:(data)=>{document.querySelector('#test-control')?.remove();const b=document.createElement('button');b.id='test-control';b.textContent='Press';Object.assign(b.dataset,data);b.style.cssText='position:fixed;left:0;top:0;z-index:99999;width:80px;height:40px';app.append(b);},
       age:(days)=>{library={...library,entries:library.entries.map(e=>{const back=d=>new Date(Date.parse(d)-days*86400000).toISOString();const p=JSON.parse(JSON.stringify(e.project));p.ledger?.changes.forEach(c=>{c.at=back(c.at);});return {...e,project:p,countFrom:e.countFrom&&back(e.countFrom)};})};},
       sweep:()=>sweepOneOffs(),
+      /* The person's save that finds no room left for any page kept with a choice but the open board's. */
+      noRoom:()=>{const was=library,next=makeRoom(was,{limit:1,unit:'bytes'},project.id),d=personHere({isTrusted:true});saveLibrary(next,true,d);sayLetGo(letGo(was,next));},
       /* One edit under a row of the table, through commit as every edit goes. */
       attempt:(row,agent)=>{const d=agent?agentDispatch('claude-code','mcp',{reason:'Try.'}):personHere({isTrusted:true});try{commit(()=>{project.brief+='!';},d,row);return d.outcome?.code??'done';}catch(error){return d.outcome?.code??String(error.message);}},
       open:()=>JSON.parse(JSON.stringify(project)),
+      /* A control's action asked for past every gate before it, by the person or an agent. */
+      act:(data,agent)=>{const b=document.createElement('button');Object.assign(b.dataset,data);return action(b,agent?agentDispatch('claude-code','mcp',{reason:'Try.'}):personHere({isTrusted:true}),true);},
       /* An agent's own small change: a section page to type on and two html pages. */
       seed:()=>{commit(()=>{project.pages=[{id:'s',name:'S',blocks:[{...makeBlock('cta'),id:'b1'}]},{id:'h1',name:'H',kind:'html',html:'<p>h</p>',blocks:[]},{id:'h2',name:'H2',kind:'html',html:'<p>h</p>',blocks:[]}];project.activePageId='s';delete project.starter;delete project.space;},agentDispatch('claude-code','loopback',{reason:'Seed.'}),'edit.apply',{source:'agent:apply'});return app.dataset.saved;},
       threePages:()=>{while(project.pages.length<3)project.pages.push({id:'more'+project.pages.length,name:'M',kind:'html',html:'<p>m</p>',blocks:[]});},

@@ -118,6 +118,8 @@ export type LibraryLimit={limit:number;unit:'bytes'|'chars'};
  */
 const savedChars=new WeakMap<Library,number>();
 export function rememberSaved(library:Library,chars:number):void{savedChars.set(library,chars);}
+/** What a library could come to once its history has grown as far as it may, in the unit its store counts. */
+export const couldTake=(library:Library,unit:LibraryLimit['unit'])=>measureOf(unit)(JSON.stringify(library))+(unit==='bytes'?3:1)*LEDGER_RESERVE;
 /**
  * Why saving the library with `after` (a design) in place of `before` would not fit where it is kept, or
  * undefined when it would — measured from above, without recording the change: the library with this
@@ -127,10 +129,10 @@ export function rememberSaved(library:Library,chars:number):void{savedChars.set(
  * grow the design is never refused for this: making something smaller is always taken.
  */
 export function libraryRefusal(library:Library,before:Project|undefined,after:Project,{limit,unit}:LibraryLimit,designChars?:number,workspaceId?:string):string|undefined{
-  const measure=unit==='bytes'?utf8Length:(s:string)=>s.length,most=unit==='bytes'?3:1,libraryChars=savedChars.get(library);
+  const measure=measureOf(unit),most=unit==='bytes'?3:1,libraryChars=savedChars.get(library);
   if(libraryChars!==undefined&&designChars!==undefined&&most*(libraryChars+designChars+LEDGER_RESERVE)<=limit)return undefined;
   const design={...after,ledger:undefined};
-  const next=upsertProject(library,design,undefined,workspaceId),size=measure(JSON.stringify(next))+most*LEDGER_RESERVE;
+  const next=upsertProject(library,design,undefined,workspaceId),size=couldTake(next,unit);
   if(size<=limit)return undefined;
   if(before&&measure(JSON.stringify(design))<=measure(JSON.stringify({...before,ledger:undefined})))return undefined;
   return tooBig(next,size,{limit,unit});
