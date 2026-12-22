@@ -267,6 +267,14 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 .studio[data-card="leaving"]>.inspector{opacity:.45}
 .studio[data-card-pin="true"][data-card="shown"]>.inspector{top:0;right:0;bottom:0;max-height:none;border-radius:0;border-width:0 0 0 1px;box-shadow:none;padding-top:var(--frame-top)}
 .studio[data-panel="open"][data-panel-pin="true"]>.library{left:0;top:0;bottom:0;border-radius:0;border-width:0 1px 0 0;box-shadow:none;padding-top:var(--frame-top)}
+/* Pinned, a column holds the piece above it whole: the piece gives up its own box and keeps to the column's width, a long name cut short. */
+@media (min-width:1101px){.studio[data-card="shown"][data-card-pin="true"]{--frame-card-w:312px}}
+.studio[data-panel="open"][data-panel-pin="true"] .ui-cluster-left,.studio[data-card="shown"][data-card-pin="true"] .ui-cluster-right{border-color:transparent;background:none;box-shadow:none;padding:0}
+.studio[data-panel="open"][data-panel-pin="true"] .ui-cluster-left{left:8px;max-width:calc(var(--frame-panel-w) - 17px)}
+.studio[data-card="shown"][data-card-pin="true"] .ui-cluster-right{right:8px;max-width:calc(var(--frame-card-w) - 17px)}
+.studio[data-card="shown"][data-card-pin="true"] .ui-cluster-right:has(.ui-notice-mark) .ui-cluster-ask>.ui-cluster-label{display:none}
+.studio[data-card="shown"][data-card-pin="true"] .ui-cluster-right:has(.ui-notice-mark) .ui-cluster-ask>.ui-cluster-short{display:block}
+.studio[data-panel="open"][data-panel-pin="true"] .ui-frame-panel-head,.studio[data-card="shown"][data-card-pin="true"] .card-head{padding:0 8px}
 .card-head{position:sticky;top:0;z-index:2;display:flex;flex-shrink:0;align-items:center;gap:2px;height:36px;padding:0 3px;background:var(--ui-bg-panel);border-bottom:1px solid var(--ui-line)}
 .card-head .card-tabs{flex:1}
 .studio[data-panel="bare"] .ui-cluster,.studio[data-panel="bare"] .ui-rail{opacity:0;pointer-events:none;visibility:hidden}
@@ -276,6 +284,7 @@ img[data-local-missing="gone"]{outline:1px dashed var(--ui-warn-text);outline-of
 @media (max-width:1100px){
   :root{--frame-panel-w:240px;--frame-card-w:232px}
   .ui-cluster-label{display:none}
+  .ui-cluster .ui-btn>.ui-cluster-short{display:block}
 }
 @media (prefers-reduced-motion:reduce){
   .studio>.workbench,.studio>.library,.studio>.inspector{transition:none}

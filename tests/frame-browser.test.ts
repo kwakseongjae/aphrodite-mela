@@ -18,6 +18,7 @@ test('in a narrow window the top actions keep only their icons, the panel and th
   assert.equal(await page.locator('.ui-cluster-right .ui-cluster-label').first().evaluate(el=>getComputedStyle(el).display!=='none'),true);
   await page.setViewportSize({width:1100,height:800});
   assert.equal(await page.locator('.ui-cluster-right .ui-cluster-label').first().evaluate(el=>getComputedStyle(el).display),'none','Preview and Export keep their icons');
+  assert.deepEqual(await page.locator('.ui-cluster-right .ui-btn:has(.ui-cluster-label)>svg').evaluateAll(all=>all.map(el=>el.getBoundingClientRect().width)),[16,16],'an icon stands for each hidden label');
   assert.ok(await width('.ui-frame-panel')<wide.panel,'the panel narrows');
   assert.equal(await zoom(),wide.zoom,'the board keeps its zoom');
   for(const sel of ['[data-action="page-view"]','[data-action="export"]'])assert.match(await page.locator('.ui-cluster-right '+sel).getAttribute('aria-label')??await page.locator('.ui-cluster-right '+sel).innerText(),/\S/,'and still have a name');
@@ -173,6 +174,40 @@ test('the pins are in sight without a pointer on them, and a pinned panel and ca
   const at=await page.evaluate(()=>{const [p,c,b]=['.ui-frame-panel','.ui-frame-card','.studio>.workbench'].map(s=>document.querySelector(s)!.getBoundingClientRect());return {panel:[p.left,p.top,innerHeight-p.bottom],card:[innerWidth-c.right,c.top,innerHeight-c.bottom],clear:b.left>=p.right-1&&b.right<=c.left+1};});
   assert.deepEqual(at,{panel:[0,0,0],card:[0,0,0],clear:true});
   await page.locator('[data-action="panel-pin"]').click();await page.locator('[data-action="card-pin"]').click();
+});
+
+for(const language of ['ko','en'] as const)test('pinned, each top piece lies whole inside its own column, in '+language+', from 1024 to 1920, however long the board\'s name is',async()=>{
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated;await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');
+    await page.evaluate(l=>{localStorage.setItem('aphrodite-ui-language',l);localStorage.setItem('aphrodite-pins-v1',JSON.stringify({panel:true,card:true}));},language);await page.reload();
+    await page.evaluate("scene.board('A very long board name that would never fit beside the button and the mark')");await panelOpen(page);await page.keyboard.press('Meta+0');
+    for(const width of [1024,1100,1101,1280,1440,1920]){
+      await page.setViewportSize({width,height:800});await page.waitForTimeout(300);
+      const at=await page.evaluate(()=>{const [l,r,p,c]=['.ui-cluster-left','.ui-cluster-right','.ui-frame-panel','.ui-frame-card'].map(s=>document.querySelector(s)!.getBoundingClientRect());
+        return {left:[l.left-p.left,p.right-l.right],right:[r.left-c.left,c.right-r.right],out:[...document.querySelectorAll('.ui-cluster button,.ui-cluster a')].filter(el=>{const b=el.getBoundingClientRect(),box=el.closest('.ui-cluster-left')?p:c;return b.width>0&&(b.left<box.left||b.right>box.right);}).map(el=>el.getAttribute('aria-label'))};});
+      assert.ok([...at.left,...at.right].every(gap=>gap>=8)&&!at.out.length,language+' at '+width+': '+JSON.stringify(at));
+    }
+  }finally{await isolated.close();}
+});
+
+test('with the panel and the card pinned, a picked page is moved out from under the card as they are pinned and as it is picked, and no further than the rail',async()=>{
+  const isolated=await rig.openPage();
+  try{
+    const {page}=isolated;await page.setViewportSize({width:1440,height:900});await page.goto('http://localhost/');await page.evaluate('scene.board()');await page.evaluate("scene.freePages(['One','Two'])");await panelOpen(page);
+    const at=(id:string)=>page.evaluate(id=>{const [f,c,r]=['.space-frame[data-page-id="'+id+'"]','.ui-frame-card','.ui-rail'].map(s=>document.querySelector(s)!.getBoundingClientRect());return {cut:Math.round(f.right-c.left),room:Math.round(f.left-r.right),width:Math.round(f.width)};},id);
+    await page.locator('.space-frame[data-page-id="free-1"] .frame-name').click();await page.waitForTimeout(800);
+    const was=await at('free-1');
+    await page.locator('[data-action="panel-pin"]').click();await page.locator('[data-action="card-pin"]').click();await page.waitForTimeout(800);
+    const now=await at('free-1');assert.ok(now.cut<=0&&now.room>=0,'pinned around it: '+JSON.stringify(now));assert.equal(now.width,was.width,'the zoom is kept');
+    await page.mouse.click(700,840);assert.equal(await page.locator('.is-picked').count(),0);await page.keyboard.press('Shift+Digit1');await page.waitForTimeout(400);
+    await page.mouse.move(700,700);await page.mouse.wheel(-260,0);await page.waitForTimeout(300);
+    assert.ok((await at('free-1')).cut>0,'the second page is under the card');
+    await page.locator('.space-frame[data-page-id="free-1"] .frame-name .ui-frame-no').click();await page.waitForTimeout(800);
+    const then=await at('free-1');assert.ok(then.cut<=0&&then.room>=0,'picked beside the pinned card: '+JSON.stringify(then));
+    await page.setViewportSize({width:1120,height:900});await page.waitForTimeout(600);
+    const less=await at('free-1');assert.ok(less.cut<=0&&less.room>=0,'the window made narrower: '+JSON.stringify(less));
+  }finally{await isolated.close();}
 });
 
 test('the open panel reaches the foot of the board, pinned or not',async()=>{

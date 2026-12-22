@@ -1236,9 +1236,11 @@ function nudgeForCard(d?:Dispatch){
   const card=app.querySelector<HTMLElement>('.ui-frame-card'),frame=app.querySelector<HTMLElement>('.space-frame.active');if(!card||!frame||cardState()!=='shown')return;
   // What was picked, or else its frame: when the card covers any of it, the board moves aside just that far, at the same zoom (0.3-N3d 다11), and never past the panel.
   const picked=(selected&&frame.querySelector<HTMLElement>(`[data-block-id="${CSS.escape(selected)}"]`))||frame;
-  const c=card.getBoundingClientRect(),f=picked.getBoundingClientRect(),over=f.right-c.left+16,room=viewInsets().left;
+  const c=card.getBoundingClientRect(),f=picked.getBoundingClientRect(),over=f.right-c.left+16,room=viewInsets().left+(app.querySelector('.workbench')?.getBoundingClientRect().left??0);
   if(over>0&&f.top<c.bottom&&f.bottom>c.top){const by=Math.min(over,Math.max(0,f.left-room));if(by>0){camera={...camera,x:camera.x-by};if(d)applyCamera(d);else applyCamera();}}
 }
+/** A pin, a pinned panel folding or the window narrowing moves the board's own edge: what is picked is moved clear of the card once the edge has come to rest. */
+function nudgeAfterMove(d?:Dispatch){if(!cardOpen||cardLeaving)return;const board=project.id;clearTimeout(nudgeTimer);nudgeTimer=window.setTimeout(()=>{nudgeTimer=0;if(project.id===board)nudgeForCard(d);},300);}
 /** An agent may edit here now, and what agents have done on this board so far. */
 function agentConnected(){return connectionMode()==='connected'&&allowedAgents.length>0;}
 /** The programs let in by name; while the door is open to any, the one that has worked here since. None is said to be connected before it comes. */
@@ -1645,9 +1647,9 @@ async function action(el: HTMLElement, given: Dispatch | undefined, trusted = fa
     case 'dock-hand': dockTool='hand';render(d);break;
     case 'welcome-dismiss': markWelcomed();closeModal();render(d);break;
     // 0.3-N4: one floating panel. ⌘\\ and the panel icon fold and unfold it; the pin is the person's, and the board makes room while it is pinned.
-    case 'panels-all': {foldPanel();render(d);break;}
-    case 'panel-pin': {pins={...pins,panel:!pins.panel};savePins();render(d);break;}
-    case 'card-pin': {pins={...pins,card:!pins.card};savePins();if(!pins.card&&!cardOpen)hideCardSoon(true);render(d);break;}
+    case 'panels-all': {foldPanel();render(d);if(pins.panel)nudgeAfterMove(d);break;}
+    case 'panel-pin': {pins={...pins,panel:!pins.panel};savePins();render(d);nudgeAfterMove(d);break;}
+    case 'card-pin': {pins={...pins,card:!pins.card};savePins();if(!pins.card&&!cardOpen)hideCardSoon(true);render(d);nudgeAfterMove(d);break;}
     case 'panel-view': {const next=el.dataset.view;if(!isPanelView(next)){fail('panel-view requires data.view ("chat", "layers", or "assets").',400);break;}showView(next);await openArchive(d);break;}
     // "+ 파일": a picture or a video chosen from this Mac goes where a dropped one would, at the middle of the board in view.
     case 'pick-media': if(heldBack(d,'edit.media'))break;pickFile(d,mediaMimes.join(','),async file=>{if(!here()||heldBack(d,'edit.media'))return;const space=spaceEl();await putMedia([file],screenToWorld(camera,{x:(space?.clientWidth??0)/2,y:(space?.clientHeight??0)/2}),d,'media:pick');});break;
@@ -1950,6 +1952,7 @@ document.addEventListener('toggle',e=>{
   else if(el.classList.contains('folio-more'))placeCardMenu(el);
 },{capture:true});
 window.addEventListener('resize',()=>placeWorkspaceMenu());
+window.addEventListener('resize',()=>{if(screen==='editor'&&pins.card)nudgeAfterMove();});
 /* ---- Agent channel: commands arrive over the loopback bridge (desktop) or window.aphroditeAgent (browser) ---- */
 /** Turns /assets/… references into data URLs so a render carries its pictures with it. */
 async function inlineAssets(html:string):Promise<string>{
@@ -2604,7 +2607,7 @@ document.addEventListener('keydown', e => {
   if(screen==='home'){if(e.key==='/'&&!e.metaKey&&!e.ctrlKey&&!e.altKey){e.preventDefault();document.querySelector<HTMLInputElement>('#project-search')?.focus();}return;}
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); history(e.shiftKey ? 'redo' : 'undo', who(e)); }
   else if ((e.metaKey||e.ctrlKey)&&e.shiftKey&&(e.code==='Backslash'||e.key==='\\'||e.key==='|')) { e.preventDefault(); bare=!bare; closePops(); render(); }
-  else if ((e.metaKey||e.ctrlKey)&&(e.code==='Backslash'||e.key==='\\')) { e.preventDefault(); foldPanel(); render(); }
+  else if ((e.metaKey||e.ctrlKey)&&(e.code==='Backslash'||e.key==='\\')) { e.preventDefault(); foldPanel(); render(); if(pins.panel)nudgeAfterMove(); }
   else if (e.key === 'Enter' && (e.target as HTMLElement).dataset.blockId) { selectBlock((e.target as HTMLElement).dataset.blockId!); document.querySelector<HTMLTextAreaElement>('[data-field="title"]')?.focus(); }
 });
 installPatternRuntime(document);
