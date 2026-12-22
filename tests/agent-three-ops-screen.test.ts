@@ -454,7 +454,7 @@ test('Use this and Keep as page on a received proposal of itself keep every page
     {rest: [t], action: 'proposal-accept', id: 'n1c-s', said: USE_GONE, left: ['n1c-s', 'n1c-t']},
     {rest: [t], action: 'proposal-keep', id: 'n1c-s', said: KEEP_GONE, left: ['n1c-s', 'n1c-t']},
     {rest: [q], action: 'proposal-keep', id: 'n1c-q', said: 'The proposal was kept as a page of its own.', left: ['n1c-s', 'n1c-q']},
-    {rest: [q], action: 'proposal-accept', id: 'n1c-q', said: 'The proposal replaced its source frame.', left: ['n1c-s']},
+    {rest: [q], action: 'proposal-accept', id: 'n1c-q', said: 'The proposal replaced its source page.', left: ['n1c-s']},
   ]) {
     await receive(rest);
     const start = await board(), at = await seq(), name = `${action} on ${id} of ${start.pages.length}`;
