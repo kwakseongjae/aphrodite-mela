@@ -46,7 +46,7 @@ The 824 body, the corner radius and the shadow are community values from the Big
 
 ## Brand pictures
 
-These pictures are not the logo and are not touched by it: the paper-cut statue, the hand with the apple, the dove, and the apple on its orbit. They are for the landing page, the Home screen and empty states, kept as they are. Sizes are in public/brand/cutouts and site/assets/brand.
+These pictures are not the logo and are not touched by it: the paper-cut statue, the hand with the apple, the dove, and the apple on its orbit. They are for the landing page, the Home screen and empty states, kept as they are. The two the app shows are in public/brand/cutouts; the others, and the sculpture renders, are in brand/, which is not built into the app. The site's are in site/assets/brand.
 
 ## Small sizes
 

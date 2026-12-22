@@ -20,7 +20,7 @@ await mkdir(OUT, {recursive: true});
 // Two real pictures: one that has to shrink, one that has to be left exactly as it is.
 execFileSync('python3', ['-c', `
 from PIL import Image
-src=Image.open('public/brand/cutouts/apple-hand.png').convert('RGB')
+src=Image.open('brand/cutouts/apple-hand.png').convert('RGB')
 src.resize((4000,3000),Image.LANCZOS).save('${OUT}/big.jpg',quality=92)
 src.resize((900,675),Image.LANCZOS).save('${OUT}/small.jpg',quality=88)
 `]);

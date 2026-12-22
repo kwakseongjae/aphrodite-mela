@@ -6,7 +6,7 @@ from pathlib import Path
 from mathutils import Vector
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'lab/artifacts/aphrodite-sculpture-v2'
-PUB=ROOT/'public/brand/sculpture-v2'
+PUB=ROOT/'brand/sculpture-v2'
 MODE=sys.argv[sys.argv.index('--')+1] if '--' in sys.argv else 'preview'
 OUT.mkdir(parents=True,exist_ok=True);PUB.mkdir(parents=True,exist_ok=True)
 bpy.ops.wm.open_mainfile(filepath=str(ROOT/'lab/sculpture/models/aphrodite-studio.blend'))
