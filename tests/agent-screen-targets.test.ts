@@ -12,12 +12,12 @@ const oneSentence = (text: string) => text.trim().split(/(?<=[.!?])\s+/).filter(
 
 const REFUSED_BY_SECTION_1: Array<{rowId: string; controls: string[]; mustMention: RegExp; mustNotMention?: RegExp; paletteQuery?: string; hiddenPaletteQuery?: string}> = [
   {rowId: 'edit.move', controls: ['move-up', 'move-down'], mustMention: /aphrodite_apply_edits.*"move".*block_id/i, paletteQuery: 'Move the selected block up', hiddenPaletteQuery: 'Move the selected block down'},
-  {rowId: 'edit.duplicate', controls: ['duplicate-block'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i},
+  {rowId: 'edit.duplicate', controls: ['duplicate-block'], mustMention: /aphrodite_apply_edits.*"duplicate".*block_id.*page_id/i, mustNotMention: /\bpatch\b|no named op/i},
   {rowId: 'edit.delete', controls: ['delete-block'], mustMention: /aphrodite_apply_edits.*"delete".*block_id/i},
   {rowId: 'edit.image', controls: ['apply-sample', 'apply-local'], mustMention: /aphrodite_apply_edits.*"update".*block_id.*image/i},
   {rowId: 'edit.image', controls: ['collection-image-clear'], mustMention: /no named op/i, mustNotMention: /\bpatch\b|cannot be set by an agent yet/i},
-  {rowId: 'edit.page-duplicate', controls: ['duplicate-page'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i, paletteQuery: 'Duplicate the selected page'},
-  {rowId: 'edit.page-delete', controls: ['delete-page'], mustMention: /no named op/i, mustNotMention: /\bpatch\b/i},
+  {rowId: 'edit.page-duplicate', controls: ['duplicate-page'], mustMention: /aphrodite_apply_edits.*"duplicate_page".*page_id/i, mustNotMention: /\bpatch\b|no named op/i, paletteQuery: 'Duplicate the selected page'},
+  {rowId: 'edit.page-delete', controls: ['delete-page'], mustMention: /aphrodite_apply_edits.*"delete_page".*page_id/i, mustNotMention: /\bpatch\b|no named op/i},
   {rowId: 'edit.page-rename', controls: ['page-menu'], mustMention: /aphrodite_apply_edits.*"page".*page_id.*name/i},
 ];
 

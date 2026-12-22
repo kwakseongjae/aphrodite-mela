@@ -73,7 +73,7 @@
   {
     "name": "aphrodite_get_contract",
     "title": "Read the design contract",
-    "description": "What is on the canvas, in design terms: pages as frames, the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected).\n\nCall this first, and again after someone else may have changed the project. Every other tool takes ids from here.\nIf the window is on Home, the reply says screen \"home\" and visible false, and does not describe any pages (an allowed caller also receives last_project). Open a project before treating anything as the canvas.\nIt never returns image bytes — a picture is described (`local:<id>`, or `inline:image/png:24000`) so the reply stays small.\nDo not call it in a loop to watch for changes; it is a snapshot, not a subscription.\n\nExample: {\"format\": \"concise\"} — or {\"page_id\": \"abc-1\", \"format\": \"detailed\"} for one page with its body text.",
+    "description": "What is on the canvas, in design terms: pages as frames (a new board's empty first page, which the board does not show, marked `hidden`; a proposal naming the page it was made from in `from_page_id`, null with `from_page_gone` when that page is gone), the components on each with their block_id, kind and variant, the design system, `active_page_id` (the open page), and `selection` (what the person currently has selected).\n\nCall this first, and again after someone else may have changed the project. Every other tool takes ids from here.\nIf the window is on Home, the reply says screen \"home\" and visible false, and does not describe any pages (an allowed caller also receives last_project). Open a project before treating anything as the canvas.\nIt never returns image bytes — a picture is described (`local:<id>`, or `inline:image/png:24000`) so the reply stays small.\nDo not call it in a loop to watch for changes; it is a snapshot, not a subscription.\n\nExample: {\"format\": \"concise\"} — or {\"page_id\": \"abc-1\", \"format\": \"detailed\"} for one page with its body text.",
     "annotations": {
       "title": "Read the design contract",
       "readOnlyHint": true,
@@ -777,7 +777,7 @@
   {
     "name": "aphrodite_apply_edits",
     "title": "Change the design",
-    "description": "Change the design with a list of operations that land together. A new page is an html page: make one with `html_page` (the whole document, scripts and styles included), replace it with `html_set`, or change one exact passage with `html_replace` — read the page with aphrodite_get_page_html first and copy the passage. The reply names each page made in `created_pages`, and carries `link`: an aphrodite:// address that opens the page made (or the one open) in the app, to give the person. Opening it changes nothing.\nPut a screenshot or a video on the board with `media_add` (`path` on this Mac, or `library_id`); it is placed beside the pages, and a page shows it as <img src=\"media:<sha256>\"> once you read its hash from aphrodite_get_contract.\nOn a section page made before html: add, update, move, delete a component, resize a page frame, or make and name a section page (`page`). update carries words (`fields`), layout (`variant`) and pictures (`image`) — you never delete and re-add a component to restyle it.\n\nEvery call needs a `reason` (one sentence, for the person, on why) and `base_revision` (the revision from aphrodite_get_changes or aphrodite_get_contract) so a batch written against an older state is refused with what changed, instead of writing over the person's work.\nOps from aphrodite_get_changes can be sent back as `patch` to replay a change; use `ops` for anything you are deciding yourself.\n\nSend everything one change needs in a single call. The whole list lands as one undo step and one receipt, so the person can take back your work in one press — and if any operation is wrong, none of them are applied and the reply says which one failed.\nEvery target must be named by id: read `selection` and `active_page_id` from aphrodite_get_contract first, then pass explicit `page_id` and `block_id` (literal \"selection\" and implicit open page are refused).\nIt cannot approve a direction: that decision stays a human one and no tool here can make it.\nEditing needs the person to have opened the door (Connected mode). If it is closed you get a 423 and a sentence to pass on to them; do not retry in a loop.\nA 423 saying Aphrodite closes or restarts means nothing was changed: try again shortly. A 403 for a file the board came without means only the person can put it on the board: ask them to.\n\nExample: {\"reason\": \"The briefing now covers this week.\", \"base_revision\": \"r2:1830:4fa1c2:9b0e11\", \"ops\": [{\"op\": \"html_replace\", \"page_id\": \"abc-1\", \"find\": \"<h1>Week 46</h1>\", \"replace\": \"<h1>Week 47</h1>\"}]}\nOn a section page: {\"reason\": \"The brief asks for a calmer first screen.\", \"base_revision\": \"r2:1830:4fa1c2:9b0e11\", \"page_id\": \"home-1\", \"ops\": [{\"op\": \"add\", \"component_kind\": \"hero\", \"variant\": \"stacked\", \"content\": {\"title\": \"Light, made meaningful\"}}, {\"op\": \"update\", \"block_id\": \"b-7f3a\", \"fields\": {\"label\": \"See the range\"}}]}",
+    "description": "Change the design with a list of operations that land together. A new page is an html page: make one with `html_page` (the whole document, scripts and styles included), replace it with `html_set`, or change one exact passage with `html_replace` — read the page with aphrodite_get_page_html first and copy the passage. The reply names each page made in `created_pages`, and carries `link`: an aphrodite:// address that opens the page made (or the one open) in the app, to give the person. Opening it changes nothing.\nPut a screenshot or a video on the board with `media_add` (`path` on this Mac, or `library_id`); it is placed beside the pages, and a page shows it as <img src=\"media:<sha256>\"> once you read its hash from aphrodite_get_contract.\nOn a section page made before html: add, update, move, delete a component, resize a page frame, or make and name a section page (`page`). update carries words (`fields`), layout (`variant`) and pictures (`image`) — you never delete and re-add a component to restyle it.\nCopy a component with `duplicate` (the copy lands right after it; the reply names it in `duplicated_blocks`), copy a page with `duplicate_page` (\"<name> copy\", named in `created_pages`), or delete a page and everything on it with `delete_page`. A new board's hidden first page and a proposal page are not targets. None of them takes the person to another page unless the page on screen is the one deleted; a page they are looking at is drawn again with the change, as after any edit.\n\nEvery call needs a `reason` (one sentence, for the person, on why) and `base_revision` (the revision from aphrodite_get_changes or aphrodite_get_contract) so a batch written against an older state is refused with what changed, instead of writing over the person's work.\nOps from aphrodite_get_changes can be sent back as `patch` to replay a change; use `ops` for anything you are deciding yourself.\n\nSend everything one change needs in a single call. The whole list lands as one undo step and one receipt, so the person can take back your work in one press — and if any operation is wrong, none of them are applied and the reply says which one failed.\nEvery target must be named by id: read `selection` and `active_page_id` from aphrodite_get_contract first, then pass explicit `page_id` and `block_id` (literal \"selection\" and implicit open page are refused).\nIt cannot approve a direction: that decision stays a human one and no tool here can make it.\nEditing needs the person to have opened the door (Connected mode). If it is closed you get a 423 and a sentence to pass on to them; do not retry in a loop.\nA 423 saying Aphrodite closes or restarts means nothing was changed: try again shortly. A 403 for a file the board came without means only the person can put it on the board: ask them to.\n\nExample: {\"reason\": \"The briefing now covers this week.\", \"base_revision\": \"r2:1830:4fa1c2:9b0e11\", \"ops\": [{\"op\": \"html_replace\", \"page_id\": \"abc-1\", \"find\": \"<h1>Week 46</h1>\", \"replace\": \"<h1>Week 47</h1>\"}]}\nOn a section page: {\"reason\": \"The brief asks for a calmer first screen.\", \"base_revision\": \"r2:1830:4fa1c2:9b0e11\", \"page_id\": \"home-1\", \"ops\": [{\"op\": \"add\", \"component_kind\": \"hero\", \"variant\": \"stacked\", \"content\": {\"title\": \"Light, made meaningful\"}}, {\"op\": \"update\", \"block_id\": \"b-7f3a\", \"fields\": {\"label\": \"See the range\"}}]}",
     "annotations": {
       "title": "Change the design",
       "readOnlyHint": false,
@@ -808,7 +808,10 @@
                   "move",
                   "delete",
                   "frame",
-                  "page"
+                  "page",
+                  "duplicate",
+                  "duplicate_page",
+                  "delete_page"
                 ]
               },
               "name": {
@@ -874,7 +877,7 @@
               },
               "block_id": {
                 "type": "string",
-                "description": "update/move/delete: which component, by block_id from aphrodite_get_contract (literal \"selection\" is refused)."
+                "description": "update/move/delete/duplicate: which component, by block_id from aphrodite_get_contract (literal \"selection\" is refused)."
               },
               "fields": {
                 "type": "object",
@@ -900,7 +903,7 @@
               },
               "page_id": {
                 "type": "string",
-                "description": "html_set/html_replace: the html page to change. frame: which page to resize (required unless top-level page_id is set). page: which page to rename — leave it out to make a new one."
+                "description": "html_set/html_replace: the html page to change. frame: which page to resize (required unless top-level page_id is set). page: which page to rename — leave it out to make a new one. duplicate_page/delete_page: the page to copy, or to delete with everything on it."
               }
             },
             "required": [
@@ -910,7 +913,7 @@
         },
         "page_id": {
           "type": "string",
-          "description": "Required for section ops (add/update/move/delete/frame) unless an earlier page op in this batch created the page; read active_page_id from aphrodite_get_contract."
+          "description": "Required for section ops (add/update/move/delete/duplicate/frame) unless an earlier page op in this batch created the page; read active_page_id from aphrodite_get_contract."
         },
         "reason": {
           "type": "string",
