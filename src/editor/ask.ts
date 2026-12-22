@@ -39,10 +39,10 @@ export function askMenuHtml(s:AskState):string{
 export const ASKED_NAME=60;
 /**
  * A name as a name: agents and board files can write one, and the person pastes it into a terminal's agent. No control or
- * direction mark, no line break, no quote or bracket that could end the quotes it stands in, and no longer than a name is.
+ * direction mark, nothing that takes no room, no line break, no quote or bracket that could end the quotes it stands in, and no longer than a name is.
  */
 export function askedName(name:string):string{
-  const plain=name.replace(/[\p{C}\p{Zl}\p{Zp}]/gu,' ').replace(/["'`\u00ab\u00bb\u2018-\u201f\u2039\u203a\u3008-\u3011\uff02\uff07\uff40<>]/g,'').replace(/\s+/g,' ').trim(),marks=[...plain];
+  const plain=name.replace(/\p{Default_Ignorable_Code_Point}/gu,'').replace(/[\p{C}\p{Zl}\p{Zp}]/gu,' ').replace(/["'`\u00ab\u00bb\u2018-\u201f\u2039\u203a\u3008-\u3011\uff02\uff07\uff40<>]/g,'').replace(/\s+/g,' ').trim(),marks=[...plain];
   return marks.length>ASKED_NAME?marks.slice(0,ASKED_NAME-1).join('').trimEnd()+'…':plain;
 }
 /** Two lines that hold the page's source between them, named by a word that is nowhere in it. */

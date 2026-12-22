@@ -41,7 +41,7 @@ test('a page cannot close the marks round it, nor write where the request is rea
   assert.equal(text.slice(end+3),'\n\nWhat to change: ');
 });
 test('a picture and a video say they are not in the request, and a page whose pictures only the board can open says that',()=>{
-  for(const [kind,word] of [['picture',/picture I attach/],['video',/video I attach/]] as const){const text=askText({language:'en',tool:'chatgpt',board:'B',page:'P',id:'p',kind});assert.match(text,word);assert.doesNotMatch(text,/<<<|between|below/);}
+  for(const [kind,word] of [['picture',/picture I attach/],['video',/video I attach/]] as const){const text=askText({language:'en',tool:'chatgpt',board:'B',page:'P',id:'p',kind});assert.match(text,word);assert.doesNotMatch(text,/<<<|between|HTML/);}
   assert.equal(losesFiles('<img src="media:'+'a'.repeat(64)+'">'),true);assert.equal(losesFiles('<img alt="" src="assets/interior.jpg">'),true);
   for(const html of ['<img src="data:image/png;base64,AA">','<img src="https://x.example/a.png">','<p>src="a.png"</p>','<script>img.src=url</script>'])assert.equal(losesFiles(html),false,html);
   assert.match(askText({language:'en',tool:'gemini',board:'B',page:'P',id:'p',html:'<img src="assets/a.jpg">'}),/leave their addresses/);

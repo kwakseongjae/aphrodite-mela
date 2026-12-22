@@ -142,6 +142,10 @@ export async function editorBundle(){
       edit:()=>{project.name='Queued';persist(true,personHere({isTrusted:true}));},
       refuse:()=>{project.reference='x'.repeat(20_000_000);persist(true,personHere({isTrusted:true}));},
       home:()=>{screen='home';render();},
+      /* A dialog of one of showModal's sizes, as full as a dialog can be. */
+      dialog:(size)=>{showModal('A dialog','What it is for.','<p>'+'words '.repeat(4000)+'</p>',size);},
+      close:()=>closeModal(),
+      link:(href)=>{void followOpenLink(readOpenLink(href));},
       /* Boards made at once, each of the pages given: Home, opened on them. */
       manyBoards:(boards)=>{closeModal();markWelcomed();library={version:1,entries:[]};boards.forEach((pages,b)=>{const p=newBoard('Board '+b);p.id='many-'+b;p.pages=pages.map((x,i)=>({id:'many-'+b+'-'+i,name:x.name,kind:'html',html:x.html,blocks:[]}));p.activePageId=p.pages[0].id;ensureSpace(p);library=upsertProject(library,p);});screen='home';render();},
       saveHome:()=>saveLibrary(library,true,personHere({isTrusted:true})),

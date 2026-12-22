@@ -75,7 +75,8 @@ import {localRef,localRefsIn,dataUrl,cachedLocal,cacheLocal,forgetLocal,hydrateL
 import {syncKeyedChildren} from './workspace/grid-sync';
 const hubCardCache=new Map<string,Element>();
 import {nothingToSee,dockShortcut} from './editor/dock';
-import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,foldName,viewName,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
+import {settle} from './ui/settle';
+import {cardTabsHtml,isCardTab,clusterLeftHtml,clusterRightHtml,railHtml,panelHeadHtml,cardToolsHtml,bareHintHtml,doorSignHtml,foldName,viewName,frameMenus,isPanelView,type CardTab,type FrameState,type PanelView} from './editor/frame';
 import {isViewOnly,setViewOnly,heldRow,lockStorageChanged,followStoredLock} from './workspace/view-only';
 import {archiveDue,followKinds,kindOf,ONEOFF_DAYS,recordHolds,recordRefusal,setArchived,setKind,type BoardKind,type KindRefusal} from './workspace/kinds';
 import {choiceShows,choiceStatus,oldPagesKept,shownPrints,MAX_CHOICE_REASON,type Kept,type Order,type Person} from './choice/choice';
@@ -224,7 +225,10 @@ function openPageView(id:string,hop=false,d?:Dispatch){
   const page=project.pages.find(p=>p.id===id);if(!page||screen!=='editor')return;
   dismissMenus();leavePage();pageView={project:project.id,page:id,key:pageViewKey(page)};pageViewEntered=false;if(!hop){pageViewStopped=false;pageViewHops.reset();}
   const kind=page.kind==='html'?word('pageView.page',uiLanguage):page.media?(page.media.mime.startsWith('video/')?word('pageView.video',uiLanguage):word('pageView.picture',uiLanguage)):word('pageView.section',uiLanguage);
-  pageViewRoot.innerHTML=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage,{key:shortcutWord('close')})}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="${esc(shortcutKeys('close'))}">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from" data-page-lock>${esc(project.name)}</span>${viewOnlyNow()?pageLockHtml():''}<span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span class="ui-pagebar-push"></span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
+  const seen=pageViewRoot.querySelector<HTMLElement>(`.page-view[data-page-view="${CSS.escape(id)}"]`),drawn=`<div class="page-view" data-page-view="${esc(id)}" role="dialog" aria-modal="true" aria-label="${esc(page.name)}"><header class="page-view-bar ui-pagebar"><button type="button" class="page-view-back ui-icon-btn" data-action="page-view-close" aria-label="${word('pageView.backKey',uiLanguage,{key:shortcutWord('close')})}" data-tip="${word('pageView.back',uiLanguage)}" data-keys="${esc(shortcutKeys('close'))}">${icon('chevron-left','ui-icon')}</button><span class="ui-pagebar-from" data-page-lock>${esc(project.name)}</span>${viewOnlyNow()?pageLockHtml():''}<span class="ui-pagebar-slash">/</span><strong class="page-view-title ui-pagebar-title">${esc(page.name)}</strong><span class="page-view-kind ui-pagebar-size">${kind}</span><span class="ui-pagebar-push"></span><span class="ui-door-slot" data-door-slot>${agentsMayEdit()?doorSignHtml(uiLanguage):''}</span><span class="ui-notice-marks" data-notice-marks>${marksHtml()}</span><button type="button" class="page-view-edit ui-btn ui-btn-primary ui-btn-md" data-action="page-view-edit">${icon('mouse-pointer-2','ui-icon ui-icon-sm')}<span>${word('pageView.edit',uiLanguage)}</span></button></header><div class="page-view-body" data-page-view-body>${page.kind||page.media?'':`<iframe class="page-view-frame" title="${esc(page.name)}" sandbox="allow-scripts"></iframe>`}</div></div>`;
+  // The page alone drawn again, as an agent changes it: its small controls stay the ones the person is about to press.
+  if(seen){const next=drawnFrom(drawn);seen.setAttribute('aria-label',page.name);settle(seen.querySelector('.page-view-bar')!,next.querySelector('.page-view-bar')!);seen.querySelector('[data-page-view-body]')!.replaceWith(next.querySelector('[data-page-view-body]')!);}
+  else pageViewRoot.innerHTML=drawn;
   hydrateIconsIn(pageViewRoot);syncStateAttributes();
   const body=pageViewRoot.querySelector<HTMLElement>('[data-page-view-body]')!,placed=project.space?.frames[id];
   // A tablet or a mobile page is seen at its own width; any other fills the window.
@@ -242,6 +246,8 @@ function openPageView(id:string,hop=false,d?:Dispatch){
   else if(page.media){const video=page.media.mime.startsWith('video/'),el=document.createElement(video?'video':'img');el.className='page-view-media';if(el instanceof HTMLVideoElement){el.controls=true;el.playsInline=true;}else el.alt=page.name;body.append(el);void frameHost.mediaUrl(page.media.src.slice('media:'.length)).then(url=>{if(url)el.src=url;else if(body.isConnected)body.innerHTML=`<p class="board-missing">${word('frame.missingFile',uiLanguage)}</p>`;});}
   else mountPagePreview(body.querySelector<HTMLIFrameElement>('iframe')!,project,page);
 }
+/** What was drawn, its icons in it, to be put on screen a part at a time. */
+function drawnFrom(html:string){const box=document.createElement('template');box.innerHTML=html;const el=box.content.firstElementChild as HTMLElement;hydrateIconsIn(el);return el;}
 function closePageView(){if(!pageView)return;pageView=undefined;pageViewRoot.innerHTML='';syncStateAttributes();}
 /**
  * What comes in from outside, links and board files, one at a time (0.3-P3-fix2 #8). Each waits for every dialog to
@@ -1127,9 +1133,8 @@ function paintMarks(){
     const next=marksHtml(!!el.closest('.folio-home'));
     if(marksPainted.get(el)===next)return;
     marksPainted.set(el,next);
-    el.innerHTML=next;
-    if(openPops().includes('connection'))closePops(0,true);
-    hydrateIconsIn(el);
+    const fresh=el.cloneNode(false) as HTMLElement;fresh.innerHTML=next;hydrateIconsIn(fresh);settle(el,fresh);
+    if(openPops().includes('connection')&&!el.querySelector('[data-pop="connection"]'))closePops(0,true);
   });
 }
 /** Repaints only that slot. A connection opening must not reload every picture on the page. */
@@ -1388,7 +1393,9 @@ function pageNoHtml(id:string){const n=pageNo(id);return n?`<b class="ui-frame-n
 function syncPagePick(){const page=shownPage(project),next=screen==='editor'&&cardOpen&&!cardLeaving&&!bare&&!isStarterPage(project,page)&&!page.blocks.some(b=>b.id===selected)?page.id:'';if(next!==pagePicked){pagePicked=next;paintPagePick();}}
 /** Shows which page is picked, without drawing the board again. */
 function paintPagePick(){app.querySelectorAll<HTMLElement>('.space-frame[data-page-id]').forEach(s=>s.classList.toggle('is-picked',s.dataset.pageId===pagePicked));}
-let nudgeTimer=0,pendingNudgeFrames=0;
+let nudgeTimer=0,pendingNudgeFrames=0,nudgeTurn=0;
+/** The board's own move is off, one already in line too. */
+function endNudge(){clearTimeout(nudgeTimer);nudgeTimer=0;nudgeTurn++;}
 /** The card is up while something is picked or it is pinned; it lingers a moment after the pick goes, and never shows on the board alone. */
 function cardState(){return bare?'hidden':pins.card?'shown':cardOpen?(cardLeaving?'leaving':'shown'):'hidden';}
 function paintFrameState(){const studio=app.querySelector<HTMLElement>('.studio');if(!studio)return;studio.dataset.card=cardState();studio.dataset.cardPin=String(pins.card);studio.dataset.cardArriving=String(cardArriving);syncPagePick();syncStateAttributes();}
@@ -1408,11 +1415,10 @@ function showCard(selectionChanged=false,d?:Dispatch){
   clearTimeout(nudgeTimer);
   nudgeTimer=window.setTimeout(()=>{
     nudgeTimer=0;
-    if(project.id!==board)return;
-    // A pointer press can cancel the timer. Frames it already queued still run.
-    pendingNudgeFrames++;
+    if(project.id!==board||pointerHeld)return;
+    const turn=nudgeTurn;pendingNudgeFrames++;
     requestAnimationFrame(()=>{
-      try{nudgeForCard(d);}finally{pendingNudgeFrames--;}
+      try{if(turn===nudgeTurn)nudgeForCard(d);}finally{pendingNudgeFrames--;}
     });
   },450);
 }
@@ -1431,7 +1437,7 @@ function nudgeForCard(d?:Dispatch){
   aside={pick,by,x:camera.x,zoom:camera.zoom};
 }
 /** A pin, a pinned panel folding or the window narrowing moves the board's own edge: what is picked is moved clear of the card once the edge has come to rest. */
-function nudgeAfterMove(d?:Dispatch){if(!cardOpen||cardLeaving)return;const board=project.id;clearTimeout(nudgeTimer);nudgeTimer=window.setTimeout(()=>{nudgeTimer=0;if(project.id===board)nudgeForCard(d);},300);}
+function nudgeAfterMove(d?:Dispatch){if(!cardOpen||cardLeaving)return;const board=project.id;clearTimeout(nudgeTimer);nudgeTimer=window.setTimeout(()=>{nudgeTimer=0;if(project.id===board&&!pointerHeld)nudgeForCard(d);},300);}
 /** An agent may edit here now, and what agents have done on this board so far. */
 function agentsMayEdit(){return agentConnected()&&!recordHere();}
 /** The open board is a record: neither the person nor an agent changes it (src/workspace/kinds.ts). */
@@ -1439,9 +1445,11 @@ function recordHere(){return screen==='editor'&&kindOf(entryOf(project.id))==='r
 function agentConnected(){return connectionMode()==='connected'&&allowedAgents.length>0;}
 /** The programs that have come: those let in by name, or, while the door is open to any, each that has called since the app opened, the last to change the board first. None is said to be connected before it comes. */
 let came=new Set<string>();
+/** The most names kept: a caller can take a new one on every call. A program the app knows takes a stranger's place. */
+const CAME=12;
 function connectedPrograms(){if(!agentConnected())return [];const named=allowedAgents.filter(a=>a!==ANYONE);return [...new Set([...named,...(allowedAgents.includes(ANYONE)?[...(connectWriter?[connectWriter]:[]),...came]:[])])];}
-function noteCame(who:string){if(who==='unknown-agent'||came.has(who)||!mayWrite(who,allowedAgents)||!connectMode)return;came.add(who);if(allowedAgents.includes(ANYONE)){paintDoor();if(screen==='home')paintMarks();}}
-/** Whenever an agent may change the board, the board says so where nothing has to be opened: at the head of 작업 내역, by a sign on what folds or covers it, and beside the board-only hint. */
+function noteCame(who:string){if(who==='unknown-agent'||came.has(who)||!mayWrite(who,allowedAgents)||!connectMode)return;if(came.size>=CAME){const stranger=[...came].reverse().find(a=>!describeCaller(a).known);if(!describeCaller(who).known||!stranger)return;came.delete(stranger);}came.add(who);if(allowedAgents.includes(ANYONE)){paintDoor();if(screen==='home')paintMarks();}}
+/** Whenever an agent may change the board, the board says so where nothing has to be opened: at the head of 작업 내역, by a sign on what folds or covers it, and in the small controls of the board alone and of one page alone. A call that comes in changes words, never the controls. */
 function doorHeadHtml(){
   if(!agentConnected())return '';
   const l=uiLanguage,names=connectedPrograms(),shown=names.slice(0,2),record=recordHere(),more=record?word('door.record',l):allowedAgents.includes(ANYONE)?word('door.others',l):'';
@@ -1453,9 +1461,12 @@ function paintDoor(){
   const l=uiLanguage,door=agentsMayEdit(),open=panelIsOpen(),fold=app.querySelector<HTMLElement>('.ui-cluster-fold'),tab=app.querySelector<HTMLElement>('#view-chat');
   if(fold){fold.classList.toggle('has-door',door&&!open);const name=foldName(l,open,door);fold.setAttribute('aria-label',name);fold.dataset.tip=name;}
   if(tab){const at=panelView==='chat',name=viewName(l,'chat',at,door);tab.classList.toggle('has-door',door&&!at);tab.setAttribute('aria-label',name);if(!at)tab.dataset.tip=name;}
-  const hint=app.querySelector('.ui-bare-hint');if(hint)hint.outerHTML=bareHintHtml(l,viewOnlyNow(),door);
-  const chat=app.querySelector<HTMLElement>('#panel-body[data-view="chat"]');if(chat)chat.innerHTML=panelBodyHtml(visiblePages(project),currentPage(project),hasSectionPage(project));
-  hydrateIcons();repaintAsk();
+  const hint=app.querySelector('.ui-bare-hint');if(hint)settle(hint,drawnFrom(bareHintHtml(l,viewOnlyNow(),door)));
+  const slot=pageViewRoot.querySelector('[data-door-slot]');if(slot&&!!slot.firstChild!==door)slot.replaceChildren(...door?[drawnFrom(doorSignHtml(l))]:[]);
+  const chat=app.querySelector<HTMLElement>('#panel-body[data-view="chat"]'),head=chat?.querySelector('.ui-frame-chat-agent'),now=head&&doorHeadHtml();
+  if(now)settle(head,drawnFrom(now));else if(chat){chat.innerHTML=panelBodyHtml(visiblePages(project),currentPage(project),hasSectionPage(project));hydrateIconsIn(chat);}
+  // Not hydrateIcons(): it makes every icon there is again, the one under the pointer too.
+  settleAsk();signDialog();
 }
 /** How many changes 작업 내역 lists, the newest first; past it, a line says so. */
 const HISTORY_ROWS=200;
@@ -1612,8 +1623,16 @@ function showModal(title: string, subtitle: string, body: string, wide: boolean|
   }else modalRoot.innerHTML=markup;
   app.inert = true; hydrateIcons(); setTimeout(() => {if(!modalRoot.contains(document.activeElement))focusModal();}, 0);
   hydrateNativeLibraries(modalRoot);
-  syncStateAttributes();
+  syncStateAttributes();signDialog();
 }
+/** A dialog wide or tall enough to cover the sign that agents may change the board carries it in its own head, with the way to end it. */
+function signDialog(){
+  const dialog=modalRoot.querySelector<HTMLElement>(':scope > :last-child .modal'),head=dialog?.querySelector<HTMLElement>('.modal-heading'),own=head?.querySelector('[data-door-sign]');if(!dialog||!head)return;
+  const d=dialog.getBoundingClientRect(),under=pageView?pageViewRoot:app,seen=[...under.querySelectorAll<HTMLElement>('[data-door-sign],.ui-frame-chat-agent,.has-door,.ui-home-agents')].some(el=>{const r=el.getBoundingClientRect();return el.checkVisibility({opacityProperty:true,visibilityProperty:true})&&r.left>=0&&r.top>=0&&r.bottom<=innerHeight&&(r.right<=d.left||r.left>=d.right||r.bottom<=d.top||r.top>=d.bottom);});
+  const need=(screen==='editor'?agentsMayEdit():agentConnected())&&!seen&&!dialog.querySelector('.connect-switch,.ask-dialog');
+  if(need&&!own)head.querySelector('.ui-modal-heading')!.insertAdjacentElement('afterend',drawnFrom(doorSignHtml(uiLanguage,screen==='home')));else if(!need)own?.remove();
+}
+window.addEventListener('resize',signDialog);
 function closeModal() { cancelPaletteRepaint();modalRoot.innerHTML = ''; app.inert = leaving>0; const opener=takeReturnFocus('dialog');if(leaving)focusAfterLeaving=opener;else restoreFocus(opener);   syncStateAttributes();
   // A request closed by anything but the person's answer (answerAsk) is still waiting: it comes back.
   offerAsk();
@@ -1679,7 +1698,9 @@ function answerAsk(allow:boolean){
   refreshConnection();
   toast(allow?`${callerText(by)} ${ui('may now edit alongside you.','이(가) 함께 편집할 수 있습니다.')}`:ui('Declined. They can ask again later.','거절했습니다. 나중에 다시 요청할 수 있습니다.'));
 }
-document.addEventListener('pointerdown',()=>{pointerHeld=true;clearTimeout(nudgeTimer);nudgeTimer=0;},true);
+document.addEventListener('pointerdown',()=>{pointerHeld=true;},true);
+// Whatever the person does with the board, a key or the pointer ends the board's own move where it is.
+for(const type of ['pointerdown','wheel','gesturestart','gesturechange','keydown'])window.addEventListener(type,endNudge,{capture:true,passive:true});
 for(const type of ['pointerup','pointercancel'])document.addEventListener(type,()=>{pointerHeld=false;setTimeout(offerAsk,0);},true);
 /** How the person last chose to send a page as one file: by default without its scripts, its videos beside it (0.3-P3). */
 let exportChoice:ExportChoice={scripts:false,videos:'beside'};
@@ -2709,6 +2730,8 @@ function askMenu(){
   return askMenuHtml({language:uiLanguage,held:recordHere()?word('ask.record',uiLanguage):undefined,page:page?.name,number:page&&pageNo(page.id),kind:page&&askKind(page),lost:!!page&&!page.media&&losesFiles(pageCode(project,page)),tool:askTool,mark:tool=>tool==='gemini'?`<span class="caller-mark caller-mark-sm" aria-hidden="true">${icon('message-square','ui-icon')}</span>`:callerMarkHtml(tool,true),connected:askTools.filter(tool=>came.includes(askNames[tool])),note:askFailed?word('ask.notCopied',uiLanguage):askNote,text:askFailed||undefined});
 }
 registerPop('ask',()=>{holdAsk(askPage());askNote='';askFailed='';return askMenu();});
+/** A program that comes is said to be connected on its row; the rows and the copy button stay the ones there are. */
+function settleAsk(){const box=document.querySelector<HTMLElement>('.ui-pop [data-ask]');if(box)settle(box,drawnFrom(askMenu()));}
 function repaintAsk(){
   const box=document.querySelector<HTMLElement>('.ui-pop [data-ask]');if(!box)return;
   const held=box.contains(document.activeElement)?(document.activeElement as HTMLElement).dataset.action:undefined;
