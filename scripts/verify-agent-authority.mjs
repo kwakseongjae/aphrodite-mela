@@ -95,7 +95,7 @@ check('the request reaches the person with its name on it, in the middle of the 
   assert.equal(await evaluate(`document.querySelector('#modal-root .ask-name').textContent`), 'claude-code', 'the name it gave itself is shown as such');
   assert.equal(await evaluate(`getComputedStyle(document.querySelector('#modal-root .ask-name')).fontFamily.includes('monospace')`), true, 'the name is set in code type');
   assert.match(text, /⌘Z/);
-  assert.match(text, /not be asked again|다음부터는 묻지 않습니다/);
+  assert.match(text, /not be asked again|다음부터는 묻지 않아요/);
   assert.equal(await evaluate(`document.activeElement?.classList.contains('ask-modal')`), true, 'the dialog container has the focus, so a stray Enter or Space answers nothing');
   assert.equal(await evaluate(`document.querySelector('.connect-mark') !== null`), false, 'asking did not open anything');
   const again = await agent('connect', {}, 'claude-code');
