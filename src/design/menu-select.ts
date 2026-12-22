@@ -23,11 +23,13 @@ export function menuSelectHtml(options:MenuOption[],state:{disabled:boolean;labe
   return `<summary aria-label="${esc(state.label)}"${state.disabled?' aria-disabled="true"':''}><span>${esc(current?.label??'')}</span>${icon('chevron-down')}</summary><div class="menu-select-list" role="menu">${items}</div>`;
 }
 
+/** Draws the icons of what was just written (main.ts hydrateIconsIn): the arrow and the check are added after the dialog has drawn its own. */
+let drawIcons:(root:HTMLElement)=>void=()=>{};
 function build(select:HTMLSelectElement):HTMLDetailsElement{
   const details=document.createElement('details');
   details.className='menu-select';
   details.innerHTML=menuSelectHtml(readOptions(select),{disabled:select.disabled,label:select.getAttribute('aria-label')??select.name??''});
-  return details;
+  drawIcons(details);return details;
 }
 
 function refresh(select:HTMLSelectElement){
@@ -35,7 +37,7 @@ function refresh(select:HTMLSelectElement){
   if(!details||!details.classList.contains('menu-select'))return;
   const open=details.open;
   details.innerHTML=menuSelectHtml(readOptions(select),{disabled:select.disabled,label:select.getAttribute('aria-label')??select.name??''});
-  details.open=open;
+  drawIcons(details);details.open=open;
 }
 
 function place(details:HTMLDetailsElement){
@@ -76,7 +78,8 @@ export function enhanceSelect(select:HTMLSelectElement):void{
 
 let observer:MutationObserver|undefined;
 /** Enhance every select under `root` now and whenever the DOM changes. Safe to call more than once. */
-export function installMenuSelects(root:ParentNode=document):void{
+export function installMenuSelects(root:ParentNode=document,icons:(root:HTMLElement)=>void=()=>{}):void{
+  drawIcons=icons;
   const sweep=()=>root.querySelectorAll<HTMLSelectElement>('select:not([data-menu-select])').forEach(enhanceSelect);
   sweep();
   if(observer)return;

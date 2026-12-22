@@ -268,6 +268,7 @@ export const words={
   'chat.connect':pair('Connect an agent','에이전트 연결'),
   'chat.manage':pair('Manage the connection','연결 관리'),
   'chat.done':pair('What agents did on this board','에이전트가 이 보드에서 한 일'),
+  'chat.latest':pair('These are the latest {count} changes.','가장 최근 {count}개까지 보여요.'),
   'chat.nothing':pair('No agent has changed this board yet.','아직 에이전트가 이 보드를 고친 일이 없어요.'),
   'item.sizePlace':pair('Size and position','크기와 위치'),
   'block.frame':pair('Layout frame','묶음'),

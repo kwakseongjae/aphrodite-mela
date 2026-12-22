@@ -113,9 +113,11 @@ export function workspaceInitials(name:string):string{
     return ch.toUpperCase()!==ch.toLowerCase()?ch.toUpperCase():ch;
   }).join('');
 }
+/** The default colour of versions up to 0.2.5; a workspace that still has it is drawn in today's. What is stored stays as it was written. */
+const OLD_DEFAULT='#3a4531';
 export function avatarStyle(ws:Workspace):string{
   const a=ws.avatar;
-  if(a.kind==='color')return `background:${esc(a.value)};color:var(--ui-white)`;
+  if(a.kind==='color')return `background:${esc(a.value.toLowerCase()===OLD_DEFAULT?WORKSPACE_COLORS[0]:a.value)};color:var(--ui-white)`;
   if(a.kind==='image')return `background-image:url(${esc(a.value)});background-size:cover`;
   return 'background:var(--ui-bg-sunken)';
 }

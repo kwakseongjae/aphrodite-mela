@@ -166,3 +166,7 @@ test('deleting a workspace keeps what changed while it waited, and says whether 
   assert.match(body, /const back=await putBack\(\);/);
   assert.match(body, /could not be put back|되돌리지 못했습니다/);
 });
+test('a workspace that kept the old default colour is drawn in the new one, and what is stored stays',()=>{
+  const ws={id:'a',name:'Personal',avatar:{kind:'color' as const,value:'#3a4531'},createdAt:''};
+  assert.match(avatarStyle(ws),/^background:#4a4a4a;/);assert.equal(ws.avatar.value,'#3a4531');assert.match(avatarStyle({...ws,avatar:{kind:'color',value:'#1f7a53'}}),/#1f7a53/);
+});

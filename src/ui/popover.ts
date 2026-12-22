@@ -38,7 +38,7 @@ export function closePops(level=0,focusBack=false){
 }
 export function dismissMenus(){
   closePops(0,!!document.activeElement?.closest('.ui-pop'));
-  const openMenus=document.querySelectorAll<HTMLDetailsElement>('details[open]:is(.menu-select,.folio-ws,.folio-more,.folio-lang,.folio-theme,.folio-help,.top-lang)');
+  const openMenus=document.querySelectorAll<HTMLDetailsElement>('details[open]:is(.menu-select,.folio-ws,.folio-more,.folio-help)');
   for(const menu of openMenus){
     const inside=menu.contains(document.activeElement);
     menu.open=false;

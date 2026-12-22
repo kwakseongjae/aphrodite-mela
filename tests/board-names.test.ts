@@ -11,8 +11,8 @@ test('the screen calls a board\'s kept files the Board library and its .aphrodit
   assert.equal(controlText('Board library','ko'),'보드 자료함');
   assert.equal(controlText('Save a backup file','ko'),'백업 파일로 저장');
   const main=read('src/main.ts');
-  assert.ok(main.includes("button('save-project', 'download', 'Save a backup file', 'secondary-button')"));
-  assert.ok(main.includes("button('vault-open','folder','Board library','secondary-button')"));
+  assert.ok(main.includes("button('save-project', 'download', 'Save a backup file', 'ui-btn ui-btn-secondary')"));
+  assert.ok(main.includes("button('vault-open','folder','Board library','ui-btn ui-btn-secondary')"));
   assert.ok(main.includes("showModal(ui('Board library','보드 자료함')"));
   // The sentences that still say Save project and 프로젝트 저장 is what an agent is told, word for word as main (0.3-L5 fix 2); a person reads it with the new name.
   let shown=main;for(const told of ['저장하지 못한 작업이 있습니다. 먼저 Save project로 내보내주세요.','프로젝트 저장 실패'])shown=shown.split(told).join('');

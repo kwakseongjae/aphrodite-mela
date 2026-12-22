@@ -41,7 +41,7 @@ test('aphrodite_get_taste always returns consent off on every transport and leav
         for (const surface of ['loopback', 'mcp', 'inApp'] as const) {
           const project = initialProject();
           const screen: Record<string, unknown> = {
-            isAgentSurface, agentDispatch, halfPairIn: () => null, parseAgentCommand, REMOVED_COMMAND, normalizeCaller,
+            isAgentSurface, agentDispatch, halfPairIn: () => null, parseAgentCommand, REMOVED_COMMAND, normalizeCaller, noteCame: noop,
             uiLanguage: 'en',
             gateFor, judge, judgeScreenVerb, screenVerbCall, gradeOfKind, currentAuthority: () => ({mode: 'design', holder: null, now: Date.now(), allowed: []}),
             closer: {busy: () => false}, isWrite, personalSkillRow, personOnlyRow, personRefusal, askShown: () => false,

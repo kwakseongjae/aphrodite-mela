@@ -61,7 +61,6 @@ export const kept:Record<string,string>={
   'Pick your own':LIST+' (a colour)','직접 선택':CHOOSE+' (a colour)','색상 직접 선택':CHOOSE+' (a colour)',
   '이 Mac의 에이전트는 열린 보드의 페이지·블록·토큰을 읽을 수 있습니다. 다른 보드 검색, 창 스크린샷, 편집은 이 스위치를 켜기 전까지 막혀 있습니다. 화면은 내내 사용자 것입니다. 사용자의 입력이 우선하고, 에이전트의 편집도 {undo}로 되돌립니다.':SCREEN+' ("창 스크린샷" and "화면은 내내 사용자 것")',
   'An agent on this Mac can read the open board — its pages, blocks and tokens. Searching across boards, taking a window screenshot, and editing stay off until you turn this on. You keep the screen the whole time: your own typing takes priority, and {undo} undoes an agent edit like any other.':SCREEN,
-  '기존 스냅샷은 유지됩니다. 이 화면은 모델 실행이나 문서 지시 자동 실행을 하지 않습니다.':SCREEN,
   // found by the guard after the fixes
   "is an html page, which has no sections. Change it with html_set or html_replace.":AGENT,
   "is a media item, which has no sections; it is a picture or a video.":AGENT,

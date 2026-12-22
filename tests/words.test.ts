@@ -97,6 +97,7 @@ test('every catalogue sentence with placeholders renders cleanly and every stati
     'ask.undo':{undo:shortcutLabel('undo')},
     'ask.howConnected':{tool:'Claude Code'},
     'ask.howPaste':{tool:'ChatGPT'},
+    'chat.latest':{count:'200'},
     'ask.howNew':{tool:'Claude Code'},
     'ask.howPicture':{tool:'ChatGPT'},
     'ask.howVideo':{tool:'Gemini'},
