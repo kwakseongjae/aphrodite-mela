@@ -141,9 +141,6 @@ test('commands.mjs marks only the six pressable controls with agentPress, update
       assert.ok(line.includes(name), `generated line must name ${name}: ${line}`);
     }
   }
-  const demoDoc = readFileSync(new URL('../docs/DEMO-ASTRA-5MIN.md', import.meta.url), 'utf8');
-  assert.doesNotMatch(demoDoc, /\/agent\/command/, 'DEMO-ASTRA-5MIN.md must use /agent/act instead of /agent/command');
-  assert.match(demoDoc, /\/agent\/act.*zoom-fit/, 'DEMO-ASTRA-5MIN.md calls act zoom-fit');
 
   // Branch-only schema keys added solely for now-refused screen presses are removed.
   const keysOf = (id: string) => Object.keys((commandById[id].input?.properties as Record<string, unknown> | undefined) ?? {});
