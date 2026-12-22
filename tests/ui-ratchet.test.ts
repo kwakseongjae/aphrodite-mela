@@ -164,6 +164,7 @@ const holdsColours:Record<string,{why:string,colours:Record<string,number>}>={
   'design/component-theme.ts':{why:'each design system\'s own accent, for the person\'s components',colours:{'#18181b':1,'#1976d2':1,'#344e41':1}},
   'design/contrast.ts':{why:'black or white text chosen against a design\'s colour',colours:{'#000000':2,'#ffffff':2}},
   'design/presets.ts':{why:'design-system presets for the person\'s pages',colours:{'#101319':1,'#17263e':1,'#252330':1,'#28231d':2,'#285578':1,'#9b8aff':1,'#a83c50':1,'#f5f5fa':1,'#f7f3eb':1,'#fbf8f5':1,'#fcfaf7':1}},
+  'design/studio.ts':{why:'the brand kit\'s colour swatches, shown as the brand\'s data',colours:{'#292820':1,'#3a4531':1,'#d7b449':1,'#ebeee4':1,'#f7f5ef':1}},
   'design/tokens.ts':{why:'the person\'s design tokens and their defaults',colours:{'#187345':1,'#a76600':1,'#ba3030':1,'#d9d4c8':1,'#dfe3eb':2}},
   'free-page.ts':{why:'the white document a free page is framed in',colours:{'#fff':1}},
   'library-render.ts':{why:'a design system\'s components as the person\'s page draws them',colours:{'#191919':1,'#344e41':1,'#d4d4d8':1,'#dc2626':2,'#f4f4f5':1,'#ffffff':1}},

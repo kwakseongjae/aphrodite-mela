@@ -98,7 +98,7 @@ test('European layouts zoom out on ⌘− (key:"-", code:"Slash") and open the s
   assert.equal(await page.locator('#modal-root .modal').count(), 0);
 });
 
-test('the editor help menu has the 8 rows in order, opens the sheet on ⌘/, and Home has 2 rows', async () => {
+test('the editor help menu has the 9 rows in order, opens the sheet on ⌘/, and Home has 3 rows', async () => {
   const {page} = rig;
   // Switch to Korean to verify Korean labels and order.
   await page.evaluate('scene.welcome()');
@@ -115,10 +115,11 @@ test('the editor help menu has the 8 rows in order, opens the sheet on ⌘/, and
       key: el.querySelector('.ui-menu-key')?.textContent ?? '',
     })),
   );
-  assert.equal(rows.length, 8, 'editor help menu has exactly 8 rows including the three theme rows');
-  assert.deepEqual(rows.slice(0, 5), [
+  assert.equal(rows.length, 9, 'editor help menu has exactly 9 rows including the three theme rows');
+  assert.deepEqual(rows.slice(0, 6), [
     {action: 'commands', text: '빠른 실행', key: '⌘K'},
     {action: 'shortcuts', text: '키보드 단축키', key: '⌘/'},
+    {action: 'brand-kit', text: '브랜드 키트', key: ''},
     {action: 'https://github.com/kwakseongjae/aphrodite-mela/releases', text: '릴리스 노트', key: ''},
     {action: 'https://github.com/kwakseongjae/aphrodite-mela/issues', text: '문제 신고', key: ''},
     {action: 'language-settings', text: '언어', key: ''},
@@ -131,7 +132,7 @@ test('the editor help menu has the 8 rows in order, opens the sheet on ⌘/, and
   assert.equal(await page.locator('#modal-title').textContent(), '키보드 단축키');
   await page.keyboard.press('Escape');
 
-  // Home help menu has 2 rows, no taste, no shortcuts.
+  // Home help menu has 3 rows, no taste, no shortcuts.
   await page.evaluate('scene.home()');
   await page.locator('details.folio-help > summary').click();
   const homeRows = await page.locator('details.folio-help .ui-menu-item').evaluateAll(els =>
@@ -141,6 +142,7 @@ test('the editor help menu has the 8 rows in order, opens the sheet on ⌘/, and
     })),
   );
   assert.deepEqual(homeRows, [
+    {action: 'brand-kit', text: '브랜드 키트'},
     {action: 'https://github.com/kwakseongjae/aphrodite-mela/releases', text: '릴리스 노트'},
     {action: 'https://github.com/kwakseongjae/aphrodite-mela/issues', text: '문제 신고'},
   ]);

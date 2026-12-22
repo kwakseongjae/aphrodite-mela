@@ -159,7 +159,7 @@ test('the page and the paper are the same in both themes, and the cutouts are mu
   for(const role of ['bg-page','bg-paper','bg-media'])assert.equal(resolve('dark',role),resolve('light',role),role);
   assert.equal(themes.light['art-blend'],'multiply');
   assert.equal(themes.dark['art-blend'],'normal');
-  for(const sheet of ['src/ui/screens/surfaces.css'])assert.doesNotMatch(readFileSync(new URL('../'+sheet,import.meta.url),'utf8'),/mix-blend-mode:\s*multiply/,sheet+' blends through the token');
+  for(const sheet of ['src/ui/screens/surfaces.css','src/design/studio.css'])assert.doesNotMatch(readFileSync(new URL('../'+sheet,import.meta.url),'utf8'),/mix-blend-mode:\s*multiply/,sheet+' blends through the token');
 });
 
 /* 0.3-L5 fix 1 #5: the browser bar is on the picked paper from the first script, not after the app has started. */
