@@ -11,7 +11,6 @@ export function parseCatalogChoice(raw:string):CatalogChoice|null{
  if(!catalog.some(c=>c.kind===v.kind)||!supportsProvider(v.provider,v.kind)||!patternVariants(v.kind).includes(v.variant))return null;
  return {kind:v.kind,provider:v.provider,variant:v.variant};}catch{return null;}
 }
-export const catalogGroups=['Layout','Navigation','Input','Feedback','Content & data','App recipes'] as const;
 export function catalogGroup(kind:BlockKind){
  if(String(kind).startsWith('moa'))return 'App recipes';
  if(['frame','hero','features','products'].includes(kind))return 'Layout';

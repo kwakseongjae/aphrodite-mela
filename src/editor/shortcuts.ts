@@ -68,8 +68,6 @@ export function shortcutKeysPair(a:ShortcutId,b:ShortcutId):string{return [...by
 export function shortcutLabel(id:ShortcutId):string{return byId[id].caps.join('');}
 /** Prose name of a shortcut for sentences (e.g. "Esc", "Enter", "⌘Z", "Space"). */
 export function shortcutWord(id:ShortcutId):string{const k=byId[id].binding.key;return k==='Escape'?'Esc':k==='Enter'?'Enter':shortcutLabel(id);}
-/** Primary modifier symbol derived from the table ("⌘"). */
-export const shortcutMod:string=byId['zoom-in'].caps[0];
 
 export type SheetRow={label:WordKey;items:readonly (readonly ShortcutId[])[];itemWords?:readonly (WordKey|undefined)[];join?:'or'|'seq'};
 export type SheetGroup={id:'move'|'view'|'window'|'edit';title:WordKey;column:0|1;rows:readonly SheetRow[]};

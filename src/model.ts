@@ -137,11 +137,6 @@ export function isApproved(p: Project) { const held = p.approvedFingerprint; ret
  * where the board changes, is read or is saved, so content that comes back, by whoever, comes back a draft. True when it dropped one.
  */
 export function dropStaleApproval(p: Project): boolean { if (p.approvedFingerprint === undefined || isApproved(p)) return false; delete p.approvedFingerprint; return true; }
-export function assemble(brief: string): BlockKind[] {
-  if (/shop|store|furniture|commerce|가구|쇼핑|스토어|상품/.test(brief.toLowerCase())) return ['navigation', 'hero', 'products', 'features', 'footer'];
-  if (/portfolio|studio|포트폴리오|스튜디오/.test(brief.toLowerCase())) return ['navigation', 'hero', 'products', 'testimonial', 'footer'];
-  return ['navigation', 'hero', 'features', 'testimonial', 'cta', 'footer'];
-}
 export function safeImage(value: string) {
   return /^data:image\/(png|jpeg|webp);base64,[a-zA-Z0-9+/=]+$/.test(value) || /^\/assets\/(interior|chair|living)\.jpg$/.test(value) || value==='/assets/lighting-hero.png' || isSampleSrc(value) || isLocalRef(value) ? value : '';
 }

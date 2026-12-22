@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { assemble, currentPage, fingerprint, importDesignMarkdown, initialProject, isApproved, makeBlock, parseProject, safeImage } from '../src/model.ts';
+import { currentPage, fingerprint, importDesignMarkdown, initialProject, isApproved, makeBlock, parseProject, safeImage } from '../src/model.ts';
 
 test('project round-trip preserves ordered composition and tokens', () => {
   const p = initialProject();
@@ -34,9 +34,7 @@ test('DESIGN import reads named tokens and preserves the original source without
   assert.equal(imported.originalMarkdown, raw); assert.equal(imported.radius, base.radius);
   assert.throws(() => importDesignMarkdown('A vague mood and an unrelated #ff6f0f.', 'bad.md', base));
 });
-test('local brief composition is deterministic and produces distinct structures', () => {
-  assert.deepEqual(assemble('가구 쇼핑몰'), ['navigation', 'hero', 'products', 'features', 'footer']);
-  assert.notDeepEqual(assemble('가구 쇼핑몰'), assemble('SaaS landing page'));
+test('a block starts unfilled, and a filled one brings its sample picture', () => {
   assert.equal(makeBlock('hero').filled, false); assert.equal(makeBlock('hero', true).image, '/assets/interior.jpg');
 });
 

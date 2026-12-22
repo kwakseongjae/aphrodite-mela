@@ -12,9 +12,3 @@ export function componentAccent(b:Block,projectAccent:string){
  return b.theme.mode==='custom'?b.theme.accent!:b.theme.mode==='source'?defaults[b.provider??'own']:projectAccent;
 }
 export function componentProject(b:Block,p:Project):Project{return b.theme?{...p,system:{...p.system,accent:componentAccent(b,p.system.accent)}}:p;}
-export function primaryEffect(b:Block):'fill'|'text-border'|'border'|'neutral'{
- if(!['outline','ghost'].includes(b.variant??'solid'))return 'fill';
- if(b.provider==='mui')return 'text-border';
- if((b.provider??'own')==='own'&&b.variant==='outline')return 'border';
- return 'neutral';
-}
